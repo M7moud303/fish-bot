@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -38,6 +39,37 @@ class CaptureService : Service() {
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
         @Volatile var recording: Boolean = false
 
+        /**
+         * True while capture is paused. The MediaProjection, the VirtualDisplay and the
+         * ImageReader all stay alive, so resuming needs no consent dialog and no trip to the app.
+         */
+        @Volatile var paused: Boolean = false
+
+        /** True while a projection is held: capture can be paused and resumed without the app. */
+        @JvmStatic
+        val isCapturing: Boolean get() = running
+
+        /** True while capture is paused. */
+        @JvmStatic
+        val isPaused: Boolean get() = paused
+
+        /** Last failure of the recording path, so the app can show it instead of dying silently. */
+        @Volatile var lastError: String = ""
+        @Volatile var lastErrorAt: Long = 0L
+
+        /** Newest saved frame, so the app can confirm that saving actually works. */
+        @Volatile var lastFrameName: String = ""
+        @Volatile var lastFrameAt: Long = 0L
+
+        /** Set by snapshot(): the next frame is written immediately, even while paused. */
+        @Volatile private var snapshotRequest = false
+
+        /** Set by resume() so the fps window starts again from zero. */
+        @Volatile private var resumeStamp = 0L
+
+        /** Application context, kept so pause/resume can write the session statistics. */
+        @Volatile private var appContext: Context? = null
+
         /** How many frames recording mode has written since it was turned on. */
         @Volatile var savedFrames: Int = 0
 
@@ -65,6 +97,43 @@ class CaptureService : Service() {
         fun toggleRecording(): Boolean {
             if (recording) stopRecording() else startRecording()
             return recording
+        }
+
+        /** Pauses capture: frames stop being processed, the projection stays alive. */
+        @JvmStatic
+        fun pause(): Boolean {
+            if (!running) return false
+            paused = true
+            status = "موقوف مؤقتًا ⏸"
+            fps = 0.0
+            appContext?.let { SessionStats.commit(it) }
+            return true
+        }
+
+        /** Resumes a paused capture without asking the system for a new projection. */
+        @JvmStatic
+        fun resume(): Boolean {
+            if (!running) return false
+            paused = false
+            resumeStamp = System.currentTimeMillis()
+            status = "شغال ✅"
+            return true
+        }
+
+        /** Pauses a running capture, or resumes a paused one; returns true when paused after the call. */
+        @JvmStatic
+        fun togglePause(): Boolean {
+            if (!running) return false
+            if (paused) resume() else pause()
+            return paused
+        }
+
+        /** Asks for one frame to be written to the gallery right away, paused or not. */
+        @JvmStatic
+        fun snapshot(): Boolean {
+            if (!running) return false
+            snapshotRequest = true
+            return true
         }
     }
 
@@ -155,6 +224,9 @@ class CaptureService : Service() {
             }
         }, null)
         log("projection obtained")
+        paused = false
+        appContext = applicationContext
+        SessionStats.beginSession(this)
 
         val t = HandlerThread("cap")
         t.start()
@@ -275,9 +347,18 @@ class CaptureService : Service() {
     }
 
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
+        // A snapshot request is served even while paused, so "صورة الآن" always works.
+        val shot = snapshotRequest
+        if (paused && !shot) return
+
         frames++
         val now = System.currentTimeMillis()
-        if (now - lastSave < 1000) return
+        if (resumeStamp != 0L) {
+            windowStart = now
+            frames = 1
+            resumeStamp = 0L
+        }
+        if (!shot && now - lastSave < 1000) return
 
         val t0 = System.currentTimeMillis()
         try {
@@ -292,30 +373,31 @@ class CaptureService : Service() {
             val cost = System.currentTimeMillis() - t0
             lastSave = now
 
-            // Recording mode: the same frame also goes to the phone's visible gallery.
-            if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
+            if (shot) {
+                snapshotRequest = false
+                if (saveFrame(bmp, now)) savedFrames++
+            } else if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
+                // Recording has its own timer so a slow preview can never starve it.
                 lastRecordSave = now
-                try {
-                    if (saveFrame(bmp, now)) savedFrames++
-                } catch (e: Exception) {
-                    log("record save error: ${e.message}")
-                }
+                if (saveFrame(bmp, now)) savedFrames++
             }
 
-            val secs = (now - windowStart) / 1000.0
-            val fpsNow = if (secs > 0) frames / secs else 0.0
-            fps = fpsNow
-            frameWidth = cw
-            frameHeight = chh
-            costMs = cost
-            status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
-            if (secs >= 5) {
-                frames = 0
-                windowStart = now
+            if (!paused) {
+                val secs = (now - windowStart) / 1000.0
+                val fpsNow = if (secs > 0) frames / secs else 0.0
+                fps = fpsNow
+                frameWidth = cw
+                frameHeight = chh
+                costMs = cost
+                status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
+                if (secs >= 5) {
+                    frames = 0
+                    windowStart = now
+                }
             }
         } catch (e: Exception) {
+            noteError("حفظ الفريم فشل: ${e.message}")
             status = "خطأ في الحفظ: ${e.message}"
-            log("save error: ${e.message}")
         }
     }
 
@@ -333,12 +415,12 @@ class CaptureService : Service() {
             val values = ContentValues().apply {
                 put(MediaStore.Images.Media.DISPLAY_NAME, name)
                 put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FishBot/$day")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${FrameStore.RELATIVE_BASE}/$day")
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
             val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
             if (uri == null) {
-                log("record: MediaStore insert returned null")
+                noteError("مش قادر أحفظ في المعرض: MediaStore رجّع مسار فاضي")
                 return false
             }
             val ok = try {
@@ -346,7 +428,7 @@ class CaptureService : Service() {
                     out != null && bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
                 }
             } catch (e: Exception) {
-                log("record: write failed: ${e.message}")
+                noteError("الكتابة في المعرض فشلت: ${e.message}")
                 false
             }
             val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
@@ -361,27 +443,45 @@ class CaptureService : Service() {
                 } catch (e: Exception) {
                     // nothing else to do
                 }
+                return false
             }
-            return ok
+            noteSaved(name)
+            return true
         }
 
-        val base = getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: filesDir
-        val dir = File(File(base, "FishBot"), day)
+        val dir = FrameStore.dayDir(this, day)
         if (!dir.exists() && !dir.mkdirs()) {
-            log("record: mkdirs failed for ${dir.absolutePath}")
+            noteError("مش قادر أعمل فولدر الصور: ${dir.absolutePath}")
             return false
         }
         return try {
             FileOutputStream(File(dir, name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            noteSaved(name)
             true
         } catch (e: Exception) {
-            log("record: write failed: ${e.message}")
+            noteError("كتابة الصورة فشلت: ${e.message}")
             false
         }
     }
 
+    /** Records a save failure so the app can show it instead of looking dead. */
+    private fun noteError(msg: String) {
+        lastError = msg
+        lastErrorAt = System.currentTimeMillis()
+        log(msg)
+    }
+
+    private fun noteSaved(name: String) {
+        lastFrameName = name
+        lastFrameAt = System.currentTimeMillis()
+        lastError = ""
+    }
+
     override fun onDestroy() {
         log("stop")
+        SessionStats.endSession(this)
+        paused = false
+        snapshotRequest = false
         recording = false
         running = false
         status = "متوقف"

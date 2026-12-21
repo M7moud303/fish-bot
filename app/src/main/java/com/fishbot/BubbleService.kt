@@ -6,46 +6,65 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
-import android.os.Build
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Keeps one small floating bubble over whatever is on screen, so capture can be stopped from
- * inside the game. Tap starts or stops capture, drag moves it (it snaps to the nearest edge and
- * remembers where it was), long press opens the app.
+ * Floating control over whatever is on screen.
+ *
+ * Collapsed it is one small disc whose colour is the state (green capturing, amber paused,
+ * grey off). Tapping it opens a compact glass panel with every action: resume, pause, record,
+ * take one frame now, open the app, and the one action that really frees the projection.
+ * Pausing keeps the projection and the virtual display alive, so resuming never needs the app
+ * or a new consent dialog.
  */
 class BubbleService : Service() {
 
     private var windowManager: WindowManager? = null
     private var bubble: BubbleView? = null
-    private var params: WindowManager.LayoutParams? = null
-    private val handler = Handler(Looper.getMainLooper())
+    private var bubbleParams: WindowManager.LayoutParams? = null
 
-    private var downX = 0f
-    private var downY = 0f
+    private var panel: LinearLayout? = null
+    private var panelParams: WindowManager.LayoutParams? = null
+    private var scrim: View? = null
+
+    private var rowResume: View? = null
+    private var rowPause: View? = null
+    private var rowRecord: View? = null
+    private var rowRecordState: TextView? = null
+    private var rowSnapshot: View? = null
+    private var panelState: TextView? = null
+
+    private var expanded = false
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val touchSlop: Int by lazy { ViewConfiguration.get(this).scaledTouchSlop }
+
+    private var downRawX = 0f
+    private var downRawY = 0f
     private var startX = 0
     private var startY = 0
-    private var moved = false
-    private var longPressed = false
-    private var longPressTask: Runnable? = null
+    private var dragging = false
 
-    private val stateTicker = object : Runnable {
+    private val ticker = object : Runnable {
         override fun run() {
-            bubble?.state = when {
-                CaptureService.recording -> BubbleView.RECORDING
-                CaptureService.running -> BubbleView.CAPTURING
-                else -> BubbleView.IDLE
-            }
-            handler.postDelayed(this, 600)
+            applyState()
+            handler.postDelayed(this, 400)
         }
     }
 
@@ -56,7 +75,8 @@ class BubbleService : Service() {
         running = true
         startForeground(NOTIFICATION_ID, buildNotification())
         addBubble()
-        handler.post(stateTicker)
+        handler.post(ticker)
+        if (prefs().getBoolean(KEY_EXPANDED, false)) handler.post { expandPanel() }
     }
 
     private fun buildNotification(): Notification {
@@ -71,6 +91,8 @@ class BubbleService : Service() {
             .build()
     }
 
+    // ---------------------------------------------------------------- bubble
+
     private fun addBubble() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
@@ -84,6 +106,7 @@ class BubbleService : Service() {
             size,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -92,39 +115,39 @@ class BubbleService : Service() {
             y = prefs().getInt(KEY_Y, dp(160))
         }
         clamp(p)
-        wm.addView(view, p)
+        try {
+            wm.addView(view, p)
+        } catch (e: Exception) {
+            stopSelf()
+            return
+        }
         bubble = view
-        params = p
+        bubbleParams = p
+        applyState()
     }
 
+    /** Drag follows the finger exactly; a tap that never left the slop opens the panel. */
     private fun onBubbleTouch(view: View, event: MotionEvent): Boolean {
-        val p = params ?: return false
+        val p = bubbleParams ?: return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = event.rawX
-                downY = event.rawY
+                downRawX = event.rawX
+                downRawY = event.rawY
                 startX = p.x
                 startY = p.y
-                moved = false
-                longPressed = false
-                cancelLongPress()
-                val task = Runnable {
-                    longPressed = true
-                    openApp(false)
-                }
-                longPressTask = task
-                handler.postDelayed(task, 500)
+                dragging = false
+                view.alpha = 0.82f
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
-                val dx = (event.rawX - downX).toInt()
-                val dy = (event.rawY - downY).toInt()
-                if (!moved && (abs(dx) > dp(6) || abs(dy) > dp(6))) {
-                    moved = true
-                    cancelLongPress()
+                val dx = (event.rawX - downRawX).toInt()
+                val dy = (event.rawY - downRawY).toInt()
+                if (!dragging && (abs(dx) > touchSlop || abs(dy) > touchSlop)) {
+                    dragging = true
+                    if (expanded) collapsePanel()
                 }
-                if (moved) {
+                if (dragging) {
                     p.x = startX + dx
                     p.y = startY + dy
                     clamp(p)
@@ -134,47 +157,305 @@ class BubbleService : Service() {
             }
 
             MotionEvent.ACTION_UP -> {
-                cancelLongPress()
-                if (moved) {
+                view.alpha = 1f
+                if (dragging) {
+                    dragging = false
                     snapToEdge(view, p)
                     savePosition(p)
-                } else if (!longPressed) {
-                    onTap()
+                } else {
+                    togglePanel()
                 }
                 return true
             }
 
             MotionEvent.ACTION_CANCEL -> {
-                cancelLongPress()
+                view.alpha = 1f
+                dragging = false
                 return true
             }
         }
         return false
     }
 
-    private fun cancelLongPress() {
-        longPressTask?.let { handler.removeCallbacks(it) }
-        longPressTask = null
+    // ---------------------------------------------------------------- panel
+
+    private fun togglePanel() {
+        if (expanded) collapsePanel() else expandPanel()
     }
 
-    private fun onTap() {
-        if (CaptureService.running) {
-            stopService(Intent(this, CaptureService::class.java))
-        } else {
-            // Starting capture needs the system consent dialog, so hand over to the app.
-            openApp(true)
+    private fun expandPanel() {
+        if (expanded) return
+        val wm = windowManager ?: return
+        val bp = bubbleParams ?: return
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val panelW = dp(212)
+
+        val p = buildPanel()
+        p.measure(
+            View.MeasureSpec.makeMeasureSpec(panelW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(screenH, View.MeasureSpec.AT_MOST)
+        )
+        val panelH = p.measuredHeight
+        val gap = dp(6)
+
+        // Open on the side of the bubble that has room; the screen edge wins over the bubble.
+        var px = if (screenW - (bp.x + bp.width) >= panelW + gap) bp.x + bp.width + gap
+        else bp.x - panelW - gap
+        px = max(dp(4), min(px, screenW - panelW - dp(4)))
+        var py = bp.y + bp.height / 2 - panelH / 2
+        py = max(dp(8), min(py, screenH - panelH - dp(8)))
+
+        // The scrim catches a tap outside the panel and closes it. It is barely visible, so the
+        // game is never hidden, and it only exists while the panel is open.
+        val s = View(this).apply { setBackgroundColor(0x24000000) }
+        val sp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply { gravity = Gravity.TOP or Gravity.START }
+        s.setOnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) collapsePanel()
+            true
         }
+
+        val pp = WindowManager.LayoutParams(
+            panelW,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = px
+            y = py
+        }
+
+        try {
+            wm.addView(s, sp)
+            wm.addView(p, pp)
+        } catch (e: Exception) {
+            return
+        }
+        scrim = s
+        panel = p
+        panelParams = pp
+        expanded = true
+        prefs().edit().putBoolean(KEY_EXPANDED, true).apply()
+        refreshPanel()
     }
 
-    private fun openApp(startCapture: Boolean) {
+    private fun collapsePanel() {
+        val wm = windowManager
+        panel?.let { v -> runCatching { wm?.removeView(v) } }
+        scrim?.let { v -> runCatching { wm?.removeView(v) } }
+        panel = null
+        scrim = null
+        panelParams = null
+        expanded = false
+        rowResume = null
+        rowPause = null
+        rowRecord = null
+        rowRecordState = null
+        rowSnapshot = null
+        panelState = null
+        prefs().edit().putBoolean(KEY_EXPANDED, false).apply()
+    }
+
+    private fun buildPanel(): LinearLayout {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(20).toFloat()
+                setColor(0xF0161618.toInt())
+                setStroke(dp(1), 0x33FFFFFF)
+            }
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+        }
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(2), dp(8), dp(6))
+        }
+        panelState = TextView(this).apply {
+            textSize = 12f
+            setTextColor(SECONDARY)
+            typeface = Typeface.DEFAULT_BOLD
+            text = getString(R.string.state_stopped)
+        }
+        val collapse = ImageView(this).apply {
+            setImageResource(R.drawable.ic_chevron_up)
+            setColorFilter(SECONDARY)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            contentDescription = getString(R.string.bubble_collapse)
+            setOnClickListener { collapsePanel() }
+        }
+        header.addView(
+            panelState,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        header.addView(collapse, LinearLayout.LayoutParams(dp(26), dp(26)))
+        root.addView(header)
+
+        rowResume = actionRow(root, R.drawable.ic_play, getString(R.string.bubble_resume), GREEN) {
+            CaptureService.resume()
+            refreshPanel()
+        }
+        rowPause = actionRow(root, R.drawable.ic_pause, getString(R.string.bubble_pause), AMBER) {
+            CaptureService.pause()
+            refreshPanel()
+        }
+        rowRecord = actionRow(root, R.drawable.ic_record, getString(R.string.bubble_record), LABEL) {
+            if (!CaptureService.running) {
+                toast(getString(R.string.msg_start_first))
+            } else {
+                if (CaptureService.paused) CaptureService.resume()
+                CaptureService.toggleRecording()
+                refreshPanel()
+            }
+        }.also { row ->
+            rowRecordState = TextView(this).apply {
+                textSize = 13f
+                setTextColor(SECONDARY)
+            }
+            row.addView(
+                rowRecordState,
+                LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        rowSnapshot = actionRow(root, R.drawable.ic_snapshot, getString(R.string.bubble_snapshot), BLUE) {
+            if (CaptureService.snapshot()) toast(getString(R.string.bubble_snapshot_queued))
+            else toast(getString(R.string.msg_start_first))
+        }
+        actionRow(root, R.drawable.ic_app, getString(R.string.bubble_open_app), LABEL) {
+            collapsePanel()
+            openApp()
+        }
+        actionRow(root, R.drawable.ic_power, getString(R.string.bubble_stop), RED) {
+            collapsePanel()
+            stopService(Intent(this, CaptureService::class.java))
+            applyState()
+        }
+        return root
+    }
+
+    private fun actionRow(
+        root: LinearLayout,
+        icon: Int,
+        label: CharSequence,
+        tint: Int,
+        onClick: () -> Unit
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(10), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
+            ).also { it.setMargins(0, dp(1), 0, dp(1)) }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(13).toFloat()
+                setColor(0x12FFFFFF)
+            }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+        val iv = ImageView(this).apply {
+            setImageResource(icon)
+            setColorFilter(tint)
+            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).also { it.marginEnd = dp(10) }
+        }
+        val tv = TextView(this).apply {
+            text = label
+            textSize = 15f
+            setTextColor(tint)
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        row.addView(iv)
+        row.addView(tv)
+        root.addView(row)
+        return row
+    }
+
+    /** Keeps every row's enabled state and the header status in step with the service. */
+    private fun refreshPanel() {
+        val runningNow = CaptureService.running
+        val paused = CaptureService.paused
+        rowResume?.apply {
+            isEnabled = runningNow && paused
+            alpha = if (isEnabled) 1f else 0.35f
+        }
+        rowPause?.apply {
+            isEnabled = runningNow && !paused
+            alpha = if (isEnabled) 1f else 0.35f
+        }
+        rowRecord?.apply {
+            isEnabled = runningNow
+            alpha = if (runningNow) 1f else 0.35f
+        }
+        rowSnapshot?.apply {
+            isEnabled = runningNow
+            alpha = if (runningNow) 1f else 0.35f
+        }
+        rowRecordState?.text = when {
+            !runningNow -> getString(R.string.bubble_off)
+            CaptureService.recording -> getString(R.string.bubble_on)
+            else -> getString(R.string.bubble_off)
+        }
+        rowRecordState?.setTextColor(if (runningNow && CaptureService.recording) GREEN else SECONDARY)
+        panelState?.text = when {
+            !runningNow -> getString(R.string.state_stopped)
+            paused -> getString(R.string.state_paused)
+            else -> getString(R.string.state_running)
+        }
+        panelState?.setTextColor(
+            when {
+                !runningNow -> SECONDARY
+                paused -> AMBER
+                else -> GREEN
+            }
+        )
+    }
+
+    private fun applyState() {
+        bubble?.state = when {
+            !CaptureService.running -> BubbleView.IDLE
+            CaptureService.paused -> BubbleView.PAUSED
+            CaptureService.recording -> BubbleView.RECORDING
+            else -> BubbleView.CAPTURING
+        }
+        if (expanded) refreshPanel()
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private fun openApp() {
         val i = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        if (startCapture) i.putExtra(MainActivity.EXTRA_START_CAPTURE, true)
         try {
             startActivity(i)
         } catch (e: Exception) {
-            // nothing else to do; the bubble stays put
+            // the bubble stays put
         }
+    }
+
+    private fun toast(msg: String) {
+        Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
     private fun snapToEdge(view: View, p: WindowManager.LayoutParams) {
@@ -203,6 +484,7 @@ class BubbleService : Service() {
     override fun onDestroy() {
         running = false
         handler.removeCallbacksAndMessages(null)
+        if (expanded) collapsePanel()
         bubble?.let { view ->
             try {
                 windowManager?.removeView(view)
@@ -211,7 +493,7 @@ class BubbleService : Service() {
             }
         }
         bubble = null
-        params = null
+        bubbleParams = null
         super.onDestroy()
     }
 
@@ -220,9 +502,17 @@ class BubbleService : Service() {
         const val KEY_BUBBLE_ON = "bubble_on"
         const val KEY_X = "bubble_x"
         const val KEY_Y = "bubble_y"
+        const val KEY_EXPANDED = "bubble_expanded"
 
         private const val CHANNEL = "bubble"
         private const val NOTIFICATION_ID = 2
+
+        private val GREEN: Int = 0xFF30D158.toInt()
+        private val AMBER: Int = 0xFFFF9F0A.toInt()
+        private val RED: Int = 0xFFFF453A.toInt()
+        private val BLUE: Int = 0xFF0A84FF.toInt()
+        private val LABEL: Int = 0xFFFFFFFF.toInt()
+        private val SECONDARY: Int = 0xFF8E8E93.toInt()
 
         @Volatile
         var running: Boolean = false

@@ -30,7 +30,7 @@
     <string name="perm_on">مفعّلة</string>
     <string name="perm_off">مش مفعّلة</string>
     <string name="row_bubble">الفقاعة العائمة</string>
-    <string name="row_bubble_sub">تشغيل وإيقاف من فوق اللعبة</string>
+    <string name="row_bubble_sub">تحكم كامل من فوق اللعبة</string>
     <string name="row_gallery">الصور المسجلة</string>
     <string name="btn_gallery_count">الصور المسجلة (%1$d)</string>
 
@@ -42,7 +42,7 @@
 
     <string name="bubble_desc">فقاعة Fish Bot</string>
     <string name="bubble_channel">الفقاعة العائمة</string>
-    <string name="bubble_notification">الفقاعة شغالة — دوس عليها توقف أو تبدأ</string>
+    <string name="bubble_notification">الفقاعة شغالة — دوس عليها تفتح التحكم</string>
     <string name="msg_overlay_needed">فعّل صلاحية الظهور فوق التطبيقات عشان الفقاعة تشتغل</string>
     <string name="msg_notif_settings">افتح إعدادات الإشعارات من إعدادات التطبيق</string>
     <string name="msg_overlay_denied">الصلاحية مش مفعّلة — الفقاعة مش هتظهر</string>
@@ -58,4 +58,36 @@
     <string name="msg_swipe_failed">الخدمة مش عارفة تبدأ السحب</string>
     <string name="msg_folder_empty">مفيش صور محفوظة لسه في Pictures/FishBot</string>
     <string name="msg_folder_no_app">مش لاقي تطبيق يفتح المجلد — الصور في Pictures/FishBot</string>
+
+    <string name="pause_capture">إيقاف مؤقت</string>
+    <string name="resume_capture">استئناف</string>
+    <string name="stop_final">إغلاق الالتقاط نهائي</string>
+    <string name="state_paused">موقوف مؤقتًا</string>
+    <string name="msg_paused">الالتقاط موقوف مؤقتًا — هيكمّل من غير صلاحية جديدة</string>
+    <string name="msg_resumed">رجّعنا الالتقاط</string>
+    <string name="msg_stopped_final">الالتقاط وقف خالص — لازم تبدأ من جديد</string>
+    <string name="msg_rec_starting">ببدأ التقاط الشاشة عشان التسجيل يشتغل…</string>
+    <string name="msg_frame_saved">اتحفظت صورة: %1$s</string>
+    <string name="value_meters">%1$d م</string>
+
+    <string name="section_stats">الإحصائيات</string>
+    <string name="stat_metric">المقياس</string>
+    <string name="stat_last">آخر جلسة</string>
+    <string name="stat_best">أفضل نتيجة</string>
+    <string name="stat_fish">عدد الأسماك المصادة</string>
+    <string name="stat_stars">النجوم المحصلة</string>
+    <string name="stat_depth">أقصى عمق وصلت له</string>
+    <string name="stat_sessions">عدد الجلسات</string>
+    <string name="stat_note">محفوظة على التليفون — مش بتتمسح لما تقفل التطبيق</string>
+
+    <string name="bubble_collapse">إغلاق القائمة</string>
+    <string name="bubble_resume">استئناف</string>
+    <string name="bubble_pause">إيقاف مؤقت</string>
+    <string name="bubble_record">تسجيل الصور</string>
+    <string name="bubble_snapshot">صورة الآن</string>
+    <string name="bubble_snapshot_queued">بتحفظ صورة…</string>
+    <string name="bubble_open_app">فتح التطبيق</string>
+    <string name="bubble_stop">إغلاق الالتقاط نهائي</string>
+    <string name="bubble_on">مفعّل</string>
+    <string name="bubble_off">مقفول</string>
 </resources>

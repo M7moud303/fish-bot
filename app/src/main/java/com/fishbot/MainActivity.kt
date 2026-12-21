@@ -7,6 +7,8 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -49,6 +51,19 @@ class MainActivity : Activity() {
     private lateinit var tvNote: TextView
     private lateinit var tvPreviewHint: TextView
     private lateinit var ivPreview: ImageView
+    private lateinit var tvStopFinal: TextView
+    private lateinit var tvStatFishLast: TextView
+    private lateinit var tvStatFishBest: TextView
+    private lateinit var tvStatStarsLast: TextView
+    private lateinit var tvStatStarsBest: TextView
+    private lateinit var tvStatDepthLast: TextView
+    private lateinit var tvStatDepthBest: TextView
+    private lateinit var tvStatSessionsLast: TextView
+    private lateinit var tvStatSessionsBest: TextView
+
+    private var seenErrorAt = 0L
+    private var seenFrameAt = 0L
+    private var pendingRecord = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val counter = Executors.newSingleThreadExecutor()
@@ -93,15 +108,40 @@ class MainActivity : Activity() {
         tvNote = findViewById(R.id.tvNote)
         tvPreviewHint = findViewById(R.id.tvPreviewHint)
         ivPreview = findViewById(R.id.ivPreview)
+        tvStopFinal = findViewById(R.id.tvStopFinal)
+        tvStatFishLast = findViewById(R.id.tvStatFishLast)
+        tvStatFishBest = findViewById(R.id.tvStatFishBest)
+        tvStatStarsLast = findViewById(R.id.tvStatStarsLast)
+        tvStatStarsBest = findViewById(R.id.tvStatStarsBest)
+        tvStatDepthLast = findViewById(R.id.tvStatDepthLast)
+        tvStatDepthBest = findViewById(R.id.tvStatDepthBest)
+        tvStatSessionsLast = findViewById(R.id.tvStatSessionsLast)
+        tvStatSessionsBest = findViewById(R.id.tvStatSessionsBest)
 
+        // One button, three states: start, pause, resume. It never frees the projection;
+        // that is the separate red line below it.
         btnPrimary.setOnClickListener {
-            if (CaptureService.running) {
-                showNote(getString(R.string.msg_stopping))
-                stopService(Intent(this, CaptureService::class.java))
-            } else {
-                requestProjection()
+            when {
+                !CaptureService.running -> requestProjection()
+                CaptureService.paused -> {
+                    CaptureService.resume()
+                    showNote(getString(R.string.msg_resumed))
+                }
+                else -> {
+                    CaptureService.pause()
+                    showNote(getString(R.string.msg_paused))
+                }
             }
+            refresh()
         }
+
+        tvStopFinal.setOnClickListener {
+            stopService(Intent(this, CaptureService::class.java))
+            showNote(getString(R.string.msg_stopped_final))
+            refresh()
+        }
+
+        applyGlass()
 
         swRecord.onCheckedChange { toggleRecording() }
         swBubble.onCheckedChange { wanted -> toggleBubble(wanted) }
@@ -133,12 +173,27 @@ class MainActivity : Activity() {
     private fun refresh() {
         val running = CaptureService.running
         val recording = CaptureService.recording
+        val paused = CaptureService.paused
 
-        tvStateValue.text = getString(if (running) R.string.state_running else R.string.state_stopped)
-        tvStateValue.setTextColor(getColor(if (running) R.color.green else R.color.secondary))
+        tvStateValue.text = getString(
+            when {
+                !running -> R.string.state_stopped
+                paused -> R.string.state_paused
+                else -> R.string.state_running
+            }
+        )
+        tvStateValue.setTextColor(
+            getColor(
+                when {
+                    !running -> R.color.secondary
+                    paused -> R.color.orange
+                    else -> R.color.green
+                }
+            )
+        )
 
         tvFpsValue.text =
-            if (running) String.format(Locale.US, "%.1f", CaptureService.fps)
+            if (running && !paused) String.format(Locale.US, "%.1f", CaptureService.fps)
             else getString(R.string.value_none)
         tvSizeValue.text =
             if (CaptureService.frameWidth > 0 && CaptureService.frameHeight > 0)
@@ -150,11 +205,24 @@ class MainActivity : Activity() {
 
         tvSavedValue.text = CaptureService.savedFrames.toString()
 
-        btnPrimary.setText(if (running) R.string.stop_capture else R.string.start_capture)
-        btnPrimary.setBackgroundResource(
-            if (running) R.drawable.bg_pill_stop else R.drawable.bg_pill
+        btnPrimary.setText(
+            when {
+                !running -> R.string.start_capture
+                paused -> R.string.resume_capture
+                else -> R.string.pause_capture
+            }
         )
+        btnPrimary.setBackgroundResource(
+            when {
+                !running -> R.drawable.bg_pill
+                paused -> R.drawable.bg_pill_resume
+                else -> R.drawable.bg_pill_stop
+            }
+        )
+        tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
+        refreshStats()
+        reportRecordingEvents(recording)
 
         refreshFrameCount()
         // Permission state changes rarely; reading it every fifth tick keeps the
@@ -180,18 +248,66 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * The record button always does something: with capture off it starts capture and turns
+     * recording on as soon as consent lands, with capture paused it resumes, otherwise it
+     * flips the flag. Every path ends with a note, so it is never silently dead.
+     */
     private fun toggleRecording() {
         if (!CaptureService.running) {
-            showNote(getString(R.string.msg_start_first))
+            pendingRecord = true
+            showNote(getString(R.string.msg_rec_starting))
+            requestProjection()
             refresh()
             return
         }
+        if (CaptureService.paused) CaptureService.resume()
         val on = CaptureService.toggleRecording()
         showNote(
             if (on) getString(R.string.msg_rec_on)
             else getString(R.string.msg_rec_off, CaptureService.savedFrames)
         )
         refresh()
+    }
+
+    /** Surfaces what the recording path did: a saved frame, or the exact reason it failed. */
+    private fun reportRecordingEvents(recording: Boolean) {
+        val errAt = CaptureService.lastErrorAt
+        if (errAt != 0L && errAt != seenErrorAt && CaptureService.lastError.isNotEmpty()) {
+            seenErrorAt = errAt
+            showNote(CaptureService.lastError)
+        }
+        val frameAt = CaptureService.lastFrameAt
+        if (frameAt != 0L && frameAt != seenFrameAt) {
+            seenFrameAt = frameAt
+            // One confirmation per recording run, not a note flickering every second.
+            if (recording && CaptureService.savedFrames <= 1) {
+                showNote(getString(R.string.msg_frame_saved, CaptureService.lastFrameName))
+            }
+        }
+    }
+
+    /** Last-session and best-ever numbers, read from disk so they survive a restart. */
+    private fun refreshStats() {
+        val last = SessionStats.last(this)
+        val best = SessionStats.best(this)
+        tvStatFishLast.text = last.fish.toString()
+        tvStatFishBest.text = best.fish.toString()
+        tvStatStarsLast.text = last.stars.toString()
+        tvStatStarsBest.text = best.stars.toString()
+        tvStatDepthLast.text = getString(R.string.value_meters, last.depth)
+        tvStatDepthBest.text = getString(R.string.value_meters, best.depth)
+        tvStatSessionsLast.text = "1"
+        tvStatSessionsBest.text = SessionStats.sessions(this).toString()
+    }
+
+    /** Frosted glass: a real blur of the soft backdrop on API 31+, a plain gradient below. */
+    private fun applyGlass() {
+        val backdrop = findViewById<View>(R.id.bgGlow)
+        if (Build.VERSION.SDK_INT >= 31) {
+            val r = 48f * resources.displayMetrics.density
+            backdrop.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+        }
     }
 
     /** Keeps the saved-photo count on the gallery row in step with what recording has written. */
@@ -378,6 +494,11 @@ class MainActivity : Activity() {
             i.putExtra("code", resultCode)
             i.putExtra("data", data)
             startForegroundService(i)
+            if (pendingRecord) {
+                pendingRecord = false
+                CaptureService.startRecording()
+                showNote(getString(R.string.msg_rec_on))
+            }
         } else if (requestCode == REQ_OVERLAY) {
             if (Settings.canDrawOverlays(this)) {
                 startForegroundService(Intent(this, BubbleService::class.java))

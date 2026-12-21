@@ -21,7 +21,16 @@ data class Frame(val uri: Uri, val name: String, val addedAt: Long)
  */
 object FrameStore {
 
-    private const val FOLDER = "FishBot"
+    const val FOLDER = "FishBot"
+
+    /** MediaStore RELATIVE_PATH prefix; the writer and the gallery both use this one string. */
+    const val RELATIVE_BASE = "Pictures/" + FOLDER
+
+    /** Pictures/FishBot/<day> under the app's external files, used below API 29. */
+    fun dayDir(context: Context, day: String): File = File(File(baseDir(context), FOLDER), day)
+
+    private fun baseDir(context: Context): File =
+        context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir
 
     fun list(context: Context, limit: Int = 800): List<Frame> =
         if (Build.VERSION.SDK_INT >= 29) fromMediaStore(context, limit) else fromFiles(context, limit)
@@ -33,7 +42,7 @@ object FrameStore {
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.Images.Media._ID),
                 "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
-                arrayOf("Pictures/$FOLDER%"),
+                arrayOf("$RELATIVE_BASE%"),
                 null
             )?.use { it.count } ?: 0
         } else {
@@ -102,7 +111,7 @@ object FrameStore {
                     MediaStore.Images.Media.DATE_ADDED
                 ),
                 "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
-                arrayOf("Pictures/$FOLDER%"),
+                arrayOf("$RELATIVE_BASE%"),
                 "${MediaStore.Images.Media.DATE_ADDED} DESC"
             )?.use { c ->
                 while (c.moveToNext() && out.size < limit) {
@@ -135,8 +144,5 @@ object FrameStore {
             .toList()
     }
 
-    private fun fileDir(context: Context): File {
-        val base = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir
-        return File(base, FOLDER)
-    }
+    private fun fileDir(context: Context): File = File(baseDir(context), FOLDER)
 }

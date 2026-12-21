@@ -55,7 +55,30 @@
     </style>
 
     <style name="FishBot.Card" parent="">
-        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:background">@drawable/bg_glass_card</item>
+    </style>
+
+    <!-- Stats table: header cell, metric name, and the two number columns -->
+    <style name="FishBot.StatHead" parent="">
+        <item name="android:textColor">@color/secondary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+
+    <style name="FishBot.StatLabel" parent="">
+        <item name="android:textColor">@color/label</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+
+    <style name="FishBot.StatValue" parent="">
+        <item name="android:textColor">@color/label</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:gravity">center</item>
     </style>
 
     <style name="FishBot.Pill" parent="">

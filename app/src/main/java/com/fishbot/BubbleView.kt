@@ -4,54 +4,117 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 
 /**
- * The floating bubble itself: a plain round view that only redraws when its state changes.
- * Green while the screen is being captured, grey when it is not.
+ * The collapsed floating bubble: a small glassy disc that only redraws when its state changes.
+ * Green while capturing, amber while paused, grey when capture is off. A white dot marks
+ * recording, a pause glyph marks the paused state.
  */
 class BubbleView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40000000 }
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x59000000 }
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val gloss = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = dp(1.5f)
-        color = Color.WHITE
+        strokeWidth = dp(1.2f)
+        color = 0x59FFFFFF
     }
-    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF453A.toInt() }
+    private val clip = RectF()
+
+    private var shaderState = -1
+    private var shaderRadius = 0f
 
     var state: Int = IDLE
         set(value) {
             if (field != value) {
                 field = value
+                shaderState = -1
                 invalidate()
             }
         }
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
+    private fun baseColor(): Int = when (state) {
+        CAPTURING, RECORDING -> GREEN
+        PAUSED -> AMBER
+        else -> GREY
+    }
+
+    private fun lightColor(): Int = when (state) {
+        CAPTURING, RECORDING -> 0xFF7BF29B.toInt()
+        PAUSED -> 0xFFFFC44D.toInt()
+        else -> 0xFFB9B9BF.toInt()
+    }
+
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy) - dp(3f)
-        body.color = if (state == IDLE) GREY else GREEN
-        canvas.drawCircle(cx, cy + dp(1.5f), r, shadow)
+        if (r <= 0f) return
+
+        // Soft shadow under the disc.
+        canvas.drawCircle(cx, cy + dp(2f), r * 0.98f, shadow)
+
+        if (shaderState != state || shaderRadius != r) {
+            body.shader = RadialGradient(
+                cx - r * 0.35f, cy - r * 0.45f, r * 1.75f,
+                intArrayOf(lightColor(), baseColor()),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            shaderState = state
+            shaderRadius = r
+        }
         canvas.drawCircle(cx, cy, r, body)
-        canvas.drawCircle(cx, cy, r - dp(0.75f), ring)
-        if (state == RECORDING) canvas.drawCircle(cx, cy, r * 0.32f, dot)
+
+        // Glass gloss: a soft white wash across the top half.
+        clip.set(cx - r, cy - r, cx + r, cy + r)
+        canvas.save()
+        canvas.clipRect(clip)
+        gloss.shader = android.graphics.LinearGradient(
+            0f, cy - r, 0f, cy + r * 0.35f,
+            0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r, gloss)
+        canvas.restore()
+
+        canvas.drawCircle(cx, cy, r - dp(0.7f), ring)
+
+        when (state) {
+            PAUSED -> {
+                val bw = r * 0.17f
+                val bh = r * 0.44f
+                val gap = r * 0.13f
+                canvas.drawRoundRect(cx - gap - bw, cy - bh, cx - gap, cy + bh, bw * 0.6f, bw * 0.6f, glyph)
+                canvas.drawRoundRect(cx + gap, cy - bh, cx + gap + bw, cy + bh, bw * 0.6f, bw * 0.6f, glyph)
+            }
+            CAPTURING -> canvas.drawCircle(cx, cy, r * 0.3f, glyph)
+            RECORDING -> canvas.drawCircle(cx, cy, r * 0.3f, dot)
+            else -> canvas.drawCircle(cx, cy, r * 0.26f, glyph.apply { alpha = 120 })
+        }
+        glyph.alpha = 255
     }
 
     companion object {
         const val IDLE = 0
         const val CAPTURING = 1
         const val RECORDING = 2
+        const val PAUSED = 3
 
-        private val GREEN: Int = 0xFF34C759.toInt()
+        private val GREEN: Int = 0xFF30D158.toInt()
+        private val AMBER: Int = 0xFFFF9F0A.toInt()
         private val GREY: Int = 0xFF8E8E93.toInt()
     }
 }
