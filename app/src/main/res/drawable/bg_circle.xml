@@ -1,16 +1,78 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Circular icon button: black fill so the glyph sits on black, hairline edge to define it. -->
+<!-- Circular icon button: same glass treatment as the panels, glyph drawn on top. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
-        <shape android:shape="oval">
-            <solid android:color="#1A1A1A" />
-            <stroke android:width="1dp" android:color="#33FFFFFF" />
-        </shape>
-    </item>
+        <layer-list>
     <item>
         <shape android:shape="oval">
-            <solid android:color="#000000" />
-            <stroke android:width="1dp" android:color="#26FFFFFF" />
+            <solid android:color="#22FFFFFF" />
         </shape>
+    </item>
+    <item
+        android:height="1.2dp"
+        android:gravity="top"
+        android:left="11dp"
+        android:right="11dp"
+        android:top="2dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#00FFFFFF"
+                android:centerColor="#4CFFFFFF"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+    <item
+        android:height="1.2dp"
+        android:gravity="bottom"
+        android:left="11dp"
+        android:right="11dp"
+        android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#00FFFFFF"
+                android:centerColor="#2DFFFFFF"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+    <item>
+        <shape android:shape="oval">
+            <solid android:color="#14FFFFFF" />
+        </shape>
+    </item>
+    <item
+        android:height="1.2dp"
+        android:gravity="top"
+        android:left="11dp"
+        android:right="11dp"
+        android:top="2dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#00FFFFFF"
+                android:centerColor="#38FFFFFF"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+    <item
+        android:height="1.2dp"
+        android:gravity="bottom"
+        android:left="11dp"
+        android:right="11dp"
+        android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:angle="0"
+                android:startColor="#00FFFFFF"
+                android:centerColor="#21FFFFFF"
+                android:endColor="#00FFFFFF" />
+        </shape>
+    </item>
+        </layer-list>
     </item>
 </selector>

@@ -101,7 +101,14 @@ class BubbleView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, r, gloss)
         canvas.restore()
 
-        canvas.drawCircle(cx, cy, r - dp(0.7f), ring)
+        // Same edge light as the panels: a segment on the top and one on the bottom, nothing on
+        // the sides, so the disc reads as glass instead of a drawn ring.
+        clip.set(cx - r + dp(0.6f), cy - r + dp(0.6f), cx + r - dp(0.6f), cy + r - dp(0.6f))
+        ring.strokeWidth = dp(1.1f)
+        ring.color = 0x40FFFFFF
+        canvas.drawArc(clip, 248f, 44f, false, ring)
+        ring.color = 0x2BFFFFFF
+        canvas.drawArc(clip, 68f, 44f, false, ring)
 
         // A glyph is always drawn, so the bubble never reads as an empty circle:
         // pause bars while capturing, a play triangle when stopped or paused, a dot while recording.

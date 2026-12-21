@@ -1,28 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Capture pill on black: glass with a low-alpha lift, a hairline edge and a light-blue label. -->
+<!-- Capture pill: the same edge light, a touch stronger, with the light-blue label on top. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
-        <shape android:shape="rectangle">
-            <corners android:radius="30dp" />
-            <solid android:color="#2BFFFFFF" />
-            <stroke android:width="1dp" android:color="#3DFFFFFF" />
-        </shape>
-    </item>
-    <item android:state_enabled="false">
-        <shape android:shape="rectangle">
-            <corners android:radius="30dp" />
-            <solid android:color="#0FFFFFFF" />
-            <stroke android:width="1dp" android:color="#1AFFFFFF" />
-        </shape>
-    </item>
+        <layer-list>
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="30dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#21FFFFFF"
-                android:endColor="#12FFFFFF" />
-            <stroke android:width="1dp" android:color="#2EFFFFFF" />
+                android:startColor="#28FFFFFF"
+                android:endColor="#1AFFFFFF" />
         </shape>
+    </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="top"
+                android:left="34dp"
+                android:right="34dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#54FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="bottom"
+                android:left="34dp"
+                android:right="34dp"
+                android:top="0dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#54FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="30dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#1CFFFFFF"
+                android:endColor="#10FFFFFF" />
+        </shape>
+    </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="top"
+                android:left="34dp"
+                android:right="34dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#40FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="bottom"
+                android:left="34dp"
+                android:right="34dp"
+                android:top="0dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#40FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>

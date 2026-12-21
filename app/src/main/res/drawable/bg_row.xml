@@ -1,21 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One floating glass row on black: translucency and a hairline edge, no glow of its own. -->
+<!-- One floating glass row: same recipe, no side highlights. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
-        <shape android:shape="rectangle">
-            <corners android:radius="22dp" />
-            <solid android:color="#26FFFFFF" />
-            <stroke android:width="1dp" android:color="#33FFFFFF" />
-        </shape>
-    </item>
+        <layer-list>
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="22dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#17FFFFFF"
-                android:endColor="#0AFFFFFF" />
-            <stroke android:width="1dp" android:color="#1FFFFFFF" />
+                android:startColor="#28FFFFFF"
+                android:endColor="#1CFFFFFF" />
         </shape>
+    </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="top"
+                android:left="26dp"
+                android:right="26dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#46FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="bottom"
+                android:left="26dp"
+                android:right="26dp"
+                android:top="0dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#46FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="22dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#16FFFFFF"
+                android:endColor="#09FFFFFF" />
+        </shape>
+    </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="top"
+                android:left="26dp"
+                android:right="26dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#30FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="bottom"
+                android:left="26dp"
+                android:right="26dp"
+                android:top="0dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#30FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>
