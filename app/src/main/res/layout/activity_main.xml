@@ -1242,6 +1242,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:id="@+id/tvBubbleSub"
                         android:layout_marginTop="3dp"
                         android:text="@string/row_bubble_sub"
                         android:textColor="@color/secondary"

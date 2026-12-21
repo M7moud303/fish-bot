@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var swRecord: GlassSwitch
     private lateinit var swBubble: GlassSwitch
     private lateinit var rowBubble: View
+    private lateinit var tvBubbleSub: TextView
     private lateinit var rowRecord: View
     private lateinit var rowGallery: View
     private lateinit var rowSwipe: View
@@ -150,6 +151,7 @@ class MainActivity : Activity() {
         swRecord = findViewById(R.id.swRecord)
         swBubble = findViewById(R.id.swBubble)
         rowBubble = findViewById(R.id.rowBubble)
+        tvBubbleSub = findViewById(R.id.tvBubbleSub)
         rowRecord = findViewById(R.id.rowRecord)
         rowGallery = findViewById(R.id.rowGallery)
         rowSwipe = findViewById(R.id.rowSwipe)
@@ -236,6 +238,7 @@ class MainActivity : Activity() {
         }
 
         swBubble.onCheckedChange { wanted -> toggleBubble(wanted) }
+        applyBubbleGate()
         rowBubble.setOnClickListener { toggleBubble(!swBubble.isChecked) }
         rowRecord.setOnClickListener { toggleRecording() }
         rowGallery.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
@@ -849,6 +852,38 @@ class MainActivity : Activity() {
             return
         }
         startForegroundService(Intent(this, BubbleService::class.java))
+    }
+
+    /**
+     * The bubble needs accessibility and the overlay permission to be of any use, so it is held off
+     * and disabled until both are granted, with the reason on the row.
+     */
+    private fun applyBubbleGate() {
+        val a11y = isAccessibilityEnabled()
+        val overlay = Settings.canDrawOverlays(this)
+        val blocked = !a11y || !overlay
+        swBubble.isEnabled = !blocked
+        rowBubble.alpha = if (blocked) 0.55f else 1f
+        if (!blocked) {
+            tvBubbleSub.text = getString(R.string.row_bubble_sub)
+            return
+        }
+        swBubble.setCheckedQuietly(false)
+        getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
+            .edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
+        stopService(Intent(this, BubbleService::class.java))
+        tvBubbleSub.text = when {
+            !a11y && !overlay -> "محتاج خدمة Accessibility والظهور فوق التطبيقات"
+            !a11y -> "محتاج خدمة Accessibility الأول"
+            else -> "محتاج صلاحية الظهور فوق التطبيقات"
+        }
+    }
+
+    private fun isAccessibilityEnabled(): Boolean {
+        if (FishAccessibilityService.isConnected) return true
+        val expected = "$packageName/${FishAccessibilityService::class.java.name}"
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
     }
 
     /** Keeps the bubble switch and the running bubble in step with the saved choice. */

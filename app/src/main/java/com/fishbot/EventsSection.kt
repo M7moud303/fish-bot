@@ -16,6 +16,7 @@ import dev.glasskit.GlassSwitch
 class EventsSection(private val activity: Activity) {
 
     private val profile = GameProfiles.current()
+    private var noteView: TextView? = null
 
     fun bind(container: LinearLayout) {
         container.removeAllViews()
@@ -32,6 +33,14 @@ class EventsSection(private val activity: Activity) {
                 container.addView(row(event))
             }
         }
+
+        val note = TextView(activity)
+        note.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+        note.textSize = 12f
+        note.visibility = android.view.View.GONE
+        note.setPadding(0, dp(8), 0, 0)
+        container.addView(note)
+        noteView = note
 
         container.addView(monitorRow())
         container.addView(runButton())
@@ -249,8 +258,11 @@ class EventsSection(private val activity: Activity) {
             .show()
     }
 
+    /** Messages sit in the page above the buttons instead of floating over them. */
     private fun toast(message: String) {
-        android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_SHORT).show()
+        val view = noteView ?: return
+        view.text = message
+        view.visibility = android.view.View.VISIBLE
     }
 
     private fun label(text: String): TextView {
