@@ -233,13 +233,10 @@ class MainActivity : Activity() {
         // and big again the moment he scrolls back up.
         mainScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             val collapse = scrollY > dp(56)
-            if (tvCompactTitle.alpha != if (collapse) 1f else 0f) {
-                tvCompactTitle.animate().alpha(if (collapse) 1f else 0f).setDuration(160L).start()
-            }
-            val target = if (collapse) 0.15f else 1f
-            if (tvLargeTitle.alpha != target) {
-                tvLargeTitle.animate().alpha(target).setDuration(160L).start()
-            }
+            // Set straight away, not through an animator: the pinned title must be there the
+            // moment the page moves, even if the animator never gets a frame.
+            tvCompactTitle.alpha = if (collapse) 1f else 0f
+            tvLargeTitle.alpha = if (collapse) 0.15f else 1f
         }
 
         tvStopFinal.setOnClickListener {
