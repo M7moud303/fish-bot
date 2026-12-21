@@ -53,6 +53,7 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val counter = Executors.newSingleThreadExecutor()
     private var noteUntil = 0L
+    private var permTick = 0
     private var countedFor = -1
 
     private val ticker = object : Runnable {
@@ -156,7 +157,9 @@ class MainActivity : Activity() {
         swRecord.setCheckedQuietly(recording)
 
         refreshFrameCount()
-        refreshPermissions()
+        // Permission state changes rarely; reading it every fifth tick keeps the
+        // one-second refresh off the content provider.
+        if (permTick++ % 5 == 0) refreshPermissions()
 
         if (noteUntil != 0L && System.currentTimeMillis() > noteUntil) {
             noteUntil = 0L
@@ -353,6 +356,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         countedFor = -1
+        permTick = 0
         syncBubble()
         handler.post(ticker)
     }
