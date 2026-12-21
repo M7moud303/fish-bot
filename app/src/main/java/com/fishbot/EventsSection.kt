@@ -172,7 +172,10 @@ class EventsSection(private val activity: Activity) {
     private fun startRecording() {
         val service = FishAccessibilityService.instance
         if (service == null) {
-            toast("فعّل خدمة Accessibility الأول")
+            toast(
+                if (settingsSayEnabled()) "الخدمة مفعّلة بس لسه بتربط — جرب تاني بعد ثانية"
+                else "فعّل خدمة Accessibility الأول"
+            )
             return
         }
         if (!CaptureService.running) {
@@ -185,6 +188,17 @@ class EventsSection(private val activity: Activity) {
         }
         EventRecorder.start()
         toast("سجّل: العب الحدث مرة واحدة، وبعدها ارجع واقفل التسجيل")
+    }
+
+    /** The system list can say enabled before the service is actually bound to the app. */
+    private fun settingsSayEnabled(): Boolean {
+        val expected = "${activity.packageName}/${FishAccessibilityService::class.java.name}"
+        val short = "${activity.packageName}/.FishAccessibilityService"
+        val enabled = android.provider.Settings.Secure.getString(
+            activity.contentResolver,
+            android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        return enabled.split(':').any { it.equals(expected, true) || it.equals(short, true) }
     }
 
     private fun stopRecording() {

@@ -1024,6 +1024,10 @@ class MainActivity : Activity() {
         countedFor = -1
         permTick = 0
         syncBubble()
+        // Read the permissions again the moment we come back from the system settings, so the row
+        // never shows a state from before he granted it.
+        refreshPermissions()
+        applyBubbleGate()
         handler.post(ticker)
     }
 
