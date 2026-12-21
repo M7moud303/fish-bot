@@ -693,12 +693,9 @@ class MainActivity : Activity() {
         if (!::configRows.isInitialized) return
         configRows.removeAllViews()
         val config = BotConfigLoader.load(this)
+        // Only engine tuning lives here. Event numbers are read from the screen at run time, so
+        // nothing about an event is typed in by hand.
         val entries = listOf(
-            EditableSetting("maxDepth", R.string.setting_max_depth, config.maxDepth.toDouble(), unit = " م"),
-            EditableSetting("avoidUntilDepth", R.string.setting_avoid_until_depth, config.avoidUntilDepth.toDouble(), unit = " م"),
-            EditableSetting("ignoreFirstMeters", R.string.setting_ignore_first_meters, config.ignoreFirstMeters.toDouble(), unit = " م"),
-            EditableSetting("seats", R.string.setting_seats, config.seats.toDouble(), unit = ""),
-            EditableSetting("seatStartDepth", R.string.setting_seat_start_depth, config.seatStartDepth.toDouble(), unit = " م"),
             EditableSetting("tapDurationMs", R.string.setting_tap_duration, config.tapDurationMs.toDouble()),
             EditableSetting("swipeDurationMs", R.string.setting_swipe_duration, config.swipeDurationMs.toDouble()),
             EditableSetting("matchThreshold", R.string.setting_match_threshold, config.matchThreshold, decimal = true)
