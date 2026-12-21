@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
@@ -15,9 +16,11 @@ import android.media.ImageReader
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.view.Display
 import java.io.File
@@ -31,6 +34,32 @@ class CaptureService : Service() {
     companion object {
         @Volatile var status: String = "متوقف"
         @Volatile var running: Boolean = false
+
+        /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
+        @Volatile var recording: Boolean = false
+
+        /** How many frames recording mode has written since it was turned on. */
+        @Volatile var savedFrames: Int = 0
+
+        /** Turns recording mode on and resets the saved-frame counter. */
+        @JvmStatic
+        fun startRecording() {
+            savedFrames = 0
+            recording = true
+        }
+
+        /** Turns recording mode off. Frames already saved stay in the gallery. */
+        @JvmStatic
+        fun stopRecording() {
+            recording = false
+        }
+
+        /** Flips recording mode and returns the new state. */
+        @JvmStatic
+        fun toggleRecording(): Boolean {
+            if (recording) stopRecording() else startRecording()
+            return recording
+        }
     }
 
     private var projection: MediaProjection? = null
@@ -48,8 +77,13 @@ class CaptureService : Service() {
     private var frames = 0
     private var windowStart = 0L
     private var lastSave = 0L
+    private var lastRecordSave = 0L
+
+    private var config: BotConfig = BotConfig()
 
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+    private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val timeFormat = SimpleDateFormat("HH-mm-ss", Locale.US)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -126,6 +160,10 @@ class CaptureService : Service() {
         windowStart = System.currentTimeMillis()
         frames = 0
         lastSave = 0L
+        lastRecordSave = 0L
+
+        config = BotConfigLoader.load(this)
+        log("config: maxDepth=${config.maxDepth} seats=${config.seats} frameSaveEveryMs=${config.frameSaveEveryMs}")
 
         try {
             buildDisplay(true)
@@ -244,6 +282,16 @@ class CaptureService : Service() {
             val cost = System.currentTimeMillis() - t0
             lastSave = now
 
+            // Recording mode: the same frame also goes to the phone's visible gallery.
+            if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
+                lastRecordSave = now
+                try {
+                    if (saveFrame(bmp, now)) savedFrames++
+                } catch (e: Exception) {
+                    log("record save error: ${e.message}")
+                }
+            }
+
             val secs = (now - windowStart) / 1000.0
             val fps = if (secs > 0) frames / secs else 0.0
             status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fps, cw, chh, cost)
@@ -257,8 +305,70 @@ class CaptureService : Service() {
         }
     }
 
+    /**
+     * Saves one frame as Pictures/FishBot/<yyyy-MM-dd>/HH-mm-ss.jpg.
+     * API 29+ goes through MediaStore, so no storage permission is needed.
+     * Older APIs fall back to the app's own external files folder.
+     */
+    private fun saveFrame(bmp: Bitmap, whenMs: Long): Boolean {
+        val d = Date(whenMs)
+        val day = dayFormat.format(d)
+        val name = timeFormat.format(d) + ".jpg"
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FishBot/$day")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri == null) {
+                log("record: MediaStore insert returned null")
+                return false
+            }
+            val ok = try {
+                contentResolver.openOutputStream(uri).use { out ->
+                    out != null && bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                }
+            } catch (e: Exception) {
+                log("record: write failed: ${e.message}")
+                false
+            }
+            val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+            try {
+                contentResolver.update(uri, done, null, null)
+            } catch (e: Exception) {
+                log("record: finish failed: ${e.message}")
+            }
+            if (!ok) {
+                try {
+                    contentResolver.delete(uri, null, null)
+                } catch (e: Exception) {
+                    // nothing else to do
+                }
+            }
+            return ok
+        }
+
+        val base = getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: filesDir
+        val dir = File(File(base, "FishBot"), day)
+        if (!dir.exists() && !dir.mkdirs()) {
+            log("record: mkdirs failed for ${dir.absolutePath}")
+            return false
+        }
+        return try {
+            FileOutputStream(File(dir, name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            true
+        } catch (e: Exception) {
+            log("record: write failed: ${e.message}")
+            false
+        }
+    }
+
     override fun onDestroy() {
         log("stop")
+        recording = false
         running = false
         status = "متوقف"
         displayListener?.let { displayManager?.unregisterDisplayListener(it) }
