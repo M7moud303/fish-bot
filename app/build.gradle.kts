@@ -106,5 +106,7 @@ val verifyApkSigning by tasks.registering {
     }
 }
 
+tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(verifyKeystore) }
+
 // packageDebug produces the APK, so the check runs on every assembleDebug build.
 tasks.matching { it.name == "packageDebug" }.configureEach { finalizedBy(verifyApkSigning) }
