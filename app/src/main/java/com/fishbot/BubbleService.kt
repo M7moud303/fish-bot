@@ -223,12 +223,11 @@ class BubbleService : Service() {
 
             MotionEvent.ACTION_UP -> {
                 view.alpha = 1f
-                val heldMs = event.eventTime - downAt
                 if (dragging) {
                     dragging = false
                     snapToEdge(view, p)
                     savePosition(p)
-                } else if (heldMs >= 650L) {
+                } else if (BubbleGestures.isStopHold(downAt, event.eventTime, dragging)) {
                     // Held down: the bubble is a stop button for a live run, whatever else is stuck.
                     CaptureService.abortFromUserTouch("ضغطة طويلة على الفقاعة")
                 } else {

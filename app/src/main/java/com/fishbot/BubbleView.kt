@@ -30,13 +30,6 @@ class BubbleView @JvmOverloads constructor(
     }
     private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD9A441.toInt() }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF453A.toInt() }
-    private val carved = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xB3000000.toInt()
-        textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-        isFakeBoldText = true
-    }
-    private val carvedEdge = Paint(carved)
     private val clip = RectF()
     private val glyphPath = android.graphics.Path()
 
@@ -99,15 +92,6 @@ class BubbleView @JvmOverloads constructor(
         canvas.drawArc(clip, 248f, 44f, false, ring)
         ring.color = 0x2BFFFFFF
         canvas.drawArc(clip, 68f, 44f, false, ring)
-
-        // The 303 pressed into the disc, small and low, so the bubble speaks the same language as
-        // the buttons without the mark fighting the state glyph.
-        carved.textSize = r * 0.38f
-        carvedEdge.textSize = r * 0.38f
-        carvedEdge.color = 0x33FFFFFF
-        val markY = cy + r * 0.74f
-        canvas.drawText("303", cx, markY + dp(0.6f), carvedEdge)
-        canvas.drawText("303", cx, markY, carved)
 
         // A glyph is always drawn, so the bubble never reads as an empty circle:
         // pause bars while capturing, a play triangle when stopped or paused, a dot while recording.

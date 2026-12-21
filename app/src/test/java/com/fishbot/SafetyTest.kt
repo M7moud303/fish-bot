@@ -119,6 +119,22 @@ class SafetyTest {
     }
 
     @Test
+    fun theBubbleLongPressIsAStopTarget() {
+        assertTrue(
+            "a long hold on the bubble must count as a stop",
+            BubbleGestures.isStopHold(downAt = 1_000L, upAt = 1_000L + BubbleGestures.STOP_HOLD_MS, dragging = false)
+        )
+        assertFalse(
+            "a short tap opens the panel, it does not stop",
+            BubbleGestures.isStopHold(downAt = 1_000L, upAt = 1_300L, dragging = false)
+        )
+        assertFalse(
+            "dragging the bubble is not a stop",
+            BubbleGestures.isStopHold(downAt = 1_000L, upAt = 3_000L, dragging = true)
+        )
+    }
+
+    @Test
     fun theGateStartsClosed() {
         val gate = TapGate
         gate.monitorOnly = true
