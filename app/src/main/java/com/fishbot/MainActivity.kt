@@ -94,6 +94,7 @@ class MainActivity : Activity() {
     private lateinit var tvLiveSaved: TextView
     private lateinit var tvLiveSaveRate: TextView
     private lateinit var backdrop: BackdropView
+    private lateinit var headerPinned: View
 
     /** Fish the bot may catch this session; 10 at the start, 20 fully upgraded. */
     private var catchLimit = BotConfig.MIN_CATCH_LIMIT
@@ -208,6 +209,7 @@ class MainActivity : Activity() {
         tvLiveSaved = findViewById(R.id.tvLiveSaved)
         tvLiveSaveRate = findViewById(R.id.tvLiveSaveRate)
         backdrop = findViewById(R.id.bgGlow)
+        headerPinned = findViewById(R.id.headerPinned)
 
         catchLimit = BotConfigLoader.load(this).catchLimit
             .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
@@ -235,7 +237,8 @@ class MainActivity : Activity() {
             val collapse = scrollY > dp(56)
             // Set straight away, not through an animator: the pinned title must be there the
             // moment the page moves, even if the animator never gets a frame.
-            tvCompactTitle.alpha = if (collapse) 1f else 0f
+            headerPinned.alpha = if (collapse) 1f else 0f
+            tvCompactTitle.alpha = 1f
             tvLargeTitle.alpha = if (collapse) 0.15f else 1f
         }
 
