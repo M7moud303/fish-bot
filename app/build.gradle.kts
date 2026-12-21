@@ -92,9 +92,11 @@ val verifyApkSigning by tasks.registering {
             logger.lifecycle("apksigner not found - skipped the APK certificate check")
             return@doLast
         }
-        val out = providers.exec {
+        // apksigner writes its report to stderr, so read both streams.
+        val run = providers.exec {
             commandLine(apksigner.absolutePath, "verify", "--print-certs", apk.absolutePath)
-        }.standardOutput.asText.get()
+        }
+        val out = run.standardOutput.asText.get() + "\n" + run.errorOutput.asText.get()
         val got = out.lineSequence()
             .firstOrNull { it.startsWith("Signer #1 certificate SHA-256 digest:") }
             ?.substringAfter(":")?.trim()?.replace(":", "")?.uppercase()
