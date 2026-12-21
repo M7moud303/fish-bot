@@ -17,7 +17,7 @@ data class BotConfig(
     val maxDepth: Int = 560,
     val avoidUntilDepth: Int = 300,
     val ignoreFirstMeters: Int = 15,
-    val catchLimit: Int = 20,
+    val catchLimit: Int = MAX_CATCH_LIMIT,
     val seats: Int = 5,
     val seatStartDepth: Int = 15,
     val tapDurationMs: Long = 60L,
@@ -25,7 +25,16 @@ data class BotConfig(
     val frameSaveEveryMs: Long = 1000L,
     val matchThreshold: Double = 0.82,
     val fishTableFile: String = "fish.json"
-)
+) {
+    companion object {
+        /** The catch limit starts at 10 and reaches 20 through the event's upgrades. */
+        const val MIN_CATCH_LIMIT = 10
+        const val MAX_CATCH_LIMIT = 20
+    }
+}
+
+/** One row of the upgrade table: how many upgrades bought, and the catch limit that follows. */
+data class CatchLimitRow(val upgrades: Int = 0, val limit: Int = 0)
 
 /**
  * Reads config.json and fish.json from the APK assets.
@@ -64,16 +73,55 @@ object BotConfigLoader {
             5 -> 200L
             else -> return false
         }
-        return try {
-            val file = File(context.filesDir, "config.json")
-            val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
-            val json = JSONObject(source).put("frameSaveEveryMs", interval)
-            file.writeText(json.toString(2))
-            true
-        } catch (_: Throwable) {
-            false
-        }
+        return writeConfigValue(context, "frameSaveEveryMs", interval)
     }
+
+    /**
+     * Save the catch limit the bot counts against. The value is clamped to the range the event
+     * actually uses (10 at the start, 20 fully upgraded), so a typo can never set it to 0.
+     */
+    fun setCatchLimit(context: Context, limit: Int): Boolean {
+        val value = limit.coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
+        return writeConfigValue(context, "catchLimit", value)
+    }
+
+    /** Writes one key into the writable config.json, keeping every other value as it is. */
+    private fun writeConfigValue(context: Context, key: String, value: Any): Boolean = try {
+        val file = File(context.filesDir, "config.json")
+        val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
+        val json = JSONObject(source).put(key, value)
+        file.writeText(json.toString(2))
+        true
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * The upgrade table from assets/catch_limits.json: upgrade count to catch limit. It is read from
+     * a file on purpose, so the real numbers can be corrected later without touching the code.
+     */
+    fun loadCatchLimits(context: Context): List<CatchLimitRow> {
+        val text = readAsset(context, "catch_limits.json") ?: return defaultCatchLimits()
+        val root = try {
+            JSONObject(text)
+        } catch (_: Throwable) {
+            return defaultCatchLimits()
+        }
+        val arr = root.optJSONArray("rows") ?: return defaultCatchLimits()
+        val out = ArrayList<CatchLimitRow>()
+        for (i in 0 until arr.length()) {
+            val row = arr.optJSONObject(i) ?: continue
+            val upgrades = row.optInt("upgrades", -1)
+            val limit = row.optInt("limit", -1)
+            if (upgrades < 0 || limit <= 0) continue
+            out.add(CatchLimitRow(upgrades, limit))
+        }
+        return out.ifEmpty { defaultCatchLimits() }
+    }
+
+    /** One upgrade, one more fish allowed: the estimate shown until the real numbers are known. */
+    private fun defaultCatchLimits(): List<CatchLimitRow> =
+        (0..10).map { CatchLimitRow(it, BotConfig.MIN_CATCH_LIMIT + it) }
 
     private fun readWritableConfig(context: Context): String? = try {
         File(context.filesDir, "config.json").takeIf { it.isFile }?.readText()

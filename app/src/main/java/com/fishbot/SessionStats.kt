@@ -52,6 +52,17 @@ object SessionStats {
         p.edit().putInt(K_SESSIONS, p.getInt(K_SESSIONS, 0) + 1).apply()
     }
 
+    /**
+     * Fish caught in the session running right now. The catch limit is checked against this, so
+     * the bot stops fishing on its own count instead of a number read off the screen.
+     */
+    @Synchronized
+    fun liveCatches(): Int = if (inSession) liveFish else 0
+
+    /** Stars collected in the session running right now. */
+    @Synchronized
+    fun liveStarCount(): Int = if (inSession) liveStars else 0
+
     /** Records one caught fish. Harmless when no session is running. */
     @Synchronized
     fun recordCatch(stars: Int, depth: Int) {

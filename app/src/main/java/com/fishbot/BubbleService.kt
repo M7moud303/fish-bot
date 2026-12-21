@@ -274,13 +274,15 @@ class BubbleService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(20).toFloat()
-                setColor(0xF0161618.toInt())
-                setStroke(dp(1), 0x33FFFFFF)
+            // Frosted glass: a soft vertical wash, a hairline light edge, generous rounding.
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xF2202026.toInt(), 0xF0101014.toInt())
+            ).apply {
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), 0x3DFFFFFF)
             }
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(7), dp(7), dp(7), dp(7))
         }
 
         val header = LinearLayout(this).apply {
@@ -364,7 +366,37 @@ class BubbleService : Service() {
             stopService(Intent(this, CaptureService::class.java))
             applyState()
         }
+
+        // A hairline separates capture actions from taking the bubble off the screen.
+        root.addView(
+            View(this).apply { setBackgroundColor(0x24FFFFFF) },
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                dp(1)
+            ).also { it.setMargins(dp(10), dp(5), dp(10), dp(5)) }
+        )
+        actionRow(root, R.drawable.ic_remove, getString(R.string.bubble_remove), AMBER) {
+            removeBubbleForGood()
+        }
         return root
+    }
+
+    /**
+     * Takes the overlay off the screen for good: the window is removed, not hidden, and the switch
+     * on the app's main screen is the way to bring it back. Capture itself keeps running.
+     */
+    private fun removeBubbleForGood() {
+        prefs().edit()
+            .putBoolean(KEY_BUBBLE_ON, false)
+            .putBoolean(KEY_EXPANDED, false)
+            .apply()
+        collapsePanel()
+        val wm = windowManager
+        bubble?.let { view -> runCatching { wm?.removeView(view) } }
+        bubble = null
+        bubbleParams = null
+        toast(getString(R.string.bubble_removed))
+        stopSelf()
     }
 
     private fun actionRow(

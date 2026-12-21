@@ -113,4 +113,30 @@
     <string name="bubble_stop">إغلاق الالتقاط نهائي</string>
     <string name="bubble_on">مفعّل</string>
     <string name="bubble_off">مقفول</string>
+
+    <!-- إزالة الفقاعة من الشاشة -->
+    <string name="row_bubble_remove">إزالة الفقاعة من الشاشة</string>
+    <string name="bubble_remove">إزالة الفقاعة من الشاشة</string>
+    <string name="bubble_removed">الفقاعة اتشالت من الشاشة</string>
+    <string name="msg_bubble_removed">الفقاعة اتشالت من الشاشة خالص — ترجّعها من المفتاح اللي فوق</string>
+
+    <!-- حد الصيد -->
+    <string name="section_catch">حد الصيد</string>
+    <string name="catch_limit_title">حد الصيد في الجلسة</string>
+    <string name="catch_limit_sub">بيبدأ من ١٠ وبيوصل ٢٠ مع الترقيات</string>
+    <string name="catch_limit_decrease">قلل حد الصيد</string>
+    <string name="catch_limit_increase">زوّد حد الصيد</string>
+    <string name="catch_minus">−</string>
+    <string name="catch_plus">+</string>
+    <string name="catch_limit_saved">حد الصيد بقى %1$d</string>
+    <string name="catch_limit_failed">تعذر حفظ حد الصيد في config.json</string>
+    <string name="catch_limit_progress">الصيد في الجلسة: %1$d / %2$d</string>
+    <string name="catch_limit_reached">وصلنا حد الصيد (%1$d) — الصيد وقف</string>
+    <string name="catch_table_title">جدول الترقيات</string>
+    <string name="catch_table_upgrades">الترقيات</string>
+    <string name="catch_table_limit">حد الصيد</string>
+    <string name="catch_table_note">الجدول تقديري — بيتظبط لما نتأكد أرقام كل ترقية</string>
+
+    <!-- إحصائيات مباشرة -->
+    <string name="stat_live">الآن — مباشر</string>
 </resources>

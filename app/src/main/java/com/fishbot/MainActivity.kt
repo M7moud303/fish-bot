@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.RenderEffect
 import android.graphics.Shader
+import android.graphics.Typeface
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Build
@@ -17,10 +18,12 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -65,6 +68,23 @@ class MainActivity : Activity() {
     private lateinit var tvStatDepthBest: TextView
     private lateinit var tvStatSessionsLast: TextView
     private lateinit var tvStatSessionsBest: TextView
+
+    private lateinit var tvBubbleRemove: TextView
+    private lateinit var tvCatchLimit: TextView
+    private lateinit var btnCatchMinus: TextView
+    private lateinit var btnCatchPlus: TextView
+    private lateinit var tvCatchProgress: TextView
+    private lateinit var catchTableRows: LinearLayout
+    private lateinit var tvLiveFps: TextView
+    private lateinit var tvLiveSize: TextView
+    private lateinit var tvLiveCost: TextView
+    private lateinit var tvLiveSaved: TextView
+    private lateinit var tvLiveSaveRate: TextView
+    private lateinit var backdrop: BackdropView
+
+    /** Fish the bot may catch this session; 10 at the start, 20 fully upgraded. */
+    private var catchLimit = BotConfig.MIN_CATCH_LIMIT
+    private var limitNoted = false
 
     private var seenErrorAt = 0L
     private var seenFrameAt = 0L
@@ -135,6 +155,28 @@ class MainActivity : Activity() {
         tvStatDepthBest = findViewById(R.id.tvStatDepthBest)
         tvStatSessionsLast = findViewById(R.id.tvStatSessionsLast)
         tvStatSessionsBest = findViewById(R.id.tvStatSessionsBest)
+
+        tvBubbleRemove = findViewById(R.id.tvBubbleRemove)
+        tvCatchLimit = findViewById(R.id.tvCatchLimit)
+        btnCatchMinus = findViewById(R.id.btnCatchMinus)
+        btnCatchPlus = findViewById(R.id.btnCatchPlus)
+        tvCatchProgress = findViewById(R.id.tvCatchProgress)
+        catchTableRows = findViewById(R.id.catchTableRows)
+        tvLiveFps = findViewById(R.id.tvLiveFps)
+        tvLiveSize = findViewById(R.id.tvLiveSize)
+        tvLiveCost = findViewById(R.id.tvLiveCost)
+        tvLiveSaved = findViewById(R.id.tvLiveSaved)
+        tvLiveSaveRate = findViewById(R.id.tvLiveSaveRate)
+        backdrop = findViewById(R.id.bgGlow)
+
+        catchLimit = BotConfigLoader.load(this).catchLimit
+            .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
+        CaptureService.loadCatchLimit(this)
+        renderCatchLimit()
+        renderCatchTable()
+        btnCatchMinus.setOnClickListener { changeCatchLimit(-1) }
+        btnCatchPlus.setOnClickListener { changeCatchLimit(1) }
+        tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
         // One button, three states: start, pause, resume. It never frees the projection;
         // that is the separate red line below it.
@@ -210,20 +252,35 @@ class MainActivity : Activity() {
             )
         )
 
-        tvFpsValue.text =
+        val fpsText =
             if (running) String.format(Locale.US, "%.1f", CaptureService.measuredCaptureRate())
             else "0.0"
-        tvSavedFpsValue.text = String.format(Locale.US, "%.1f", CaptureService.measuredSaveRate())
-        tvSizeValue.text =
+        val saveRateText = String.format(Locale.US, "%.1f", CaptureService.measuredSaveRate())
+        val sizeText =
             if (CaptureService.frameWidth > 0 && CaptureService.frameHeight > 0)
                 "${CaptureService.frameWidth}×${CaptureService.frameHeight}"
             else getString(R.string.value_none)
-        tvCostValue.text =
+        val costText =
             if (running && CaptureService.costMs > 0) "${CaptureService.costMs} ms"
             else getString(R.string.value_none)
+        val savedText = CaptureService.savedFrames.toString()
 
-        tvSavedValue.text = CaptureService.savedFrames.toString()
+        // The same live numbers appear twice on purpose: once in the state card, once in the
+        // statistics card beside the last-session and best values.
+        tvFpsValue.text = fpsText
+        tvSavedFpsValue.text = saveRateText
+        tvSizeValue.text = sizeText
+        tvCostValue.text = costText
+        tvSavedValue.text = savedText
+
+        tvLiveFps.text = fpsText
+        tvLiveSaveRate.text = saveRateText
+        tvLiveSize.text = sizeText
+        tvLiveCost.text = costText
+        tvLiveSaved.text = savedText
+
         updateSaveRateButtons()
+        refreshCatchLimit(running)
 
         btnPrimary.setText(
             when {
@@ -245,9 +302,24 @@ class MainActivity : Activity() {
         reportRecordingEvents(recording)
 
         refreshFrameCount()
+        // The backdrop follows the state: neutral idle, warm red capturing, amber paused.
+        backdrop.state = when {
+            !running -> BackdropView.IDLE
+            paused -> BackdropView.PAUSED
+            else -> BackdropView.CAPTURING
+        }
+
+        tvBubbleRemove.visibility =
+            if (getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
+                    .getBoolean(BubbleService.KEY_BUBBLE_ON, false)
+            ) View.VISIBLE else View.GONE
+
         // Permission state changes rarely; reading it every fifth tick keeps the
         // one-second refresh off the content provider.
-        if (permTick++ % 5 == 0) refreshPermissions()
+        if (permTick++ % 5 == 0) {
+            refreshPermissions()
+            syncBubble()
+        }
 
         if (noteUntil != 0L && System.currentTimeMillis() > noteUntil) {
             noteUntil = 0L
@@ -338,12 +410,15 @@ class MainActivity : Activity() {
         tvStatSessionsBest.text = SessionStats.sessions(this).toString()
     }
 
-    /** Frosted glass: a real blur of the soft backdrop on API 31+, a plain gradient below. */
+    /** Frosted glass: a deep real blur of the soft backdrop on API 31+, a plain gradient below. */
     private fun applyGlass() {
-        val backdrop = findViewById<View>(R.id.bgGlow)
+        val view = findViewById<View>(R.id.bgGlow)
         if (Build.VERSION.SDK_INT >= 31) {
-            val r = 48f * resources.displayMetrics.density
-            backdrop.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+            val r = 56f * resources.displayMetrics.density
+            view.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
+            // Slightly larger than the screen so the blurred edge never shows.
+            view.scaleX = 1.12f
+            view.scaleY = 1.12f
         }
     }
 
@@ -356,6 +431,98 @@ class MainActivity : Activity() {
             runOnUiThread { tvGalleryValue.text = n.toString() }
         }
     }
+
+    /**
+     * Removes the overlay window from the screen for good: the service stops and its saved choice
+     * is cleared, so nothing brings it back on its own. The switch above is the way to return it.
+     */
+    private fun removeBubbleFromScreen() {
+        getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
+            .edit()
+            .putBoolean(BubbleService.KEY_BUBBLE_ON, false)
+            .putBoolean(BubbleService.KEY_EXPANDED, false)
+            .apply()
+        stopService(Intent(this, BubbleService::class.java))
+        swBubble.setCheckedQuietly(false)
+        tvBubbleRemove.visibility = View.GONE
+        showNote(getString(R.string.msg_bubble_removed))
+    }
+
+    /** Steps the catch limit by [delta], saves it, and applies it to the running capture at once. */
+    private fun changeCatchLimit(delta: Int) {
+        val next = (catchLimit + delta).coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
+        if (next == catchLimit) return
+        if (!CaptureService.setCatchLimit(this, next)) {
+            Toast.makeText(this, R.string.catch_limit_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+        catchLimit = next
+        limitNoted = false
+        renderCatchLimit()
+        renderCatchTable()
+        showNote(getString(R.string.catch_limit_saved, next))
+        refresh()
+    }
+
+    private fun renderCatchLimit() {
+        if (!::tvCatchLimit.isInitialized) return
+        tvCatchLimit.text = catchLimit.toString()
+        btnCatchMinus.alpha = if (catchLimit > BotConfig.MIN_CATCH_LIMIT) 1f else 0.3f
+        btnCatchPlus.alpha = if (catchLimit < BotConfig.MAX_CATCH_LIMIT) 1f else 0.3f
+    }
+
+    /** The upgrade table, read from assets/catch_limits.json so the numbers stay editable. */
+    private fun renderCatchTable() {
+        if (!::catchTableRows.isInitialized) return
+        catchTableRows.removeAllViews()
+        for (row in BotConfigLoader.loadCatchLimits(this)) {
+            val current = row.limit == catchLimit
+            val line = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(dp(16), 0, dp(16), 0)
+                minimumHeight = dp(30)
+            }
+            val upgrades = TextView(this).apply {
+                text = row.upgrades.toString()
+                textSize = 13f
+                setTextColor(getColor(if (current) R.color.orange else R.color.label))
+                layoutParams =
+                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val limit = TextView(this).apply {
+                text = row.limit.toString()
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(getColor(if (current) R.color.orange else R.color.secondary))
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    dp(90), LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+            }
+            line.addView(upgrades)
+            line.addView(limit)
+            catchTableRows.addView(line)
+        }
+    }
+
+    /** Session progress against the limit, and one note the first time the limit is reached. */
+    private fun refreshCatchLimit(running: Boolean) {
+        if (!::tvCatchProgress.isInitialized) return
+        val caught = CaptureService.catchesThisSession()
+        tvCatchProgress.text = getString(R.string.catch_limit_progress, caught, catchLimit)
+        val full = running && CaptureService.limitReached()
+        tvCatchProgress.setTextColor(getColor(if (full) R.color.orange else R.color.secondary))
+        if (full && !limitNoted) {
+            limitNoted = true
+            showNote(getString(R.string.catch_limit_reached, catchLimit))
+        } else if (!full) {
+            limitNoted = false
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /** Turns the floating bubble on or off, asking for the overlay permission the first time. */
     private fun toggleBubble(want: Boolean) {

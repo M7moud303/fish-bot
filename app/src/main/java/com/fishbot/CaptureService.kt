@@ -139,6 +139,41 @@ class CaptureService : Service() {
         @Volatile var frameHeight: Int = 0
         @Volatile var costMs: Long = 0L
 
+        /** Fish the bot is allowed to catch this session, from config.json (10 to 20). */
+        @Volatile var catchLimit: Int = BotConfig.MAX_CATCH_LIMIT
+            private set
+
+        /** Reads the saved catch limit; called when capture starts so the gate is never stale. */
+        @JvmStatic
+        fun loadCatchLimit(context: Context) {
+            catchLimit = BotConfigLoader.load(context).catchLimit
+                .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
+        }
+
+        /** Stores a new catch limit and applies it to the running service immediately. */
+        @JvmStatic
+        fun setCatchLimit(context: Context, limit: Int): Boolean {
+            val value = limit.coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
+            if (!BotConfigLoader.setCatchLimit(context, value)) return false
+            catchLimit = value
+            activeService?.let { service -> service.config = service.config.copy(catchLimit = value) }
+            return true
+        }
+
+        /** Fish counted by the bot in the session running right now. */
+        @JvmStatic
+        fun catchesThisSession(): Int = SessionStats.liveCatches()
+
+        /** True once the session has caught as many fish as the limit allows. */
+        @JvmStatic
+        fun limitReached(): Boolean =
+            catchLimit in BotConfig.MIN_CATCH_LIMIT..BotConfig.MAX_CATCH_LIMIT &&
+                SessionStats.liveCatches() >= catchLimit
+
+        /** Every fishing tap asks this first, so the bot stops by itself at the limit. */
+        @JvmStatic
+        fun fishingAllowed(): Boolean = !limitReached()
+
         /** Turns recording mode on and resets the saved-frame counter. */
         @JvmStatic
         fun startRecording() {
@@ -252,6 +287,8 @@ class CaptureService : Service() {
         }
 
         log("start: foreground ok")
+
+        loadCatchLimit(this)
 
         val code = intent?.getIntExtra("code", 0) ?: 0
         val data = intent?.getParcelableExtra<Intent>("data")

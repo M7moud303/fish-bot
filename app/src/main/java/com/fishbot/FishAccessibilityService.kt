@@ -48,8 +48,11 @@ class FishAccessibilityService : AccessibilityService() {
         }, null)
     }
 
-    fun tap(x: Float, y: Float, durationMs: Long = 60L): Boolean =
-        swipe(x, y, x, y, durationMs)
+    /** A tap is a fishing action, so it is refused once the session has reached the catch limit. */
+    fun tap(x: Float, y: Float, durationMs: Long = 60L): Boolean {
+        if (!CaptureService.fishingAllowed()) return false
+        return swipe(x, y, x, y, durationMs)
+    }
 
     companion object {
         private const val TAG = "FishBotA11y"
