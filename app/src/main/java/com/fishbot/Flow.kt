@@ -57,18 +57,45 @@ data class Flow(val events: List<FlowEvent>) {
 object FlowLoader {
 
     fun load(context: Context, profile: GameProfile): Flow {
-        val text = try {
-            context.assets.open("games/${profile.id}/profile.json").bufferedReader().use { it.readText() }
-        } catch (e: Exception) {
-            return Flow(emptyList())
+        val roots = ArrayList<JSONObject>()
+        for (text in listOf(assetText(context, profile.id), recordedText(context, profile.id))) {
+            if (text == null) continue
+            try {
+                roots.add(JSONObject(text))
+            } catch (e: Exception) {
+                // ignore a malformed source, the other one still loads
+            }
         }
-        val root = try {
-            JSONObject(text)
-        } catch (e: Exception) {
-            return Flow(emptyList())
-        }
-        val array = root.optJSONArray("events") ?: root.optJSONArray("flow") ?: return Flow(emptyList())
+        if (roots.isEmpty()) return Flow(emptyList())
         val events = ArrayList<FlowEvent>()
+        val seen = HashSet<String>()
+        for (root in roots.asReversed()) {
+            val array = root.optJSONArray("events") ?: root.optJSONArray("flow") ?: continue
+            loadEvents(context, array, events, seen)
+        }
+        return Flow(events)
+    }
+
+    private fun assetText(context: Context, profileId: String): String? = try {
+        context.assets.open("games/$profileId/profile.json").bufferedReader().use { it.readText() }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Events he recorded himself live in app storage, so they never have to be rebuilt into the APK. */
+    private fun recordedText(context: Context, profileId: String): String? = try {
+        val file = java.io.File(context.filesDir, "profiles/$profileId/profile.json")
+        if (file.isFile) file.readText() else null
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun loadEvents(
+        context: Context,
+        array: org.json.JSONArray,
+        events: MutableList<FlowEvent>,
+        seen: MutableSet<String>
+    ) {
         for (i in 0 until array.length()) {
             val event = array.optJSONObject(i) ?: continue
             val stepsJson = event.optJSONArray("steps") ?: continue
@@ -102,16 +129,27 @@ object FlowLoader {
             }
             if (steps.isEmpty()) continue
             val id = event.optString("id", "event-$i")
+            if (seen.contains(id)) continue
             val entry = event.optString("entry").takeIf { it.isNotBlank() && exists(context, it) }
+            seen.add(id)
             events.add(FlowEvent(id = id, name = event.optString("name", id), entry = entry, steps = steps))
         }
-        return Flow(events)
     }
 
-    private fun exists(context: Context, path: String): Boolean = try {
-        context.assets.open(path).close()
-        true
+    /** An image is either a recorded file in app storage or a file inside the APK. */
+    fun exists(context: Context, path: String): Boolean = try {
+        if (path.startsWith("/")) java.io.File(path).isFile else context.assets.open(path).close().let { true }
     } catch (e: Exception) {
         false
+    }
+
+    fun openImage(context: Context, path: String): android.graphics.Bitmap? = try {
+        if (path.startsWith("/")) {
+            android.graphics.BitmapFactory.decodeFile(path)
+        } else {
+            context.assets.open(path).use { android.graphics.BitmapFactory.decodeStream(it) }
+        }
+    } catch (e: Exception) {
+        null
     }
 }

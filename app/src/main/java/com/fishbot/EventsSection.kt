@@ -35,6 +35,7 @@ class EventsSection(private val activity: Activity) {
 
         container.addView(monitorRow())
         container.addView(runButton())
+        container.addView(recordButton())
     }
 
     private fun row(event: FlowEvent): LinearLayout {
@@ -139,6 +140,117 @@ class EventsSection(private val activity: Activity) {
             ).show()
         }
         return button
+    }
+
+    /** Plays once with the bot watching, then shows what it extracted so he can fix it first. */
+    private fun recordButton(): Button {
+        val button = Button(activity)
+        button.text = if (EventRecorder.active) "اقفل التسجيل" else "سجّل حدث"
+        button.textSize = 14f
+        button.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+        button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        button.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(48)
+        ).apply { topMargin = dp(10) }
+        button.setOnClickListener {
+            if (EventRecorder.active) stopRecording() else startRecording()
+            (it.parent as? LinearLayout)?.let { section -> bind(section) }
+        }
+        return button
+    }
+
+    private fun startRecording() {
+        val service = FishAccessibilityService.instance
+        if (service == null) {
+            toast("فعّل خدمة Accessibility الأول")
+            return
+        }
+        if (!CaptureService.running) {
+            toast("شغّل التقاط الشاشة الأول")
+            return
+        }
+        if (!service.startTapCapture()) {
+            toast("مش قادر أبدأ التسجيل")
+            return
+        }
+        EventRecorder.start()
+        toast("سجّل: العب الحدث مرة واحدة، وبعدها ارجع واقفل التسجيل")
+    }
+
+    private fun stopRecording() {
+        FishAccessibilityService.instance?.stopTapCapture()
+        val steps = EventRecorder.stop()
+        if (steps.isEmpty()) {
+            toast("مفيش خطوات اتسجلت")
+            return
+        }
+        showReview(steps)
+    }
+
+    /** The review: a thumbnail per step, delete what is wrong, then save into the profile. */
+    private fun showReview(recorded: List<EventRecorder.Step>) {
+        val steps = recorded.toMutableList()
+        val scroll = android.widget.ScrollView(activity)
+        val list = LinearLayout(activity)
+        list.orientation = LinearLayout.VERTICAL
+        list.setPadding(dp(16), dp(12), dp(16), dp(4))
+        scroll.addView(list)
+
+        fun render() {
+            list.removeAllViews()
+            for ((index, step) in steps.withIndex()) {
+                val row = LinearLayout(activity)
+                row.orientation = LinearLayout.HORIZONTAL
+                row.gravity = Gravity.CENTER_VERTICAL
+                row.setPadding(0, dp(8), 0, dp(8))
+
+                val thumb = android.widget.ImageView(activity)
+                thumb.setImageBitmap(step.crop)
+                thumb.layoutParams = LinearLayout.LayoutParams(dp(64), dp(64))
+                row.addView(thumb)
+
+                val text = TextView(activity)
+                text.text = "خطوة ${index + 1}" + if (step.taps > 1) " (×${step.taps})" else ""
+                text.setTextColor(activity.getColor(dev.glasskit.R.color.label))
+                text.textSize = 13f
+                text.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                text.setPadding(dp(12), 0, 0, 0)
+                row.addView(text)
+
+                val remove = Button(activity)
+                remove.text = "حذف"
+                remove.textSize = 12f
+                remove.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+                remove.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+                remove.minWidth = 0
+                remove.minHeight = 0
+                remove.layoutParams = LinearLayout.LayoutParams(dp(64), dp(36))
+                remove.setOnClickListener {
+                    steps.removeAt(index)
+                    render()
+                }
+                row.addView(remove)
+                list.addView(row)
+            }
+        }
+        render()
+
+        android.app.AlertDialog.Builder(activity)
+            .setTitle("الخطوات اللي اتسجلت")
+            .setView(scroll)
+            .setPositiveButton("احفظ") { _, _ ->
+                val id = "event-" + System.currentTimeMillis() / 1000
+                val saved = EventRecorder.save(activity, profile, id, "حدث جديد", steps)
+                toast(if (saved) "اتحفظ في البروفايل" else "الحفظ فشل")
+                bind(activity.findViewById(R.id.eventsSection))
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun toast(message: String) {
+        android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_SHORT).show()
     }
 
     private fun label(text: String): TextView {

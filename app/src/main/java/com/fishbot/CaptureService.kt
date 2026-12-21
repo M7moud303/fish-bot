@@ -536,6 +536,7 @@ class CaptureService : Service() {
                 status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
             }
 
+            EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSize().first.toFloat() / bmp.width else 1f)
             runFlow(bmp, now)
         } catch (e: Exception) {
             noteError("حفظ الفريم فشل: ${e.message}")
@@ -627,11 +628,7 @@ class CaptureService : Service() {
         flowStatus = runner.status
     }
 
-    private fun loadStepTemplate(path: String): Bitmap? = try {
-        assets.open(path).use { BitmapFactory.decodeStream(it) }
-    } catch (e: Exception) {
-        null
-    }
+    private fun loadStepTemplate(path: String): Bitmap? = FlowLoader.openImage(this, path)
 
     private fun saveFrame(bmp: Bitmap, whenMs: Long): Boolean {
         val d = Date(whenMs)

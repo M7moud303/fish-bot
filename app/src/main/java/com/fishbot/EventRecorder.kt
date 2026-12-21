@@ -1,0 +1,184 @@
+package com.fishbot
+
+import android.content.Context
+import android.graphics.Bitmap
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.util.ArrayDeque
+
+/**
+ * Turns one played event into a profile entry. While it is armed it keeps a short ring of small
+ * frames and every tap he makes; when it stops it cuts a small crop around each distinct tap point,
+ * groups repeated taps into one repeating step, and writes the whole thing in the format the flow
+ * engine already reads.
+ */
+object EventRecorder {
+
+    data class Tap(val ts: Long, val x: Float, val y: Float)
+
+    data class Step(
+        val id: String,
+        val crop: Bitmap,
+        val taps: Int,
+        val action: StepAction = StepAction.TAP
+    )
+
+    /** How long a recording may run before it stops itself. */
+    const val MAX_MS = 6 * 60 * 1000L
+
+    private const val RING = 6
+    private const val FRAME_SCALE = 3
+    private const val CROP_PX = 220f
+    private const val SAME_POINT_PX = 60f
+
+    private val taps = ArrayList<Tap>()
+    private val frames = ArrayDeque<Pair<Long, Bitmap>>()
+
+    @Volatile
+    var active = false
+        private set
+
+    @Volatile
+    var startedAt = 0L
+        private set
+
+    @Volatile
+    var frameScale = FRAME_SCALE
+        private set
+
+    fun start() {
+        taps.clear()
+        frames.clear()
+        startedAt = System.currentTimeMillis()
+        active = true
+    }
+
+    fun cancel() {
+        active = false
+        taps.clear()
+        frames.clear()
+    }
+
+    /** Called from the capture loop with each processed frame, in screen pixels already scaled. */
+    fun onFrame(frame: Bitmap, ts: Long, scale: Float) {
+        if (!active) return
+        frameScale = scale
+        if (System.currentTimeMillis() - startedAt > MAX_MS) {
+            active = false
+            return
+        }
+        synchronized(frames) {
+            frames.addLast(ts to frame.copy(Bitmap.Config.RGB_565, false))
+            while (frames.size > RING) frames.removeFirst()?.second?.recycle()
+        }
+    }
+
+    fun onTap(x: Float, y: Float) {
+        if (!active) return
+        taps.add(Tap(System.currentTimeMillis(), x, y))
+    }
+
+    /** Cuts the crops and returns the steps; the caller shows them for review before saving. */
+    fun stop(): List<Step> {
+        active = false
+        val recorded = ArrayList(taps)
+        val ring = ArrayList<Pair<Long, Bitmap>>()
+        synchronized(frames) {
+            ring.addAll(frames)
+            frames.clear()
+        }
+        val steps = ArrayList<Step>()
+        try {
+            var lastX = Float.NaN
+            var lastY = Float.NaN
+            var index = 0
+            for (tap in recorded) {
+                val same = !lastX.isNaN() &&
+                    Math.abs(tap.x - lastX) < SAME_POINT_PX && Math.abs(tap.y - lastY) < SAME_POINT_PX
+                if (same && steps.isNotEmpty()) {
+                    val previous = steps.removeAt(steps.size - 1)
+                    steps.add(previous.copy(taps = previous.taps + 1))
+                    lastX = tap.x
+                    lastY = tap.y
+                    continue
+                }
+                val frame = ring.lastOrNull { it.first <= tap.ts } ?: ring.lastOrNull()
+                if (frame == null) break
+                val crop = cropAround(frame.second, tap.x / frameScale, tap.y / frameScale)
+                if (crop != null) {
+                    steps.add(Step(id = "step-${index++}", crop = crop, taps = 1))
+                }
+                lastX = tap.x
+                lastY = tap.y
+            }
+        } finally {
+            ring.forEach { it.second.recycle() }
+        }
+        taps.clear()
+        return steps
+    }
+
+    private fun cropAround(frame: Bitmap, cx: Float, cy: Float): Bitmap? {
+        val half = (CROP_PX / 2f / frameScale).toInt().coerceAtLeast(24)
+        val left = (cx - half).toInt().coerceIn(0, (frame.width - 1).coerceAtLeast(0))
+        val top = (cy - half).toInt().coerceIn(0, (frame.height - 1).coerceAtLeast(0))
+        val width = (half * 2).coerceAtMost(frame.width - left)
+        val height = (half * 2).coerceAtMost(frame.height - top)
+        if (width < 16 || height < 16) return null
+        return Bitmap.createBitmap(frame, left, top, width, height)
+    }
+
+    /**
+     * Saves the reviewed steps into the profile folder, in the same shape the loader reads: a
+     * profile.json plus one small PNG per step. Replaces an event with the same id.
+     */
+    fun save(context: Context, profile: GameProfile, eventId: String, eventName: String, steps: List<Step>): Boolean {
+        val dir = File(context.filesDir, "profiles/${profile.id}")
+        val images = File(dir, "images").apply { mkdirs() }
+        val eventSteps = JSONArray()
+        for ((i, step) in steps.withIndex()) {
+            val name = "$eventId-$i.png"
+            val file = File(images, name)
+            FileOutputStream(file).use { step.crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            eventSteps.put(
+                JSONObject()
+                    .put("id", step.id)
+                    .put("image", file.absolutePath)
+                    .put("action", if (i == steps.size - 1) "finished" else "tap")
+                    .put("repeat", step.taps > 1)
+                    .put("timeoutMs", 15000)
+                    .put("fallback", if (i == steps.size - 1) "stop" else "retry")
+            )
+        }
+        val entry = JSONObject()
+            .put("id", eventId)
+            .put("name", eventName)
+            .put("entry", steps.firstOrNull()?.let { File(images, "$eventId-0.png").absolutePath } ?: "")
+            .put("steps", eventSteps)
+
+        val profileFile = File(dir, "profile.json")
+        val root = try {
+            if (profileFile.isFile) JSONObject(profileFile.readText()) else JSONObject()
+        } catch (e: Exception) {
+            JSONObject()
+        }
+        val events = root.optJSONArray("events") ?: JSONArray()
+        val merged = JSONArray()
+        var replaced = false
+        for (i in 0 until events.length()) {
+            val existing = events.optJSONObject(i) ?: continue
+            if (existing.optString("id") == eventId) {
+                merged.put(entry)
+                replaced = true
+            } else {
+                merged.put(existing)
+            }
+        }
+        if (!replaced) merged.put(entry)
+        root.put("events", merged)
+        profileFile.writeText(root.toString(2))
+        return true
+    }
+}

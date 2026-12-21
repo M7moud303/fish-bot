@@ -2,8 +2,12 @@ package com.fishbot
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.graphics.PixelFormat
 import android.graphics.Path
 import android.util.Log
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 
 class FishAccessibilityService : AccessibilityService() {
@@ -23,6 +27,54 @@ class FishAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         if (instance === this) instance = null
         super.onDestroy()
+    }
+
+    private var tapCapture: View? = null
+
+    /**
+     * Puts a transparent layer over the screen that records where he taps and then passes the same
+     * tap on to the game. A game canvas gives accessibility nothing to read, so this is how a
+     * recorded session learns the tap points.
+     */
+    fun startTapCapture(): Boolean {
+        if (tapCapture != null) return true
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val layer = object : View(this) {
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    EventRecorder.onTap(event.rawX, event.rawY)
+                    swipe(event.rawX, event.rawY, event.rawX, event.rawY, 40L)
+                }
+                return true
+            }
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        )
+        return try {
+            manager.addView(layer, params)
+            tapCapture = layer
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "tap capture failed: ${e.message}")
+            false
+        }
+    }
+
+    fun stopTapCapture() {
+        val layer = tapCapture ?: return
+        tapCapture = null
+        try {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(layer)
+        } catch (e: Exception) {
+            Log.w(TAG, "tap capture remove failed: ${e.message}")
+        }
     }
 
     fun swipe(
