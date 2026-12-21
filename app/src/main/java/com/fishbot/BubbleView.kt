@@ -28,9 +28,15 @@ class BubbleView @JvmOverloads constructor(
         strokeWidth = dp(1.2f)
         color = 0x59FFFFFF
     }
-    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8CC0FF.toInt() }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD9A441.toInt() }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF453A.toInt() }
+    private val carved = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xB3000000.toInt()
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+        isFakeBoldText = true
+    }
+    private val carvedEdge = Paint(carved)
     private val clip = RectF()
     private val glyphPath = android.graphics.Path()
 
@@ -48,32 +54,16 @@ class BubbleView @JvmOverloads constructor(
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
-    /** Dark glass body; the state shows through the glyph and the faint halo, not a colour fill. */
-    private fun baseColor(): Int = 0xFF1C2027.toInt()
+    /** Dark warm glass body; the state shows through the glyph, not a colour fill. */
+    private fun baseColor(): Int = 0xFF17140F.toInt()
 
-    private fun lightColor(): Int = 0xFF343A44.toInt()
-
-    /** The halo only whispers, and lifts a little with state. */
-    private fun haloColor(): Int = when (state) {
-        CAPTURING, RECORDING -> 0x333FD0C9
-        PAUSED -> 0x339C9BFF
-        else -> 0x2E4C8DFF
-    }
+    private fun lightColor(): Int = 0xFF2C2620.toInt()
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
         val r = minOf(cx, cy) - dp(10f)
         if (r <= 0f) return
-
-        // Faint halo around the glass disc: no ring, no centre, just a hint of light.
-        halo.shader = RadialGradient(
-            cx, cy, r * 1.42f,
-            intArrayOf(haloColor(), (haloColor() and 0x00FFFFFF) or 0x0F000000, 0x00000000),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, r * 1.42f, halo)
 
         // Soft shadow under the disc.
         canvas.drawCircle(cx, cy + dp(2f), r * 0.98f, shadow)
@@ -95,8 +85,8 @@ class BubbleView @JvmOverloads constructor(
         canvas.save()
         canvas.clipRect(clip)
         gloss.shader = android.graphics.LinearGradient(
-            0f, cy - r, 0f, cy + r * 0.35f,
-            0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP
+            0f, cy - r, 0f, cy + r * 0.30f,
+            0x26FFD98A, 0x00FFD98A, Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, r, gloss)
         canvas.restore()
@@ -109,6 +99,15 @@ class BubbleView @JvmOverloads constructor(
         canvas.drawArc(clip, 248f, 44f, false, ring)
         ring.color = 0x2BFFFFFF
         canvas.drawArc(clip, 68f, 44f, false, ring)
+
+        // The 303 pressed into the disc, small and low, so the bubble speaks the same language as
+        // the buttons without the mark fighting the state glyph.
+        carved.textSize = r * 0.52f
+        carvedEdge.textSize = r * 0.52f
+        carvedEdge.color = 0x33FFFFFF
+        val markY = cy + r * 0.62f
+        canvas.drawText("303", cx, markY + dp(0.6f), carvedEdge)
+        canvas.drawText("303", cx, markY, carved)
 
         // A glyph is always drawn, so the bubble never reads as an empty circle:
         // pause bars while capturing, a play triangle when stopped or paused, a dot while recording.
