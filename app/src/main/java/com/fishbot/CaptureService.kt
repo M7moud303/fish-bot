@@ -611,6 +611,7 @@ class CaptureService : Service() {
                 return
             }
             runner = FlowRunner(
+                context = this,
                 flow = flow,
                 state = FlowState(this),
                 monitorOnly = FlowPrefs.monitorOnly(this, profile.id, config.monitorMode),

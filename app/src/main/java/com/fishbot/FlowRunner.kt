@@ -12,6 +12,7 @@ import java.util.ArrayDeque
  * is left alone. Monitor mode logs every action without tapping.
  */
 class FlowRunner(
+    private val context: android.content.Context,
     private val flow: Flow,
     private val state: FlowState,
     private val monitorOnly: Boolean,
@@ -99,6 +100,7 @@ class FlowRunner(
 
     private fun finishEvent(event: FlowEvent) {
         state.mark(event.id, FlowState.DONE)
+        EventStore.noteSuccess(context, event.id)
         log("خلص ${event.name} ✅")
         nextEvent()
     }
@@ -170,6 +172,7 @@ class FlowRunner(
                 }
                 StepAction.FINISHED -> finishEvent(event)
                 StepAction.TAP -> {
+                    if (!monitorOnly) EventStore.noteAnchor(context, event.id, step.id, x, y)
                     if (monitorOnly) {
                         log("مراقبة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})")
                         if (!step.repeat) advanceStep()
@@ -197,7 +200,8 @@ class FlowRunner(
                     advanceStep()
                 }
                 StepFallback.STOP -> {
-                    log("مش لاقي ${step.id} — بوقف بأمان")
+                    log("مش لاقي ${step.id} — الحدث اتحول لـ«محل نظر» وبوقف بأمان")
+                    EventStore.noteFailure(context, event.id, "الخطوة ${step.id} مش ظهرت")
                     stop()
                 }
             }

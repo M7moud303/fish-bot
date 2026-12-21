@@ -158,8 +158,11 @@ class EventsSection(private val activity: Activity) {
         ).apply { topMargin = dp(8) }
 
         val name = TextView(activity)
-        name.text = event.name
-        name.setTextColor(activity.getColor(dev.glasskit.R.color.label))
+        val review = EventStore.isUnderReview(activity, event.id)
+        name.text = event.name + if (review) "  • محل نظر" else ""
+        name.setTextColor(activity.getColor(
+            if (review) dev.glasskit.R.color.orange else dev.glasskit.R.color.label
+        ))
         name.textSize = 14f
         name.maxLines = 1
         name.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -367,7 +370,8 @@ class EventsSection(private val activity: Activity) {
             .setView(scroll)
             .setPositiveButton("احفظ") { _, _ ->
                 val id = "event-" + System.currentTimeMillis() / 1000
-                val saved = EventRecorder.save(activity, profile, id, "حدث جديد", steps)
+                val number = FlowLoader.load(activity, profile).events.size + 1
+                val saved = EventRecorder.save(activity, profile, id, "حدث $number", steps)
                 toast(if (saved) "اتحفظ في البروفايل" else "الحفظ فشل")
                 bind(activity.findViewById(R.id.eventsSection))
             }

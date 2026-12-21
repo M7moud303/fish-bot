@@ -197,6 +197,8 @@ object EventRecorder {
         val entry = JSONObject()
             .put("id", eventId)
             .put("name", eventName)
+            .put("state", "ok")
+            .put("stats", JSONObject())
             .put("entry", steps.firstOrNull()?.let { File(images, "$eventId-0.png").absolutePath } ?: "")
             .put("steps", eventSteps)
 
