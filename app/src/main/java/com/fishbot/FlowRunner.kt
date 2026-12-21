@@ -22,7 +22,11 @@ class FlowRunner(
     private val accountConfirmed: Boolean,
     private val onlyEventId: String?,
     private val loadTemplate: (String) -> Bitmap?,
-    private val log: (String) -> Unit
+    private val log: (String) -> Unit,
+    /** Where a template was found; injectable so tests can drive the tap branch for certain. */
+    private val find: (Bitmap, Bitmap, Double) -> Match? = { screen, template, threshold ->
+        TemplateMatcher.find(screen, template, threshold)
+    }
 ) {
     private enum class Phase { DISCOVER, PLAY, RESCAN }
 
@@ -122,7 +126,7 @@ class FlowRunner(
                 log("صورة الحدث مش موجودة: $entry")
                 continue
             }
-            val match = TemplateMatcher.find(screen, reference, 0.86)
+            val match = find(screen, reference, 0.86)
             if (match != null) {
                 queue.add(event)
             } else {
@@ -229,7 +233,7 @@ class FlowRunner(
             abort("صورة الخطوة مش موجودة: $image")
             return
         }
-        val match = TemplateMatcher.find(screen, reference, step.threshold)
+        val match = find(screen, reference, step.threshold)
         if (match != null) {
             val x = match.centerX * screenScale
             val y = match.centerY * screenScale

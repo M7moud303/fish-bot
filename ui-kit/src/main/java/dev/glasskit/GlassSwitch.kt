@@ -22,10 +22,19 @@ class GlassSwitch @JvmOverloads constructor(
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2FFFFFF.toInt() }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1A000000 }
     private val rect = RectF()
-    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xCCFFD98A.toInt()
+    // The 303, pressed into the knob: a dark glyph with a light edge under it, so it reads as
+    // carved into the thumb rather than printed on it. It sits just under the knob's highlight.
+    private val carved = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xB3000000.toInt()
         textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+        isFakeBoldText = true
+    }
+    private val carvedEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x38FFFFFF
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+        isFakeBoldText = true
     }
 
     private var checkedState = false
@@ -85,6 +94,15 @@ class GlassSwitch @JvmOverloads constructor(
         val cx = if (checkedState) w - r else r
         canvas.drawCircle(cx, r + dp(1), radius, shadowPaint)
         canvas.drawCircle(cx, r, radius, thumbPaint)
+
+        // 303 carved into the knob, low enough to stay clear of its top highlight and readable
+        // whether the switch is on or off, because the knob is the same light surface in both.
+        val size = radius * 0.82f
+        carved.textSize = size
+        carvedEdge.textSize = size
+        val baseline = r + radius * 0.12f - (carved.descent() + carved.ascent()) / 2f
+        canvas.drawText("303", cx, baseline + dp(1), carvedEdge)
+        canvas.drawText("303", cx, baseline, carved)
 
     }
 

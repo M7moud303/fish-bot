@@ -67,7 +67,7 @@ class BrowseActivity : Activity() {
             if (number > 1) params.marginStart = dp(10)
             grid.addView(tile, params)
         }
-        val add = BrandButton(this)
+        val add = Button(this)
         add.text = "+"
         add.textSize = 16f
         add.setTextColor(getColor(dev.glasskit.R.color.accent_light))
@@ -246,7 +246,7 @@ class BrowseActivity : Activity() {
         ))
 
         if (review) {
-            val done = BrandButton(this)
+            val done = Button(this)
             done.text = "تم — اعتمده"
             done.setTextColor(getColor(dev.glasskit.R.color.accent_light))
             done.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
@@ -307,7 +307,7 @@ class BrowseActivity : Activity() {
         setPadding(0, dp(18), 0, dp(2))
     }
 
-    private fun back(label: String, action: () -> Unit): Button = BrandButton(this).apply {
+    private fun back(label: String, action: () -> Unit): Button = Button(this).apply {
         text = "‹ $label"
         textSize = 12f
         setTextColor(getColor(dev.glasskit.R.color.accent_light))

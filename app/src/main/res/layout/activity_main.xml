@@ -53,7 +53,7 @@
                     android:layout_marginTop="2dp"
                     android:text="@string/app_tagline" />
 
-                <com.fishbot.BrandButton
+                <Button
                     android:id="@+id/btnPrimary"
                     style="@style/Glass.Pill"
                     android:layout_width="280dp"
@@ -1324,7 +1324,7 @@
                 android:clickable="false"
                 android:focusable="false" />
 
-            <com.fishbot.BrandButton
+            <Button
                 android:id="@+id/btnFloat"
                 style="@style/Glass.Pill"
                 android:background="@drawable/bg_pill_lit"

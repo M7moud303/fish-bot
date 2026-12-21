@@ -86,7 +86,9 @@ class SafetyTest {
         // Every image the flow names resolves to the control, so the event is found on screen and
         // the step really reaches its tap branch.
         loadTemplate = { control },
-        log = { line -> logs.add(line) }
+        log = { line -> logs.add(line) },
+        // A guaranteed hit: the tests are about the gates, not about image matching.
+        find = { _, _, _ -> Match(100, 300, 60, 60, 0.99) }
     )
 
     @Test

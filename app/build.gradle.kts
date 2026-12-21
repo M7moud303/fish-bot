@@ -22,8 +22,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 79
-        versionName = "1.2.3"
+        versionCode = 80
+        versionName = "1.2.4"
     }
 
     // One fixed key for every build, from a keystore committed in this repo.
