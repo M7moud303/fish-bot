@@ -78,7 +78,9 @@ class SafetyTest {
         monitorOnly = monitorOnly,
         accountConfirmed = true,
         onlyEventId = null,
-        loadTemplate = { if (it == "control.png") control else screen },
+        // Every image the flow names resolves to the control, so the event is found on screen and
+        // the step really reaches its tap branch.
+        loadTemplate = { control },
         log = {}
     )
 
@@ -148,8 +150,8 @@ class SafetyTest {
     fun touchesNeverLeaveCloserThanTheGap() {
         TapGate.monitorOnly = false
         TapGate.runActive = true
-        TapGate.lastDispatchAt = 0L
         val now = SystemClock.uptimeMillis()
+        TapGate.lastDispatchAt = now - TapGate.MIN_GAP_MS - 1L
         assertTrue(TapGate.allow(now))
         assertFalse("the second touch inside the gap must be refused", TapGate.allow(now + 50L))
         assertFalse(TapGate.allow(now + TapGate.MIN_GAP_MS - 1L))
