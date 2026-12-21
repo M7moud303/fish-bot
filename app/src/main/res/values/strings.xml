@@ -23,6 +23,8 @@
     <string name="row_record_sub">صورة كل ثانية في معرض التليفون</string>
     <string name="row_swipe">تجربة سحب</string>
     <string name="row_a11y">إعدادات Accessibility</string>
+    <string name="row_bubble">الفقاعة العائمة</string>
+    <string name="row_bubble_sub">تشغيل وإيقاف من فوق اللعبة</string>
     <string name="row_gallery">الصور المسجلة</string>
     <string name="btn_gallery_count">الصور المسجلة (%1$d)</string>
 
@@ -31,6 +33,12 @@
     <string name="gallery_empty">مفيش صور محفوظة لسه</string>
     <string name="gallery_open_folder">المعرض</string>
     <string name="back">رجوع</string>
+
+    <string name="bubble_desc">فقاعة Fish Bot</string>
+    <string name="bubble_channel">الفقاعة العائمة</string>
+    <string name="bubble_notification">الفقاعة شغالة — دوس عليها توقف أو تبدأ</string>
+    <string name="msg_overlay_needed">فعّل صلاحية الظهور فوق التطبيقات عشان الفقاعة تشتغل</string>
+    <string name="msg_overlay_denied">الصلاحية مش مفعّلة — الفقاعة مش هتظهر</string>
 
     <string name="msg_start_first">شغّل التقاط الشاشة الأول</string>
     <string name="msg_stopping">بوقف الالتقاط…</string>

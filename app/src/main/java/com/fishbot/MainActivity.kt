@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -26,6 +27,8 @@ class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
     private lateinit var swRecord: IosSwitch
+    private lateinit var swBubble: IosSwitch
+    private lateinit var rowBubble: View
     private lateinit var rowRecord: View
     private lateinit var rowGallery: View
     private lateinit var rowSwipe: View
@@ -61,6 +64,8 @@ class MainActivity : Activity() {
 
         btnPrimary = findViewById(R.id.btnPrimary)
         swRecord = findViewById(R.id.swRecord)
+        swBubble = findViewById(R.id.swBubble)
+        rowBubble = findViewById(R.id.rowBubble)
         rowRecord = findViewById(R.id.rowRecord)
         rowGallery = findViewById(R.id.rowGallery)
         rowSwipe = findViewById(R.id.rowSwipe)
@@ -79,18 +84,32 @@ class MainActivity : Activity() {
                 showNote(getString(R.string.msg_stopping))
                 stopService(Intent(this, CaptureService::class.java))
             } else {
-                val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
+                requestProjection()
             }
         }
 
         swRecord.onCheckedChange { toggleRecording() }
+        swBubble.onCheckedChange { wanted -> toggleBubble(wanted) }
+        rowBubble.setOnClickListener { toggleBubble(!swBubble.isChecked) }
         rowRecord.setOnClickListener { toggleRecording() }
         rowGallery.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
         rowSwipe.setOnClickListener { runTestSwipe() }
         rowA11y.setOnClickListener { openAccessibilitySettings() }
 
+        if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
+
         refresh()
+    }
+
+    private fun requestProjection() {
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
+    }
+
+    /** The bubble asked for capture; open the system consent dialog straight away. */
+    private fun startCaptureIfIdle() {
+        if (CaptureService.running) return
+        handler.post { if (!CaptureService.running) requestProjection() }
     }
 
     /** Redraws the screen from the capture service's live state. */
@@ -160,6 +179,47 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Turns the floating bubble on or off, asking for the overlay permission the first time. */
+    private fun toggleBubble(want: Boolean) {
+        val prefs = getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
+        if (!want) {
+            prefs.edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
+            stopService(Intent(this, BubbleService::class.java))
+            swBubble.setCheckedQuietly(false)
+            return
+        }
+        prefs.edit().putBoolean(BubbleService.KEY_BUBBLE_ON, true).apply()
+        if (!Settings.canDrawOverlays(this)) {
+            showNote(getString(R.string.msg_overlay_needed))
+            val i = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            if (!tryStart(i)) Toast.makeText(this, R.string.msg_overlay_needed, Toast.LENGTH_LONG).show()
+            return
+        }
+        startForegroundService(Intent(this, BubbleService::class.java))
+    }
+
+    /** Keeps the bubble switch and the running bubble in step with the saved choice. */
+    private fun syncBubble() {
+        val prefs = getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
+        val want = prefs.getBoolean(BubbleService.KEY_BUBBLE_ON, false)
+        if (!want) {
+            swBubble.setCheckedQuietly(false)
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            prefs.edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
+            swBubble.setCheckedQuietly(false)
+            return
+        }
+        if (!BubbleService.running) {
+            startForegroundService(Intent(this, BubbleService::class.java))
+        }
+        swBubble.setCheckedQuietly(true)
+    }
+
     /** Short line under the primary button that clears itself after a few seconds. */
     private fun showNote(msg: String) {
         tvNote.text = msg
@@ -216,6 +276,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         countedFor = -1
+        syncBubble()
         handler.post(ticker)
     }
 
@@ -236,11 +297,28 @@ class MainActivity : Activity() {
             i.putExtra("code", resultCode)
             i.putExtra("data", data)
             startForegroundService(i)
+        } else if (requestCode == REQ_OVERLAY) {
+            if (Settings.canDrawOverlays(this)) {
+                startForegroundService(Intent(this, BubbleService::class.java))
+            } else {
+                getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
+                    .edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
+                swBubble.setCheckedQuietly(false)
+                showNote(getString(R.string.msg_overlay_denied))
+            }
         }
     }
 
-    private companion object {
-        const val REQ_PROJECTION = 100
-        const val REQ_NOTIFICATIONS = 1
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
+    }
+
+    companion object {
+        const val EXTRA_START_CAPTURE = "start_capture"
+
+        private const val REQ_PROJECTION = 100
+        private const val REQ_NOTIFICATIONS = 1
+        private const val REQ_OVERLAY = 200
     }
 }
