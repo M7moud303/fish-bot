@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Glass palette: one cool family (azure, indigo, teal) over a deep blue-black field.
+    <!-- Glass palette: one warm family (amber gold, deep gold, warm highlight) over a black field.
          Surfaces are translucent white; the field supplies the colour, the panels the glass. -->
     <color name="bg">#000000</color>
     <color name="bg_deep">#000000</color>
@@ -11,18 +11,18 @@
     <color name="fill">#66000000</color>
     <color name="label">#FFFFFF</color>
     <color name="secondary">#A8B0BD</color>
-    <color name="accent">#4C8DFF</color>
-    <color name="accent_light">#8CC0FF</color>
+    <color name="accent">#D9A441</color>
+    <color name="accent_light">#FFD98A</color>
     <color name="badge">#8E8E93</color>
-    <color name="accent_deep">#3A6FE0</color>
-    <color name="accent_indigo">#6C6BFF</color>
-    <color name="accent_teal">#3FD0C9</color>
-    <color name="blue">#4C8DFF</color>
-    <color name="blue_pressed">#3A6FE0</color>
-    <color name="green">#8CC0FF</color>
+    <color name="accent_deep">#B8862B</color>
+    <color name="accent_indigo">#E8B45C</color>
+    <color name="accent_teal">#F2C878</color>
+    <color name="blue">#D9A441</color>
+    <color name="blue_pressed">#B8862B</color>
+    <color name="green">#FFD98A</color>
     <color name="red">#E0708A</color>
     <color name="red_pressed">#C45C74</color>
-    <color name="orange">#A9A6FF</color>
+    <color name="orange">#E8B45C</color>
     <color name="white">#FFFFFF</color>
     <color name="glass_stroke">#2EFFFFFF</color>
 </resources>
