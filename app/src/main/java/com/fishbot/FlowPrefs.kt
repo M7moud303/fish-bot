@@ -1,0 +1,75 @@
+package com.fishbot
+
+import android.content.Context
+import org.json.JSONArray
+
+/**
+ * The small amount of state the events list keeps: the order he arranged, which events he ticked,
+ * and whether a run only watches. Stored per game profile id.
+ */
+object FlowPrefs {
+
+    private const val PREFS = "flow_ui"
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun key(profileId: String, suffix: String) = "$profileId.$suffix"
+
+    fun order(context: Context, profileId: String): List<String> {
+        val raw = prefs(context).getString(key(profileId, "order"), null) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }
+        } catch (e: Exception) {
+            emptyList()
+        }
+    }
+
+    private fun saveOrder(context: Context, profileId: String, ids: List<String>) {
+        val array = JSONArray()
+        ids.forEach { array.put(it) }
+        prefs(context).edit().putString(key(profileId, "order"), array.toString()).apply()
+    }
+
+    fun isEnabled(context: Context, profileId: String, eventId: String): Boolean =
+        prefs(context).getBoolean(key(profileId, "on.$eventId"), true)
+
+    fun setEnabled(context: Context, profileId: String, eventId: String, on: Boolean) {
+        prefs(context).edit().putBoolean(key(profileId, "on.$eventId"), on).apply()
+    }
+
+    /** Moves [eventId] one place up or down in the saved order and returns the new order. */
+    fun move(context: Context, profileId: String, events: List<FlowEvent>, eventId: String, delta: Int): List<String> {
+        val ids = orderedIds(context, profileId, events).toMutableList()
+        val from = ids.indexOf(eventId)
+        if (from < 0) return ids
+        val to = (from + delta).coerceIn(0, ids.size - 1)
+        if (to == from) return ids
+        ids.removeAt(from)
+        ids.add(to, eventId)
+        saveOrder(context, profileId, ids)
+        return ids
+    }
+
+    fun orderedIds(context: Context, profileId: String, events: List<FlowEvent>): List<String> {
+        val saved = order(context, profileId)
+        val known = events.map { it.id }
+        val result = saved.filter { known.contains(it) }.toMutableList()
+        for (id in known) if (!result.contains(id)) result.add(id)
+        return result
+    }
+
+    /** Events in his order, ticked ones only. */
+    fun apply(context: Context, profile: GameProfile, flow: Flow): Flow {
+        val ids = orderedIds(context, profile.id, flow.events)
+        val ordered = ids.mapNotNull { id -> flow.events.firstOrNull { it.id == id } }
+        return Flow(ordered.filter { isEnabled(context, profile.id, it.id) })
+    }
+
+    fun monitorOnly(context: Context, profileId: String, fallback: Boolean): Boolean =
+        prefs(context).getBoolean(key(profileId, "monitor"), fallback)
+
+    fun setMonitorOnly(context: Context, profileId: String, on: Boolean) {
+        prefs(context).edit().putBoolean(key(profileId, "monitor"), on).apply()
+    }
+}

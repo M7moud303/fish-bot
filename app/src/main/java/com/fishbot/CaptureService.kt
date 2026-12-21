@@ -40,6 +40,18 @@ class CaptureService : Service() {
         @Volatile var status: String = "متوقف"
         /** Which event and step the profile flow is on, empty when no flow is running. */
         @Volatile var flowStatus: String = ""
+        /** Set by the events list's run button; the flow starts on the next processed frame. */
+        @Volatile private var autopilotEnabled = false
+        @Volatile private var autopilotGeneration = 0
+
+        @JvmStatic
+        fun setAutopilot(on: Boolean) {
+            autopilotEnabled = on
+            if (on) autopilotGeneration++
+        }
+
+        @JvmStatic
+        fun isAutopilotOn(): Boolean = autopilotEnabled
         @Volatile var running: Boolean = false
 
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
@@ -276,6 +288,7 @@ class CaptureService : Service() {
     private var flowTried = false
     private var flowTapRefused = false
     private var flowScreenWidth = 0
+    private var autopilotSeenGeneration = -1
 
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
     private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -571,12 +584,18 @@ class CaptureService : Service() {
      * in the profile; this only supplies the frame, the real screen scale and the tap bridge.
      */
     private fun runFlow(bmp: Bitmap, now: Long) {
-        if (!config.autopilot) return
+        if (!config.autopilot && !autopilotEnabled) return
+        if (autopilotSeenGeneration != autopilotGeneration) {
+            autopilotSeenGeneration = autopilotGeneration
+            flowRunner = null
+            flowTried = false
+        }
         var runner = flowRunner
         if (runner == null) {
             if (flowTried) return
             flowTried = true
-            val flow = FlowLoader.load(this, GameProfiles.current())
+            val profile = GameProfiles.current()
+            val flow = FlowPrefs.apply(this, profile, FlowLoader.load(this, profile))
             if (flow.isEmpty) {
                 log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
                 return
@@ -584,7 +603,7 @@ class CaptureService : Service() {
             runner = FlowRunner(
                 flow = flow,
                 state = FlowState(this),
-                monitorOnly = config.monitorMode,
+                monitorOnly = FlowPrefs.monitorOnly(this, profile.id, config.monitorMode),
                 onlyEventId = config.runEvent.ifBlank { null },
                 loadTemplate = ::loadStepTemplate
             ) { line -> log("flow: $line") }

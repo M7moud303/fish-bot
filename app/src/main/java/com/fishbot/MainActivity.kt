@@ -231,6 +231,10 @@ class MainActivity : Activity() {
         }
 
         swRecord.onCheckedChange { toggleRecording() }
+        findViewById<LinearLayout>(R.id.eventsSection).let { section ->
+            EventsSection(this).bind(section)
+        }
+
         swBubble.onCheckedChange { wanted -> toggleBubble(wanted) }
         rowBubble.setOnClickListener { toggleBubble(!swBubble.isChecked) }
         rowRecord.setOnClickListener { toggleRecording() }
