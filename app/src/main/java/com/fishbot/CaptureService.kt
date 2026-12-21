@@ -686,8 +686,9 @@ class CaptureService : Service() {
                 monitorOnly = monitor,
                 accountConfirmed = AccountStore.isConfirmed(this),
                 onlyEventId = config.runEvent.ifBlank { null },
-                loadTemplate = ::loadStepTemplate
-            ) { line -> log("flow: $line") }
+                loadTemplate = ::loadStepTemplate,
+                log = { line -> log("flow: $line") }
+            )
             flowRunner = runner
             log("flow: ${flow.events.size} حدث، مراقبة=$monitor")
         }
