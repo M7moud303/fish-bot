@@ -102,10 +102,10 @@ class BubbleView @JvmOverloads constructor(
 
         // The 303 pressed into the disc, small and low, so the bubble speaks the same language as
         // the buttons without the mark fighting the state glyph.
-        carved.textSize = r * 0.52f
-        carvedEdge.textSize = r * 0.52f
+        carved.textSize = r * 0.46f
+        carvedEdge.textSize = r * 0.46f
         carvedEdge.color = 0x33FFFFFF
-        val markY = cy + r * 0.62f
+        val markY = cy + r * 0.52f
         canvas.drawText("303", cx, markY + dp(0.6f), carvedEdge)
         canvas.drawText("303", cx, markY, carved)
 
