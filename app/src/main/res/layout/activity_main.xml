@@ -27,7 +27,7 @@
             android:paddingStart="14dp"
             android:paddingTop="6dp"
             android:paddingEnd="14dp"
-            android:paddingBottom="40dp">
+            android:paddingBottom="170dp">
 
             <!-- The capture action is the first thing on the page -->
             <LinearLayout
