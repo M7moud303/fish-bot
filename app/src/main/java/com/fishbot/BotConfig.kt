@@ -25,7 +25,11 @@ data class BotConfig(
     val swipeDurationMs: Long = 300L,
     val frameSaveEveryMs: Long = 3000L,
     val matchThreshold: Double = 0.82,
-    val fishTableFile: String = "fish.json"
+    val fishTableFile: String = "fish.json",
+    /** Runs the profile's event flow. Off until the profile has real step images. */
+    val autopilot: Boolean = false,
+    /** Logs every action without tapping. On by default: watch it before it acts. */
+    val monitorMode: Boolean = true
 ) {
     companion object {
         /** The catch limit starts at 10 and reaches 20 through the event's upgrades. */
@@ -79,7 +83,9 @@ object BotConfigLoader {
             swipeDurationMs = o.optLong("swipeDurationMs", d.swipeDurationMs),
             frameSaveEveryMs = o.optLong("frameSaveEveryMs", d.frameSaveEveryMs),
             matchThreshold = o.optDouble("matchThreshold", d.matchThreshold),
-            fishTableFile = o.optString("fishTableFile", d.fishTableFile).ifBlank { d.fishTableFile }
+            fishTableFile = o.optString("fishTableFile", d.fishTableFile).ifBlank { d.fishTableFile },
+            autopilot = o.optBoolean("autopilot", d.autopilot),
+            monitorMode = o.optBoolean("monitorMode", d.monitorMode)
         )
     }
 

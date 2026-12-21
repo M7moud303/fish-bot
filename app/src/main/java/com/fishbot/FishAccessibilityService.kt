@@ -50,8 +50,13 @@ class FishAccessibilityService : AccessibilityService() {
     }
 
     /** A tap is a fishing action, so it is refused once the session has reached the catch limit. */
-    fun tap(x: Float, y: Float, durationMs: Long? = null): Boolean {
-        if (!CaptureService.fishingAllowed()) return false
+    /**
+     * Taps the screen. [respectCatchLimit] keeps the fishing catch-limit gate for the legacy fishing
+     * path; a profile flow passes false, because what it is allowed to touch is decided by the
+     * profile's own steps, not by a fishing number.
+     */
+    fun tap(x: Float, y: Float, durationMs: Long? = null, respectCatchLimit: Boolean = true): Boolean {
+        if (respectCatchLimit && !CaptureService.fishingAllowed()) return false
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
         return swipe(x, y, x, y, duration)
     }

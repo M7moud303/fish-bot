@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.PixelFormat
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
@@ -37,6 +38,8 @@ class CaptureService : Service() {
 
     companion object {
         @Volatile var status: String = "متوقف"
+        /** Which event and step the profile flow is on, empty when no flow is running. */
+        @Volatile var flowStatus: String = ""
         @Volatile var running: Boolean = false
 
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
@@ -269,6 +272,10 @@ class CaptureService : Service() {
     private var lastRecordSave = 0L
 
     private var config: BotConfig = BotConfig()
+    private var flowRunner: FlowRunner? = null
+    private var flowTried = false
+    private var flowTapRefused = false
+    private var flowScreenWidth = 0
 
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
     private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -341,6 +348,9 @@ class CaptureService : Service() {
         }, null)
         log("projection obtained")
         paused = false
+        flowRunner = null
+        flowTried = false
+        flowTapRefused = false
         appContext = applicationContext
         SessionStats.beginSession(this)
 
@@ -512,6 +522,8 @@ class CaptureService : Service() {
                 costMs = cost
                 status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
             }
+
+            runFlow(bmp, now)
         } catch (e: Exception) {
             noteError("حفظ الفريم فشل: ${e.message}")
             status = "خطأ في الحفظ: ${e.message}"
@@ -554,6 +566,48 @@ class CaptureService : Service() {
      * API 29+ goes through MediaStore, so no storage permission is needed.
      * Older APIs fall back to the app's own external files folder.
      */
+    /**
+     * Walks the active profile's event flow on each processed frame. Everything game-specific lives
+     * in the profile; this only supplies the frame, the real screen scale and the tap bridge.
+     */
+    private fun runFlow(bmp: Bitmap, now: Long) {
+        if (!config.autopilot) return
+        var runner = flowRunner
+        if (runner == null) {
+            if (flowTried) return
+            flowTried = true
+            val flow = FlowLoader.load(this, GameProfiles.current())
+            if (flow.isEmpty) {
+                log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
+                return
+            }
+            runner = FlowRunner(flow, config.monitorMode, ::loadStepTemplate) { line -> log("flow: $line") }
+            flowRunner = runner
+            log("flow: ${flow.events.size} حدث، مراقبة=${config.monitorMode}")
+        }
+        if (flowScreenWidth == 0) flowScreenWidth = screenSize().first
+        runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
+        runner.onFrame(bmp, now, { x, y ->
+            val service = FishAccessibilityService.instance
+            if (service == null) {
+                if (!flowTapRefused) {
+                    flowTapRefused = true
+                    log("صلاحية Accessibility مش مفعّلة — الأوتوبايلوت مش هيدوس")
+                }
+                false
+            } else {
+                service.tap(x, y, respectCatchLimit = false)
+            }
+        }, { stopSelf() })
+        flowStatus = runner.status
+    }
+
+    private fun loadStepTemplate(path: String): Bitmap? = try {
+        assets.open(path).use { BitmapFactory.decodeStream(it) }
+    } catch (e: Exception) {
+        null
+    }
+
     private fun saveFrame(bmp: Bitmap, whenMs: Long): Boolean {
         val d = Date(whenMs)
         val day = dayFormat.format(d)

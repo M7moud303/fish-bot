@@ -9,5 +9,7 @@
   "swipeDurationMs": 300,
   "frameSaveEveryMs": 3000,
   "matchThreshold": 0.82,
-  "fishTableFile": "fish.json"
+  "fishTableFile": "fish.json",
+  "autopilot": false,
+  "monitorMode": true
 }

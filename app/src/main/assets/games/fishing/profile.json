@@ -9,5 +9,42 @@
     "decision": "catchLimit",
     "reader": "numbers",
     "gesture": "swipe"
-  }
+  },
+  "flow": [
+    {
+      "id": "event-1",
+      "name": "الحدث الأول",
+      "steps": [
+        {
+          "id": "enter",
+          "image": "games/fishing/steps/enter.png",
+          "action": "tap",
+          "timeoutMs": 15000,
+          "fallback": "retry"
+        },
+        {
+          "id": "start",
+          "image": "games/fishing/steps/start.png",
+          "action": "tap",
+          "timeoutMs": 15000,
+          "fallback": "skip"
+        },
+        {
+          "id": "play",
+          "image": "games/fishing/steps/play.png",
+          "action": "tap",
+          "repeat": true,
+          "timeoutMs": 8000,
+          "fallback": "retry"
+        },
+        {
+          "id": "done",
+          "image": "games/fishing/steps/done.png",
+          "action": "finished",
+          "timeoutMs": 20000,
+          "fallback": "stop"
+        }
+      ]
+    }
+  ]
 }
