@@ -97,7 +97,6 @@ val verifyApkSigning by tasks.registering {
         val raw = providers.exec {
             commandLine("bash", "-c", script)
         }.standardOutput.asText.get()
-        logger.lifecycle("apksigner said:\n$raw")
         val got = raw.lineSequence()
             .firstOrNull { it.contains("certificate SHA-256 digest:") }
             ?.substringAfter("digest:")?.trim()?.replace(":", "")?.uppercase()?.ifEmpty { null }
