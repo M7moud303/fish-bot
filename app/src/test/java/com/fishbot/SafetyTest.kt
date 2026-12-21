@@ -27,8 +27,11 @@ class SafetyTest {
     private lateinit var screen: Bitmap
     private lateinit var control: Bitmap
 
+    private val logs = ArrayList<String>()
+
     @Before
     fun setUp() {
+        logs.clear()
         TapGate.monitorOnly = true
         TapGate.runActive = false
         TapGate.close("test")
@@ -43,6 +46,8 @@ class SafetyTest {
         paint.color = Color.rgb(20, 20, 20)
         canvas.drawRect(104f, 304f, 156f, 320f, paint)
         control = Bitmap.createBitmap(screen, 100, 300, 60, 60)
+        // Every test starts with a clean day, so a previous test cannot leave the event marked done.
+        FlowState(ApplicationProvider.getApplicationContext()).resetToday()
     }
 
     @After
@@ -81,7 +86,7 @@ class SafetyTest {
         // Every image the flow names resolves to the control, so the event is found on screen and
         // the step really reaches its tap branch.
         loadTemplate = { control },
-        log = {}
+        log = { line -> logs.add(line) }
     )
 
     @Test
@@ -131,7 +136,10 @@ class SafetyTest {
             runner.onFrame(screen, 1000L + i * 100L, { _, _ -> taps++; true }, {})
         }
         assertEquals("monitor mode must not dispatch a single touch", 0, taps)
-        assertTrue(runner.status.contains("حدث") || runner.status.contains("مراقبة") || runner.status.isNotEmpty())
+        assertTrue(
+            "the monitor branch must actually have run",
+            logs.any { it.contains("مراقبة") }
+        )
     }
 
     @Test
@@ -171,8 +179,9 @@ class SafetyTest {
         for (i in 0 until 200) {
             runner.onFrame(screen, 10_000L + i * 1000L, { _, _ -> taps++; true }, { stopped = true })
         }
+        assertTrue("the tap branch must actually have run", taps >= 1)
         assertTrue("the run must stop by itself", stopped)
-        assertTrue("the loop must be broken early", taps <= 4)
+        assertTrue("the loop must be broken early, taps=$taps", taps <= 4)
         assertTrue(TapGate.stopReason.isNotEmpty())
     }
 }
