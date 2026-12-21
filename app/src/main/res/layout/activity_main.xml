@@ -40,10 +40,11 @@
                 android:paddingBottom="6dp">
 
                 <TextView
+                    android:id="@+id/tvLargeTitle"
                     style="@style/Glass.Title"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/app_name" />
+                    android:text="@string/header_title" />
 
                 <TextView
                     style="@style/Glass.Subtitle"
@@ -1282,6 +1283,18 @@
         android:paddingTop="10dp"
         android:paddingEnd="16dp"
         android:paddingBottom="14dp">
+
+        <TextView
+            android:id="@+id/tvCompactTitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:alpha="0"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.02"
+            android:text="@string/header_title"
+            android:textColor="@color/label"
+            android:textSize="16sp"
+            android:textStyle="bold" />
 
         <FrameLayout
             android:layout_width="wrap_content"

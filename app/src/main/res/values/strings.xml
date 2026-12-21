@@ -2,6 +2,7 @@
 <resources>
     <string name="a11y_desc">BOT_303 gestures</string>
     <string name="app_name">BOT_303</string>
+    <string name="header_title">303</string>
     <string name="app_tagline">التقاط وتحليل شاشة اللعبة</string>
 
     <string name="start_capture">ابدأ التقاط الشاشة</string>

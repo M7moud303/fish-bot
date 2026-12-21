@@ -39,6 +39,8 @@ class MainActivity : Activity() {
     private lateinit var floatBar: View
     private lateinit var mainScrollView: android.widget.ScrollView
     private var floatShown = false
+    private lateinit var tvLargeTitle: TextView
+    private lateinit var tvCompactTitle: TextView
     private lateinit var configRows: LinearLayout
     private lateinit var tvCatchLimitTitle: TextView
     private lateinit var tvSaveRateTitle: TextView
@@ -141,6 +143,8 @@ class MainActivity : Activity() {
         }
 
         btnPrimary = findViewById(R.id.btnPrimary)
+        tvLargeTitle = findViewById(R.id.tvLargeTitle)
+        tvCompactTitle = findViewById(R.id.tvCompactTitle)
         btnFloat = findViewById(R.id.btnFloat)
         floatBar = findViewById(R.id.floatBar)
         mainScrollView = findViewById(R.id.mainScrollView)
@@ -225,6 +229,18 @@ class MainActivity : Activity() {
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> updateFloatButton() }
         btnPrimary.post { updateGlowCenter() }
         floatBar.post { updateFloatButton() }
+        // Wi-Fi style title: big while the page is at the top, compact once he scrolls down,
+        // and big again the moment he scrolls back up.
+        mainScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            val collapse = scrollY > dp(56)
+            if (tvCompactTitle.alpha != if (collapse) 1f else 0f) {
+                tvCompactTitle.animate().alpha(if (collapse) 1f else 0f).setDuration(160L).start()
+            }
+            val target = if (collapse) 0.15f else 1f
+            if (tvLargeTitle.alpha != target) {
+                tvLargeTitle.animate().alpha(target).setDuration(160L).start()
+            }
+        }
 
         tvStopFinal.setOnClickListener {
             stopService(Intent(this, CaptureService::class.java))
