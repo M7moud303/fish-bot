@@ -49,28 +49,39 @@ class EventsSection(private val activity: Activity) {
         container.addView(recordButton())
     }
 
-    /** Which account is active, and the only two things he needs: switch, or add one. */
+    /**
+     * Which account is active, and the only things he needs: switch, teach it, confirm it, add one.
+     * The text gets its own full-width block so Arabic never wraps into a one-letter column.
+     */
     private fun accountRow(): LinearLayout {
-        val row = LinearLayout(activity)
-        row.orientation = LinearLayout.HORIZONTAL
-        row.gravity = Gravity.CENTER_VERTICAL
-        row.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
-        row.setPadding(dp(14), dp(10), dp(10), dp(10))
-        row.layoutParams = LinearLayout.LayoutParams(
+        val card = LinearLayout(activity)
+        card.orientation = LinearLayout.VERTICAL
+        card.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+        card.setPadding(dp(14), dp(12), dp(14), dp(12))
+        card.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(18) }
 
-        val column = LinearLayout(activity)
-        column.orientation = LinearLayout.VERTICAL
-        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         val title = TextView(activity)
         title.text = "الحساب النشط"
         title.setTextColor(activity.getColor(dev.glasskit.R.color.label))
-        title.textSize = 14f
-        column.addView(title)
-        column.addView(hint("كل حساب ليه أحداثه وخطواته وتقدمه"))
-        row.addView(column)
+        title.textSize = 15f
+        title.setTypeface(title.typeface, android.graphics.Typeface.BOLD)
+        card.addView(title)
+
+        val hint = TextView(activity)
+        hint.text = "كل حساب ليه أحداثه وخطواته وتقدمه"
+        hint.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+        hint.textSize = 12f
+        hint.setPadding(0, dp(3), 0, 0)
+        card.addView(hint)
+
+        val buttons = LinearLayout(activity)
+        buttons.orientation = LinearLayout.HORIZONTAL
+        buttons.gravity = Gravity.CENTER_VERTICAL
+        buttons.setPadding(0, dp(10), 0, 0)
+        card.addView(buttons)
 
         val name = TextView(activity)
         val confirmed = AccountStore.isConfirmed(activity)
@@ -79,8 +90,8 @@ class EventsSection(private val activity: Activity) {
             if (confirmed) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary
         ))
         name.textSize = 13f
-        name.setPadding(0, 0, dp(10), 0)
-        row.addView(name)
+        name.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        buttons.addView(name)
 
         val swap = Button(activity)
         swap.text = "بدّل"
@@ -89,12 +100,12 @@ class EventsSection(private val activity: Activity) {
         swap.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         swap.minWidth = 0
         swap.minHeight = 0
-        swap.layoutParams = LinearLayout.LayoutParams(dp(58), dp(34))
+        swap.layoutParams = LinearLayout.LayoutParams(dp(58), dp(34)).apply { marginStart = dp(6) }
         swap.setOnClickListener {
             AccountStore.next(activity)
-            (it.parent as? ViewGroup)?.let { p -> (p.parent as? LinearLayout)?.let { s -> bind(s) } }
+            (it.parent?.parent as? LinearLayout)?.let { section -> bind(section) }
         }
-        row.addView(swap)
+        buttons.addView(swap)
 
         val teach = Button(activity)
         teach.text = if (AccountStore.hasIdentity(activity)) "الحساب متعلّم" else "علّم الحساب"
@@ -103,7 +114,7 @@ class EventsSection(private val activity: Activity) {
         teach.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         teach.minWidth = 0
         teach.minHeight = 0
-        teach.layoutParams = LinearLayout.LayoutParams(dp(86), dp(34)).apply { marginStart = dp(6) }
+        teach.layoutParams = LinearLayout.LayoutParams(dp(88), dp(34)).apply { marginStart = dp(6) }
         teach.setOnClickListener {
             val service = FishAccessibilityService.instance
             if (service == null) { toast("فعّل خدمة Accessibility الأول"); return@setOnClickListener }
@@ -112,7 +123,7 @@ class EventsSection(private val activity: Activity) {
             EventRecorder.startIdentity(AccountStore.active(activity))
             toast("دوس على اسم الحساب أو الآي دي في اللعبة عشان يتعلّم")
         }
-        row.addView(teach)
+        buttons.addView(teach)
 
         if (!AccountStore.isConfirmed(activity)) {
             val confirm = Button(activity)
@@ -125,9 +136,9 @@ class EventsSection(private val activity: Activity) {
             confirm.layoutParams = LinearLayout.LayoutParams(dp(52), dp(34)).apply { marginStart = dp(6) }
             confirm.setOnClickListener {
                 AccountStore.confirm(activity)
-                (it.parent as? ViewGroup)?.let { p -> (p.parent as? LinearLayout)?.let { s -> bind(s) } }
+                (it.parent?.parent as? LinearLayout)?.let { section -> bind(section) }
             }
-            row.addView(confirm)
+            buttons.addView(confirm)
         }
 
         val add = Button(activity)
@@ -140,10 +151,10 @@ class EventsSection(private val activity: Activity) {
         add.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) }
         add.setOnClickListener {
             AccountStore.add(activity)
-            (it.parent as? ViewGroup)?.let { p -> (p.parent as? LinearLayout)?.let { s -> bind(s) } }
+            (it.parent?.parent as? LinearLayout)?.let { section -> bind(section) }
         }
-        row.addView(add)
-        return row
+        buttons.addView(add)
+        return card
     }
 
     private fun row(event: FlowEvent): LinearLayout {

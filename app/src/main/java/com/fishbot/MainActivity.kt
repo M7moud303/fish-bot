@@ -48,7 +48,6 @@ class MainActivity : Activity() {
     private lateinit var tvBubbleSub: TextView
     private lateinit var rowRecord: View
     private lateinit var rowGallery: View
-    private lateinit var rowSwipe: View
     private lateinit var rowA11y: View
     private lateinit var rowOverlay: View
     private lateinit var rowNotif: View
@@ -154,7 +153,6 @@ class MainActivity : Activity() {
         tvBubbleSub = findViewById(R.id.tvBubbleSub)
         rowRecord = findViewById(R.id.rowRecord)
         rowGallery = findViewById(R.id.rowGallery)
-        rowSwipe = findViewById(R.id.rowSwipe)
         rowA11y = findViewById(R.id.rowA11y)
         rowOverlay = findViewById(R.id.rowOverlay)
         rowNotif = findViewById(R.id.rowNotif)
@@ -244,7 +242,6 @@ class MainActivity : Activity() {
         rowBubble.setOnClickListener { toggleBubble(!swBubble.isChecked) }
         rowRecord.setOnClickListener { toggleRecording() }
         rowGallery.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
-        rowSwipe.setOnClickListener { runTestSwipe() }
         rowA11y.setOnClickListener { openAccessibilitySettings() }
         rowOverlay.setOnClickListener { openOverlaySettings() }
         rowNotif.setOnClickListener { openNotificationSettings() }
@@ -698,6 +695,14 @@ class MainActivity : Activity() {
         if (!::configRows.isInitialized) return
         configRows.removeAllViews()
         val config = BotConfigLoader.load(this)
+        // One plain line so the numbers are not a mystery: the bot tunes them itself.
+        val note = TextView(this).apply {
+            text = getString(R.string.settings_auto_note)
+            textSize = 12f
+            setTextColor(getColor(dev.glasskit.R.color.secondary))
+            setPadding(0, 0, 0, dp(6))
+        }
+        configRows.addView(note)
         // Only engine tuning lives here. Event numbers are read from the screen at run time, so
         // nothing about an event is typed in by hand.
         val entries = listOf(
@@ -919,25 +924,6 @@ class MainActivity : Activity() {
         noteUntil = System.currentTimeMillis() + 5000
     }
 
-    private fun runTestSwipe() {
-        val svc = FishAccessibilityService.instance
-        if (svc == null) {
-            showNote(getString(R.string.msg_a11y_off))
-            return
-        }
-        val size = screenSize()
-        val x = size.first / 2f
-        val y1 = size.second * 0.30f
-        val y2 = size.second * 0.70f
-        val duration = BotConfigLoader.load(this).swipeDurationMs
-        showNote(getString(R.string.msg_swiping))
-        val sent = svc.swipe(x, y1, x, y2, duration) { ok ->
-            handler.post {
-                showNote(getString(if (ok) R.string.msg_swipe_ok else R.string.msg_swipe_cancelled))
-            }
-        }
-        if (!sent) showNote(getString(R.string.msg_swipe_failed))
-    }
 
     /** One row per permission, showing whether it is granted right now. */
     private fun refreshPermissions() {
