@@ -27,7 +27,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -37,8 +36,6 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
-    private lateinit var btnFloatingPrimary: Button
-    private lateinit var mainScrollView: ScrollView
     private lateinit var configRows: LinearLayout
     private lateinit var tvCatchLimitTitle: TextView
     private lateinit var tvSaveRateTitle: TextView
@@ -134,8 +131,6 @@ class MainActivity : Activity() {
         }
 
         btnPrimary = findViewById(R.id.btnPrimary)
-        btnFloatingPrimary = findViewById(R.id.btnFloatingPrimary)
-        mainScrollView = findViewById(R.id.mainScrollView)
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
@@ -209,9 +204,16 @@ class MainActivity : Activity() {
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
         btnPrimary.setOnClickListener { performPrimaryAction() }
-        btnFloatingPrimary.setOnClickListener { performPrimaryAction() }
-        mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> updateFloatingButtonVisibility() }
-        mainScrollView.post { updateFloatingButtonVisibility() }
+        btnPrimary.post {
+            val buttonLocation = IntArray(2)
+            val backdropLocation = IntArray(2)
+            btnPrimary.getLocationInWindow(buttonLocation)
+            backdrop.getLocationInWindow(backdropLocation)
+            backdrop.setGlowCenter(
+                buttonLocation[0] - backdropLocation[0] + btnPrimary.width / 2f,
+                buttonLocation[1] - backdropLocation[1] + btnPrimary.height / 2f
+            )
+        }
 
         tvStopFinal.setOnClickListener {
             stopService(Intent(this, CaptureService::class.java))
@@ -256,16 +258,6 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun updateFloatingButtonVisibility() {
-        if (!::mainScrollView.isInitialized || !::btnPrimary.isInitialized) return
-        val buttonLocation = IntArray(2)
-        val scrollLocation = IntArray(2)
-        btnPrimary.getLocationInWindow(buttonLocation)
-        mainScrollView.getLocationInWindow(scrollLocation)
-        val buttonBottom = buttonLocation[1] - scrollLocation[1] + mainScrollView.scrollY + btnPrimary.height
-        btnFloatingPrimary.visibility =
-            if (mainScrollView.scrollY > buttonBottom) View.VISIBLE else View.GONE
-    }
 
     /** The bubble asked for capture; open the system consent dialog straight away. */
     private fun startCaptureIfIdle() {
@@ -338,10 +330,6 @@ class MainActivity : Activity() {
         }
         btnPrimary.setText(actionText)
         btnPrimary.setBackgroundResource(actionBackground)
-        btnFloatingPrimary.text = if (running && !paused) "Ⅱ" else "▶"
-        btnFloatingPrimary.contentDescription = getString(actionText)
-        btnFloatingPrimary.setBackgroundResource(actionBackground)
-        updateFloatingButtonVisibility()
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
         refreshStats()
@@ -472,9 +460,6 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 31) {
             val r = 56f * resources.displayMetrics.density
             view.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
-            // Slightly larger than the screen so the blurred edge never shows.
-            view.scaleX = 1.12f
-            view.scaleY = 1.12f
         }
     }
 

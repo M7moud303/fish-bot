@@ -11,27 +11,18 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 
-/**
- * The page backdrop: a near-black base with three soft colour glows.
- *
- * The glows are tinted by the capture state - calm neutral while idle, warm red while capturing,
- * amber while paused - and they blend from one palette into the next instead of swapping, so the
- * page warms up slowly and never flashes. The app blurs this view on API 31+, which is what turns
- * the cards above it into frosted glass.
- */
+/** A single soft state-coloured halo centered on the fixed capture pill. */
 class BackdropView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    private val base = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = BASE }
     private val wash = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var glow: RadialGradient? = null
+    private var centerX = Float.NaN
+    private var centerY = Float.NaN
 
-    private var glowA: RadialGradient? = null
-    private var glowB: RadialGradient? = null
-    private var glowC: RadialGradient? = null
-
-    private var palette: IntArray = IDLE_PALETTE.copyOf()
+    private var tint: Int = IDLE_TINT
     private var animator: ValueAnimator? = null
 
     /** One of [IDLE], [CAPTURING] or [PAUSED]. Setting the same value twice does nothing. */
@@ -41,28 +32,27 @@ class BackdropView @JvmOverloads constructor(
             field = value
             fadeTo(
                 when (value) {
-                    CAPTURING -> CAPTURE_PALETTE
-                    PAUSED -> PAUSED_PALETTE
-                    else -> IDLE_PALETTE
+                    CAPTURING -> CAPTURE_TINT
+                    PAUSED -> PAUSED_TINT
+                    else -> IDLE_TINT
                 }
             )
         }
 
-    /** Blends the current glow colours into [target] over most of a second. */
-    private fun fadeTo(target: IntArray) {
+    /** Blend state changes without a flash, then rebuild the one centered radial halo. */
+    private fun fadeTo(target: Int) {
         animator?.cancel()
-        val from = palette.copyOf()
+        val from = tint
         if (width == 0 || height == 0) {
-            palette = target.copyOf()
+            tint = target
             invalidate()
             return
         }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 900L
+            duration = 700L
             interpolator = DecelerateInterpolator()
             addUpdateListener { anim ->
-                val t = anim.animatedValue as Float
-                palette = IntArray(3) { i -> mix(from[i], target[i], t) }
+                tint = mix(from, target, anim.animatedValue as Float)
                 buildShaders()
                 invalidate()
             }
@@ -79,22 +69,29 @@ class BackdropView @JvmOverloads constructor(
         )
     }
 
+    fun setGlowCenter(x: Float, y: Float) {
+        centerX = x
+        centerY = y
+        buildShaders()
+        invalidate()
+    }
+
     private fun buildShaders() {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val long = maxOf(w, h)
-        glowA = RadialGradient(
-            w * 0.86f, h * 0.04f, long * 0.78f,
-            palette[0], Color.TRANSPARENT, Shader.TileMode.CLAMP
+        val density = resources.displayMetrics.density
+        val cx = if (centerX.isNaN()) w / 2f else centerX
+        val cy = if (centerY.isNaN()) 112f * density else centerY
+        val middle = Color.argb(
+            (Color.alpha(tint) * 0.42f).toInt(),
+            Color.red(tint), Color.green(tint), Color.blue(tint)
         )
-        glowB = RadialGradient(
-            w * 0.06f, h * 0.86f, long * 0.66f,
-            palette[1], Color.TRANSPARENT, Shader.TileMode.CLAMP
-        )
-        glowC = RadialGradient(
-            w * 0.55f, h * 1.02f, long * 0.55f,
-            palette[2], Color.TRANSPARENT, Shader.TileMode.CLAMP
+        glow = RadialGradient(
+            cx, cy, 270f * density,
+            intArrayOf(tint, middle, Color.TRANSPARENT),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP
         )
     }
 
@@ -104,13 +101,10 @@ class BackdropView @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        canvas.drawRect(0f, 0f, w, h, base)
-        for (shader in arrayOf(glowA, glowB, glowC)) {
-            if (shader == null) continue
-            wash.shader = shader
-            canvas.drawRect(0f, 0f, w, h, wash)
+        glow?.let {
+            wash.shader = it
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), wash)
+            wash.shader = null
         }
     }
 
@@ -125,15 +119,8 @@ class BackdropView @JvmOverloads constructor(
         const val CAPTURING = 1
         const val PAUSED = 2
 
-        private const val BASE: Int = 0xFF050507.toInt()
-
-        /** Very faint cool slate while nothing is running. */
-        private val IDLE_PALETTE = intArrayOf(0x123A4A5C, 0x102A3A4B, 0x0E345A48)
-
-        /** A restrained red wash while the screen is being captured. */
-        private val CAPTURE_PALETTE = intArrayOf(0x18FF453A, 0x14FF6B5E, 0x0EFF9F0A)
-
-        /** A restrained amber wash while capture is paused. */
-        private val PAUSED_PALETTE = intArrayOf(0x18FF9F0A, 0x14FFC44D, 0x0EFFD60A)
+        private val IDLE_TINT = Color.argb(0x32, 10, 132, 255)
+        private val CAPTURE_TINT = Color.argb(0x36, 255, 69, 58)
+        private val PAUSED_TINT = Color.argb(0x36, 255, 159, 10)
     }
 }
