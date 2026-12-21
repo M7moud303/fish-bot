@@ -45,7 +45,7 @@ object EventRecorder {
         private set
 
     @Volatile
-    var frameScale = FRAME_SCALE
+    var frameScale: Float = FRAME_SCALE.toFloat()
         private set
 
     fun start() {
