@@ -845,7 +845,13 @@ class MainActivity : Activity() {
     /** The soft halo follows whichever capture pill is on screen. */
     private fun updateGlowCenter() {
         if (!::backdrop.isInitialized || !::btnFloat.isInitialized) return
-        val target: View = if (floatShown) btnFloat else btnPrimary
+        // The floating pill carries its light inside; no halo spreads around it.
+        if (floatShown) {
+            backdrop.alpha = 0f
+            return
+        }
+        backdrop.alpha = 1f
+        val target: View = btnPrimary
         if (target.width == 0) return
         target.getLocationInWindow(glowTargetLocation)
         backdrop.getLocationInWindow(glowBackdropLocation)
