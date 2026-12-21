@@ -3,5 +3,5 @@
     android:accessibilityEventTypes="typeWindowStateChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:canPerformGestures="true"
-    android:description="Fish Bot gestures"
+    android:description="@string/a11y_desc"
     android:notificationTimeout="100" />
