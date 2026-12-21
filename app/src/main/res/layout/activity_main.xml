@@ -1262,7 +1262,7 @@
 
                 <dev.glasskit.GlassSwitch
                     android:id="@+id/swBubble"
-                    android:layout_width="51dp"
+                    android:layout_width="62dp"
                     android:layout_height="31dp"
                     android:layout_marginStart="12dp"
                     android:contentDescription="@string/row_bubble" />

@@ -153,7 +153,7 @@ class EventsSection(private val activity: Activity) {
         val toggle = GlassSwitch(activity)
         toggle.isChecked = FlowPrefs.isEnabled(activity, profile.id, event.id)
         toggle.contentDescription = event.name
-        toggle.layoutParams = LinearLayout.LayoutParams(dp(51), dp(31)).apply { marginStart = dp(10) }
+        toggle.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(10) }
         toggle.onCheckedChange { on ->
             FlowPrefs.setEnabled(activity, profile.id, event.id, on)
         }
@@ -204,7 +204,7 @@ class EventsSection(private val activity: Activity) {
 
         val toggle = GlassSwitch(activity)
         toggle.isChecked = FlowPrefs.monitorOnly(activity, profile.id, true)
-        toggle.layoutParams = LinearLayout.LayoutParams(dp(51), dp(31)).apply { marginStart = dp(12) }
+        toggle.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
         toggle.onCheckedChange { on -> FlowPrefs.setMonitorOnly(activity, profile.id, on) }
         row.addView(toggle)
         return row

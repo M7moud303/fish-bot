@@ -222,6 +222,8 @@ class MainActivity : Activity() {
         btnFloat.setOnClickListener { performPrimaryAction() }
         // Hidden until the in-page pill scrolls away, so it must not eat taps in the meantime.
         btnFloat.isClickable = false
+        floatBar.alpha = 1f
+        floatBar.visibility = View.INVISIBLE
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> updateFloatButton() }
         btnPrimary.post { updateGlowCenter() }
         floatBar.post { updateFloatButton() }
@@ -813,7 +815,12 @@ class MainActivity : Activity() {
         if (show == floatShown) return
         floatShown = show
         btnFloat.isClickable = show
-        floatBar.animate().alpha(if (show) 1f else 0f).setDuration(180L).start()
+        // The scrim stays fully opaque; only the pill fades, so rows can never read through it.
+        floatBar.alpha = 1f
+        if (show) floatBar.visibility = View.VISIBLE
+        btnFloat.animate().alpha(if (show) 1f else 0f).setDuration(180L).withEndAction {
+            if (!floatShown) floatBar.visibility = View.INVISIBLE
+        }.start()
         updateGlowCenter()
     }
 
