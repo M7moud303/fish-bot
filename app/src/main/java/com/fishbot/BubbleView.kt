@@ -102,15 +102,17 @@ class BubbleView @JvmOverloads constructor(
 
         // The 303 pressed into the disc, small and low, so the bubble speaks the same language as
         // the buttons without the mark fighting the state glyph.
-        carved.textSize = r * 0.46f
-        carvedEdge.textSize = r * 0.46f
+        carved.textSize = r * 0.38f
+        carvedEdge.textSize = r * 0.38f
         carvedEdge.color = 0x33FFFFFF
-        val markY = cy + r * 0.52f
+        val markY = cy + r * 0.74f
         canvas.drawText("303", cx, markY + dp(0.6f), carvedEdge)
         canvas.drawText("303", cx, markY, carved)
 
         // A glyph is always drawn, so the bubble never reads as an empty circle:
         // pause bars while capturing, a play triangle when stopped or paused, a dot while recording.
+        canvas.save()
+        canvas.translate(0f, -r * 0.16f)
         when (state) {
             CAPTURING -> {
                 val bw = r * 0.17f
@@ -131,6 +133,7 @@ class BubbleView @JvmOverloads constructor(
                 canvas.drawPath(glyphPath, glyph)
             }
         }
+        canvas.restore()
         glyph.alpha = 255
     }
 
