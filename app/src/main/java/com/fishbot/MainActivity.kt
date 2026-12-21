@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var tvSizeValue: TextView
     private lateinit var tvCostValue: TextView
     private lateinit var tvGalleryValue: TextView
+    private lateinit var tvSavedValue: TextView
     private lateinit var tvNote: TextView
     private lateinit var tvPreviewHint: TextView
     private lateinit var ivPreview: ImageView
@@ -75,6 +76,7 @@ class MainActivity : Activity() {
         tvSizeValue = findViewById(R.id.tvSizeValue)
         tvCostValue = findViewById(R.id.tvCostValue)
         tvGalleryValue = findViewById(R.id.tvGalleryValue)
+        tvSavedValue = findViewById(R.id.tvSavedValue)
         tvNote = findViewById(R.id.tvNote)
         tvPreviewHint = findViewById(R.id.tvPreviewHint)
         ivPreview = findViewById(R.id.ivPreview)
@@ -130,6 +132,8 @@ class MainActivity : Activity() {
         tvCostValue.text =
             if (running && CaptureService.costMs > 0) "${CaptureService.costMs} ms"
             else getString(R.string.value_none)
+
+        tvSavedValue.text = CaptureService.savedFrames.toString()
 
         btnPrimary.setText(if (running) R.string.stop_capture else R.string.start_capture)
         swRecord.setCheckedQuietly(recording)
