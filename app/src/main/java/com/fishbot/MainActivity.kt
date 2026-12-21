@@ -34,10 +34,6 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
-    private lateinit var btnFloat: Button
-    private lateinit var floatBar: View
-    private lateinit var mainScrollView: android.widget.ScrollView
-    private var floatShown = false
     private lateinit var configRows: LinearLayout
     private lateinit var tvCatchLimitTitle: TextView
     private lateinit var tvSaveRateTitle: TextView
@@ -141,9 +137,6 @@ class MainActivity : Activity() {
         }
 
         btnPrimary = findViewById(R.id.btnPrimary)
-        btnFloat = findViewById(R.id.btnFloat)
-        floatBar = findViewById(R.id.floatBar)
-        mainScrollView = findViewById(R.id.mainScrollView)
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
@@ -217,12 +210,7 @@ class MainActivity : Activity() {
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
         btnPrimary.setOnClickListener { performPrimaryAction() }
-        btnFloat.setOnClickListener { performPrimaryAction() }
-        // Hidden until the in-page pill scrolls away, so it must not eat taps in the meantime.
-        btnFloat.isClickable = false
-        mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> updateFloatButton() }
         btnPrimary.post { updateGlowCenter() }
-        floatBar.post { updateFloatButton() }
 
         tvStopFinal.setOnClickListener {
             stopService(Intent(this, CaptureService::class.java))
@@ -337,9 +325,6 @@ class MainActivity : Activity() {
         }
         btnPrimary.setText(actionText)
         btnPrimary.setBackgroundResource(actionBackground)
-        btnFloat.setText(actionText)
-        btnFloat.setBackgroundResource(actionBackground)
-        updateFloatButton()
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
         refreshStats()
@@ -747,25 +732,12 @@ class MainActivity : Activity() {
     }
 
     /**
-     * Exactly one capture pill is on screen: the in-page one at the top of the page, and the
-     * floating one only once the in-page button has scrolled away. The change fades in and out.
+     * The floating pill lives in the capture service as an overlay window, because an app cannot
+     * show anything once it is in the background. The activity only reports when it is in front.
      */
-    private fun updateFloatButton() {
-        if (!::btnFloat.isInitialized) return
-        btnPrimary.getLocationInWindow(buttonLocation)
-        mainScrollView.getLocationInWindow(scrollLocation)
-        val show = buttonLocation[1] + btnPrimary.height <= scrollLocation[1] + dp(4)
-        if (show == floatShown) return
-        floatShown = show
-        btnFloat.isClickable = show
-        floatBar.animate().alpha(if (show) 1f else 0f).setDuration(180L).start()
-        updateGlowCenter()
-    }
-
-    /** The soft halo follows whichever capture pill is on screen. */
     private fun updateGlowCenter() {
-        if (!::backdrop.isInitialized || !::btnFloat.isInitialized) return
-        val target: View = if (floatShown) btnFloat else btnPrimary
+        if (!::backdrop.isInitialized) return
+        val target: View = btnPrimary
         if (target.width == 0) return
         target.getLocationInWindow(glowTargetLocation)
         backdrop.getLocationInWindow(glowBackdropLocation)
@@ -929,6 +901,11 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        CaptureService.setAppForeground(true)
+        if (CaptureService.running && !Settings.canDrawOverlays(this)) {
+            // The pill cannot appear over other apps without this; say so instead of failing silently.
+            showNote(getString(R.string.msg_overlay_needed))
+        }
         countedFor = -1
         permTick = 0
         syncBubble()
@@ -937,6 +914,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        CaptureService.setAppForeground(false)
         handler.removeCallbacks(ticker)
     }
 
