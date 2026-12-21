@@ -15,6 +15,7 @@ class FlowRunner(
     private val flow: Flow,
     private val state: FlowState,
     private val monitorOnly: Boolean,
+    private val accountConfirmed: Boolean,
     private val onlyEventId: String?,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit
@@ -115,6 +116,14 @@ class FlowRunner(
     /** Called with each processed frame. */
     fun onFrame(screen: Bitmap, nowMs: Long, tap: (Float, Float) -> Boolean, stop: () -> Unit) {
         if (flow.isEmpty) return
+        // Fail safe: an unconfirmed account is never acted on. Stopping costs a run; acting on the
+        // wrong account costs him real progress on five of them.
+        if (!accountConfirmed) {
+            status = "الحساب مش متأكد — واقف"
+            log("الحساب مش متأكد — مش هعمل أي حاجة. أكّد الحساب من الصفحة الأول.")
+            stop()
+            return
+        }
         when (phase) {
             Phase.DISCOVER -> {
                 discover(screen, nowMs)

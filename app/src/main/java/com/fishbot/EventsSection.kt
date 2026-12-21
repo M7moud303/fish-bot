@@ -73,9 +73,12 @@ class EventsSection(private val activity: Activity) {
         row.addView(column)
 
         val name = TextView(activity)
-        name.text = AccountStore.activeLabel(activity)
-        name.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
-        name.textSize = 14f
+        val confirmed = AccountStore.isConfirmed(activity)
+        name.text = AccountStore.activeLabel(activity) + if (confirmed) " ✓" else " — مش متأكد"
+        name.setTextColor(activity.getColor(
+            if (confirmed) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary
+        ))
+        name.textSize = 13f
         name.setPadding(0, 0, dp(10), 0)
         row.addView(name)
 
@@ -92,6 +95,22 @@ class EventsSection(private val activity: Activity) {
             (it.parent as? ViewGroup)?.let { p -> (p.parent as? LinearLayout)?.let { s -> bind(s) } }
         }
         row.addView(swap)
+
+        if (!AccountStore.isConfirmed(activity)) {
+            val confirm = Button(activity)
+            confirm.text = "أكّد"
+            confirm.textSize = 12f
+            confirm.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+            confirm.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+            confirm.minWidth = 0
+            confirm.minHeight = 0
+            confirm.layoutParams = LinearLayout.LayoutParams(dp(52), dp(34)).apply { marginStart = dp(6) }
+            confirm.setOnClickListener {
+                AccountStore.confirm(activity)
+                (it.parent as? ViewGroup)?.let { p -> (p.parent as? LinearLayout)?.let { s -> bind(s) } }
+            }
+            row.addView(confirm)
+        }
 
         val add = Button(activity)
         add.text = "+"

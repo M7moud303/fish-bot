@@ -22,7 +22,16 @@ object AccountStore {
     }
 
     fun setActive(context: Context, id: String) {
-        prefs(context).edit().putString(KEY_ACTIVE, id).apply()
+        // Moving to another account un-confirms it: a run must never act on a guess.
+        prefs(context).edit().putString(KEY_ACTIVE, id).putBoolean("confirmed.$id", false).apply()
+    }
+
+    /** True once he has said "yes, this is the account I am on" for the active account. */
+    fun isConfirmed(context: Context, id: String = active(context)): Boolean =
+        prefs(context).getBoolean("confirmed.$id", false)
+
+    fun confirm(context: Context, id: String = active(context)) {
+        prefs(context).edit().putBoolean("confirmed.$id", true).apply()
     }
 
     /** Adds one more account and makes it active. Names are automatic: حساب 1, حساب 2 … */

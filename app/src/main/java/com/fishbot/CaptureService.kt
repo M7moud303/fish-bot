@@ -605,6 +605,7 @@ class CaptureService : Service() {
                 flow = flow,
                 state = FlowState(this),
                 monitorOnly = FlowPrefs.monitorOnly(this, profile.id, config.monitorMode),
+                accountConfirmed = AccountStore.isConfirmed(this),
                 onlyEventId = config.runEvent.ifBlank { null },
                 loadTemplate = ::loadStepTemplate
             ) { line -> log("flow: $line") }
