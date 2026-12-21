@@ -28,14 +28,15 @@ class FishAccessibilityService : AccessibilityService() {
     fun swipe(
         x1: Float, y1: Float,
         x2: Float, y2: Float,
-        durationMs: Long = 250L,
+        durationMs: Long? = null,
         callback: ((Boolean) -> Unit)? = null
     ): Boolean {
+        val duration = durationMs ?: BotConfigLoader.load(this).swipeDurationMs
         val path = Path().apply {
             moveTo(x1, y1)
             lineTo(x2, y2)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+        val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, object : GestureResultCallback() {
             override fun onCompleted(gestureDescription: GestureDescription?) {
@@ -49,9 +50,10 @@ class FishAccessibilityService : AccessibilityService() {
     }
 
     /** A tap is a fishing action, so it is refused once the session has reached the catch limit. */
-    fun tap(x: Float, y: Float, durationMs: Long = 60L): Boolean {
+    fun tap(x: Float, y: Float, durationMs: Long? = null): Boolean {
         if (!CaptureService.fishingAllowed()) return false
-        return swipe(x, y, x, y, durationMs)
+        val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
+        return swipe(x, y, x, y, duration)
     }
 
     companion object {

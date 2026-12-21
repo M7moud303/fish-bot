@@ -2,6 +2,7 @@ package com.fishbot
 
 import android.content.Context
 import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** One fish from fish.json. */
@@ -17,12 +18,12 @@ data class BotConfig(
     val maxDepth: Int = 560,
     val avoidUntilDepth: Int = 300,
     val ignoreFirstMeters: Int = 15,
-    val catchLimit: Int = MAX_CATCH_LIMIT,
+    val catchLimit: Int = MIN_CATCH_LIMIT,
     val seats: Int = 5,
     val seatStartDepth: Int = 15,
     val tapDurationMs: Long = 60L,
     val swipeDurationMs: Long = 300L,
-    val frameSaveEveryMs: Long = 1000L,
+    val frameSaveEveryMs: Long = 3000L,
     val matchThreshold: Double = 0.82,
     val fishTableFile: String = "fish.json"
 ) {
@@ -34,13 +35,30 @@ data class BotConfig(
 }
 
 /** One row of the upgrade table: how many upgrades bought, and the catch limit that follows. */
-data class CatchLimitRow(val upgrades: Int = 0, val limit: Int = 0)
+data class CatchLimitRow(val upgrades: Int = 0, val limit: Int = 0, val edited: Boolean = false)
 
 /**
  * Reads config.json and fish.json from the APK assets.
  * A missing or malformed file never throws: it falls back to the defaults above.
  */
 object BotConfigLoader {
+
+    /** Applies the requested slower default once, while preserving later in-app choices. */
+    fun ensureCurrentConfig(context: Context): Boolean = try {
+        val file = File(context.filesDir, "config.json")
+        val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
+        val json = JSONObject(source)
+        val schemaVersion = json.optInt("_schemaVersion", 0)
+        val userEdited = json.optJSONObject("_userEdited") ?: JSONObject()
+        if (schemaVersion < 2 && !userEdited.optBoolean("frameSaveEveryMs", false)) {
+            json.put("frameSaveEveryMs", 3000L)
+        }
+        json.put("_schemaVersion", 2)
+        file.writeText(json.toString(2))
+        true
+    } catch (_: Throwable) {
+        false
+    }
 
     fun load(context: Context): BotConfig {
         val d = BotConfig()
@@ -65,35 +83,92 @@ object BotConfigLoader {
         )
     }
 
-    /** Save the selected image rate into the app's writable config.json, preserving other values. */
-    fun setImageSaveRate(context: Context, imagesPerSecond: Int): Boolean {
-        val interval = when (imagesPerSecond) {
-            1 -> 1000L
-            2 -> 500L
-            5 -> 200L
-            else -> return false
-        }
-        return writeConfigValue(context, "frameSaveEveryMs", interval)
+    /** Save a supported image interval and remember that the user chose it. */
+    fun setImageSaveInterval(context: Context, intervalMs: Long): Boolean {
+        if (intervalMs !in setOf(500L, 1000L, 2000L, 3000L, 5000L)) return false
+        return writeConfigValue(context, "frameSaveEveryMs", intervalMs)
     }
 
-    /**
-     * Save the catch limit the bot counts against. The value is clamped to the range the event
-     * actually uses (10 at the start, 20 fully upgraded), so a typo can never set it to 0.
-     */
+    /** Save the catch limit the bot counts against. */
     fun setCatchLimit(context: Context, limit: Int): Boolean {
         val value = limit.coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
         return writeConfigValue(context, "catchLimit", value)
     }
 
-    /** Writes one key into the writable config.json, keeping every other value as it is. */
+    /** True until the user has changed this value through the app. */
+    fun isSettingDefault(context: Context, key: String): Boolean {
+        return try {
+            val json = readWritableConfig(context)?.let(::JSONObject)
+            val edited = json?.optJSONObject("_userEdited")?.optBoolean(key, false) ?: false
+            !edited
+        } catch (_: Throwable) {
+            true
+        }
+    }
+
+    /** Save an editable decision parameter, keeping the original value as an explicit default. */
+    fun setNumericSetting(context: Context, key: String, value: Double): Boolean {
+        val stored: Any = when (key) {
+            "maxDepth" -> value.toInt().takeIf { value == it.toDouble() && it in 1..10000 } ?: return false
+            "avoidUntilDepth", "ignoreFirstMeters", "seatStartDepth" ->
+                value.toInt().takeIf { value == it.toDouble() && it in 0..10000 } ?: return false
+            "seats" -> value.toInt().takeIf { value == it.toDouble() && it in 1..100 } ?: return false
+            "tapDurationMs" -> value.toLong().takeIf { value == it.toDouble() && it in 1L..5000L } ?: return false
+            "swipeDurationMs" -> value.toLong().takeIf { value == it.toDouble() && it in 1L..10000L } ?: return false
+            "matchThreshold" -> value.takeIf { it in 0.01..1.0 } ?: return false
+            else -> return false
+        }
+        return writeConfigValue(context, key, stored)
+    }
+
+    /** Writes one key into writable config and records that it is no longer a placeholder. */
     private fun writeConfigValue(context: Context, key: String, value: Any): Boolean = try {
         val file = File(context.filesDir, "config.json")
         val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
         val json = JSONObject(source).put(key, value)
+        val edited = json.optJSONObject("_userEdited") ?: JSONObject()
+        edited.put(key, true)
+        json.put("_userEdited", edited)
+        json.put("_schemaVersion", 2)
         file.writeText(json.toString(2))
         true
     } catch (_: Throwable) {
         false
+    }
+
+    /** Edit both values in one placeholder row, validating that reference levels remain unique. */
+    fun setCatchLimitRow(context: Context, oldUpgrades: Int, upgrades: Int, limit: Int): Boolean {
+        return try {
+            if (oldUpgrades !in 0..100 || upgrades !in 0..100 ||
+                limit !in BotConfig.MIN_CATCH_LIMIT..BotConfig.MAX_CATCH_LIMIT
+            ) return false
+            val file = File(context.filesDir, "catch_limits.json")
+            val source = if (file.isFile) file.readText() else readAsset(context, "catch_limits.json") ?: return false
+            val root = JSONObject(source)
+            val rows = root.optJSONArray("rows") ?: return false
+            var target: JSONObject? = null
+            for (i in 0 until rows.length()) {
+                val row = rows.optJSONObject(i) ?: continue
+                val existing = row.optInt("upgrades", -1)
+                if (existing == oldUpgrades) target = row
+                else if (existing == upgrades) return false
+            }
+            val row = target ?: return false
+            row.put("upgrades", upgrades)
+            row.put("limit", limit)
+            val oldEdited = root.optJSONArray("editedUpgrades") ?: JSONArray()
+            val edited = JSONArray()
+            for (i in 0 until oldEdited.length()) {
+                val value = oldEdited.optInt(i, -1)
+                if (value != oldUpgrades && value != upgrades) edited.put(value)
+            }
+            edited.put(upgrades)
+            root.put("editedUpgrades", edited)
+            file.writeText(root.toString(2))
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     /**
@@ -101,27 +176,33 @@ object BotConfigLoader {
      * a file on purpose, so the real numbers can be corrected later without touching the code.
      */
     fun loadCatchLimits(context: Context): List<CatchLimitRow> {
-        val text = readAsset(context, "catch_limits.json") ?: return defaultCatchLimits()
+        val text = readWritableCatchLimits(context) ?: readAsset(context, "catch_limits.json") ?: return defaultCatchLimits()
         val root = try {
             JSONObject(text)
         } catch (_: Throwable) {
             return defaultCatchLimits()
         }
         val arr = root.optJSONArray("rows") ?: return defaultCatchLimits()
+        val edited = root.optJSONArray("editedUpgrades") ?: JSONArray()
         val out = ArrayList<CatchLimitRow>()
         for (i in 0 until arr.length()) {
             val row = arr.optJSONObject(i) ?: continue
             val upgrades = row.optInt("upgrades", -1)
             val limit = row.optInt("limit", -1)
             if (upgrades < 0 || limit <= 0) continue
-            out.add(CatchLimitRow(upgrades, limit))
+            val rowEdited = (0 until edited.length()).any { edited.optInt(it, -1) == upgrades }
+            out.add(CatchLimitRow(upgrades, limit, rowEdited))
         }
-        return out.ifEmpty { defaultCatchLimits() }
+        return out.ifEmpty { defaultCatchLimits() }.sortedBy { it.upgrades }
     }
 
-    /** One upgrade, one more fish allowed: the estimate shown until the real numbers are known. */
+    /** Linear values only as a clearly marked placeholder until the game's actual levels are known. */
     private fun defaultCatchLimits(): List<CatchLimitRow> =
         (0..10).map { CatchLimitRow(it, BotConfig.MIN_CATCH_LIMIT + it) }
+
+    private fun readWritableCatchLimits(context: Context): String? = try {
+        File(context.filesDir, "catch_limits.json").takeIf { it.isFile }?.readText()
+    } catch (_: Throwable) { null }
 
     private fun readWritableConfig(context: Context): String? = try {
         File(context.filesDir, "config.json").takeIf { it.isFile }?.readText()

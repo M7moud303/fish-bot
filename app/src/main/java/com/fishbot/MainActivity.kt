@@ -2,6 +2,7 @@ package com.fishbot
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -17,13 +18,16 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.text.InputType
 import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import java.io.File
@@ -33,6 +37,11 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
+    private lateinit var btnFloatingPrimary: Button
+    private lateinit var mainScrollView: ScrollView
+    private lateinit var configRows: LinearLayout
+    private lateinit var tvCatchLimitTitle: TextView
+    private lateinit var tvSaveRateTitle: TextView
     private lateinit var swRecord: IosSwitch
     private lateinit var swBubble: IosSwitch
     private lateinit var rowBubble: View
@@ -52,10 +61,12 @@ class MainActivity : Activity() {
     private lateinit var tvGalleryValue: TextView
     private lateinit var tvSavedValue: TextView
     private lateinit var tvSavedFpsValue: TextView
-    private lateinit var btnRate1: TextView
-    private lateinit var btnRate2: TextView
-    private lateinit var btnRate5: TextView
-    private var selectedSaveRate = 1
+    private lateinit var btnRate5s: TextView
+    private lateinit var btnRate3s: TextView
+    private lateinit var btnRate2s: TextView
+    private lateinit var btnRate1s: TextView
+    private lateinit var btnRateHalf: TextView
+    private var selectedSaveIntervalMs = 3000L
     private lateinit var tvNote: TextView
     private lateinit var tvPreviewHint: TextView
     private lateinit var ivPreview: ImageView
@@ -84,6 +95,7 @@ class MainActivity : Activity() {
 
     /** Fish the bot may catch this session; 10 at the start, 20 fully upgraded. */
     private var catchLimit = BotConfig.MIN_CATCH_LIMIT
+    private var catchLimitIsDefault = true
     private var limitNoted = false
 
     private var seenErrorAt = 0L
@@ -103,15 +115,30 @@ class MainActivity : Activity() {
         }
     }
 
+    private data class EditableSetting(
+        val key: String,
+        val titleRes: Int,
+        val value: Double,
+        val decimal: Boolean = false,
+        val unit: String = ""
+    )
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        BotConfigLoader.ensureCurrentConfig(this)
+        CaptureService.applySaveIntervalFromConfig(this)
 
         if (Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
         }
 
         btnPrimary = findViewById(R.id.btnPrimary)
+        btnFloatingPrimary = findViewById(R.id.btnFloatingPrimary)
+        mainScrollView = findViewById(R.id.mainScrollView)
+        configRows = findViewById(R.id.configRows)
+        tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
+        tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
         swRecord = findViewById(R.id.swRecord)
         swBubble = findViewById(R.id.swBubble)
         rowBubble = findViewById(R.id.rowBubble)
@@ -131,18 +158,19 @@ class MainActivity : Activity() {
         tvGalleryValue = findViewById(R.id.tvGalleryValue)
         tvSavedValue = findViewById(R.id.tvSavedValue)
         tvSavedFpsValue = findViewById(R.id.tvSavedFpsValue)
-        btnRate1 = findViewById(R.id.btnRate1)
-        btnRate2 = findViewById(R.id.btnRate2)
-        btnRate5 = findViewById(R.id.btnRate5)
-        selectedSaveRate = when (BotConfigLoader.load(this).frameSaveEveryMs) {
-            in 0L..300L -> 5
-            in 301L..750L -> 2
-            else -> 1
-        }
+        btnRate5s = findViewById(R.id.btnRate5s)
+        btnRate3s = findViewById(R.id.btnRate3s)
+        btnRate2s = findViewById(R.id.btnRate2s)
+        btnRate1s = findViewById(R.id.btnRate1s)
+        btnRateHalf = findViewById(R.id.btnRateHalf)
+        selectedSaveIntervalMs = BotConfigLoader.load(this).frameSaveEveryMs
+            .coerceIn(500L, 5000L)
         updateSaveRateButtons()
-        btnRate1.setOnClickListener { setSaveRate(1) }
-        btnRate2.setOnClickListener { setSaveRate(2) }
-        btnRate5.setOnClickListener { setSaveRate(5) }
+        btnRate5s.setOnClickListener { setSaveInterval(5000L) }
+        btnRate3s.setOnClickListener { setSaveInterval(3000L) }
+        btnRate2s.setOnClickListener { setSaveInterval(2000L) }
+        btnRate1s.setOnClickListener { setSaveInterval(1000L) }
+        btnRateHalf.setOnClickListener { setSaveInterval(500L) }
         tvNote = findViewById(R.id.tvNote)
         tvPreviewHint = findViewById(R.id.tvPreviewHint)
         ivPreview = findViewById(R.id.ivPreview)
@@ -171,29 +199,19 @@ class MainActivity : Activity() {
 
         catchLimit = BotConfigLoader.load(this).catchLimit
             .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
+        catchLimitIsDefault = BotConfigLoader.isSettingDefault(this, "catchLimit")
         CaptureService.loadCatchLimit(this)
         renderCatchLimit()
         renderCatchTable()
+        renderConfigSettings()
         btnCatchMinus.setOnClickListener { changeCatchLimit(-1) }
         btnCatchPlus.setOnClickListener { changeCatchLimit(1) }
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
-        // One button, three states: start, pause, resume. It never frees the projection;
-        // that is the separate red line below it.
-        btnPrimary.setOnClickListener {
-            when {
-                !CaptureService.running -> requestProjection()
-                CaptureService.paused -> {
-                    CaptureService.resume()
-                    showNote(getString(R.string.msg_resumed))
-                }
-                else -> {
-                    CaptureService.pause()
-                    showNote(getString(R.string.msg_paused))
-                }
-            }
-            refresh()
-        }
+        btnPrimary.setOnClickListener { performPrimaryAction() }
+        btnFloatingPrimary.setOnClickListener { performPrimaryAction() }
+        mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> updateFloatingButtonVisibility() }
+        mainScrollView.post { updateFloatingButtonVisibility() }
 
         tvStopFinal.setOnClickListener {
             stopService(Intent(this, CaptureService::class.java))
@@ -221,6 +239,32 @@ class MainActivity : Activity() {
     private fun requestProjection() {
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
+    }
+
+    private fun performPrimaryAction() {
+        when {
+            !CaptureService.running -> requestProjection()
+            CaptureService.paused -> {
+                CaptureService.resume()
+                showNote(getString(R.string.msg_resumed))
+            }
+            else -> {
+                CaptureService.pause()
+                showNote(getString(R.string.msg_paused))
+            }
+        }
+        refresh()
+    }
+
+    private fun updateFloatingButtonVisibility() {
+        if (!::mainScrollView.isInitialized || !::btnPrimary.isInitialized) return
+        val buttonLocation = IntArray(2)
+        val scrollLocation = IntArray(2)
+        btnPrimary.getLocationInWindow(buttonLocation)
+        mainScrollView.getLocationInWindow(scrollLocation)
+        val buttonBottom = buttonLocation[1] - scrollLocation[1] + mainScrollView.scrollY + btnPrimary.height
+        btnFloatingPrimary.visibility =
+            if (mainScrollView.scrollY > buttonBottom) View.VISIBLE else View.GONE
     }
 
     /** The bubble asked for capture; open the system consent dialog straight away. */
@@ -282,20 +326,22 @@ class MainActivity : Activity() {
         updateSaveRateButtons()
         refreshCatchLimit(running)
 
-        btnPrimary.setText(
-            when {
-                !running -> R.string.start_capture
-                paused -> R.string.resume_capture
-                else -> R.string.pause_capture
-            }
-        )
-        btnPrimary.setBackgroundResource(
-            when {
-                !running -> R.drawable.bg_pill
-                paused -> R.drawable.bg_pill_resume
-                else -> R.drawable.bg_pill_stop
-            }
-        )
+        val actionText = when {
+            !running -> R.string.start_capture
+            paused -> R.string.resume_capture
+            else -> R.string.pause_capture
+        }
+        val actionBackground = when {
+            !running -> R.drawable.bg_pill
+            paused -> R.drawable.bg_pill_resume
+            else -> R.drawable.bg_pill_stop
+        }
+        btnPrimary.setText(actionText)
+        btnPrimary.setBackgroundResource(actionBackground)
+        btnFloatingPrimary.text = if (running && !paused) "Ⅱ" else "▶"
+        btnFloatingPrimary.contentDescription = getString(actionText)
+        btnFloatingPrimary.setBackgroundResource(actionBackground)
+        updateFloatingButtonVisibility()
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
         refreshStats()
@@ -362,21 +408,31 @@ class MainActivity : Activity() {
         refresh()
     }
 
-    private fun setSaveRate(rate: Int) {
-        if (!CaptureService.setImageSaveRate(this, rate)) {
+    private fun setSaveInterval(intervalMs: Long) {
+        if (!CaptureService.setImageSaveInterval(this, intervalMs)) {
             Toast.makeText(this, R.string.save_rate_failed, Toast.LENGTH_LONG).show()
             return
         }
-        selectedSaveRate = rate
+        selectedSaveIntervalMs = intervalMs
         updateSaveRateButtons()
         Toast.makeText(this, R.string.save_rate_saved, Toast.LENGTH_SHORT).show()
     }
 
     private fun updateSaveRateButtons() {
-        if (!::btnRate1.isInitialized) return
-        btnRate1.setBackgroundResource(if (selectedSaveRate == 1) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
-        btnRate2.setBackgroundResource(if (selectedSaveRate == 2) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
-        btnRate5.setBackgroundResource(if (selectedSaveRate == 5) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        if (!::btnRate5s.isInitialized) return
+        btnRate5s.setBackgroundResource(if (selectedSaveIntervalMs == 5000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        btnRate3s.setBackgroundResource(if (selectedSaveIntervalMs == 3000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        btnRate2s.setBackgroundResource(if (selectedSaveIntervalMs == 2000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        btnRate1s.setBackgroundResource(if (selectedSaveIntervalMs == 1000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        btnRateHalf.setBackgroundResource(if (selectedSaveIntervalMs == 500L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        val optionRes = when (selectedSaveIntervalMs) {
+            5000L -> R.string.save_rate_5s
+            3000L -> R.string.save_rate_3s
+            2000L -> R.string.save_rate_2s
+            1000L -> R.string.save_rate_1s
+            else -> R.string.save_rate_2fps
+        }
+        tvSaveRateTitle.text = "${getString(R.string.save_rate_title)}: ${getString(optionRes)}"
     }
 
     /** Surfaces what the recording path did: a saved frame, or the exact reason it failed. */
@@ -457,6 +513,7 @@ class MainActivity : Activity() {
             return
         }
         catchLimit = next
+        catchLimitIsDefault = false
         limitNoted = false
         renderCatchLimit()
         renderCatchTable()
@@ -466,12 +523,18 @@ class MainActivity : Activity() {
 
     private fun renderCatchLimit() {
         if (!::tvCatchLimit.isInitialized) return
+        val isDefault = catchLimitIsDefault
+        tvCatchLimitTitle.text = if (isDefault) {
+            getString(R.string.setting_preliminary, getString(R.string.catch_limit_title))
+        } else {
+            getString(R.string.catch_limit_title)
+        }
         tvCatchLimit.text = catchLimit.toString()
         btnCatchMinus.alpha = if (catchLimit > BotConfig.MIN_CATCH_LIMIT) 1f else 0.3f
         btnCatchPlus.alpha = if (catchLimit < BotConfig.MAX_CATCH_LIMIT) 1f else 0.3f
     }
 
-    /** The upgrade table, read from assets/catch_limits.json so the numbers stay editable. */
+    /** The default upgrade map is a visible estimate; each row can be edited in-app. */
     private fun renderCatchTable() {
         if (!::catchTableRows.isInitialized) return
         catchTableRows.removeAllViews()
@@ -482,23 +545,28 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 setPadding(dp(16), 0, dp(16), 0)
-                minimumHeight = dp(30)
+                minimumHeight = dp(38)
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                setOnClickListener { editCatchLimitRow(row) }
             }
             val upgrades = TextView(this).apply {
-                text = row.upgrades.toString()
-                textSize = 13f
+                text = getString(R.string.setting_preliminary, row.upgrades.toString())
+                textSize = 12f
                 setTextColor(getColor(if (current) R.color.orange else R.color.label))
                 layoutParams =
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val limit = TextView(this).apply {
-                text = row.limit.toString()
-                textSize = 13f
+                text = if (row.edited) row.limit.toString()
+                else getString(R.string.setting_preliminary, row.limit.toString())
+                textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(getColor(if (current) R.color.orange else R.color.secondary))
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
-                    dp(90), LinearLayout.LayoutParams.WRAP_CONTENT
+                    dp(110), LinearLayout.LayoutParams.WRAP_CONTENT
                 )
             }
             line.addView(upgrades)
@@ -507,16 +575,169 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun editCatchLimitRow(row: CatchLimitRow) {
+        val levelInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(row.upgrades.toString())
+            setSingleLine(true)
+        }
+        val limitInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setText(row.limit.toString())
+            setSingleLine(true)
+        }
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = getString(R.string.setting_upgrade_count)
+                setTextColor(getColor(R.color.secondary))
+            })
+            addView(levelInput)
+            addView(TextView(this@MainActivity).apply {
+                text = getString(R.string.setting_catch_limit_value)
+                setTextColor(getColor(R.color.secondary))
+            })
+            addView(limitInput)
+        }
+        val dialogTitle = getString(R.string.setting_catch_limit_dialog)
+        val labeledTitle = if (row.edited) dialogTitle
+        else getString(R.string.setting_preliminary, dialogTitle)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(labeledTitle)
+            .setView(content)
+            .setPositiveButton(R.string.setting_dialog_save, null)
+            .setNegativeButton(R.string.setting_dialog_cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val upgrades = levelInput.text.toString().trim().toIntOrNull()
+                val limit = limitInput.text.toString().trim().toIntOrNull()
+                if (upgrades == null || limit == null ||
+                    !BotConfigLoader.setCatchLimitRow(this, row.upgrades, upgrades, limit)
+                ) {
+                    Toast.makeText(this, R.string.settings_invalid, Toast.LENGTH_LONG).show()
+                } else {
+                    renderCatchTable()
+                    showNote(getString(R.string.settings_saved))
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun renderConfigSettings() {
+        if (!::configRows.isInitialized) return
+        configRows.removeAllViews()
+        val config = BotConfigLoader.load(this)
+        val entries = listOf(
+            EditableSetting("maxDepth", R.string.setting_max_depth, config.maxDepth.toDouble(), unit = " م"),
+            EditableSetting("avoidUntilDepth", R.string.setting_avoid_until_depth, config.avoidUntilDepth.toDouble(), unit = " م"),
+            EditableSetting("ignoreFirstMeters", R.string.setting_ignore_first_meters, config.ignoreFirstMeters.toDouble(), unit = " م"),
+            EditableSetting("seats", R.string.setting_seats, config.seats.toDouble(), unit = ""),
+            EditableSetting("seatStartDepth", R.string.setting_seat_start_depth, config.seatStartDepth.toDouble(), unit = " م"),
+            EditableSetting("tapDurationMs", R.string.setting_tap_duration, config.tapDurationMs.toDouble()),
+            EditableSetting("swipeDurationMs", R.string.setting_swipe_duration, config.swipeDurationMs.toDouble()),
+            EditableSetting("matchThreshold", R.string.setting_match_threshold, config.matchThreshold, decimal = true)
+        )
+        entries.forEachIndexed { index, entry ->
+            val isDefault = BotConfigLoader.isSettingDefault(this, entry.key)
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                minimumHeight = dp(52)
+                isClickable = true
+                isFocusable = true
+                setBackgroundResource(android.R.drawable.list_selector_background)
+                contentDescription = getString(entry.titleRes)
+                setOnClickListener { editConfigSetting(entry) }
+            }
+            val title = TextView(this).apply {
+                text = if (isDefault) getString(R.string.setting_preliminary, getString(entry.titleRes))
+                else getString(entry.titleRes)
+                textSize = 14f
+                setTextColor(getColor(if (isDefault) R.color.orange else R.color.label))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val valueText = TextView(this).apply {
+                text = formatSettingValue(entry)
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(getColor(if (isDefault) R.color.orange else R.color.secondary))
+            }
+            row.addView(title)
+            row.addView(valueText)
+            configRows.addView(row)
+            if (index < entries.lastIndex) {
+                configRows.addView(View(this).apply {
+                    setBackgroundColor(getColor(R.color.separator))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
+                        .apply { marginStart = dp(16) }
+                })
+            }
+        }
+    }
+
+    private fun formatSettingValue(entry: EditableSetting): String {
+        val value = if (entry.decimal) String.format(Locale.US, "%.2f", entry.value)
+        else entry.value.toLong().toString()
+        return value + entry.unit
+    }
+
+    private fun editConfigSetting(entry: EditableSetting) {
+        val input = EditText(this).apply {
+            inputType = if (entry.decimal) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            else InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            setText(if (entry.decimal) String.format(Locale.US, "%.2f", entry.value) else entry.value.toLong().toString())
+            setSelection(text.length)
+        }
+        val dialogTitle = if (BotConfigLoader.isSettingDefault(this, entry.key)) {
+            getString(R.string.setting_preliminary, getString(entry.titleRes))
+        } else {
+            getString(entry.titleRes)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(dialogTitle)
+            .setView(input)
+            .setPositiveButton(R.string.setting_dialog_save, null)
+            .setNegativeButton(R.string.setting_dialog_cancel, null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val raw = input.text.toString().trim().replace(',', '.')
+                val value = raw.toDoubleOrNull()
+                if (value == null || !BotConfigLoader.setNumericSetting(this, entry.key, value)) {
+                    Toast.makeText(this, R.string.settings_invalid, Toast.LENGTH_LONG).show()
+                } else {
+                    renderConfigSettings()
+                    showNote(getString(R.string.settings_saved))
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+    }
+
     /** Session progress against the limit, and one note the first time the limit is reached. */
     private fun refreshCatchLimit(running: Boolean) {
         if (!::tvCatchProgress.isInitialized) return
         val caught = CaptureService.catchesThisSession()
-        tvCatchProgress.text = getString(R.string.catch_limit_progress, caught, catchLimit)
+        val limitLabel = if (catchLimitIsDefault) {
+            getString(R.string.setting_preliminary, catchLimit.toString())
+        } else {
+            catchLimit.toString()
+        }
+        tvCatchProgress.text = getString(R.string.catch_limit_progress, caught, limitLabel)
         val full = running && CaptureService.limitReached()
         tvCatchProgress.setTextColor(getColor(if (full) R.color.orange else R.color.secondary))
         if (full && !limitNoted) {
             limitNoted = true
-            showNote(getString(R.string.catch_limit_reached, catchLimit))
+            showNote(getString(R.string.catch_limit_reached, limitLabel))
         } else if (!full) {
             limitNoted = false
         }
@@ -582,8 +803,9 @@ class MainActivity : Activity() {
         val x = size.first / 2f
         val y1 = size.second * 0.30f
         val y2 = size.second * 0.70f
+        val duration = BotConfigLoader.load(this).swipeDurationMs
         showNote(getString(R.string.msg_swiping))
-        val sent = svc.swipe(x, y1, x, y2, 300L) { ok ->
+        val sent = svc.swipe(x, y1, x, y2, duration) { ok ->
             handler.post {
                 showNote(getString(if (ok) R.string.msg_swipe_ok else R.string.msg_swipe_cancelled))
             }

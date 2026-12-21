@@ -125,15 +125,15 @@ class BackdropView @JvmOverloads constructor(
         const val CAPTURING = 1
         const val PAUSED = 2
 
-        private const val BASE: Int = 0xFF07080B.toInt()
+        private const val BASE: Int = 0xFF050507.toInt()
 
-        /** Calm cool slate while nothing is running. */
-        private val IDLE_PALETTE = intArrayOf(0x334A5C74, 0x2E3A4658, 0x1F3E6B57)
+        /** Very faint cool slate while nothing is running. */
+        private val IDLE_PALETTE = intArrayOf(0x123A4A5C, 0x102A3A4B, 0x0E345A48)
 
-        /** Warm red wash while the screen is being captured. */
-        private val CAPTURE_PALETTE = intArrayOf(0x4DFF453A, 0x3DFF6B5E, 0x26FF9F0A)
+        /** A restrained red wash while the screen is being captured. */
+        private val CAPTURE_PALETTE = intArrayOf(0x18FF453A, 0x14FF6B5E, 0x0EFF9F0A)
 
-        /** Amber wash while capture is paused. */
-        private val PAUSED_PALETTE = intArrayOf(0x4DFF9F0A, 0x3DFFC44D, 0x22FFD60A)
+        /** A restrained amber wash while capture is paused. */
+        private val PAUSED_PALETTE = intArrayOf(0x18FF9F0A, 0x14FFC44D, 0x0EFFD60A)
     }
 }

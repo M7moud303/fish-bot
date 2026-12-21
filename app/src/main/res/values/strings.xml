@@ -20,7 +20,12 @@
     <string name="save_rate_2">2 صورة/ث</string>
     <string name="save_rate_5">5 صور/ث</string>
     <string name="save_rate_title">سرعة حفظ الصور</string>
-    <string name="save_rate_note">كل ما تزود الصور في الثانية، حجم مجلد الصور هيكبر</string>
+    <string name="save_rate_5s">كل ٥ ثواني</string>
+    <string name="save_rate_3s">كل ٣ ثواني</string>
+    <string name="save_rate_2s">كل ثانيتين</string>
+    <string name="save_rate_1s">كل ثانية</string>
+    <string name="save_rate_2fps">٢ صورة/ث</string>
+    <string name="save_rate_note">التغيير يتطبق فورًا، ومعدل حفظ الصور منفصل عن عرض الفريمات.</string>
     <string name="save_rate_saved">تم تغيير سرعة حفظ الصور</string>
     <string name="save_rate_failed">تعذر حفظ سرعة الصور في config.json</string>
     <string name="bubble_capture_rate">فريم/ثانية: %1$s</string>
@@ -123,19 +128,42 @@
     <!-- حد الصيد -->
     <string name="section_catch">حد الصيد</string>
     <string name="catch_limit_title">حد الصيد في الجلسة</string>
-    <string name="catch_limit_sub">بيبدأ من ١٠ وبيوصل ٢٠ مع الترقيات</string>
+    <string name="catch_limit_sub">من ١٠ لـ٢٠، حسب مستوى أدوات الصيد</string>
     <string name="catch_limit_decrease">قلل حد الصيد</string>
     <string name="catch_limit_increase">زوّد حد الصيد</string>
     <string name="catch_minus">−</string>
     <string name="catch_plus">+</string>
     <string name="catch_limit_saved">حد الصيد بقى %1$d</string>
     <string name="catch_limit_failed">تعذر حفظ حد الصيد في config.json</string>
-    <string name="catch_limit_progress">الصيد في الجلسة: %1$d / %2$d</string>
-    <string name="catch_limit_reached">وصلنا حد الصيد (%1$d) — الصيد وقف</string>
-    <string name="catch_table_title">جدول الترقيات</string>
-    <string name="catch_table_upgrades">الترقيات</string>
+    <string name="catch_limit_progress">الصيد في الجلسة: %1$d / %2$s</string>
+    <string name="catch_limit_reached">وصلنا حد الصيد (%1$s) — الصيد وقف</string>
+    <string name="catch_table_title">جدول تقديري لحد الصيد</string>
+    <string name="catch_table_upgrades">المستوى/العدد المرجعي</string>
     <string name="catch_table_limit">حد الصيد</string>
-    <string name="catch_table_note">الجدول تقديري — بيتظبط لما نتأكد أرقام كل ترقية</string>
+    <string name="catch_table_note">كل صف مبدئي، والجدول مش بيمثل مستويات أدوات الصيد المتعددة. اضغط على صف لتعديل قيمته.</string>
+
+    <string name="settings_title">إعدادات البوت</string>
+    <string name="settings_note">القيم اللي جنبها (مبدئي) افتراضات قابلة للتعديل، اضغط على أي سطر لتعديله. إعدادات القرار مش مستخدمة حاليًا، لأن التطبيق بيسجل الشاشة فقط ولسه مفيش تحليل تلقائي.</string>
+    <string name="settings_save">حفظ</string>
+    <string name="settings_invalid">القيمة خارج النطاق المسموح.</string>
+    <string name="settings_failed">تعذر حفظ الإعداد.</string>
+    <string name="settings_saved">اتحفظ الإعداد.</string>
+    <string name="setting_preliminary">%1$s (مبدئي)</string>
+    <string name="setting_catch_limit">حد الصيد</string>
+    <string name="setting_max_depth">أقصى عمق</string>
+    <string name="setting_avoid_until_depth">تجنّب حتى عمق</string>
+    <string name="setting_ignore_first_meters">تجاهل أول أمتار</string>
+    <string name="setting_seats">عدد المقاعد</string>
+    <string name="setting_seat_start_depth">عمق بداية المقاعد</string>
+    <string name="setting_tap_duration">مدة النقرة (ms)</string>
+    <string name="setting_swipe_duration">مدة السحب (ms)</string>
+    <string name="setting_match_threshold">عتبة المطابقة</string>
+    <string name="setting_catch_limit_dialog">تعديل صف جدول حد الصيد</string>
+    <string name="setting_upgrade_count">مستوى/عدد مرجعي</string>
+    <string name="setting_catch_limit_value">حد الصيد</string>
+    <string name="setting_save_rate_dialog">اختار مدة حفظ الصورة</string>
+    <string name="setting_dialog_save">حفظ</string>
+    <string name="setting_dialog_cancel">إلغاء</string>
 
     <!-- إحصائيات مباشرة -->
     <string name="stat_live">الآن — مباشر</string>

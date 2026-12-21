@@ -79,7 +79,7 @@ class CaptureService : Service() {
             private set
         private val captureTimes = ArrayDeque<Long>()
         private val saveTimes = ArrayDeque<Long>()
-        @Volatile var frameSaveEveryMs: Long = 1000L
+        @Volatile var frameSaveEveryMs: Long = 3000L
             private set
         @Volatile private var activeService: CaptureService? = null
 
@@ -123,24 +123,35 @@ class CaptureService : Service() {
             }
         }
 
-        /** Store the selected rate and apply it to the active service immediately. */
+        /** Store the selected interval and apply it to an active service immediately. */
         @JvmStatic
-        fun setImageSaveRate(context: Context, imagesPerSecond: Int): Boolean {
-            if (!BotConfigLoader.setImageSaveRate(context, imagesPerSecond)) return false
-            val interval = 1000L / imagesPerSecond
+        fun setImageSaveInterval(context: Context, intervalMs: Long): Boolean {
+            if (!BotConfigLoader.setImageSaveInterval(context, intervalMs)) return false
+            frameSaveEveryMs = intervalMs
+            activeService?.let { service ->
+                service.config = service.config.copy(frameSaveEveryMs = intervalMs)
+                service.lastRecordSave = 0L
+            }
+            return true
+        }
+        /** Synchronizes a migrated default with an already-running capture service. */
+        @JvmStatic
+        fun applySaveIntervalFromConfig(context: Context) {
+            val interval = BotConfigLoader.load(context).frameSaveEveryMs
+                .takeIf { it in setOf(500L, 1000L, 2000L, 3000L, 5000L) } ?: 3000L
             frameSaveEveryMs = interval
             activeService?.let { service ->
                 service.config = service.config.copy(frameSaveEveryMs = interval)
                 service.lastRecordSave = 0L
             }
-            return true
         }
+
         @Volatile var frameWidth: Int = 0
         @Volatile var frameHeight: Int = 0
         @Volatile var costMs: Long = 0L
 
         /** Fish the bot is allowed to catch this session, from config.json (10 to 20). */
-        @Volatile var catchLimit: Int = BotConfig.MAX_CATCH_LIMIT
+        @Volatile var catchLimit: Int = BotConfig.MIN_CATCH_LIMIT
             private set
 
         /** Reads the saved catch limit; called when capture starts so the gate is never stale. */
