@@ -95,3 +95,185 @@ class CaptureService : Service() {
         }
 
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        // جزء 2 من 3
+        val p = try {
+            mpm.getMediaProjection(code, data)
+        } catch (e: Exception) {
+            log("start: getMediaProjection failed: ${e.message}")
+            null
+        }
+        if (p == null) {
+            log("start: projection is null, stopping")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        projection = p
+        p.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                log("projection stopped by system")
+                stopSelf()
+            }
+        }, null)
+        log("projection obtained")
+
+        val t = HandlerThread("cap")
+        t.start()
+        thread = t
+        val h = Handler(t.looper)
+        handler = h
+
+        densityDpi = (resources.displayMetrics.densityDpi / 2).coerceAtLeast(1)
+        windowStart = System.currentTimeMillis()
+        frames = 0
+        lastSave = 0L
+
+        try {
+            buildDisplay(true)
+        } catch (e: Exception) {
+            status = "خطأ في تشغيل الكابتشر: ${e.message}"
+            log("display create failed: ${e.message}")
+        }
+
+        val dmgr = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        displayManager = dmgr
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+
+            override fun onDisplayRemoved(displayId: Int) {}
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != Display.DEFAULT_DISPLAY) return
+                try {
+                    buildDisplay(false)
+                } catch (e: Exception) {
+                    status = "خطأ عند تغيير الدوران: ${e.message}"
+                    log("rotation rebuild failed: ${e.message}")
+                }
+            }
+        }
+        displayListener = listener
+        dmgr.registerDisplayListener(listener, h)
+
+        running = true
+        status = "بدأ… استنى ثانية"
+        return START_NOT_STICKY
+    }
+
+    /** Builds the VirtualDisplay at half the real screen size, or rebuilds it after a rotation. */
+    private fun buildDisplay(force: Boolean) {
+        val p = projection ?: return
+        val h = handler ?: return
+
+        val size = screenSize()
+        val cw = size.first / 2
+        val chh = size.second / 2
+        if (cw <= 0 || chh <= 0) {
+            log("buildDisplay: bad size ${size.first}x${size.second}")
+            return
+        }
+        if (!force && display != null && cw == captureWidth && chh == captureHeight) return
+
+        val old = display
+        reader?.setOnImageAvailableListener(null, null)
+        reader?.close()
+        reader = null
+
+        captureWidth = cw
+        captureHeight = chh
+
+        val r = ImageReader.newInstance(cw, chh, PixelFormat.RGBA_8888, 2)
+        r.setOnImageAvailableListener({ rd ->
+            val img = rd.acquireLatestImage() ?: return@setOnImageAvailableListener
+            try {
+                handleFrame(img, cw, chh)
+            } catch (e: Exception) {
+                log("frame error: ${e.message}")
+            } finally {
+                img.close()
+            }
+        }, h)
+        reader = r
+
+        if (old == null) {
+            display = p.createVirtualDisplay(
+                "fishbot", cw, chh, densityDpi,
+// جزء 3 من 3
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                r.surface, null, h
+            )
+            log("virtual display created: ${cw}x$chh dpi=$densityDpi")
+        } else {
+            // Same projection, new size: swap the surface and resize instead of creating a
+            // second VirtualDisplay (Android 14 allows only one per MediaProjection session).
+            old.setSurface(r.surface)
+            old.resize(cw, chh, densityDpi)
+            display = old
+            log("virtual display recreated after rotation: ${cw}x$chh dpi=$densityDpi")
+        }
+    }
+
+    /** Real current display size, so a landscape game is captured in landscape. */
+    @Suppress("DEPRECATION")
+    private fun screenSize(): Pair<Int, Int> {
+        val dmgr = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        val d = dmgr.getDisplay(Display.DEFAULT_DISPLAY)
+        if (d != null) {
+            val m = DisplayMetrics()
+            d.getRealMetrics(m)
+            if (m.widthPixels > 0 && m.heightPixels > 0) return m.widthPixels to m.heightPixels
+        }
+        val m = resources.displayMetrics
+        return m.widthPixels to m.heightPixels
+    }
+
+    private fun handleFrame(img: Image, cw: Int, chh: Int) {
+        frames++
+        val now = System.currentTimeMillis()
+        if (now - lastSave < 1000) return
+
+        val t0 = System.currentTimeMillis()
+        try {
+            val plane = img.planes[0]
+            val rowWidth = plane.rowStride / plane.pixelStride
+            val full = Bitmap.createBitmap(rowWidth, chh, Bitmap.Config.ARGB_8888)
+            full.copyPixelsFromBuffer(plane.buffer)
+            val bmp = Bitmap.createBitmap(full, 0, 0, cw, chh)
+            val tmp = File(filesDir, "tmp.jpg")
+            FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 70, it) }
+            tmp.renameTo(File(filesDir, "last.jpg"))
+            val cost = System.currentTimeMillis() - t0
+            lastSave = now
+
+            val secs = (now - windowStart) / 1000.0
+            val fps = if (secs > 0) frames / secs else 0.0
+            status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fps, cw, chh, cost)
+            if (secs >= 5) {
+                frames = 0
+                windowStart = now
+            }
+        } catch (e: Exception) {
+            status = "خطأ في الحفظ: ${e.message}"
+            log("save error: ${e.message}")
+        }
+    }
+
+    override fun onDestroy() {
+        log("stop")
+        running = false
+        status = "متوقف"
+        displayListener?.let { displayManager?.unregisterDisplayListener(it) }
+        displayListener = null
+        displayManager = null
+        reader?.setOnImageAvailableListener(null, null)
+        display?.release()
+        display = null
+        reader?.close()
+        reader = null
+        projection?.stop()
+        projection = null
+        thread?.quitSafely()
+        thread = null
+        handler = null
+        super.onDestroy()
+    }
+}
