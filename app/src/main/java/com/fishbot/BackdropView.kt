@@ -155,7 +155,7 @@ class BackdropView @JvmOverloads constructor(
             Color.red(tint), Color.green(tint), Color.blue(tint)
         )
         paint.shader = RadialGradient(
-            cx, cy, 210f * density,
+            cx, cy, 260f * density,
             intArrayOf(tint, middle, Color.TRANSPARENT),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP
@@ -191,8 +191,8 @@ class BackdropView @JvmOverloads constructor(
         const val PAUSED = 2
 
         // Low alpha on purpose: a hint of light around the pill, never a colour wash.
-        private val IDLE_TINT = Color.argb(0x30, 0x6C, 0x8D, 0xFF)
-        private val CAPTURE_TINT = Color.argb(0x38, 0x3F, 0xD0, 0xC9)
-        private val PAUSED_TINT = Color.argb(0x38, 0x9C, 0x9B, 0xFF)
+        private val IDLE_TINT = Color.argb(0x14, 0x6C, 0x8D, 0xFF)
+        private val CAPTURE_TINT = Color.argb(0x1C, 0x3F, 0xD0, 0xC9)
+        private val PAUSED_TINT = Color.argb(0x1C, 0x9C, 0x9B, 0xFF)
     }
 }

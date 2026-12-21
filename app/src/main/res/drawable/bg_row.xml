@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One floating glass row: dark translucent surface, hairline edge, light on the top edge. -->
+<!-- One floating glass row: translucency and a hairline edge only, no highlight of its own. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
@@ -9,27 +9,13 @@
         </shape>
     </item>
     <item>
-        <layer-list>
-            <item>
-                <shape android:shape="rectangle">
-                    <corners android:radius="22dp" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#B3252A32"
-                        android:endColor="#A8181C22" />
-                    <stroke android:width="1dp" android:color="#24FFFFFF" />
-                </shape>
-            </item>
-            <item
-                android:height="1dp"
-                android:gravity="top"
-                android:left="24dp"
-                android:right="24dp"
-                android:top="1dp">
-                <shape android:shape="rectangle">
-                    <solid android:color="#2EFFFFFF" />
-                </shape>
-            </item>
-        </layer-list>
+        <shape android:shape="rectangle">
+            <corners android:radius="22dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#B3252A32"
+                android:endColor="#A8181C22" />
+            <stroke android:width="1dp" android:color="#24FFFFFF" />
+        </shape>
     </item>
 </selector>
