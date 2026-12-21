@@ -40,6 +40,10 @@ object EventRecorder {
     var active = false
         private set
 
+    /** Identity capture: the next tap marks the account name/ID on screen, cropped and saved. */
+    @Volatile
+    private var identityTarget: String? = null
+
     @Volatile
     var startedAt = 0L
         private set
@@ -47,6 +51,16 @@ object EventRecorder {
     @Volatile
     var frameScale: Float = FRAME_SCALE.toFloat()
         private set
+
+    fun startIdentity(accountId: String) {
+        taps.clear()
+        frames.clear()
+        identityTarget = accountId
+        startedAt = System.currentTimeMillis()
+        active = true
+    }
+
+    val isIdentityCapture: Boolean get() = identityTarget != null
 
     fun start() {
         taps.clear()
@@ -56,6 +70,7 @@ object EventRecorder {
     }
 
     fun cancel() {
+        identityTarget = null
         active = false
         taps.clear()
         frames.clear()
@@ -78,6 +93,33 @@ object EventRecorder {
     fun onTap(x: Float, y: Float) {
         if (!active) return
         taps.add(Tap(System.currentTimeMillis(), x, y))
+    }
+
+    /**
+     * Turns the last tap into the account's identity image and returns it, or null when nothing was
+     * tapped while the ring still had a frame.
+     */
+    fun finishIdentity(context: android.content.Context): Boolean {
+        val account = identityTarget
+        identityTarget = null
+        active = false
+        val tap = taps.lastOrNull() ?: return false
+        val ring = ArrayList<Pair<Long, Bitmap>>()
+        synchronized(frames) {
+            ring.addAll(frames)
+            frames.clear()
+        }
+        try {
+            val frame = ring.lastOrNull { it.first <= tap.ts } ?: ring.lastOrNull() ?: return false
+            val crop = cropAround(frame.second, tap.x / frameScale, tap.y / frameScale) ?: return false
+            val out = java.io.ByteArrayOutputStream()
+            crop.compress(Bitmap.CompressFormat.PNG, 100, out)
+            if (account == null) return false
+            return AccountStore.saveIdentity(context, account, out)
+        } finally {
+            ring.forEach { it.second.recycle() }
+            taps.clear()
+        }
     }
 
     /** Cuts the crops and returns the steps; the caller shows them for review before saving. */

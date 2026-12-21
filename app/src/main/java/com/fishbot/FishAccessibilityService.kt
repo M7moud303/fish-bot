@@ -76,6 +76,12 @@ class FishAccessibilityService : AccessibilityService() {
         if (event.actionMasked == MotionEvent.ACTION_UP) {
             EventRecorder.onTap(event.rawX, event.rawY)
             markerOverlay?.add(event.rawX, event.rawY)
+            if (EventRecorder.isIdentityCapture) {
+                // One tap is all an identity needs: the crop around it becomes the account's mark.
+                val saved = EventRecorder.finishIdentity(this)
+                stopTapCapture()
+                Log.i(TAG, if (saved) "account identity saved" else "account identity not saved")
+            }
         }
     }
 

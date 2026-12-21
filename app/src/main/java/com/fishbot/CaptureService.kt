@@ -595,6 +595,15 @@ class CaptureService : Service() {
         if (runner == null) {
             if (flowTried) return
             flowTried = true
+            // Try to settle the account from the screen before anything else. Unsure means stop.
+            if (!AccountStore.isConfirmed(this)) {
+                val identified = AccountIdentity.resolve(this, bmp)
+                if (identified == null) {
+                    log("الحساب مش معروف من الشاشة — واقف. علّم الحساب من الصفحة الأول.")
+                    return
+                }
+                log("الحساب اتأكد من الشاشة: ${AccountStore.activeLabel(this)}")
+            }
             val profile = GameProfiles.current()
             val flow = FlowPrefs.apply(this, profile, FlowLoader.load(this, profile))
             if (flow.isEmpty) {

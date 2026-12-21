@@ -67,6 +67,26 @@ object AccountStore {
     fun imagesDir(context: Context, accountId: String = active(context)): File =
         File(dir(context, accountId), "images").apply { mkdirs() }
 
+    /** The crop that identifies this account on screen (its name or id), if he has taught it. */
+    fun identityFile(context: Context, accountId: String = active(context)): File =
+        File(dir(context, accountId), "identity.png")
+
+    fun hasIdentity(context: Context, accountId: String = active(context)): Boolean =
+        identityFile(context, accountId).let { it.isFile && it.length() > 0 }
+
+    fun saveIdentity(context: Context, accountId: String, bytes: java.io.ByteArrayOutputStream): Boolean = try {
+        identityFile(context, accountId).writeBytes(bytes.toByteArray())
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    fun clearIdentity(context: Context, accountId: String = active(context)) {
+        identityFile(context, accountId).delete()
+        confirm(context, accountId).let { } // confirmation is re-earned by matching the identity
+        prefs(context).edit().putBoolean("confirmed.$accountId", false).apply()
+    }
+
     /** One file per event inside this account: steps, images and stats never mix. */
     fun eventsDir(context: Context, accountId: String = active(context)): File =
         File(dir(context, accountId), "events").apply { mkdirs() }
