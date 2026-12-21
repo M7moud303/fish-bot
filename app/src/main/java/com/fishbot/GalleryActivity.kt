@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.IntentSender
 import android.graphics.Bitmap
 import android.os.Bundle
+import android.util.LruCache
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -29,6 +30,13 @@ class GalleryActivity : Activity() {
     private lateinit var grid: GridView
 
     private val loader = Executors.newFixedThreadPool(2)
+
+    /** Thumbnails already decoded, so scrolling back up never waits for the disk again. */
+    private val thumbCache = object : LruCache<String, Bitmap>(
+        (Runtime.getRuntime().maxMemory() / 8).toInt()
+    ) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
     private val frames = ArrayList<Frame>()
     private val selected = LinkedHashSet<android.net.Uri>()
     private var adapter: FrameAdapter? = null
@@ -227,12 +235,21 @@ class GalleryActivity : Activity() {
             val isSelected = frame.uri in selected
             check.visibility = if (isSelected) View.VISIBLE else View.GONE
             thumb.contentDescription = if (isSelected) getString(R.string.gallery_selected) else frame.name
-            thumb.tag = frame.uri.toString()
-            thumb.setImageDrawable(null)
-            loader.execute {
-                val bmp: Bitmap? = FrameStore.decode(this@GalleryActivity, frame, 320)
-                runOnUiThread {
-                    if (bmp != null && thumb.tag == frame.uri.toString()) thumb.setImageBitmap(bmp)
+            val key = frame.uri.toString()
+            thumb.tag = key
+            val cachedThumb = thumbCache.get(key)
+            if (cachedThumb != null) {
+                thumb.setImageBitmap(cachedThumb)
+            } else {
+                thumb.setImageDrawable(null)
+                loader.execute {
+                    val bmp: Bitmap? = thumbCache.get(key)
+                        ?: FrameStore.decode(this@GalleryActivity, frame, 320)?.also {
+                            thumbCache.put(key, it)
+                        }
+                    if (bmp != null) {
+                        runOnUiThread { if (thumb.tag == key) thumb.setImageBitmap(bmp) }
+                    }
                 }
             }
             return view

@@ -31,6 +31,8 @@ class BackdropView @JvmOverloads constructor(
     private val blit = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
 
     private var cached: Bitmap? = null
+    private var fieldCanvas: Canvas? = null
+    private var lastRebuildAt = 0L
     private var centerX = Float.NaN
     private var centerY = Float.NaN
 
@@ -64,7 +66,12 @@ class BackdropView @JvmOverloads constructor(
             interpolator = DecelerateInterpolator()
             addUpdateListener { anim ->
                 tint = mix(from, target, anim.animatedValue as Float)
-                rebuild()
+                // The fade is a few repaints of a quarter-size bitmap, never a per-frame effect.
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastRebuildAt >= 50L) {
+                    lastRebuildAt = now
+                    rebuild()
+                }
             }
         }.also { it.start() }
     }
@@ -95,8 +102,18 @@ class BackdropView @JvmOverloads constructor(
         val bw = (w * scale).toInt().coerceAtLeast(1)
         val bh = (h * scale).toInt().coerceAtLeast(1)
 
-        val bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
+        var bitmap = cached
+        var canvas = fieldCanvas
+        if (bitmap == null || bitmap.width != bw || bitmap.height != bh || canvas == null) {
+            bitmap?.recycle()
+            bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+            canvas = Canvas(bitmap)
+            cached = bitmap
+            fieldCanvas = canvas
+        } else {
+            canvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR)
+        }
+        canvas.save()
         canvas.scale(bw / w.toFloat(), bh / h.toFloat())
 
         paint.shader = LinearGradient(
@@ -145,10 +162,7 @@ class BackdropView @JvmOverloads constructor(
         )
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         paint.shader = null
-
-        val old = cached
-        cached = bitmap
-        old?.recycle()
+        canvas.restore()
         invalidate()
     }
 
@@ -165,6 +179,7 @@ class BackdropView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         animator?.cancel()
         animator = null
+        fieldCanvas = null
         cached?.recycle()
         cached = null
         super.onDetachedFromWindow()

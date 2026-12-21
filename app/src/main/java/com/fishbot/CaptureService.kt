@@ -246,6 +246,8 @@ class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
+    private var scratchFull: Bitmap? = null
+    private var scratchCropped: Bitmap? = null
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
     private var displayManager: DisplayManager? = null
@@ -469,12 +471,14 @@ class CaptureService : Service() {
         try {
             val plane = img.planes[0]
             val rowWidth = plane.rowStride / plane.pixelStride
-            val full = Bitmap.createBitmap(rowWidth, chh, Bitmap.Config.ARGB_8888)
-            full.copyPixelsFromBuffer(plane.buffer)
-            val bmp = Bitmap.createBitmap(full, 0, 0, cw, chh)
+            val bmp = frameBitmap(plane.buffer, rowWidth, chh, cw)
             val tmp = File(filesDir, "tmp.jpg")
             FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 70, it) }
-            tmp.renameTo(File(filesDir, "last.jpg"))
+            val last = File(filesDir, "last.jpg")
+            if (!tmp.renameTo(last)) {
+                last.delete()
+                if (!tmp.renameTo(last)) log("preview: could not move tmp.jpg")
+            }
             val cost = System.currentTimeMillis() - t0
             lastSave = now
 
@@ -504,6 +508,37 @@ class CaptureService : Service() {
             noteError("حفظ الفريم فشل: ${e.message}")
             status = "خطأ في الحفظ: ${e.message}"
         }
+    }
+
+    /**
+     * Copies the frame into one reused bitmap instead of allocating two multi-megabyte bitmaps
+     * per frame, which is what made the preview stutter: the allocation churn alone was feeding
+     * the collector every second.
+     */
+    private fun frameBitmap(
+        buffer: java.nio.ByteBuffer,
+        rowWidth: Int,
+        height: Int,
+        width: Int
+    ): Bitmap {
+        var full = scratchFull
+        if (full == null || full.width != rowWidth || full.height != height) {
+            full?.recycle()
+            full = Bitmap.createBitmap(rowWidth, height, Bitmap.Config.ARGB_8888)
+            scratchFull = full
+        }
+        buffer.rewind()
+        full.copyPixelsFromBuffer(buffer)
+        if (width == rowWidth) return full
+
+        var cropped = scratchCropped
+        if (cropped == null || cropped.width != width || cropped.height != height) {
+            cropped?.recycle()
+            cropped = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            scratchCropped = cropped
+        }
+        android.graphics.Canvas(cropped).drawBitmap(full, 0f, 0f, null)
+        return cropped
     }
 
     /**
@@ -584,6 +619,10 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         log("stop")
+        scratchFull?.recycle()
+        scratchFull = null
+        scratchCropped?.recycle()
+        scratchCropped = null
         SessionStats.endSession(this)
         paused = false
         snapshotRequest = false
