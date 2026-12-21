@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -21,9 +23,15 @@ class MainActivity : Activity() {
     private lateinit var preview: ImageView
     private val handler = Handler(Looper.getMainLooper())
 
+    private var gestureMessage: String? = null
+    private var gestureMessageUntil = 0L
+
     private val ticker = object : Runnable {
         override fun run() {
-            status.text = CaptureService.status
+            val msg = gestureMessage
+            status.text =
+                if (msg != null && System.currentTimeMillis() < gestureMessageUntil) msg
+                else CaptureService.status
             val f = File(filesDir, "last.jpg")
             if (CaptureService.running && f.exists()) {
                 val bmp = BitmapFactory.decodeFile(f.absolutePath)
@@ -57,6 +65,27 @@ class MainActivity : Activity() {
             stopService(Intent(this, CaptureService::class.java))
         }
 
+        val test = Button(this)
+        test.text = "تجربة سحب"
+        test.setOnClickListener {
+            val svc = FishAccessibilityService.instance
+            if (svc == null) {
+                showGesture("الخدمة مش مفعّلة — فعّلها من Settings ← Accessibility")
+                return@setOnClickListener
+            }
+            val size = screenSize()
+            val x = size.first / 2f
+            val y1 = size.second * 0.30f
+            val y2 = size.second * 0.70f
+            showGesture("بجرّب السحب…")
+            val sent = svc.swipe(x, y1, x, y2, 300L) { ok ->
+                handler.post {
+                    showGesture(if (ok) "السحب اشتغل ✅" else "السحب اتلغى ❌")
+                }
+            }
+            if (!sent) showGesture("الخدمة مش عارفة تبدأ السحب ❌")
+        }
+
         status = TextView(this)
         status.textSize = 16f
         status.text = CaptureService.status
@@ -66,7 +95,9 @@ class MainActivity : Activity() {
         preview.scaleType = ImageView.ScaleType.FIT_CENTER
 
         root.addView(start)
+        // جزء 2 من 2
         root.addView(stop)
+        root.addView(test)
         root.addView(status)
         root.addView(
             preview,
@@ -75,6 +106,25 @@ class MainActivity : Activity() {
             )
         )
         setContentView(root)
+    }
+
+    private fun showGesture(msg: String) {
+        gestureMessage = msg
+        gestureMessageUntil = System.currentTimeMillis() + 5000
+        status.text = msg
+    }
+
+    /** Real current screen size, used to place the test swipe in the middle of the screen. */
+    @Suppress("DEPRECATION")
+    private fun screenSize(): Pair<Int, Int> {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+            val b = wm.currentWindowMetrics.bounds
+            if (b.width() > 0 && b.height() > 0) return b.width() to b.height()
+        }
+        val m = DisplayMetrics()
+        (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(m)
+        return m.widthPixels to m.heightPixels
     }
 
     override fun onResume() {
