@@ -32,6 +32,7 @@ class BubbleView @JvmOverloads constructor(
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF453A.toInt() }
     private val clip = RectF()
+    private val glyphPath = android.graphics.Path()
 
     private var shaderState = -1
     private var shaderRadius = 0f
@@ -102,17 +103,27 @@ class BubbleView @JvmOverloads constructor(
 
         canvas.drawCircle(cx, cy, r - dp(0.7f), ring)
 
+        // A glyph is always drawn, so the bubble never reads as an empty circle:
+        // pause bars while capturing, a play triangle when stopped or paused, a dot while recording.
         when (state) {
-            PAUSED -> {
+            CAPTURING -> {
                 val bw = r * 0.17f
                 val bh = r * 0.44f
                 val gap = r * 0.13f
                 canvas.drawRoundRect(cx - gap - bw, cy - bh, cx - gap, cy + bh, bw * 0.6f, bw * 0.6f, glyph)
                 canvas.drawRoundRect(cx + gap, cy - bh, cx + gap + bw, cy + bh, bw * 0.6f, bw * 0.6f, glyph)
             }
-            CAPTURING -> canvas.drawCircle(cx, cy, r * 0.3f, glyph)
             RECORDING -> canvas.drawCircle(cx, cy, r * 0.3f, dot)
-            else -> canvas.drawCircle(cx, cy, r * 0.26f, glyph.apply { alpha = 120 })
+            else -> {
+                val h = r * 0.42f
+                val w = r * 0.52f
+                glyphPath.reset()
+                glyphPath.moveTo(cx - w * 0.42f, cy - h)
+                glyphPath.lineTo(cx + w * 0.58f, cy)
+                glyphPath.lineTo(cx - w * 0.42f, cy + h)
+                glyphPath.close()
+                canvas.drawPath(glyphPath, glyph)
+            }
         }
         glyph.alpha = 255
     }
