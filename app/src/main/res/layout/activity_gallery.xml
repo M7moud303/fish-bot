@@ -11,20 +11,20 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="8dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="8dp"
-        android:paddingBottom="8dp">
+        android:paddingStart="12dp"
+        android:paddingTop="12dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="6dp">
 
         <ImageView
             android:id="@+id/btnBack"
             android:layout_width="44dp"
             android:layout_height="44dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:background="@drawable/bg_circle"
             android:clickable="true"
             android:contentDescription="@string/back"
             android:focusable="true"
-            android:padding="10dp"
+            android:padding="11dp"
             android:src="@drawable/ic_back" />
 
         <LinearLayout
@@ -46,6 +46,7 @@
                 android:id="@+id/tvCount"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
                 android:textColor="@color/secondary"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -53,16 +54,16 @@
         <TextView
             android:id="@+id/btnSystemGallery"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_chip"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
             android:text="@string/gallery_open_folder"
-            android:textColor="@color/blue"
-            android:textSize="17sp" />
+            android:textColor="@color/secondary"
+            android:textSize="13sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -72,7 +73,7 @@
         android:orientation="horizontal"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:paddingBottom="8dp">
+        android:paddingBottom="10dp">
 
         <TextView
             android:id="@+id/tvSelectionCount"
@@ -89,12 +90,12 @@
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:layout_marginEnd="8dp"
-            android:background="@drawable/bg_glass_card"
+            android:background="@drawable/bg_chip"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="@string/gallery_cancel"
             android:textColor="@color/secondary"
             android:visibility="gone" />
@@ -103,12 +104,12 @@
             android:id="@+id/btnDeleteSelected"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:background="@drawable/bg_glass_card"
+            android:background="@drawable/bg_chip"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="@string/gallery_delete_selected"
             android:textColor="@color/red"
             android:visibility="gone" />
@@ -117,12 +118,12 @@
             android:id="@+id/btnClearAll"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:background="@drawable/bg_glass_card"
+            android:background="@drawable/bg_chip"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
             android:text="@string/gallery_clear_all"
             android:textColor="@color/red"
             android:visibility="gone" />
@@ -137,10 +138,12 @@
             android:id="@+id/gridFrames"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:horizontalSpacing="2dp"
+            android:horizontalSpacing="6dp"
             android:numColumns="3"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:stretchMode="columnWidth"
-            android:verticalSpacing="2dp" />
+            android:verticalSpacing="6dp" />
 
         <TextView
             android:id="@+id/tvEmpty"

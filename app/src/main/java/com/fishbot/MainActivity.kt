@@ -529,17 +529,17 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(dp(16), 0, dp(16), 0)
-                minimumHeight = dp(38)
+                setPadding(dp(18), 0, dp(18), 0)
+                minimumHeight = dp(40)
                 isClickable = true
                 isFocusable = true
-                setBackgroundResource(android.R.drawable.list_selector_background)
+                setBackgroundResource(R.drawable.bg_row_flat)
                 setOnClickListener { editCatchLimitRow(row) }
             }
             val upgrades = TextView(this).apply {
                 text = getString(R.string.setting_preliminary, row.upgrades.toString())
                 textSize = 12f
-                setTextColor(getColor(if (current) R.color.orange else R.color.label))
+                setTextColor(getColor(if (current) R.color.label else R.color.secondary))
                 layoutParams =
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
@@ -548,7 +548,7 @@ class MainActivity : Activity() {
                 else getString(R.string.setting_preliminary, row.limit.toString())
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(getColor(if (current) R.color.orange else R.color.secondary))
+                setTextColor(getColor(if (current) R.color.label else R.color.secondary))
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     dp(110), LinearLayout.LayoutParams.WRAP_CONTENT
@@ -626,25 +626,28 @@ class MainActivity : Activity() {
             EditableSetting("swipeDurationMs", R.string.setting_swipe_duration, config.swipeDurationMs.toDouble()),
             EditableSetting("matchThreshold", R.string.setting_match_threshold, config.matchThreshold, decimal = true)
         )
-        entries.forEachIndexed { index, entry ->
+        entries.forEach { entry ->
             val isDefault = BotConfigLoader.isSettingDefault(this, entry.key)
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(dp(16), dp(10), dp(16), dp(10))
-                minimumHeight = dp(52)
+                setPadding(dp(18), dp(10), dp(18), dp(10))
+                minimumHeight = dp(54)
                 isClickable = true
                 isFocusable = true
-                setBackgroundResource(android.R.drawable.list_selector_background)
+                setBackgroundResource(R.drawable.bg_row)
                 contentDescription = getString(entry.titleRes)
                 setOnClickListener { editConfigSetting(entry) }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(54)
+                ).apply { topMargin = dp(8) }
             }
             val title = TextView(this).apply {
                 text = if (isDefault) getString(R.string.setting_preliminary, getString(entry.titleRes))
                 else getString(entry.titleRes)
                 textSize = 14f
-                setTextColor(getColor(if (isDefault) R.color.orange else R.color.label))
+                setTextColor(getColor(if (isDefault) R.color.secondary else R.color.label))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val valueText = TextView(this).apply {
@@ -652,18 +655,11 @@ class MainActivity : Activity() {
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setTextColor(getColor(if (isDefault) R.color.orange else R.color.secondary))
+                setTextColor(getColor(if (isDefault) R.color.secondary else R.color.label))
             }
             row.addView(title)
             row.addView(valueText)
             configRows.addView(row)
-            if (index < entries.lastIndex) {
-                configRows.addView(View(this).apply {
-                    setBackgroundColor(getColor(R.color.separator))
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1))
-                        .apply { marginStart = dp(16) }
-                })
-            }
         }
     }
 
