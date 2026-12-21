@@ -1,0 +1,10 @@
+{
+  "_note": "الأسماك بتتضاف جوه مصفوفة fish. العنصر اللي تحت اسمه _example مثال للشكل بس ومش بيتقرأ.",
+  "_example": {
+    "name": "اسم السمكة",
+    "stars": 3,
+    "image": "fish/example.png",
+    "lit": false
+  },
+  "fish": []
+}
