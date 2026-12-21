@@ -41,6 +41,12 @@ class CaptureService : Service() {
         /** How many frames recording mode has written since it was turned on. */
         @Volatile var savedFrames: Int = 0
 
+        /** Live numbers the status card shows: frames per second, capture size and processing cost. */
+        @Volatile var fps: Double = 0.0
+        @Volatile var frameWidth: Int = 0
+        @Volatile var frameHeight: Int = 0
+        @Volatile var costMs: Long = 0L
+
         /** Turns recording mode on and resets the saved-frame counter. */
         @JvmStatic
         fun startRecording() {
@@ -161,6 +167,10 @@ class CaptureService : Service() {
         frames = 0
         lastSave = 0L
         lastRecordSave = 0L
+        fps = 0.0
+        frameWidth = 0
+        frameHeight = 0
+        costMs = 0L
 
         config = BotConfigLoader.load(this)
         log("config: maxDepth=${config.maxDepth} seats=${config.seats} frameSaveEveryMs=${config.frameSaveEveryMs}")
@@ -293,8 +303,12 @@ class CaptureService : Service() {
             }
 
             val secs = (now - windowStart) / 1000.0
-            val fps = if (secs > 0) frames / secs else 0.0
-            status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fps, cw, chh, cost)
+            val fpsNow = if (secs > 0) frames / secs else 0.0
+            fps = fpsNow
+            frameWidth = cw
+            frameHeight = chh
+            costMs = cost
+            status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
             if (secs >= 5) {
                 frames = 0
                 windowStart = now
@@ -371,6 +385,10 @@ class CaptureService : Service() {
         recording = false
         running = false
         status = "متوقف"
+        fps = 0.0
+        frameWidth = 0
+        frameHeight = 0
+        costMs = 0L
         displayListener?.let { displayManager?.unregisterDisplayListener(it) }
         displayListener = null
         displayManager = null
