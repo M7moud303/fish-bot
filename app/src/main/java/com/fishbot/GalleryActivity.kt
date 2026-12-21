@@ -119,7 +119,7 @@ class GalleryActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.gallery_clear_title)
             .setMessage(getString(R.string.gallery_clear_confirm, frames.size))
-            .setNegativeButton(R.string.cancel, null)
+            .setNegativeButton(R.string.gallery_cancel, null)
             .setPositiveButton(R.string.gallery_clear_all) { _, _ ->
                 deleteFrames(frames.toList())
             }
@@ -132,7 +132,7 @@ class GalleryActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle(R.string.gallery_delete_title)
             .setMessage(getString(R.string.gallery_delete_confirm, chosen.size))
-            .setNegativeButton(R.string.cancel, null)
+            .setNegativeButton(R.string.gallery_cancel, null)
             .setPositiveButton(R.string.gallery_delete) { _, _ -> deleteFrames(chosen) }
             .show()
     }
