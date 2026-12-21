@@ -176,7 +176,14 @@ object EventRecorder {
      * Saves the reviewed steps into the profile folder, in the same shape the loader reads: a
      * profile.json plus one small PNG per step. Replaces an event with the same id.
      */
-    fun save(context: Context, profile: GameProfile, eventId: String, eventName: String, steps: List<Step>): Boolean {
+    fun save(
+        context: Context,
+        profile: GameProfile,
+        eventId: String,
+        eventName: String,
+        steps: List<Step>,
+        entryIndex: Int = 0
+    ): Boolean {
         val dir = AccountStore.dir(context)
         val images = AccountStore.imagesDir(context)
         val eventSteps = JSONArray()
@@ -199,7 +206,11 @@ object EventRecorder {
             .put("name", eventName)
             .put("state", "ok")
             .put("stats", JSONObject())
-            .put("entry", steps.firstOrNull()?.let { File(images, "$eventId-0.png").absolutePath } ?: "")
+            .put(
+                "entry",
+                if (steps.isEmpty()) ""
+                else File(images, "$eventId-${entryIndex.coerceIn(0, steps.size - 1)}.png").absolutePath
+            )
             .put("steps", eventSteps)
 
         // One file per event, so an event can never overwrite another one's steps.

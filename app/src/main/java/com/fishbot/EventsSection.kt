@@ -171,6 +171,22 @@ class EventsSection(private val activity: Activity) {
         row.addView(arrow("▲", event, -1))
         row.addView(arrow("▼", event, 1))
 
+        if (review) {
+            val done = Button(activity)
+            done.text = "تم"
+            done.textSize = 11f
+            done.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+            done.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+            done.minWidth = 0
+            done.minHeight = 0
+            done.layoutParams = LinearLayout.LayoutParams(dp(46), dp(32)).apply { marginStart = dp(6) }
+            done.setOnClickListener {
+                EventStore.markOk(activity, event.id)
+                (it.parent as? ViewGroup)?.let { p -> (p.parent as? LinearLayout)?.let { s -> bind(s) } }
+            }
+            row.addView(done)
+        }
+
         val toggle = GlassSwitch(activity)
         toggle.isChecked = FlowPrefs.isEnabled(activity, profile.id, event.id)
         toggle.contentDescription = event.name
@@ -326,8 +342,15 @@ class EventsSection(private val activity: Activity) {
         list.setPadding(dp(16), dp(12), dp(16), dp(4))
         scroll.addView(list)
 
+        var entryIndex = 0
         fun render() {
             list.removeAllViews()
+            val entryLabel = TextView(activity)
+            entryLabel.text = "صورة الحدث على شاشة الأحداث: خطوة ${entryIndex + 1}"
+            entryLabel.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+            entryLabel.textSize = 12f
+            entryLabel.setPadding(0, 0, 0, dp(6))
+            list.addView(entryLabel)
             for ((index, step) in steps.withIndex()) {
                 val row = LinearLayout(activity)
                 row.orientation = LinearLayout.HORIZONTAL
@@ -357,9 +380,24 @@ class EventsSection(private val activity: Activity) {
                 remove.layoutParams = LinearLayout.LayoutParams(dp(64), dp(36))
                 remove.setOnClickListener {
                     steps.removeAt(index)
+                    if (entryIndex >= steps.size) entryIndex = (steps.size - 1).coerceAtLeast(0)
                     render()
                 }
                 row.addView(remove)
+
+                val pick = Button(activity)
+                pick.text = "صورة الحدث"
+                pick.textSize = 10f
+                pick.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+                pick.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+                pick.minWidth = 0
+                pick.minHeight = 0
+                pick.layoutParams = LinearLayout.LayoutParams(dp(74), dp(34)).apply { marginStart = dp(6) }
+                pick.setOnClickListener {
+                    entryIndex = index
+                    render()
+                }
+                row.addView(pick)
                 list.addView(row)
             }
         }
@@ -371,7 +409,7 @@ class EventsSection(private val activity: Activity) {
             .setPositiveButton("احفظ") { _, _ ->
                 val id = "event-" + System.currentTimeMillis() / 1000
                 val number = FlowLoader.load(activity, profile).events.size + 1
-                val saved = EventRecorder.save(activity, profile, id, "حدث $number", steps)
+                val saved = EventRecorder.save(activity, profile, id, "حدث $number", steps, entryIndex)
                 toast(if (saved) "اتحفظ في البروفايل" else "الحفظ فشل")
                 bind(activity.findViewById(R.id.eventsSection))
             }
