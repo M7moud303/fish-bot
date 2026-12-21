@@ -77,11 +77,10 @@ val verifyKeystore by tasks.registering {
 
 // Checks the packaged APK itself against keystore.jks, so a silent key change cannot ship.
 val verifyApkSigning by tasks.registering {
-    dependsOn("assembleDebug")
     doLast {
         val want = keystoreCertSha256()
         val apk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
-        if (!apk.isFile) throw GradleException("APK not found at ${apk.path}")
+        if (!apk.isFile) throw GradleException("APK not found at ${apk.path} - run assembleDebug first")
         val sdk = sequenceOf(
             System.getenv("ANDROID_SDK_ROOT"),
             System.getenv("ANDROID_HOME"),
@@ -107,4 +106,5 @@ val verifyApkSigning by tasks.registering {
     }
 }
 
-tasks.named("assembleDebug") { finalizedBy(verifyApkSigning) }
+// packageDebug produces the APK, so the check runs on every assembleDebug build.
+tasks.matching { it.name == "packageDebug" }.configureEach { finalizedBy(verifyApkSigning) }
