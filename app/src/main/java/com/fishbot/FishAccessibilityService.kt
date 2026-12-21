@@ -3,6 +3,7 @@ package com.fishbot
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.PixelFormat
+import android.os.Build
 import android.graphics.Path
 import android.util.Log
 import android.view.MotionEvent
@@ -29,51 +30,77 @@ class FishAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private var tapCapture: View? = null
+    private var tapCapture = false
+    private var markerOverlay: TapMarkerOverlay? = null
 
     /**
-     * Puts a transparent layer over the screen that records where he taps and then passes the same
-     * tap on to the game. A game canvas gives accessibility nothing to read, so this is how a
-     * recorded session learns the tap points.
+     * Records where he taps without ever taking the tap away from the game. From Android 13 the
+     * service can subscribe to touchscreen motion events and still let them through; on older
+     * versions there is no pass-through observation, so recording says so instead of stealing input.
      */
     fun startTapCapture(): Boolean {
-        if (tapCapture != null) return true
-        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val layer = object : View(this) {
-            override fun onTouchEvent(event: MotionEvent): Boolean {
-                if (event.actionMasked == MotionEvent.ACTION_UP) {
-                    EventRecorder.onTap(event.rawX, event.rawY)
-                    swipe(event.rawX, event.rawY, event.rawX, event.rawY, 40L)
-                }
-                return true
-            }
-        }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        )
+        if (tapCapture) return true
+        if (Build.VERSION.SDK_INT < 33) return false
         return try {
-            manager.addView(layer, params)
-            tapCapture = layer
+            setMotionEventSources(android.view.InputDevice.SOURCE_TOUCHSCREEN)
+            showMarkers()
+            tapCapture = true
             true
-        } catch (e: Exception) {
-            Log.w(TAG, "tap capture failed: ${e.message}")
+        } catch (e: Throwable) {
+            Log.w(TAG, "motion event sources unavailable: ${e.message}")
             false
         }
     }
 
     fun stopTapCapture() {
-        val layer = tapCapture ?: return
-        tapCapture = null
+        tapCapture = false
         try {
-            (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(layer)
+            setMotionEventSources(0)
+        } catch (e: Throwable) {
+            Log.w(TAG, "clear motion event sources failed: ${e.message}")
+        }
+        hideMarkers()
+    }
+
+    /** Called by the system for every touchscreen event while the sources above are subscribed. */
+    override fun onMotionEvent(event: MotionEvent) {
+        super.onMotionEvent(event)
+        if (!tapCapture || !EventRecorder.active) return
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            EventRecorder.onTap(event.rawX, event.rawY)
+            markerOverlay?.add(event.rawX, event.rawY)
+        }
+    }
+
+    /** A pass-through layer that only paints the tap markers; it never receives touches. */
+    private fun showMarkers() {
+        if (markerOverlay != null) return
+        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val overlay = TapMarkerOverlay(this)
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+        try {
+            manager.addView(overlay, params)
+            markerOverlay = overlay
         } catch (e: Exception) {
-            Log.w(TAG, "tap capture remove failed: ${e.message}")
+            Log.w(TAG, "marker overlay failed: ${e.message}")
+        }
+    }
+
+    private fun hideMarkers() {
+        val overlay = markerOverlay ?: return
+        markerOverlay = null
+        try {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(overlay)
+        } catch (e: Exception) {
+            Log.w(TAG, "marker overlay remove failed: ${e.message}")
         }
     }
 

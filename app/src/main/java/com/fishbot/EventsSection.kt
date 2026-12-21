@@ -183,7 +183,11 @@ class EventsSection(private val activity: Activity) {
             return
         }
         if (!service.startTapCapture()) {
-            toast("مش قادر أبدأ التسجيل")
+            toast(
+                if (android.os.Build.VERSION.SDK_INT < 33)
+                    "التسجيل محتاج أندرويد 13 أو أحدث عشان يشوف الدوسات من غير ما يمنعها"
+                else "مش قادر أبدأ التسجيل — راجع صلاحية Accessibility"
+            )
             return
         }
         EventRecorder.start()
