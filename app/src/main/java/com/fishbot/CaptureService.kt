@@ -705,6 +705,8 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         log("stop")
+        // No capture, no bubble: it is the control over a running session, nothing else.
+        runCatching { stopService(Intent(this, BubbleService::class.java)) }
         scratchFull?.recycle()
         scratchFull = null
         scratchCropped?.recycle()

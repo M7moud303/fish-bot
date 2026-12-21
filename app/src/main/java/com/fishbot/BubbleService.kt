@@ -110,14 +110,26 @@ class BubbleService : Service() {
      * running. Inside the app, or with capture stopped, there is nothing for it to do.
      */
     private fun applyVisibility() {
-        val wanted = !appForeground &&
-            CaptureService.running &&
-            prefs().getBoolean(KEY_BUBBLE_ON, BUBBLE_DEFAULT_ON)
+        // Off means off: the service stops rather than lingering with nothing to show.
+        if (!prefs().getBoolean(KEY_BUBBLE_ON, BUBBLE_DEFAULT_ON)) {
+            removeBubble()
+            stopSelf()
+            return
+        }
+        val wanted = !appForeground && CaptureService.running
         if (!wanted) {
             removeBubble()
+            if (!CaptureService.running) stopSelf()
         } else if (bubble == null) {
             addBubble()
         }
+    }
+
+    /** Closing the app takes the bubble down with it, so nothing keeps running afterwards. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        removeBubble()
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun removeBubble() {
