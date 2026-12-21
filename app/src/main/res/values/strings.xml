@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="a11y_desc">Fish Bot gestures</string>
-    <string name="app_name">Fish Bot</string>
+    <string name="a11y_desc">303 gestures</string>
+    <string name="app_name">303</string>
     <string name="app_tagline">التقاط وتحليل شاشة اللعبة</string>
 
     <string name="start_capture">ابدأ التقاط الشاشة</string>
@@ -68,7 +68,7 @@
     <string name="gallery_open_folder">المعرض</string>
     <string name="back">رجوع</string>
 
-    <string name="bubble_desc">فقاعة Fish Bot</string>
+    <string name="bubble_desc">فقاعة 303</string>
     <string name="bubble_channel">الفقاعة العائمة</string>
     <string name="bubble_notification">الفقاعة شغالة — دوس عليها تفتح التحكم</string>
     <string name="msg_overlay_needed">فعّل صلاحية الظهور فوق التطبيقات عشان الفقاعة تشتغل</string>

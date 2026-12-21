@@ -316,7 +316,7 @@ class CaptureService : Service() {
             NotificationChannel(chId, "Capture", NotificationManager.IMPORTANCE_LOW)
         )
         val n = Notification.Builder(this, chId)
-            .setContentTitle("Fish Bot")
+            .setContentTitle("303")
             .setContentText("بيلتقط الشاشة")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
             .build()
