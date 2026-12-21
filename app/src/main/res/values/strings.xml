@@ -1,4 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="a11y_desc">Fish Bot gestures</string>
+    <string name="app_name">Fish Bot</string>
+    <string name="app_tagline">مساعد الصيد: التقاط وتحليل</string>
+
+    <string name="start_capture">ابدأ التقاط الشاشة</string>
+    <string name="stop_capture">إيقاف التقاط الشاشة</string>
+
+    <string name="label_state">حالة الالتقاط</string>
+    <string name="state_running">شغال</string>
+    <string name="state_stopped">متوقف</string>
+    <string name="label_fps">فريم/ثانية</string>
+    <string name="label_size">الحجم</string>
+    <string name="label_cost">وقت المعالجة</string>
+    <string name="label_saved">الصور المحفوظة</string>
+    <string name="preview_hint">مفيش معاينة لسه\nابدأ التقاط الشاشة</string>
+    <string name="value_none">—</string>
+
+    <string name="btn_record">تسجيل الصور</string>
+    <string name="btn_record_stop">إيقاف التسجيل</string>
+    <string name="btn_swipe">تجربة سحب</string>
+    <string name="btn_folder">فتح مجلد الصور</string>
+    <string name="btn_a11y">إعدادات Accessibility</string>
+
+    <string name="footer">الصور بتتحفظ في معرض التليفون جوه فولدر FishBot مع تاريخ اليوم، صورة كل ثانية.</string>
+
+    <string name="msg_start_first">شغّل التقاط الشاشة الأول</string>
+    <string name="msg_stopping">بوقف الالتقاط…</string>
+    <string name="msg_rec_on">بدأ التسجيل — الصور بتتحفظ في Pictures/FishBot</string>
+    <string name="msg_rec_off">وقف التسجيل — %1$d صورة</string>
+    <string name="msg_a11y_off">الخدمة مش مفعّلة — فعّلها من إعدادات Accessibility</string>
+    <string name="msg_swiping">بجرّب السحب…</string>
+    <string name="msg_swipe_ok">السحب اشتغل</string>
+    <string name="msg_swipe_cancelled">السحب اتلغى</string>
+    <string name="msg_swipe_failed">الخدمة مش عارفة تبدأ السحب</string>
+    <string name="msg_folder_empty">مفيش صور محفوظة لسه في Pictures/FishBot</string>
+    <string name="msg_folder_no_app">مش لاقي تطبيق يفتح المجلد — الصور في Pictures/FishBot</string>
 </resources>
