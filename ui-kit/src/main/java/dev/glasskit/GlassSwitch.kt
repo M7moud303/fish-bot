@@ -110,7 +110,7 @@ class GlassSwitch @JvmOverloads constructor(
     }
 
     private companion object {
-        val ON: Int = 0xFF4C8DFF.toInt()
+        val ON: Int = 0xFFD9A441.toInt()
         val OFF: Int = 0x26FFFFFF.toInt()
     }
 }
