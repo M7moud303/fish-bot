@@ -86,15 +86,6 @@ class GlassSwitch @JvmOverloads constructor(
         canvas.drawCircle(cx, r + dp(1), radius, shadowPaint)
         canvas.drawCircle(cx, r, radius, thumbPaint)
 
-        // The brand mark sits in the free half of the track, clipped so it can never spill out.
-        val save = canvas.save()
-        canvas.clipRect(0f, 0f, w, h)
-        markPaint.textSize = h * 0.26f
-        markPaint.alpha = if (checkedState) 220 else 150
-        val freeCentre = if (checkedState) r + (w - 2f * r) / 2f else w - r - (w - 2f * r) / 2f
-        val markY = r - (markPaint.descent() + markPaint.ascent()) / 2f
-        canvas.drawText("303", freeCentre, markY, markPaint)
-        canvas.restoreToCount(save)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
