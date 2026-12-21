@@ -6,8 +6,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:label="Fish Bot"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.FishBot">
 
         <activity
             android:name=".MainActivity"
