@@ -175,11 +175,18 @@ class CaptureService : Service() {
         @JvmStatic
         fun catchesThisSession(): Int = SessionStats.liveCatches()
 
+        /**
+         * What the decision layer sees right now. The stored limit is only the fallback: the moment
+         * the screen reader publishes a catch limit, this returns that value instead, and nothing
+         * else has to change.
+         */
+        @JvmStatic
+        fun decisionInputs(): DecisionInputs = Decision.inputs(BotConfig(catchLimit = catchLimit))
+
         /** True once the session has caught as many fish as the limit allows. */
         @JvmStatic
         fun limitReached(): Boolean =
-            catchLimit in BotConfig.MIN_CATCH_LIMIT..BotConfig.MAX_CATCH_LIMIT &&
-                SessionStats.liveCatches() >= catchLimit
+            !Decision.catchAllowed(decisionInputs(), SessionStats.liveCatches())
 
         /** Every fishing tap asks this first, so the bot stops by itself at the limit. */
         @JvmStatic
