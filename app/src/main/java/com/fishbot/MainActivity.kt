@@ -36,6 +36,10 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
+    private lateinit var btnFloat: Button
+    private lateinit var floatBar: View
+    private lateinit var mainScrollView: android.widget.ScrollView
+    private var floatShown = false
     private lateinit var configRows: LinearLayout
     private lateinit var tvCatchLimitTitle: TextView
     private lateinit var tvSaveRateTitle: TextView
@@ -131,6 +135,9 @@ class MainActivity : Activity() {
         }
 
         btnPrimary = findViewById(R.id.btnPrimary)
+        btnFloat = findViewById(R.id.btnFloat)
+        floatBar = findViewById(R.id.floatBar)
+        mainScrollView = findViewById(R.id.mainScrollView)
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
@@ -204,16 +211,12 @@ class MainActivity : Activity() {
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
         btnPrimary.setOnClickListener { performPrimaryAction() }
-        btnPrimary.post {
-            val buttonLocation = IntArray(2)
-            val backdropLocation = IntArray(2)
-            btnPrimary.getLocationInWindow(buttonLocation)
-            backdrop.getLocationInWindow(backdropLocation)
-            backdrop.setGlowCenter(
-                buttonLocation[0] - backdropLocation[0] + btnPrimary.width / 2f,
-                buttonLocation[1] - backdropLocation[1] + btnPrimary.height / 2f
-            )
-        }
+        btnFloat.setOnClickListener { performPrimaryAction() }
+        // Hidden until the in-page pill scrolls away, so it must not eat taps in the meantime.
+        btnFloat.isClickable = false
+        mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> updateFloatButton() }
+        btnPrimary.post { updateGlowCenter() }
+        floatBar.post { updateFloatButton() }
 
         tvStopFinal.setOnClickListener {
             stopService(Intent(this, CaptureService::class.java))
@@ -330,6 +333,9 @@ class MainActivity : Activity() {
         }
         btnPrimary.setText(actionText)
         btnPrimary.setBackgroundResource(actionBackground)
+        btnFloat.setText(actionText)
+        btnFloat.setBackgroundResource(actionBackground)
+        updateFloatButton()
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
         refreshStats()
@@ -722,6 +728,39 @@ class MainActivity : Activity() {
         } else if (!full) {
             limitNoted = false
         }
+    }
+
+    /**
+     * Exactly one capture pill is on screen: the in-page one at the top of the page, and the
+     * floating one only once the in-page button has scrolled away. The change fades in and out.
+     */
+    private fun updateFloatButton() {
+        if (!::btnFloat.isInitialized) return
+        val button = IntArray(2)
+        val scroll = IntArray(2)
+        btnPrimary.getLocationInWindow(button)
+        mainScrollView.getLocationInWindow(scroll)
+        val show = button[1] + btnPrimary.height <= scroll[1] + dp(4)
+        if (show == floatShown) return
+        floatShown = show
+        btnFloat.isClickable = show
+        floatBar.animate().alpha(if (show) 1f else 0f).setDuration(180L).start()
+        updateGlowCenter()
+    }
+
+    /** The soft halo follows whichever capture pill is on screen. */
+    private fun updateGlowCenter() {
+        if (!::backdrop.isInitialized || !::btnFloat.isInitialized) return
+        val target: View = if (floatShown) btnFloat else btnPrimary
+        if (target.width == 0) return
+        val targetLocation = IntArray(2)
+        val backdropLocation = IntArray(2)
+        target.getLocationInWindow(targetLocation)
+        backdrop.getLocationInWindow(backdropLocation)
+        backdrop.setGlowCenter(
+            targetLocation[0] - backdropLocation[0] + target.width / 2f,
+            targetLocation[1] - backdropLocation[1] + target.height / 2f
+        )
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

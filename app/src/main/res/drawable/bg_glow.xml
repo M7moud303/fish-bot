@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Soft halo behind the capture pill: a faint light that fades to nothing at the edges. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:centerX="0.5"
+        android:centerY="0.5"
+        android:gradientRadius="58dp"
+        android:startColor="#1FFFFFFF"
+        android:centerColor="#12FFFFFF"
+        android:endColor="#00FFFFFF" />
+</shape>
