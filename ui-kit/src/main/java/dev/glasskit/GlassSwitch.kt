@@ -22,6 +22,11 @@ class GlassSwitch @JvmOverloads constructor(
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2FFFFFF.toInt() }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1A000000 }
     private val rect = RectF()
+    private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xCCFFD98A.toInt()
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+    }
 
     private var checkedState = false
     private var listener: ((Boolean) -> Unit)? = null
@@ -80,6 +85,13 @@ class GlassSwitch @JvmOverloads constructor(
         val cx = if (checkedState) w - r else r
         canvas.drawCircle(cx, r + dp(1), radius, shadowPaint)
         canvas.drawCircle(cx, r, radius, thumbPaint)
+
+        // The brand mark sits in the free half of the track, small enough to stay quiet.
+        markPaint.textSize = h * 0.34f
+        markPaint.alpha = if (checkedState) 210 else 150
+        val markX = if (checkedState) r + dp(1) else w - r - dp(1)
+        val markY = r - (markPaint.descent() + markPaint.ascent()) / 2f
+        canvas.drawText("303", markX, markY, markPaint)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
