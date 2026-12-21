@@ -41,7 +41,7 @@ class EventsSection(private val activity: Activity) {
         val row = LinearLayout(activity)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setBackgroundResource(R.drawable.bg_row)
+        row.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
         row.setPadding(dp(14), dp(10), dp(10), dp(10))
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -50,7 +50,7 @@ class EventsSection(private val activity: Activity) {
 
         val name = TextView(activity)
         name.text = event.name
-        name.setTextColor(activity.getColor(R.color.label))
+        name.setTextColor(activity.getColor(dev.glasskit.R.color.label))
         name.textSize = 14f
         name.maxLines = 1
         name.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -74,8 +74,8 @@ class EventsSection(private val activity: Activity) {
         val button = Button(activity)
         button.text = glyph
         button.textSize = 12f
-        button.setTextColor(activity.getColor(R.color.secondary))
-        button.setBackgroundResource(R.drawable.bg_chip)
+        button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+        button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         button.minWidth = 0
         button.minHeight = 0
         button.setPadding(0, 0, 0, 0)
@@ -93,7 +93,7 @@ class EventsSection(private val activity: Activity) {
         val row = LinearLayout(activity)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setBackgroundResource(R.drawable.bg_row)
+        row.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
         row.setPadding(dp(14), dp(12), dp(14), dp(12))
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -105,7 +105,7 @@ class EventsSection(private val activity: Activity) {
         column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         val title = TextView(activity)
         title.text = "مراقبة فقط"
-        title.setTextColor(activity.getColor(R.color.label))
+        title.setTextColor(activity.getColor(dev.glasskit.R.color.label))
         title.textSize = 14f
         column.addView(title)
         column.addView(hint("بيسجل اللي كان هيعمله من غير ما يدوس"))
@@ -123,8 +123,8 @@ class EventsSection(private val activity: Activity) {
         val button = Button(activity)
         button.text = "شغّل الأوتوبايلوت"
         button.textSize = 14f
-        button.setTextColor(activity.getColor(R.color.label))
-        button.setBackgroundResource(R.drawable.bg_chip)
+        button.setTextColor(activity.getColor(dev.glasskit.R.color.label))
+        button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         button.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(48)
@@ -144,7 +144,7 @@ class EventsSection(private val activity: Activity) {
     private fun label(text: String): TextView {
         val view = TextView(activity)
         view.text = text
-        view.setTextColor(activity.getColor(R.color.label))
+        view.setTextColor(activity.getColor(dev.glasskit.R.color.label))
         view.textSize = 15f
         view.setTypeface(view.typeface, android.graphics.Typeface.BOLD)
         view.layoutParams = LinearLayout.LayoutParams(
@@ -157,7 +157,7 @@ class EventsSection(private val activity: Activity) {
     private fun hint(text: String): TextView {
         val view = TextView(activity)
         view.text = text
-        view.setTextColor(activity.getColor(R.color.secondary))
+        view.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
         view.textSize = 12f
         view.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
