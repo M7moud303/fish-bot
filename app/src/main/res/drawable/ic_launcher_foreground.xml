@@ -3,6 +3,8 @@
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
+    <!-- 0.82 keeps the whole fish inside the 72dp adaptive-icon safe circle -->
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.82" android:scaleY="0.82">
     <!-- tail -->
     <path android:pathData="M76,54 L96,36 L96,72 Z">
         <aapt:attr name="android:fillColor">
@@ -36,4 +38,5 @@
         android:fillColor="#FF071018" />
     <path android:pathData="M40.2,45.6a1.1,1.1 0 1,0 2.2,0a1.1,1.1 0 1,0 -2.2,0z"
         android:fillColor="#CCFFFFFF" />
+    </group>
 </vector>
