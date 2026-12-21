@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.FishBot" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.FishBot" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorPrimary">@color/blue</item>
         <item name="android:colorAccent">@color/blue</item>
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColorPrimary">@color/label</item>
     </style>
 
     <!-- Large iOS screen title -->
@@ -25,6 +26,13 @@
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
+    <!-- Small all-caps-ish section header above a group of cards -->
+    <style name="FishBot.Section" parent="">
+        <item name="android:textColor">@color/secondary</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
     <!-- Left-hand label inside a grouped card row -->
     <style name="FishBot.RowLabel" parent="">
         <item name="android:textColor">@color/label</item>
@@ -37,6 +45,13 @@
         <item name="android:textColor">@color/secondary</item>
         <item name="android:textSize">17sp</item>
         <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <style name="FishBot.Separator" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">0.5dp</item>
+        <item name="android:layout_marginStart">16dp</item>
+        <item name="android:background">@color/separator</item>
     </style>
 
     <style name="FishBot.Card" parent="">

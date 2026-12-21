@@ -2,8 +2,10 @@ package com.fishbot
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -33,6 +35,11 @@ class MainActivity : Activity() {
     private lateinit var rowGallery: View
     private lateinit var rowSwipe: View
     private lateinit var rowA11y: View
+    private lateinit var rowOverlay: View
+    private lateinit var rowNotif: View
+    private lateinit var tvA11yValue: TextView
+    private lateinit var tvOverlayValue: TextView
+    private lateinit var tvNotifValue: TextView
     private lateinit var tvStateValue: TextView
     private lateinit var tvFpsValue: TextView
     private lateinit var tvSizeValue: TextView
@@ -71,6 +78,11 @@ class MainActivity : Activity() {
         rowGallery = findViewById(R.id.rowGallery)
         rowSwipe = findViewById(R.id.rowSwipe)
         rowA11y = findViewById(R.id.rowA11y)
+        rowOverlay = findViewById(R.id.rowOverlay)
+        rowNotif = findViewById(R.id.rowNotif)
+        tvA11yValue = findViewById(R.id.tvA11yValue)
+        tvOverlayValue = findViewById(R.id.tvOverlayValue)
+        tvNotifValue = findViewById(R.id.tvNotifValue)
         tvStateValue = findViewById(R.id.tvStateValue)
         tvFpsValue = findViewById(R.id.tvFpsValue)
         tvSizeValue = findViewById(R.id.tvSizeValue)
@@ -97,6 +109,8 @@ class MainActivity : Activity() {
         rowGallery.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
         rowSwipe.setOnClickListener { runTestSwipe() }
         rowA11y.setOnClickListener { openAccessibilitySettings() }
+        rowOverlay.setOnClickListener { openOverlaySettings() }
+        rowNotif.setOnClickListener { openNotificationSettings() }
 
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
@@ -136,9 +150,13 @@ class MainActivity : Activity() {
         tvSavedValue.text = CaptureService.savedFrames.toString()
 
         btnPrimary.setText(if (running) R.string.stop_capture else R.string.start_capture)
+        btnPrimary.setBackgroundResource(
+            if (running) R.drawable.bg_pill_stop else R.drawable.bg_pill
+        )
         swRecord.setCheckedQuietly(recording)
 
         refreshFrameCount()
+        refreshPermissions()
 
         if (noteUntil != 0L && System.currentTimeMillis() > noteUntil) {
             noteUntil = 0L
@@ -248,6 +266,61 @@ class MainActivity : Activity() {
             }
         }
         if (!sent) showNote(getString(R.string.msg_swipe_failed))
+    }
+
+    /** One row per permission, showing whether it is granted right now. */
+    private fun refreshPermissions() {
+        val a11y = accessibilityEnabled()
+        tvA11yValue.text = getString(if (a11y) R.string.perm_on else R.string.perm_off)
+        tvA11yValue.setTextColor(getColor(if (a11y) R.color.green else R.color.orange))
+
+        val overlay = Settings.canDrawOverlays(this)
+        tvOverlayValue.text = getString(if (overlay) R.string.perm_on else R.string.perm_off)
+        tvOverlayValue.setTextColor(getColor(if (overlay) R.color.green else R.color.orange))
+
+        val notif = notificationsEnabled()
+        tvNotifValue.text = getString(if (notif) R.string.perm_on else R.string.perm_off)
+        tvNotifValue.setTextColor(getColor(if (notif) R.color.green else R.color.orange))
+    }
+
+    /** True when the accessibility service is actually enabled in the system settings. */
+    private fun accessibilityEnabled(): Boolean {
+        if (FishAccessibilityService.instance != null) return true
+        val enabled = Settings.Secure.getString(
+            contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val flat = "$packageName/${FishAccessibilityService::class.java.name}"
+        val short = "$packageName/.FishAccessibilityService"
+        return enabled.split(':').any { it.equals(flat, true) || it.equals(short, true) }
+    }
+
+    private fun notificationsEnabled(): Boolean {
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        return nm.areNotificationsEnabled()
+    }
+
+    private fun openOverlaySettings() {
+        val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+        if (!tryStart(i)) {
+            if (!tryStart(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION))) {
+                Toast.makeText(this, R.string.msg_overlay_needed, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun openNotificationSettings() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
+            return
+        }
+        val i = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        if (!tryStart(i)) {
+            Toast.makeText(this, R.string.msg_notif_settings, Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun openAccessibilitySettings() {

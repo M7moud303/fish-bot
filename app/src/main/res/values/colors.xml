@@ -1,15 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- iOS system palette: grouped light background, white cards, blue accent. -->
-    <color name="bg">#F2F2F7</color>
-    <color name="card">#FFFFFF</color>
-    <color name="separator">#E5E5EA</color>
-    <color name="fill">#EFEFF4</color>
-    <color name="label">#000000</color>
+    <!-- Premium dark palette: near-black page, lifted cards, iOS dark accents. -->
+    <color name="bg">#0B0B0F</color>
+    <color name="card">#1C1C1E</color>
+    <color name="card_raised">#242428</color>
+    <color name="separator">#2C2C2E</color>
+    <color name="fill">#242426</color>
+    <color name="label">#FFFFFF</color>
     <color name="secondary">#8E8E93</color>
-    <color name="blue">#007AFF</color>
-    <color name="green">#34C759</color>
-    <color name="red">#FF3B30</color>
-    <color name="orange">#FF9500</color>
+    <color name="blue">#0A84FF</color>
+    <color name="blue_pressed">#0060DF</color>
+    <color name="green">#30D158</color>
+    <color name="red">#FF453A</color>
+    <color name="red_pressed">#D62B22</color>
+    <color name="orange">#FF9F0A</color>
     <color name="white">#FFFFFF</color>
+    <color name="glass_stroke">#3AFFFFFF</color>
 </resources>

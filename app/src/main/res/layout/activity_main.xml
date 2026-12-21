@@ -49,16 +49,69 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
+        <!-- Floating bubble: its own raised card so it is impossible to miss -->
+        <LinearLayout
+            android:id="@+id/rowBubble"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="18dp"
+            android:background="@drawable/bg_card_raised"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="72dp"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="16dp"
+            android:paddingBottom="12dp">
+
+            <ImageView
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginEnd="12dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_glass_bubble" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/FishBot.RowLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/row_bubble"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/row_bubble_sub"
+                    android:textColor="@color/secondary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <com.fishbot.IosSwitch
+                android:id="@+id/swBubble"
+                android:layout_width="51dp"
+                android:layout_height="31dp"
+                android:layout_marginStart="12dp"
+                android:contentDescription="@string/row_bubble" />
+        </LinearLayout>
+
         <!-- Status -->
         <TextView
-            style="@style/FishBot.Subtitle"
+            style="@style/FishBot.Section"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="20dp"
             android:layout_marginBottom="6dp"
-            android:text="@string/section_state"
-            android:textSize="13sp" />
+            android:text="@string/section_state" />
 
         <LinearLayout
             style="@style/FishBot.Card"
@@ -89,11 +142,7 @@
                     android:text="@string/state_stopped" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0.5dp"
-                android:layout_marginStart="16dp"
-                android:background="@color/separator" />
+            <View style="@style/FishBot.Separator" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -118,11 +167,7 @@
                     android:text="@string/value_none" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0.5dp"
-                android:layout_marginStart="16dp"
-                android:background="@color/separator" />
+            <View style="@style/FishBot.Separator" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -147,11 +192,7 @@
                     android:text="@string/value_none" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0.5dp"
-                android:layout_marginStart="16dp"
-                android:background="@color/separator" />
+            <View style="@style/FishBot.Separator" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -176,11 +217,7 @@
                     android:text="@string/value_none" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0.5dp"
-                android:layout_marginStart="16dp"
-                android:background="@color/separator" />
+            <View style="@style/FishBot.Separator" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -234,14 +271,13 @@
 
         <!-- Tools -->
         <TextView
-            style="@style/FishBot.Subtitle"
+            style="@style/FishBot.Section"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:layout_marginTop="18dp"
+            android:layout_marginTop="20dp"
             android:layout_marginBottom="6dp"
-            android:text="@string/section_actions"
-            android:textSize="13sp" />
+            android:text="@string/section_actions" />
 
         <LinearLayout
             style="@style/FishBot.Card"
@@ -263,6 +299,13 @@
                 android:paddingTop="10dp"
                 android:paddingEnd="16dp"
                 android:paddingBottom="10dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_record" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -293,66 +336,12 @@
                     android:contentDescription="@string/row_record" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0.5dp"
-                android:layout_marginStart="16dp"
-                android:background="@color/separator" />
-
-            <LinearLayout
-                android:id="@+id/rowBubble"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:background="?android:attr/selectableItemBackground"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_vertical"
-                android:minHeight="60dp"
-                android:orientation="horizontal"
-                android:paddingStart="16dp"
-                android:paddingTop="10dp"
-                android:paddingEnd="16dp"
-                android:paddingBottom="10dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/FishBot.RowLabel"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/row_bubble" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/row_bubble_sub"
-                        android:textColor="@color/secondary"
-                        android:textSize="13sp" />
-                </LinearLayout>
-
-                <com.fishbot.IosSwitch
-                    android:id="@+id/swBubble"
-                    android:layout_width="51dp"
-                    android:layout_height="31dp"
-                    android:layout_marginStart="12dp"
-                    android:contentDescription="@string/row_bubble" />
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0.5dp"
-                android:layout_marginStart="16dp"
-                android:background="@color/separator" />
+            <View style="@style/FishBot.Separator" />
 
             <LinearLayout
                 android:id="@+id/rowGallery"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="56dp"
                 android:background="?android:attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
@@ -360,6 +349,13 @@
                 android:orientation="horizontal"
                 android:paddingStart="16dp"
                 android:paddingEnd="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_gallery" />
 
                 <TextView
                     style="@style/FishBot.RowLabel"
@@ -383,16 +379,12 @@
                     android:src="@drawable/ic_chevron" />
             </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0.5dp"
-                android:layout_marginStart="16dp"
-                android:background="@color/separator" />
+            <View style="@style/FishBot.Separator" />
 
             <LinearLayout
                 android:id="@+id/rowSwipe"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="56dp"
                 android:background="?android:attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
@@ -400,6 +392,13 @@
                 android:orientation="horizontal"
                 android:paddingStart="16dp"
                 android:paddingEnd="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_swipe" />
 
                 <TextView
                     style="@style/FishBot.RowLabel"
@@ -414,17 +413,28 @@
                     android:contentDescription="@null"
                     android:src="@drawable/ic_chevron" />
             </LinearLayout>
+        </LinearLayout>
 
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="0.5dp"
-                android:layout_marginStart="16dp"
-                android:background="@color/separator" />
+        <!-- Permissions: state plus a tap straight to the right system screen -->
+        <TextView
+            style="@style/FishBot.Section"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="20dp"
+            android:layout_marginBottom="6dp"
+            android:text="@string/section_perms" />
+
+        <LinearLayout
+            style="@style/FishBot.Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
             <LinearLayout
                 android:id="@+id/rowA11y"
                 android:layout_width="match_parent"
-                android:layout_height="52dp"
+                android:layout_height="60dp"
                 android:background="?android:attr/selectableItemBackground"
                 android:clickable="true"
                 android:focusable="true"
@@ -433,16 +443,117 @@
                 android:paddingStart="16dp"
                 android:paddingEnd="12dp">
 
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_a11y" />
+
                 <TextView
                     style="@style/FishBot.RowLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="@string/row_a11y" />
+                    android:text="@string/perm_a11y" />
+
+                <TextView
+                    android:id="@+id/tvA11yValue"
+                    style="@style/FishBot.RowValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/perm_off" />
 
                 <ImageView
                     android:layout_width="16dp"
                     android:layout_height="16dp"
+                    android:layout_marginStart="6dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_chevron" />
+            </LinearLayout>
+
+            <View style="@style/FishBot.Separator" />
+
+            <LinearLayout
+                android:id="@+id/rowOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_overlay" />
+
+                <TextView
+                    style="@style/FishBot.RowLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/perm_overlay" />
+
+                <TextView
+                    android:id="@+id/tvOverlayValue"
+                    style="@style/FishBot.RowValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/perm_off" />
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="6dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_chevron" />
+            </LinearLayout>
+
+            <View style="@style/FishBot.Separator" />
+
+            <LinearLayout
+                android:id="@+id/rowNotif"
+                android:layout_width="match_parent"
+                android:layout_height="60dp"
+                android:background="?android:attr/selectableItemBackground"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="12dp">
+
+                <ImageView
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:layout_marginEnd="12dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_glass_bell" />
+
+                <TextView
+                    style="@style/FishBot.RowLabel"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/perm_notif" />
+
+                <TextView
+                    android:id="@+id/tvNotifValue"
+                    style="@style/FishBot.RowValue"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/perm_off" />
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="6dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_chevron" />
             </LinearLayout>

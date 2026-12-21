@@ -23,6 +23,12 @@
     <string name="row_record_sub">صورة كل ثانية في معرض التليفون</string>
     <string name="row_swipe">تجربة سحب</string>
     <string name="row_a11y">إعدادات Accessibility</string>
+    <string name="section_perms">الصلاحيات</string>
+    <string name="perm_a11y">خدمة Accessibility</string>
+    <string name="perm_overlay">الظهور فوق التطبيقات</string>
+    <string name="perm_notif">الإشعارات</string>
+    <string name="perm_on">مفعّلة</string>
+    <string name="perm_off">مش مفعّلة</string>
     <string name="row_bubble">الفقاعة العائمة</string>
     <string name="row_bubble_sub">تشغيل وإيقاف من فوق اللعبة</string>
     <string name="row_gallery">الصور المسجلة</string>
@@ -38,6 +44,7 @@
     <string name="bubble_channel">الفقاعة العائمة</string>
     <string name="bubble_notification">الفقاعة شغالة — دوس عليها توقف أو تبدأ</string>
     <string name="msg_overlay_needed">فعّل صلاحية الظهور فوق التطبيقات عشان الفقاعة تشتغل</string>
+    <string name="msg_notif_settings">افتح إعدادات الإشعارات من إعدادات التطبيق</string>
     <string name="msg_overlay_denied">الصلاحية مش مفعّلة — الفقاعة مش هتظهر</string>
 
     <string name="msg_start_first">شغّل التقاط الشاشة الأول</string>

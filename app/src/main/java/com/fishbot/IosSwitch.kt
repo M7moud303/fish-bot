@@ -110,7 +110,7 @@ class IosSwitch @JvmOverloads constructor(
     }
 
     private companion object {
-        val ON: Int = 0xFF34C759.toInt()
-        val OFF: Int = 0xFFE5E5EA.toInt()
+        val ON: Int = 0xFF30D158.toInt()
+        val OFF: Int = 0xFF39393D.toInt()
     }
 }

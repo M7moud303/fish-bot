@@ -3,13 +3,13 @@
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <corners android:radius="28dp" />
-            <solid android:color="#0062CC" />
+            <solid android:color="@color/blue_pressed" />
         </shape>
     </item>
     <item android:state_enabled="false">
         <shape android:shape="rectangle">
             <corners android:radius="28dp" />
-            <solid android:color="#9FC7F5" />
+            <solid android:color="#334A6E" />
         </shape>
     </item>
     <item>
