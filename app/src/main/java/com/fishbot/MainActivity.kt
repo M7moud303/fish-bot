@@ -430,11 +430,11 @@ class MainActivity : Activity() {
         if (!::btnRate5s.isInitialized) return
         if (selectedSaveIntervalMs == renderedSaveInterval) return
         renderedSaveInterval = selectedSaveIntervalMs
-        btnRate5s.setBackgroundResource(if (selectedSaveIntervalMs == 5000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
-        btnRate3s.setBackgroundResource(if (selectedSaveIntervalMs == 3000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
-        btnRate2s.setBackgroundResource(if (selectedSaveIntervalMs == 2000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
-        btnRate1s.setBackgroundResource(if (selectedSaveIntervalMs == 1000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
-        btnRateHalf.setBackgroundResource(if (selectedSaveIntervalMs == 500L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        styleRateChip(btnRate5s, selectedSaveIntervalMs == 5000L)
+        styleRateChip(btnRate3s, selectedSaveIntervalMs == 3000L)
+        styleRateChip(btnRate2s, selectedSaveIntervalMs == 2000L)
+        styleRateChip(btnRate1s, selectedSaveIntervalMs == 1000L)
+        styleRateChip(btnRateHalf, selectedSaveIntervalMs == 500L)
         val optionRes = when (selectedSaveIntervalMs) {
             5000L -> R.string.save_rate_5s
             3000L -> R.string.save_rate_3s
@@ -443,6 +443,14 @@ class MainActivity : Activity() {
             else -> R.string.save_rate_2fps
         }
         tvSaveRateTitle.text = "${getString(R.string.save_rate_title)}: ${getString(optionRes)}"
+    }
+
+    /** One chip style: the selected one gets the low-alpha blue fill and the light-blue label. */
+    private fun styleRateChip(chip: TextView, selected: Boolean) {
+        chip.setBackgroundResource(
+            if (selected) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected
+        )
+        chip.setTextColor(getColor(if (selected) R.color.accent_light else R.color.secondary))
     }
 
     /** Surfaces what the recording path did: a saved frame, or the exact reason it failed. */

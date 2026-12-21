@@ -1,19 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Glass bar under the floating capture pill: deep, translucent, with a hairline bottom edge,
-     so the scrolling rows dissolve into it instead of showing through the pill. -->
+<!-- The floating bar under the capture pill: dark translucent glass with a hairline bottom edge. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
             <gradient
                 android:angle="270"
-                android:startColor="#FA0C1119"
-                android:centerColor="#F20C1119"
-                android:endColor="#E60A0E15" />
+                android:startColor="#FA0F1319"
+                android:centerColor="#F20F1319"
+                android:endColor="#D90C1016" />
         </shape>
     </item>
     <item android:height="1dp" android:gravity="bottom">
         <shape android:shape="rectangle">
-            <solid android:color="#26FFFFFF" />
+            <solid android:color="#1FFFFFFF" />
         </shape>
     </item>
 </layer-list>

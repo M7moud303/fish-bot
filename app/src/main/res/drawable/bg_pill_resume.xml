@@ -1,14 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Paused: same pill, one step into the indigo end of the same family. -->
+<!-- Paused: same glass, one whisper of indigo in the fill. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <corners android:radius="30dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#E65A59E0"
-                android:endColor="#E64A49CC" />
-            <stroke android:width="1dp" android:color="#66FFFFFF" />
+            <solid android:color="#E62E3140" />
+            <stroke android:width="1dp" android:color="#40FFFFFF" />
         </shape>
     </item>
     <item>
@@ -16,9 +13,10 @@
             <corners android:radius="30dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#F26C6BFF"
-                android:endColor="#F25856E6" />
-            <stroke android:width="1dp" android:color="#59FFFFFF" />
+                android:startColor="#D9333550"
+                android:centerColor="#D92A2C40"
+                android:endColor="#CC212331" />
+            <stroke android:width="1dp" android:color="#33FFFFFF" />
         </shape>
     </item>
 </selector>

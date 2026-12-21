@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Soft accent halo behind the capture pill: low alpha, no hard edge. -->
+<!-- Soft light-blue halo around the capture pill: low alpha, no hard edge. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <gradient
         android:type="radial"
         android:centerX="0.5"
         android:centerY="0.5"
         android:gradientRadius="78dp"
-        android:startColor="#334C8DFF"
-        android:centerColor="#1A4C8DFF"
+        android:startColor="#384C8DFF"
+        android:centerColor="#1F4C8DFF"
         android:endColor="#004C8DFF" />
 </shape>

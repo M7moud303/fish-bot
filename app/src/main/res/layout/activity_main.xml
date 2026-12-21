@@ -915,8 +915,16 @@
                     android:id="@+id/tvGalleryValue"
                     style="@style/FishBot.RowValue"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/value_none" />
+                    android:layout_height="26dp"
+                    android:background="@drawable/bg_badge"
+                    android:gravity="center"
+                    android:minWidth="26dp"
+                    android:paddingStart="6dp"
+                    android:paddingEnd="6dp"
+                    android:text="@string/value_none"
+                    android:textColor="#20232A"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
                 <ImageView
                     android:layout_width="16dp"

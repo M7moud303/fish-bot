@@ -10,17 +10,19 @@
     <color name="separator">#1FFFFFFF</color>
     <color name="fill">#66000000</color>
     <color name="label">#FFFFFF</color>
-    <color name="secondary">#B9C4D6</color>
+    <color name="secondary">#A8B0BD</color>
     <color name="accent">#4C8DFF</color>
+    <color name="accent_light">#8CC0FF</color>
+    <color name="badge">#8E8E93</color>
     <color name="accent_deep">#3A6FE0</color>
     <color name="accent_indigo">#6C6BFF</color>
     <color name="accent_teal">#3FD0C9</color>
     <color name="blue">#4C8DFF</color>
     <color name="blue_pressed">#3A6FE0</color>
-    <color name="green">#3FD0C9</color>
+    <color name="green">#8CC0FF</color>
     <color name="red">#E0708A</color>
     <color name="red_pressed">#C45C74</color>
-    <color name="orange">#E0B268</color>
+    <color name="orange">#A9A6FF</color>
     <color name="white">#FFFFFF</color>
     <color name="glass_stroke">#2EFFFFFF</color>
 </resources>
