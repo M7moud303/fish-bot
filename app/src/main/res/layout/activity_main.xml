@@ -1296,6 +1296,16 @@
         </LinearLayout>
     </ScrollView>
 
+    <!-- Frosted fog: content dissolves softly into the bottom edge -->
+    <View
+        android:id="@+id/bottomFog"
+        android:layout_width="match_parent"
+        android:layout_height="170dp"
+        android:layout_gravity="bottom"
+        android:background="@drawable/bg_bottom_fog"
+        android:clickable="false"
+        android:focusable="false" />
+
     <!-- Floating capture pill: hidden while the in-page button is on screen, fades in
          once it scrolls away, and carries the soft glow around it -->
     <LinearLayout
