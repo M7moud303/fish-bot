@@ -93,11 +93,14 @@ val verifyApkSigning by tasks.registering {
             return@doLast
         }
         // apksigner writes its report to stderr, so merge the streams in a shell.
-        val script = "\"${apksigner.absolutePath}\" verify --print-certs \"${apk.absolutePath}\" 2>&1" +
-            " | sed -n 's/^Signer #1 certificate SHA-256 digest: //p'"
-        val got = providers.exec {
+        val script = "\"${apksigner.absolutePath}\" verify --print-certs \"${apk.absolutePath}\" 2>&1 || true"
+        val raw = providers.exec {
             commandLine("bash", "-c", script)
-        }.standardOutput.asText.get().trim().replace(":", "").uppercase().ifEmpty { null }
+        }.standardOutput.asText.get()
+        logger.lifecycle("apksigner said:\n$raw")
+        val got = raw.lineSequence()
+            .firstOrNull { it.contains("certificate SHA-256 digest:") }
+            ?.substringAfter("digest:")?.trim()?.replace(":", "")?.uppercase()?.ifEmpty { null }
         logger.lifecycle("APK signing certificate SHA-256: $got")
         if (got == null || got != want.replace(":", "")) {
             throw GradleException("APK is not signed with keystore.jks - updates would fail to install")
