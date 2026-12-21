@@ -94,7 +94,7 @@ class EventsSection(private val activity: Activity) {
         name.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         buttons.addView(name)
 
-        val swap = Button(activity)
+        val swap = BrandButton(activity)
         swap.text = "بدّل"
         swap.textSize = 12f
         swap.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
@@ -108,7 +108,7 @@ class EventsSection(private val activity: Activity) {
         }
         buttons.addView(swap)
 
-        val teach = Button(activity)
+        val teach = BrandButton(activity)
         teach.text = if (AccountStore.hasIdentity(activity)) "الحساب متعلّم" else "علّم الحساب"
         teach.textSize = 11f
         teach.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
@@ -127,7 +127,7 @@ class EventsSection(private val activity: Activity) {
         buttons.addView(teach)
 
         if (!AccountStore.isConfirmed(activity)) {
-            val confirm = Button(activity)
+            val confirm = BrandButton(activity)
             confirm.text = "أكّد"
             confirm.textSize = 12f
             confirm.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
@@ -142,7 +142,7 @@ class EventsSection(private val activity: Activity) {
             buttons.addView(confirm)
         }
 
-        val add = Button(activity)
+        val add = BrandButton(activity)
         add.text = "+"
         add.textSize = 14f
         add.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
@@ -184,7 +184,7 @@ class EventsSection(private val activity: Activity) {
         row.addView(arrow("▼", event, 1))
 
         if (review) {
-            val done = Button(activity)
+            val done = BrandButton(activity)
             done.text = "تم"
             done.textSize = 11f
             done.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
@@ -211,7 +211,7 @@ class EventsSection(private val activity: Activity) {
     }
 
     private fun arrow(glyph: String, event: FlowEvent, delta: Int): Button {
-        val button = Button(activity)
+        val button = BrandButton(activity)
         button.text = glyph
         button.textSize = 12f
         button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
@@ -301,7 +301,7 @@ class EventsSection(private val activity: Activity) {
 
     /** Everything stored, reachable by walking: accounts, then events, then one event. */
     private fun browseButton(): Button {
-        val button = Button(activity)
+        val button = BrandButton(activity)
         button.text = "الحسابات والأحداث"
         button.textSize = 13f
         button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
@@ -399,7 +399,7 @@ class EventsSection(private val activity: Activity) {
                 text.setPadding(dp(12), 0, 0, 0)
                 row.addView(text)
 
-                val remove = Button(activity)
+                val remove = BrandButton(activity)
                 remove.text = "حذف"
                 remove.textSize = 12f
                 remove.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
@@ -414,7 +414,7 @@ class EventsSection(private val activity: Activity) {
                 }
                 row.addView(remove)
 
-                val pick = Button(activity)
+                val pick = BrandButton(activity)
                 pick.text = "صورة الحدث"
                 pick.textSize = 10f
                 pick.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
