@@ -1300,7 +1300,7 @@
     <View
         android:id="@+id/bottomFog"
         android:layout_width="match_parent"
-        android:layout_height="170dp"
+        android:layout_height="120dp"
         android:layout_gravity="bottom"
         android:background="@drawable/bg_bottom_fog"
         android:clickable="false"
