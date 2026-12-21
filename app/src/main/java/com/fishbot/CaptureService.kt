@@ -47,11 +47,25 @@ class CaptureService : Service() {
         @JvmStatic
         fun setAutopilot(on: Boolean) {
             autopilotEnabled = on
+            if (on) TapGate.stopReason = ""
             if (on) autopilotGeneration++
         }
 
         @JvmStatic
         fun isAutopilotOn(): Boolean = autopilotEnabled
+        const val ACTION_STOP = "com.fishbot.STOP"
+
+        /** His hand on the screen, or a hardware stop: end the run now and do not resume. */
+        fun abortFromUserTouch(reason: String) {
+            val service = activeService
+            if (service != null) {
+                service.abortRun(reason)
+            } else {
+                TapGate.close(reason)
+                autopilotEnabled = false
+            }
+        }
+
         @Volatile var running: Boolean = false
 
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
@@ -310,16 +324,50 @@ class CaptureService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Nothing runs until the safety check passes for this build, and a service that keeps
+        // coming back after an abnormal stop is not allowed to come back at all.
+        val check = SafetyCheck.ensure(this)
+        if (!check.passed) {
+            log("safety check failed: ${check.failures.joinToString("; ")}")
+            TapGate.close("فحص الأمان مش عدّى")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val abnormal = SafetyGuard.onServiceStart(this)
+        if (SafetyGuard.safeMode(this) || abnormal >= 2) {
+            val why = if (abnormal >= 2) "الخدمة رجعت لوحدها $abnormal مرة" else SafetyGuard.safeReason(this)
+            SafetyGuard.enterSafeMode(this, why)
+            TapGate.close("الوضع الآمن: $why")
+            autopilotEnabled = false
+            runCatching { stopService(Intent(this, BubbleService::class.java)) }
+            log("safe mode: refusing to start ($why)")
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         val chId = "cap"
         nm.createNotificationChannel(
             NotificationChannel(chId, "Capture", NotificationManager.IMPORTANCE_LOW)
         )
+        val stopIntent = android.app.PendingIntent.getService(
+            this,
+            2,
+            Intent(this, CaptureService::class.java).setAction(ACTION_STOP),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        )
         val n = Notification.Builder(this, chId)
             .setContentTitle("303")
             .setContentText("بيلتقط الشاشة")
             .setSmallIcon(android.R.drawable.ic_menu_camera)
+            // Works even when the app itself will not draw: the shade is the system's, not ours.
+            .addAction(Notification.Action.Builder(null, "إيقاف", stopIntent).build())
             .build()
+
+        if (intent?.action == ACTION_STOP) {
+            log("stop from notification")
+            abortRun("إيقاف من الإشعار")
+            return START_NOT_STICKY
+        }
 
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
@@ -419,6 +467,21 @@ class CaptureService : Service() {
         running = true
         status = "بدأ… استنى ثانية"
         return START_NOT_STICKY
+    }
+
+    /**
+     * Stops a live run and leaves the screen to him. Called by the notification action, the bubble,
+     * a hardware key and by his own finger. It never restarts: a new run has to be started by hand.
+     */
+    fun abortRun(reason: String) {
+        TapGate.close(reason)
+        autopilotEnabled = false
+        autopilotGeneration++
+        flowRunner = null
+        flowTried = true
+        status = "وقفت: $reason"
+        log("abort: $reason")
+        stopSelf()
     }
 
     /** Builds the VirtualDisplay at half the real screen size, or rebuilds it after a rotation. */
@@ -585,7 +648,10 @@ class CaptureService : Service() {
      * in the profile; this only supplies the frame, the real screen scale and the tap bridge.
      */
     private fun runFlow(bmp: Bitmap, now: Long) {
-        if (!config.autopilot && !autopilotEnabled) return
+        if (!config.autopilot && !autopilotEnabled) {
+            TapGate.close("الأوتوبايلوت مقفول")
+            return
+        }
         if (autopilotSeenGeneration != autopilotGeneration) {
             autopilotSeenGeneration = autopilotGeneration
             flowRunner = null
@@ -605,6 +671,9 @@ class CaptureService : Service() {
                 log("الحساب اتأكد من الشاشة: ${AccountStore.activeLabel(this)}")
             }
             val profile = GameProfiles.current()
+            val monitor = FlowPrefs.monitorOnly(this, profile.id, true)
+            TapGate.monitorOnly = monitor
+            TapGate.runActive = true
             val flow = FlowPrefs.apply(this, profile, FlowLoader.load(this, profile))
             if (flow.isEmpty) {
                 log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
@@ -614,14 +683,22 @@ class CaptureService : Service() {
                 context = this,
                 flow = flow,
                 state = FlowState(this),
-                monitorOnly = FlowPrefs.monitorOnly(this, profile.id, config.monitorMode),
+                monitorOnly = monitor,
                 accountConfirmed = AccountStore.isConfirmed(this),
                 onlyEventId = config.runEvent.ifBlank { null },
                 loadTemplate = ::loadStepTemplate
             ) { line -> log("flow: $line") }
             flowRunner = runner
-            log("flow: ${flow.events.size} حدث، مراقبة=${config.monitorMode}")
+            log("flow: ${flow.events.size} حدث، مراقبة=$monitor")
         }
+        // A toggle flipped while the run is live applies on the next frame, not the next run.
+        TapGate.monitorOnly = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
+        val live = flowRunner
+        if (live != null && live.isAborted) {
+            TapGate.close(live.status)
+            return
+        }
+        TapGate.runActive = true
         if (flowScreenWidth == 0) flowScreenWidth = screenSize().first
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
         runner.onFrame(bmp, now, { x, y ->
@@ -716,6 +793,7 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         log("stop")
+        SafetyGuard.onCleanStop(this)
         // No capture, no bubble: it is the control over a running session, nothing else.
         runCatching { stopService(Intent(this, BubbleService::class.java)) }
         scratchFull?.recycle()

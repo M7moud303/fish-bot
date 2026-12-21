@@ -5,8 +5,10 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.graphics.PixelFormat
 import android.os.Build
+import android.os.SystemClock
 import android.graphics.Path
 import android.util.Log
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -72,6 +74,15 @@ class FishAccessibilityService : AccessibilityService() {
     /** Called by the system for every touchscreen event while the sources above are subscribed. */
     override fun onMotionEvent(event: MotionEvent) {
         super.onMotionEvent(event)
+        // His own finger on the screen during a run: everything stops, at once, and stays stopped.
+        // Our injected touches are told apart by the dispatch timestamp, so a tap the bot makes can
+        // never be mistaken for his hand.
+        if (event.actionMasked == MotionEvent.ACTION_DOWN &&
+            TapGate.runActive &&
+            SystemClock.uptimeMillis() - TapGate.lastDispatchAt > 250L
+        ) {
+            CaptureService.abortFromUserTouch("لمست الشاشة")
+        }
         if (!tapCapture || !EventRecorder.active) return
         if (event.actionMasked == MotionEvent.ACTION_UP) {
             EventRecorder.onTap(event.rawX, event.rawY)
@@ -90,15 +101,7 @@ class FishAccessibilityService : AccessibilityService() {
         if (markerOverlay != null) return
         val manager = getSystemService(WINDOW_SERVICE) as WindowManager
         val overlay = TapMarkerOverlay(this)
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        )
+        val params = OverlayWindows.marker()
         try {
             manager.addView(overlay, params)
             markerOverlay = overlay
@@ -128,6 +131,7 @@ class FishAccessibilityService : AccessibilityService() {
             moveTo(x1, y1)
             lineTo(x2, y2)
         }
+        TapGate.lastDispatchAt = SystemClock.uptimeMillis()
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, object : GestureResultCallback() {
@@ -141,6 +145,27 @@ class FishAccessibilityService : AccessibilityService() {
         }, null)
     }
 
+    /**
+     * Hardware stop: two presses of a volume key in quick succession stop a live run. The key is
+     * always passed on to the system, so this can never block a button.
+     */
+    override fun onKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
+        ) {
+            val now = SystemClock.uptimeMillis()
+            if (now - lastVolumeKeyAt < 1200L) {
+                lastVolumeKeyAt = 0L
+                CaptureService.abortFromUserTouch("زرار الصوت")
+            } else {
+                lastVolumeKeyAt = now
+            }
+        }
+        return false
+    }
+
+    private var lastVolumeKeyAt = 0L
+
     /** A tap is a fishing action, so it is refused once the session has reached the catch limit. */
     /**
      * Taps the screen. [respectCatchLimit] keeps the fishing catch-limit gate for the legacy fishing
@@ -148,6 +173,9 @@ class FishAccessibilityService : AccessibilityService() {
      * profile's own steps, not by a fishing number.
      */
     fun tap(x: Float, y: Float, durationMs: Long? = null, respectCatchLimit: Boolean = true): Boolean {
+        // The last gate before a finger moves on his screen. Monitor mode and a stopped run both
+        // refuse here even if a caller upstream made a mistake.
+        if (TapGate.monitorOnly || !TapGate.runActive) return false
         if (respectCatchLimit && !CaptureService.fishingAllowed()) return false
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
         return swipe(x, y, x, y, duration)

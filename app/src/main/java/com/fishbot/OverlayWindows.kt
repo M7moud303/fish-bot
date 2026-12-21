@@ -1,0 +1,62 @@
+package com.fishbot
+
+import android.graphics.PixelFormat
+import android.view.Gravity
+import android.view.WindowManager
+
+/**
+ * Every window this app puts over other apps is built here, so the rule that keeps his screen his
+ * own lives in one file and can be checked without a phone:
+ *
+ *  - no window may cover the screen and take touches;
+ *  - a window that covers the screen is always FLAG_NOT_TOUCHABLE and paints only;
+ *  - a window that takes touches is sized to the small thing that owns them (the bubble, the panel).
+ *
+ * A full-screen touchable overlay is what made the phone feel dead: it swallowed every touch on the
+ * device, and it came back on every restart because its open state was remembered.
+ */
+object OverlayWindows {
+
+    fun bubble(size: Int, x: Int, y: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            this.x = x
+            this.y = y
+        }
+
+    /** The open panel: sized to itself, never to the screen, and only modal inside its own box. */
+    fun panel(width: Int, height: Int, x: Int, y: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            width,
+            height,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            this.x = x
+            this.y = y
+        }
+
+    /** Recording markers: they paint dots and never take a touch. */
+    fun marker(): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+}

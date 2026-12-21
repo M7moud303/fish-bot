@@ -262,6 +262,11 @@ class MainActivity : Activity() {
         rowOverlay.setOnClickListener { openOverlaySettings() }
         rowNotif.setOnClickListener { openNotificationSettings() }
 
+        if (!SafetyCheck.passed(this, SafetyCheck.buildTag(this))) {
+            SafetyCheck.run(this, SafetyCheck.buildTag(this))
+        }
+        if (SafetyGuard.safeMode(this)) showNote("الوضع الآمن: " + SafetyGuard.safeReason(this))
+
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
         refresh()
@@ -324,6 +329,18 @@ class MainActivity : Activity() {
     }
 
     private fun performPrimaryAction() {
+        if (SafetyGuard.safeMode(this)) {
+            // Safe mode is cleared only by a check that actually passes, never by a tap alone.
+            val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
+            if (result.passed) {
+                SafetyGuard.exitSafeMode(this)
+                showNote("الوضع الآمن اتشال — الفحص عدّى. جرّب تبدأ تاني")
+            } else {
+                showNote("مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
+            }
+            refresh()
+            return
+        }
         when {
             !CaptureService.running -> requestProjection()
             CaptureService.paused -> {

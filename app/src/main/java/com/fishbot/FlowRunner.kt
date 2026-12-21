@@ -7,9 +7,12 @@ import java.util.ArrayDeque
  * Works the profile's known events the way a person would: look at the events screen, pick out the
  * events that are actually there today, play each one through its short step flow, then look again.
  *
- * It never taps blind. A step that does not appear within its timeout follows its own fallback
- * (retry, skip or stop), an event that is not on screen is simply not queued, and an unknown event
- * is left alone. Monitor mode logs every action without tapping.
+ * It never taps blind, and it never taps forever. Every tap passes the shared gate in [TapGate],
+ * which refuses everything in monitor mode, and this class carries its own watchdogs: a maximum run
+ * time, a maximum number of touches per minute, a minimum gap between touches, a cap on repeated
+ * steps, and a stop when the screen stops changing after a touch. Any of those ends the run, marks
+ * the event محل نظر and leaves the screen to him. A step that does not appear follows its own
+ * fallback (retry, skip or stop); an unknown event is left alone.
  */
 class FlowRunner(
     private val context: android.content.Context,
@@ -40,7 +43,28 @@ class FlowRunner(
     var status: String = ""
         private set
 
+    /** True once a watchdog or a fail-safe ended the run. Nothing acts again after this. */
+    @Volatile
+    var isAborted: Boolean = false
+        private set
+
     private val idleRescanMs = 15000L
+
+    // ---- watchdogs -------------------------------------------------------------------------
+    private var stopFn: (() -> Unit)? = null
+    private var runStartedAt = 0L
+    private var lastTapAt = 0L
+    private var repeatsThisStep = 0
+    private var lastSignature = 0L
+    private var unchangedTaps = 0
+    private val actionTimes = ArrayDeque<Long>()
+    private var aborted = false
+
+    private val maxRunMs = 10 * 60_000L
+    private val maxActionsPerMinute = 30
+    private val repeatGapMs = 1200L
+    private val maxRepeatsPerStep = 12
+    private val unchangedTapsToAbort = 3
 
     private fun template(path: String): Bitmap? = templates.getOrPut(path) { loadTemplate(path) }
 
@@ -48,6 +72,40 @@ class FlowRunner(
 
     private fun knownEvents(): List<FlowEvent> = flow.events.filter { event ->
         (onlyEventId == null || event.id == onlyEventId) && event.entry != null
+    }
+
+    /** Coarse fingerprint of the screen: cheap, and enough to tell "nothing happened" apart. */
+    private fun signature(screen: Bitmap): Long {
+        var hash = 17L
+        val stepX = (screen.width / 8).coerceAtLeast(1)
+        val stepY = (screen.height / 8).coerceAtLeast(1)
+        var x = stepX / 2
+        while (x < screen.width) {
+            var y = stepY / 2
+            while (y < screen.height) {
+                hash = hash * 31 + screen.getPixel(x, y)
+                y += stepY
+            }
+            x += stepX
+        }
+        return hash
+    }
+
+    /**
+     * Ends the run and leaves the screen to him. The event is marked محل نظر with the reason, and
+     * nothing resumes on its own: a new run has to be started by hand.
+     */
+    private fun abort(reason: String) {
+        if (aborted) return
+        aborted = true
+        isAborted = true
+        TapGate.close(reason)
+        current?.let { event ->
+            EventStore.noteFailure(context, event.id, reason)
+            log("وقف آمن: $reason — ${event.name} اتحول لـ«محل نظر»")
+        } ?: log("وقف آمن: $reason")
+        status = "وقفت: $reason"
+        stopFn?.invoke()
     }
 
     /** Matches the known event images against the screen and queues whatever is really there. */
@@ -86,6 +144,7 @@ class FlowRunner(
         current = queue.poll()
         stepIndex = 0
         stepStartedAt = 0L
+        repeatsThisStep = 0
         if (current == null) {
             phase = Phase.RESCAN
             lastScanAt = System.currentTimeMillis()
@@ -107,6 +166,7 @@ class FlowRunner(
 
     private fun advanceStep() {
         val event = current ?: return
+        repeatsThisStep = 0
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
@@ -118,11 +178,20 @@ class FlowRunner(
     /** Called with each processed frame. */
     fun onFrame(screen: Bitmap, nowMs: Long, tap: (Float, Float) -> Boolean, stop: () -> Unit) {
         if (flow.isEmpty) return
+        if (aborted) return
+        stopFn = stop
+        if (runStartedAt == 0L) runStartedAt = nowMs
+        // Watchdog: a run has a ceiling, so a stuck screen can never become an all-night session.
+        if (nowMs - runStartedAt > maxRunMs) {
+            abort("التشغيل قعد أطول من ${maxRunMs / 60000} دقيقة")
+            return
+        }
         // Fail safe: an unconfirmed account is never acted on. Stopping costs a run; acting on the
         // wrong account costs him real progress on five of them.
         if (!accountConfirmed) {
             status = "الحساب مش متأكد — واقف"
             log("الحساب مش متأكد — مش هعمل أي حاجة. أكّد الحساب من الصفحة الأول.")
+            TapGate.close("الحساب مش متأكد")
             stop()
             return
         }
@@ -157,7 +226,7 @@ class FlowRunner(
         val reference = template(image)
         if (reference == null) {
             log("صورة الخطوة مش موجودة: $image")
-            stop()
+            abort("صورة الخطوة مش موجودة: $image")
             return
         }
         val match = TemplateMatcher.find(screen, reference, step.threshold)
@@ -172,16 +241,56 @@ class FlowRunner(
                 }
                 StepAction.FINISHED -> finishEvent(event)
                 StepAction.TAP -> {
-                    if (!monitorOnly) EventStore.noteAnchor(context, event.id, step.id, x, y)
                     if (monitorOnly) {
+                        // Monitor mode: this line is the only thing that happens. No touch leaves.
                         log("مراقبة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})")
                         if (!step.repeat) advanceStep()
-                    } else if (tap(x, y)) {
+                        return
+                    }
+                    if (step.repeat) {
+                        if (nowMs - lastTapAt < repeatGapMs) {
+                            status = "${event.name} • ${step.id} (مستني)"
+                            return
+                        }
+                        repeatsThisStep++
+                        if (repeatsThisStep > maxRepeatsPerStep) {
+                            abort("الخطوة ${step.id} اتكررت $repeatsThisStep مرة")
+                            return
+                        }
+                    }
+                    // Rate limit: touches per minute, counted only when one actually leaves.
+                    while (actionTimes.isNotEmpty() && nowMs - actionTimes.first() > 60_000L) {
+                        actionTimes.removeFirst()
+                    }
+                    if (actionTimes.size >= maxActionsPerMinute) {
+                        abort("عدد الدوسات في الدقيقة عدّى $maxActionsPerMinute")
+                        return
+                    }
+                    // Nothing changed after the last touches: stop instead of repeating.
+                    val sig = signature(screen)
+                    if (lastTapAt != 0L) {
+                        if (sig == lastSignature) {
+                            unchangedTaps++
+                            if (unchangedTaps >= unchangedTapsToAbort) {
+                                abort("الشاشة مش بتتغير بعد الدوس — وقفت بدل ما أعيد")
+                                return
+                            }
+                        } else {
+                            unchangedTaps = 0
+                        }
+                    }
+                    lastSignature = sig
+                    if (!TapGate.allow(nowMs)) {
+                        status = "${event.name} • ${step.id} (مستني)"
+                        return
+                    }
+                    if (tap(x, y)) {
+                        lastTapAt = nowMs
+                        actionTimes.addLast(nowMs)
                         log("دوس ${step.id} (${match.score.toString().take(4)})")
                         if (!step.repeat) advanceStep()
                     } else {
-                        log("الدوسة اترفضت — راجع صلاحية Accessibility")
-                        stop()
+                        abort("الدوسة اترفضت — الصلاحية أو بوابة اللمس")
                     }
                 }
             }
@@ -200,9 +309,7 @@ class FlowRunner(
                     advanceStep()
                 }
                 StepFallback.STOP -> {
-                    log("مش لاقي ${step.id} — الحدث اتحول لـ«محل نظر» وبوقف بأمان")
-                    EventStore.noteFailure(context, event.id, "الخطوة ${step.id} مش ظهرت")
-                    stop()
+                    abort("الخطوة ${step.id} مش ظهرت")
                 }
             }
         }

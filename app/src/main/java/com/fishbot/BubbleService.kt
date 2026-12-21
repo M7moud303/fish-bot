@@ -42,7 +42,7 @@ class BubbleService : Service() {
 
     private var panel: LinearLayout? = null
     private var panelParams: WindowManager.LayoutParams? = null
-    private var scrim: View? = null
+    private var scrim: View? = null // kept only so older panels can still be torn down
 
     private var rowResume: View? = null
     private var rowPause: View? = null
@@ -81,6 +81,11 @@ class BubbleService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        // A bubble over the screen is the last thing a phone in safe mode needs.
+        if (SafetyGuard.safeMode(this)) {
+            stopSelf()
+            return
+        }
         running = true
         instance = this
         pendingForeground?.let { wanted ->
@@ -90,7 +95,9 @@ class BubbleService : Service() {
         startForeground(NOTIFICATION_ID, buildNotification())
         applyVisibility()
         handler.post(ticker)
-        if (prefs().getBoolean(KEY_EXPANDED, false)) handler.post { expandPanel() }
+        // Always start closed. A panel that remembers being open is a window that comes back on
+        // every restart, and the one thing it must never do is sit over the screen taking touches.
+        prefs().edit().putBoolean(KEY_EXPANDED, false).apply()
     }
 
     private fun buildNotification(): Notification {
@@ -182,6 +189,8 @@ class BubbleService : Service() {
     }
 
     /** Drag follows the finger exactly; a tap that never left the slop opens the panel. */
+    private var downAt = 0L
+
     private fun onBubbleTouch(view: View, event: MotionEvent): Boolean {
         val p = bubbleParams ?: return false
         when (event.actionMasked) {
@@ -191,6 +200,7 @@ class BubbleService : Service() {
                 startX = p.x
                 startY = p.y
                 dragging = false
+                downAt = event.eventTime
                 view.alpha = 0.82f
                 return true
             }
@@ -213,10 +223,14 @@ class BubbleService : Service() {
 
             MotionEvent.ACTION_UP -> {
                 view.alpha = 1f
+                val heldMs = event.eventTime - downAt
                 if (dragging) {
                     dragging = false
                     snapToEdge(view, p)
                     savePosition(p)
+                } else if (heldMs >= 650L) {
+                    // Held down: the bubble is a stop button for a live run, whatever else is stuck.
+                    CaptureService.abortFromUserTouch("ضغطة طويلة على الفقاعة")
                 } else {
                     togglePanel()
                 }
@@ -261,43 +275,13 @@ class BubbleService : Service() {
         var py = bp.y + bp.height / 2 - panelH / 2
         py = max(dp(8), min(py, screenH - panelH - dp(8)))
 
-        // The scrim catches a tap outside the panel and closes it. It is barely visible, so the
-        // game is never hidden, and it only exists while the panel is open.
-        val s = View(this).apply { setBackgroundColor(0x24000000) }
-        val sp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START }
-        s.setOnTouchListener { _, ev ->
-            if (ev.actionMasked == MotionEvent.ACTION_DOWN) collapsePanel()
-            true
-        }
-
-        val pp = WindowManager.LayoutParams(
-            panelW,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = px
-            y = py
-        }
+        val pp = OverlayWindows.panel(panelW, panelH.coerceAtLeast(dp(80)), px, py)
 
         try {
-            wm.addView(s, sp)
             wm.addView(p, pp)
         } catch (e: Exception) {
             return
         }
-        scrim = s
         panel = p
         panelParams = pp
         expanded = true

@@ -9,6 +9,9 @@ plugins {
 
 dependencies {
     implementation(project(":ui-kit"))
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.12.2")
+    testImplementation("androidx.test:core:1.5.0")
 }
 
 android {
@@ -19,8 +22,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 75
-        versionName = "1.1.8"
+        versionCode = 77
+        versionName = "1.2.1"
     }
 
     // One fixed key for every build, from a keystore committed in this repo.
@@ -34,6 +37,10 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     buildTypes {
