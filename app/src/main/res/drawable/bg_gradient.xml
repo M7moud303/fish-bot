@@ -1,17 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Flat dark grey page with one very faint lift at the top; no coloured wash. -->
+<!-- The field behind the glass: deep blue-black, one azure bloom up top and a teal hint low
+     down, both at low alpha so nothing glows at full strength. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/bg" />
+            <gradient
+                android:angle="270"
+                android:startColor="#0B1119"
+                android:centerColor="#080C14"
+                android:endColor="#05080E" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <gradient
-                android:angle="270"
-                android:startColor="#0DFFFFFF"
-                android:endColor="#00FFFFFF" />
+                android:type="radial"
+                android:centerX="0.84"
+                android:centerY="0.04"
+                android:gradientRadius="440dp"
+                android:startColor="#334C8DFF"
+                android:endColor="#004C8DFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerX="0.08"
+                android:centerY="0.5"
+                android:gradientRadius="400dp"
+                android:startColor="#266C6BFF"
+                android:endColor="#006C6BFF" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:centerX="0.6"
+                android:centerY="1.0"
+                android:gradientRadius="380dp"
+                android:startColor="#1F3FD0C9"
+                android:endColor="#003FD0C9" />
         </shape>
     </item>
 </layer-list>

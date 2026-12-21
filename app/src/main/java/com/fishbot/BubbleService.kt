@@ -274,11 +274,13 @@ class BubbleService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            // Same flat grey surface as the app: rounded, no border, no colour fill.
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(0xFF2A2A2A.toInt())
+            // Same glass surface as the app: translucent, rounded, with a hairline light edge.
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xE6202A3D.toInt(), 0xE60E1420.toInt())
+            ).apply {
                 cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0x40FFFFFF)
             }
             setPadding(dp(7), dp(7), dp(7), dp(7))
         }
@@ -558,12 +560,12 @@ class BubbleService : Service() {
         private const val CHANNEL = "bubble"
         private const val NOTIFICATION_ID = 2
 
-        private val GREEN: Int = 0xFF9BD3A6.toInt()
-        private val AMBER: Int = 0xFFD8BE8A.toInt()
-        private val RED: Int = 0xFFD98A85.toInt()
-        private val BLUE: Int = 0xFF8AB4F8.toInt()
+        private val GREEN: Int = 0xFF3FD0C9.toInt()
+        private val AMBER: Int = 0xFF9C9BFF.toInt()
+        private val RED: Int = 0xFFE0708A.toInt()
+        private val BLUE: Int = 0xFF4C8DFF.toInt()
         private val LABEL: Int = 0xFFFFFFFF.toInt()
-        private val SECONDARY: Int = 0xFFA0A0A0.toInt()
+        private val SECONDARY: Int = 0xFFB9C4D6.toInt()
 
         @Volatile
         var running: Boolean = false

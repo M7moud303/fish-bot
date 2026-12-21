@@ -8,8 +8,6 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
-import android.graphics.RenderEffect
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -108,6 +106,13 @@ class MainActivity : Activity() {
     private var noteUntil = 0L
     private var permTick = 0
     private var countedFor = -1
+    private var lastPreviewStamp = 0L
+    private var previewLoading = false
+    private var renderedSaveInterval = -1L
+    private val buttonLocation = IntArray(2)
+    private val scrollLocation = IntArray(2)
+    private val glowTargetLocation = IntArray(2)
+    private val glowBackdropLocation = IntArray(2)
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -223,8 +228,6 @@ class MainActivity : Activity() {
             showNote(getString(R.string.msg_stopped_final))
             refresh()
         }
-
-        applyGlass()
 
         swRecord.onCheckedChange { toggleRecording() }
         swBubble.onCheckedChange { wanted -> toggleBubble(wanted) }
@@ -366,15 +369,26 @@ class MainActivity : Activity() {
             tvNote.visibility = View.GONE
         }
 
-        // Live preview, refreshed once per second from last.jpg.
-        val f = File(filesDir, "last.jpg")
-        if (running && f.exists()) {
-            val bmp = BitmapFactory.decodeFile(f.absolutePath)
-            if (bmp != null) {
-                ivPreview.setImageBitmap(bmp)
-                tvPreviewHint.visibility = View.GONE
+        // Live preview: decoding happens on the worker thread, never on the frame the UI draws.
+        if (running) {
+            val file = File(filesDir, "last.jpg")
+            val stamp = file.lastModified()
+            if (stamp != 0L && stamp != lastPreviewStamp && !previewLoading) {
+                lastPreviewStamp = stamp
+                previewLoading = true
+                counter.execute {
+                    val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+                    runOnUiThread {
+                        previewLoading = false
+                        if (bitmap != null) {
+                            ivPreview.setImageBitmap(bitmap)
+                            tvPreviewHint.visibility = View.GONE
+                        }
+                    }
+                }
             }
-        } else if (!running) {
+        } else {
+            lastPreviewStamp = 0L
             ivPreview.setImageDrawable(null)
             tvPreviewHint.visibility = View.VISIBLE
         }
@@ -414,6 +428,8 @@ class MainActivity : Activity() {
 
     private fun updateSaveRateButtons() {
         if (!::btnRate5s.isInitialized) return
+        if (selectedSaveIntervalMs == renderedSaveInterval) return
+        renderedSaveInterval = selectedSaveIntervalMs
         btnRate5s.setBackgroundResource(if (selectedSaveIntervalMs == 5000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
         btnRate3s.setBackgroundResource(if (selectedSaveIntervalMs == 3000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
         btnRate2s.setBackgroundResource(if (selectedSaveIntervalMs == 2000L) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
@@ -458,15 +474,6 @@ class MainActivity : Activity() {
         tvStatDepthBest.text = getString(R.string.value_meters, best.depth)
         tvStatSessionsLast.text = "1"
         tvStatSessionsBest.text = SessionStats.sessions(this).toString()
-    }
-
-    /** Frosted glass: a deep real blur of the soft backdrop on API 31+, a plain gradient below. */
-    private fun applyGlass() {
-        val view = findViewById<View>(R.id.bgGlow)
-        if (Build.VERSION.SDK_INT >= 31) {
-            val r = 56f * resources.displayMetrics.density
-            view.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
-        }
     }
 
     /** Keeps the saved-photo count on the gallery row in step with what recording has written. */
@@ -736,11 +743,9 @@ class MainActivity : Activity() {
      */
     private fun updateFloatButton() {
         if (!::btnFloat.isInitialized) return
-        val button = IntArray(2)
-        val scroll = IntArray(2)
-        btnPrimary.getLocationInWindow(button)
-        mainScrollView.getLocationInWindow(scroll)
-        val show = button[1] + btnPrimary.height <= scroll[1] + dp(4)
+        btnPrimary.getLocationInWindow(buttonLocation)
+        mainScrollView.getLocationInWindow(scrollLocation)
+        val show = buttonLocation[1] + btnPrimary.height <= scrollLocation[1] + dp(4)
         if (show == floatShown) return
         floatShown = show
         btnFloat.isClickable = show
@@ -753,13 +758,11 @@ class MainActivity : Activity() {
         if (!::backdrop.isInitialized || !::btnFloat.isInitialized) return
         val target: View = if (floatShown) btnFloat else btnPrimary
         if (target.width == 0) return
-        val targetLocation = IntArray(2)
-        val backdropLocation = IntArray(2)
-        target.getLocationInWindow(targetLocation)
-        backdrop.getLocationInWindow(backdropLocation)
+        target.getLocationInWindow(glowTargetLocation)
+        backdrop.getLocationInWindow(glowBackdropLocation)
         backdrop.setGlowCenter(
-            targetLocation[0] - backdropLocation[0] + target.width / 2f,
-            targetLocation[1] - backdropLocation[1] + target.height / 2f
+            glowTargetLocation[0] - glowBackdropLocation[0] + target.width / 2f,
+            glowTargetLocation[1] - glowBackdropLocation[1] + target.height / 2f
         )
     }
 

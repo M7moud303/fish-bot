@@ -19,7 +19,7 @@ class IosSwitch @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = OFF }
-    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2FFFFFF.toInt() }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1A000000 }
     private val rect = RectF()
 
@@ -110,7 +110,7 @@ class IosSwitch @JvmOverloads constructor(
     }
 
     private companion object {
-        val ON: Int = 0xFF30D158.toInt()
-        val OFF: Int = 0xFF39393D.toInt()
+        val ON: Int = 0xFF4C8DFF.toInt()
+        val OFF: Int = 0x26FFFFFF.toInt()
     }
 }

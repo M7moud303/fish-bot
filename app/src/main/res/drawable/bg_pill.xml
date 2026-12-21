@@ -1,24 +1,31 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The main capture pill: dark grey glass, full pill, white label carries the state. -->
+<!-- The capture pill: azure glass, the one accent that leads the whole screen. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <corners android:radius="30dp" />
-            <solid android:color="#3A3A3A" />
-            <stroke android:width="1dp" android:color="#4A4A4A" />
+            <gradient
+                android:angle="270"
+                android:startColor="#E63A6FE0"
+                android:endColor="#E62F5FCC" />
+            <stroke android:width="1dp" android:color="#66FFFFFF" />
         </shape>
     </item>
     <item android:state_enabled="false">
         <shape android:shape="rectangle">
             <corners android:radius="30dp" />
-            <solid android:color="#2A2A2A" />
+            <solid android:color="#4D4C8DFF" />
         </shape>
     </item>
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="30dp" />
-            <solid android:color="#2E2E2E" />
-            <stroke android:width="1dp" android:color="#3C3C3C" />
+            <gradient
+                android:angle="270"
+                android:startColor="#F24C8DFF"
+                android:centerColor="#F2437EF5"
+                android:endColor="#F23A6FE0" />
+            <stroke android:width="1dp" android:color="#59FFFFFF" />
         </shape>
     </item>
 </selector>

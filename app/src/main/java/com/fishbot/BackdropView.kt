@@ -2,23 +2,35 @@ package com.fishbot
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 
-/** A single soft state-coloured halo centered on the fixed capture pill. */
+/**
+ * The field the glass sits on: a deep blue-black gradient, a few soft colour blooms and one state
+ * halo centred on the capture pill.
+ *
+ * Cost: the whole field is painted once into a small bitmap (a quarter of the screen) and rebuilt
+ * only when the size changes or the state fades. Drawing is then a single scaled bitmap blit, so
+ * scrolling never pays for gradients, and nothing is blurred per frame.
+ */
 class BackdropView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    private val wash = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var glow: RadialGradient? = null
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val blit = Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+
+    private var cached: Bitmap? = null
     private var centerX = Float.NaN
     private var centerY = Float.NaN
 
@@ -39,22 +51,20 @@ class BackdropView @JvmOverloads constructor(
             )
         }
 
-    /** Blend state changes without a flash, then rebuild the one centered radial halo. */
+    /** Blend state changes without a flash, then repaint the one centred halo. */
     private fun fadeTo(target: Int) {
         animator?.cancel()
         val from = tint
         if (width == 0 || height == 0) {
             tint = target
-            invalidate()
             return
         }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 700L
+            duration = 650L
             interpolator = DecelerateInterpolator()
             addUpdateListener { anim ->
                 tint = mix(from, target, anim.animatedValue as Float)
-                buildShaders()
-                invalidate()
+                rebuild()
             }
         }.also { it.start() }
     }
@@ -70,47 +80,93 @@ class BackdropView @JvmOverloads constructor(
     }
 
     fun setGlowCenter(x: Float, y: Float) {
+        if (x == centerX && y == centerY) return
         centerX = x
         centerY = y
-        buildShaders()
-        invalidate()
+        rebuild()
     }
 
-    private fun buildShaders() {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        if (w <= 0f || h <= 0f) return
+    private fun rebuild() {
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
         val density = resources.displayMetrics.density
-        val cx = if (centerX.isNaN()) w / 2f else centerX
-        val cy = if (centerY.isNaN()) 112f * density else centerY
-        val middle = Color.argb(
-            (Color.alpha(tint) * 0.42f).toInt(),
-            Color.red(tint), Color.green(tint), Color.blue(tint)
-        )
-        glow = RadialGradient(
-            cx, cy, 270f * density,
-            intArrayOf(tint, middle, Color.TRANSPARENT),
-            floatArrayOf(0f, 0.48f, 1f),
+        val scale = 0.25f
+        val bw = (w * scale).toInt().coerceAtLeast(1)
+        val bh = (h * scale).toInt().coerceAtLeast(1)
+
+        val bitmap = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.scale(bw / w.toFloat(), bh / h.toFloat())
+
+        paint.shader = LinearGradient(
+            0f, 0f, 0f, h.toFloat(),
+            intArrayOf(0xFF0B1119.toInt(), 0xFF080C14.toInt(), 0xFF05080E.toInt()),
+            floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+
+        paint.shader = RadialGradient(
+            w * 0.84f, h * 0.04f, 440f * density,
+            intArrayOf(0x334C8DFF, 0x0F4C8DFF, 0x004C8DFF),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+
+        paint.shader = RadialGradient(
+            w * 0.08f, h * 0.5f, 400f * density,
+            intArrayOf(0x266C6BFF, 0x0C6C6BFF, 0x006C6BFF),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+
+        paint.shader = RadialGradient(
+            w * 0.6f, h.toFloat(), 380f * density,
+            intArrayOf(0x1F3FD0C9, 0x0A3FD0C9, 0x003FD0C9),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+
+        val cx = if (centerX.isNaN()) w / 2f else centerX
+        val cy = if (centerY.isNaN()) 150f * density else centerY
+        val middle = Color.argb(
+            (Color.alpha(tint) * 0.6f).toInt(),
+            Color.red(tint), Color.green(tint), Color.blue(tint)
+        )
+        paint.shader = RadialGradient(
+            cx, cy, 210f * density,
+            intArrayOf(tint, middle, Color.TRANSPARENT),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = null
+
+        val old = cached
+        cached = bitmap
+        old?.recycle()
+        invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        buildShaders()
+        rebuild()
     }
 
     override fun onDraw(canvas: Canvas) {
-        glow?.let {
-            wash.shader = it
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), wash)
-            wash.shader = null
-        }
+        val bitmap = cached ?: return
+        canvas.drawBitmap(bitmap, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), blit)
     }
 
     override fun onDetachedFromWindow() {
         animator?.cancel()
         animator = null
+        cached?.recycle()
+        cached = null
         super.onDetachedFromWindow()
     }
 
@@ -119,8 +175,9 @@ class BackdropView @JvmOverloads constructor(
         const val CAPTURING = 1
         const val PAUSED = 2
 
-        private val IDLE_TINT = Color.argb(0x32, 10, 132, 255)
-        private val CAPTURE_TINT = Color.argb(0x36, 255, 69, 58)
-        private val PAUSED_TINT = Color.argb(0x36, 255, 159, 10)
+        // Low alpha on purpose: a hint of light around the pill, never a colour wash.
+        private val IDLE_TINT = Color.argb(0x30, 0x6C, 0x8D, 0xFF)
+        private val CAPTURE_TINT = Color.argb(0x38, 0x3F, 0xD0, 0xC9)
+        private val PAUSED_TINT = Color.argb(0x38, 0x9C, 0x9B, 0xFF)
     }
 }
