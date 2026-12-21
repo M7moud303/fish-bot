@@ -285,6 +285,7 @@
 
             <!-- Statistics: last session beside the best ever, kept on disk -->
             <TextView
+                android:visibility="gone"
                 style="@style/Glass.Section"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -302,6 +303,7 @@
                 android:paddingEnd="14dp">
 
                 <TextView
+                    android:visibility="gone"
                     style="@style/Glass.StatHead"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -335,6 +337,7 @@
                 android:paddingEnd="14dp">
 
                 <TextView
+                    android:visibility="gone"
                     style="@style/Glass.StatLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -367,6 +370,7 @@
                 android:paddingEnd="14dp">
 
                 <TextView
+                    android:visibility="gone"
                     style="@style/Glass.StatLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -399,6 +403,7 @@
                 android:paddingEnd="14dp">
 
                 <TextView
+                    android:visibility="gone"
                     style="@style/Glass.StatLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
@@ -431,6 +436,7 @@
                 android:paddingEnd="14dp">
 
                 <TextView
+                    android:visibility="gone"
                     style="@style/Glass.StatLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
