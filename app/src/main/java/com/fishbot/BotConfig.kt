@@ -1,6 +1,7 @@
 package com.fishbot
 
 import android.content.Context
+import java.io.File
 import org.json.JSONObject
 
 /** One fish from fish.json. */
@@ -34,7 +35,7 @@ object BotConfigLoader {
 
     fun load(context: Context): BotConfig {
         val d = BotConfig()
-        val text = readAsset(context, "config.json") ?: return d
+        val text = readWritableConfig(context) ?: readAsset(context, "config.json") ?: return d
         val o = try {
             JSONObject(text)
         } catch (e: Throwable) {
@@ -54,6 +55,29 @@ object BotConfigLoader {
             fishTableFile = o.optString("fishTableFile", d.fishTableFile).ifBlank { d.fishTableFile }
         )
     }
+
+    /** Save the selected image rate into the app's writable config.json, preserving other values. */
+    fun setImageSaveRate(context: Context, imagesPerSecond: Int): Boolean {
+        val interval = when (imagesPerSecond) {
+            1 -> 1000L
+            2 -> 500L
+            5 -> 200L
+            else -> return false
+        }
+        return try {
+            val file = File(context.filesDir, "config.json")
+            val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
+            val json = JSONObject(source).put("frameSaveEveryMs", interval)
+            file.writeText(json.toString(2))
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun readWritableConfig(context: Context): String? = try {
+        File(context.filesDir, "config.json").takeIf { it.isFile }?.readText()
+    } catch (_: Throwable) { null }
 
     /** Fish rows from [fileName]; empty list when the file is missing or malformed. */
     fun loadFish(context: Context, fileName: String): List<FishEntry> {

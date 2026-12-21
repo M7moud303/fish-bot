@@ -48,6 +48,11 @@ class MainActivity : Activity() {
     private lateinit var tvCostValue: TextView
     private lateinit var tvGalleryValue: TextView
     private lateinit var tvSavedValue: TextView
+    private lateinit var tvSavedFpsValue: TextView
+    private lateinit var btnRate1: TextView
+    private lateinit var btnRate2: TextView
+    private lateinit var btnRate5: TextView
+    private var selectedSaveRate = 1
     private lateinit var tvNote: TextView
     private lateinit var tvPreviewHint: TextView
     private lateinit var ivPreview: ImageView
@@ -105,6 +110,19 @@ class MainActivity : Activity() {
         tvCostValue = findViewById(R.id.tvCostValue)
         tvGalleryValue = findViewById(R.id.tvGalleryValue)
         tvSavedValue = findViewById(R.id.tvSavedValue)
+        tvSavedFpsValue = findViewById(R.id.tvSavedFpsValue)
+        btnRate1 = findViewById(R.id.btnRate1)
+        btnRate2 = findViewById(R.id.btnRate2)
+        btnRate5 = findViewById(R.id.btnRate5)
+        selectedSaveRate = when (BotConfigLoader.load(this).frameSaveEveryMs) {
+            in 0L..300L -> 5
+            in 301L..750L -> 2
+            else -> 1
+        }
+        updateSaveRateButtons()
+        btnRate1.setOnClickListener { setSaveRate(1) }
+        btnRate2.setOnClickListener { setSaveRate(2) }
+        btnRate5.setOnClickListener { setSaveRate(5) }
         tvNote = findViewById(R.id.tvNote)
         tvPreviewHint = findViewById(R.id.tvPreviewHint)
         ivPreview = findViewById(R.id.ivPreview)
@@ -193,8 +211,9 @@ class MainActivity : Activity() {
         )
 
         tvFpsValue.text =
-            if (running && !paused) String.format(Locale.US, "%.1f", CaptureService.fps)
-            else getString(R.string.value_none)
+            if (running) String.format(Locale.US, "%.1f", CaptureService.measuredCaptureRate())
+            else "0.0"
+        tvSavedFpsValue.text = String.format(Locale.US, "%.1f", CaptureService.measuredSaveRate())
         tvSizeValue.text =
             if (CaptureService.frameWidth > 0 && CaptureService.frameHeight > 0)
                 "${CaptureService.frameWidth}×${CaptureService.frameHeight}"
@@ -204,6 +223,7 @@ class MainActivity : Activity() {
             else getString(R.string.value_none)
 
         tvSavedValue.text = CaptureService.savedFrames.toString()
+        updateSaveRateButtons()
 
         btnPrimary.setText(
             when {
@@ -268,6 +288,23 @@ class MainActivity : Activity() {
             else getString(R.string.msg_rec_off, CaptureService.savedFrames)
         )
         refresh()
+    }
+
+    private fun setSaveRate(rate: Int) {
+        if (!CaptureService.setImageSaveRate(this, rate)) {
+            Toast.makeText(this, R.string.save_rate_failed, Toast.LENGTH_LONG).show()
+            return
+        }
+        selectedSaveRate = rate
+        updateSaveRateButtons()
+        Toast.makeText(this, R.string.save_rate_saved, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateSaveRateButtons() {
+        if (!::btnRate1.isInitialized) return
+        btnRate1.setBackgroundResource(if (selectedSaveRate == 1) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        btnRate2.setBackgroundResource(if (selectedSaveRate == 2) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
+        btnRate5.setBackgroundResource(if (selectedSaveRate == 5) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected)
     }
 
     /** Surfaces what the recording path did: a saved frame, or the exact reason it failed. */

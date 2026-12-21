@@ -20,6 +20,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -49,6 +50,8 @@ class BubbleService : Service() {
     private var rowRecordState: TextView? = null
     private var rowSnapshot: View? = null
     private var panelState: TextView? = null
+    private var panelCaptureRate: TextView? = null
+    private var panelSavedRate: TextView? = null
 
     private var expanded = false
 
@@ -305,6 +308,20 @@ class BubbleService : Service() {
         header.addView(collapse, LinearLayout.LayoutParams(dp(26), dp(26)))
         root.addView(header)
 
+        panelCaptureRate = TextView(this).apply {
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(LABEL)
+            setPadding(dp(10), dp(2), dp(10), dp(1))
+        }
+        root.addView(panelCaptureRate)
+        panelSavedRate = TextView(this).apply {
+            textSize = 12f
+            setTextColor(SECONDARY)
+            setPadding(dp(10), 0, dp(10), dp(5))
+        }
+        root.addView(panelSavedRate)
+
         rowResume = actionRow(root, R.drawable.ic_play, getString(R.string.bubble_resume), GREEN) {
             CaptureService.resume()
             refreshPanel()
@@ -418,6 +435,10 @@ class BubbleService : Service() {
             else -> getString(R.string.bubble_off)
         }
         rowRecordState?.setTextColor(if (runningNow && CaptureService.recording) GREEN else SECONDARY)
+        val captureRate = String.format(Locale.US, "%.1f", CaptureService.measuredCaptureRate())
+        val saveRate = String.format(Locale.US, "%.1f", CaptureService.measuredSaveRate())
+        panelCaptureRate?.text = getString(R.string.bubble_capture_rate, captureRate)
+        panelSavedRate?.text = getString(R.string.bubble_saved_rate, saveRate)
         panelState?.text = when {
             !runningNow -> getString(R.string.state_stopped)
             paused -> getString(R.string.state_paused)

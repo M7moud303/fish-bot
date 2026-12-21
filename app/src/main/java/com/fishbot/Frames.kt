@@ -3,10 +3,12 @@ package com.fishbot
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
+import android.app.RecoverableSecurityException
 import android.os.Environment
 import android.provider.MediaStore
 import android.widget.Toast
@@ -14,6 +16,11 @@ import java.io.File
 
 /** One frame that recording mode saved. */
 data class Frame(val uri: Uri, val name: String, val addedAt: Long)
+
+sealed class FrameDeleteResult {
+    data class Completed(val deleted: Int, val failed: Int) : FrameDeleteResult()
+    data class NeedsApproval(val intentSender: IntentSender, val retryAfterApproval: Boolean) : FrameDeleteResult()
+}
 
 /**
  * Reads the frames recording mode wrote: Pictures/FishBot/<yyyy-MM-dd>/ through MediaStore on
@@ -34,6 +41,39 @@ object FrameStore {
 
     fun list(context: Context, limit: Int = 800): List<Frame> =
         if (Build.VERSION.SDK_INT >= 29) fromMediaStore(context, limit) else fromFiles(context, limit)
+
+    /** Delete the selected frames, requesting the system confirmation when MediaStore requires it. */
+    fun delete(context: Context, frames: List<Frame>): FrameDeleteResult {
+        if (frames.isEmpty()) return FrameDeleteResult.Completed(0, 0)
+        if (Build.VERSION.SDK_INT >= 30) {
+            val request = MediaStore.createDeleteRequest(
+                context.contentResolver, frames.map { it.uri }
+            )
+            return FrameDeleteResult.NeedsApproval(request.intentSender, retryAfterApproval = false)
+        }
+
+        var deleted = 0
+        var failed = 0
+        for (frame in frames) {
+            try {
+                if (Build.VERSION.SDK_INT < 29 && frame.uri.scheme == "file") {
+                    if (File(frame.uri.path ?: "").delete()) deleted++ else failed++
+                } else {
+                    if (context.contentResolver.delete(frame.uri, null, null) > 0) deleted++
+                }
+            } catch (e: RecoverableSecurityException) {
+                if (Build.VERSION.SDK_INT == 29) {
+                    return FrameDeleteResult.NeedsApproval(
+                        e.userAction.actionIntent.intentSender, retryAfterApproval = true
+                    )
+                }
+                failed++
+            } catch (e: Exception) {
+                failed++
+            }
+        }
+        return FrameDeleteResult.Completed(deleted, failed)
+    }
 
     /** How many frames are saved, for the badge on the main screen. */
     fun count(context: Context): Int = try {

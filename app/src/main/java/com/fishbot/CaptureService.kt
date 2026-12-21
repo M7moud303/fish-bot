@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.SystemClock
 import android.os.IBinder
 import android.provider.MediaStore
 import android.util.DisplayMetrics
@@ -27,6 +28,7 @@ import android.view.Display
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
+import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 
@@ -64,17 +66,75 @@ class CaptureService : Service() {
         /** Set by snapshot(): the next frame is written immediately, even while paused. */
         @Volatile private var snapshotRequest = false
 
-        /** Set by resume() so the fps window starts again from zero. */
-        @Volatile private var resumeStamp = 0L
-
         /** Application context, kept so pause/resume can write the session statistics. */
         @Volatile private var appContext: Context? = null
 
         /** How many frames recording mode has written since it was turned on. */
         @Volatile var savedFrames: Int = 0
 
-        /** Live numbers the status card shows: frames per second, capture size and processing cost. */
+        /** Live measured callback rate and successful gallery-save rate. */
         @Volatile var fps: Double = 0.0
+            private set
+        @Volatile var savedFps: Double = 0.0
+            private set
+        private val captureTimes = ArrayDeque<Long>()
+        private val saveTimes = ArrayDeque<Long>()
+        @Volatile var frameSaveEveryMs: Long = 1000L
+            private set
+        @Volatile private var activeService: CaptureService? = null
+
+        /** Count ImageReader delivery callbacks in the rolling one-second window. */
+        @JvmStatic
+        fun recordCaptureCallback(now: Long = SystemClock.elapsedRealtime()) {
+            synchronized(captureTimes) {
+                captureTimes.addLast(now)
+                while (captureTimes.isNotEmpty() && now - captureTimes.peekFirst() > 1000L) captureTimes.removeFirst()
+                fps = captureTimes.size.toDouble()
+            }
+        }
+
+        /** Current callback count in the rolling one-second window. */
+        @JvmStatic
+        fun measuredCaptureRate(now: Long = SystemClock.elapsedRealtime()): Double = synchronized(captureTimes) {
+            while (captureTimes.isNotEmpty() && now - captureTimes.peekFirst() > 1000L) captureTimes.removeFirst()
+            fps = captureTimes.size.toDouble()
+            fps
+        }
+
+        /** Rolling measured rate of successful saved frames; goes to zero after five quiet seconds. */
+        @JvmStatic
+        fun measuredSaveRate(now: Long = SystemClock.elapsedRealtime()): Double = synchronized(saveTimes) {
+            while (saveTimes.isNotEmpty() && now - saveTimes.peekFirst() > 5000L) saveTimes.removeFirst()
+            savedFps = if (saveTimes.size >= 2) {
+                val span = (saveTimes.peekLast() - saveTimes.peekFirst()).coerceAtLeast(1L)
+                (saveTimes.size - 1) * 1000.0 / span
+            } else 0.0
+            savedFps
+        }
+
+        private fun recordSavedFrame(now: Long) {
+            synchronized(saveTimes) {
+                saveTimes.addLast(now)
+                while (saveTimes.isNotEmpty() && now - saveTimes.peekFirst() > 5000L) saveTimes.removeFirst()
+                savedFps = if (saveTimes.size >= 2) {
+                    val span = (saveTimes.peekLast() - saveTimes.peekFirst()).coerceAtLeast(1L)
+                    (saveTimes.size - 1) * 1000.0 / span
+                } else 0.0
+            }
+        }
+
+        /** Store the selected rate and apply it to the active service immediately. */
+        @JvmStatic
+        fun setImageSaveRate(context: Context, imagesPerSecond: Int): Boolean {
+            if (!BotConfigLoader.setImageSaveRate(context, imagesPerSecond)) return false
+            val interval = 1000L / imagesPerSecond
+            frameSaveEveryMs = interval
+            activeService?.let { service ->
+                service.config = service.config.copy(frameSaveEveryMs = interval)
+                service.lastRecordSave = 0L
+            }
+            return true
+        }
         @Volatile var frameWidth: Int = 0
         @Volatile var frameHeight: Int = 0
         @Volatile var costMs: Long = 0L
@@ -83,6 +143,7 @@ class CaptureService : Service() {
         @JvmStatic
         fun startRecording() {
             savedFrames = 0
+            synchronized(saveTimes) { saveTimes.clear(); savedFps = 0.0 }
             recording = true
         }
 
@@ -115,7 +176,6 @@ class CaptureService : Service() {
         fun resume(): Boolean {
             if (!running) return false
             paused = false
-            resumeStamp = System.currentTimeMillis()
             status = "شغال ✅"
             return true
         }
@@ -149,8 +209,6 @@ class CaptureService : Service() {
     private var captureHeight = 0
     private var densityDpi = 160
 
-    private var frames = 0
-    private var windowStart = 0L
     private var lastSave = 0L
     private var lastRecordSave = 0L
 
@@ -235,16 +293,19 @@ class CaptureService : Service() {
         handler = h
 
         densityDpi = (resources.displayMetrics.densityDpi / 2).coerceAtLeast(1)
-        windowStart = System.currentTimeMillis()
-        frames = 0
         lastSave = 0L
         lastRecordSave = 0L
         fps = 0.0
+        savedFps = 0.0
+        synchronized(captureTimes) { captureTimes.clear() }
+        synchronized(saveTimes) { saveTimes.clear() }
         frameWidth = 0
         frameHeight = 0
         costMs = 0L
 
         config = BotConfigLoader.load(this)
+        frameSaveEveryMs = config.frameSaveEveryMs
+        activeService = this
         log("config: maxDepth=${config.maxDepth} seats=${config.seats} frameSaveEveryMs=${config.frameSaveEveryMs}")
 
         try {
@@ -303,6 +364,7 @@ class CaptureService : Service() {
 
         val r = ImageReader.newInstance(cw, chh, PixelFormat.RGBA_8888, 2)
         r.setOnImageAvailableListener({ rd ->
+            recordCaptureCallback()
             val img = rd.acquireLatestImage() ?: return@setOnImageAvailableListener
             try {
                 handleFrame(img, cw, chh)
@@ -351,14 +413,9 @@ class CaptureService : Service() {
         val shot = snapshotRequest
         if (paused && !shot) return
 
-        frames++
         val now = System.currentTimeMillis()
-        if (resumeStamp != 0L) {
-            windowStart = now
-            frames = 1
-            resumeStamp = 0L
-        }
-        if (!shot && now - lastSave < 1000) return
+        val recordingDue = recording && now - lastRecordSave >= config.frameSaveEveryMs
+        if (!shot && now - lastSave < 1000 && !recordingDue) return
 
         val t0 = System.currentTimeMillis()
         try {
@@ -375,25 +432,25 @@ class CaptureService : Service() {
 
             if (shot) {
                 snapshotRequest = false
-                if (saveFrame(bmp, now)) savedFrames++
+                if (saveFrame(bmp, now)) {
+                    savedFrames++
+                    recordSavedFrame(SystemClock.elapsedRealtime())
+                }
             } else if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
                 // Recording has its own timer so a slow preview can never starve it.
                 lastRecordSave = now
-                if (saveFrame(bmp, now)) savedFrames++
+                if (saveFrame(bmp, now)) {
+                    savedFrames++
+                    recordSavedFrame(SystemClock.elapsedRealtime())
+                }
             }
 
             if (!paused) {
-                val secs = (now - windowStart) / 1000.0
-                val fpsNow = if (secs > 0) frames / secs else 0.0
-                fps = fpsNow
+                val fpsNow = fps
                 frameWidth = cw
                 frameHeight = chh
                 costMs = cost
                 status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
-                if (secs >= 5) {
-                    frames = 0
-                    windowStart = now
-                }
             }
         } catch (e: Exception) {
             noteError("حفظ الفريم فشل: ${e.message}")
@@ -486,6 +543,10 @@ class CaptureService : Service() {
         running = false
         status = "متوقف"
         fps = 0.0
+        savedFps = 0.0
+        synchronized(captureTimes) { captureTimes.clear() }
+        synchronized(saveTimes) { saveTimes.clear() }
+        activeService = null
         frameWidth = 0
         frameHeight = 0
         costMs = 0L

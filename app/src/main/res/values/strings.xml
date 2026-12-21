@@ -15,12 +15,22 @@
     <string name="label_size">الحجم</string>
     <string name="label_cost">وقت المعالجة</string>
     <string name="label_saved">الصور المحفوظة</string>
+    <string name="label_saved_rate">صور محفوظة/ثانية</string>
+    <string name="save_rate_1">1 صورة/ث</string>
+    <string name="save_rate_2">2 صورة/ث</string>
+    <string name="save_rate_5">5 صور/ث</string>
+    <string name="save_rate_title">سرعة حفظ الصور</string>
+    <string name="save_rate_note">كل ما تزود الصور في الثانية، حجم مجلد الصور هيكبر</string>
+    <string name="save_rate_saved">تم تغيير سرعة حفظ الصور</string>
+    <string name="save_rate_failed">تعذر حفظ سرعة الصور في config.json</string>
+    <string name="bubble_capture_rate">فريم/ثانية: %1$s</string>
+    <string name="bubble_saved_rate">صور محفوظة/ثانية: %1$s</string>
     <string name="preview_hint">مفيش معاينة لسه</string>
     <string name="value_none">—</string>
 
     <string name="section_actions">الأدوات</string>
     <string name="row_record">تسجيل الصور</string>
-    <string name="row_record_sub">صورة كل ثانية في معرض التليفون</string>
+    <string name="row_record_sub">حفظ صور اللعبة في مجلد FishBot</string>
     <string name="row_swipe">تجربة سحب</string>
     <string name="row_a11y">إعدادات Accessibility</string>
     <string name="section_perms">الصلاحيات</string>
@@ -37,6 +47,19 @@
     <string name="gallery_title">الصور المسجلة</string>
     <string name="gallery_count">%1$d صورة</string>
     <string name="gallery_empty">مفيش صور محفوظة لسه</string>
+    <string name="gallery_clear_all">مسح الكل</string>
+    <string name="gallery_delete_selected">حذف المحدد</string>
+    <string name="gallery_cancel">إلغاء</string>
+    <string name="gallery_selected">الصورة محددة للحذف</string>
+    <string name="gallery_selected_count">محدد %1$d صورة</string>
+    <string name="gallery_clear_title">مسح كل الصور؟</string>
+    <string name="gallery_clear_confirm">هيتم حذف كل الصور المسجلة (%1$d صورة). مش هتقدر ترجعها.</string>
+    <string name="gallery_delete_title">حذف الصور المحددة؟</string>
+    <string name="gallery_delete_confirm">هيتم حذف %1$d صورة. مش هتقدر ترجعها.</string>
+    <string name="gallery_delete">حذف</string>
+    <string name="gallery_delete_done">اتحذفت %1$d صورة</string>
+    <string name="gallery_delete_partial">اتحذفت %1$d صورة، وتعذر حذف %2$d</string>
+    <string name="gallery_delete_failed">تعذر بدء حذف الصور</string>
     <string name="gallery_open_folder">المعرض</string>
     <string name="back">رجوع</string>
 
