@@ -71,6 +71,8 @@ class BubbleService : Service() {
     private val ticker = object : Runnable {
         override fun run() {
             applyState()
+            // Capture may have started or stopped since the last tick; that decides visibility.
+            applyVisibility()
             handler.postDelayed(this, 400)
         }
     }
@@ -103,9 +105,15 @@ class BubbleService : Service() {
             .build()
     }
 
-    /** Shows the bubble only when this app is not in front, and takes it away when it is. */
+    /**
+     * The bubble is the control over the game: it exists only while this app is away AND capture is
+     * running. Inside the app, or with capture stopped, there is nothing for it to do.
+     */
     private fun applyVisibility() {
-        if (appForeground) {
+        val wanted = !appForeground &&
+            CaptureService.running &&
+            prefs().getBoolean(KEY_BUBBLE_ON, BUBBLE_DEFAULT_ON)
+        if (!wanted) {
             removeBubble()
         } else if (bubble == null) {
             addBubble()
