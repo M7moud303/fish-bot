@@ -1,18 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The floating bar under the capture pill: dark translucent glass with a hairline bottom edge. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:startColor="#FA0F1319"
-                android:centerColor="#F20F1319"
-                android:endColor="#D90C1016" />
-        </shape>
-    </item>
-    <item android:height="1dp" android:gravity="bottom">
-        <shape android:shape="rectangle">
-            <solid android:color="#1FFFFFFF" />
-        </shape>
-    </item>
-</layer-list>
+<!-- No bar, no edge: just a soft fade with no hard boundary, so the pill floats alone over the
+     page and rows scrolling under it dissolve into the page instead of showing a rectangle. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#990B0F15"
+        android:centerColor="#3D0B0F15"
+        android:endColor="#000B0F15" />
+</shape>
