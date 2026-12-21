@@ -26,8 +26,10 @@
     <!-- Left-hand label inside a row -->
     <style name="Glass.RowLabel" parent="">
         <item name="android:textColor">@color/label</item>
-        <item name="android:textSize">16sp</item>
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.01</item>
     </style>
 
     <!-- Quiet secondary value on the right of a row -->

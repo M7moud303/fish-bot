@@ -5,7 +5,7 @@
         <layer-list>
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="20dp" />
+            <corners android:radius="26dp" />
             <gradient
                 android:angle="270"
                 android:startColor="#22FFFFFF"
@@ -46,7 +46,7 @@
         <layer-list>
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="20dp" />
+            <corners android:radius="26dp" />
             <gradient
                 android:angle="270"
                 android:startColor="#12FFFFFF"
