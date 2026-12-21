@@ -29,9 +29,12 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             val msg = gestureMessage
-            status.text =
+            val base =
                 if (msg != null && System.currentTimeMillis() < gestureMessageUntil) msg
                 else CaptureService.status
+            status.text =
+                if (CaptureService.recording) "$base\nتسجيل: ${CaptureService.savedFrames} صورة"
+                else base
             val f = File(filesDir, "last.jpg")
             if (CaptureService.running && f.exists()) {
                 val bmp = BitmapFactory.decodeFile(f.absolutePath)
@@ -63,6 +66,20 @@ class MainActivity : Activity() {
         stop.text = "وقف"
         stop.setOnClickListener {
             stopService(Intent(this, CaptureService::class.java))
+        }
+
+        val record = Button(this)
+        record.text = "تسجيل الصور"
+        record.setOnClickListener {
+            if (!CaptureService.recording && !CaptureService.running) {
+                showGesture("شغّل التقاط الشاشة الأول")
+                return@setOnClickListener
+            }
+            val on = CaptureService.toggleRecording()
+            showGesture(
+                if (on) "بدأ التسجيل — الصور بتتحفظ في Pictures/FishBot"
+                else "وقف التسجيل — ${CaptureService.savedFrames} صورة"
+            )
         }
 
         val test = Button(this)
@@ -97,6 +114,7 @@ class MainActivity : Activity() {
         root.addView(start)
         // جزء 2 من 2
         root.addView(stop)
+        root.addView(record)
         root.addView(test)
         root.addView(status)
         root.addView(
