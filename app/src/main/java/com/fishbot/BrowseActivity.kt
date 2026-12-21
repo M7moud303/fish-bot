@@ -90,14 +90,22 @@ class BrowseActivity : Activity() {
             setPadding(dp(8), dp(14), dp(8), dp(12))
             isClickable = true
         }
-        val badge = ImageView(this)
         val identity = AccountStore.identityFile(this, accountId)
         if (identity.isFile) {
+            val badge = ImageView(this)
             BitmapFactory.decodeFile(identity.absolutePath)?.let { badge.setImageBitmap(it) }
+            tile.addView(badge, LinearLayout.LayoutParams(dp(44), dp(44)))
         } else {
-            badge.setImageResource(android.R.drawable.presence_offline)
+            // No identity taught yet: the number in a glass circle, never a system icon.
+            val number = TextView(this)
+            number.text = accountId.removePrefix("acc")
+            number.setTextColor(getColor(dev.glasskit.R.color.accent_light))
+            number.textSize = 18f
+            number.setTypeface(number.typeface, Typeface.BOLD)
+            number.gravity = Gravity.CENTER
+            number.setBackgroundResource(dev.glasskit.R.drawable.bg_circle_soft)
+            tile.addView(number, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
-        tile.addView(badge, LinearLayout.LayoutParams(dp(44), dp(44)))
 
         val label = TextView(this)
         label.text = AccountStore.label(this, accountId)
