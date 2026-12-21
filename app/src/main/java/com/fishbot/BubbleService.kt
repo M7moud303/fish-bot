@@ -55,6 +55,10 @@ class BubbleService : Service() {
 
     private var expanded = false
 
+    /** True while an activity of this app is in front; the bubble belongs to the game, not to it. */
+    @Volatile
+    private var appForeground = false
+
     private val handler = Handler(Looper.getMainLooper())
     private val touchSlop: Int by lazy { ViewConfiguration.get(this).scaledTouchSlop }
 
@@ -76,8 +80,13 @@ class BubbleService : Service() {
     override fun onCreate() {
         super.onCreate()
         running = true
+        instance = this
+        pendingForeground?.let { wanted ->
+            appForeground = wanted
+            pendingForeground = null
+        }
         startForeground(NOTIFICATION_ID, buildNotification())
-        addBubble()
+        applyVisibility()
         handler.post(ticker)
         if (prefs().getBoolean(KEY_EXPANDED, false)) handler.post { expandPanel() }
     }
@@ -94,12 +103,33 @@ class BubbleService : Service() {
             .build()
     }
 
+    /** Shows the bubble only when this app is not in front, and takes it away when it is. */
+    private fun applyVisibility() {
+        if (appForeground) {
+            removeBubble()
+        } else if (bubble == null) {
+            addBubble()
+        }
+    }
+
+    private fun removeBubble() {
+        val view = bubble ?: return
+        bubble = null
+        bubbleParams = null
+        if (expanded) collapsePanel()
+        try {
+            windowManager?.removeView(view)
+        } catch (e: Exception) {
+            // The window may already be gone; nothing to do and nothing to crash on.
+        }
+    }
+
     // ---------------------------------------------------------------- bubble
 
     private fun addBubble() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
-        val size = dp(56)
+        val size = dp(76)
         val view = BubbleView(this).apply {
             contentDescription = getString(R.string.bubble_desc)
             setOnTouchListener { v, event -> onBubbleTouch(v, event) }
@@ -114,8 +144,10 @@ class BubbleService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = prefs().getInt(KEY_X, dp(8))
-            y = prefs().getInt(KEY_Y, dp(160))
+            val defaultX = (resources.displayMetrics.widthPixels - size) / 2
+            val defaultY = resources.displayMetrics.heightPixels - size - dp(64)
+            x = prefs().getInt(KEY_X, defaultX)
+            y = prefs().getInt(KEY_Y, defaultY)
         }
         clamp(p)
         try {
@@ -536,6 +568,7 @@ class BubbleService : Service() {
 
     override fun onDestroy() {
         running = false
+        instance = null
         handler.removeCallbacksAndMessages(null)
         if (expanded) collapsePanel()
         bubble?.let { view ->
@@ -560,6 +593,24 @@ class BubbleService : Service() {
         private const val CHANNEL = "bubble"
         private const val NOTIFICATION_ID = 2
 
+        /** The bubble is the control outside the app, so it is on unless he turns it off. */
+        const val BUBBLE_DEFAULT_ON = true
+
+        /**
+         * The activity reports when it is in front. The bubble only exists while this app is not,
+         * so it never sits over its own screen and capture is untouched by the switch.
+         */
+        @JvmStatic
+        fun setAppForeground(foreground: Boolean) {
+            val service = instance
+            if (service == null) {
+                pendingForeground = foreground
+                return
+            }
+            service.appForeground = foreground
+            service.handler.post { service.applyVisibility() }
+        }
+
         private val GREEN: Int = 0xFF3FD0C9.toInt()
         private val AMBER: Int = 0xFF9C9BFF.toInt()
         private val RED: Int = 0xFFE0708A.toInt()
@@ -570,5 +621,11 @@ class BubbleService : Service() {
         @Volatile
         var running: Boolean = false
             private set
+
+        @Volatile
+        private var instance: BubbleService? = null
+
+        @Volatile
+        private var pendingForeground: Boolean? = null
     }
 }

@@ -28,7 +28,8 @@ class BubbleView @JvmOverloads constructor(
         strokeWidth = dp(1.2f)
         color = 0x59FFFFFF
     }
-    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8CC0FF.toInt() }
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF453A.toInt() }
     private val clip = RectF()
 
@@ -46,23 +47,32 @@ class BubbleView @JvmOverloads constructor(
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
-    private fun baseColor(): Int = when (state) {
-        CAPTURING, RECORDING -> GREEN
-        PAUSED -> AMBER
-        else -> GREY
-    }
+    /** Dark glass body; the state shows through the glyph and the faint halo, not a colour fill. */
+    private fun baseColor(): Int = 0xFF1C2027.toInt()
 
-    private fun lightColor(): Int = when (state) {
-        CAPTURING, RECORDING -> 0xFF7BF29B.toInt()
-        PAUSED -> 0xFFFFC44D.toInt()
-        else -> 0xFFB9B9BF.toInt()
+    private fun lightColor(): Int = 0xFF343A44.toInt()
+
+    /** The halo only whispers, and lifts a little with state. */
+    private fun haloColor(): Int = when (state) {
+        CAPTURING, RECORDING -> 0x333FD0C9
+        PAUSED -> 0x339C9BFF
+        else -> 0x2E4C8DFF
     }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val r = minOf(cx, cy) - dp(3f)
+        val r = minOf(cx, cy) - dp(10f)
         if (r <= 0f) return
+
+        // Faint halo around the glass disc: no ring, no centre, just a hint of light.
+        halo.shader = RadialGradient(
+            cx, cy, r * 1.42f,
+            intArrayOf(haloColor(), (haloColor() and 0x00FFFFFF) or 0x0F000000, 0x00000000),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r * 1.42f, halo)
 
         // Soft shadow under the disc.
         canvas.drawCircle(cx, cy + dp(2f), r * 0.98f, shadow)

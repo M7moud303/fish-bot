@@ -20,13 +20,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.HandlerThread
-import android.os.Looper
-import android.provider.Settings
-import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.View
-import android.view.WindowManager
-import android.widget.TextView
 import android.os.SystemClock
 import android.os.IBinder
 import android.provider.MediaStore
@@ -157,27 +151,6 @@ class CaptureService : Service() {
         @Volatile var frameHeight: Int = 0
         @Volatile var costMs: Long = 0L
 
-        /** True while an activity of this app is in front; the overlay pill is hidden then. */
-        @Volatile
-        private var appForeground = false
-
-        /** Keeps the overlay pill in step with pause/resume/stop without touching the capture loop. */
-        private fun refreshOverlay() {
-            activeService?.let { service ->
-                service.mainHandler.post { service.updateOverlayPill() }
-            }
-        }
-
-        /** The activity reports this in onResume/onPause so the pill can follow the app state. */
-        @JvmStatic
-        fun setAppForeground(foreground: Boolean) {
-            if (appForeground == foreground) return
-            appForeground = foreground
-            activeService?.let { service ->
-                service.mainHandler.post { service.updateOverlayPill() }
-            }
-        }
-
         /** Fish the bot is allowed to catch this session, from config.json (10 to 20). */
         @Volatile var catchLimit: Int = BotConfig.MIN_CATCH_LIMIT
             private set
@@ -249,7 +222,6 @@ class CaptureService : Service() {
             status = "موقوف مؤقتًا ⏸"
             fps = 0.0
             appContext?.let { SessionStats.commit(it) }
-            refreshOverlay()
             return true
         }
 
@@ -259,7 +231,6 @@ class CaptureService : Service() {
             if (!running) return false
             paused = false
             status = "شغال ✅"
-            refreshOverlay()
             return true
         }
 
@@ -283,8 +254,6 @@ class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
-    private val mainHandler = Handler(Looper.getMainLooper())
-    private var overlayPill: View? = null
     private var scratchFull: Bitmap? = null
     private var scratchCropped: Bitmap? = null
     private var thread: HandlerThread? = null
@@ -426,7 +395,6 @@ class CaptureService : Service() {
 
         running = true
         status = "بدأ… استنى ثانية"
-        refreshOverlay()
         return START_NOT_STICKY
     }
 
@@ -644,66 +612,6 @@ class CaptureService : Service() {
         }
     }
 
-    /**
-     * Shows the capture pill over other apps while capture runs and this app is in the background,
-     * and takes it away the moment the app comes back. Nothing here touches the capture loop.
-     */
-    private fun updateOverlayPill() {
-        val want = running && !appForeground && Settings.canDrawOverlays(this)
-        val existing = overlayPill
-        if (want && existing == null) {
-            showOverlayPill()
-        } else if (!want && existing != null) {
-            hideOverlayPill()
-        } else if (want && existing != null) {
-            existing.findViewById<TextView>(R.id.pillLabel)?.text = overlayLabel()
-        }
-    }
-
-    private fun overlayLabel(): String =
-        getString(if (paused) R.string.resume_capture else R.string.pause_capture)
-
-    private fun showOverlayPill() {
-        val manager = getSystemService(WINDOW_SERVICE) as WindowManager
-        val view = LayoutInflater.from(this).inflate(R.layout.overlay_pill, null)
-        view.findViewById<TextView>(R.id.pillLabel)?.setOnClickListener {
-            if (!running) return@setOnClickListener
-            if (paused) resume() else pause()
-            updateOverlayPill()
-        }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).also {
-            it.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            it.y = dp(44)
-        }
-        view.alpha = 0f
-        try {
-            manager.addView(view, params)
-        } catch (e: Exception) {
-            // A revoked permission or a blocked window manager call must never take capture down.
-            noteError("مش قادر أعرض الزرار العايم: ${e.message}")
-            return
-        }
-        overlayPill = view
-        view.animate().alpha(1f).setDuration(180L).start()
-    }
-
-    private fun hideOverlayPill() {
-        val view = overlayPill ?: return
-        overlayPill = null
-        try {
-            (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(view)
-        } catch (e: Exception) {
-            log("overlay remove failed: ${e.message}")
-        }
-    }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /** Records a save failure so the app can show it instead of looking dead. */
@@ -721,7 +629,6 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         log("stop")
-        hideOverlayPill()
         scratchFull?.recycle()
         scratchFull = null
         scratchCropped?.recycle()
