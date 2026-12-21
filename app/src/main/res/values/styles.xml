@@ -11,7 +11,7 @@
     </style>
 
     <!-- Large iOS screen title -->
-    <style name="FishBot.Title">
+    <style name="FishBot.Title" parent="">
         <item name="android:textColor">@color/label</item>
         <item name="android:textSize">34sp</item>
         <item name="android:textStyle">bold</item>
@@ -19,31 +19,31 @@
         <item name="android:letterSpacing">-0.02</item>
     </style>
 
-    <style name="FishBot.Subtitle">
+    <style name="FishBot.Subtitle" parent="">
         <item name="android:textColor">@color/secondary</item>
         <item name="android:textSize">15sp</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
     <!-- Left-hand label inside a grouped card row -->
-    <style name="FishBot.RowLabel">
+    <style name="FishBot.RowLabel" parent="">
         <item name="android:textColor">@color/label</item>
         <item name="android:textSize">17sp</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
     <!-- Quiet secondary value on the right of a row -->
-    <style name="FishBot.RowValue">
+    <style name="FishBot.RowValue" parent="">
         <item name="android:textColor">@color/secondary</item>
         <item name="android:textSize">17sp</item>
         <item name="android:fontFamily">sans-serif</item>
     </style>
 
-    <style name="FishBot.Card">
+    <style name="FishBot.Card" parent="">
         <item name="android:background">@drawable/bg_card</item>
     </style>
 
-    <style name="FishBot.Pill">
+    <style name="FishBot.Pill" parent="">
         <item name="android:background">@drawable/bg_pill</item>
         <item name="android:textColor">@color/white</item>
         <item name="android:textSize">17sp</item>
