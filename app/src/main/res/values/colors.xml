@@ -2,8 +2,8 @@
 <resources>
     <!-- Glass palette: one cool family (azure, indigo, teal) over a deep blue-black field.
          Surfaces are translucent white; the field supplies the colour, the panels the glass. -->
-    <color name="bg">#0A0E15</color>
-    <color name="bg_deep">#060910</color>
+    <color name="bg">#000000</color>
+    <color name="bg_deep">#000000</color>
     <color name="card">#1AFFFFFF</color>
     <color name="card_raised">#26FFFFFF</color>
     <color name="card_soft">#12FFFFFF</color>

@@ -116,36 +116,9 @@ class BackdropView @JvmOverloads constructor(
         canvas.save()
         canvas.scale(bw / w.toFloat(), bh / h.toFloat())
 
-        paint.shader = LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            intArrayOf(0xFF0B1119.toInt(), 0xFF080C14.toInt(), 0xFF05080E.toInt()),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-
-        paint.shader = RadialGradient(
-            w * 0.84f, h * 0.04f, 440f * density,
-            intArrayOf(0x334C8DFF, 0x0F4C8DFF, 0x004C8DFF),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-
-        paint.shader = RadialGradient(
-            w * 0.08f, h * 0.5f, 400f * density,
-            intArrayOf(0x266C6BFF, 0x0C6C6BFF, 0x006C6BFF),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-
-        paint.shader = RadialGradient(
-            w * 0.6f, h.toFloat(), 380f * density,
-            intArrayOf(0x1F3FD0C9, 0x0A3FD0C9, 0x003FD0C9),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        // The page is pure black; the only light on it is the faint halo around the pill.
+        paint.color = 0xFF000000.toInt()
+        paint.shader = null
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
 
         val cx = if (centerX.isNaN()) w / 2f else centerX

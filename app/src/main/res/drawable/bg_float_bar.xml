@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No bar, no edge: just a soft fade with no hard boundary, so the pill floats alone over the
-     page and rows scrolling under it dissolve into the page instead of showing a rectangle. -->
+<!-- No bar, no edge: a soft black fade so rows dissolve under the pill on a black page. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient
         android:angle="270"
-        android:startColor="#990B0F15"
-        android:centerColor="#3D0B0F15"
-        android:endColor="#000B0F15" />
+        android:startColor="#E6000000"
+        android:centerColor="#59000000"
+        android:endColor="#00000000" />
 </shape>

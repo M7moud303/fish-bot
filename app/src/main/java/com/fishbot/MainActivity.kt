@@ -244,6 +244,57 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    /**
+     * Draws behind the status bar and around the camera cutout, so that strip is the page colour
+     * itself instead of a separate band, and pads the header and the page by the real insets.
+     */
+    private fun setupEdgeToEdge() {
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            window.insetsController?.apply {
+                // Immersive: no status bar, and a swipe brings it back for a moment without
+                // leaving the page permanently shifted.
+                hide(android.view.WindowInsets.Type.statusBars())
+                systemBarsBehavior =
+                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+        }
+        val content = findViewById<View>(android.R.id.content)
+        val scroll = findViewById<View>(R.id.mainScrollView)
+        val floatBar = findViewById<View>(R.id.floatBar)
+        content.setOnApplyWindowInsetsListener { _, insets ->
+            val top: Int
+            val bottom: Int
+            if (Build.VERSION.SDK_INT >= 30) {
+                top = insets.getInsets(
+                    android.view.WindowInsets.Type.statusBars() or
+                        android.view.WindowInsets.Type.displayCutout()
+                ).top
+                bottom = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
+            } else {
+                @Suppress("DEPRECATION")
+                top = insets.systemWindowInsetTop
+                @Suppress("DEPRECATION")
+                bottom = insets.systemWindowInsetBottom
+            }
+            floatBar.setPadding(
+                floatBar.paddingLeft, dp(12) + top, floatBar.paddingRight, floatBar.paddingBottom
+            )
+            scroll.setPadding(scroll.paddingLeft, top, scroll.paddingRight, bottom)
+            insets
+        }
+        content.requestApplyInsets()
+    }
+
     private fun requestProjection() {
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)

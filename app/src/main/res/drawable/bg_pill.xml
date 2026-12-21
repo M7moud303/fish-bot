@@ -1,44 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The capture pill, built from his glass recipe: dark translucent surface, hairline edge,
-     soft top highlight. The label carries the state in light blue, never a solid fill. -->
+<!-- Capture pill on black: glass with a low-alpha lift, a hairline edge and a light-blue label. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <shape android:shape="rectangle">
             <corners android:radius="30dp" />
-            <solid android:color="#E62C313A" />
-            <stroke android:width="1dp" android:color="#40FFFFFF" />
+            <solid android:color="#2BFFFFFF" />
+            <stroke android:width="1dp" android:color="#3DFFFFFF" />
         </shape>
     </item>
     <item android:state_enabled="false">
         <shape android:shape="rectangle">
             <corners android:radius="30dp" />
-            <solid android:color="#8F1E2229" />
+            <solid android:color="#0FFFFFFF" />
             <stroke android:width="1dp" android:color="#1AFFFFFF" />
         </shape>
     </item>
     <item>
-        <layer-list>
-            <item>
-                <shape android:shape="rectangle">
-                    <corners android:radius="30dp" />
-                    <gradient
-                        android:angle="270"
-                        android:startColor="#D92C313A"
-                        android:centerColor="#D9262B33"
-                        android:endColor="#CC1E2229" />
-                    <stroke android:width="1dp" android:color="#33FFFFFF" />
-                </shape>
-            </item>
-            <item
-                android:height="1dp"
-                android:gravity="top"
-                android:left="30dp"
-                android:right="30dp"
-                android:top="1dp">
-                <shape android:shape="rectangle">
-                    <solid android:color="#40FFFFFF" />
-                </shape>
-            </item>
-        </layer-list>
+        <shape android:shape="rectangle">
+            <corners android:radius="30dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#21FFFFFF"
+                android:endColor="#12FFFFFF" />
+            <stroke android:width="1dp" android:color="#2EFFFFFF" />
+        </shape>
     </item>
 </selector>
