@@ -29,7 +29,9 @@ data class BotConfig(
     /** Runs the profile's event flow. Off until the profile has real step images. */
     val autopilot: Boolean = false,
     /** Logs every action without tapping. On by default: watch it before it acts. */
-    val monitorMode: Boolean = true
+    val monitorMode: Boolean = true,
+    /** Empty runs every event found on the screen; otherwise only this event id. */
+    val runEvent: String = ""
 ) {
     companion object {
         /** The catch limit starts at 10 and reaches 20 through the event's upgrades. */
@@ -85,7 +87,8 @@ object BotConfigLoader {
             matchThreshold = o.optDouble("matchThreshold", d.matchThreshold),
             fishTableFile = o.optString("fishTableFile", d.fishTableFile).ifBlank { d.fishTableFile },
             autopilot = o.optBoolean("autopilot", d.autopilot),
-            monitorMode = o.optBoolean("monitorMode", d.monitorMode)
+            monitorMode = o.optBoolean("monitorMode", d.monitorMode),
+            runEvent = o.optString("runEvent", d.runEvent)
         )
     }
 

@@ -1,81 +1,145 @@
 package com.fishbot
 
 import android.graphics.Bitmap
+import java.util.ArrayDeque
 
 /**
- * Walks a profile's event flow: look for the current step's image, act when it appears, advance.
- * It never taps blind: if a step does not show up within its timeout it follows the step's own
- * fallback, and if that fallback is STOP it ends the run instead of guessing.
+ * Works the profile's known events the way a person would: look at the events screen, pick out the
+ * events that are actually there today, play each one through its short step flow, then look again.
  *
- * Monitor mode is the safety net: every action is logged and nothing is tapped, so the flow can be
- * checked against a real screen first.
+ * It never taps blind. A step that does not appear within its timeout follows its own fallback
+ * (retry, skip or stop), an event that is not on screen is simply not queued, and an unknown event
+ * is left alone. Monitor mode logs every action without tapping.
  */
 class FlowRunner(
     private val flow: Flow,
+    private val state: FlowState,
     private val monitorOnly: Boolean,
+    private val onlyEventId: String?,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit
 ) {
+    private enum class Phase { DISCOVER, PLAY, RESCAN }
+
     private val templates = HashMap<String, Bitmap?>()
-    private var eventIndex = 0
+    private val queue = ArrayDeque<FlowEvent>()
+    private var phase = Phase.DISCOVER
+    private var current: FlowEvent? = null
     private var stepIndex = 0
     private var stepStartedAt = 0L
-    private var finished = false
+    private var lastScanAt = 0L
+    private var scanRound = 0
 
     /** The capture bitmap is smaller than the screen, so taps are scaled back to real pixels. */
     var screenScale: Float = 1f
 
-    /** Short line for the status area: which event and step is being worked on. */
+    /** Short line for the status area: what the bot is doing right now. */
     @Volatile
     var status: String = ""
         private set
 
-    val active: Boolean get() = !flow.isEmpty && !finished
-
-    private fun event(): FlowEvent? = flow.events.getOrNull(eventIndex)
-
-    private fun step(): FlowStep? = event()?.steps?.getOrNull(stepIndex)
+    private val idleRescanMs = 15000L
 
     private fun template(path: String): Bitmap? = templates.getOrPut(path) { loadTemplate(path) }
 
-    private fun advance() {
-        val current = event() ?: return
-        if (stepIndex + 1 < current.steps.size) {
-            stepIndex++
-        } else {
-            // The event is over: hand over to the next one in the queue.
-            eventIndex++
-            stepIndex = 0
-            if (eventIndex >= flow.events.size) {
-                finished = true
-                log("خلصت كل الأحداث ✅")
-            } else {
-                log("خلص ${current.name} — ببدأ ${flow.events[eventIndex].name}")
-            }
-        }
-        stepStartedAt = 0L
+    private fun step(): FlowStep? = current?.steps?.getOrNull(stepIndex)
+
+    private fun knownEvents(): List<FlowEvent> = flow.events.filter { event ->
+        (onlyEventId == null || event.id == onlyEventId) && event.entry != null
     }
 
-    /**
-     * Called with each processed frame. [tap] takes screen pixels and returns whether the gesture
-     * was dispatched; [stop] ends the session when a step says so.
-     */
-    fun onFrame(
-        screen: Bitmap,
-        nowMs: Long,
-        tap: (Float, Float) -> Boolean,
-        stop: () -> Unit
-    ) {
-        if (!active) return
-        val current = event() ?: return
-        val step = step() ?: return
+    /** Matches the known event images against the screen and queues whatever is really there. */
+    private fun discover(screen: Bitmap, now: Long) {
+        lastScanAt = now
+        scanRound++
+        queue.clear()
+        val missing = ArrayList<String>()
+        for (event in knownEvents()) {
+            val entry = event.entry ?: continue
+            if (state.isDoneToday(event.id) && scanRound == 1) continue
+            val reference = template(entry)
+            if (reference == null) {
+                log("صورة الحدث مش موجودة: $entry")
+                continue
+            }
+            val match = TemplateMatcher.find(screen, reference, 0.86)
+            if (match != null) {
+                queue.add(event)
+            } else {
+                missing.add(event.name)
+            }
+        }
+        if (missing.isNotEmpty()) log("مش موجود النهارده: ${missing.joinToString(", ")}")
+        if (queue.isEmpty()) {
+            phase = Phase.RESCAN
+            status = "مفيش أحداث ظاهرة — بستنى"
+            log("مفيش أحداث مطابقة على الشاشة — هعمل سكان تاني بعد ${idleRescanMs / 1000} ثانية")
+            return
+        }
+        log("لاقيت ${queue.size} حدث: ${queue.joinToString(", ") { it.name }}")
+        nextEvent()
+    }
+
+    private fun nextEvent() {
+        current = queue.poll()
+        stepIndex = 0
+        stepStartedAt = 0L
+        if (current == null) {
+            phase = Phase.RESCAN
+            lastScanAt = System.currentTimeMillis()
+            status = "خلصت اللي موجود — بعمل سكان"
+            log("خلصت الأحداث الموجودة — بستنى سكان جديد")
+            return
+        }
+        phase = Phase.PLAY
+        status = "${current!!.name} • بداية"
+        log("ببدأ ${current!!.name}")
+    }
+
+    private fun finishEvent(event: FlowEvent) {
+        state.mark(event.id, FlowState.DONE)
+        log("خلص ${event.name} ✅")
+        nextEvent()
+    }
+
+    private fun advanceStep() {
+        val event = current ?: return
+        if (stepIndex + 1 < event.steps.size) {
+            stepIndex++
+            stepStartedAt = 0L
+        } else {
+            finishEvent(event)
+        }
+    }
+
+    /** Called with each processed frame. */
+    fun onFrame(screen: Bitmap, nowMs: Long, tap: (Float, Float) -> Boolean, stop: () -> Unit) {
+        if (flow.isEmpty) return
+        when (phase) {
+            Phase.DISCOVER -> {
+                discover(screen, nowMs)
+                return
+            }
+            Phase.RESCAN -> {
+                if (nowMs - lastScanAt >= idleRescanMs) {
+                    scanRound++
+                    phase = Phase.DISCOVER
+                } else {
+                    return
+                }
+                return
+            }
+            Phase.PLAY -> Unit
+        }
+
+        val event = current ?: run { phase = Phase.DISCOVER; return }
+        val step = step() ?: run { finishEvent(event); return }
         if (stepStartedAt == 0L) stepStartedAt = nowMs
 
         val image = step.image
         if (image == null) {
-            // A pure wait step: nothing to find, just let the timeout pass.
-            if (nowMs - stepStartedAt >= step.timeoutMs) advance()
-            status = "${current.name} • ${step.id}"
+            if (nowMs - stepStartedAt >= step.timeoutMs) advanceStep()
+            status = "${event.name} • ${step.id}"
             return
         }
 
@@ -87,26 +151,22 @@ class FlowRunner(
         }
         val match = TemplateMatcher.find(screen, reference, step.threshold)
         if (match != null) {
-            val scale = screenScale
-            val x = match.centerX * scale
-            val y = match.centerY * scale
-            status = "${current.name} • ${step.id}"
+            val x = match.centerX * screenScale
+            val y = match.centerY * screenScale
+            status = "${event.name} • ${step.id}"
             when (step.action) {
                 StepAction.WAIT -> {
                     log("شفت ${step.id} — بستنى")
-                    advance()
+                    advanceStep()
                 }
-                StepAction.FINISHED -> {
-                    log("الحدث خلص (${step.id})")
-                    advance()
-                }
+                StepAction.FINISHED -> finishEvent(event)
                 StepAction.TAP -> {
                     if (monitorOnly) {
                         log("مراقبة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})")
-                        if (!step.repeat) advance()
+                        if (!step.repeat) advanceStep()
                     } else if (tap(x, y)) {
                         log("دوس ${step.id} (${match.score.toString().take(4)})")
-                        if (!step.repeat) advance()
+                        if (!step.repeat) advanceStep()
                     } else {
                         log("الدوسة اترفضت — راجع صلاحية Accessibility")
                         stop()
@@ -124,7 +184,8 @@ class FlowRunner(
                 }
                 StepFallback.SKIP -> {
                     log("مش لاقي ${step.id} — بعديه")
-                    advance()
+                    state.mark(event.id, FlowState.SKIPPED)
+                    advanceStep()
                 }
                 StepFallback.STOP -> {
                     log("مش لاقي ${step.id} — بوقف بأمان")
@@ -132,6 +193,6 @@ class FlowRunner(
                 }
             }
         }
-        status = "${current.name} • ${step.id}"
+        status = "${event.name} • ${step.id}"
     }
 }

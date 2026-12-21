@@ -10,10 +10,11 @@
     "reader": "numbers",
     "gesture": "swipe"
   },
-  "flow": [
+  "events": [
     {
       "id": "event-1",
       "name": "الحدث الأول",
+      "entry": "games/fishing/events/event-1.png",
       "steps": [
         {
           "id": "enter",

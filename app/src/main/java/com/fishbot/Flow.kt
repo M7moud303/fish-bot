@@ -23,25 +23,34 @@ data class FlowStep(
     val threshold: Double = 0.86
 )
 
-/** One event: an ordered list of steps that ends with a FINISHED step. */
-data class FlowEvent(val id: String, val name: String, val steps: List<FlowStep>)
+/**
+ * One known event type: the image that identifies it on the events screen, and the short flow that
+ * plays it. An event that is not on screen today is simply not queued.
+ */
+data class FlowEvent(
+    val id: String,
+    val name: String,
+    val entry: String?,
+    val steps: List<FlowStep>
+)
 
-/** The queue of events the bot works through, in order. */
+/** Every event type the profile knows about. */
 data class Flow(val events: List<FlowEvent>) {
     val isEmpty: Boolean get() = events.isEmpty()
 }
 
 /**
- * Reads the `flow` array out of a game profile. A profile is a short ordered list of images plus
- * what to do with each one:
+ * Reads the `events` array out of a game profile: the known event types, each with the image that
+ * identifies it and a short ordered list of steps.
  *
  * ```json
- * "flow": [
- *   { "id": "event-1", "name": "الحدث", "steps": [
- *     { "image": "games/x/steps/enter.png",  "action": "tap",      "timeoutMs": 15000 },
- *     { "image": "games/x/steps/play.png",   "action": "tap",      "repeat": true },
- *     { "image": "games/x/steps/done.png",   "action": "finished", "timeoutMs": 20000 }
- *   ]}
+ * "events": [
+ *   { "id": "event-1", "name": "الحدث", "entry": "games/x/events/event-1.png",
+ *     "steps": [
+ *       { "image": "games/x/steps/start.png", "action": "tap", "timeoutMs": 15000 },
+ *       { "image": "games/x/steps/play.png",  "action": "tap", "repeat": true },
+ *       { "image": "games/x/steps/done.png",  "action": "finished", "timeoutMs": 20000 }
+ *     ]}
  * ]
  * ```
  */
@@ -58,7 +67,7 @@ object FlowLoader {
         } catch (e: Exception) {
             return Flow(emptyList())
         }
-        val array = root.optJSONArray("flow") ?: return Flow(emptyList())
+        val array = root.optJSONArray("events") ?: root.optJSONArray("flow") ?: return Flow(emptyList())
         val events = ArrayList<FlowEvent>()
         for (i in 0 until array.length()) {
             val event = array.optJSONObject(i) ?: continue
@@ -91,15 +100,10 @@ object FlowLoader {
                     )
                 )
             }
-            if (steps.isNotEmpty()) {
-                events.add(
-                    FlowEvent(
-                        id = event.optString("id", "event-$i"),
-                        name = event.optString("name", event.optString("id", "event-$i")),
-                        steps = steps
-                    )
-                )
-            }
+            if (steps.isEmpty()) continue
+            val id = event.optString("id", "event-$i")
+            val entry = event.optString("entry").takeIf { it.isNotBlank() && exists(context, it) }
+            events.add(FlowEvent(id = id, name = event.optString("name", id), entry = entry, steps = steps))
         }
         return Flow(events)
     }

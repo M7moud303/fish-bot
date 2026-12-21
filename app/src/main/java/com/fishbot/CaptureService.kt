@@ -581,7 +581,13 @@ class CaptureService : Service() {
                 log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
                 return
             }
-            runner = FlowRunner(flow, config.monitorMode, ::loadStepTemplate) { line -> log("flow: $line") }
+            runner = FlowRunner(
+                flow = flow,
+                state = FlowState(this),
+                monitorOnly = config.monitorMode,
+                onlyEventId = config.runEvent.ifBlank { null },
+                loadTemplate = ::loadStepTemplate
+            ) { line -> log("flow: $line") }
             flowRunner = runner
             log("flow: ${flow.events.size} حدث، مراقبة=${config.monitorMode}")
         }

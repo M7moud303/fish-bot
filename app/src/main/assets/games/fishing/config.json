@@ -11,5 +11,6 @@
   "matchThreshold": 0.82,
   "fishTableFile": "fish.json",
   "autopilot": false,
-  "monitorMode": true
+  "monitorMode": true,
+  "runEvent": ""
 }
