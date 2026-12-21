@@ -147,7 +147,7 @@ class MainActivity : Activity() {
         tvLargeTitle = findViewById(R.id.tvLargeTitle)
         tvCompactTitle = findViewById(R.id.tvCompactTitle)
         btnFloat = findViewById(R.id.btnFloat)
-        floatBar = findViewById(R.id.floatBar)
+        floatBar = findViewById(R.id.headerPinned)
         mainScrollView = findViewById(R.id.mainScrollView)
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
@@ -238,7 +238,7 @@ class MainActivity : Activity() {
             // Set straight away, not through an animator: the pinned title must be there the
             // moment the page moves, even if the animator never gets a frame.
             headerPinned.alpha = if (collapse) 1f else 0f
-            tvCompactTitle.alpha = 1f
+            headerPinned.visibility = if (collapse) View.VISIBLE else View.INVISIBLE
             tvLargeTitle.alpha = if (collapse) 0.15f else 1f
         }
 
@@ -298,7 +298,7 @@ class MainActivity : Activity() {
         }
         val content = findViewById<View>(android.R.id.content)
         val scroll = findViewById<View>(R.id.mainScrollView)
-        val floatBar = findViewById<View>(R.id.floatBar)
+        val floatBar = findViewById<View>(R.id.headerPinned)
         content.setOnApplyWindowInsetsListener { _, insets ->
             val top: Int
             val bottom: Int
@@ -853,12 +853,10 @@ class MainActivity : Activity() {
         if (show == floatShown) return
         floatShown = show
         btnFloat.isClickable = show
-        // The scrim stays fully opaque; only the pill fades, so rows can never read through it.
-        floatBar.alpha = 1f
-        if (show) floatBar.visibility = View.VISIBLE
-        btnFloat.animate().alpha(if (show) 1f else 0f).setDuration(180L).withEndAction {
-            if (!floatShown) floatBar.visibility = View.INVISIBLE
-        }.start()
+        // Instant, with no entrance animation: the header is simply there the moment the page
+        // moves, because it is part of the header and not something floating over the content.
+        floatBar.alpha = if (show) 1f else 0f
+        floatBar.visibility = if (show) View.VISIBLE else View.INVISIBLE
         updateGlowCenter()
     }
 
