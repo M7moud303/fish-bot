@@ -2,28 +2,35 @@
 <resources>
     <string name="a11y_desc">Fish Bot gestures</string>
     <string name="app_name">Fish Bot</string>
-    <string name="app_tagline">مساعد الصيد: التقاط وتحليل</string>
+    <string name="app_tagline">التقاط وتحليل شاشة اللعبة</string>
 
     <string name="start_capture">ابدأ التقاط الشاشة</string>
     <string name="stop_capture">إيقاف التقاط الشاشة</string>
 
-    <string name="label_state">حالة الالتقاط</string>
+    <string name="section_state">الحالة</string>
     <string name="state_running">شغال</string>
     <string name="state_stopped">متوقف</string>
+    <string name="label_state">حالة الالتقاط</string>
     <string name="label_fps">فريم/ثانية</string>
     <string name="label_size">الحجم</string>
     <string name="label_cost">وقت المعالجة</string>
     <string name="label_saved">الصور المحفوظة</string>
-    <string name="preview_hint">مفيش معاينة لسه\nابدأ التقاط الشاشة</string>
+    <string name="preview_hint">مفيش معاينة لسه</string>
     <string name="value_none">—</string>
 
-    <string name="btn_record">تسجيل الصور</string>
-    <string name="btn_record_stop">إيقاف التسجيل</string>
-    <string name="btn_swipe">تجربة سحب</string>
-    <string name="btn_folder">فتح مجلد الصور</string>
-    <string name="btn_a11y">إعدادات Accessibility</string>
+    <string name="section_actions">الأدوات</string>
+    <string name="row_record">تسجيل الصور</string>
+    <string name="row_record_sub">صورة كل ثانية في معرض التليفون</string>
+    <string name="row_swipe">تجربة سحب</string>
+    <string name="row_a11y">إعدادات Accessibility</string>
+    <string name="row_gallery">الصور المسجلة</string>
+    <string name="btn_gallery_count">الصور المسجلة (%1$d)</string>
 
-    <string name="footer">الصور بتتحفظ في معرض التليفون جوه فولدر FishBot مع تاريخ اليوم، صورة كل ثانية.</string>
+    <string name="gallery_title">الصور المسجلة</string>
+    <string name="gallery_count">%1$d صورة</string>
+    <string name="gallery_empty">مفيش صور محفوظة لسه</string>
+    <string name="gallery_open_folder">المعرض</string>
+    <string name="back">رجوع</string>
 
     <string name="msg_start_first">شغّل التقاط الشاشة الأول</string>
     <string name="msg_stopping">بوقف الالتقاط…</string>

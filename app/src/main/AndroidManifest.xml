@@ -19,6 +19,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".GalleryActivity"
+            android:exported="false" />
+
         <service
             android:name=".CaptureService"
             android:exported="false"

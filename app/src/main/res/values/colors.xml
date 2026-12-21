@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Deep navy base with a teal primary and a warm amber accent. -->
-    <color name="bg">#0B1220</color>
-    <color name="surface">#141E32</color>
-    <color name="surfaceVariant">#1C2942</color>
-    <color name="stroke">#26344F</color>
-    <color name="teal">#14B8A6</color>
-    <color name="tealDim">#0E7C71</color>
-    <color name="onTeal">#04211E</color>
-    <color name="amber">#FFB020</color>
-    <color name="onAmber">#2A1A00</color>
-    <color name="textPrimary">#EAF2FF</color>
-    <color name="textMuted">#93A5C0</color>
-    <color name="danger">#FF6B6B</color>
+    <!-- iOS system palette: grouped light background, white cards, blue accent. -->
+    <color name="bg">#F2F2F7</color>
+    <color name="card">#FFFFFF</color>
+    <color name="separator">#E5E5EA</color>
+    <color name="fill">#EFEFF4</color>
+    <color name="label">#000000</color>
+    <color name="secondary">#8E8E93</color>
+    <color name="blue">#007AFF</color>
+    <color name="green">#34C759</color>
+    <color name="red">#FF3B30</color>
+    <color name="orange">#FF9500</color>
+    <color name="white">#FFFFFF</color>
 </resources>
