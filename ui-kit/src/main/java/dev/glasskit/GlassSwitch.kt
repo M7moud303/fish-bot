@@ -1,4 +1,4 @@
-package com.fishbot
+package dev.glasskit
 
 import android.content.Context
 import android.graphics.Canvas
@@ -10,10 +10,10 @@ import android.view.MotionEvent
 import android.view.View
 
 /**
- * Small iOS-style toggle: a rounded track that turns green with a white thumb that slides.
+ * Small glass toggle: a rounded track that turns green with a white thumb that slides.
  * No animation and no library, so it costs nothing while the capture loop is running.
  */
-class IosSwitch @JvmOverloads constructor(
+class GlassSwitch @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null
 ) : View(context, attrs) {

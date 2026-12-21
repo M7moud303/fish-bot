@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Screen title, sitting in the floating header -->
+    <style name="Glass.Title" parent="">
+        <item name="android:textColor">@color/label</item>
+        <item name="android:textSize">30sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">-0.01</item>
+    </style>
+
+    <style name="Glass.Subtitle" parent="">
+        <item name="android:textColor">@color/secondary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- Quiet label above a group of floating pills -->
+    <style name="Glass.Section" parent="">
+        <item name="android:textColor">@color/secondary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.06</item>
+    </style>
+
+    <!-- Left-hand label inside a row -->
+    <style name="Glass.RowLabel" parent="">
+        <item name="android:textColor">@color/label</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- Quiet secondary value on the right of a row -->
+    <style name="Glass.RowValue" parent="">
+        <item name="android:textColor">@color/secondary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+    </style>
+
+    <!-- Kept for compatibility: separation is spacing now, not a hairline -->
+    <style name="Glass.Separator" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">1dp</item>
+        <item name="android:layout_marginStart">16dp</item>
+        <item name="android:background">@color/separator</item>
+    </style>
+
+    <style name="Glass.Card" parent="">
+        <item name="android:background">@drawable/bg_panel</item>
+    </style>
+
+    <!-- Stats table: header cell, metric name, and the two number columns -->
+    <style name="Glass.StatHead" parent="">
+        <item name="android:textColor">@color/secondary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:letterSpacing">0.03</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+
+    <style name="Glass.StatLabel" parent="">
+        <item name="android:textColor">@color/label</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:gravity">center_vertical</item>
+    </style>
+
+    <style name="Glass.StatValue" parent="">
+        <item name="android:textColor">@color/label</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:gravity">center</item>
+    </style>
+
+    <!-- The capture pill: full pill, dark grey, white label -->
+    <style name="Glass.Pill" parent="">
+        <item name="android:background">@drawable/bg_pill</item>
+        <item name="android:textColor">@color/accent_light</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:letterSpacing">0.01</item>
+    </style>
+</resources>

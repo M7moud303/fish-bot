@@ -3,8 +3,12 @@ import java.security.KeyStore
 import java.security.MessageDigest
 
 plugins {
-    id("com.android.application") version "8.5.2"
-    id("org.jetbrains.kotlin.android") version "1.9.24"
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+dependencies {
+    implementation(project(":ui-kit"))
 }
 
 android {
@@ -15,8 +19,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 27
-        versionName = "0.8.19"
+        versionCode = 28
+        versionName = "0.8.20"
     }
 
     // One fixed key for every build, from a keystore committed in this repo.

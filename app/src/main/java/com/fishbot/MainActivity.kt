@@ -27,6 +27,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import dev.glasskit.GlassSwitch
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -41,8 +42,8 @@ class MainActivity : Activity() {
     private lateinit var configRows: LinearLayout
     private lateinit var tvCatchLimitTitle: TextView
     private lateinit var tvSaveRateTitle: TextView
-    private lateinit var swRecord: IosSwitch
-    private lateinit var swBubble: IosSwitch
+    private lateinit var swRecord: GlassSwitch
+    private lateinit var swBubble: GlassSwitch
     private lateinit var rowBubble: View
     private lateinit var rowRecord: View
     private lateinit var rowGallery: View
@@ -338,9 +339,9 @@ class MainActivity : Activity() {
         tvStateValue.setTextColor(
             getColor(
                 when {
-                    !running -> R.color.secondary
-                    paused -> R.color.orange
-                    else -> R.color.green
+                    !running -> dev.glasskit.R.color.secondary
+                    paused -> dev.glasskit.R.color.orange
+                    else -> dev.glasskit.R.color.green
                 }
             )
         )
@@ -381,9 +382,9 @@ class MainActivity : Activity() {
             else -> R.string.pause_capture
         }
         val actionBackground = when {
-            !running -> R.drawable.bg_pill
-            paused -> R.drawable.bg_pill_resume
-            else -> R.drawable.bg_pill_stop
+            !running -> dev.glasskit.R.drawable.bg_pill
+            paused -> dev.glasskit.R.drawable.bg_pill_resume
+            else -> dev.glasskit.R.drawable.bg_pill_stop
         }
         btnPrimary.setText(actionText)
         btnPrimary.setBackgroundResource(actionBackground)
@@ -499,9 +500,9 @@ class MainActivity : Activity() {
     /** One chip style: the selected one gets the low-alpha blue fill and the light-blue label. */
     private fun styleRateChip(chip: TextView, selected: Boolean) {
         chip.setBackgroundResource(
-            if (selected) R.drawable.bg_rate_selected else R.drawable.bg_rate_unselected
+            if (selected) dev.glasskit.R.drawable.bg_rate_selected else dev.glasskit.R.drawable.bg_rate_unselected
         )
-        chip.setTextColor(getColor(if (selected) R.color.accent_light else R.color.secondary))
+        chip.setTextColor(getColor(if (selected) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary))
     }
 
     /** Surfaces what the recording path did: a saved frame, or the exact reason it failed. */
@@ -605,13 +606,13 @@ class MainActivity : Activity() {
                 minimumHeight = dp(40)
                 isClickable = true
                 isFocusable = true
-                setBackgroundResource(R.drawable.bg_row_flat)
+                setBackgroundResource(dev.glasskit.R.drawable.bg_row_flat)
                 setOnClickListener { editCatchLimitRow(row) }
             }
             val upgrades = TextView(this).apply {
                 text = getString(R.string.setting_preliminary, row.upgrades.toString())
                 textSize = 12f
-                setTextColor(getColor(if (current) R.color.label else R.color.secondary))
+                setTextColor(getColor(if (current) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary))
                 layoutParams =
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
@@ -620,7 +621,7 @@ class MainActivity : Activity() {
                 else getString(R.string.setting_preliminary, row.limit.toString())
                 textSize = 12f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(getColor(if (current) R.color.label else R.color.secondary))
+                setTextColor(getColor(if (current) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary))
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(
                     dp(110), LinearLayout.LayoutParams.WRAP_CONTENT
@@ -648,12 +649,12 @@ class MainActivity : Activity() {
             setPadding(dp(24), dp(8), dp(24), 0)
             addView(TextView(this@MainActivity).apply {
                 text = getString(R.string.setting_upgrade_count)
-                setTextColor(getColor(R.color.secondary))
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
             })
             addView(levelInput)
             addView(TextView(this@MainActivity).apply {
                 text = getString(R.string.setting_catch_limit_value)
-                setTextColor(getColor(R.color.secondary))
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
             })
             addView(limitInput)
         }
@@ -708,7 +709,7 @@ class MainActivity : Activity() {
                 minimumHeight = dp(54)
                 isClickable = true
                 isFocusable = true
-                setBackgroundResource(R.drawable.bg_row)
+                setBackgroundResource(dev.glasskit.R.drawable.bg_row)
                 contentDescription = getString(entry.titleRes)
                 setOnClickListener { editConfigSetting(entry) }
                 layoutParams = LinearLayout.LayoutParams(
@@ -719,7 +720,7 @@ class MainActivity : Activity() {
                 text = if (isDefault) getString(R.string.setting_preliminary, getString(entry.titleRes))
                 else getString(entry.titleRes)
                 textSize = 14f
-                setTextColor(getColor(if (isDefault) R.color.secondary else R.color.label))
+                setTextColor(getColor(if (isDefault) dev.glasskit.R.color.secondary else dev.glasskit.R.color.label))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val valueText = TextView(this).apply {
@@ -727,7 +728,7 @@ class MainActivity : Activity() {
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
-                setTextColor(getColor(if (isDefault) R.color.secondary else R.color.label))
+                setTextColor(getColor(if (isDefault) dev.glasskit.R.color.secondary else dev.glasskit.R.color.label))
             }
             row.addView(title)
             row.addView(valueText)
@@ -787,7 +788,7 @@ class MainActivity : Activity() {
         }
         tvCatchProgress.text = getString(R.string.catch_limit_progress, caught, limitLabel)
         val full = running && CaptureService.limitReached()
-        tvCatchProgress.setTextColor(getColor(if (full) R.color.orange else R.color.secondary))
+        tvCatchProgress.setTextColor(getColor(if (full) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary))
         if (full && !limitNoted) {
             limitNoted = true
             showNote(getString(R.string.catch_limit_reached, limitLabel))
@@ -899,15 +900,15 @@ class MainActivity : Activity() {
     private fun refreshPermissions() {
         val a11y = accessibilityEnabled()
         tvA11yValue.text = getString(if (a11y) R.string.perm_on else R.string.perm_off)
-        tvA11yValue.setTextColor(getColor(if (a11y) R.color.green else R.color.orange))
+        tvA11yValue.setTextColor(getColor(if (a11y) dev.glasskit.R.color.green else dev.glasskit.R.color.orange))
 
         val overlay = Settings.canDrawOverlays(this)
         tvOverlayValue.text = getString(if (overlay) R.string.perm_on else R.string.perm_off)
-        tvOverlayValue.setTextColor(getColor(if (overlay) R.color.green else R.color.orange))
+        tvOverlayValue.setTextColor(getColor(if (overlay) dev.glasskit.R.color.green else dev.glasskit.R.color.orange))
 
         val notif = notificationsEnabled()
         tvNotifValue.text = getString(if (notif) R.string.perm_on else R.string.perm_off)
-        tvNotifValue.setTextColor(getColor(if (notif) R.color.green else R.color.orange))
+        tvNotifValue.setTextColor(getColor(if (notif) dev.glasskit.R.color.green else dev.glasskit.R.color.orange))
     }
 
     /** True when the accessibility service is actually enabled in the system settings. */
