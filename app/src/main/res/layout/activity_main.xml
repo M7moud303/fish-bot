@@ -1306,7 +1306,7 @@
                 android:layout_gravity="center"
                 android:background="@drawable/bg_glow" />
 
-            <Button
+            <com.fishbot.BrandButton
                 android:id="@+id/btnFloat"
                 style="@style/Glass.Pill"
                 android:layout_width="280dp"

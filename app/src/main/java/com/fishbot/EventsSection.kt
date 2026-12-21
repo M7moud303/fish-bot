@@ -47,6 +47,7 @@ class EventsSection(private val activity: Activity) {
         container.addView(monitorRow())
         container.addView(runButton())
         container.addView(recordButton())
+        container.addView(browseButton())
     }
 
     /**
@@ -259,8 +260,8 @@ class EventsSection(private val activity: Activity) {
     }
 
     private fun runButton(): Button {
-        val button = Button(activity)
-        button.text = "303 · شغّل الأوتوبايلوت"
+        val button = BrandButton(activity)
+        button.text = "شغّل الأوتوبايلوت"
         button.textSize = 14f
         button.setTextColor(activity.getColor(dev.glasskit.R.color.label))
         button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
@@ -282,8 +283,8 @@ class EventsSection(private val activity: Activity) {
 
     /** Plays once with the bot watching, then shows what it extracted so he can fix it first. */
     private fun recordButton(): Button {
-        val button = Button(activity)
-        button.text = if (EventRecorder.active) "اقفل التسجيل" else "303 · سجّل حدث"
+        val button = BrandButton(activity)
+        button.text = if (EventRecorder.active) "اقفل التسجيل" else "سجّل حدث"
         button.textSize = 14f
         button.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
         button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
@@ -294,6 +295,23 @@ class EventsSection(private val activity: Activity) {
         button.setOnClickListener {
             if (EventRecorder.active) stopRecording() else startRecording()
             (it.parent as? LinearLayout)?.let { section -> bind(section) }
+        }
+        return button
+    }
+
+    /** Everything stored, reachable by walking: accounts, then events, then one event. */
+    private fun browseButton(): Button {
+        val button = Button(activity)
+        button.text = "الحسابات والأحداث"
+        button.textSize = 13f
+        button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+        button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        button.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(44)
+        ).apply { topMargin = dp(10) }
+        button.setOnClickListener {
+            activity.startActivity(android.content.Intent(activity, BrowseActivity::class.java))
         }
         return button
     }
