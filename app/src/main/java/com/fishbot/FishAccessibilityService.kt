@@ -1,6 +1,7 @@
 package com.fishbot
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.graphics.PixelFormat
 import android.os.Build
@@ -16,6 +17,7 @@ class FishAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        enableMotionEvents()
         Log.i(TAG, "FishAccessibilityService connected")
     }
 
@@ -41,25 +43,30 @@ class FishAccessibilityService : AccessibilityService() {
     fun startTapCapture(): Boolean {
         if (tapCapture) return true
         if (Build.VERSION.SDK_INT < 33) return false
-        return try {
-            setMotionEventSources(android.view.InputDevice.SOURCE_TOUCHSCREEN)
-            showMarkers()
-            tapCapture = true
-            true
-        } catch (e: Throwable) {
-            Log.w(TAG, "motion event sources unavailable: ${e.message}")
-            false
-        }
+        showMarkers()
+        tapCapture = true
+        return true
     }
 
     fun stopTapCapture() {
         tapCapture = false
-        try {
-            setMotionEventSources(0)
-        } catch (e: Throwable) {
-            Log.w(TAG, "clear motion event sources failed: ${e.message}")
-        }
         hideMarkers()
+    }
+
+    /**
+     * Asks the system to deliver touchscreen motion events to this service while still letting the
+     * game receive them, so a recording can see the taps without ever taking one.
+     */
+    private fun enableMotionEvents() {
+        if (Build.VERSION.SDK_INT < 33) return
+        try {
+            val info = serviceInfo ?: return
+            info.flags = info.flags or AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS
+            info.motionEventSources = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            serviceInfo = info
+        } catch (e: Throwable) {
+            Log.w(TAG, "motion events unavailable: ${e.message}")
+        }
     }
 
     /** Called by the system for every touchscreen event while the sources above are subscribed. */
