@@ -84,7 +84,7 @@ object FlowLoader {
 
     /** Events he recorded himself live in app storage, so they never have to be rebuilt into the APK. */
     private fun recordedText(context: Context, profileId: String): String? = try {
-        val file = java.io.File(context.filesDir, "profiles/$profileId/profile.json")
+        val file = AccountStore.profileFile(context)
         if (file.isFile) file.readText() else null
     } catch (e: Exception) {
         null

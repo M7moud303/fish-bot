@@ -22,6 +22,8 @@ class EventsSection(private val activity: Activity) {
         container.removeAllViews()
         val flow = FlowLoader.load(activity, profile)
 
+        AccountStore.migrate(activity, profile.id)
+        container.addView(accountRow())
         container.addView(label("الأحداث"))
         container.addView(hint("علّم على اللي تحبه، وارتّبه بالسهمين. البوت بيلاقي اللي موجود النهارده لوحده."))
 
@@ -45,6 +47,66 @@ class EventsSection(private val activity: Activity) {
         container.addView(monitorRow())
         container.addView(runButton())
         container.addView(recordButton())
+    }
+
+    /** Which account is active, and the only two things he needs: switch, or add one. */
+    private fun accountRow(): LinearLayout {
+        val row = LinearLayout(activity)
+        row.orientation = LinearLayout.HORIZONTAL
+        row.gravity = Gravity.CENTER_VERTICAL
+        row.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+        row.setPadding(dp(14), dp(10), dp(10), dp(10))
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(18) }
+
+        val column = LinearLayout(activity)
+        column.orientation = LinearLayout.VERTICAL
+        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        val title = TextView(activity)
+        title.text = "الحساب النشط"
+        title.setTextColor(activity.getColor(dev.glasskit.R.color.label))
+        title.textSize = 14f
+        column.addView(title)
+        column.addView(hint("كل حساب ليه أحداثه وخطواته وتقدمه"))
+        row.addView(column)
+
+        val name = TextView(activity)
+        name.text = AccountStore.activeLabel(activity)
+        name.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+        name.textSize = 14f
+        name.setPadding(0, 0, dp(10), 0)
+        row.addView(name)
+
+        val swap = Button(activity)
+        swap.text = "بدّل"
+        swap.textSize = 12f
+        swap.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+        swap.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        swap.minWidth = 0
+        swap.minHeight = 0
+        swap.layoutParams = LinearLayout.LayoutParams(dp(58), dp(34))
+        swap.setOnClickListener {
+            AccountStore.next(activity)
+            (it.parent as? ViewGroup)?.let { p -> (p.parent as? LinearLayout)?.let { s -> bind(s) } }
+        }
+        row.addView(swap)
+
+        val add = Button(activity)
+        add.text = "+"
+        add.textSize = 14f
+        add.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+        add.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        add.minWidth = 0
+        add.minHeight = 0
+        add.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) }
+        add.setOnClickListener {
+            AccountStore.add(activity)
+            (it.parent as? ViewGroup)?.let { p -> (p.parent as? LinearLayout)?.let { s -> bind(s) } }
+        }
+        row.addView(add)
+        return row
     }
 
     private fun row(event: FlowEvent): LinearLayout {

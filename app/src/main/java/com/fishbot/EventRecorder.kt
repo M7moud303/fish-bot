@@ -135,8 +135,8 @@ object EventRecorder {
      * profile.json plus one small PNG per step. Replaces an event with the same id.
      */
     fun save(context: Context, profile: GameProfile, eventId: String, eventName: String, steps: List<Step>): Boolean {
-        val dir = File(context.filesDir, "profiles/${profile.id}")
-        val images = File(dir, "images").apply { mkdirs() }
+        val dir = AccountStore.dir(context)
+        val images = AccountStore.imagesDir(context)
         val eventSteps = JSONArray()
         for ((i, step) in steps.withIndex()) {
             val name = "$eventId-$i.png"

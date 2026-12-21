@@ -11,7 +11,10 @@ import java.util.Locale
  */
 class FlowState(context: Context) {
 
-    private val prefs = context.getSharedPreferences("flow_state", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(
+        "flow_state_${AccountStore.active(context)}",
+        Context.MODE_PRIVATE
+    )
     private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
     fun today(): String = dayFormat.format(Date())

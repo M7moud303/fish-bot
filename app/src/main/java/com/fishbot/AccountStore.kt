@@ -1,0 +1,80 @@
+package com.fishbot
+
+import android.content.Context
+import java.io.File
+
+/**
+ * Every account keeps its own work: its own learned events, its own images, its own progress. The
+ * active account is the only one a run touches, so values never bleed between accounts.
+ */
+object AccountStore {
+
+    private const val PREFS = "accounts"
+    private const val KEY_ACTIVE = "active"
+    private const val KEY_COUNT = "count"
+
+    fun count(context: Context): Int = prefs(context).getInt(KEY_COUNT, 1).coerceIn(1, 20)
+
+    fun active(context: Context): String {
+        val saved = prefs(context).getString(KEY_ACTIVE, null)
+        val valid = (1..count(context)).map { id(it) }
+        return if (saved != null && valid.contains(saved)) saved else valid.first()
+    }
+
+    fun setActive(context: Context, id: String) {
+        prefs(context).edit().putString(KEY_ACTIVE, id).apply()
+    }
+
+    /** Adds one more account and makes it active. Names are automatic: حساب 1, حساب 2 … */
+    fun add(context: Context): String {
+        val next = (count(context) + 1).coerceAtMost(20)
+        prefs(context).edit().putInt(KEY_COUNT, next).putString(KEY_ACTIVE, id(next)).apply()
+        return id(next)
+    }
+
+    /** Moves to the next account, wrapping around. */
+    fun next(context: Context): String {
+        val all = (1..count(context)).map { id(it) }
+        val index = all.indexOf(active(context))
+        val target = all[(index + 1) % all.size]
+        setActive(context, target)
+        return target
+    }
+
+    fun label(context: Context, id: String): String {
+        val number = id.removePrefix("acc").toIntOrNull() ?: 1
+        return "حساب $number"
+    }
+
+    fun activeLabel(context: Context): String = label(context, active(context))
+
+    /** Where this account's learned events and images live. */
+    fun dir(context: Context, accountId: String = active(context)): File =
+        File(context.filesDir, "accounts/$accountId").apply { mkdirs() }
+
+    fun profileFile(context: Context, accountId: String = active(context)): File =
+        File(dir(context, accountId), "profile.json")
+
+    fun imagesDir(context: Context, accountId: String = active(context)): File =
+        File(dir(context, accountId), "images").apply { mkdirs() }
+
+    /**
+     * Anything learned before accounts existed belongs to the first account, so nothing is lost when
+     * the app starts keeping them apart.
+     */
+    fun migrate(context: Context, profileId: String) {
+        try {
+            val legacy = File(context.filesDir, "profiles/$profileId")
+            if (!legacy.isDirectory) return
+            val target = dir(context, id(1))
+            if (File(target, "profile.json").exists()) return
+            legacy.copyRecursively(target, overwrite = false)
+        } catch (e: Exception) {
+            // A failed migration must never block the app; the worst case is an empty first account.
+        }
+    }
+
+    private fun id(number: Int) = "acc$number"
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
