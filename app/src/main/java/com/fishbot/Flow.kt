@@ -83,9 +83,22 @@ object FlowLoader {
     }
 
     /** Events he recorded himself live in app storage, so they never have to be rebuilt into the APK. */
+    /**
+     * The active account's learned events. Each event is its own file; older single-file profiles are
+     * still read so nothing learned earlier disappears.
+     */
     private fun recordedText(context: Context, profileId: String): String? = try {
-        val file = AccountStore.profileFile(context)
-        if (file.isFile) file.readText() else null
+        val events = org.json.JSONArray()
+        val dir = AccountStore.eventsDir(context)
+        dir.listFiles()?.sortedBy { it.name }?.forEach { file ->
+            try {
+                events.put(JSONObject(file.readText()))
+            } catch (e: Exception) {
+                // skip a broken file, the rest still load
+            }
+        }
+        val legacy = AccountStore.profileFile(context)
+        if (events.length() == 0 && legacy.isFile) legacy.readText() else JSONObject().put("events", events).toString()
     } catch (e: Exception) {
         null
     }

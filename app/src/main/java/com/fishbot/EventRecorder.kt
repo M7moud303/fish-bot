@@ -158,27 +158,9 @@ object EventRecorder {
             .put("entry", steps.firstOrNull()?.let { File(images, "$eventId-0.png").absolutePath } ?: "")
             .put("steps", eventSteps)
 
-        val profileFile = File(dir, "profile.json")
-        val root = try {
-            if (profileFile.isFile) JSONObject(profileFile.readText()) else JSONObject()
-        } catch (e: Exception) {
-            JSONObject()
-        }
-        val events = root.optJSONArray("events") ?: JSONArray()
-        val merged = JSONArray()
-        var replaced = false
-        for (i in 0 until events.length()) {
-            val existing = events.optJSONObject(i) ?: continue
-            if (existing.optString("id") == eventId) {
-                merged.put(entry)
-                replaced = true
-            } else {
-                merged.put(existing)
-            }
-        }
-        if (!replaced) merged.put(entry)
-        root.put("events", merged)
-        profileFile.writeText(root.toString(2))
+        // One file per event, so an event can never overwrite another one's steps.
+        val eventsDir = AccountStore.eventsDir(context)
+        File(eventsDir, "$eventId.json").writeText(entry.toString(2))
         return true
     }
 }

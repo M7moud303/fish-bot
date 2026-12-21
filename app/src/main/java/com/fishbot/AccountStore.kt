@@ -58,6 +58,10 @@ object AccountStore {
     fun imagesDir(context: Context, accountId: String = active(context)): File =
         File(dir(context, accountId), "images").apply { mkdirs() }
 
+    /** One file per event inside this account: steps, images and stats never mix. */
+    fun eventsDir(context: Context, accountId: String = active(context)): File =
+        File(dir(context, accountId), "events").apply { mkdirs() }
+
     /**
      * Anything learned before accounts existed belongs to the first account, so nothing is lost when
      * the app starts keeping them apart.
