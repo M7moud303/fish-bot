@@ -1,0 +1,16 @@
+{
+  "_note": "جدول افتراضي مبدئي فقط، ولا يمثل مستويات أدوات الصيد المتعددة. عدّل الصفوف من التطبيق بعد التأكد من أرقام اللعبة.",
+  "rows": [
+    { "upgrades": 0, "limit": 10 },
+    { "upgrades": 1, "limit": 11 },
+    { "upgrades": 2, "limit": 12 },
+    { "upgrades": 3, "limit": 13 },
+    { "upgrades": 4, "limit": 14 },
+    { "upgrades": 5, "limit": 15 },
+    { "upgrades": 6, "limit": 16 },
+    { "upgrades": 7, "limit": 17 },
+    { "upgrades": 8, "limit": 18 },
+    { "upgrades": 9, "limit": 19 },
+    { "upgrades": 10, "limit": 20 }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "maxDepth": 560,
+  "avoidUntilDepth": 300,
+  "ignoreFirstMeters": 15,
+  "catchLimit": 10,
+  "seats": 5,
+  "seatStartDepth": 15,
+  "tapDurationMs": 60,
+  "swipeDurationMs": 300,
+  "frameSaveEveryMs": 3000,
+  "matchThreshold": 0.82,
+  "fishTableFile": "fish.json"
+}

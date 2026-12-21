@@ -1,0 +1,13 @@
+{
+  "id": "fishing",
+  "displayName": "Fish Bot",
+  "version": 1,
+  "config": "games/fishing/config.json",
+  "catchLimits": "games/fishing/catch_limits.json",
+  "fishTable": "games/fishing/fish.json",
+  "rules": {
+    "decision": "catchLimit",
+    "reader": "numbers",
+    "gesture": "swipe"
+  }
+}
