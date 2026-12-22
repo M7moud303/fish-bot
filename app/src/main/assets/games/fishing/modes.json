@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "modes": [
+    {
+      "id": "dungeons",
+      "name": "Dungeons",
+      "sub": ""
+    },
+    {
+      "id": "team_dungeons",
+      "name": "Team Dungeons",
+      "sub": ""
+    },
+    {
+      "id": "hbm",
+      "name": "Here Be Monsters",
+      "sub": ""
+    },
+    {
+      "id": "team_hbm",
+      "name": "Team Here Be Monsters",
+      "sub": ""
+    },
+    {
+      "id": "raid",
+      "name": "Raid",
+      "sub": ""
+    },
+    {
+      "id": "arena",
+      "name": "Arena",
+      "sub": ""
+    },
+    {
+      "id": "lost_battlefield",
+      "name": "Lost Battlefield",
+      "sub": ""
+    },
+    {
+      "id": "expedition",
+      "name": "Expedition",
+      "sub": ""
+    },
+    {
+      "id": "lost_realm",
+      "name": "Lost Realm",
+      "sub": ""
+    },
+    {
+      "id": "labyrinth",
+      "name": "Labyrinth",
+      "sub": ""
+    },
+    {
+      "id": "heroes_trial",
+      "name": "Heroes Trial",
+      "sub": ""
+    },
+    {
+      "id": "guild_wars",
+      "name": "Guild Wars",
+      "sub": ""
+    },
+    {
+      "id": "torch_battle",
+      "name": "Torch Battle",
+      "sub": ""
+    },
+    {
+      "id": "fortress_feud",
+      "name": "Fortress Feud",
+      "sub": ""
+    },
+    {
+      "id": "challenge_boss",
+      "name": "Challenge a Boss",
+      "sub": ""
+    },
+    {
+      "id": "challenge_warden",
+      "name": "Challenge a Warden",
+      "sub": ""
+    },
+    {
+      "id": "arid_ruins",
+      "name": "Arid Ruins",
+      "sub": ""
+    },
+    {
+      "id": "forgotten_trial",
+      "name": "Forgotten Trial",
+      "sub": ""
+    },
+    {
+      "id": "lostland",
+      "name": "Lostland",
+      "sub": ""
+    },
+    {
+      "id": "blitz_gauntlet",
+      "name": "Blitz Gauntlet",
+      "sub": ""
+    },
+    {
+      "id": "castle_crisis",
+      "name": "Castle Crisis",
+      "sub": "Archdemon · Avaricer · Impster · Ember Army"
+    }
+  ]
+}
