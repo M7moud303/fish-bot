@@ -236,6 +236,8 @@ class MainActivity : Activity() {
         // Wi-Fi style title: big while the page is at the top, compact once the page's own
         // capture pill starts to slide under the strip, and big again the moment it comes back.
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
+        mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
+        floatBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
         btnPrimary.post { updateGlowCenter() }
         floatBar.post { onPageScroll() }
 
@@ -848,10 +850,8 @@ class MainActivity : Activity() {
      */
     private fun onPageScroll() {
         if (!::btnFloat.isInitialized) return
-        btnPrimary.getLocationInWindow(buttonLocation)
-        mainScrollView.getLocationInWindow(scrollLocation)
-        val stripBottom = scrollLocation[1] + headerStrip.height
-        val show = buttonLocation[1] < stripBottom
+        // Where the page's own pill is, in the page's own coordinates, against the strip's bottom.
+        val show = contentTop(btnPrimary) < mainScrollView.scrollY + headerStrip.height
         tvLargeTitle.alpha = if (show) 0.15f else 1f
         if (show == floatShown) {
             if (show) frostedHeader.refresh()
@@ -863,6 +863,17 @@ class MainActivity : Activity() {
         floatBar.visibility = if (show) View.VISIBLE else View.INVISIBLE
         if (show) frostedHeader.refresh()
         updateGlowCenter()
+    }
+
+    /** Distance of a view from the top of the scrolling content, in the content's own pixels. */
+    private fun contentTop(view: View): Int {
+        var y = 0
+        var cur: View? = view
+        while (cur != null && cur !== mainScrollView) {
+            y += cur.top
+            cur = cur.parent as? View
+        }
+        return y
     }
 
     /** Nothing glows over the page any more; the bottom fog is the only gradient on it. */

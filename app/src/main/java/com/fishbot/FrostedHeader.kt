@@ -1,13 +1,16 @@
 package com.fishbot
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
+import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
+import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
 
@@ -15,10 +18,10 @@ import android.view.View
  * The strip behind the pinned header. It blurs the page that has scrolled under it, so content
  * dissolves into glass at the bar's edge instead of being sliced by an opaque band.
  *
- * The blur is a real blur of the live page: [source] is recorded into a render node the size of
- * the strip and that node is drawn with a blur effect. Nothing is re-recorded while the page
- * stands still, so a still page costs nothing; while it moves, only the strip-sized node is
- * redrawn. A device that cannot do it keeps the tint and the hairline, never a crash.
+ * The blur is a real blur of the live page. On Android 12 and up the page is recorded into a
+ * strip-sized render node and drawn with a blur effect. Below that, the strip is rendered small,
+ * blurred and drawn back up, at most a few times a second while the page moves. Nothing is
+ * re-rendered while the page stands still, so a still page costs nothing.
  */
 class FrostedHeader @JvmOverloads constructor(
     context: Context,
@@ -34,8 +37,11 @@ class FrostedHeader @JvmOverloads constructor(
 
     private val tintPaint = Paint().apply { color = 0x1AFFFFFF.toInt() }
     private val edgePaint = Paint()
+    private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var node: RenderNode? = null
     private var edgeShader: Shader? = null
+    private var soft: Bitmap? = null
+    private var lastRefreshAt = 0L
 
     init {
         // A backdrop: it must never take a touch from the page under it.
@@ -43,9 +49,13 @@ class FrostedHeader @JvmOverloads constructor(
         isFocusable = false
     }
 
-    /** Re-records the page under the strip. Call it when the page moved. */
-    fun refresh() {
-        if (visibility == VISIBLE && alpha > 0f) invalidate()
+    /** Re-renders the page under the strip. Call it when the page moved. */
+    fun refresh(force: Boolean = false) {
+        if (visibility != VISIBLE || alpha <= 0f) return
+        val now = SystemClock.uptimeMillis()
+        if (!force && now - lastRefreshAt < SOFT_INTERVAL_MS && !isHardwareAccelerated) return
+        lastRefreshAt = now
+        invalidate()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -56,21 +66,28 @@ class FrostedHeader @JvmOverloads constructor(
             intArrayOf(0x00FFFFFF, 0x40FFFFFF), null, Shader.TileMode.CLAMP
         )
         edgePaint.shader = edgeShader
+        soft?.recycle()
+        soft = null
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
-        drawBlurredSource(canvas, w, h)
+        val src = source
+        if (src != null) {
+            if (Build.VERSION.SDK_INT >= 31 && isHardwareAccelerated) {
+                drawHardwareBlur(canvas, src, w, h)
+            } else {
+                drawSoftBlur(canvas, src, w, h)
+            }
+        }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
         val hair = dp(1.2f)
         if (edgeShader != null) canvas.drawRect(0f, h - hair, w.toFloat(), h.toFloat(), edgePaint)
     }
 
-    private fun drawBlurredSource(canvas: Canvas, w: Int, h: Int) {
-        val src = source ?: return
-        if (Build.VERSION.SDK_INT < 31 || !isHardwareAccelerated) return
+    private fun drawHardwareBlur(canvas: Canvas, src: View, w: Int, h: Int) {
         try {
             val n = node ?: RenderNode("fishbot-frost").also { node = it }
             val recording = n.beginRecording(w, h)
@@ -84,9 +101,71 @@ class FrostedHeader @JvmOverloads constructor(
             )
             canvas.drawRenderNode(n)
         } catch (t: Throwable) {
-            // Keep the tint and the hairline: a frosted strip that cannot blur is still a clean bar.
+            // Keep the tint and the hairline: a strip that cannot blur is still a clean bar.
+        }
+    }
+
+    private fun drawSoftBlur(canvas: Canvas, src: View, w: Int, h: Int) {
+        try {
+            val scale = SOFT_DOWNSCALE
+            val bw = (w / scale).coerceAtLeast(1)
+            val bh = (h / scale).coerceAtLeast(1)
+            val bmp = soft ?: Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+                .also { soft = it }
+            val c = Canvas(bmp)
+            c.scale(1f / scale, 1f / scale)
+            c.translate(-src.left.toFloat(), -src.top.toFloat())
+            src.draw(c)
+            boxBlur(bmp)
+            canvas.drawBitmap(bmp, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), bitmapPaint)
+        } catch (t: Throwable) {
+            // Same as above: the tint and the hairline still hold the bar together.
+        }
+    }
+
+    private fun boxBlur(bmp: Bitmap) {
+        val w = bmp.width
+        val h = bmp.height
+        val count = w * h
+        val src = IntArray(count)
+        val out = IntArray(count)
+        bmp.getPixels(src, 0, w, 0, 0, w, h)
+        blurPass(src, out, w, h, true)
+        blurPass(out, src, w, h, false)
+        bmp.setPixels(src, 0, w, 0, 0, w, h)
+    }
+
+    private fun blurPass(from: IntArray, to: IntArray, w: Int, h: Int, horizontal: Boolean) {
+        val span = 2
+        val total = (span * 2 + 1).toFloat()
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var a = 0
+                var r = 0
+                var g = 0
+                var b = 0
+                for (d in -span..span) {
+                    val sx = if (horizontal) (x + d).coerceIn(0, w - 1) else x
+                    val sy = if (horizontal) y else (y + d).coerceIn(0, h - 1)
+                    val p = from[sy * w + sx]
+                    a += p ushr 24 and 0xFF
+                    r += p ushr 16 and 0xFF
+                    g += p ushr 8 and 0xFF
+                    b += p and 0xFF
+                }
+                to[y * w + x] =
+                    ((a / total).toInt() shl 24) or
+                        ((r / total).toInt() shl 16) or
+                        ((g / total).toInt() shl 8) or
+                        (b / total).toInt()
+            }
         }
     }
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
+
+    private companion object {
+        const val SOFT_DOWNSCALE = 7
+        const val SOFT_INTERVAL_MS = 60L
+    }
 }

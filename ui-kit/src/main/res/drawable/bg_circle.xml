@@ -5,7 +5,7 @@
         <layer-list>
     <item>
         <shape android:shape="oval">
-            <solid android:color="#22FFFFFF" />
+            <solid android:color="#222222" />
         </shape>
     </item>
     <item
@@ -42,7 +42,7 @@
         <layer-list>
     <item>
         <shape android:shape="oval">
-            <solid android:color="#14FFFFFF" />
+            <solid android:color="#141414" />
         </shape>
     </item>
     <item

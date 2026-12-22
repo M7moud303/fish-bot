@@ -13,8 +13,8 @@
             <corners android:radius="34dp" />
             <gradient
                 android:angle="270"
-                android:startColor="#1AFFFFFF"
-                android:endColor="#0AFFFFFF" />
+                android:startColor="#1F1D1A"
+                android:endColor="#0F0E0C" />
         </shape>
     </item>
     <item
