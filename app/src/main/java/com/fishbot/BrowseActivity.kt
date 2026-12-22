@@ -24,6 +24,7 @@ class BrowseActivity : Activity() {
 
     private lateinit var root: LinearLayout
     private var pendingIdentityAccount: String? = null
+    private var pendingIdentityTeach: String? = null
     private var pendingMode: String? = null
     private var pendingIsRow = false
 
@@ -262,6 +263,26 @@ class BrowseActivity : Activity() {
             finish()
             return
         }
+        if (requestCode == REQUEST_IDENTITY_CAPTURE) {
+            val account = pendingIdentityTeach
+            if (resultCode != RESULT_OK || data == null || account == null) {
+                pendingIdentityTeach = null
+                toast("من غير إذن التقاط الشاشة مش هينفع أعلّم الحساب")
+                return
+            }
+            val i = Intent(this, CaptureService::class.java)
+            i.putExtra("code", resultCode)
+            i.putExtra("data", data)
+            // Started for this teach alone: it stops itself when the teach ends.
+            i.putExtra("forMode", true)
+            if (runCatching { startForegroundService(i) }.isFailure) {
+                pendingIdentityTeach = null
+                toast("النظام رفض تشغيل التقاط الشاشة")
+                return
+            }
+            waitForIdentityCapture(account, 0)
+            return
+        }
         if (requestCode != REQUEST_IDENTITY || resultCode != RESULT_OK) return
         val account = pendingIdentityAccount ?: return
         val uri = data?.data ?: return
@@ -283,7 +304,7 @@ class BrowseActivity : Activity() {
             val out = java.io.ByteArrayOutputStream()
             scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
             if (AccountStore.saveIdentity(this, account, out)) {
-                toast("صورة الحساب اتحفظت")
+                toast("الصورة اتحفظت للعرض بس — الحساب بيتعرف لما تعلّمه من الشاشة")
             } else {
                 toast("مش قادر أحفظ الصورة")
             }
@@ -298,8 +319,14 @@ class BrowseActivity : Activity() {
     private fun renderAccount(accountId: String) {
         root.addView(back("الحسابات") { open(LEVEL_ACCOUNTS, null, null) })
         root.addView(title(AccountStore.label(this, accountId)))
-        val identity = if (AccountStore.hasIdentity(this, accountId)) "الحساب متعلّم من الشاشة" else "الحساب مش متعلّم — علّمه من الصفحة الرئيسية"
+        val identity = when {
+            AccountStore.identityFromScreen(this, accountId) -> "الحساب بيتعرف من الشاشة"
+            AccountStore.hasIdentity(this, accountId) ->
+                "الصورة دي للعرض بس — الحساب مش بيتعرف منها. علّمه من الشاشة"
+            else -> "الحساب مش متعلّم — علّمه من الشاشة"
+        }
         root.addView(sub(identity))
+        root.addView(identityTeachButton(accountId))
 
         val taught = ModeCatalogue.load(this, accountId).count { it.pathTaught }
         root.addView(modeEntryRow(accountId, taught))
@@ -313,6 +340,70 @@ class BrowseActivity : Activity() {
         for (event in events) {
             root.addView(eventRow(accountId, event))
         }
+    }
+
+    /**
+     * The one way to teach this account: it starts whatever is missing itself. He should never have
+     * to know that the accessibility service and screen capture are two separate things that both
+     * have to be on, so the button names the missing one and takes him to it.
+     */
+    private fun identityTeachButton(accountId: String): Button {
+        val taught = AccountStore.identityFromScreen(this, accountId)
+        return Button(this).apply {
+            text = if (taught) "علّم الحساب تاني من الشاشة" else "علّم الحساب من الشاشة"
+            textSize = 14f
+            setTextColor(getColor(dev.glasskit.R.color.accent_light))
+            setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+            minWidth = 0
+            minHeight = 0
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+            ).apply { topMargin = dp(12) }
+            setOnClickListener { startIdentityTeach(accountId) }
+        }
+    }
+
+    private fun startIdentityTeach(accountId: String) {
+        if (FishAccessibilityService.instance == null) {
+            toast("خدمة Accessibility مقفولة — هفتحلك الإعدادات، شغّلها وارجع")
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            return
+        }
+        if (CaptureService.running) {
+            beginIdentityTap(accountId)
+            return
+        }
+        pendingIdentityTeach = accountId
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_IDENTITY_CAPTURE)
+    }
+
+    private fun beginIdentityTap(accountId: String) {
+        val service = FishAccessibilityService.instance ?: return
+        if (!service.startTapCapture()) {
+            toast("التعليم من الشاشة محتاج أندرويد 13 أو أحدث")
+            return
+        }
+        EventRecorder.startIdentity(accountId)
+        toast("دوس على اسم الحساب أو الآي دي في اللعبة — هيتعلم من الشاشة")
+    }
+
+    /** The capture comes up a moment after the permission, so the teach waits for it. */
+    private fun waitForIdentityCapture(accountId: String, attempt: Int) {
+        if (pendingIdentityTeach != accountId) return
+        if (CaptureService.running) {
+            pendingIdentityTeach = null
+            beginIdentityTap(accountId)
+            return
+        }
+        if (attempt >= 16) {
+            pendingIdentityTeach = null
+            toast("التقاط الشاشة ما اشتغلش — جرّب تاني")
+            return
+        }
+        android.os.Handler(mainLooper).postDelayed({ waitForIdentityCapture(accountId, attempt + 1) }, 250)
     }
 
     /** The way into the mode catalogue, showing how many modes have a path today. */
@@ -1060,6 +1151,7 @@ class BrowseActivity : Activity() {
         const val LEVEL_MODE = "mode"
         const val EXTRA_MODE = "mode"
         private const val REQUEST_IDENTITY = 41
+        private const val REQUEST_IDENTITY_CAPTURE = 42
         private const val REQUEST_PROJECTION = 42
     }
 }

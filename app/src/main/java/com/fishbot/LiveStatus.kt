@@ -21,11 +21,33 @@ object LiveStatus {
     @Volatile var accountLine = ""
         private set
 
+    /** What the capture actually did: consent, and how many frames arrived. Never a guess. */
+    @Volatile var captureLine = ""
+        private set
+    @Volatile private var consent = false
+    @Volatile private var framesSeen = 0
+
     @Volatile private var gameLine = ""
 
     /** Which game the session is watching, so the line answers that too while it records. */
     fun onGame(packageName: String) {
         gameLine = if (packageName.isBlank()) "" else "اللعبة: $packageName"
+    }
+
+    fun onCaptureConsent(granted: Boolean) {
+        consent = granted
+        framesSeen = 0
+        captureLine = if (granted) "التصوير: اتوافق عليه، ووصل 0 صورة" else "التصوير: موافقة مش موجودة"
+    }
+
+    /** The system refused a screenshot: its code and what it means, on the screen, not only a log. */
+    fun onCaptureRefused(code: Int, meaning: String) {
+        captureLine = "التصوير: اترفض (كود $code) — $meaning"
+    }
+
+    fun onFrameSeen() {
+        framesSeen++
+        captureLine = "التصوير: " + if (consent) "اتوافق عليه، ووصل $framesSeen صورة" else "موافقة مش موجودة"
     }
 
     fun onRecordingStarted(withImages: Boolean = true, automatic: Boolean = false) {
@@ -84,6 +106,7 @@ object LiveStatus {
             }
             parts.add(touch)
         }
+        if (captureLine.isNotEmpty()) parts.add(captureLine)
         if (accountLine.isNotEmpty()) parts.add(accountLine)
         if (recordingSince > 0L && gameLine.isNotEmpty()) parts.add(gameLine)
         return parts.joinToString("\n")

@@ -62,11 +62,19 @@ object EventStore {
         // A run that worked breaks the streak, so one bad evening does not bench a good event.
         stats.put("streak", 0)
         json.put("stats", stats)
+        // And it clears the last stop, so an old reason never sits under a row that just worked.
+        json.put("state", OK)
+        json.remove("reviewReason")
+        json.remove("reviewAtStep")
+        json.remove("reviewOfSteps")
         write(context, eventId, json)
     }
 
-    /** A run that failed: counted, and the event goes under review rather than being trusted. */
-    fun noteFailure(context: Context, eventId: String, reason: String) {
+    /**
+     * A run that failed: counted, and the event goes under review rather than being trusted. Where
+     * it stopped is kept too, so the card can say it afterwards instead of going quiet.
+     */
+    fun noteFailure(context: Context, eventId: String, reason: String, step: Int = 0, steps: Int = 0) {
         val json = read(context, eventId) ?: return
         val stats = json.optJSONObject("stats") ?: JSONObject()
         stats.put("runs", stats.optInt("runs") + 1)
@@ -75,6 +83,9 @@ object EventStore {
         json.put("stats", stats)
         json.put("state", REVIEW)
         json.put("reviewReason", reason)
+        if (step > 0) json.put("reviewAtStep", step)
+        if (steps > 0) json.put("reviewOfSteps", steps)
+        json.put("reviewedAt", System.currentTimeMillis())
         write(context, eventId, json)
     }
 

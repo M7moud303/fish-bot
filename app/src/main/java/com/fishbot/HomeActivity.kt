@@ -40,6 +40,7 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Crash.install(this)
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(getColor(dev.glasskit.R.color.bg))
         root = LinearLayout(this).apply {
@@ -171,6 +172,21 @@ class HomeActivity : Activity() {
         panel.addView(lines)
         root.addView(panel)
         renderStatus()
+        val lastCrash = Crash.last(this)
+        if (lastCrash.isNotBlank()) {
+            val crash = TextView(this).apply {
+                text = "قفل آخر مرة: $lastCrash — دوس عشان تمشي"
+                setTextColor(getColor(dev.glasskit.R.color.orange))
+                textSize = 11.5f
+                setPadding(0, dp(8), 0, 0)
+                isClickable = true
+                setOnClickListener {
+                    Crash.clear(this@HomeActivity)
+                    build()
+                }
+            }
+            root.addView(crash)
+        }
 
         // Until the list has been read once, the area stays empty: a flash of "no rows yet" on a
         // phone that has rows would read as lost work.
@@ -208,9 +224,14 @@ class HomeActivity : Activity() {
             if (CaptureService.running || lines.isNotBlank()) com.fishbot.R.drawable.ic_status_dot
             else com.fishbot.R.drawable.ic_status_dot_off
         )
-        status.text = if (lines.isBlank()) {
-            if (CaptureService.running) "الالتقاط شغال" else "الالتقاط واقف"
-        } else lines
+        // The runner's own line comes first while it is running: which event, which step, and why
+        // it stopped. Without it a run is a black box he can only guess about afterwards.
+        val running = CaptureService.flowStatus
+        status.text = when {
+            running.isNotBlank() -> if (lines.isBlank()) running else "$running\n$lines"
+            lines.isBlank() -> if (CaptureService.running) "الالتقاط شغال" else "الالتقاط واقف"
+            else -> lines
+        }
         teachLine.text = TeachDiag.line
         teachLine.visibility = if (TeachDiag.line.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
     }
@@ -255,6 +276,26 @@ class HomeActivity : Activity() {
             setPadding(0, dp(2), 0, 0)
         }
         card.addView(state)
+        // Capture and taps are two permissions, but he should not have to know that: the card says
+        // capture is off, and شغّل asks for it itself.
+        if (row.stopNote.isNotBlank()) {
+            val stopped = TextView(this).apply {
+                text = row.stopNote
+                setTextColor(getColor(dev.glasskit.R.color.orange))
+                textSize = 11f
+                setPadding(0, dp(2), 0, 0)
+            }
+            card.addView(stopped)
+        }
+        if (row.pathTaught && !CaptureService.running) {
+            val captureOff = TextView(this).apply {
+                text = "التقاط الشاشة واقف — هطلبه أول ما تدوس شغّل"
+                setTextColor(getColor(dev.glasskit.R.color.orange))
+                textSize = 11f
+                setPadding(0, dp(2), 0, 0)
+            }
+            card.addView(captureOff)
+        }
 
         val action = Button(this).apply {
             text = when {
@@ -278,8 +319,53 @@ class HomeActivity : Activity() {
         return card
     }
 
-    /** Same thing the settings entry does, from the screen he is already on. */
+    /**
+     * The name of the new row. The app has just read the events window, so it offers those names
+     * to tap; typing stays as the fallback for when the read was empty. Retyping a name by hand is
+     * how a row ends up taught for a window it will never match.
+     */
     private fun askRowName() {
+        val names = WindowNames.recent(this)
+        if (names.isNotEmpty()) {
+            val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val dialog = android.app.AlertDialog.Builder(this)
+                .setTitle("اسم الصف")
+                .setMessage("الأسماء اللي اتقرت من الشاشة ${WindowNames.age(this)} — دوس على الاسم زي ما هو")
+                .setView(ScrollView(this).apply { addView(list) })
+                .setNeutralButton("اكتب الاسم بنفسي") { _, _ -> askRowNameTyped() }
+                .setNegativeButton("إلغاء", null)
+                .create()
+            for (name in names) {
+                list.addView(
+                    TextView(this).apply {
+                        text = name
+                        textSize = 15f
+                        setTextColor(getColor(dev.glasskit.R.color.accent_light))
+                        setPadding(dp(20), dp(14), dp(20), dp(14))
+                        isClickable = true
+                        setOnClickListener {
+                            dialog.dismiss()
+                            startRow(name)
+                        }
+                    }
+                )
+            }
+            dialog.show()
+            return
+        }
+        askRowNameTyped()
+    }
+
+    /** Creates the row with the name he chose and takes him straight into teaching it. */
+    private fun startRow(name: String) {
+        val id = "row-" + System.currentTimeMillis() / 1000
+        EventRows.rename(this, id, name)
+        build()
+        refresh()
+        teachRow(EventRows.get(this, id) ?: return)
+    }
+
+    private fun askRowNameTyped() {
         val input = android.widget.EditText(this).apply {
             hint = "اسم الصف زي ما هو مكتوب على الشاشة"
             setTextColor(getColor(dev.glasskit.R.color.label))
@@ -295,11 +381,7 @@ class HomeActivity : Activity() {
                     Say.show(this, "الاسم فاضي — مش هعمل صف من غير اسم")
                     return@setPositiveButton
                 }
-                val id = "row-" + System.currentTimeMillis() / 1000
-                EventRows.rename(this, id, name)
-                build()
-                refresh()
-                teachRow(EventRows.get(this, id) ?: return@setPositiveButton)
+                startRow(name)
             }
             .setNegativeButton("إلغاء", null)
             .show()

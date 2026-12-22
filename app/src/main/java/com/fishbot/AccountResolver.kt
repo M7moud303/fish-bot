@@ -191,7 +191,7 @@ object AccountResolver {
         val scores = ArrayList<Triple<String, Double, android.graphics.Bitmap>>()
         for (n in 1..AccountStore.count(context)) {
             val id = "acc$n"
-            if (!AccountStore.hasIdentity(context, id)) continue
+            if (!AccountStore.identityFromScreen(context, id)) continue
             val crop = android.graphics.BitmapFactory.decodeFile(AccountStore.identityFile(context, id).path)
                 ?: continue
             val at = AccountStore.identityAt(context, id)

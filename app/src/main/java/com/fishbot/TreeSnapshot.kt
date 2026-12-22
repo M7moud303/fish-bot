@@ -89,6 +89,15 @@ object TreeSnapshot {
         clickableCount = clickable
     }
 
+    /** Lets a test stand in for a screen the game would have shown. */
+    internal fun seedForTest(pkg: String, found: List<Node>, at: Long = System.currentTimeMillis()) {
+        packageName = pkg
+        nodes = found
+        takenAt = at
+        visited = found.size
+        clickableCount = found.count { it.clickable }
+    }
+
     fun clear() {
         packageName = ""
         takenAt = 0L

@@ -18,7 +18,9 @@ object AccountIdentity {
         val active = AccountStore.active(context)
         for (number in 1..AccountStore.count(context)) {
             val id = "acc$number"
-            if (!AccountStore.hasIdentity(context, id)) continue
+            // Only a crop taught from the screen can recognise an account. A gallery picture is
+            // kept for display, and matching it would be guessing with a false label on top.
+            if (!AccountStore.identityFromScreen(context, id)) continue
             val crop = try {
                 BitmapFactory.decodeFile(AccountStore.identityFile(context, id).absolutePath)
             } catch (e: Exception) {

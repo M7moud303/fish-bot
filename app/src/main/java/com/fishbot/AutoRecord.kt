@@ -232,8 +232,7 @@ object AutoRecord {
         val target = recordTarget
         recordTarget = null
         if (target != null) {
-            TeachDiag.clear()
-        val saved = if (target.isRow) {
+            val saved = if (target.isRow) {
                 EventRows.saveSteps(context, target.id, target.name, target.side, steps)
             } else {
                 ModeCatalogue.saveSteps(context, target.id, target.side, steps)
@@ -243,12 +242,29 @@ object AutoRecord {
                 if (saved) "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} saved (${steps.size} steps)"
                 else "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} save failed (${steps.size} steps)"
             )
-            Toast.makeText(
-                context,
-                if (saved) "اتحفظ: ${steps.size} خطوة"
-                else "مش قادر أحفظ — مفيش خطوات",
-                Toast.LENGTH_SHORT
-            ).show()
+            if (saved) {
+                TeachDiag.clear()
+                Toast.makeText(context, "اتحفظ: ${steps.size} خطوة", Toast.LENGTH_SHORT).show()
+            } else {
+                // A teach that saved nothing says which cause it had: the row he pressed is the
+                // place he will look, so the sentence stays on the screen after the toast is gone.
+                val cause = if (steps.isNotEmpty()) {
+                    TeachDiag.Cause.SAVE_FAILED
+                } else if (EventRecorder.autoStopped) {
+                    TeachDiag.Cause.STOPPED_EARLY
+                } else {
+                    TeachDiag.diagnose(
+                        serviceOn = FishAccessibilityService.instance != null,
+                        gameInFront = FishAccessibilityService.instance?.lastForegroundPackage ==
+                            gamePackage(context),
+                        touches = RecordDiag.touchStarts + RecordDiag.clicks,
+                        frames = RecordDiag.frames,
+                        diffs = RecordDiag.diffsAccepted
+                    )
+                }
+                SafetyLog.write(context, "teach ${target.id}/${target.side}: nothing saved — $cause ${RecordDiag.summary()}")
+                TeachDiag.report(context, cause)
+            }
             return
         }
         if (steps.isEmpty()) {

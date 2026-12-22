@@ -40,7 +40,9 @@ object EventRecorder {
     /** How long a recording may run before it stops itself. */
     const val MAX_MS = 6 * 60 * 1000L
 
-    private const val RING = 6
+    // Four frames is still enough to see what moved just before a press, and it halves the ring's
+    // memory: at full resolution each stored frame is about 5 MB.
+    private const val RING = 4
     private const val FRAME_SCALE = 3
     private const val CROP_PX = 220f
     private const val SAME_POINT_PX = 60f

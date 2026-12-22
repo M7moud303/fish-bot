@@ -180,8 +180,19 @@ object AccountStore {
     fun hasIdentity(context: Context, accountId: String = active(context)): Boolean =
         identityFile(context, accountId).let { it.isFile && it.length() > 0 }
 
+    /**
+     * A picture for the account, not a way to recognise it. A photo from the gallery is the whole
+     * screen cut down to a square, which cannot match a live frame, so it is kept for display only
+     * and marked as such: the account is not "taught" by it.
+     */
     fun saveIdentity(context: Context, accountId: String, bytes: java.io.ByteArrayOutputStream): Boolean = try {
         identityFile(context, accountId).writeBytesAtomic(bytes.toByteArray())
+        try {
+            File(dir(context, accountId), "identity.json")
+                .writeJsonAtomic(org.json.JSONObject().put("fromScreen", false).toString())
+        } catch (e: Exception) {
+            // Without the marker the picture is treated as a picture, which is the safe reading.
+        }
         true
     } catch (e: Exception) {
         false
@@ -193,12 +204,25 @@ object AccountStore {
         if (ok) {
             try {
                 File(dir(context, accountId), "identity.json")
-                    .writeJsonAtomic(org.json.JSONObject().put("x", x).put("y", y).toString())
+                    .writeJsonAtomic(
+                        org.json.JSONObject().put("x", x).put("y", y).put("fromScreen", true).toString()
+                    )
             } catch (e: Exception) {
                 // Without the position the matcher falls back to a wider search.
             }
         }
         return ok
+    }
+
+    /**
+     * True only when the crop was taught from the live screen by tapping it. Anything else is a
+     * picture: it may be shown, but it must never be used to claim the account was recognised.
+     */
+    fun identityFromScreen(context: Context, accountId: String = active(context)): Boolean = try {
+        org.json.JSONObject(File(dir(context, accountId), "identity.json").readText())
+            .optBoolean("fromScreen", false)
+    } catch (e: Exception) {
+        false
     }
 
     fun identityAt(context: Context, accountId: String): Pair<Int, Int>? = try {

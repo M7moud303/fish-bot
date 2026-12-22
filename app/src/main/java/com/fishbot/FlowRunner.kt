@@ -118,7 +118,7 @@ class FlowRunner(
         isAborted = true
         TapGate.close(reason)
         current?.let { event ->
-            EventStore.noteFailure(context, event.id, reason)
+            EventStore.noteFailure(context, event.id, reason, stepIndex + 1, event.steps.size)
             log("وقف آمن: $reason — ${event.name} اتحول لـ«محل نظر»")
         } ?: log("وقف آمن: $reason")
         status = "وقفت: $reason"

@@ -269,10 +269,24 @@ class FishAccessibilityService : AccessibilityService() {
                     }
 
                     override fun onFailure(errorCode: Int) {
+                        // The system's own reason, in his words and with its number: this is the one
+                        // line that separates "the screen is protected" from "we asked too often"
+                        // from "the service lost its access", and it belongs on the screen.
+                        val meaning = when (errorCode) {
+                            1 -> "بطلب صور أسرع من اللي النظام بيسمح بيه"
+                            2 -> "الشاشة اللي بحاول أصورها مش موجودة"
+                            3 -> "خدمة Accessibility مش مفعّلة صح"
+                            4 -> "النافذة دي محمية من التصوير"
+                            else -> "النظام رفض التصوير"
+                        }
+                        LiveStatus.onCaptureRefused(errorCode, meaning)
                         if (!frameFailureLogged) {
                             frameFailureLogged = true
                             Log.w(TAG, "screenshot refused, code $errorCode")
-                            SafetyLog.write(this@FishAccessibilityService, "frame capture refused: $errorCode")
+                            SafetyLog.write(
+                                this@FishAccessibilityService,
+                                "frame capture refused: $errorCode — $meaning"
+                            )
                         }
                     }
                 }

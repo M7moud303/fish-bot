@@ -20,7 +20,8 @@ object TeachDiag {
         NO_CHANGE,
         GAME_NOT_IN_FRONT,
         STOPPED_EARLY,
-        ALREADY_RECORDING
+        ALREADY_RECORDING,
+        SAVE_FAILED
     }
 
     @Volatile
@@ -43,7 +44,7 @@ object TeachDiag {
         Cause.CAPTURE_REFUSED ->
             "مفيش صور: التقاط الشاشة اترفض — هسجل لمسات بس، والصور محتاجة موافقتك"
         Cause.NO_FRAMES ->
-            "مفيش صور من الشاشة — يمكن اللعبة بتمنع التصوير، فمفيش خطوات بتتسجل"
+            "مفيش صور وصلت من الشاشة في الجلسة دي — وصل 0 صورة"
         Cause.NO_TOUCHES ->
             "مفيش لمسات بتوصل من اللعبة — من غيرها مفيش خطوات"
         Cause.NO_CHANGE ->
@@ -54,6 +55,8 @@ object TeachDiag {
             "التسجيل وقف لوحده بعد ٦ دقايق — اقف قبله عشان تتحفظ الخطوات"
         Cause.ALREADY_RECORDING ->
             "فيه تسجيل شغال — اقف الأول"
+        Cause.SAVE_FAILED ->
+            "الخطوات اتسجلت بس مش قادر أكتبها على الجهاز — المساحة أو صلاحية التخزين"
     }
 
     /**

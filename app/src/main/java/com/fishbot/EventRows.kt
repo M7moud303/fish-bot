@@ -24,7 +24,9 @@ data class EventRow(
     val playNotes: List<StepNote> = emptyList(),
     val updatedAt: Long = 0L,
     /** Failed the last three runs in a row: it needs a fresh teach before it runs again. */
-    val benched: Boolean = false
+    val benched: Boolean = false,
+    /** What the last run stopped on, in his words, or empty when the last run was fine. */
+    val stopNote: String = ""
 ) {
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
@@ -192,8 +194,19 @@ object EventRows {
             autoPlay = json.optBoolean("autoPlay", false),
             pathNotes = notes(json.optJSONArray("path")),
             playNotes = notes(json.optJSONArray("play")),
-            updatedAt = json.optLong("updatedAt", 0L)
+            updatedAt = json.optLong("updatedAt", 0L),
+            stopNote = stopNote(json)
         )
+    }
+
+    /** The last stop, as one line: which step it stopped at, and why. */
+    private fun stopNote(json: JSONObject): String {
+        if (json.optString("state") != EventStore.REVIEW) return ""
+        val reason = json.optString("reviewReason")
+        if (reason.isBlank()) return ""
+        val step = json.optInt("reviewAtStep", 0)
+        val steps = json.optInt("reviewOfSteps", 0)
+        return if (step > 0 && steps > 0) "وقفت عند الخطوة $step من $steps — $reason" else reason
     }
 
     private fun write(context: Context, rowId: String, json: JSONObject, accountId: String): Boolean = try {

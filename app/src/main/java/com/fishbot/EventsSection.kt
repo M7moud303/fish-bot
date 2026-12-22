@@ -152,23 +152,6 @@ class EventsSection(private val activity: Activity) {
         }
         buttons.addView(swap)
 
-        val teach = Button(activity)
-        teach.text = if (AccountStore.hasIdentity(activity)) "الحساب متعلّم" else "علّم الحساب"
-        teach.textSize = 11f
-        teach.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
-        teach.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
-        teach.minWidth = 0
-        teach.minHeight = 0
-        teach.layoutParams = LinearLayout.LayoutParams(dp(88), dp(34)).apply { marginStart = dp(6) }
-        teach.setOnClickListener {
-            val service = FishAccessibilityService.instance
-            if (service == null) { toast("فعّل خدمة Accessibility الأول"); return@setOnClickListener }
-            if (!CaptureService.running) { toast("شغّل التقاط الشاشة الأول"); return@setOnClickListener }
-            if (!service.startTapCapture()) { toast("التسجيل محتاج أندرويد 13 أو أحدث"); return@setOnClickListener }
-            EventRecorder.startIdentity(AccountStore.active(activity))
-            toast("دوس على اسم الحساب أو الآي دي في اللعبة عشان يتعلّم")
-        }
-        buttons.addView(teach)
 
         if (!AccountStore.isConfirmed(activity)) {
             val confirm = Button(activity)

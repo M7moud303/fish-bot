@@ -401,6 +401,9 @@ class CaptureService : Service() {
         val data = intent?.getParcelableExtra<Intent>("data")
         if (data == null) {
             log("start: no projection data, stopping")
+            LiveStatus.onCaptureConsent(false)
+            noteError("التقاط الشاشة ما وصلش — دوس شغّل تاني وقبل الموافقة")
+            TeachDiag.report(this, TeachDiag.Cause.CAPTURE_REFUSED)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -415,6 +418,9 @@ class CaptureService : Service() {
         }
         if (p == null) {
             log("start: projection is null, stopping")
+            LiveStatus.onCaptureConsent(false)
+            noteError("النظام رفض التقاط الشاشة — قبل الموافقة عشان الصور تتسجل")
+            TeachDiag.report(this, TeachDiag.Cause.CAPTURE_REFUSED)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -426,6 +432,7 @@ class CaptureService : Service() {
             }
         }, null)
         log("projection obtained")
+        LiveStatus.onCaptureConsent(true)
         paused = false
         flowRunner = null
         flowTried = false
@@ -527,7 +534,14 @@ class CaptureService : Service() {
         captureWidth = cw
         captureHeight = chh
 
-        val r = ImageReader.newInstance(cw, chh, PixelFormat.RGBA_8888, 2)
+        val r = try {
+            ImageReader.newInstance(cw, chh, PixelFormat.RGBA_8888, 2)
+        } catch (e: Throwable) {
+            log("reader failed: ${e.javaClass.simpleName}: ${e.message}")
+            noteError("مش قادر أجهز التقاط الشاشة: ${e.message ?: e.javaClass.simpleName}")
+            stopSelf()
+            return
+        }
         r.setOnImageAvailableListener({ rd ->
             recordCaptureCallback()
             val img = rd.acquireLatestImage() ?: return@setOnImageAvailableListener
@@ -542,12 +556,21 @@ class CaptureService : Service() {
         reader = r
 
         if (old == null) {
-            display = p.createVirtualDisplay(
-                "fishbot", cw, chh, densityDpi,
+            // Android 14+ throws here when the session is not clean. A throw that leaves this method
+            // uncaught takes the whole process down, so it is turned into a sentence and a stop.
+            display = try {
+                p.createVirtualDisplay(
+                    "fishbot", cw, chh, densityDpi,
 // جزء 3 من 3
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                r.surface, null, h
-            )
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    r.surface, null, h
+                )
+            } catch (e: Throwable) {
+                log("virtual display failed: ${e.javaClass.simpleName}: ${e.message}")
+                noteError("التقاط الشاشة اترفض من النظام: ${e.message ?: e.javaClass.simpleName}")
+                stopSelf()
+                return
+            }
             log("virtual display created: ${cw}x$chh dpi=$densityDpi")
         } else {
             // Same projection, new size: swap the surface and resize instead of creating a
@@ -574,6 +597,10 @@ class CaptureService : Service() {
     }
 
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
+        LiveStatus.onFrameSeen()
+        // Both capture paths feed the recorder, so both must count. Counting only the accessibility
+        // screenshots made "no frames arrived" possible on a session that had frames all along.
+        RecordDiag.frames++
         // A snapshot request is served even while paused, so "صورة الآن" always works.
         val shot = snapshotRequest
         if (paused && !shot) return
