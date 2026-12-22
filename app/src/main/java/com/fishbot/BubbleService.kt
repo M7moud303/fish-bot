@@ -159,7 +159,7 @@ class BubbleService : Service() {
     private fun addBubble() {
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
-        val size = dp(76)
+        val size = dp(56)
         val view = BubbleView(this).apply {
             contentDescription = getString(R.string.bubble_desc)
             setOnTouchListener { v, event -> onBubbleTouch(v, event) }
@@ -174,8 +174,10 @@ class BubbleService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            val defaultX = (resources.displayMetrics.widthPixels - size) / 2
-            val defaultY = resources.displayMetrics.heightPixels - size - dp(64)
+            // One grid with the run pill: 14dp from the edge, and low enough that it can never
+            // sit on the pill or within a thumb of it.
+            val defaultX = resources.displayMetrics.widthPixels - size - dp(14)
+            val defaultY = (resources.displayMetrics.heightPixels * 0.62f).toInt()
             x = prefs().getInt(KEY_X, defaultX)
             y = prefs().getInt(KEY_Y, defaultY)
         }

@@ -55,7 +55,7 @@ class BubbleView @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
         val cy = height / 2f
-        val r = minOf(cx, cy) - dp(10f)
+        val r = minOf(cx, cy) - dp(7f)
         if (r <= 0f) return
 
         // Soft shadow under the disc.
