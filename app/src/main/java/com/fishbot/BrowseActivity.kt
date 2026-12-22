@@ -54,18 +54,32 @@ class BrowseActivity : Activity() {
     private fun renderAccounts() {
         root.addView(title("الحسابات"))
         root.addView(sub("كل حساب بيفتح أحداثه وتقدمه لوحده"))
-        val grid = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // A real grid: equal cells, a fixed number of columns, and as many rows as the accounts
+        // need. One horizontal row with a weight per account is what squeezed twenty accounts into
+        // thin overlapping bars.
+        val count = AccountStore.count(this)
+        val columns = 3
+        val gap = dp(12)
+        val cellWidth = ((resources.displayMetrics.widthPixels - dp(32) - gap * (columns - 1)) / columns)
+            .coerceAtLeast(dp(72))
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         root.addView(grid, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(14) })
 
-        val count = AccountStore.count(this)
+        var row: LinearLayout? = null
         for (number in 1..count) {
-            val id = "acc$number"
-            val tile = accountTile(id)
-            val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            if (number > 1) params.marginStart = dp(10)
-            grid.addView(tile, params)
+            val column = (number - 1) % columns
+            if (column == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(row, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { if (number > 1) topMargin = gap })
+            }
+            val tile = accountTile("acc$number")
+            val params = LinearLayout.LayoutParams(cellWidth, dp(132))
+            if (column > 0) params.marginStart = gap
+            row?.addView(tile, params)
         }
         val add = Button(this)
         add.text = "+"
@@ -85,7 +99,7 @@ class BrowseActivity : Activity() {
     private fun accountTile(accountId: String): LinearLayout {
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
             setBackgroundResource(dev.glasskit.R.drawable.bg_row)
             setPadding(dp(8), dp(14), dp(8), dp(12))
             isClickable = true

@@ -93,7 +93,7 @@ class MainActivity : Activity() {
     private lateinit var tvLiveCost: TextView
     private lateinit var tvLiveSaved: TextView
     private lateinit var tvLiveSaveRate: TextView
-    private lateinit var backdrop: BackdropView
+    private var backdrop: BackdropView? = null
     private lateinit var headerPinned: View
 
     /** Fish the bot may catch this session; 10 at the start, 20 fully upgraded. */
@@ -208,7 +208,7 @@ class MainActivity : Activity() {
         tvLiveCost = findViewById(R.id.tvLiveCost)
         tvLiveSaved = findViewById(R.id.tvLiveSaved)
         tvLiveSaveRate = findViewById(R.id.tvLiveSaveRate)
-        backdrop = findViewById(R.id.bgGlow)
+        backdrop = null // the page-wide halo is gone: the only wash left is the bottom fog
         headerPinned = findViewById(R.id.headerPinned)
 
         catchLimit = BotConfigLoader.load(this).catchLimit
@@ -436,12 +436,6 @@ class MainActivity : Activity() {
         reportRecordingEvents(recording)
 
         refreshFrameCount()
-        // The backdrop follows the state: neutral idle, warm red capturing, amber paused.
-        backdrop.state = when {
-            !running -> BackdropView.IDLE
-            paused -> BackdropView.PAUSED
-            else -> BackdropView.CAPTURING
-        }
 
         tvBubbleRemove.visibility =
             if (getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
@@ -860,23 +854,8 @@ class MainActivity : Activity() {
         updateGlowCenter()
     }
 
-    /** The soft halo follows whichever capture pill is on screen. */
+    /** Nothing glows over the page any more; the bottom fog is the only gradient on it. */
     private fun updateGlowCenter() {
-        if (!::backdrop.isInitialized || !::btnFloat.isInitialized) return
-        // The floating pill carries its light inside; no halo spreads around it.
-        if (floatShown) {
-            backdrop.alpha = 0f
-            return
-        }
-        backdrop.alpha = 1f
-        val target: View = btnPrimary
-        if (target.width == 0) return
-        target.getLocationInWindow(glowTargetLocation)
-        backdrop.getLocationInWindow(glowBackdropLocation)
-        backdrop.setGlowCenter(
-            glowTargetLocation[0] - glowBackdropLocation[0] + target.width / 2f,
-            glowTargetLocation[1] - glowBackdropLocation[1] + target.height / 2f
-        )
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()

@@ -4,12 +4,6 @@
     android:layout_height="match_parent"
     android:background="@color/bg">
 
-    <!-- One soft state halo behind the capture pill; the rest of the page is flat grey. -->
-    <com.fishbot.BackdropView
-        android:id="@+id/bgGlow"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
     <ScrollView
         android:id="@+id/mainScrollView"
         android:layout_width="match_parent"
