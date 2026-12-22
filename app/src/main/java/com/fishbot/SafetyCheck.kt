@@ -39,6 +39,14 @@ object SafetyCheck {
             }
         }
 
+        // The one window allowed to cover the screen and take a touch: the dim behind the open
+        // panel. It must stay unfocusable, it must never be the thing that holds his input, and it
+        // is torn down with the panel and by its own timeout.
+        val scrim = OverlayWindows.scrim()
+        if (scrim.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0) {
+            failures.add("التعتيم بياخد الفوكس")
+        }
+
         val stop = PendingIntent.getService(
             context,
             2,

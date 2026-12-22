@@ -40,6 +40,9 @@ class BubbleService : Service() {
     private var bubble: BubbleView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
 
+    /** How long the dim behind the open panel may live, even if nothing is tapped. */
+    private val SCRIM_MAX_MS = 20_000L
+
     private var panel: LinearLayout? = null
     private var panelParams: WindowManager.LayoutParams? = null
     private var scrim: View? = null // kept only so older panels can still be torn down
@@ -247,6 +250,31 @@ class BubbleService : Service() {
 
     // ---------------------------------------------------------------- panel
 
+    /**
+     * The dim behind the open panel. It exists only while the panel is open, it takes exactly one
+     * kind of touch, the one that closes the panel, and it removes itself even if nothing is
+     * tapped. It is never restored from a saved state, so it cannot outlive the panel the way the
+     * old scrim did.
+     */
+    private fun showScrim(wm: WindowManager) {
+        if (scrim != null) return
+        val v = View(this).apply {
+            setBackgroundColor(0x7A000000)
+            isClickable = true
+            contentDescription = getString(R.string.bubble_collapse)
+            setOnClickListener { collapsePanel() }
+        }
+        try {
+            wm.addView(v, OverlayWindows.scrim())
+            scrim = v
+        } catch (e: Exception) {
+            return
+        }
+        handler.postDelayed(scrimTimeout, SCRIM_MAX_MS)
+    }
+
+    private val scrimTimeout = Runnable { collapsePanel() }
+
     private fun togglePanel() {
         if (expanded) collapsePanel() else expandPanel()
     }
@@ -254,6 +282,7 @@ class BubbleService : Service() {
     private fun expandPanel() {
         if (expanded) return
         val wm = windowManager ?: return
+        showScrim(wm)
         val bp = bubbleParams ?: return
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
@@ -290,6 +319,7 @@ class BubbleService : Service() {
 
     private fun collapsePanel() {
         val wm = windowManager
+        handler.removeCallbacks(scrimTimeout)
         panel?.let { v -> runCatching { wm?.removeView(v) } }
         scrim?.let { v -> runCatching { wm?.removeView(v) } }
         panel = null
@@ -309,61 +339,61 @@ class BubbleService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            // Same glass surface as the app: translucent, rounded, with a hairline light edge.
+            // One panel on black, gold hairline, the same glass language as the app itself.
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xE6202A3D.toInt(), 0xE60E1420.toInt())
+                intArrayOf(0xF20B0A07.toInt(), 0xF2070605.toInt())
             ).apply {
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0x40FFFFFF)
+                cornerRadius = dp(26).toFloat()
+                setStroke(dp(1), 0x33D9A441)
             }
-            setPadding(dp(7), dp(7), dp(7), dp(7))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
 
+        // Compact status header: the state, then the live numbers, right aligned and tight.
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(2), dp(8), dp(6))
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.END
+            setPadding(dp(12), dp(10), dp(12), dp(10))
         }
         panelState = TextView(this).apply {
-            textSize = 12f
+            textSize = 11.5f
             setTextColor(SECONDARY)
             typeface = Typeface.DEFAULT_BOLD
             text = getString(R.string.state_stopped)
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
-        val collapse = ImageView(this).apply {
-            setImageResource(R.drawable.ic_chevron_up)
-            setColorFilter(SECONDARY)
-            setPadding(dp(4), dp(4), dp(4), dp(4))
-            contentDescription = getString(R.string.bubble_collapse)
-            setOnClickListener { collapsePanel() }
-        }
-        header.addView(
-            panelState,
-            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        header.addView(collapse, LinearLayout.LayoutParams(dp(26), dp(26)))
-        root.addView(header)
-
         panelCaptureRate = TextView(this).apply {
-            textSize = 14f
+            textSize = 17f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(LABEL)
-            setPadding(dp(10), dp(2), dp(10), dp(1))
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).also { it.topMargin = dp(2) }
         }
-        root.addView(panelCaptureRate)
         panelSavedRate = TextView(this).apply {
-            textSize = 12f
+            textSize = 11.5f
             setTextColor(SECONDARY)
-            setPadding(dp(10), 0, dp(10), dp(5))
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
-        root.addView(panelSavedRate)
+        header.addView(panelState)
+        header.addView(panelCaptureRate)
+        header.addView(panelSavedRate)
+        root.addView(header)
+        root.addView(hairline())
 
-        rowResume = actionRow(root, R.drawable.ic_play, getString(R.string.bubble_resume), GREEN) {
+        rowResume = actionRow(root, R.drawable.ic_play, getString(R.string.bubble_resume), LABEL) {
             CaptureService.resume()
             refreshPanel()
         }
-        rowPause = actionRow(root, R.drawable.ic_pause, getString(R.string.bubble_pause), AMBER) {
+        rowPause = actionRow(root, R.drawable.ic_pause, getString(R.string.bubble_pause), LABEL) {
             CaptureService.pause()
             refreshPanel()
         }
@@ -377,18 +407,19 @@ class BubbleService : Service() {
             }
         }.also { row ->
             rowRecordState = TextView(this).apply {
-                textSize = 13f
+                textSize = 12f
                 setTextColor(SECONDARY)
+                gravity = Gravity.START
             }
             row.addView(
                 rowRecordState,
                 LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                )
+                ).also { it.marginStart = dp(6) }
             )
         }
-        rowSnapshot = actionRow(root, R.drawable.ic_snapshot, getString(R.string.bubble_snapshot), BLUE) {
+        rowSnapshot = actionRow(root, R.drawable.ic_snapshot, getString(R.string.bubble_snapshot), LABEL) {
             if (CaptureService.snapshot()) toast(getString(R.string.bubble_snapshot_queued))
             else toast(getString(R.string.msg_start_first))
         }
@@ -396,24 +427,29 @@ class BubbleService : Service() {
             collapsePanel()
             openApp()
         }
-        actionRow(root, R.drawable.ic_power, getString(R.string.bubble_stop), RED) {
+        // The one tinted row: the action that ends capture for good.
+        actionRow(
+            root, R.drawable.ic_power, getString(R.string.bubble_stop), RED,
+            fill = 0x2A1014
+        ) {
             collapsePanel()
             stopService(Intent(this, CaptureService::class.java))
             applyState()
         }
 
-        // A hairline separates capture actions from taking the bubble off the screen.
-        root.addView(
-            View(this).apply { setBackgroundColor(0x24FFFFFF) },
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(1)
-            ).also { it.setMargins(dp(10), dp(5), dp(10), dp(5)) }
-        )
-        actionRow(root, R.drawable.ic_remove, getString(R.string.bubble_remove), AMBER) {
+        root.addView(hairline())
+        actionRow(root, R.drawable.ic_remove, getString(R.string.bubble_remove), SECONDARY) {
             removeBubbleForGood()
         }
         return root
+    }
+
+    /** The hairline between blocks: one light segment, never a full edge. */
+    private fun hairline(): View = View(this).apply {
+        setBackgroundColor(0x1FFFFFFF)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        ).also { it.setMargins(dp(12), dp(4), dp(12), dp(4)) }
     }
 
     /**
@@ -439,19 +475,22 @@ class BubbleService : Service() {
         icon: Int,
         label: CharSequence,
         tint: Int,
+        fill: Int = 0x14FFFFFF,
         onClick: () -> Unit
     ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(10), 0)
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(dp(12), 0, dp(12), 0)
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
-            ).also { it.setMargins(0, dp(1), 0, dp(1)) }
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)
+            ).also { it.setMargins(0, dp(2), 0, dp(2)) }
+            // Full-width rounded row, one flat fill: no nesting, nothing to stack.
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(13).toFloat()
-                setColor(0x12FFFFFF)
+                cornerRadius = dp(15).toFloat()
+                setColor(fill)
             }
             isClickable = true
             isFocusable = true
@@ -460,12 +499,13 @@ class BubbleService : Service() {
         val iv = ImageView(this).apply {
             setImageResource(icon)
             setColorFilter(tint)
-            layoutParams = LinearLayout.LayoutParams(dp(20), dp(20)).also { it.marginEnd = dp(10) }
+            layoutParams = LinearLayout.LayoutParams(dp(19), dp(19)).also { it.marginEnd = dp(10) }
         }
         val tv = TextView(this).apply {
             text = label
-            textSize = 15f
+            textSize = 14f
             setTextColor(tint)
+            gravity = Gravity.START
             layoutParams = LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             )

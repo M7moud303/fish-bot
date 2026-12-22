@@ -48,6 +48,22 @@ object OverlayWindows {
             this.y = y
         }
 
+    /**
+     * The dim behind the open panel. This is the only window that covers the screen and takes a
+     * touch, and it takes exactly one: the tap that closes the panel. It is added when the panel
+     * opens, removed the moment the panel closes, and it removes itself after twenty seconds even
+     * if nothing is tapped. It is never restored from a saved state.
+     */
+    fun scrim(): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+
     /** Recording markers: they paint dots and never take a touch. */
     fun marker(): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
