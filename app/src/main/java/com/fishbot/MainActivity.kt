@@ -233,15 +233,20 @@ class MainActivity : Activity() {
             // 303 and the pill instead of eating the page. The tail is smooth rather than a stop,
             // so a card edge landing inside it still emerges softly.
             val pillBottom = btnPrimary.bottom + dp(4)
-            val band = pillBottom + dp(28)
+            // A short tail, not a long one: a heading is either clear of the band or behind it,
+            // never half dissolved the way he saw it.
+            val band = pillBottom + dp(6)
             if (topFade.layoutParams?.height != band) {
                 topFade.layoutParams = topFade.layoutParams.apply { height = band }
             }
             topFade.opaqueUntil = (pillBottom.toFloat() / band.toFloat()).coerceIn(0.05f, 0.95f)
+            // The page clears the whole band, not just the header: the first card must start
+            // below the fade's tail, so no heading is ever half dissolved at rest.
+            val clear = band + dp(6)
             val content = mainScrollView.getChildAt(0)
-            if (content != null && content.paddingTop != v.height + dp(6)) {
+            if (content != null && content.paddingTop != clear) {
                 content.setPadding(
-                    content.paddingLeft, v.height + dp(6),
+                    content.paddingLeft, clear,
                     content.paddingRight, content.paddingBottom
                 )
             }

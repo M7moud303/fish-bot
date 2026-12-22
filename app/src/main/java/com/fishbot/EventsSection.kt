@@ -123,7 +123,10 @@ class EventsSection(private val activity: Activity) {
 
         val name = TextView(activity)
         val confirmed = AccountStore.isConfirmed(activity)
-        name.text = AccountStore.activeLabel(activity) + if (confirmed) " ✓" else " — مش متأكد"
+        // The card speaks about his own confirmation, never about what the screen shows, so it can
+        // never sit next to a status line that seems to contradict it.
+        name.text = AccountStore.activeLabel(activity) +
+            if (confirmed) " ✓" else " — لسه متأكدتوش بنفسك"
         name.setTextColor(activity.getColor(
             if (confirmed) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary
         ))

@@ -52,9 +52,9 @@ object LiveStatus {
     fun onAccount(context: Context, certain: Boolean, note: String) {
         val label = AccountStore.activeLabel(context)
         accountLine = if (certain) {
-            "الحساب: $label — متأكد"
+            "من الشاشة: $label — متأكد"
         } else {
-            "الحساب: $label — مش متأكد" + if (note.isBlank()) "" else " ($note)"
+            "من الشاشة: $label — مش متأكد" + if (note.isBlank()) "" else " ($note)"
         }
     }
 

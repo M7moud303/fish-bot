@@ -10,7 +10,7 @@ import android.view.View
 
 /**
  * The top of the page: opaque black from the very top edge down to the pill's bottom edge, then a
- * short smooth dissolve (about 28dp) to fully transparent. Nothing below the tail is darkened, so
+ * short smooth dissolve (about 6dp) to fully transparent. Nothing below the tail is darkened, so
  * the band hugs 303 and the pill instead of covering the page.
  */
 class TopFade @JvmOverloads constructor(
@@ -45,7 +45,7 @@ class TopFade @JvmOverloads constructor(
         if (h <= 0) return
         // Four stops over a short tail: solid, solid at the pill's bottom, half way down the tail,
         // then nothing. The tail is what lets a card edge emerge softly instead of stepping.
-        val mid = (opaqueUntil + (1f - opaqueUntil) * 0.55f).coerceIn(opaqueUntil + 0.01f, 0.99f)
+        val mid = (opaqueUntil + (1f - opaqueUntil) * 0.7f).coerceIn(opaqueUntil + 0.01f, 0.99f)
         val s = shader ?: LinearGradient(
             0f, 0f, 0f, h.toFloat(),
             intArrayOf(
