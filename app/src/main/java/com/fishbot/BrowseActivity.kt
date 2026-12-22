@@ -157,7 +157,7 @@ class BrowseActivity : Activity() {
             textSize = 15f
             setTextColor(getColor(dev.glasskit.R.color.label))
             gravity = Gravity.CENTER
-            setBackgroundResource(dev.glasskit.R.drawable.bg_circle_soft)
+            setBackgroundResource(dev.glasskit.R.drawable.bg_circle_chip)
             isClickable = true
             contentDescription = "خيارات الحساب"
         }

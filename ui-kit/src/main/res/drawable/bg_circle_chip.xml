@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A 30dp chip drawn inside a 44dp touch area: the thumb gets the whole square, the eye gets a
+     small circle. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/bg_circle_soft"
+    android:inset="7dp" />
