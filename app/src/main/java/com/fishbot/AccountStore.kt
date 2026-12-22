@@ -51,8 +51,79 @@ object AccountStore {
     }
 
     fun label(context: Context, id: String): String {
+        val custom = prefs(context).getString("name.$id", null)
+        if (!custom.isNullOrBlank()) return custom
         val number = id.removePrefix("acc").toIntOrNull() ?: 1
         return "حساب $number"
+    }
+
+    /** His own name for this account. Empty puts the automatic name back. */
+    fun setLabel(context: Context, id: String, name: String) {
+        val edit = prefs(context).edit()
+        if (name.isBlank()) edit.remove("name.$id") else edit.putString("name.$id", name.trim())
+        edit.apply()
+    }
+
+    /**
+     * Removes one account and everything it owns, then closes the gap so the accounts stay a
+     * numbered run (acc1..accN). Every account above the removed one moves down a slot, and its
+     * own state moves with it: nothing is left behind under an old number and nothing is merged
+     * into another account.
+     */
+    fun remove(context: Context, accountId: String) {
+        val total = count(context)
+        val index = accountId.removePrefix("acc").toIntOrNull() ?: return
+        if (total <= 1 || index !in 1..total) return
+        val p = prefs(context)
+        val names = (1..total).map { p.getString("name.${id(it)}", null) }
+        val confirmed = (1..total).map { p.getBoolean("confirmed.${id(it)}", false) }
+        val activeWas = p.getString(KEY_ACTIVE, id(1))
+        val activeIndex = activeWas?.removePrefix("acc")?.toIntOrNull() ?: 1
+
+        File(context.filesDir, "accounts/$accountId").deleteRecursively()
+        for (i in index + 1..total) {
+            val from = File(context.filesDir, "accounts/${id(i)}")
+            val to = File(context.filesDir, "accounts/${id(i - 1)}")
+            if (to.exists()) to.deleteRecursively()
+            if (from.exists()) from.renameTo(to)
+            moveAccountState(context, id(i), id(i - 1))
+        }
+
+        val edit = p.edit().putInt(KEY_COUNT, total - 1)
+        for (i in 1..total - 1) {
+            val source = if (i < index) i else i + 1
+            val name = names[source - 1]
+            if (name != null) edit.putString("name.${id(i)}", name) else edit.remove("name.${id(i)}")
+            edit.putBoolean("confirmed.${id(i)}", confirmed[source - 1])
+        }
+        edit.remove("name.${id(total)}")
+        edit.remove("confirmed.${id(total)}")
+        val newActive = when {
+            activeIndex == index -> id(index.coerceAtMost(total - 1))
+            activeIndex > index -> id(activeIndex - 1)
+            else -> id(activeIndex)
+        }
+        edit.putString(KEY_ACTIVE, newActive).putBoolean("confirmed.$newActive", false)
+        edit.apply()
+    }
+
+    /** The per-account run state moves with the account when the slots shift down. */
+    private fun moveAccountState(context: Context, from: String, to: String) {
+        val old = context.getSharedPreferences("flow_state_$from", Context.MODE_PRIVATE)
+        if (old.all.isEmpty()) return
+        val target = context.getSharedPreferences("flow_state_$to", Context.MODE_PRIVATE)
+        val edit = target.edit()
+        for ((key, value) in old.all) {
+            when (value) {
+                is String -> edit.putString(key, value)
+                is Boolean -> edit.putBoolean(key, value)
+                is Int -> edit.putInt(key, value)
+                is Long -> edit.putLong(key, value)
+                is Float -> edit.putFloat(key, value)
+            }
+        }
+        edit.apply()
+        old.edit().clear().apply()
     }
 
     fun activeLabel(context: Context): String = label(context, active(context))

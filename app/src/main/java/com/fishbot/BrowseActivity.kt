@@ -1,6 +1,7 @@
 package com.fishbot
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
@@ -22,6 +23,7 @@ import java.io.File
 class BrowseActivity : Activity() {
 
     private lateinit var root: LinearLayout
+    private var pendingIdentityAccount: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,19 +98,24 @@ class BrowseActivity : Activity() {
         root.addView(add)
     }
 
-    private fun accountTile(accountId: String): LinearLayout {
-        val tile = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
+    private fun accountTile(accountId: String): android.widget.FrameLayout {
+        val tile = android.widget.FrameLayout(this).apply {
             setBackgroundResource(dev.glasskit.R.drawable.bg_row)
-            setPadding(dp(8), dp(14), dp(8), dp(12))
             isClickable = true
         }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(22), dp(6), dp(10))
+        }
+        tile.addView(column, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
         val identity = AccountStore.identityFile(this, accountId)
         if (identity.isFile) {
             val badge = ImageView(this)
             BitmapFactory.decodeFile(identity.absolutePath)?.let { badge.setImageBitmap(it) }
-            tile.addView(badge, LinearLayout.LayoutParams(dp(44), dp(44)))
+            column.addView(badge, LinearLayout.LayoutParams(dp(44), dp(44)))
         } else {
             // No identity taught yet: the number in a glass circle, never a system icon.
             val number = TextView(this)
@@ -118,7 +125,7 @@ class BrowseActivity : Activity() {
             number.setTypeface(number.typeface, Typeface.BOLD)
             number.gravity = Gravity.CENTER
             number.setBackgroundResource(dev.glasskit.R.drawable.bg_circle_soft)
-            tile.addView(number, LinearLayout.LayoutParams(dp(44), dp(44)))
+            column.addView(number, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
 
         val label = TextView(this)
@@ -127,7 +134,7 @@ class BrowseActivity : Activity() {
         label.textSize = 13f
         label.setTypeface(label.typeface, Typeface.BOLD)
         label.gravity = Gravity.CENTER
-        tile.addView(label)
+        column.addView(label)
 
         val events = eventsOf(accountId)
         val info = TextView(this)
@@ -135,10 +142,124 @@ class BrowseActivity : Activity() {
         info.setTextColor(getColor(dev.glasskit.R.color.secondary))
         info.textSize = 11f
         info.gravity = Gravity.CENTER
-        tile.addView(info)
+        column.addView(info)
 
         tile.setOnClickListener { open(LEVEL_ACCOUNT, accountId, null) }
+
+        // The account's own menu: rename, pick its icon, or remove it. Small and in the corner, so
+        // the tile itself stays one big target for opening the account.
+        val menu = TextView(this).apply {
+            text = "⋯"
+            textSize = 15f
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            gravity = Gravity.CENTER
+            setBackgroundResource(dev.glasskit.R.drawable.bg_circle_soft)
+            isClickable = true
+            contentDescription = "خيارات الحساب"
+        }
+        menu.setOnClickListener { accountMenu(accountId) }
+        tile.addView(menu, android.widget.FrameLayout.LayoutParams(dp(28), dp(28)).apply {
+            gravity = Gravity.TOP or Gravity.END
+            marginEnd = dp(6)
+            topMargin = dp(6)
+        })
         return tile
+    }
+
+    /** Rename, choose the icon, or delete — the only place an account can be changed. */
+    private fun accountMenu(accountId: String) {
+        val items = arrayOf("إعادة تسمية", "اختيار صورة الحساب", "حذف الحساب")
+        AlertDialog.Builder(this)
+            .setTitle(AccountStore.label(this, accountId))
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> renameAccount(accountId)
+                    1 -> pickIdentity(accountId)
+                    else -> confirmDelete(accountId)
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun renameAccount(accountId: String) {
+        val input = android.widget.EditText(this).apply {
+            setText(AccountStore.label(this@BrowseActivity, accountId))
+            setSelection(text.length)
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            setHintTextColor(getColor(dev.glasskit.R.color.secondary))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        }
+        AlertDialog.Builder(this)
+            .setTitle("اسم الحساب")
+            .setView(input)
+            .setPositiveButton("احفظ") { _, _ ->
+                AccountStore.setLabel(this, accountId, input.text.toString())
+                render()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun pickIdentity(accountId: String) {
+        pendingIdentityAccount = accountId
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
+        try {
+            startActivityForResult(intent, REQUEST_IDENTITY)
+        } catch (e: Exception) {
+            toast("مفيش تطبيق صور متاح")
+        }
+    }
+
+    private fun confirmDelete(accountId: String) {
+        val label = AccountStore.label(this, accountId)
+        AlertDialog.Builder(this)
+            .setTitle("حذف $label؟")
+            .setMessage("هيتشال معاه كل أحداثه وصوره وتقدمه. مش هينفع ترجع بعد كده.")
+            .setPositiveButton("احذف") { _, _ ->
+                AccountStore.remove(this, accountId)
+                toast("$label اتشال")
+                render()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun toast(text: String) {
+        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_IDENTITY || resultCode != RESULT_OK) return
+        val account = pendingIdentityAccount ?: return
+        val uri = data?.data ?: return
+        try {
+            val bitmap = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            if (bitmap == null) {
+                toast("الصورة مش مقروءة")
+                return
+            }
+            val side = minOf(bitmap.width, bitmap.height)
+            val square = android.graphics.Bitmap.createBitmap(
+                bitmap,
+                (bitmap.width - side) / 2,
+                (bitmap.height - side) / 2,
+                side,
+                side
+            )
+            val scaled = android.graphics.Bitmap.createScaledBitmap(square, 256, 256, true)
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            if (AccountStore.saveIdentity(this, account, out)) {
+                toast("صورة الحساب اتحفظت")
+            } else {
+                toast("مش قادر أحفظ الصورة")
+            }
+            render()
+        } catch (e: Exception) {
+            toast("الصورة مش مقروءة")
+        }
     }
 
     // ---------------------------------------------------------------- level 2: one account
@@ -343,5 +464,6 @@ class BrowseActivity : Activity() {
         const val LEVEL_ACCOUNTS = "accounts"
         const val LEVEL_ACCOUNT = "account"
         const val LEVEL_EVENT = "event"
+        private const val REQUEST_IDENTITY = 41
     }
 }
