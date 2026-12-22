@@ -1,6 +1,6 @@
 package com.fishbot
 
-import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -67,23 +67,25 @@ object GlassDialog {
         stateListAnimator = null
     }
 
-    private fun show(context: Context, content: LinearLayout): AlertDialog {
-        val dialog = AlertDialog.Builder(context).setView(content).create()
-        dialog.setOnShowListener {
-            val width = (context.resources.displayMetrics.widthPixels * 0.86f).toInt()
-            dialog.window?.apply {
-                setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT)
-            }
-        }
-        dialog.show()
+    /**
+     * A plain Dialog with a transparent window, so the only thing on screen is our own glass panel.
+     * An AlertDialog would bring the system's own panel and its own theme with it, which is exactly
+     * the pasted-on look he circled.
+     */
+    private fun show(context: Context, content: LinearLayout): Dialog {
+        val dialog = Dialog(context)
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dialog.setContentView(content)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.62f)
             setLayout(
-                (context.resources.displayMetrics.widthPixels * 0.86f).toInt(),
+                (context.resources.displayMetrics.widthPixels * 0.88f).toInt(),
                 WindowManager.LayoutParams.WRAP_CONTENT
             )
         }
+        dialog.show()
         return dialog
     }
 
@@ -103,7 +105,7 @@ object GlassDialog {
     fun menu(context: Context, heading: String, items: List<String>, onPick: (Int) -> Unit) {
         val content = card(context)
         content.addView(title(context, heading))
-        lateinit var dialog: AlertDialog
+        lateinit var dialog: Dialog
         items.forEachIndexed { index, label ->
             val row = Button(context).apply {
                 text = label
