@@ -130,7 +130,7 @@ class FrostedHeader @JvmOverloads constructor(
                     soft?.recycle()
                     soft = it
                 }
-            bmp.eraseColor(android.graphics.Color.TRANSPARENT)
+            bmp.eraseColor(android.graphics.Color.RED)
             val c = Canvas(bmp)
             c.scale(1f / scale, 1f / scale)
             c.translate(-src.left.toFloat(), -src.top.toFloat())
