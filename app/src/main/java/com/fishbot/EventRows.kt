@@ -50,23 +50,6 @@ object EventRows {
     const val KIND_PATH = "path"
     const val KIND_PLAY = "play"
 
-    /** The one row whose name was read off his own screen. Nothing else is seeded. */
-    const val FIRST_ID = "underwater-spear"
-    const val FIRST_NAME = "الصيد بالرمح تحت الماء"
-
-    /** Makes sure the known row exists, so the list is never empty on a fresh account. */
-    fun seed(context: Context, accountId: String = AccountStore.active(context)) {
-        if (get(context, FIRST_ID, accountId) != null) return
-        val json = JSONObject()
-            .put("id", FIRST_ID)
-            .put("name", FIRST_NAME)
-            .put("updatedAt", System.currentTimeMillis())
-            .put("autoPlay", false)
-            .put("path", JSONArray())
-            .put("play", JSONArray())
-        write(context, FIRST_ID, json, accountId)
-    }
-
     fun list(context: Context, accountId: String = AccountStore.active(context)): List<EventRow> {
         val dir = dir(context, accountId)
         val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return emptyList()
@@ -137,8 +120,19 @@ object EventRows {
         return write(context, rowId, json, accountId)
     }
 
+    /** Renames a row, and creates it when it does not exist yet: a new row starts with its name. */
     fun rename(context: Context, rowId: String, name: String, accountId: String = AccountStore.active(context)): Boolean {
-        val current = get(context, rowId, accountId) ?: return false
+        val current = get(context, rowId, accountId)
+        if (current == null) {
+            val json = JSONObject()
+                .put("id", rowId)
+                .put("name", name)
+                .put("updatedAt", System.currentTimeMillis())
+                .put("autoPlay", false)
+                .put("path", JSONArray())
+                .put("play", JSONArray())
+            return write(context, rowId, json, accountId)
+        }
         val json = JSONObject()
             .put("id", rowId)
             .put("name", name)

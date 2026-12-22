@@ -37,22 +37,15 @@ class EventRowsTest {
     }
 
     @Test
-    fun theWindowStartsWithOnlyTheRowHeShowedAndItHasNoPath() {
-        EventRows.seed(context)
-        val rows = EventRows.list(context)
-        assertEquals(1, rows.size)
-        assertEquals("الصيد بالرمح تحت الماء", rows.first().name)
-        assertFalse(rows.first().pathTaught)
-        assertNull(rows.first().pathEvent)
-        // Seeding twice must not duplicate the row.
-        EventRows.seed(context)
-        assertEquals(1, EventRows.list(context).size)
+    fun aFreshInstallHasNoRowsAtAll() {
+        // Nothing is seeded: a row exists only because he made it.
+        assertTrue(EventRows.list(context).isEmpty())
     }
 
     @Test
     fun aTaughtPathAndItsStepsStayApartAndThePathConfirmsTheSelection() {
-        EventRows.seed(context)
-        val id = EventRows.FIRST_ID
+        val id = "underwater-spear"
+        EventRows.rename(context, id, "الصيد بالرمح تحت الماء")
         assertTrue(EventRows.saveSteps(context, id, "", EventRows.KIND_PATH, steps(3)))
         val afterPath = EventRows.get(context, id)!!
         assertEquals(3, afterPath.path.size)
@@ -72,8 +65,8 @@ class EventRowsTest {
 
     @Test
     fun clearingOneSideLeavesTheOtherAndRemovingTakesTheRowAway() {
-        EventRows.seed(context)
-        val id = EventRows.FIRST_ID
+        val id = "underwater-spear"
+        EventRows.rename(context, id, "الصيد بالرمح تحت الماء")
         EventRows.saveSteps(context, id, "", EventRows.KIND_PATH, steps(2))
         EventRows.saveSteps(context, id, "", EventRows.KIND_PLAY, steps(2))
         assertTrue(EventRows.clear(context, id, EventRows.KIND_PATH))

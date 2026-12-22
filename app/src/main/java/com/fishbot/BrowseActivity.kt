@@ -415,8 +415,8 @@ class BrowseActivity : Activity() {
         root.addView(title("الأحداث والأوضاع"))
         root.addView(sub("نافذة الأحداث هي المدخل: كل صف بيتعلم مرة، وبيتقفل لو مش موجود في الموسم"))
 
-        // The events window is the primary container: its rows are taught as he finds them.
-        EventRows.seed(this, accountId)
+        // The events window is the primary container: its rows are taught as he finds them, and
+        // nothing is seeded. An empty list is the honest state of a fresh install.
         val rows = EventRows.list(this, accountId)
         root.addView(sectionHeader("نافذة الأحداث (${rows.size})"))
         if (rows.isEmpty()) {
