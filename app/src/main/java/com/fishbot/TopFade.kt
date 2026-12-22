@@ -9,13 +9,9 @@ import android.util.AttributeSet
 import android.view.View
 
 /**
- * The top of the page: the same fade the bottom edge already has, mirrored. Opaque black at the
- * very top edge, still opaque under the floating pill, then easing to fully transparent with no
- * visible boundary anywhere in between. Content dissolves as it scrolls up into it and is never
- * cut across.
- *
- * It is the mirror of bg_bottom_fog, with the opaque part stretched down to the pill's bottom so
- * the pill always sits on solid black rather than on a half-faded row.
+ * The top of the page: opaque black from the very top edge down to the pill's bottom edge, then a
+ * short smooth dissolve (about 28dp) to fully transparent. Nothing below the tail is darkened, so
+ * the band hugs 303 and the pill instead of covering the page.
  */
 class TopFade @JvmOverloads constructor(
     context: Context,
@@ -47,10 +43,9 @@ class TopFade @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         val h = height
         if (h <= 0) return
-        // Four stops rather than two: solid at the top, solid under the pill, a long soft tail,
-        // and nothing at the end. The tail is what lets a card's own top edge emerge gradually
-        // instead of arriving at full brightness in one line.
-        val mid = ((opaqueUntil + 1f) / 2f).coerceIn(opaqueUntil + 0.01f, 0.99f)
+        // Four stops over a short tail: solid, solid at the pill's bottom, half way down the tail,
+        // then nothing. The tail is what lets a card edge emerge softly instead of stepping.
+        val mid = (opaqueUntil + (1f - opaqueUntil) * 0.55f).coerceIn(opaqueUntil + 0.01f, 0.99f)
         val s = shader ?: LinearGradient(
             0f, 0f, 0f, h.toFloat(),
             intArrayOf(
