@@ -5,16 +5,17 @@
   - canRequestTouchExplorationMode is declared false on purpose: touch exploration turns every
     touch into an accessibility event and leaves the device unresponsive, which is exactly what
     locked the phone twice.
-  - No key-event filtering flags: the service must not sit in front of the keyboard.
-  - canPerformGestures is only used for explicit dispatchGesture calls the user's run asks for,
-    never for a global interception of his touches.
+  - No key-event filtering flags and no magnification control: the service must not sit in
+    front of the keyboard or the screen.
+  - canPerformGestures is NOT requested: a service that can inject gestures is a service that
+    can hold the screen, and his phone must never be in that state again. Without it the bot
+    cannot tap; it reads and records only until he decides otherwise.
   - canRetrieveWindowContent is the reading permission and stays true.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault"
-    android:canPerformGestures="true"
     android:canRequestTouchExplorationMode="false"
     android:canRetrieveWindowContent="true"
     android:description="@string/a11y_desc"

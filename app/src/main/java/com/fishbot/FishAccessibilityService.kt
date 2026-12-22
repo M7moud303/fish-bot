@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
 import android.graphics.PixelFormat
+import android.content.res.Configuration
 import android.os.Build
 import android.os.SystemClock
 import android.graphics.Path
@@ -13,17 +14,62 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityManager
 
 class FishAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        // Before any other work: if this service could ever sit in front of his input, it goes
+        // away. Nothing is read, nothing is recorded, nothing is dispatched while it is unsafe.
+        if (!inputIsSafe()) {
+            disableSelf()
+            return
+        }
         instance = this
         Log.i(TAG, "FishAccessibilityService connected")
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // A configuration change can turn touch exploration on under us; check again immediately.
+        if (!inputIsSafe()) disableSelf()
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // The bot does not need accessibility events; it only needs to perform gestures.
+        // The bot does not need accessibility events; it only needs to read the screen. The check
+        // is repeated here so the service can never stay in front of input for more than a moment.
+        if (!inputIsSafe()) disableSelf()
+    }
+
+    /**
+     * True only while this service is purely a reader. Touch exploration, key filtering, motion
+     * event delivery and gesture injection are all input capture, and his phone must never be in
+     * that state again: any of them turns the service off at once.
+     */
+    private fun inputIsSafe(): Boolean {
+        return try {
+            val manager = getSystemService(AccessibilityManager::class.java)
+            if (manager != null && manager.isTouchExplorationEnabled) {
+                Log.w(TAG, "safety: touch exploration is on, disabling the service")
+                return false
+            }
+            val info = serviceInfo
+            if (info != null) {
+                val forbidden = AccessibilityServiceInfo.FLAG_REQUEST_TOUCH_EXPLORATION_MODE or
+                    AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS or
+                    AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS
+                if ((info.flags and forbidden) != 0) {
+                    Log.w(TAG, "safety: service flags ask for input, disabling the service")
+                    return false
+                }
+            }
+            true
+        } catch (t: Throwable) {
+            // An unreadable state is not a safe state.
+            Log.w(TAG, "safety: could not read service state, disabling the service")
+            false
+        }
     }
 
     override fun onInterrupt() {}
