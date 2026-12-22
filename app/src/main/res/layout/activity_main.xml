@@ -1291,7 +1291,7 @@
         android:paddingTop="14dp"
         android:paddingEnd="16dp"
         android:paddingBottom="16dp"
-        android:visibility="invisible">
+        >
 
         <TextView
             android:id="@+id/tvCompactTitle"
