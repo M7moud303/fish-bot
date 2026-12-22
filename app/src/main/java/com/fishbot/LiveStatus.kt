@@ -21,6 +21,13 @@ object LiveStatus {
     @Volatile var accountLine = ""
         private set
 
+    @Volatile private var gameLine = ""
+
+    /** Which game the session is watching, so the line answers that too while it records. */
+    fun onGame(packageName: String) {
+        gameLine = if (packageName.isBlank()) "" else "اللعبة: $packageName"
+    }
+
     fun onRecordingStarted(withImages: Boolean = true, automatic: Boolean = false) {
         recordingSince = SystemClock.elapsedRealtime()
         this.withImages = withImages
@@ -60,7 +67,7 @@ object LiveStatus {
 
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
-        val parts = ArrayList<String>(3)
+        val parts = ArrayList<String>(4)
         if (recordingSince > 0L) {
             parts.add(
                 when {
@@ -78,6 +85,7 @@ object LiveStatus {
             parts.add(touch)
         }
         if (accountLine.isNotEmpty()) parts.add(accountLine)
+        if (recordingSince > 0L && gameLine.isNotEmpty()) parts.add(gameLine)
         return parts.joinToString("\n")
     }
 }

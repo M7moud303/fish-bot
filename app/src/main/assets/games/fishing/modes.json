@@ -1,110 +1,111 @@
 {
   "version": 1,
+  "note": "The game's modes, Arabic as the game's own Arabic reference names them. A mode is one line here.",
   "modes": [
     {
       "id": "dungeons",
-      "name": "Dungeons",
-      "sub": ""
+      "name": "الزنزانات المحصّنة",
+      "sub": "Dungeons"
     },
     {
       "id": "team_dungeons",
-      "name": "Team Dungeons",
-      "sub": ""
+      "name": "فريق الزنزانات",
+      "sub": "Team Dungeons"
     },
     {
       "id": "hbm",
-      "name": "Here Be Monsters",
-      "sub": ""
+      "name": "زحف الوحوش",
+      "sub": "Here Be Monsters"
     },
     {
       "id": "team_hbm",
-      "name": "Team Here Be Monsters",
-      "sub": ""
+      "name": "فريق الموجات",
+      "sub": "Team Here Be Monsters"
     },
     {
       "id": "raid",
-      "name": "Raid",
-      "sub": ""
+      "name": "غزوة",
+      "sub": "Raid"
     },
     {
       "id": "arena",
-      "name": "Arena",
-      "sub": ""
+      "name": "حلبة الأبطال",
+      "sub": "Arena"
     },
     {
       "id": "lost_battlefield",
-      "name": "Lost Battlefield",
-      "sub": ""
+      "name": "القتال الضائع",
+      "sub": "Lost Battlefield"
     },
     {
       "id": "expedition",
-      "name": "Expedition",
-      "sub": ""
+      "name": "بعثة",
+      "sub": "Expedition"
     },
     {
       "id": "lost_realm",
-      "name": "Lost Realm",
-      "sub": ""
+      "name": "العالم الآخر",
+      "sub": "Lost Realm"
     },
     {
       "id": "labyrinth",
-      "name": "Labyrinth",
-      "sub": ""
+      "name": "المتاهة",
+      "sub": "Labyrinth"
     },
     {
       "id": "heroes_trial",
-      "name": "Heroes Trial",
-      "sub": ""
+      "name": "تجربة الأبطال",
+      "sub": "Heroes Trial"
     },
     {
       "id": "guild_wars",
-      "name": "Guild Wars",
-      "sub": ""
+      "name": "حرب النقابات",
+      "sub": "Guild Wars"
     },
     {
       "id": "torch_battle",
-      "name": "Torch Battle",
-      "sub": ""
+      "name": "معركة الشعلة",
+      "sub": "Torch Battle"
     },
     {
       "id": "fortress_feud",
-      "name": "Fortress Feud",
-      "sub": ""
+      "name": "غزو الصحراء",
+      "sub": "Fortress Feud"
     },
     {
       "id": "challenge_boss",
-      "name": "Challenge a Boss",
-      "sub": ""
+      "name": "تحدي زعيم الوحوش",
+      "sub": "Challenge a Boss"
     },
     {
       "id": "challenge_warden",
-      "name": "Challenge a Warden",
-      "sub": ""
+      "name": "تحدي الحارس",
+      "sub": "Challenge a Warden"
     },
     {
       "id": "arid_ruins",
-      "name": "Arid Ruins",
-      "sub": ""
+      "name": "واحة الأطلال",
+      "sub": "Arid Ruins"
     },
     {
       "id": "forgotten_trial",
-      "name": "Forgotten Trial",
-      "sub": ""
+      "name": "التجربة المنسية",
+      "sub": "Forgotten Trial"
     },
     {
       "id": "lostland",
-      "name": "Lostland",
-      "sub": ""
+      "name": "أرض الأحلام",
+      "sub": "Lostland"
     },
     {
       "id": "blitz_gauntlet",
-      "name": "Blitz Gauntlet",
-      "sub": ""
+      "name": "الحرب الخاطفة",
+      "sub": "Blitz Gauntlet"
     },
     {
       "id": "castle_crisis",
-      "name": "Castle Crisis",
-      "sub": "Archdemon · Avaricer · Impster · Ember Army"
+      "name": "الغزاة",
+      "sub": "Castle Crisis · Archdemon · Avaricer · Impster · Ember Army"
     }
   ]
 }

@@ -25,6 +25,10 @@ object AutoRecord {
     @Volatile
     private var startedCapture = false
 
+    /** Set while a session is being recorded for one mode: (modeId, KIND_PATH or KIND_PLAY). */
+    @Volatile
+    private var recordTarget: Pair<String, String>? = null
+
     /** True between asking the system for capture and its answer. */
     @Volatile
     var awaitingConsent = false
@@ -99,6 +103,20 @@ object AutoRecord {
         }
     }
 
+    /** Records a session that will be saved as one mode's path, or as its steps inside. */
+    fun startModeRecord(context: Context, modeId: String, kind: String) {
+        if (EventRecorder.active) {
+            Toast.makeText(context, "فيه تسجيل شغال — اقف الأول", Toast.LENGTH_SHORT).show()
+            return
+        }
+        recordTarget = modeId to kind
+        start(context)
+    }
+
+    fun cancelModeRecord() {
+        recordTarget = null
+    }
+
     fun start(context: Context) {
         if (EventRecorder.active) return
         learnGamePackage(context, FishAccessibilityService.instance?.lastForegroundPackage)
@@ -156,6 +174,7 @@ object AutoRecord {
         EventRecorder.start()
         RecordDiag.reset()
         LiveStatus.onRecordingStarted(withImages = withImages, automatic = startedAutomatically)
+        LiveStatus.onGame(gamePackage(context))
         val account = AccountStore.activeLabel(context)
         SafetyLog.write(context, "recording started on $account" + if (withImages) "" else " (no images)")
         Toast.makeText(
@@ -185,6 +204,24 @@ object AutoRecord {
         val steps = EventRecorder.stop()
         FishAccessibilityService.instance?.stopTapCapture()
         LiveStatus.onRecordingStopped()
+        val target = recordTarget
+        recordTarget = null
+        if (target != null) {
+            val (modeId, kind) = target
+            val saved = ModeCatalogue.saveSteps(context, modeId, kind, steps)
+            SafetyLog.write(
+                context,
+                if (saved) "mode $modeId: $kind saved (${steps.size} steps)"
+                else "mode $modeId: $kind save failed (${steps.size} steps)"
+            )
+            Toast.makeText(
+                context,
+                if (saved) "اتحفظ: ${steps.size} خطوة"
+                else "مش قادر أحفظ — مفيش خطوات",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         if (steps.isEmpty()) {
             SafetyLog.write(context, "recording stopped: nothing was captured — ${RecordDiag.summary()}")
             return

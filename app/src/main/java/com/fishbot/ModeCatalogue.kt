@@ -69,12 +69,16 @@ object ModeCatalogue {
         return out
     }
 
-    fun load(context: Context): List<ModeEntry> =
-        modes(context).map { entry(context, it.id) ?: ModeEntry(it) }
+    fun load(context: Context, accountId: String = AccountStore.active(context)): List<ModeEntry> =
+        modes(context).map { entry(context, it.id, accountId) ?: ModeEntry(it) }
 
-    fun entry(context: Context, modeId: String): ModeEntry? {
+    fun entry(
+        context: Context,
+        modeId: String,
+        accountId: String = AccountStore.active(context)
+    ): ModeEntry? {
         val mode = modes(context).firstOrNull { it.id == modeId } ?: return null
-        val file = fileFor(context, modeId)
+        val file = fileFor(context, modeId, accountId)
         if (!file.isFile) return ModeEntry(mode)
         val json = try {
             JSONObject(file.readText())
@@ -94,11 +98,12 @@ object ModeCatalogue {
         context: Context,
         modeId: String,
         kind: String,
-        steps: List<EventRecorder.Step>
+        steps: List<EventRecorder.Step>,
+        accountId: String = AccountStore.active(context)
     ): Boolean {
         val mode = modes(context).firstOrNull { it.id == modeId } ?: return false
         if (steps.isEmpty()) return false
-        val images = AccountStore.imagesDir(context).apply { mkdirs() }
+        val images = AccountStore.imagesDir(context, accountId).apply { mkdirs() }
         val array = JSONArray()
         var written = 0
         for ((i, step) in steps.withIndex()) {
@@ -121,18 +126,23 @@ object ModeCatalogue {
             )
         }
         if (written == 0) return false
-        val current = entry(context, modeId) ?: ModeEntry(mode)
+        val current = entry(context, modeId, accountId) ?: ModeEntry(mode)
         val json = JSONObject()
             .put("id", modeId)
             .put("name", mode.name)
             .put("path", if (kind == KIND_PATH) array else JSONArray().also { a -> current.path.forEach { a.put(stepJson(it)) } })
             .put("play", if (kind == KIND_PLAY) array else JSONArray().also { a -> current.play.forEach { a.put(stepJson(it)) } })
             .put("autoPlay", current.autoPlay)
-        return write(context, modeId, json)
+        return write(context, modeId, accountId, json)
     }
 
-    fun setAutoPlay(context: Context, modeId: String, on: Boolean): Boolean {
-        val current = entry(context, modeId) ?: return false
+    fun setAutoPlay(
+        context: Context,
+        modeId: String,
+        on: Boolean,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val current = entry(context, modeId, accountId) ?: return false
         val json = JSONObject()
             .put("id", modeId)
             .put("name", current.mode.name)
@@ -140,22 +150,27 @@ object ModeCatalogue {
             .put("play", JSONArray().also { a -> current.play.forEach { a.put(stepJson(it)) } })
             // Playing inside a mode only ever happens when he turned it on for that mode.
             .put("autoPlay", on && current.playTaught)
-        return write(context, modeId, json)
+        return write(context, modeId, accountId, json)
     }
 
-    fun clear(context: Context, modeId: String, kind: String): Boolean {
-        val current = entry(context, modeId) ?: return false
+    fun clear(
+        context: Context,
+        modeId: String,
+        kind: String,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val current = entry(context, modeId, accountId) ?: return false
         val json = JSONObject()
             .put("id", modeId)
             .put("name", current.mode.name)
             .put("path", JSONArray().also { a -> if (kind != KIND_PATH) current.path.forEach { a.put(stepJson(it)) } })
             .put("play", JSONArray().also { a -> if (kind != KIND_PLAY) current.play.forEach { a.put(stepJson(it)) } })
             .put("autoPlay", if (kind == KIND_PLAY) false else current.autoPlay)
-        return write(context, modeId, json)
+        return write(context, modeId, accountId, json)
     }
 
-    private fun write(context: Context, modeId: String, json: JSONObject): Boolean = try {
-        val file = fileFor(context, modeId)
+    private fun write(context: Context, modeId: String, accountId: String, json: JSONObject): Boolean = try {
+        val file = fileFor(context, modeId, accountId)
         file.parentFile?.mkdirs()
         file.writeText(json.toString(2))
         true
@@ -163,9 +178,11 @@ object ModeCatalogue {
         false
     }
 
-    private fun fileFor(context: Context, modeId: String) = File(modesDir(context), "$modeId.json")
+    private fun fileFor(context: Context, modeId: String, accountId: String) =
+        File(modesDir(context, accountId), "$modeId.json")
 
-    private fun modesDir(context: Context) = File(AccountStore.dir(context), "modes")
+    private fun modesDir(context: Context, accountId: String) =
+        File(AccountStore.dir(context, accountId), "modes")
 
     private fun stepJson(step: FlowStep): JSONObject = JSONObject()
         .put("id", step.id)

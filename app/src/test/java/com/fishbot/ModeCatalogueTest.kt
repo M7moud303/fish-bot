@@ -40,8 +40,10 @@ class ModeCatalogueTest {
     fun theListIsTheGamesOwnAndEveryModeStartsUnTaught() {
         val modes = ModeCatalogue.modes(context)
         assertEquals(21, modes.size)
-        assertEquals("Dungeons", modes.first().name)
-        assertEquals("Castle Crisis", modes.last().name)
+        // The names are the game's own Arabic ones, with the English beside them.
+        assertEquals("الزنزانات المحصّنة", modes.first().name)
+        assertEquals("Dungeons", modes.first().sub)
+        assertEquals("الغزاة", modes.last().name)
         assertTrue(modes.last().sub.contains("Ember Army"))
         val entries = ModeCatalogue.load(context)
         assertEquals(21, entries.size)

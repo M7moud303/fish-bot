@@ -300,6 +300,8 @@ class CaptureService : Service() {
     private var config: BotConfig = BotConfig()
     private var flowRunner: FlowRunner? = null
     private var flowTried = false
+    private var modeRunner: FlowRunner? = null
+    private var modeId: String? = null
     private var flowTapRefused = false
     private var flowScreenWidth = 0
     private var autopilotSeenGeneration = -1
@@ -411,6 +413,8 @@ class CaptureService : Service() {
         paused = false
         flowRunner = null
         flowTried = false
+        modeRunner = null
+        modeId = null
         flowTapRefused = false
         appContext = applicationContext
         SessionStats.beginSession(this)
@@ -601,7 +605,11 @@ class CaptureService : Service() {
             }
 
             EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSize().first.toFloat() / bmp.width else 1f)
-            runFlow(bmp, now)
+            if (ModeRun.pending() != null || ModeRun.running != null) {
+                runMode(bmp, now)
+            } else {
+                runFlow(bmp, now)
+            }
         } catch (e: Exception) {
             noteError("حفظ الفريم فشل: ${e.message}")
             status = "خطأ في الحفظ: ${e.message}"
@@ -716,6 +724,98 @@ class CaptureService : Service() {
             }
         }, { stopSelf() })
         flowStatus = runner.status
+    }
+
+    /**
+     * Takes him into one mode, and only then, and only if he turned that mode's switch on, plays the
+     * steps inside it. Every tap goes through the same gate and the same watchdogs as the autopilot,
+     * and an unconfirmed account still stops everything before the first step.
+     */
+    private fun runMode(bmp: Bitmap, now: Long) {
+        var runner = modeRunner
+        if (runner == null) {
+            val id = modeId ?: ModeRun.take() ?: return
+            modeId = id
+            val entry = ModeCatalogue.entry(this, id)
+            if (entry == null || !entry.pathTaught) {
+                log("mode: مفيش مسار متعلم لـ${entry?.mode?.name ?: id} — مش هبدأ")
+                ModeRun.report("مفيش مسار لـ${entry?.mode?.name ?: id}")
+                endMode()
+                return
+            }
+            if (!AccountStore.isConfirmed(this)) {
+                log("mode: الحساب مش متأكد — مش هبدأ المسار")
+                ModeRun.report("الحساب مش متأكد — وقفت")
+                endMode()
+                return
+            }
+            TapGate.monitorOnly = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
+            TapGate.runActive = true
+            runner = buildModeRunner(entry.pathEvent) { afterPath(id) }
+            modeRunner = runner
+            ModeRun.report("رايح ${entry.mode.name}")
+            log("mode: بدأت المسار لـ${entry.mode.name}")
+        }
+        val live = modeRunner ?: return
+        if (live.isAborted) {
+            TapGate.close(live.status)
+            ModeRun.report(live.status)
+            endMode()
+            return
+        }
+        TapGate.runActive = true
+        if (flowScreenWidth == 0) flowScreenWidth = screenSize().first
+        live.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
+        live.onFrame(bmp, now, { x, y ->
+            val service = FishAccessibilityService.instance
+            service != null && service.tap(x, y, respectCatchLimit = false)
+        }, {})
+        flowStatus = live.status
+        ModeRun.report(live.status)
+    }
+
+    /** The path arrived. Only his own switch for this mode can let anything run inside it. */
+    private fun afterPath(id: String) {
+        val entry = ModeCatalogue.entry(this, id)
+        val play = entry?.playEvent
+        if (play == null) {
+            log("mode: وصلت ${entry?.mode?.name ?: id} — المسار بيوصلك وبس")
+            ModeRun.report("وصلت ${entry?.mode?.name ?: id}")
+            endMode()
+            return
+        }
+        log("mode: ${entry?.mode?.name} — التشغيل جوه المود اتفعّل، ببدأ الخطوات")
+        ModeRun.report("جوه ${entry?.mode?.name}")
+        modeRunner = buildModeRunner(play) {
+            ModeRun.report("خلص ${entry?.mode?.name}")
+            endMode()
+        }
+    }
+
+    private fun buildModeRunner(event: FlowEvent?, done: () -> Unit): FlowRunner? {
+        if (event == null) {
+            endMode()
+            return null
+        }
+        return FlowRunner(
+            context = this,
+            flow = Flow(emptyList()),
+            state = FlowState(this),
+            monitorOnly = TapGate.monitorOnly,
+            accountConfirmed = AccountStore.isConfirmed(this),
+            onlyEventId = null,
+            directEvent = event,
+            onDirectFinished = done,
+            loadTemplate = ::loadStepTemplate,
+            log = { line -> log("mode: $line") }
+        )
+    }
+
+    private fun endMode() {
+        modeRunner = null
+        modeId = null
+        TapGate.runActive = false
+        ModeRun.finish()
     }
 
     private fun loadStepTemplate(path: String): Bitmap? = FlowLoader.openImage(this, path)

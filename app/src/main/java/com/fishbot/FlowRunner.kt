@@ -21,6 +21,10 @@ class FlowRunner(
     private val monitorOnly: Boolean,
     private val accountConfirmed: Boolean,
     private val onlyEventId: String?,
+    /** One event to play on its own, without looking for it on any screen. */
+    private val directEvent: FlowEvent? = null,
+    /** Called once the direct event finished cleanly; the caller decides what comes next. */
+    private val onDirectFinished: (() -> Unit)? = null,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit,
     /** Where a template was found; injectable so tests can drive the tap branch for certain. */
@@ -31,6 +35,9 @@ class FlowRunner(
     private enum class Phase { DISCOVER, PLAY, RESCAN }
 
     private val templates = HashMap<String, Bitmap?>()
+    private var directStarted = false
+    private var finished = false
+    private var stepRetries = 0
     private val queue = ArrayDeque<FlowEvent>()
     private var phase = Phase.DISCOVER
     private var current: FlowEvent? = null
@@ -69,6 +76,7 @@ class FlowRunner(
     private val repeatGapMs = 1200L
     private val maxRepeatsPerStep = 12
     private val unchangedTapsToAbort = 3
+    private val MAX_STEP_RETRIES = 3
 
     private fun template(path: String): Bitmap? = templates.getOrPut(path) { loadTemplate(path) }
 
@@ -165,12 +173,20 @@ class FlowRunner(
         state.mark(event.id, FlowState.DONE)
         EventStore.noteSuccess(context, event.id)
         log("خلص ${event.name} ✅")
+        if (directEvent != null) {
+            // A direct run ends here, cleanly: nothing else is queued and nothing else may run.
+            finished = true
+            status = "خلص ${event.name}"
+            onDirectFinished?.invoke()
+            return
+        }
         nextEvent()
     }
 
     private fun advanceStep() {
         val event = current ?: return
         repeatsThisStep = 0
+        stepRetries = 0
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
@@ -181,8 +197,8 @@ class FlowRunner(
 
     /** Called with each processed frame. */
     fun onFrame(screen: Bitmap, nowMs: Long, tap: (Float, Float) -> Boolean, stop: () -> Unit) {
-        if (flow.isEmpty) return
-        if (aborted) return
+        if (flow.isEmpty && directEvent == null) return
+        if (aborted || finished) return
         stopFn = stop
         if (runStartedAt == 0L) runStartedAt = nowMs
         // Watchdog: a run has a ceiling, so a stuck screen can never become an all-night session.
@@ -198,6 +214,16 @@ class FlowRunner(
             TapGate.close("الحساب مش متأكد")
             stop()
             return
+        }
+        // A direct run is one sequence, played as it was taught: no scanning, no other event.
+        if (directEvent != null && !directStarted) {
+            directStarted = true
+            current = directEvent
+            phase = Phase.PLAY
+            stepIndex = 0
+            stepStartedAt = 0L
+            status = "${directEvent.name} • بداية"
+            log("ببدأ ${directEvent.name}")
         }
         when (phase) {
             Phase.DISCOVER -> {
@@ -302,18 +328,21 @@ class FlowRunner(
         }
 
         if (nowMs - stepStartedAt >= step.timeoutMs) {
+            // A step that cannot be matched with confidence ends the run and says which one it was.
+            // Skipping or retrying for ever would mean acting on a screen nobody verified.
             when (step.fallback) {
                 StepFallback.RETRY -> {
+                    stepRetries++
+                    if (stepRetries > MAX_STEP_RETRIES) {
+                        abort("الخطوة ${step.id} مش اتطابقت — وقفت بدل ما أخمّن")
+                        return
+                    }
                     stepStartedAt = nowMs
-                    log("مش لاقي ${step.id} — بحاول تاني")
+                    log("مش لاقي ${step.id} — محاولة ${stepRetries + 1}")
                 }
-                StepFallback.SKIP -> {
-                    log("مش لاقي ${step.id} — بعديه")
-                    state.mark(event.id, FlowState.SKIPPED)
-                    advanceStep()
-                }
-                StepFallback.STOP -> {
-                    abort("الخطوة ${step.id} مش ظهرت")
+                StepFallback.SKIP, StepFallback.STOP -> {
+                    abort("الخطوة ${step.id} مش ظهرت — وقفت")
+                    return
                 }
             }
         }
