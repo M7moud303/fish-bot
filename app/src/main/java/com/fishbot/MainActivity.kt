@@ -35,12 +35,10 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
-    private lateinit var btnFloat: Button
-    private lateinit var floatBar: View
+    private lateinit var pageHeader: View
     private lateinit var mainScrollView: android.widget.ScrollView
-    private var floatShown = false
     private lateinit var tvLargeTitle: TextView
-    private lateinit var tvCompactTitle: TextView
+    private lateinit var tvTagline: TextView
     private lateinit var configRows: LinearLayout
     private lateinit var tvCatchLimitTitle: TextView
     private lateinit var tvSaveRateTitle: TextView
@@ -94,9 +92,6 @@ class MainActivity : Activity() {
     private lateinit var tvLiveSaved: TextView
     private lateinit var tvLiveSaveRate: TextView
     private var backdrop: BackdropView? = null
-    private lateinit var headerPinned: View
-    private lateinit var headerStrip: View
-    private lateinit var frostedHeader: FrostedHeader
 
     /** Fish the bot may catch this session; 10 at the start, 20 fully upgraded. */
     private var catchLimit = BotConfig.MIN_CATCH_LIMIT
@@ -147,9 +142,8 @@ class MainActivity : Activity() {
 
         btnPrimary = findViewById(R.id.btnPrimary)
         tvLargeTitle = findViewById(R.id.tvLargeTitle)
-        tvCompactTitle = findViewById(R.id.tvCompactTitle)
-        btnFloat = findViewById(R.id.btnFloat)
-        floatBar = findViewById(R.id.headerStrip)
+        tvTagline = findViewById(R.id.tvTagline)
+        pageHeader = findViewById(R.id.pageHeader)
         mainScrollView = findViewById(R.id.mainScrollView)
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
@@ -211,10 +205,6 @@ class MainActivity : Activity() {
         tvLiveSaved = findViewById(R.id.tvLiveSaved)
         tvLiveSaveRate = findViewById(R.id.tvLiveSaveRate)
         backdrop = null // the page-wide halo is gone: the only wash left is the bottom fog
-        headerPinned = findViewById(R.id.headerPinned)
-        headerStrip = findViewById(R.id.headerStrip)
-        frostedHeader = findViewById(R.id.frostedHeader)
-        frostedHeader.source = mainScrollView
 
         catchLimit = BotConfigLoader.load(this).catchLimit
             .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
@@ -228,29 +218,23 @@ class MainActivity : Activity() {
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
         btnPrimary.setOnClickListener { performPrimaryAction() }
-        btnFloat.setOnClickListener { performPrimaryAction() }
-        // Hidden until the in-page pill scrolls away, so it must not eat taps in the meantime.
-        btnFloat.isClickable = false
-        floatBar.alpha = 0f
-        floatBar.visibility = View.INVISIBLE
-        // Wi-Fi style title: big while the page is at the top, compact once the page's own
-        // capture pill starts to slide under the strip, and big again the moment it comes back.
+        // Pure black, no bar and no strip: scrolling only shrinks 303 and tightens the pill under
+        // it, the way Settings collapses its title. The page keeps clear of the header by padding
+        // its content by the header's own height.
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
-        // The strip is exactly as tall as the bar inside it. Its blur view is match_parent, so
-        // without this the wrap_content strip would measure to the whole page and the frost would
-        // cover the screen instead of the bar.
-        headerPinned.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val barHeight = v.height + dp(20)
-            if (barHeight > dp(20) && headerStrip.layoutParams?.height != barHeight) {
-                headerStrip.layoutParams = headerStrip.layoutParams.apply { height = barHeight }
-                frostedHeader.refresh(force = true)
-                onPageScroll()
+        pageHeader.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val content = mainScrollView.getChildAt(0)
+            if (content != null && content.paddingTop != v.height + dp(6)) {
+                content.setPadding(
+                    content.paddingLeft, v.height + dp(6),
+                    content.paddingRight, content.paddingBottom
+                )
             }
+            onPageScroll()
         }
-        floatBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
         btnPrimary.post { updateGlowCenter() }
-        floatBar.post { onPageScroll() }
+        pageHeader.post { onPageScroll() }
 
         tvStopFinal.setOnClickListener {
             stopService(Intent(this, CaptureService::class.java))
@@ -308,7 +292,7 @@ class MainActivity : Activity() {
         }
         val content = findViewById<View>(android.R.id.content)
         val scroll = findViewById<View>(R.id.mainScrollView)
-        val floatBar = findViewById<View>(R.id.headerPinned)
+        val header = findViewById<View>(R.id.pageHeader)
         content.setOnApplyWindowInsetsListener { _, insets ->
             val top: Int
             val bottom: Int
@@ -324,8 +308,8 @@ class MainActivity : Activity() {
                 @Suppress("DEPRECATION")
                 bottom = insets.systemWindowInsetBottom
             }
-            floatBar.setPadding(
-                floatBar.paddingLeft, dp(12) + top, floatBar.paddingRight, floatBar.paddingBottom
+            header.setPadding(
+                header.paddingLeft, dp(12) + top, header.paddingRight, header.paddingBottom
             )
             scroll.setPadding(scroll.paddingLeft, top, scroll.paddingRight, bottom)
             insets
@@ -437,9 +421,8 @@ class MainActivity : Activity() {
         }
         btnPrimary.setText(actionText)
         btnPrimary.setBackgroundResource(actionBackground)
-        btnFloat.setText(actionText)
-        btnFloat.setBackgroundResource(actionBackground)
-        updateFloatButton()
+        btnPrimary.setText(actionText)
+        btnPrimary.setBackgroundResource(actionBackground)
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
         refreshStats()
@@ -849,47 +832,25 @@ class MainActivity : Activity() {
      * Exactly one capture pill is on screen: the in-page one at the top of the page, and the
      * floating one only once the in-page button has scrolled away. The change fades in and out.
      */
-    private fun updateFloatButton() {
-        onPageScroll()
-    }
-
     /**
-     * Drives the pinned strip from where the page's own capture pill is. The strip appears the
-     * moment that pill starts to slide under it, so the pill is never sliced by a hard edge, and
-     * it goes away again when the pill is back in the open. Everything is set straight away, with
-     * no animator, so the strip is there on the frame the page moves.
+     * The collapsing title. There is no bar behind it: 303 simply shrinks in place and the pill
+     * rises to sit under it as the page moves, and everything comes back the moment the page is
+     * at the top again. Nothing is drawn behind them, so no surface can ever stack up.
      */
     private fun onPageScroll() {
-        if (!::btnFloat.isInitialized) return
-        // Where the page's own pill is, in the page's own coordinates, against the strip's bottom.
-        // The bar appears once the page's own pill is completely behind it: before that the pill
-        // is still on the page, and two pills must never be on screen at the same time.
-        val pillGone = contentTop(btnPrimary) + btnPrimary.height <=
-            mainScrollView.scrollY + headerPinned.height
-        val show = pillGone
-        btnPrimary.alpha = if (show) 0f else 1f
-        tvLargeTitle.alpha = if (show) 0.15f else 1f
-        if (show == floatShown) {
-            if (show) frostedHeader.refresh()
-            return
-        }
-        floatShown = show
-        btnFloat.isClickable = show
-        floatBar.alpha = if (show) 1f else 0f
-        floatBar.visibility = if (show) View.VISIBLE else View.INVISIBLE
-        if (show) frostedHeader.refresh()
-        updateGlowCenter()
-    }
-
-    /** Distance of a view from the top of the scrolling content, in the content's own pixels. */
-    private fun contentTop(view: View): Int {
-        var y = 0
-        var cur: View? = view
-        while (cur != null && cur !== mainScrollView) {
-            y += cur.top
-            cur = cur.parent as? View
-        }
-        return y
+        if (!::tvLargeTitle.isInitialized || !::btnPrimary.isInitialized) return
+        val distance = dp(96).toFloat().coerceAtLeast(1f)
+        val progress = (mainScrollView.scrollY / distance).coerceIn(0f, 1f)
+        val scale = 1f - 0.45f * progress
+        tvLargeTitle.pivotX = tvLargeTitle.width / 2f
+        tvLargeTitle.pivotY = 0f
+        tvLargeTitle.scaleX = scale
+        tvLargeTitle.scaleY = scale
+        if (::tvTagline.isInitialized) tvTagline.alpha = 1f - progress
+        val lift = tvLargeTitle.height * (1f - scale)
+        btnPrimary.translationY = -lift
+        tvStopFinal.translationY = -lift
+        tvNote.translationY = -lift
     }
 
     /** Nothing glows over the page any more; the bottom fog is the only gradient on it. */
