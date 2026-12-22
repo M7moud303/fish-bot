@@ -1,110 +1,110 @@
 {
-  "version": 1,
-  "note": "The game's modes, Arabic as the game's own Arabic reference names them. A mode is one line here.",
+  "version": 2,
+  "note": "The game's modes. \"name\" stays empty until the Arabic string is read off the game's own screen; the list then shows the English name alone rather than an invented one.",
   "modes": [
     {
       "id": "dungeons",
-      "name": "الزنزانات المحصّنة",
+      "name": "",
       "sub": "Dungeons"
     },
     {
       "id": "team_dungeons",
-      "name": "فريق الزنزانات",
+      "name": "",
       "sub": "Team Dungeons"
     },
     {
       "id": "hbm",
-      "name": "زحف الوحوش",
+      "name": "",
       "sub": "Here Be Monsters"
     },
     {
       "id": "team_hbm",
-      "name": "فريق الموجات",
+      "name": "",
       "sub": "Team Here Be Monsters"
     },
     {
       "id": "raid",
-      "name": "غزوة",
+      "name": "",
       "sub": "Raid"
     },
     {
       "id": "arena",
-      "name": "حلبة الأبطال",
+      "name": "",
       "sub": "Arena"
     },
     {
       "id": "lost_battlefield",
-      "name": "القتال الضائع",
+      "name": "",
       "sub": "Lost Battlefield"
     },
     {
       "id": "expedition",
-      "name": "بعثة",
+      "name": "",
       "sub": "Expedition"
     },
     {
       "id": "lost_realm",
-      "name": "العالم الآخر",
+      "name": "",
       "sub": "Lost Realm"
     },
     {
       "id": "labyrinth",
-      "name": "المتاهة",
+      "name": "",
       "sub": "Labyrinth"
     },
     {
       "id": "heroes_trial",
-      "name": "تجربة الأبطال",
+      "name": "",
       "sub": "Heroes Trial"
     },
     {
       "id": "guild_wars",
-      "name": "حرب النقابات",
+      "name": "",
       "sub": "Guild Wars"
     },
     {
       "id": "torch_battle",
-      "name": "معركة الشعلة",
+      "name": "",
       "sub": "Torch Battle"
     },
     {
       "id": "fortress_feud",
-      "name": "غزو الصحراء",
+      "name": "",
       "sub": "Fortress Feud"
     },
     {
       "id": "challenge_boss",
-      "name": "تحدي زعيم الوحوش",
+      "name": "",
       "sub": "Challenge a Boss"
     },
     {
       "id": "challenge_warden",
-      "name": "تحدي الحارس",
+      "name": "",
       "sub": "Challenge a Warden"
     },
     {
       "id": "arid_ruins",
-      "name": "واحة الأطلال",
+      "name": "",
       "sub": "Arid Ruins"
     },
     {
       "id": "forgotten_trial",
-      "name": "التجربة المنسية",
+      "name": "",
       "sub": "Forgotten Trial"
     },
     {
       "id": "lostland",
-      "name": "أرض الأحلام",
+      "name": "",
       "sub": "Lostland"
     },
     {
       "id": "blitz_gauntlet",
-      "name": "الحرب الخاطفة",
+      "name": "",
       "sub": "Blitz Gauntlet"
     },
     {
       "id": "castle_crisis",
-      "name": "الغزاة",
+      "name": "",
       "sub": "Castle Crisis · Archdemon · Avaricer · Impster · Ember Army"
     }
   ]

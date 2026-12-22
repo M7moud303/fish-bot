@@ -302,6 +302,8 @@ class CaptureService : Service() {
     private var flowTried = false
     private var modeRunner: FlowRunner? = null
     private var modeId: String? = null
+    /** True when this capture was started only to take him into a mode, so it ends with the run. */
+    private var forMode = false
     private var flowTapRefused = false
     private var flowScreenWidth = 0
     private var autopilotSeenGeneration = -1
@@ -371,16 +373,30 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        if (Build.VERSION.SDK_INT >= 29) {
-            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        } else {
-            startForeground(1, n)
+        // Android 12+ can refuse a foreground start outright; a refusal must leave a sentence in
+        // the log and a stopped service, never an exception out of onStartCommand.
+        val foreground = try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(1, n)
+            }
+            true
+        } catch (e: Throwable) {
+            log("start: foreground refused: ${e.message}")
+            noteError("التقاط الشاشة اترفض من النظام: ${e.message ?: "من غير سبب"}")
+            false
+        }
+        if (!foreground) {
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         log("start: foreground ok")
 
         loadCatchLimit(this)
 
+        forMode = intent?.getBooleanExtra("forMode", false) ?: false
         val code = intent?.getIntExtra("code", 0) ?: 0
         val data = intent?.getParcelableExtra<Intent>("data")
         if (data == null) {
@@ -738,8 +754,8 @@ class CaptureService : Service() {
             modeId = id
             val entry = ModeCatalogue.entry(this, id)
             if (entry == null || !entry.pathTaught) {
-                log("mode: مفيش مسار متعلم لـ${entry?.mode?.name ?: id} — مش هبدأ")
-                ModeRun.report("مفيش مسار لـ${entry?.mode?.name ?: id}")
+                log("mode: مفيش مسار متعلم لـ${entry?.mode?.title ?: id} — مش هبدأ")
+                ModeRun.report("مفيش مسار لـ${entry?.mode?.title ?: id}")
                 endMode()
                 return
             }
@@ -753,8 +769,8 @@ class CaptureService : Service() {
             TapGate.runActive = true
             runner = buildModeRunner(entry.pathEvent) { afterPath(id) }
             modeRunner = runner
-            ModeRun.report("رايح ${entry.mode.name}")
-            log("mode: بدأت المسار لـ${entry.mode.name}")
+            ModeRun.report("رايح ${entry.mode.title}")
+            log("mode: بدأت المسار لـ${entry.mode.title}")
         }
         val live = modeRunner ?: return
         if (live.isAborted) {
@@ -779,15 +795,15 @@ class CaptureService : Service() {
         val entry = ModeCatalogue.entry(this, id)
         val play = entry?.playEvent
         if (play == null) {
-            log("mode: وصلت ${entry?.mode?.name ?: id} — المسار بيوصلك وبس")
-            ModeRun.report("وصلت ${entry?.mode?.name ?: id}")
+            log("mode: وصلت ${entry?.mode?.title ?: id} — المسار بيوصلك وبس")
+            ModeRun.report("وصلت ${entry?.mode?.title ?: id}")
             endMode()
             return
         }
-        log("mode: ${entry?.mode?.name} — التشغيل جوه المود اتفعّل، ببدأ الخطوات")
-        ModeRun.report("جوه ${entry?.mode?.name}")
+        log("mode: ${entry?.mode?.title} — التشغيل جوه المود اتفعّل، ببدأ الخطوات")
+        ModeRun.report("جوه ${entry?.mode?.title}")
         modeRunner = buildModeRunner(play) {
-            ModeRun.report("خلص ${entry?.mode?.name}")
+            ModeRun.report("خلص ${entry?.mode?.title}")
             endMode()
         }
     }
@@ -816,6 +832,11 @@ class CaptureService : Service() {
         modeId = null
         TapGate.runActive = false
         ModeRun.finish()
+        // A capture that existed only for this run does not outlive it.
+        if (forMode) {
+            forMode = false
+            stopSelf()
+        }
     }
 
     private fun loadStepTemplate(path: String): Bitmap? = FlowLoader.openImage(this, path)
@@ -913,6 +934,10 @@ class CaptureService : Service() {
         savedFps = 0.0
         synchronized(captureTimes) { captureTimes.clear() }
         synchronized(saveTimes) { saveTimes.clear() }
+        modeRunner = null
+        modeId = null
+        ModeRun.finish()
+        TapGate.close("الخدمة وقفت")
         activeService = null
         frameWidth = 0
         frameHeight = 0

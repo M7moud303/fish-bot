@@ -34,6 +34,9 @@ object AutoRecord {
     var awaitingConsent = false
         private set
 
+    @Volatile
+    private var awaitingChain = false
+
     /** Set once the profile has been read, so a foreground change never re-reads the assets. */
     @Volatile
     private var profileLoaded = false
@@ -140,6 +143,7 @@ object AutoRecord {
     /** The system dialog came back yes: wait for the service to come up, then record. */
     fun onConsentGranted(context: Context) {
         awaitingConsent = false
+        awaitingChain = true
         startedCapture = true
         waitForCapture(context, 0)
     }
@@ -147,10 +151,13 @@ object AutoRecord {
     /** The system dialog came back no: record what can be recorded, and say so. */
     fun onConsentDenied(context: Context) {
         awaitingConsent = false
+        awaitingChain = false
         startWithoutImages(context)
     }
 
     private fun waitForCapture(context: Context, attempt: Int) {
+        // The chain belongs to the session that asked for it: a cancelled one starts nothing.
+        if (!awaitingChain) return
         if (CaptureService.running) {
             startNow(context, withImages = true)
             return
@@ -165,6 +172,7 @@ object AutoRecord {
 
     private fun startNow(context: Context, withImages: Boolean) {
         if (EventRecorder.active) return
+        awaitingChain = false
         val service = FishAccessibilityService.instance
         if (service == null || !service.startTapCapture(requireFrames = withImages)) {
             SafetyLog.write(context, "recording not started: the service cannot see the screen")

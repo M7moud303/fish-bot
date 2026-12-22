@@ -7,8 +7,15 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
 
-/** One of the game's modes, exactly as the profile lists them. */
-data class GameMode(val id: String, val name: String, val sub: String)
+/**
+ * One of the game's modes, exactly as the profile lists them. [name] is the Arabic string and is
+ * empty until it has been read off the game itself; until then the English name stands alone rather
+ * than a translation that might read wrong.
+ */
+data class GameMode(val id: String, val name: String, val sub: String) {
+    val title: String get() = name.ifBlank { sub }
+    val hasArabic: Boolean get() = name.isNotBlank()
+}
 
 /**
  * What the catalogue knows about one mode: the path that reaches it from the home screen, the steps

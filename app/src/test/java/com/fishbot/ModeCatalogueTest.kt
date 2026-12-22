@@ -40,11 +40,10 @@ class ModeCatalogueTest {
     fun theListIsTheGamesOwnAndEveryModeStartsUnTaught() {
         val modes = ModeCatalogue.modes(context)
         assertEquals(21, modes.size)
-        // The names are the game's own Arabic ones, with the English beside them.
-        assertEquals("الزنزانات المحصّنة", modes.first().name)
-        assertEquals("Dungeons", modes.first().sub)
-        assertEquals("الغزاة", modes.last().name)
-        assertTrue(modes.last().sub.contains("Ember Army"))
+        // No Arabic is carried until it has been read off the game itself: the English stands alone.
+        assertTrue(modes.all { !it.hasArabic })
+        assertEquals("Dungeons", modes.first().title)
+        assertEquals("Castle Crisis · Archdemon · Avaricer · Impster · Ember Army", modes.last().title)
         val entries = ModeCatalogue.load(context)
         assertEquals(21, entries.size)
         assertTrue(entries.none { it.pathTaught || it.playTaught || it.autoPlay })

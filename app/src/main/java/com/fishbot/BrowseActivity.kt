@@ -42,6 +42,8 @@ class BrowseActivity : Activity() {
     private fun render() {
         root.removeAllViews()
         val level = intent.getStringExtra(EXTRA_LEVEL) ?: LEVEL_ACCOUNTS
+        // The bubble floats over the bottom of the screen, so a page never ends under it.
+        root.setPadding(dp(16), dp(28), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
         when (level) {
             LEVEL_ACCOUNT -> renderAccount(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
             LEVEL_MODES -> renderModes(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
@@ -243,7 +245,12 @@ class BrowseActivity : Activity() {
             val i = Intent(this, CaptureService::class.java)
             i.putExtra("code", resultCode)
             i.putExtra("data", data)
-            startForegroundService(i)
+            // Started for this run alone: it stops itself when the run ends.
+            i.putExtra("forMode", true)
+            if (runCatching { startForegroundService(i) }.isFailure) {
+                toast("النظام رفض تشغيل التقاط الشاشة")
+                return
+            }
             ModeRun.request(mode)
             finish()
             return
@@ -357,15 +364,17 @@ class BrowseActivity : Activity() {
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         val name = TextView(this)
-        name.text = entry.mode.name
+        name.text = entry.mode.title
         name.setTextColor(getColor(dev.glasskit.R.color.label))
         name.textSize = 15f
         column.addView(name)
-        val subLine = TextView(this)
-        subLine.text = entry.mode.sub
-        subLine.setTextColor(getColor(dev.glasskit.R.color.secondary))
-        subLine.textSize = 10f
-        column.addView(subLine)
+        if (entry.mode.hasArabic) {
+            val subLine = TextView(this)
+            subLine.text = entry.mode.sub
+            subLine.setTextColor(getColor(dev.glasskit.R.color.secondary))
+            subLine.textSize = 10f
+            column.addView(subLine)
+        }
         val state = TextView(this)
         state.text = when {
             !entry.pathTaught -> "مفيش مسار لسه"
@@ -393,8 +402,8 @@ class BrowseActivity : Activity() {
             root.addView(title("الوضع مش موجود"))
             return
         }
-        root.addView(title(entry.mode.name))
-        root.addView(sub(entry.mode.sub))
+        root.addView(title(entry.mode.title))
+        if (entry.mode.hasArabic) root.addView(sub(entry.mode.sub))
 
         root.addView(sectionHeader("المسار من شاشة البيت"))
         root.addView(
@@ -406,7 +415,7 @@ class BrowseActivity : Activity() {
         root.addView(
             button(if (entry.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
                 AutoRecord.startModeRecord(this, modeId, ModeCatalogue.KIND_PATH)
-                toast("افتح اللعبة ودوس لحد ما توصل ${entry.mode.name}، وبعدين اقف من الفقاعة")
+                toast("افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين اقف من الفقاعة")
             }
         )
         if (entry.pathTaught) {
@@ -426,7 +435,7 @@ class BrowseActivity : Activity() {
         )
         root.addView(button(if (entry.playTaught) "علّم خطوات جوه الوضع من جديد" else "علّم خطوات جوه الوضع") {
             AutoRecord.startModeRecord(this, modeId, ModeCatalogue.KIND_PLAY)
-            toast("افتح ${entry.mode.name} ودوس اللي بتحبه، وبعدين اقف من الفقاعة")
+            toast("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين اقف من الفقاعة")
         })
         if (entry.playTaught) {
             root.addView(button("امسح خطوات جوه الوضع") {

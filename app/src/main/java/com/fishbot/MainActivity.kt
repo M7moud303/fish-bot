@@ -932,7 +932,7 @@ class MainActivity : Activity() {
             if (!tryStart(i)) Toast.makeText(this, R.string.msg_overlay_needed, Toast.LENGTH_LONG).show()
             return
         }
-        startForegroundService(Intent(this, BubbleService::class.java))
+        startServiceSafely(Intent(this, BubbleService::class.java))
     }
 
     /**
@@ -981,7 +981,7 @@ class MainActivity : Activity() {
             return
         }
         if (!BubbleService.running) {
-            startForegroundService(Intent(this, BubbleService::class.java))
+            startServiceSafely(Intent(this, BubbleService::class.java))
         }
         swBubble.setCheckedQuietly(true)
     }
@@ -1101,7 +1101,14 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        handler.removeCallbacksAndMessages(null)
         counter.shutdownNow()
+    }
+
+    /** Starting a service can be refused by the system; a refusal is a sentence, never a crash. */
+    private fun startServiceSafely(intent: Intent) {
+        val ok = runCatching { startForegroundService(intent) }.isSuccess
+        if (!ok) showNote("النظام رفض تشغيل الخدمة — جرّب تاني")
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -1110,7 +1117,7 @@ class MainActivity : Activity() {
             val i = Intent(this, CaptureService::class.java)
             i.putExtra("code", resultCode)
             i.putExtra("data", data)
-            startForegroundService(i)
+            startServiceSafely(i)
             if (pendingRecord) {
                 pendingRecord = false
                 CaptureService.startRecording()
@@ -1124,7 +1131,7 @@ class MainActivity : Activity() {
             finishIfAutoConsent()
         } else if (requestCode == REQ_OVERLAY) {
             if (Settings.canDrawOverlays(this)) {
-                startForegroundService(Intent(this, BubbleService::class.java))
+                startServiceSafely(Intent(this, BubbleService::class.java))
             } else {
                 getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
                     .edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()

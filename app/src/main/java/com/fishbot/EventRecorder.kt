@@ -200,6 +200,21 @@ object EventRecorder {
         eventName: String,
         steps: List<Step>,
         entryIndex: Int = 0
+    ): Boolean = try {
+        saveOrThrow(context, profile, eventId, eventName, steps, entryIndex)
+    } catch (e: Throwable) {
+        // A full disk or a bad path is a sentence in the log, never a crash in a session.
+        SafetyLog.write(context, "event save failed: ${e.message}")
+        false
+    }
+
+    private fun saveOrThrow(
+        context: Context,
+        profile: GameProfile,
+        eventId: String,
+        eventName: String,
+        steps: List<Step>,
+        entryIndex: Int
     ): Boolean {
         val dir = AccountStore.dir(context)
         val images = AccountStore.imagesDir(context)

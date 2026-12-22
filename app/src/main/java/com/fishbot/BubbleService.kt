@@ -95,7 +95,12 @@ class BubbleService : Service() {
             appForeground = wanted
             pendingForeground = null
         }
-        startForeground(NOTIFICATION_ID, buildNotification())
+        val ok = runCatching { startForeground(NOTIFICATION_ID, buildNotification()) }.isSuccess
+        if (!ok) {
+            SafetyLog.write(this, "bubble: foreground refused")
+            stopSelf()
+            return
+        }
         applyVisibility()
         handler.post(ticker)
         // Always start closed. A panel that remembers being open is a window that comes back on

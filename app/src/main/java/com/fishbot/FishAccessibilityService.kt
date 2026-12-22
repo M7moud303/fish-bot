@@ -44,6 +44,15 @@ class FishAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        try {
+            handleEvent(event)
+        } catch (e: Throwable) {
+            // A single malformed event must never take the service down with it.
+            SafetyLog.write(this, "event skipped: ${e.message}")
+        }
+    }
+
+    private fun handleEvent(event: AccessibilityEvent?) {
         // The check is repeated here so the service can never stay in front of input for more
         // than a moment.
         if (!inputIsSafe()) {
