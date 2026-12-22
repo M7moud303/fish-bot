@@ -1261,15 +1261,28 @@
         android:clickable="false"
         android:focusable="false" />
 
-    <!-- Pinned header: a real bar with the title and the capture button in it. It is part of the
-         header, not a floating element, so it never sits on top of a card or a row. -->
-    <LinearLayout
-        android:id="@+id/headerPinned"
+    <!-- Pinned header: frosted glass over the page, with the title and the capture button in it.
+         It is part of the header, not a floating element, so it never sits on top of a card or a
+         row, and the page dissolves into blur at its edge instead of being cut by a hard band. -->
+    <FrameLayout
+        android:id="@+id/headerStrip"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top"
         android:alpha="0"
-        android:background="@drawable/bg_pinned_header"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="invisible">
+
+        <com.fishbot.FrostedHeader
+            android:id="@+id/frostedHeader"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:id="@+id/headerPinned"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:clickable="false"
         android:focusable="false"
         android:gravity="center_horizontal"
@@ -1302,5 +1315,6 @@
             android:minWidth="0dp"
             android:text="@string/start_capture" />
     </LinearLayout>
+    </FrameLayout>
 
 </FrameLayout>

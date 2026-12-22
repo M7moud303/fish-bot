@@ -95,6 +95,8 @@ class MainActivity : Activity() {
     private lateinit var tvLiveSaveRate: TextView
     private var backdrop: BackdropView? = null
     private lateinit var headerPinned: View
+    private lateinit var headerStrip: View
+    private lateinit var frostedHeader: FrostedHeader
 
     /** Fish the bot may catch this session; 10 at the start, 20 fully upgraded. */
     private var catchLimit = BotConfig.MIN_CATCH_LIMIT
@@ -147,7 +149,7 @@ class MainActivity : Activity() {
         tvLargeTitle = findViewById(R.id.tvLargeTitle)
         tvCompactTitle = findViewById(R.id.tvCompactTitle)
         btnFloat = findViewById(R.id.btnFloat)
-        floatBar = findViewById(R.id.headerPinned)
+        floatBar = findViewById(R.id.headerStrip)
         mainScrollView = findViewById(R.id.mainScrollView)
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
@@ -210,6 +212,9 @@ class MainActivity : Activity() {
         tvLiveSaveRate = findViewById(R.id.tvLiveSaveRate)
         backdrop = null // the page-wide halo is gone: the only wash left is the bottom fog
         headerPinned = findViewById(R.id.headerPinned)
+        headerStrip = findViewById(R.id.headerStrip)
+        frostedHeader = findViewById(R.id.frostedHeader)
+        frostedHeader.source = mainScrollView
 
         catchLimit = BotConfigLoader.load(this).catchLimit
             .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
@@ -226,21 +231,13 @@ class MainActivity : Activity() {
         btnFloat.setOnClickListener { performPrimaryAction() }
         // Hidden until the in-page pill scrolls away, so it must not eat taps in the meantime.
         btnFloat.isClickable = false
-        floatBar.alpha = 1f
+        floatBar.alpha = 0f
         floatBar.visibility = View.INVISIBLE
-        mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> updateFloatButton() }
+        // Wi-Fi style title: big while the page is at the top, compact once the page's own
+        // capture pill starts to slide under the strip, and big again the moment it comes back.
+        mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
         btnPrimary.post { updateGlowCenter() }
-        floatBar.post { updateFloatButton() }
-        // Wi-Fi style title: big while the page is at the top, compact once he scrolls down,
-        // and big again the moment he scrolls back up.
-        mainScrollView.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            val collapse = scrollY > dp(56)
-            // Set straight away, not through an animator: the pinned title must be there the
-            // moment the page moves, even if the animator never gets a frame.
-            headerPinned.alpha = if (collapse) 1f else 0f
-            headerPinned.visibility = if (collapse) View.VISIBLE else View.INVISIBLE
-            tvLargeTitle.alpha = if (collapse) 0.15f else 1f
-        }
+        floatBar.post { onPageScroll() }
 
         tvStopFinal.setOnClickListener {
             stopService(Intent(this, CaptureService::class.java))
@@ -840,17 +837,31 @@ class MainActivity : Activity() {
      * floating one only once the in-page button has scrolled away. The change fades in and out.
      */
     private fun updateFloatButton() {
+        onPageScroll()
+    }
+
+    /**
+     * Drives the pinned strip from where the page's own capture pill is. The strip appears the
+     * moment that pill starts to slide under it, so the pill is never sliced by a hard edge, and
+     * it goes away again when the pill is back in the open. Everything is set straight away, with
+     * no animator, so the strip is there on the frame the page moves.
+     */
+    private fun onPageScroll() {
         if (!::btnFloat.isInitialized) return
         btnPrimary.getLocationInWindow(buttonLocation)
         mainScrollView.getLocationInWindow(scrollLocation)
-        val show = buttonLocation[1] + btnPrimary.height <= scrollLocation[1] + dp(4)
-        if (show == floatShown) return
+        val stripBottom = scrollLocation[1] + headerStrip.height
+        val show = buttonLocation[1] < stripBottom
+        tvLargeTitle.alpha = if (show) 0.15f else 1f
+        if (show == floatShown) {
+            if (show) frostedHeader.refresh()
+            return
+        }
         floatShown = show
         btnFloat.isClickable = show
-        // Instant, with no entrance animation: the header is simply there the moment the page
-        // moves, because it is part of the header and not something floating over the content.
         floatBar.alpha = if (show) 1f else 0f
         floatBar.visibility = if (show) View.VISIBLE else View.INVISIBLE
+        if (show) frostedHeader.refresh()
         updateGlowCenter()
     }
 
