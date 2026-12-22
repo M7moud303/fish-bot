@@ -9,20 +9,27 @@ import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * The one screen: what the app is doing right now, and the events list he teaches and runs.
- * Everything else lives behind the gear in the corner.
+ * The one screen: what the app is doing right now, three figures, one action worth pressing, and the
+ * events he teaches and runs. Everything else lives behind the gear.
+ *
+ * The shape is fixed: a header card that holds the wordmark, the state and every warning line; a row
+ * of three figures; one primary action; then the events. Row actions are secondary by design, so
+ * nothing on this screen shouts as loudly as the thing he should press.
  */
 class HomeActivity : Activity() {
 
     private lateinit var root: LinearLayout
-    private lateinit var status: TextView
-    private lateinit var teachLine: TextView
-    private lateinit var dot: android.widget.ImageView
+    private lateinit var dot: ImageView
+    private lateinit var statusTitle: TextView
+    private lateinit var statusSub: TextView
+    private lateinit var warnLine: TextView
+    private lateinit var metricCapture: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
     private var pendingRow: String? = null
 
@@ -42,10 +49,11 @@ class HomeActivity : Activity() {
         super.onCreate(savedInstanceState)
         Crash.install(this)
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(getColor(dev.glasskit.R.color.bg))
+        // The field the glass sits on: static, cached, no blur and no per-frame work.
+        scroll.background = ObsidianBackdrop()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(28), dp(16), dp(140))
+            setPadding(dp(16), dp(24), dp(16), dp(96))
         }
         scroll.addView(root)
         setContentView(scroll)
@@ -72,8 +80,8 @@ class HomeActivity : Activity() {
     }
 
     /**
-     * Loads the profiles and the rows off the main thread, then redraws the list once they are in.
-     * On a phone with a dozen taught rows the old way read every one of them before the first frame.
+     * Loads the profiles and the rows off the main thread, then redraws once they are in. On a phone
+     * with a dozen taught rows the old way read every one of them before the first frame.
      */
     private fun refresh() {
         io.execute {
@@ -94,10 +102,7 @@ class HomeActivity : Activity() {
 
     private var backPressedAt = 0L
 
-    /**
-     * On the main screen, back never leaves by accident: it says so once, and only a second press
-     * within a couple of seconds closes the app.
-     */
+    /** On the main screen back never leaves by accident: it says so once, then closes. */
     @Suppress("DEPRECATION")
     override fun onBackPressed() {
         val now = System.currentTimeMillis()
@@ -109,220 +114,347 @@ class HomeActivity : Activity() {
         Say.show(this, "دوس رجوع تاني لو عايز تقفل التطبيق")
     }
 
+    // ---------------------------------------------------------------- the screen
+
     private fun build() {
         root.removeAllViews()
+        root.addView(headerCard())
+        root.addView(metricsRow())
+        root.addView(primaryAction())
+        if (!rowsLoaded) {
+            renderStatus()
+            return
+        }
+        // Nothing taught yet: the primary button and its caption are the whole story, so the list
+        // does not repeat them with an empty heading.
+        if (rows.isEmpty()) {
+            renderStatus()
+            return
+        }
+        root.addView(sectionLabel("الأحداث (${rows.size})"))
+        val primaryRow = rows.firstOrNull { it.pathTaught && !it.benched }
+        for (row in rows) root.addView(rowCard(row, isPrimary = row.id == primaryRow?.id))
+        // The state belongs on the first frame, not one tick later.
+        renderStatus()
+    }
 
-        val header = LinearLayout(this).apply {
+    /** Wordmark, state, and every line that tells him something is wrong - all inside one card. */
+    private fun headerCard(): LinearLayout {
+        // With no sub-lines and no warning there is nothing under the state, so the card hugs the
+        // wordmark instead of holding an empty band.
+        val hasDetail = LiveStatus.lines().isNotBlank() || TeachDiag.line.isNotBlank() ||
+            Crash.last(this).isNotBlank()
+        val padV = if (hasDetail) dp(14) else dp(8)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_panel)
+            setPadding(dp(16), padV, dp(16), padV)
+        }
+        card.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
+        val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
         }
-        val title = TextView(this).apply {
+        val wordmark = TextView(this).apply {
             text = "303"
-            setTextColor(getColor(dev.glasskit.R.color.accent_light))
-            textSize = 34f
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            textSize = 28f
             setTypeface(typeface, Typeface.BOLD)
+            letterSpacing = 0.02f
         }
-        header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(wordmark, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         val gear = android.widget.ImageButton(this).apply {
             setImageResource(com.fishbot.R.drawable.ic_settings)
             setBackgroundResource(dev.glasskit.R.drawable.bg_circle)
-            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
             contentDescription = "الإعدادات"
-            setOnClickListener {
-                startActivity(Intent(this@HomeActivity, MainActivity::class.java))
-            }
+            setOnClickListener { startActivity(Intent(this@HomeActivity, MainActivity::class.java)) }
         }
-        header.addView(gear)
-        root.addView(header)
+        top.addView(gear)
+        card.addView(top)
 
-        // The one live line, and the reason a teach run failed when it did.
-        val panel = LinearLayout(this).apply {
+        val state = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
-            setBackgroundResource(dev.glasskit.R.drawable.bg_panel)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            setPadding(0, if (hasDetail) dp(12) else dp(6), 0, 0)
         }
-        // The page reads right to left, so the dot belongs on the right of its line.
-        panel.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
-        panel.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(14) }
-        dot = android.widget.ImageView(this).apply {
+        dot = ImageView(this).apply {
             setImageResource(com.fishbot.R.drawable.ic_status_dot_off)
-            layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply {
-                topMargin = dp(4)
-                marginEnd = dp(10)
-            }
+            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) }
         }
-        panel.addView(dot)
-        val lines = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        lines.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        status = TextView(this).apply {
+        state.addView(dot)
+        statusTitle = TextView(this).apply {
             setTextColor(getColor(dev.glasskit.R.color.label))
-            textSize = 12.5f
+            textSize = 15f
         }
-        lines.addView(status)
-        teachLine = TextView(this).apply {
-            setTextColor(getColor(dev.glasskit.R.color.orange))
+        state.addView(statusTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        card.addView(state)
+
+        statusSub = TextView(this).apply {
+            setTextColor(getColor(dev.glasskit.R.color.muted))
             textSize = 12f
-            setPadding(0, dp(4), 0, 0)
+            setPadding(0, dp(6), 0, 0)
         }
-        lines.addView(teachLine)
-        panel.addView(lines)
-        root.addView(panel)
-        renderStatus()
+        card.addView(statusSub)
+
+        warnLine = TextView(this).apply {
+            setTextColor(getColor(dev.glasskit.R.color.amber))
+            textSize = 12f
+            setPadding(0, dp(6), 0, 0)
+            visibility = android.view.View.GONE
+        }
+        card.addView(warnLine)
+
         val lastCrash = Crash.last(this)
         if (lastCrash.isNotBlank()) {
-            val crash = TextView(this).apply {
-                text = "قفل آخر مرة: $lastCrash — دوس عشان تمشي"
-                setTextColor(getColor(dev.glasskit.R.color.orange))
-                textSize = 11.5f
-                setPadding(0, dp(8), 0, 0)
-                isClickable = true
-                setOnClickListener {
-                    Crash.clear(this@HomeActivity)
-                    build()
+            card.addView(
+                TextView(this).apply {
+                    text = "قفل آخر مرة: $lastCrash — دوس عشان تمشي"
+                    setTextColor(getColor(dev.glasskit.R.color.rose))
+                    textSize = 12f
+                    setPadding(0, dp(6), 0, 0)
+                    isClickable = true
+                    setOnClickListener {
+                        Crash.clear(this@HomeActivity)
+                        build()
+                    }
                 }
+            )
+        }
+        return card
+    }
+
+    /** Three figures, all of them counted: taught rows, taught steps, and whether capture is live. */
+    private fun metricsRow(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+        }
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+
+        val steps = rows.sumOf { it.path.size }
+        row.addView(metric("${rows.size}", "الأحداث"), weight())
+        row.addView(metric("$steps", "الخطوات"), weight())
+        metricCapture = metric("${LiveStatus.framesThisSession()}", "صور")
+        row.addView(metricCapture, weight())
+        return row
+    }
+
+    private fun weight() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        .apply { marginStart = dp(6); marginEnd = dp(6) }
+
+    private fun metric(value: String, caption: String): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(8), dp(12), dp(8), dp(12))
+        }
+        box.addView(
+            TextView(this).apply {
+                text = value
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                textSize = 18f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER_HORIZONTAL
             }
-            root.addView(crash)
-        }
-
-        // Until the list has been read once, the area stays empty: a flash of "no rows yet" on a
-        // phone that has rows would read as lost work.
-        if (!rowsLoaded) return
-        root.addView(
-            section(
-                if (rows.isEmpty()) "الأحداث" else "الأحداث (${rows.size})"
-            )
         )
-        if (rows.isEmpty()) {
-            // He is looking at this screen: the way to start is here, not behind the gear.
-            root.addView(hint("مفيش صفوف لسه — علّم صف جديد وهتلاقيه هنا"))
-            root.addView(
-                Button(this).apply {
-                    text = "علّم صف جديد"
-                    textSize = 15f
-                    setTextColor(getColor(dev.glasskit.R.color.accent_light))
-                    setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
-                    minWidth = 0
-                    minHeight = 0
+        box.addView(
+            TextView(this).apply {
+                text = caption
+                setTextColor(getColor(dev.glasskit.R.color.muted))
+                textSize = 11f
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(2), 0, 0)
+            }
+        )
+        return box
+    }
+
+    /**
+     * One action, and only one. It is the teach when nothing is taught, and the run of the row that
+     * has a path when there is one; its caption says which row, so its meaning is never a guess.
+     */
+    private fun primaryAction(): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+
+        val runnable = rows.firstOrNull { it.pathTaught && !it.benched }
+        val button = Button(this).apply {
+            text = when {
+                runnable != null -> "شغّل ${runnable.name}"
+                else -> "علّم صف جديد"
+            }
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(getColor(dev.glasskit.R.color.bg))
+            setBackgroundResource(com.fishbot.R.drawable.bg_primary)
+            minWidth = 0
+            minHeight = 0
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            )
+            setOnClickListener {
+                if (runnable != null) runRow(runnable) else askRowName()
+            }
+        }
+        box.addView(button)
+        // A caption appears only when it says something the button does not: a button that already
+        // names the row does not need the name said again underneath it.
+        val caption = when {
+            runnable != null -> ""
+            rows.isEmpty() -> "مفيش صفوف لسه — ابدأ بتعليم أول صف"
+            else -> "الصفوف دي محتاجة مسار — علّم واحد منهم"
+        }
+        if (caption.isNotEmpty()) {
+            box.addView(
+                TextView(this).apply {
                     layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
-                    ).apply { topMargin = dp(10) }
-                    setOnClickListener { askRowName() }
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    gravity = Gravity.START
+                    text = caption
+                    setTextColor(getColor(dev.glasskit.R.color.muted))
+                    textSize = 11f
+                    setPadding(dp(4), dp(6), dp(4), 0)
                 }
             )
         }
-        for (row in rows) root.addView(rowCard(row))
+        return box
     }
 
-    private fun renderStatus() {
-        if (!::status.isInitialized) return
-        val lines = LiveStatus.lines()
-        dot.setImageResource(
-            if (CaptureService.running || lines.isNotBlank()) com.fishbot.R.drawable.ic_status_dot
-            else com.fishbot.R.drawable.ic_status_dot_off
-        )
-        // The runner's own line comes first while it is running: which event, which step, and why
-        // it stopped. Without it a run is a black box he can only guess about afterwards.
-        val running = CaptureService.flowStatus
-        status.text = when {
-            running.isNotBlank() -> if (lines.isBlank()) running else "$running\n$lines"
-            lines.isBlank() -> if (CaptureService.running) "الالتقاط شغال" else "الالتقاط واقف"
-            else -> lines
-        }
-        teachLine.text = TeachDiag.line
-        teachLine.visibility = if (TeachDiag.line.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
-    }
-
-    /** One row, one action: run it if it has a path, teach it if it does not. */
-    private fun rowCard(row: EventRow): LinearLayout {
+    /** One row, one secondary action. It never takes the weight of the primary button. */
+    private fun rowCard(row: EventRow, isPrimary: Boolean): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(dev.glasskit.R.drawable.bg_row)
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            isClickable = true
         }
         card.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10) }
+        ).apply { topMargin = dp(8) }
 
-        val name = TextView(this).apply {
-            text = row.name
-            setTextColor(getColor(dev.glasskit.R.color.label))
-            textSize = 16f
-        }
-        card.addView(name)
-        val state = TextView(this).apply {
-            text = when {
-                // Saying why it will not run is the whole point: a row that quietly does nothing
-                // reads as the app being broken.
-                row.benched -> "موقوف — فشل ${EventStore.FAILS_TO_BENCH} مرات ورا بعض، علّمه من جديد"
-                !row.pathTaught -> "مفيش مسار لسه"
-                row.playTaught && row.autoPlay -> "مسار متعلم (${stepsLabel(row.path.size)}) • جوه الحدث شغال"
-                else -> "مسار متعلم (${stepsLabel(row.path.size)})"
+        card.addView(
+            TextView(this).apply {
+                text = row.name
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                textSize = 16f
             }
-            setTextColor(
-                getColor(
-                    when {
-                        row.benched -> dev.glasskit.R.color.orange
-                        row.pathTaught -> dev.glasskit.R.color.accent_light
-                        else -> dev.glasskit.R.color.secondary
-                    }
+        )
+        card.addView(
+            TextView(this).apply {
+                text = when {
+                    row.benched -> "موقوف — فشل ${EventStore.FAILS_TO_BENCH} مرات ورا بعض، علّمه من جديد"
+                    !row.pathTaught -> "مفيش مسار لسه"
+                    row.playTaught && row.autoPlay -> "مسار متعلم (${stepsLabel(row.path.size)}) • جوه الحدث شغال"
+                    else -> "مسار متعلم (${stepsLabel(row.path.size)})"
+                }
+                setTextColor(
+                    getColor(
+                        when {
+                            row.benched -> dev.glasskit.R.color.amber
+                            row.pathTaught -> dev.glasskit.R.color.cyan
+                            else -> dev.glasskit.R.color.muted
+                        }
+                    )
                 )
-            )
-            textSize = 11f
-            setPadding(0, dp(2), 0, 0)
-        }
-        card.addView(state)
-        // Capture and taps are two permissions, but he should not have to know that: the card says
-        // capture is off, and شغّل asks for it itself.
+                textSize = 12f
+                setPadding(0, dp(4), 0, 0)
+            }
+        )
         if (row.stopNote.isNotBlank()) {
-            val stopped = TextView(this).apply {
-                text = row.stopNote
-                setTextColor(getColor(dev.glasskit.R.color.orange))
-                textSize = 11f
-                setPadding(0, dp(2), 0, 0)
-            }
-            card.addView(stopped)
+            card.addView(
+                TextView(this).apply {
+                    text = row.stopNote
+                    setTextColor(getColor(dev.glasskit.R.color.amber))
+                    textSize = 11f
+                    setPadding(0, dp(4), 0, 0)
+                }
+            )
         }
-        if (row.pathTaught && !CaptureService.running) {
-            val captureOff = TextView(this).apply {
-                text = "التقاط الشاشة واقف — هطلبه أول ما تدوس شغّل"
-                setTextColor(getColor(dev.glasskit.R.color.orange))
-                textSize = 11f
-                setPadding(0, dp(2), 0, 0)
+        // A row that is the primary action carries no chip: the big button already does it.
+        if (isPrimary) return card
+        card.addView(
+            Button(this).apply {
+                text = when {
+                    row.benched -> "علّم من جديد"
+                    row.pathTaught -> "شغّل"
+                    else -> "علّم المسار"
+                }
+                textSize = 13f
+                setTextColor(getColor(dev.glasskit.R.color.cyan))
+                setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+                minWidth = 0
+                minHeight = 0
+                stateListAnimator = null
+                layoutParams = LinearLayout.LayoutParams(dp(132), dp(40)).apply {
+                    topMargin = dp(12)
+                    gravity = Gravity.END
+                }
+                setOnClickListener {
+                    if (row.benched) teachRow(row) else if (row.pathTaught) runRow(row) else teachRow(row)
+                }
             }
-            card.addView(captureOff)
-        }
-
-        val action = Button(this).apply {
-            text = when {
-                row.benched -> "علّم من جديد"
-                row.pathTaught -> "شغّل"
-                else -> "علّم المسار"
-            }
-            textSize = 14f
-            setTextColor(getColor(dev.glasskit.R.color.accent_light))
-            setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
-            minWidth = 0
-            minHeight = 0
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
-            ).apply { topMargin = dp(12) }
-            setOnClickListener {
-                if (row.benched) teachRow(row) else if (row.pathTaught) runRow(row) else teachRow(row)
-            }
-        }
-        card.addView(action)
+        )
         return card
     }
 
+    private fun sectionLabel(text: String): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(getColor(dev.glasskit.R.color.muted))
+        textSize = 12f
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(dp(4), dp(20), dp(4), 0)
+    }
+
+    private fun body(text: String): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(getColor(dev.glasskit.R.color.muted))
+        textSize = 12f
+        setPadding(dp(4), dp(8), dp(4), 0)
+    }
+
+    /** The one place the state is written, called on every tick and after every change. */
+    private fun renderStatus() {
+        if (!::statusTitle.isInitialized) return
+        val lines = LiveStatus.lines()
+        val flow = CaptureService.flowStatus
+        val running = CaptureService.running || flow.isNotBlank()
+        dot.setImageResource(
+            if (running) com.fishbot.R.drawable.ic_status_dot
+            else com.fishbot.R.drawable.ic_status_dot_off
+        )
+        statusTitle.text = when {
+            flow.isNotBlank() -> flow
+            running -> "الالتقاط شغال"
+            else -> "الالتقاط واقف"
+        }
+        statusSub.text = lines
+        statusSub.visibility = if (lines.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+        val warning = TeachDiag.line
+        warnLine.text = warning
+        warnLine.visibility = if (warning.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+        if (::metricCapture.isInitialized) {
+            (metricCapture.getChildAt(0) as? TextView)?.text = "${LiveStatus.framesThisSession()}"
+        }
+    }
+
+    // ---------------------------------------------------------------- actions
+
     /**
-     * The name of the new row. The app has just read the events window, so it offers those names
-     * to tap; typing stays as the fallback for when the read was empty. Retyping a name by hand is
-     * how a row ends up taught for a window it will never match.
+     * The name of the new row. The app has just read the events window, so it offers those names to
+     * tap; typing stays as the fallback for when the read was empty. Retyping a name by hand is how
+     * a row ends up taught for a window it will never match.
      */
     private fun askRowName() {
         val names = WindowNames.recent(this)
@@ -340,7 +472,7 @@ class HomeActivity : Activity() {
                     TextView(this).apply {
                         text = name
                         textSize = 15f
-                        setTextColor(getColor(dev.glasskit.R.color.accent_light))
+                        setTextColor(getColor(dev.glasskit.R.color.label))
                         setPadding(dp(20), dp(14), dp(20), dp(14))
                         isClickable = true
                         setOnClickListener {
@@ -369,7 +501,7 @@ class HomeActivity : Activity() {
         val input = android.widget.EditText(this).apply {
             hint = "اسم الصف زي ما هو مكتوب على الشاشة"
             setTextColor(getColor(dev.glasskit.R.color.label))
-            setHintTextColor(getColor(dev.glasskit.R.color.secondary))
+            setHintTextColor(getColor(dev.glasskit.R.color.muted))
         }
         android.app.AlertDialog.Builder(this)
             .setTitle("اسم الصف")
@@ -422,21 +554,6 @@ class HomeActivity : Activity() {
         }
         ModeRun.requestRow(row)
         finish()
-    }
-
-    private fun section(text: String): TextView = TextView(this).apply {
-        this.text = text
-        setTextColor(getColor(dev.glasskit.R.color.accent_light))
-        textSize = 12f
-        setTypeface(typeface, Typeface.BOLD)
-        setPadding(0, dp(20), 0, dp(2))
-    }
-
-    private fun hint(text: String): TextView = TextView(this).apply {
-        this.text = text
-        setTextColor(getColor(dev.glasskit.R.color.secondary))
-        textSize = 12f
-        setPadding(0, dp(6), 0, dp(6))
     }
 
     /** Arabic counts, said properly. */

@@ -31,7 +31,8 @@ class BrowseActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(getColor(dev.glasskit.R.color.bg))
+        // Same field as the home screen, so the pages read as one app.
+        scroll.background = ObsidianBackdrop()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(28), dp(16), dp(40))
@@ -43,8 +44,9 @@ class BrowseActivity : Activity() {
 
     private fun render() {
         root.removeAllViews()
-        root.addView(homeBar())
         val level = intent.getStringExtra(EXTRA_LEVEL) ?: LEVEL_ACCOUNTS
+        // One way back per page: the top level goes home, every deeper page names the level above it.
+        if (level == LEVEL_ACCOUNTS) root.addView(homeBar())
         // The bubble floats over the bottom of the screen, so a page never ends under it.
         root.setPadding(dp(16), dp(28), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
         when (level) {
@@ -351,14 +353,16 @@ class BrowseActivity : Activity() {
         val taught = AccountStore.identityFromScreen(this, accountId)
         return Button(this).apply {
             text = if (taught) "علّم الحساب تاني من الشاشة" else "علّم الحساب من الشاشة"
-            textSize = 14f
-            setTextColor(getColor(dev.glasskit.R.color.accent_light))
-            setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+            textSize = 16f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(dev.glasskit.R.color.bg))
+            setBackgroundResource(com.fishbot.R.drawable.bg_primary)
             minWidth = 0
             minHeight = 0
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
             ).apply { topMargin = dp(12) }
+            stateListAnimator = null
             setOnClickListener { startIdentityTeach(accountId) }
         }
     }

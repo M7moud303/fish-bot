@@ -45,6 +45,9 @@ object LiveStatus {
         captureLine = "التصوير: اترفض (كود $code) — $meaning"
     }
 
+    /** Frames that arrived in this session, for the figures row. */
+    fun framesThisSession(): Int = framesSeen
+
     fun onFrameSeen() {
         framesSeen++
         captureLine = "التصوير: " + if (consent) "اتوافق عليه، ووصل $framesSeen صورة" else "موافقة مش موجودة"

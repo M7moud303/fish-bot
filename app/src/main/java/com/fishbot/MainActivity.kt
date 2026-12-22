@@ -151,6 +151,7 @@ class MainActivity : Activity() {
         pageHeader = findViewById(R.id.pageHeader)
         topFade = findViewById(R.id.topFade)
         mainScrollView = findViewById(R.id.mainScrollView)
+        mainScrollView.background = ObsidianBackdrop()
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
@@ -450,6 +451,9 @@ class MainActivity : Activity() {
         tvSavedFpsValue.text = saveRateText
         tvSizeValue.text = sizeText
         tvCostValue.text = costText
+        // A row with nothing to say does not appear: a dash is not information.
+        showRow(tvSizeValue, sizeText != getString(R.string.value_none))
+        showRow(tvCostValue, costText != getString(R.string.value_none))
         tvSavedValue.text = savedText
 
         tvLiveFps.text = fpsText
@@ -466,15 +470,21 @@ class MainActivity : Activity() {
             paused -> R.string.resume_capture
             else -> R.string.pause_capture
         }
+        // The capture control is this page's primary action: filled when it is the thing to press,
+        // quieter once it is running and the press means pause.
         val actionBackground = when {
-            !running -> dev.glasskit.R.drawable.bg_pill
+            !running -> com.fishbot.R.drawable.bg_primary
             paused -> dev.glasskit.R.drawable.bg_pill_resume
             else -> dev.glasskit.R.drawable.bg_pill_stop
         }
+        val actionColor = when {
+            !running -> dev.glasskit.R.color.bg
+            paused -> dev.glasskit.R.color.cyan
+            else -> dev.glasskit.R.color.rose
+        }
         btnPrimary.setText(actionText)
         btnPrimary.setBackgroundResource(actionBackground)
-        btnPrimary.setText(actionText)
-        btnPrimary.setBackgroundResource(actionBackground)
+        btnPrimary.setTextColor(getColor(actionColor))
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
         refreshStats()
@@ -615,6 +625,12 @@ class MainActivity : Activity() {
     }
 
     /** Keeps the saved-photo count on the gallery row in step with what recording has written. */
+    /** Shows or hides a whole row with its value, so an empty figure never holds a slot. */
+    private fun showRow(value: TextView, visible: Boolean) {
+        val row = value.parent as? View ?: return
+        row.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
     private fun refreshFrameCount() {
         if (countedFor == CaptureService.savedFrames) return
         countedFor = CaptureService.savedFrames

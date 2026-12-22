@@ -1,40 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Large glass panel — grouped content. -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#1CFFFFFF"
-                android:endColor="#0AFFFFFF" />
-        </shape>
-    </item>
-    <item
-        android:height="1dp"
-        android:gravity="top"
-        android:left="24dp"
-        android:right="24dp"
-        android:top="1dp">
-        <shape android:shape="rectangle">
-            <gradient
-                android:angle="0"
-                android:startColor="#00FFFFFF"
-                android:centerColor="#55FFFFFF"
-                android:endColor="#00FFFFFF" />
-        </shape>
-    </item>
-    <item
-        android:height="1dp"
-        android:gravity="bottom"
-        android:left="24dp"
-        android:right="24dp">
-        <shape android:shape="rectangle">
-            <gradient
-                android:angle="0"
-                android:startColor="#00FFFFFF"
-                android:centerColor="#28FFFFFF"
-                android:endColor="#00FFFFFF" />
-        </shape>
-    </item>
-</layer-list>
+<!-- A grouped glass card: cool translucent surface with one hairline border. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/card" />
+    <corners android:radius="24dp" />
+    <stroke android:width="1dp" android:color="@color/glass_stroke" />
+</shape>

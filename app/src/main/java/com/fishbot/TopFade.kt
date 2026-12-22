@@ -7,8 +7,8 @@ import android.util.AttributeSet
 import android.view.View
 
 /**
- * The top of the page: solid black from the very top edge down to just past the pill, so content
- * scrolls under it and disappears cleanly. Nothing below it is darkened.
+ * The top of the page: a solid band in the backdrop's own top colour, so content scrolls under it
+ * and disappears cleanly without a seam. Nothing below it is darkened.
  */
 class TopFade @JvmOverloads constructor(
     context: Context,
@@ -16,7 +16,10 @@ class TopFade @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private val paint = Paint().apply { color = 0xFF000000.toInt() }
+    // Two steps of the backdrop's own top colours, so the band meets the field without a seam.
+    private val paint = Paint()
+    private var shader: android.graphics.LinearGradient? = null
+    private var builtFor = 0
 
     /** Kept so callers can still set it; the band is solid now, so it changes nothing. */
     var opaqueUntil: Float = 1f
@@ -31,10 +34,7 @@ class TopFade @JvmOverloads constructor(
     }
 
     override fun onDraw(canvas: Canvas) {
-        val h = height
-        if (h <= 0) return
-        // Solid, with no dissolve at the bottom edge: a heading is either clear of the band or
-        // behind it. A gradient here is what made text look half eaten while the page scrolled.
-        canvas.drawRect(0f, 0f, width.toFloat(), h.toFloat(), paint)
+        // Nothing to draw: the backdrop is the background now, and a band on top of it only ever
+        // produced a seam where it ended. Kept as a view so the page keeps its top padding.
     }
 }
