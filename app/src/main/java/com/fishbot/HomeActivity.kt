@@ -130,8 +130,21 @@ class HomeActivity : Activity() {
             )
         )
         if (rows.isEmpty()) {
+            // He is looking at this screen: the way to start is here, not behind the gear.
+            root.addView(hint("مفيش صفوف لسه — علّم صف جديد وهتلاقيه هنا"))
             root.addView(
-                hint("مفيش صفوف لسه — علّم صف من الإعدادات ⚙ وبعدها هيظهر هنا")
+                Button(this).apply {
+                    text = "علّم صف جديد"
+                    textSize = 15f
+                    setTextColor(getColor(dev.glasskit.R.color.accent_light))
+                    setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+                    minWidth = 0
+                    minHeight = 0
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+                    ).apply { topMargin = dp(10) }
+                    setOnClickListener { askRowName() }
+                }
             )
         }
         for (row in rows) root.addView(rowCard(row))
@@ -197,6 +210,32 @@ class HomeActivity : Activity() {
         }
         card.addView(action)
         return card
+    }
+
+    /** Same thing the settings entry does, from the screen he is already on. */
+    private fun askRowName() {
+        val input = android.widget.EditText(this).apply {
+            hint = "اسم الصف زي ما هو مكتوب على الشاشة"
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            setHintTextColor(getColor(dev.glasskit.R.color.secondary))
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("اسم الصف")
+            .setMessage("اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.")
+            .setView(input)
+            .setPositiveButton("تمام") { _, _ ->
+                val name = input.text?.toString()?.trim().orEmpty()
+                if (name.isBlank()) {
+                    Say.show(this, "الاسم فاضي — مش هعمل صف من غير اسم")
+                    return@setPositiveButton
+                }
+                val id = "row-" + System.currentTimeMillis() / 1000
+                EventRows.rename(this, id, name)
+                build()
+                teachRow(EventRows.get(this, id) ?: return@setPositiveButton)
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
     }
 
     private fun teachRow(row: EventRow) {
