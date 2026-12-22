@@ -46,7 +46,7 @@ object GlassDialog {
     private fun card(context: Context): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-        setBackgroundResource(dev.glasskit.R.drawable.bg_panel)
+        setBackgroundResource(dev.glasskit.R.drawable.bg_dialog)
         setPadding(dp(context, 20), dp(context, 20), dp(context, 20), dp(context, 16))
     }
 
