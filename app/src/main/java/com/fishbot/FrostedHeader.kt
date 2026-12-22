@@ -43,6 +43,9 @@ class FrostedHeader @JvmOverloads constructor(
     private var soft: Bitmap? = null
     private var lastRefreshAt = 0L
 
+    /** False once a software canvas has been seen: the strip then draws the cached small blur. */
+    private var hardwarePath = true
+
     init {
         // A backdrop: it must never take a touch from the page under it.
         isClickable = false
@@ -55,7 +58,7 @@ class FrostedHeader @JvmOverloads constructor(
         val now = SystemClock.uptimeMillis()
         if (!force && now - lastRefreshAt < SOFT_INTERVAL_MS && !isHardwareAccelerated) return
         lastRefreshAt = now
-        if (Build.VERSION.SDK_INT < 31 || !isHardwareAccelerated) captureSoft()
+        if (!hardwarePath) captureSoft()
         invalidate()
     }
 
@@ -77,9 +80,11 @@ class FrostedHeader @JvmOverloads constructor(
         if (w <= 0 || h <= 0) return
         val src = source
         if (src != null) {
-            if (Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated) {
+            hardwarePath = Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated
+            if (hardwarePath) {
                 drawHardwareBlur(canvas, src, w, h)
             } else {
+                if (soft == null) captureSoft()
                 drawSoftBlur(canvas, w, h)
             }
         }
