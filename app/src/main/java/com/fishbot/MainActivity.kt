@@ -36,7 +36,7 @@ class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
     private lateinit var pageHeader: View
-    private lateinit var topBlur: BlurRegion
+    private lateinit var topFade: TopFade
     private lateinit var mainScrollView: android.widget.ScrollView
     private lateinit var tvLargeTitle: TextView
     private lateinit var tvTagline: TextView
@@ -145,9 +145,8 @@ class MainActivity : Activity() {
         tvLargeTitle = findViewById(R.id.tvLargeTitle)
         tvTagline = findViewById(R.id.tvTagline)
         pageHeader = findViewById(R.id.pageHeader)
-        topBlur = findViewById(R.id.topBlur)
+        topFade = findViewById(R.id.topFade)
         mainScrollView = findViewById(R.id.mainScrollView)
-        topBlur.source = mainScrollView
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
@@ -227,13 +226,14 @@ class MainActivity : Activity() {
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
         pageHeader.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            // The band reaches past the header so the pill's whole area is covered and nothing
-            // sharp ever shows behind it.
-            val band = v.height + dp(14)
-            if (topBlur.layoutParams?.height != band) {
-                topBlur.layoutParams = topBlur.layoutParams.apply { height = band }
-                topBlur.post { topBlur.refresh(force = true) }
+            // The fade runs from the top edge to a little past the pill, so the pill sits on
+            // solid black and the fade finishes below it, never across a row it is resting on.
+            val pillBottom = btnPrimary.bottom + dp(6)
+            val band = (pillBottom + dp(56)).coerceAtLeast(v.height)
+            if (topFade.layoutParams?.height != band) {
+                topFade.layoutParams = topFade.layoutParams.apply { height = band }
             }
+            topFade.opaqueUntil = (pillBottom.toFloat() / band.toFloat()).coerceIn(0.05f, 0.95f)
             val content = mainScrollView.getChildAt(0)
             if (content != null && content.paddingTop != v.height + dp(6)) {
                 content.setPadding(
@@ -857,7 +857,6 @@ class MainActivity : Activity() {
         tvLargeTitle.scaleX = scale
         tvLargeTitle.scaleY = scale
         if (::tvTagline.isInitialized) tvTagline.alpha = 1f - progress
-        topBlur.refresh()
         val lift = tvLargeTitle.height * (1f - scale)
         btnPrimary.translationY = -lift
         tvStopFinal.translationY = -lift

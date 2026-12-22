@@ -1192,10 +1192,10 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- The top band: content scrolling under it is blurred, and nothing is drawn behind it.
-         No fill, no tint, no edge line, so the page is black from the top edge down. -->
-    <com.fishbot.BlurRegion
-        android:id="@+id/topBlur"
+    <!-- The top fade: the mirror of the bottom fog. Opaque black at the very top edge, still
+         opaque under the floating pill, then easing to nothing. Content dissolves into it. -->
+    <com.fishbot.TopFade
+        android:id="@+id/topFade"
         android:layout_width="match_parent"
         android:layout_height="0dp" />
 
