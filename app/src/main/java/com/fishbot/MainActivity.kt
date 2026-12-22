@@ -146,8 +146,8 @@ class MainActivity : Activity() {
         tvTagline = findViewById(R.id.tvTagline)
         pageHeader = findViewById(R.id.pageHeader)
         topBlur = findViewById(R.id.topBlur)
-        topBlur.source = mainScrollView
         mainScrollView = findViewById(R.id.mainScrollView)
+        topBlur.source = mainScrollView
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
