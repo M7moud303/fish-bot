@@ -227,8 +227,12 @@ class MainActivity : Activity() {
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
         pageHeader.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (topBlur.layoutParams?.height != v.height) {
-                topBlur.layoutParams = topBlur.layoutParams.apply { height = v.height }
+            // The band reaches past the header so the pill's whole area is covered and nothing
+            // sharp ever shows behind it.
+            val band = v.height + dp(14)
+            if (topBlur.layoutParams?.height != band) {
+                topBlur.layoutParams = topBlur.layoutParams.apply { height = band }
+                topBlur.post { topBlur.refresh(force = true) }
             }
             val content = mainScrollView.getChildAt(0)
             if (content != null && content.paddingTop != v.height + dp(6)) {

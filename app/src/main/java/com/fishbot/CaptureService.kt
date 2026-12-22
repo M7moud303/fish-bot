@@ -465,6 +465,7 @@ class CaptureService : Service() {
         dmgr.registerDisplayListener(listener, h)
 
         running = true
+        AutoRecord.start(this)
         status = "بدأ… استنى ثانية"
         return START_NOT_STICKY
     }
@@ -806,6 +807,7 @@ class CaptureService : Service() {
         snapshotRequest = false
         recording = false
         running = false
+        AutoRecord.stopAndSave(this)
         status = "متوقف"
         fps = 0.0
         savedFps = 0.0
