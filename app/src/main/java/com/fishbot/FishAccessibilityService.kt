@@ -48,6 +48,21 @@ class FishAccessibilityService : AccessibilityService() {
             disableSelf()
             return
         }
+        // The touch-interaction events say a finger touched the screen, and nothing else: no
+        // coordinates, no interception, nothing in the path of the touch. The frames either side
+        // of that moment are diffed to find where it happened.
+        when (event?.eventType) {
+            AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
+                RecordDiag.touchStarts++
+                LiveStatus.onTouch("لمسة")
+                pendingDiffFrom = EventRecorder.latestFrame()
+            }
+            AccessibilityEvent.TYPE_TOUCH_INTERACTION_END -> {
+                RecordDiag.touchEnds++
+                captureFrame(force = true)
+            }
+        }
+
         // Which account the screen is showing: read once per screen change, never per frame.
         if (event != null) {
             val type = event.eventType
@@ -67,6 +82,8 @@ class FishAccessibilityService : AccessibilityService() {
         // centre is where the finger went. Nothing is subscribed to and nothing is intercepted.
         val type = event.eventType
         if (type == AccessibilityEvent.TYPE_VIEW_CLICKED || type == AccessibilityEvent.TYPE_VIEW_SELECTED) {
+            RecordDiag.clicks++
+            LiveStatus.onTouch("ضغطة")
             val node = event.source ?: return
             try {
                 val bounds = Rect()
@@ -87,6 +104,38 @@ class FishAccessibilityService : AccessibilityService() {
                 } catch (ignored: Throwable) {
                 }
             }
+        }
+    }
+
+    /** The frame from just before the last touch started, waiting for the frame after it. */
+    private var pendingDiffFrom: Bitmap? = null
+
+    /**
+     * A touch finished and a fresh frame is in hand: diff it against the frame from before the
+     * touch. A compact change is the tap point; anything ambiguous produces no step and says why.
+     */
+    private fun resolvePendingDiff(after: Bitmap) {
+        val before = pendingDiffFrom ?: return
+        pendingDiffFrom = null
+        try {
+            if (!EventRecorder.active) return
+            val result = ScreenDiff.changedCentre(before, after)
+            if (result.ok) {
+                val scale = resources.displayMetrics.widthPixels.toFloat() / after.width.coerceAtLeast(1)
+                RecordDiag.diffsAccepted++
+                LiveStatus.onStepSaved()
+                EventRecorder.onTap(result.x * scale, result.y * scale)
+                SafetyLog.write(this, "tap from screen change at ${result.x},${result.y}")
+            } else {
+                RecordDiag.lastRefusal = result.note
+                LiveStatus.onRefusal(result.note)
+                SafetyLog.write(this, "no step from touch: ${result.note}")
+            }
+        } catch (t: Throwable) {
+            RecordDiag.lastRefusal = "diff failed"
+            SafetyLog.write(this, "diff failed: ${t.javaClass.simpleName}")
+        } finally {
+            before.recycle()
         }
     }
 
@@ -145,10 +194,12 @@ class FishAccessibilityService : AccessibilityService() {
     private var lastFrameAt = 0L
     private var frameFailureLogged = false
 
-    private fun captureFrame() {
+    private fun captureFrame(force: Boolean = false) {
         if (Build.VERSION.SDK_INT < 30) return
         val now = SystemClock.uptimeMillis()
-        if (now - lastFrameAt < FRAME_INTERVAL_MS) return
+        // Faster while recording, so a quick tap cannot fall between two frames; slower otherwise.
+        val interval = if (EventRecorder.active) FRAME_INTERVAL_RECORDING_MS else FRAME_INTERVAL_MS
+        if (!force && now - lastFrameAt < interval) return
         lastFrameAt = now
         try {
             takeScreenshot(
@@ -161,10 +212,12 @@ class FishAccessibilityService : AccessibilityService() {
                             val wrapped = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
                             val soft = wrapped?.copy(Bitmap.Config.ARGB_8888, false) ?: return
                             val screenW = resources.displayMetrics.widthPixels.toFloat()
+                            RecordDiag.frames++
                             EventRecorder.onFrame(
                                 soft, System.currentTimeMillis(),
                                 if (soft.width > 0) screenW / soft.width else 1f
                             )
+                            resolvePendingDiff(soft)
                         } catch (t: Throwable) {
                             Log.w(TAG, "frame failed: ${t.message}")
                         } finally {
@@ -397,7 +450,10 @@ class FishAccessibilityService : AccessibilityService() {
         private const val TAG = "FishBotA11y"
 
         /** Two frames a second is plenty to crop a step from, and cheap enough to leave running. */
-        private const val FRAME_INTERVAL_MS = 500L
+        private const val FRAME_INTERVAL_MS = 1000L
+
+        /** Four frames a second while recording, so a quick tap cannot slip between two of them. */
+        private const val FRAME_INTERVAL_RECORDING_MS = 250L
 
         /** How often the screen's account text may be read. */
         private const val SCREEN_READ_MS = 400L

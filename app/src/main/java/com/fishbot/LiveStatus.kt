@@ -1,0 +1,72 @@
+package com.fishbot
+
+import android.content.Context
+import android.os.SystemClock
+
+/**
+ * The one line the page shows about what the recorder is actually seeing. It exists so the app can
+ * report its own state while he simply plays: whether touches arrive at all, whether a step came
+ * out of the last one, why not when it did not, and which account it believes it is on.
+ */
+object LiveStatus {
+
+    @Volatile private var lastTouchAt = 0L
+    @Volatile private var lastTouchSignal = ""
+    @Volatile private var lastStepAt = 0L
+    @Volatile private var lastRefusal = ""
+    @Volatile private var recordingSince = 0L
+
+    @Volatile var accountLine = ""
+        private set
+
+    fun onRecordingStarted() {
+        recordingSince = SystemClock.elapsedRealtime()
+        lastTouchAt = 0L
+        lastStepAt = 0L
+        lastRefusal = ""
+    }
+
+    fun onRecordingStopped() {
+        recordingSince = 0L
+    }
+
+    fun onTouch(signal: String) {
+        lastTouchAt = SystemClock.elapsedRealtime()
+        lastTouchSignal = signal
+    }
+
+    fun onStepSaved() {
+        lastStepAt = SystemClock.elapsedRealtime()
+        lastRefusal = ""
+    }
+
+    fun onRefusal(reason: String) {
+        lastRefusal = reason
+    }
+
+    /** Which account the resolver believes, and whether that is certain. */
+    fun onAccount(context: Context, certain: Boolean, note: String) {
+        val label = AccountStore.activeLabel(context)
+        accountLine = if (certain) {
+            "الحساب: $label — متأكد"
+        } else {
+            "الحساب: $label — مش متأكد" + if (note.isBlank()) "" else " ($note)"
+        }
+    }
+
+    /** Two short lines, or empty while nothing has been observed yet. */
+    fun lines(): String {
+        val parts = ArrayList<String>(2)
+        if (recordingSince > 0L) {
+            val touch = when {
+                lastTouchAt == 0L -> "آخر لمسة: مش بتوصل"
+                lastStepAt >= lastTouchAt -> "آخر لمسة: اتشافت — اتسجل منها خطوة"
+                lastRefusal.isNotEmpty() -> "آخر لمسة: اتشافت — مفيش خطوة: $lastRefusal"
+                else -> "آخر لمسة: اتشافت ($lastTouchSignal) — لسه مفيش خطوة"
+            }
+            parts.add(touch)
+        }
+        if (accountLine.isNotEmpty()) parts.add(accountLine)
+        return parts.joinToString("\n")
+    }
+}

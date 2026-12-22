@@ -101,6 +101,7 @@ object AccountResolver {
                 }
                 lastKey = key
                 lastNote = ""
+                LiveStatus.onAccount(context, true, "")
                 return Outcome(bound, key, "", true)
             }
         }
@@ -153,6 +154,7 @@ object AccountResolver {
     private fun uncertain(context: Context, why: String): Outcome {
         val active = AccountStore.active(context)
         val note = "الحساب مش متأكد — الأحداث على ${AccountStore.label(context, active)}"
+        LiveStatus.onAccount(context, false, why)
         if (lastNote != note) SafetyLog.write(context, "account uncertain: $why")
         lastNote = note
         TapGate.stopReason = note

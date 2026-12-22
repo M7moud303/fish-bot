@@ -33,6 +33,10 @@ object EventRecorder {
     private const val CROP_PX = 220f
     private const val SAME_POINT_PX = 60f
 
+    /** The same press seen by two signals inside this window and this distance is one press. */
+    private const val DEDUPE_MS = 450L
+    private const val DEDUPE_PX = 90f
+
     private val taps = ArrayList<Tap>()
     private val frames = ArrayDeque<Pair<Long, Bitmap>>()
 
@@ -95,9 +99,17 @@ object EventRecorder {
         frames.lastOrNull()?.second?.copy(Bitmap.Config.ARGB_8888, false)
     }
 
+    /** One press must never become two steps, whichever signal reported it first. */
     fun onTap(x: Float, y: Float) {
         if (!active) return
-        taps.add(Tap(System.currentTimeMillis(), x, y))
+        val last = taps.lastOrNull()
+        val now = System.currentTimeMillis()
+        if (last != null && now - last.ts < DEDUPE_MS &&
+            kotlin.math.abs(last.x - x) < DEDUPE_PX && kotlin.math.abs(last.y - y) < DEDUPE_PX
+        ) {
+            return
+        }
+        taps.add(Tap(now, x, y))
     }
 
     /**

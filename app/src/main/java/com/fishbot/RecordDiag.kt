@@ -1,0 +1,33 @@
+package com.fishbot
+
+/**
+ * Why a recording produced the steps it did, or none at all. Every signal that fires is counted,
+ * and every refusal says why, so one line in safety.log answers "what did his game actually do".
+ */
+object RecordDiag {
+
+    @Volatile var clicks = 0
+    @Volatile var touchStarts = 0
+    @Volatile var touchEnds = 0
+    @Volatile var diffsAccepted = 0
+    @Volatile var lastRefusal = ""
+    @Volatile var frames = 0
+
+    fun reset() {
+        clicks = 0
+        touchStarts = 0
+        touchEnds = 0
+        diffsAccepted = 0
+        lastRefusal = ""
+        frames = 0
+    }
+
+    fun summary(): String = buildString {
+        append("signals: clicks=").append(clicks)
+        append(" touchStarts=").append(touchStarts)
+        append(" touchEnds=").append(touchEnds)
+        append(" frames=").append(frames)
+        append(" diffs=").append(diffsAccepted)
+        if (lastRefusal.isNotEmpty()) append(" last refusal: ").append(lastRefusal)
+    }
+}

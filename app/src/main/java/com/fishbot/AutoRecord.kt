@@ -18,6 +18,8 @@ object AutoRecord {
             return
         }
         EventRecorder.start()
+        RecordDiag.reset()
+        LiveStatus.onRecordingStarted()
         val account = AccountStore.activeLabel(context)
         SafetyLog.write(context, "recording started on $account")
         Toast.makeText(context, "بسجّل على $account", Toast.LENGTH_SHORT).show()
@@ -27,8 +29,9 @@ object AutoRecord {
         if (!EventRecorder.active) return
         val steps = EventRecorder.stop()
         FishAccessibilityService.instance?.stopTapCapture()
+        LiveStatus.onRecordingStopped()
         if (steps.isEmpty()) {
-            SafetyLog.write(context, "recording stopped: nothing was captured")
+            SafetyLog.write(context, "recording stopped: nothing was captured — ${RecordDiag.summary()}")
             return
         }
         val profile = GameProfiles.current()

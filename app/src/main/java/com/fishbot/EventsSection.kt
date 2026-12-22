@@ -24,6 +24,29 @@ class EventsSection(private val activity: Activity) {
 
         AccountStore.migrate(activity, profile.id)
         container.addView(accountRow(container))
+        // One plain line that reports what the recorder is actually seeing, updated by itself, so
+        // the app can answer "is anything arriving?" without him running a test.
+        val status = TextView(activity).apply {
+            textSize = 11.5f
+            setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+            setPadding(dp(16), dp(4), dp(16), dp(6))
+            text = LiveStatus.lines()
+            visibility = if (text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+        }
+        container.addView(status)
+        val ticker = object : Runnable {
+            override fun run() {
+                if (!status.isAttachedToWindow) return
+                val now = LiveStatus.lines()
+                if (status.text.toString() != now) {
+                    status.text = now
+                    status.visibility =
+                        if (now.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+                }
+                status.postDelayed(this, 1000L)
+            }
+        }
+        status.postDelayed(ticker, 1000L)
         container.addView(label("الأحداث"))
         container.addView(hint("علّم على اللي تحبه، وارتّبه بالسهمين. البوت بيلاقي اللي موجود النهارده لوحده."))
 
