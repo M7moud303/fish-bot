@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A hint of light around the capture pill: very low alpha, spread wide, no ring, no centre. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:centerX="0.5"
+        android:centerY="0.5"
+        android:gradientRadius="120dp"
+        android:startColor="#18D9A441"
+        android:centerColor="#0CD9A441"
+        android:endColor="#00D9A441" />
+</shape>

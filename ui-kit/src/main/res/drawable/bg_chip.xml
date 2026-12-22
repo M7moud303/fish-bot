@@ -1,15 +1,86 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Pill chip. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
-        <shape android:shape="rectangle">
-            <corners android:radius="24dp" />
-            <solid android:color="#2E2E2E" />
-        </shape>
-    </item>
+        <layer-list>
     <item>
         <shape android:shape="rectangle">
-            <corners android:radius="24dp" />
-            <solid android:color="#222222" />
+            <corners android:radius="26dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#222222"
+                android:endColor="#181818" />
         </shape>
+    </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="top"
+                android:left="22dp"
+                android:right="22dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#40FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="bottom"
+                android:left="22dp"
+                android:right="22dp"
+                android:top="0dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#40FFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+        </layer-list>
+    </item>
+    <item>
+        <layer-list>
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="26dp" />
+            <gradient
+                android:angle="270"
+                android:startColor="#12FFFFFF"
+                android:endColor="#0AFFFFFF" />
+        </shape>
+    </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="top"
+                android:left="22dp"
+                android:right="22dp"
+                android:top="1dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#2AFFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+            <item
+                android:height="1.2dp"
+                android:gravity="bottom"
+                android:left="22dp"
+                android:right="22dp"
+                android:top="0dp">
+                <shape android:shape="rectangle">
+                    <gradient
+                        android:angle="0"
+                        android:startColor="#00FFFFFF"
+                        android:centerColor="#2AFFFFFF"
+                        android:endColor="#00FFFFFF" />
+                </shape>
+            </item>
+        </layer-list>
     </item>
 </selector>

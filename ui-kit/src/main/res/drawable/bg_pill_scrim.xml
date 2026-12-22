@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The smallest plate that keeps the page from reading through the floating pill. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="36dp" />
+    <solid android:color="#F00A0906" />
+</shape>

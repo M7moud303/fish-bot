@@ -388,6 +388,7 @@ class BubbleService : Service() {
         header.addView(panelCaptureRate)
         header.addView(panelSavedRate)
         root.addView(header)
+        root.addView(hairline())
 
         rowResume = actionRow(root, R.drawable.ic_play, getString(R.string.bubble_resume), LABEL) {
             CaptureService.resume()
@@ -437,10 +438,19 @@ class BubbleService : Service() {
             applyState()
         }
 
+        root.addView(hairline())
         actionRow(root, R.drawable.ic_remove, getString(R.string.bubble_remove), SECONDARY) {
             removeBubbleForGood()
         }
         return root
+    }
+
+    /** The hairline between blocks: one light segment, never a full edge. */
+    private fun hairline(): View = View(this).apply {
+        setBackgroundColor(0x1FFFFFFF)
+        layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(1)
+        ).also { it.setMargins(dp(12), dp(4), dp(12), dp(4)) }
     }
 
     /**
