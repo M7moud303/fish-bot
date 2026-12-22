@@ -25,6 +25,7 @@ class BrowseActivity : Activity() {
     private lateinit var root: LinearLayout
     private var pendingIdentityAccount: String? = null
     private var pendingMode: String? = null
+    private var pendingIsRow = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +48,10 @@ class BrowseActivity : Activity() {
         when (level) {
             LEVEL_ACCOUNT -> renderAccount(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
             LEVEL_TREE -> renderTree()
+            LEVEL_ROW -> renderRow(
+                intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this),
+                intent.getStringExtra(EXTRA_MODE) ?: ""
+            )
             LEVEL_MODES -> renderModes(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
             LEVEL_MODE -> renderMode(
                 intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this),
@@ -252,7 +257,7 @@ class BrowseActivity : Activity() {
                 toast("النظام رفض تشغيل التقاط الشاشة")
                 return
             }
-            ModeRun.request(mode)
+            if (pendingIsRow) ModeRun.requestRow(mode) else ModeRun.request(mode)
             finish()
             return
         }
@@ -406,14 +411,211 @@ class BrowseActivity : Activity() {
 
     private fun renderModes(accountId: String) {
         root.addView(back(AccountStore.label(this, accountId)) { open(LEVEL_ACCOUNT, accountId, null) })
-        root.addView(title("أوضاع اللعبة"))
-        root.addView(sub("كل وضع له مسار واحد من شاشة البيت، بيتعلم مرة واحدة وبعدها بيروح لوحده"))
+        root.addView(title("الأحداث والأوضاع"))
+        root.addView(sub("نافذة الأحداث هي المدخل: كل صف بيتعلم مرة، وبيتقفل لو مش موجود في الموسم"))
+
+        // The events window is the primary container: its rows are taught as he finds them.
+        EventRows.seed(this, accountId)
+        val rows = EventRows.list(this, accountId)
+        root.addView(sectionHeader("نافذة الأحداث (${rows.size})"))
+        if (rows.isEmpty()) {
+            root.addView(sub("مفيش صفوف متعلّمة لسه"))
+        } else {
+            for (row in rows) root.addView(rowCard(accountId, row))
+        }
+        root.addView(button("علّم صف جديد") { askRowName(accountId) })
+
         val entries = ModeCatalogue.load(this, accountId)
         // The base is one extra row above the game's own list, not a mode of its own.
-        root.addView(sectionHeader("الأوضاع (${ModeCatalogue.modes(this).size})"))
+        root.addView(sectionHeader("الأوضاع الثابتة (${ModeCatalogue.modes(this).size})"))
         for (entry in entries) {
             root.addView(modeRow(accountId, entry))
         }
+    }
+
+    /** One row of the events window, exactly as he named it off the screen. */
+    private fun rowCard(accountId: String, row: EventRow): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            isClickable = true
+        }
+        card.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) }
+        val name = TextView(this)
+        name.text = row.name
+        name.setTextColor(getColor(dev.glasskit.R.color.label))
+        name.textSize = 15f
+        card.addView(name)
+        val state = TextView(this)
+        state.text = when {
+            !row.pathTaught -> "مفيش مسار لسه"
+            row.playTaught && row.autoPlay ->
+                "مسار متعلم (${stepsLabel(row.path.size)}) • جوه الحدث شغال"
+            row.playTaught -> "مسار متعلم (${stepsLabel(row.path.size)}) • المسار بيوصلك وبس"
+            else -> "مسار متعلم (${stepsLabel(row.path.size)})"
+        }
+        state.setTextColor(
+            getColor(
+                if (row.pathTaught) dev.glasskit.R.color.accent_light
+                else dev.glasskit.R.color.secondary
+            )
+        )
+        state.textSize = 11f
+        card.addView(state)
+        if (row.fragileCount > 0) {
+            val fragile = TextView(this)
+            fragile.text = "⚠ ${stepsLabel(row.fragileCount)} هشة — ممكن ما تتطابقش"
+            fragile.setTextColor(getColor(dev.glasskit.R.color.orange))
+            fragile.textSize = 11f
+            card.addView(fragile)
+        }
+        card.setOnClickListener { openRow(accountId, row.id) }
+        return card
+    }
+
+    private fun askRowName(accountId: String) {
+        val input = android.widget.EditText(this).apply {
+            hint = "اسم الصف زي ما هو مكتوب على الشاشة"
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            setHintTextColor(getColor(dev.glasskit.R.color.secondary))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("اسم الصف")
+            .setMessage("اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.")
+            .setView(input)
+            .setPositiveButton("تمام") { _, _ ->
+                val name = input.text?.toString()?.trim().orEmpty()
+                if (name.isBlank()) {
+                    toast("الاسم فاضي — مش هعمل صف من غير اسم")
+                    return@setPositiveButton
+                }
+                val id = "row-" + System.currentTimeMillis() / 1000
+                EventRows.rename(this, id, name, accountId)
+                openRow(accountId, id)
+            }
+            .setNegativeButton("إلغاء", null)
+            .create()
+        dialog.show()
+    }
+
+    private fun openRow(accountId: String, rowId: String) {
+        val next = Intent(this, BrowseActivity::class.java)
+            .putExtra(EXTRA_LEVEL, LEVEL_ROW)
+            .putExtra(EXTRA_ACCOUNT, accountId)
+            .putExtra(EXTRA_MODE, rowId)
+        startActivity(next)
+    }
+
+    private fun renderRow(accountId: String, rowId: String) {
+        root.addView(back("الأحداث") { open(LEVEL_MODES, accountId, null) })
+        val row = EventRows.get(this, rowId, accountId)
+        if (row == null) {
+            root.addView(title("الصف مش موجود"))
+            return
+        }
+        root.addView(title(row.name))
+        root.addView(sub("صف من نافذة الأحداث، بالاسم اللي اتقرأ من الشاشة"))
+
+        root.addView(sectionHeader("المسار: أيقونة الصندوق ← الصف ← متابعة"))
+        root.addView(
+            sub(
+                if (row.pathTaught) "متعلّم — ${stepsLabel(row.path.size)}. بيوصلك للحدث وبس"
+                else "مفيش مسار لسه — علّمه مرة واحدة"
+            )
+        )
+        if (row.pathTaught) root.addView(anchorNotes(row.pathNotes))
+        root.addView(button(if (row.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
+            AutoRecord.startRowRecord(this, rowId, row.name, EventRows.KIND_PATH)
+            toast("افتح اللعبة: الصندوق، بعدين الصف، بعدين اقف من الفقاعة")
+        })
+        if (row.pathTaught) {
+            root.addView(button("شغّل المسار") { runRow(rowId) })
+            root.addView(button("امسح المسار") {
+                EventRows.clear(this, rowId, EventRows.KIND_PATH, accountId)
+                toast("المسار اتشال")
+                render()
+            })
+        }
+
+        root.addView(sectionHeader("جوه الحدث"))
+        root.addView(
+            sub(
+                if (row.playTaught) "${stepsLabel(row.play.size)} متعلمة"
+                else "مفيش خطوات متعلمة جوه الحدث لسه"
+            )
+        )
+        if (row.playTaught) root.addView(anchorNotes(row.playNotes))
+        root.addView(button(if (row.playTaught) "علّم خطوات جوه الحدث من جديد" else "علّم خطوات جوه الحدث") {
+            AutoRecord.startRowRecord(this, rowId, row.name, EventRows.KIND_PLAY)
+            toast("افتح الحدث ودوس اللي بتحبه، وبعدين اقف من الفقاعة")
+        })
+
+        val switchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        switchRow.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        val label = TextView(this)
+        label.text = "التشغيل جوه الحدث"
+        label.setTextColor(getColor(dev.glasskit.R.color.label))
+        label.textSize = 14f
+        column.addView(label)
+        val warning = TextView(this)
+        warning.text = if (!row.playTaught) "محتاج خطوات متعلمة الأول"
+        else if (row.autoPlay) "شغال — البوت بيلعب جوه الحدث بدالك"
+        else "المسار بيوصلك وبس"
+        warning.setTextColor(
+            getColor(if (row.autoPlay) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary)
+        )
+        warning.textSize = 11f
+        column.addView(warning)
+        switchRow.addView(column)
+        val sw = dev.glasskit.GlassSwitch(this)
+        sw.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
+        sw.isEnabled = row.playTaught
+        sw.setCheckedQuietly(row.autoPlay)
+        sw.onCheckedChange { wanted ->
+            if (wanted && !row.playTaught) {
+                sw.setCheckedQuietly(false)
+                toast("علّم خطوات جوه الحدث الأول")
+            } else {
+                EventRows.setAutoPlay(this, rowId, wanted, accountId)
+                toast(
+                    if (wanted) "التشغيل جوه الحدث اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك"
+                    else "التشغيل جوه الحدث اتقفل — المسار بيوصلك وبس"
+                )
+                render()
+            }
+        }
+        switchRow.addView(sw)
+        root.addView(switchRow)
+
+        root.addView(button("امسح الصف") {
+            EventRows.remove(this, rowId, accountId)
+            open(LEVEL_MODES, accountId, null)
+        })
+    }
+
+    private fun runRow(rowId: String) {
+        if (CaptureService.running) {
+            ModeRun.requestRow(rowId)
+            toast("رايح ${EventRows.get(this, rowId)?.name ?: ""}")
+            finish()
+            return
+        }
+        pendingMode = rowId
+        pendingIsRow = true
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
     }
 
     private fun modeRow(accountId: String, entry: ModeEntry): LinearLayout {
@@ -844,6 +1046,7 @@ class BrowseActivity : Activity() {
         const val LEVEL_EVENT = "event"
         const val LEVEL_MODES = "modes"
         const val LEVEL_TREE = "tree"
+        const val LEVEL_ROW = "row"
         const val LEVEL_MODE = "mode"
         const val EXTRA_MODE = "mode"
         private const val REQUEST_IDENTITY = 41

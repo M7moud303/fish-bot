@@ -18,6 +18,27 @@ object TemplateMatcher {
     private const val WORK_WIDTH = 180
     private const val SAMPLE_STEP = 2
 
+    /**
+     * Best match of [template] inside [screen], trying the whole anchor and then its centre only.
+     * A badge or a counter sitting on a corner of what he pressed changes between sessions; the
+     * centre of the same press does not, so a corner that changed cannot lose the step.
+     */
+    fun findTolerant(screen: Bitmap, template: Bitmap, threshold: Double): Match? {
+        find(screen, template, threshold)?.let { return it }
+        val side = (minOf(template.width, template.height) * 0.6f).toInt()
+        if (side < 16 || side >= template.width || side >= template.height) return null
+        val left = (template.width - side) / 2
+        val top = (template.height - side) / 2
+        val centre = try {
+            Bitmap.createBitmap(template, left, top, side, side)
+        } catch (e: Throwable) {
+            return null
+        }
+        val match = find(screen, centre, threshold)
+        centre.recycle()
+        return match
+    }
+
     /** Best match of [template] inside [screen], or null when nothing scores above [threshold]. */
     fun find(screen: Bitmap, template: Bitmap, threshold: Double): Match? {
         val scale = WORK_WIDTH.toFloat() / screen.width

@@ -752,10 +752,14 @@ class CaptureService : Service() {
         if (runner == null) {
             val id = modeId ?: ModeRun.take() ?: return
             modeId = id
-            val entry = ModeCatalogue.entry(this, id)
-            if (entry == null || !entry.pathTaught) {
-                log("mode: مفيش مسار متعلم لـ${entry?.mode?.title ?: id} — مش هبدأ")
-                ModeRun.report("مفيش مسار لـ${entry?.mode?.title ?: id}")
+            val isRow = ModeRun.isRow()
+            val entry = if (isRow) null else ModeCatalogue.entry(this, id)
+            val row = if (isRow) EventRows.get(this, id) else null
+            val title = row?.name ?: entry?.mode?.title ?: id
+            val pathEvent = row?.pathEvent ?: entry?.pathEvent
+            if (pathEvent == null) {
+                log("mode: مفيش مسار متعلم لـ$title — مش هبدأ")
+                ModeRun.report("مفيش مسار لـ$title")
                 endMode()
                 return
             }
@@ -767,10 +771,10 @@ class CaptureService : Service() {
             }
             TapGate.monitorOnly = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
             TapGate.runActive = true
-            runner = buildModeRunner(entry.pathEvent) { afterPath(id) }
+            runner = buildModeRunner(pathEvent) { afterPath(id) }
             modeRunner = runner
-            ModeRun.report("رايح ${entry.mode.title}")
-            log("mode: بدأت المسار لـ${entry.mode.title}")
+            ModeRun.report("رايح $title")
+            log("mode: بدأت المسار لـ$title")
         }
         val live = modeRunner ?: return
         if (live.isAborted) {
@@ -792,18 +796,21 @@ class CaptureService : Service() {
 
     /** The path arrived. Only his own switch for this mode can let anything run inside it. */
     private fun afterPath(id: String) {
-        val entry = ModeCatalogue.entry(this, id)
-        val play = entry?.playEvent
+        val isRow = ModeRun.isRow()
+        val entry = if (isRow) null else ModeCatalogue.entry(this, id)
+        val row = if (isRow) EventRows.get(this, id) else null
+        val title = row?.name ?: entry?.mode?.title ?: id
+        val play = row?.playEvent ?: entry?.playEvent
         if (play == null) {
-            log("mode: وصلت ${entry?.mode?.title ?: id} — المسار بيوصلك وبس")
-            ModeRun.report("وصلت ${entry?.mode?.title ?: id}")
+            log("mode: وصلت $title — المسار بيوصلك وبس")
+            ModeRun.report("وصلت $title")
             endMode()
             return
         }
-        log("mode: ${entry?.mode?.title} — التشغيل جوه المود اتفعّل، ببدأ الخطوات")
-        ModeRun.report("جوه ${entry?.mode?.title}")
+        log("mode: $title — التشغيل جوه اتفعّل، ببدأ الخطوات")
+        ModeRun.report("جوه $title")
         modeRunner = buildModeRunner(play) {
-            ModeRun.report("خلص ${entry?.mode?.title}")
+            ModeRun.report("خلص $title")
             endMode()
         }
     }
@@ -822,6 +829,12 @@ class CaptureService : Service() {
             onlyEventId = null,
             directEvent = event,
             onDirectFinished = done,
+            onStepScore = { eventId, stepId, score ->
+                if (ScoreNotes.note(this, eventId, stepId, score)) {
+                    log("mode: $stepId بقت خطوة هشة (درجة $score)")
+                    ModeRun.report("خطوة هشة: $stepId")
+                }
+            },
             loadTemplate = ::loadStepTemplate,
             log = { line -> log("mode: $line") }
         )

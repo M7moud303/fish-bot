@@ -10,6 +10,9 @@ object ModeRun {
     private var requested: String? = null
 
     @Volatile
+    private var requestedIsRow = false
+
+    @Volatile
     var running: String? = null
         private set
 
@@ -19,8 +22,17 @@ object ModeRun {
 
     fun request(modeId: String) {
         requested = modeId
+        requestedIsRow = false
         status = "مستني التشغيل"
     }
+
+    fun requestRow(rowId: String) {
+        requested = rowId
+        requestedIsRow = true
+        status = "مستني التشغيل"
+    }
+
+    fun isRow(): Boolean = requestedIsRow
 
     fun take(): String? {
         val id = requested

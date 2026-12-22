@@ -31,7 +31,13 @@ data class FlowEvent(
     val id: String,
     val name: String,
     val entry: String?,
-    val steps: List<FlowStep>
+    val steps: List<FlowStep>,
+    /**
+     * Index of a step whose picture must be GONE before the next step runs. The events window uses
+     * it: a tapped row turns dark red, so the cream row it was taught from must no longer be there.
+     * If it still is, the tap did not select it, and the run stops before متابعة on a wrong event.
+     */
+    val confirmGoneAfter: Int? = null
 )
 
 /** Every event type the profile knows about. */

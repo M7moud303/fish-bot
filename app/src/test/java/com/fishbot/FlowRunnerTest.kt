@@ -82,6 +82,51 @@ class FlowRunnerTest {
     }
 
     @Test
+    fun aRowThatNeverWentDarkRedStopsTheRunBeforeTheNextStep() {
+        // The tapped row is still on screen in its old look: it never got selected, so pressing
+        // متابعة would open the wrong event. The run must stop instead.
+        val steps = (0 until 3).map { i ->
+            FlowStep(
+                id = "step-$i",
+                image = "/tmp/t$i.png",
+                action = if (i == 2) StepAction.FINISHED else StepAction.TAP,
+                timeoutMs = 1000L,
+                fallback = StepFallback.RETRY
+            )
+        }
+        val event = FlowEvent(
+            id = "rowpath:underwater-spear",
+            name = "المسار",
+            entry = "/tmp/t0.png",
+            steps = steps,
+            confirmGoneAfter = 1
+        )
+        val taps = ArrayList<Pair<Float, Float>>()
+        val run = FlowRunner(
+            context = context,
+            flow = Flow(emptyList()),
+            state = FlowState(context),
+            monitorOnly = false,
+            accountConfirmed = true,
+            onlyEventId = null,
+            directEvent = event,
+            onDirectFinished = {},
+            loadTemplate = { Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888) },
+            log = {},
+            find = { _, _, _ -> Match(10, 10, 40, 40, 0.95) }
+        )
+        var now = 1_000_000L
+        repeat(14) {
+            now += 1_000
+            run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
+        }
+        assertTrue(run.isAborted)
+        assertTrue(run.status.contains("الصف مش متحدد"))
+        // The two taps before it happened; متابعة never did.
+        assertTrue(taps.size <= 2)
+    }
+
+    @Test
     fun aStepThatNeverMatchesStopsTheRunAndSaysWhichOne() {
         val taps = ArrayList<Pair<Float, Float>>()
         val finished = ArrayList<String>()

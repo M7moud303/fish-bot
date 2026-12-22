@@ -25,11 +25,15 @@ class FlowRunner(
     private val directEvent: FlowEvent? = null,
     /** Called once the direct event finished cleanly; the caller decides what comes next. */
     private val onDirectFinished: (() -> Unit)? = null,
+    /** Told the score of every match, so a step that weakens can be marked fragile. */
+    private val onStepScore: ((eventId: String, stepId: String, score: Double) -> Unit)? = null,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit,
     /** Where a template was found; injectable so tests can drive the tap branch for certain. */
     private val find: (Bitmap, Bitmap, Double) -> Match? = { screen, template, threshold ->
-        TemplateMatcher.find(screen, template, threshold)
+        // The tolerant match tries the anchor and then its centre, so a badge that changed on a
+        // corner of what he pressed cannot lose the step.
+        TemplateMatcher.findTolerant(screen, template, threshold)
     }
 ) {
     private enum class Phase { DISCOVER, PLAY, RESCAN }
@@ -38,6 +42,7 @@ class FlowRunner(
     private var directStarted = false
     private var finished = false
     private var stepRetries = 0
+    private var awaitingSelection = false
     private val queue = ArrayDeque<FlowEvent>()
     private var phase = Phase.DISCOVER
     private var current: FlowEvent? = null
@@ -187,6 +192,7 @@ class FlowRunner(
         val event = current ?: return
         repeatsThisStep = 0
         stepRetries = 0
+        awaitingSelection = event.confirmGoneAfter == stepIndex
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
@@ -243,6 +249,19 @@ class FlowRunner(
         }
 
         val event = current ?: run { phase = Phase.DISCOVER; return }
+        // Before the step that follows a tapped row: that row must be gone, or it never got selected.
+        if (awaitingSelection) {
+            val stillThere = event.confirmGoneAfter?.let { index ->
+                event.steps.getOrNull(index)?.image?.let { path ->
+                    template(path)?.let { reference -> find(screen, reference, 0.86) != null }
+                }
+            }
+            if (stillThere == true) {
+                abort("الصف مش متحدد — مش هدوس متابعة على حدث غلط")
+                return
+            }
+            awaitingSelection = false
+        }
         val step = step() ?: run { finishEvent(event); return }
         if (stepStartedAt == 0L) stepStartedAt = nowMs
 
@@ -261,6 +280,7 @@ class FlowRunner(
         }
         val match = find(screen, reference, step.threshold)
         if (match != null) {
+            onStepScore?.invoke(event.id, step.id, match.score)
             val x = match.centerX * screenScale
             val y = match.centerY * screenScale
             status = "${event.name} • ${step.id}"

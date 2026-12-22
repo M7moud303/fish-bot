@@ -25,9 +25,11 @@ object AutoRecord {
     @Volatile
     private var startedCapture = false
 
-    /** Set while a session is being recorded for one mode: (modeId, KIND_PATH or KIND_PLAY). */
+    /** What a session is being recorded for: a mode, or a row of the events window. */
+    data class RecordTarget(val isRow: Boolean, val id: String, val side: String, val name: String)
+
     @Volatile
-    private var recordTarget: Pair<String, String>? = null
+    private var recordTarget: RecordTarget? = null
 
     /** True between asking the system for capture and its answer. */
     @Volatile
@@ -112,7 +114,17 @@ object AutoRecord {
             Toast.makeText(context, "فيه تسجيل شغال — اقف الأول", Toast.LENGTH_SHORT).show()
             return
         }
-        recordTarget = modeId to kind
+        recordTarget = RecordTarget(isRow = false, id = modeId, side = kind, name = "")
+        start(context)
+    }
+
+    /** Records a session that will be saved as one events-window row's path or inside steps. */
+    fun startRowRecord(context: Context, rowId: String, rowName: String, side: String) {
+        if (EventRecorder.active) {
+            Toast.makeText(context, "فيه تسجيل شغال — اقف الأول", Toast.LENGTH_SHORT).show()
+            return
+        }
+        recordTarget = RecordTarget(isRow = true, id = rowId, side = side, name = rowName)
         start(context)
     }
 
@@ -215,12 +227,15 @@ object AutoRecord {
         val target = recordTarget
         recordTarget = null
         if (target != null) {
-            val (modeId, kind) = target
-            val saved = ModeCatalogue.saveSteps(context, modeId, kind, steps)
+            val saved = if (target.isRow) {
+                EventRows.saveSteps(context, target.id, target.name, target.side, steps)
+            } else {
+                ModeCatalogue.saveSteps(context, target.id, target.side, steps)
+            }
             SafetyLog.write(
                 context,
-                if (saved) "mode $modeId: $kind saved (${steps.size} steps)"
-                else "mode $modeId: $kind save failed (${steps.size} steps)"
+                if (saved) "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} saved (${steps.size} steps)"
+                else "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} save failed (${steps.size} steps)"
             )
             Toast.makeText(
                 context,
