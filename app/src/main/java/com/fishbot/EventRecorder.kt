@@ -90,6 +90,11 @@ object EventRecorder {
         }
     }
 
+    /** The newest frame still in the ring, as a copy the caller owns and must recycle. */
+    fun latestFrame(): Bitmap? = synchronized(frames) {
+        frames.lastOrNull()?.second?.copy(Bitmap.Config.ARGB_8888, false)
+    }
+
     fun onTap(x: Float, y: Float) {
         if (!active) return
         taps.add(Tap(System.currentTimeMillis(), x, y))
@@ -115,7 +120,7 @@ object EventRecorder {
             val out = java.io.ByteArrayOutputStream()
             crop.compress(Bitmap.CompressFormat.PNG, 100, out)
             if (account == null) return false
-            return AccountStore.saveIdentity(context, account, out)
+            return AccountStore.saveIdentityAt(context, account, out, tap.x.toInt(), tap.y.toInt())
         } finally {
             ring.forEach { it.second.recycle() }
             taps.clear()

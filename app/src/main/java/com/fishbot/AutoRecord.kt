@@ -35,6 +35,11 @@ object AutoRecord {
         val id = "event-" + System.currentTimeMillis() / 1000
         val number = FlowLoader.load(context, profile).events.size + 1
         val saved = EventRecorder.save(context, profile, id, "حدث $number", steps, 0)
+        // An account that was not read with certainty marks its event for review, so nothing it
+        // recorded is ever treated as confirmed work.
+        if (saved && AccountResolver.lastNote.isNotEmpty()) {
+            EventStore.markReview(context, id, "الحساب مش متأكد")
+        }
         val account = AccountStore.activeLabel(context)
         SafetyLog.write(
             context,

@@ -26,6 +26,10 @@ object AccountResolver {
     )
 
     private val sightings = HashMap<String, Int>()
+
+    /** A crop match has to be this good, and this far ahead of the next account. */
+    private const val MATCH_FLOOR = 0.86
+    private const val MATCH_MARGIN = 0.04
     private var lastSignature: String? = null
 
     @Volatile
@@ -70,10 +74,13 @@ object AccountResolver {
      * what it decided, and never guesses: an unclear screen keeps the active account.
      */
     fun observe(context: Context, texts: List<String>): Outcome {
+        // (d) An id-shaped string is preferred over a heading or a label, and the order is stable
+        // so the same screen always offers the same candidate first.
         val candidates = texts
             .mapNotNull { normalise(it) }
             .filter { it.length in 2..48 && !isVolatile(it) }
             .distinct()
+            .sortedByDescending { idShaped(it) }
         if (candidates.isEmpty()) return uncertain(context, "مفيش نص على الشاشة")
 
         // A key already bound to an account wins outright.
@@ -98,23 +105,49 @@ object AccountResolver {
             }
         }
 
-        // A key seen twice in this session is a real account, not a passing string.
-        for (key in candidates) {
-            val seen = (sightings[key] ?: 0) + 1
-            sightings[key] = seen
-            if (seen >= 2) {
-                val id = AccountStore.addNamed(context, key)
-                AccountStore.bindKey(context, id, key)
-                AccountStore.setActive(context, id)
-                SafetyLog.write(context, "new account from screen: $key -> ${AccountStore.label(context, id)}")
-                lastKey = key
-                lastNote = ""
-                return Outcome(id, key, "", true)
-            }
-        }
+        // (d) A candidate is only a key once the same one has been read on two different screens,
+        // and only if it looks like an id or is the only text on the screen. A heading on a busy
+        // menu can never become a key, however often it is seen.
+        for (key in candidates) sightings[key] = (sightings[key] ?: 0) + 1
+        val idCandidate = candidates.firstOrNull { idShaped(it) && (sightings[it] ?: 0) >= 2 }
+        val loneCandidate = candidates.singleOrNull()?.takeIf { (sightings[it] ?: 0) >= 2 }
+        val key = idCandidate ?: loneCandidate
+            ?: return uncertain(
+                context,
+                if (candidates.any { (sightings[it] ?: 0) >= 2 }) {
+                    "الشاشة فيها نص كتير ومفيش آي دي — مش هخمّن"
+                } else {
+                    "الحساب لسه مش متأكد — شوفته مرة واحدة"
+                }
+            )
 
-        // Seen once: plausible, not yet trustworthy. Keep the active account and say so.
-        return uncertain(context, "الحساب لسه مش متأكد — شوفته مرة واحدة")
+        // (b) A key belongs to the account that is active when it is first read, so the events he
+        // already has stay exactly where they are. A new account is only ever made when the active
+        // one is a different, empty account; never beside an account that holds events.
+        val active = AccountStore.active(context)
+        val activeKey = AccountStore.key(context, active)
+        if (activeKey == null) {
+            AccountStore.bindKey(context, active, key)
+            SafetyLog.write(context, "key bound to ${AccountStore.label(context, active)}: $key")
+            lastKey = key
+            lastNote = ""
+            return Outcome(active, key, "", true)
+        }
+        if (activeKey == key) {
+            lastKey = key
+            lastNote = ""
+            return Outcome(active, key, "", true)
+        }
+        if (AccountStore.hasEvents(context, active)) {
+            return uncertain(context, "الشاشة بتقول حساب تاني والمفعّل فيه أحداث — مش هغيّره")
+        }
+        val created = AccountStore.addNamed(context, key)
+        AccountStore.bindKey(context, created, key)
+        AccountStore.setActive(context, created)
+        SafetyLog.write(context, "new account from screen: $key -> ${AccountStore.label(context, created)}")
+        lastKey = key
+        lastNote = ""
+        return Outcome(created, key, "", true)
     }
 
     private fun uncertain(context: Context, why: String): Outcome {
@@ -124,6 +157,67 @@ object AccountResolver {
         lastNote = note
         TapGate.stopReason = note
         return Outcome(active, null, note, false)
+    }
+
+    /** Ids look like this: letters, digits, underscore, dash, no spaces. */
+    fun idShaped(text: String): Boolean =
+        Regex("^[a-z0-9_.\\-]{3,32}$").matches(text) && text.any { it.isDigit() }
+
+    /**
+     * The crop fallback: when the tree offers no text at all, each account's taught identity crop
+     * is matched against the frame, only in the area where it was taught. A close call between two
+     * accounts is not a win: it is uncertain.
+     */
+    fun observeFrame(context: Context, frame: android.graphics.Bitmap): Outcome? {
+        val scores = ArrayList<Triple<String, Double, android.graphics.Bitmap>>()
+        for (n in 1..AccountStore.count(context)) {
+            val id = "acc$n"
+            if (!AccountStore.hasIdentity(context, id)) continue
+            val crop = android.graphics.BitmapFactory.decodeFile(AccountStore.identityFile(context, id).path)
+                ?: continue
+            val at = AccountStore.identityAt(context, id)
+            val screen = if (at == null) frame else windowAround(frame, at.first, at.second, crop)
+            val match = try {
+                TemplateMatcher.find(screen, crop, MATCH_FLOOR)
+            } catch (t: Throwable) {
+                null
+            } finally {
+                if (screen !== frame) screen.recycle()
+            }
+            if (match != null) scores.add(Triple(id, match.score, crop)) else crop.recycle()
+        }
+        if (scores.isEmpty()) return null
+        scores.sortByDescending { it.second }
+        val best = scores[0]
+        val second = scores.getOrNull(1)
+        scores.forEach { it.third.recycle() }
+        if (best.second < MATCH_FLOOR || (second != null && best.second - second.second < MATCH_MARGIN)) {
+            return uncertain(context, "الحساب مش واضح في الصورة")
+        }
+        if (AccountStore.active(context) != best.first) {
+            if (AccountStore.isConfirmed(context)) {
+                return uncertain(context, "الحساب متأكد يدويًا — مش هغيّره")
+            }
+            AccountStore.setActive(context, best.first)
+            SafetyLog.write(context, "account from identity crop: ${AccountStore.label(context, best.first)}")
+        }
+        lastNote = ""
+        return Outcome(best.first, null, "", true)
+    }
+
+    private fun windowAround(
+        frame: android.graphics.Bitmap,
+        x: Int,
+        y: Int,
+        crop: android.graphics.Bitmap
+    ): android.graphics.Bitmap {
+        val halfW = (crop.width * 1.4f).toInt().coerceAtLeast(60)
+        val halfH = (crop.height * 1.4f).toInt().coerceAtLeast(40)
+        val left = (x - halfW).coerceIn(0, (frame.width - 1).coerceAtLeast(0))
+        val top = (y - halfH).coerceIn(0, (frame.height - 1).coerceAtLeast(0))
+        val w = (halfW * 2).coerceAtMost(frame.width - left).coerceAtLeast(1)
+        val h = (halfH * 2).coerceAtMost(frame.height - top).coerceAtLeast(1)
+        return android.graphics.Bitmap.createBitmap(frame, left, top, w, h)
     }
 
     /** True when this screen was already read, so nothing is decided twice for one screen. */

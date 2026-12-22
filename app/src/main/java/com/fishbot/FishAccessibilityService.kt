@@ -101,11 +101,20 @@ class FishAccessibilityService : AccessibilityService() {
         if (now - lastScreenReadAt < SCREEN_READ_MS) return
         lastScreenReadAt = now
         val texts = screenTexts()
-        if (texts.isEmpty()) return
         val signature = texts.sorted().joinToString("|").hashCode().toString()
         if (!AccountResolver.isNewScreen(signature)) return
         try {
-            AccountResolver.observe(this, texts)
+            if (texts.isNotEmpty()) {
+                AccountResolver.observe(this, texts)
+                return
+            }
+            // Nothing readable in the tree: fall back to the taught identity crop on the frame.
+            val frame = EventRecorder.latestFrame() ?: return
+            try {
+                AccountResolver.observeFrame(this, frame)
+            } finally {
+                frame.recycle()
+            }
         } catch (t: Throwable) {
             SafetyLog.write(this, "account read failed: ${t.javaClass.simpleName}: ${t.message}")
         }

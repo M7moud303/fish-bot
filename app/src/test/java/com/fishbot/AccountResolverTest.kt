@@ -57,36 +57,65 @@ class AccountResolverTest {
     }
 
     @Test
-    fun `the second sighting creates one named account and binds the key`() {
+    fun `the second sighting binds the key to the account that is already active`() {
+        val active = AccountStore.active(context)
         AccountResolver.observe(context, listOf("حساب 19"))
         val second = AccountResolver.observe(context, listOf("حساب 19"))
         assertTrue(second.certain)
-        assertEquals(2, AccountStore.count(context))
-        assertEquals("حساب 19", AccountStore.label(context, second.accountId!!))
-        assertEquals(second.accountId, AccountStore.byKey(context, "حساب 19"))
-        assertFalse(
-            "a new account must start unconfirmed",
-            AccountStore.isConfirmed(context, second.accountId!!)
-        )
+        assertEquals("no twin account may appear beside the existing one", 1, AccountStore.count(context))
+        assertEquals(active, second.accountId)
+        assertEquals(active, AccountStore.byKey(context, "حساب 19"))
+    }
+
+    @Test
+    fun `an id shaped string is preferred over a heading`() {
+        AccountResolver.observe(context, listOf("الإعدادات", "player_7412"))
+        val second = AccountResolver.observe(context, listOf("الإعدادات", "player_7412"))
+        assertEquals("player_7412", AccountStore.key(context, second.accountId!!))
+        assertTrue(AccountResolver.idShaped("player_7412"))
+        assertFalse(AccountResolver.idShaped("الإعدادات"))
+    }
+
+    @Test
+    fun `no account is created beside one that already holds events`() {
+        val active = AccountStore.active(context)
+        AccountStore.bindKey(context, active, "old_key")
+        AccountStore.eventsDir(context, active).resolve("event-1.json").writeText("{}")
+        AccountResolver.observe(context, listOf("new_key_9"))
+        val second = AccountResolver.observe(context, listOf("new_key_9"))
+        assertEquals(1, AccountStore.count(context))
+        assertEquals(active, second.accountId)
+        assertFalse(second.certain)
     }
 
     @Test
     fun `a bound key moves the active account, and a manual choice outranks it`() {
+        val first = AccountStore.active(context)
         AccountResolver.observe(context, listOf("حساب 19"))
-        val named = AccountResolver.observe(context, listOf("حساب 19")).accountId!!
-        AccountStore.setActive(context, "acc1")
+        val bound = AccountResolver.observe(context, listOf("حساب 19")).accountId!!
+        assertEquals("the key binds to the account that was active", first, bound)
 
-        val moved = AccountResolver.observe(context, listOf("حساب 19"))
-        assertEquals(named, moved.accountId)
-        assertEquals(named, AccountStore.active(context))
+        // A second account, bound to another key, becomes active when that key is on screen.
+        val second = AccountStore.add(context)
+        AccountStore.bindKey(context, second, "player_7")
+        val moved = AccountResolver.observe(context, listOf("player_7"))
+        assertEquals(second, moved.accountId)
+        assertEquals(second, AccountStore.active(context))
 
-        // He picks acc1 by hand and confirms it: the screen must no longer move him off it.
-        AccountStore.setActive(context, "acc1")
+        // He picks the first account by hand and confirms it: the screen must not move him off it.
+        AccountStore.setActive(context, first)
         AccountStore.confirm(context)
-        val kept = AccountResolver.observe(context, listOf("حساب 19"))
-        assertEquals("acc1", kept.accountId)
-        assertEquals("acc1", AccountStore.active(context))
-        assertNotEquals(named, AccountStore.active(context))
+        val kept = AccountResolver.observe(context, listOf("player_7"))
+        assertEquals(first, kept.accountId)
+        assertEquals(first, AccountStore.active(context))
+    }
+
+    @Test
+    fun `a busy screen with no id never becomes a key`() {
+        val menu = listOf("الإعدادات", "الصوت", "اللغة", "الحساب", "الخروج")
+        repeat(4) { AccountResolver.observe(context, menu) }
+        assertEquals("a menu heading must never bind an account", 1, AccountStore.count(context))
+        assertTrue(AccountStore.key(context, AccountStore.active(context)) == null)
     }
 
     @Test

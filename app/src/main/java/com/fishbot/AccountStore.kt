@@ -179,6 +179,31 @@ object AccountStore {
         false
     }
 
+    /** Where on screen the identity was taught, so a later match only searches that area. */
+    fun saveIdentityAt(context: Context, accountId: String, bytes: java.io.ByteArrayOutputStream, x: Int, y: Int): Boolean {
+        val ok = saveIdentity(context, accountId, bytes)
+        if (ok) {
+            try {
+                File(dir(context, accountId), "identity.json")
+                    .writeText(org.json.JSONObject().put("x", x).put("y", y).toString())
+            } catch (e: Exception) {
+                // Without the position the matcher falls back to a wider search.
+            }
+        }
+        return ok
+    }
+
+    fun identityAt(context: Context, accountId: String): Pair<Int, Int>? = try {
+        val json = org.json.JSONObject(File(dir(context, accountId), "identity.json").readText())
+        json.getInt("x") to json.getInt("y")
+    } catch (e: Exception) {
+        null
+    }
+
+    /** True when this account already holds recorded events, so nothing may create a twin beside it. */
+    fun hasEvents(context: Context, accountId: String = active(context)): Boolean =
+        eventsDir(context, accountId).listFiles()?.any { it.name.endsWith(".json") } == true
+
     fun clearIdentity(context: Context, accountId: String = active(context)) {
         identityFile(context, accountId).delete()
         confirm(context, accountId).let { } // confirmation is re-earned by matching the identity
