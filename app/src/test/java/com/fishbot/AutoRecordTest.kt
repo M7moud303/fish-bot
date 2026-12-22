@@ -77,13 +77,11 @@ class AutoRecordTest {
     }
 
     @Test
-    fun theGameIsLearnedOnceAndThenDrivesTheSession() {
-        assertEquals("", AutoRecord.gamePackage(context))
-        AutoRecord.learnGamePackage(context, context.packageName)
-        assertEquals("", AutoRecord.gamePackage(context))
-        AutoRecord.learnGamePackage(context, "com.example.game")
-        assertEquals("com.example.game", AutoRecord.gamePackage(context))
+    fun theProfileNamesTheGameAndLearningNeverOverridesIt() {
+        GameProfiles.load(context)
+        // The profile carries the game, so a fresh install already knows when to record.
+        assertEquals("com.igg.castleclash", AutoRecord.gamePackage(context))
         AutoRecord.learnGamePackage(context, "com.other.thing")
-        assertEquals("com.example.game", AutoRecord.gamePackage(context))
+        assertEquals("com.igg.castleclash", AutoRecord.gamePackage(context))
     }
 }

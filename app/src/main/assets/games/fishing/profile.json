@@ -5,7 +5,7 @@
   "config": "games/fishing/config.json",
   "catchLimits": "games/fishing/catch_limits.json",
   "fishTable": "games/fishing/fish.json",
-  "package": "",
+  "package": "com.igg.castleclash",
   "rules": {
     "decision": "catchLimit",
     "reader": "numbers",

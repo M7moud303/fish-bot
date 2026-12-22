@@ -212,6 +212,8 @@ class MainActivity : Activity() {
         catchLimit = BotConfigLoader.load(this).catchLimit
             .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
         catchLimitIsDefault = BotConfigLoader.isSettingDefault(this, "catchLimit")
+        // The active game profile is what every other part of the page reads.
+        GameProfiles.load(this)
         CaptureService.loadCatchLimit(this)
         renderCatchLimit()
         renderCatchTable()

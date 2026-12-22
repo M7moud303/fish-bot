@@ -44,6 +44,7 @@ data class GameProfile(
                 configAsset = json.optString("config", "games/$id/config.json"),
                 catchLimitsAsset = json.optString("catchLimits", "games/$id/catch_limits.json"),
                 fishTableAsset = json.optString("fishTable", "games/$id/fish.json"),
+                packageName = json.optString("package", ""),
                 rules = rules
             )
         }

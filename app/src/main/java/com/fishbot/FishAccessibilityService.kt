@@ -32,6 +32,8 @@ class FishAccessibilityService : AccessibilityService() {
             return
         }
         instance = this
+        // The game's own profile decides when a session starts, so it is read before any event.
+        GameProfiles.load(this)
         Log.i(TAG, "FishAccessibilityService connected")
     }
 

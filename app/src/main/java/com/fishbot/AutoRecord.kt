@@ -30,8 +30,20 @@ object AutoRecord {
     var awaitingConsent = false
         private set
 
-    /** The package the app treats as the game, from the profile or from what it learned. */
+    /** Set once the profile has been read, so a foreground change never re-reads the assets. */
+    @Volatile
+    private var profileLoaded = false
+
+    /**
+     * The package the app treats as the game: the profile's own package, or what a session learned
+     * when the profile names none. The profile is loaded here on first use, because this is the
+     * first thing that runs when the game comes to the front.
+     */
     fun gamePackage(context: Context): String {
+        if (!profileLoaded) {
+            GameProfiles.load(context)
+            profileLoaded = true
+        }
         val fromProfile = GameProfiles.current().packageName
         if (fromProfile.isNotBlank()) return fromProfile
         return prefs(context).getString(KEY_PACKAGE, "") ?: ""
