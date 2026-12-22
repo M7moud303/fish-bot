@@ -19,7 +19,6 @@ class FishAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        enableMotionEvents()
         Log.i(TAG, "FishAccessibilityService connected")
     }
 
@@ -55,22 +54,10 @@ class FishAccessibilityService : AccessibilityService() {
         hideMarkers()
     }
 
-    /**
-     * Asks the system to deliver touchscreen motion events to this service while still letting the
-     * game receive them, so a recording can see the taps without ever taking one.
-     */
-    private fun enableMotionEvents() {
-        if (Build.VERSION.SDK_INT < 33) return
-        try {
-            val info = serviceInfo ?: return
-            info.flags = info.flags or AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS
-            info.motionEventSources = android.view.InputDevice.SOURCE_TOUCHSCREEN
-            serviceInfo = info
-        } catch (e: Throwable) {
-            Log.w(TAG, "motion events unavailable: ${e.message}")
-        }
-    }
-
+    // The service does NOT subscribe to motion events any more. FLAG_SEND_MOTION_EVENTS with
+    // motionEventSources puts the service in the path of every touchscreen event on Android 13+,
+    // and on his phone that left the screen dead to touch. Reading the screen is done with
+    // accessibility events and screenshots only.
     /** Called by the system for every touchscreen event while the sources above are subscribed. */
     override fun onMotionEvent(event: MotionEvent) {
         super.onMotionEvent(event)
