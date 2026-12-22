@@ -35,7 +35,7 @@ class FrostedHeader @JvmOverloads constructor(
     /** Blur radius in dp: enough to read as glass, small enough to stay cheap. */
     var radiusDp: Float = 22f
 
-    private val tintPaint = Paint().apply { color = 0x1AFFFFFF.toInt() }
+    private val tintPaint = Paint().apply { color = 0x80FF0000.toInt() }
     private val edgePaint = Paint()
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var node: RenderNode? = null
