@@ -52,6 +52,10 @@ object EventRecorder {
     private val taps = ArrayList<Tap>()
     private val frames = ArrayDeque<Pair<Long, Bitmap>>()
 
+    /** True when the session ended on its own at the time limit rather than by his stop. */
+    @Volatile
+    var autoStopped = false
+
     @Volatile
     var active = false
         private set
@@ -82,6 +86,7 @@ object EventRecorder {
         taps.clear()
         frames.clear()
         startedAt = System.currentTimeMillis()
+        autoStopped = false
         active = true
     }
 
@@ -98,6 +103,7 @@ object EventRecorder {
         frameScale = scale
         if (System.currentTimeMillis() - startedAt > MAX_MS) {
             active = false
+            autoStopped = true
             return
         }
         synchronized(frames) {

@@ -111,9 +111,10 @@ object AutoRecord {
     /** Records a session that will be saved as one mode's path, or as its steps inside. */
     fun startModeRecord(context: Context, modeId: String, kind: String) {
         if (EventRecorder.active) {
-            Toast.makeText(context, "فيه تسجيل شغال — اقف الأول", Toast.LENGTH_SHORT).show()
+            TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
         }
+        TeachDiag.clear()
         recordTarget = RecordTarget(isRow = false, id = modeId, side = kind, name = "")
         start(context)
     }
@@ -121,9 +122,10 @@ object AutoRecord {
     /** Records a session that will be saved as one events-window row's path or inside steps. */
     fun startRowRecord(context: Context, rowId: String, rowName: String, side: String) {
         if (EventRecorder.active) {
-            Toast.makeText(context, "فيه تسجيل شغال — اقف الأول", Toast.LENGTH_SHORT).show()
+            TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
         }
+        TeachDiag.clear()
         recordTarget = RecordTarget(isRow = true, id = rowId, side = side, name = rowName)
         start(context)
     }
@@ -164,6 +166,7 @@ object AutoRecord {
     fun onConsentDenied(context: Context) {
         awaitingConsent = false
         awaitingChain = false
+        TeachDiag.report(context, TeachDiag.Cause.CAPTURE_REFUSED)
         startWithoutImages(context)
     }
 
@@ -176,6 +179,7 @@ object AutoRecord {
         }
         if (attempt >= 16) {
             SafetyLog.write(context, "capture did not come up; recording without images")
+            TeachDiag.report(context, TeachDiag.Cause.NO_FRAMES)
             startWithoutImages(context)
             return
         }
@@ -188,7 +192,7 @@ object AutoRecord {
         val service = FishAccessibilityService.instance
         if (service == null || !service.startTapCapture(requireFrames = withImages)) {
             SafetyLog.write(context, "recording not started: the service cannot see the screen")
-            Toast.makeText(context, "مش قادر أسجّل: خدمة الشاشة مش شغالة", Toast.LENGTH_SHORT).show()
+            TeachDiag.report(context, TeachDiag.Cause.SERVICE_OFF)
             return
         }
         EventRecorder.start()
@@ -213,6 +217,7 @@ object AutoRecord {
         val service = FishAccessibilityService.instance
         if (service == null) {
             SafetyLog.write(context, "recording not started without images: the service is off")
+            TeachDiag.report(context, TeachDiag.Cause.SERVICE_OFF)
             return
         }
         service.startTapCapture(requireFrames = false)
@@ -227,7 +232,8 @@ object AutoRecord {
         val target = recordTarget
         recordTarget = null
         if (target != null) {
-            val saved = if (target.isRow) {
+            TeachDiag.clear()
+        val saved = if (target.isRow) {
                 EventRows.saveSteps(context, target.id, target.name, target.side, steps)
             } else {
                 ModeCatalogue.saveSteps(context, target.id, target.side, steps)
@@ -246,7 +252,21 @@ object AutoRecord {
             return
         }
         if (steps.isEmpty()) {
+            // Never silent: the run says which of the causes it actually had.
             SafetyLog.write(context, "recording stopped: nothing was captured — ${RecordDiag.summary()}")
+            val cause = if (EventRecorder.autoStopped) {
+                TeachDiag.Cause.STOPPED_EARLY
+            } else {
+                TeachDiag.diagnose(
+                    serviceOn = FishAccessibilityService.instance != null,
+                    gameInFront = FishAccessibilityService.instance?.lastForegroundPackage ==
+                        gamePackage(context),
+                    touches = RecordDiag.touchStarts + RecordDiag.clicks,
+                    frames = RecordDiag.frames,
+                    diffs = RecordDiag.diffsAccepted
+                )
+            }
+            TeachDiag.report(context, cause)
             return
         }
         val profile = GameProfiles.current()

@@ -229,6 +229,20 @@ class MainActivity : Activity() {
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
         btnPrimary.setOnClickListener { performPrimaryAction() }
+        // The settings page always has one way back, in the header, whatever else is on it.
+        run {
+            val backToHome = Button(this).apply {
+                text = "‹ الرئيسية"
+                textSize = 13f
+                setTextColor(getColor(dev.glasskit.R.color.accent_light))
+                setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+                minWidth = 0
+                minHeight = 0
+                layoutParams = android.widget.LinearLayout.LayoutParams(dp(120), dp(38))
+                setOnClickListener { finish() }
+            }
+            (pageHeader as? android.widget.LinearLayout)?.addView(backToHome, 0)
+        }
         // Pure black, no bar and no strip: scrolling only shrinks 303 and tightens the pill under
         // it, the way Settings collapses its title. The page keeps clear of the header by padding
         // its content by the header's own height.

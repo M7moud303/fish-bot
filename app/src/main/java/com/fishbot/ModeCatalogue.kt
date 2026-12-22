@@ -34,9 +34,6 @@ data class ModeEntry(
     val autoPlay: Boolean = false,
     val pathNotes: List<StepNote> = emptyList(),
     val playNotes: List<StepNote> = emptyList(),
-    /** True when this mode's path is the shared one, because it has none of its own. */
-    val pathFromBase: Boolean = false,
-    val playFromBase: Boolean = false,
     val hasOwnPath: Boolean = false,
     val hasOwnPlay: Boolean = false
 ) {
@@ -44,13 +41,9 @@ data class ModeEntry(
     val playTaught: Boolean get() = play.isNotEmpty()
     val fragileCount: Int get() = pathNotes.count { it.fragile } + playNotes.count { it.fragile }
 
-    /** Said in words on the page, so he always knows whose route is being used. */
+    /** Said in words on the page: a mode has a path of its own or it has none. */
     val pathSource: String
-        get() = when {
-            hasOwnPath -> "مسار خاص بالوضع"
-            pathFromBase -> "بيستخدم الأساس المشترك"
-            else -> "مفيش مسار لسه"
-        }
+        get() = if (hasOwnPath) "مسار متعلم" else "مفيش مسار لسه"
 
     /** The path as the runner wants it: the first step's picture is what it looks for first. */
     val pathEvent: FlowEvent?
@@ -95,41 +88,26 @@ object ModeCatalogue {
         return out
     }
 
-    /** The shared base every mode inherits from when it has nothing of its own. */
-    const val BASE_ID = "_base"
-    private val BASE = GameMode(BASE_ID, "", "الأساس المشترك")
-
-    fun baseMode(): GameMode = BASE
-
     fun load(context: Context, accountId: String = AccountStore.active(context)): List<ModeEntry> =
-        (listOf(BASE) + modes(context)).map { entry(context, it.id, accountId) ?: ModeEntry(it) }
+        modes(context).map { entry(context, it.id, accountId) ?: ModeEntry(it) }
 
     fun entry(
         context: Context,
         modeId: String,
         accountId: String = AccountStore.active(context)
     ): ModeEntry? {
-        val mode = if (modeId == BASE_ID) BASE else modes(context).firstOrNull { it.id == modeId } ?: return null
+        val mode = modes(context).firstOrNull { it.id == modeId } ?: return null
         val own = read(context, modeId, accountId)
         val ownPath = steps(own?.optJSONArray("path"))
         val ownPlay = steps(own?.optJSONArray("play"))
-        val ownNotes = notes(own?.optJSONArray("path"))
-        val ownPlayNotes = notes(own?.optJSONArray("play"))
-        // A mode with nothing of its own uses the shared base; the base itself has nothing above it.
-        val base = if (modeId == BASE_ID) null else read(context, BASE_ID, accountId)
-        val basePath = steps(base?.optJSONArray("path"))
-        val basePlay = steps(base?.optJSONArray("play"))
-        val fromBasePath = ownPath.isEmpty() && basePath.isNotEmpty()
-        val fromBasePlay = ownPlay.isEmpty() && basePlay.isNotEmpty()
+        // One path per mode, and nothing inherited: a mode either has one or it does not.
         return ModeEntry(
             mode = mode,
-            path = if (fromBasePath) basePath else ownPath,
-            play = if (fromBasePlay) basePlay else ownPlay,
+            path = ownPath,
+            play = ownPlay,
             autoPlay = own?.optBoolean("autoPlay", false) ?: false,
-            pathNotes = if (fromBasePath) notes(base?.optJSONArray("path")) else ownNotes,
-            playNotes = if (fromBasePlay) notes(base?.optJSONArray("play")) else ownPlayNotes,
-            pathFromBase = fromBasePath,
-            playFromBase = fromBasePlay,
+            pathNotes = notes(own?.optJSONArray("path")),
+            playNotes = notes(own?.optJSONArray("play")),
             hasOwnPath = ownPath.isNotEmpty(),
             hasOwnPlay = ownPlay.isNotEmpty()
         )
@@ -153,7 +131,7 @@ object ModeCatalogue {
         steps: List<EventRecorder.Step>,
         accountId: String = AccountStore.active(context)
     ): Boolean {
-        val mode = if (modeId == BASE_ID) BASE else modes(context).firstOrNull { it.id == modeId } ?: return false
+        val mode = modes(context).firstOrNull { it.id == modeId } ?: return false
         if (steps.isEmpty()) return false
         val images = AccountStore.imagesDir(context, accountId).apply { mkdirs() }
         val array = JSONArray()

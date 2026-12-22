@@ -1,0 +1,47 @@
+package com.fishbot
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+/**
+ * Every way a teach run can end with nothing has a name and one sentence, and the most basic cause
+ * wins: a service that was off explains every other symptom.
+ */
+class TeachDiagTest {
+
+    @Test
+    fun theCauseIsTheMostBasicOneThatExplainsIt() {
+        assertEquals(
+            TeachDiag.Cause.SERVICE_OFF,
+            TeachDiag.diagnose(serviceOn = false, gameInFront = true, touches = 9, frames = 9, diffs = 4)
+        )
+        assertEquals(
+            TeachDiag.Cause.NO_FRAMES,
+            TeachDiag.diagnose(serviceOn = true, gameInFront = true, touches = 9, frames = 0, diffs = 0)
+        )
+        assertEquals(
+            TeachDiag.Cause.NO_TOUCHES,
+            TeachDiag.diagnose(serviceOn = true, gameInFront = true, touches = 0, frames = 12, diffs = 0)
+        )
+        assertEquals(
+            TeachDiag.Cause.GAME_NOT_IN_FRONT,
+            TeachDiag.diagnose(serviceOn = true, gameInFront = false, touches = 3, frames = 8, diffs = 0)
+        )
+        assertEquals(
+            TeachDiag.Cause.NO_CHANGE,
+            TeachDiag.diagnose(serviceOn = true, gameInFront = true, touches = 3, frames = 8, diffs = 0)
+        )
+    }
+
+    @Test
+    fun everyCauseHasOneSentence() {
+        for (cause in TeachDiag.Cause.values()) {
+            val line = TeachDiag.sentence(cause)
+            if (cause == TeachDiag.Cause.NONE) {
+                assertEquals("", line)
+            } else {
+                assert(line.isNotBlank()) { "no sentence for $cause" }
+            }
+        }
+    }
+}

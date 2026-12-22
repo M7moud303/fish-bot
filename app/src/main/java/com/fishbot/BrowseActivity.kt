@@ -42,6 +42,7 @@ class BrowseActivity : Activity() {
 
     private fun render() {
         root.removeAllViews()
+        root.addView(homeBar())
         val level = intent.getStringExtra(EXTRA_LEVEL) ?: LEVEL_ACCOUNTS
         // The bubble floats over the bottom of the screen, so a page never ends under it.
         root.setPadding(dp(16), dp(28), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
@@ -644,10 +645,7 @@ class BrowseActivity : Activity() {
             column.addView(subLine)
         }
         val state = TextView(this)
-        val isBase = entry.mode.id == ModeCatalogue.BASE_ID
         state.text = when {
-            isBase && entry.pathTaught -> "مسار متعلم (${stepsLabel(entry.path.size)})"
-            isBase -> "مفيش مسار لسه"
             !entry.pathTaught -> "مفيش مسار لسه"
             entry.playTaught && entry.autoPlay ->
                 "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource} • جوه الوضع شغال"
@@ -682,12 +680,8 @@ class BrowseActivity : Activity() {
             root.addView(title("الوضع مش موجود"))
             return
         }
-        root.addView(title(if (modeId == ModeCatalogue.BASE_ID) "الأساس المشترك" else entry.mode.title))
-        if (modeId == ModeCatalogue.BASE_ID) {
-            root.addView(sub("مسار واحد وخطوات واحدة تتعلم مرة، وكل وضع مالهوش حاجة خاصة بياخدها"))
-        } else if (entry.mode.hasArabic) {
-            root.addView(sub(entry.mode.sub))
-        }
+        root.addView(title(entry.mode.title))
+        if (entry.mode.hasArabic) root.addView(sub(entry.mode.sub))
 
         root.addView(sectionHeader("المسار من شاشة البيت"))
         root.addView(
@@ -696,7 +690,7 @@ class BrowseActivity : Activity() {
                 else "مفيش مسار لسه — علّمه مرة واحدة"
             )
         )
-        if (modeId != ModeCatalogue.BASE_ID) {
+        run {
             val source = TextView(this)
             source.text = entry.pathSource
             source.setTextColor(
@@ -713,9 +707,7 @@ class BrowseActivity : Activity() {
             button(if (entry.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
                 AutoRecord.startModeRecord(this, modeId, ModeCatalogue.KIND_PATH)
                 toast(
-                    if (modeId == ModeCatalogue.BASE_ID)
-                        "افتح اللعبة ودوس الطريق المشترك، وبعدين اقف من الفقاعة — كل وضع مالهوش مسار هياخده"
-                    else "افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين اقف من الفقاعة"
+                    "افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين اقف من الفقاعة"
                 )
             }
         )
@@ -746,7 +738,6 @@ class BrowseActivity : Activity() {
             })
         }
 
-        if (modeId == ModeCatalogue.BASE_ID) return
         val switchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -960,6 +951,25 @@ class BrowseActivity : Activity() {
             }
         }
         return out
+    }
+
+    /** One tap back to the main screen, from anywhere in here. */
+    private fun homeBar(): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bar.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) }
+        val home = back("الرئيسية") {
+            startActivity(
+                Intent(this, HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
+        bar.addView(home)
+        return bar
     }
 
     private fun open(level: String, accountId: String?, eventId: String?) {
