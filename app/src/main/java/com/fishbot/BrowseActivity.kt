@@ -92,8 +92,12 @@ class BrowseActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
         ).apply { topMargin = dp(12) }
         add.setOnClickListener {
-            AccountStore.add(this)
-            render()
+            if (AccountStore.count(this) >= 20) {
+                toast("الحد الأقصى 20 حساب — امسح واحد الأول")
+            } else {
+                AccountStore.add(this)
+                render()
+            }
         }
         root.addView(add)
     }
@@ -158,47 +162,39 @@ class BrowseActivity : Activity() {
             contentDescription = "خيارات الحساب"
         }
         menu.setOnClickListener { accountMenu(accountId) }
-        tile.addView(menu, android.widget.FrameLayout.LayoutParams(dp(28), dp(28)).apply {
+        // Thumb-sized: 44dp of touch area around a 32dp chip, so it is easy to hit and still small.
+        tile.addView(menu, android.widget.FrameLayout.LayoutParams(dp(44), dp(44)).apply {
             gravity = Gravity.TOP or Gravity.END
-            marginEnd = dp(6)
-            topMargin = dp(6)
+            marginEnd = 0
+            topMargin = 0
         })
         return tile
     }
 
     /** Rename, choose the icon, or delete — the only place an account can be changed. */
     private fun accountMenu(accountId: String) {
-        val items = arrayOf("إعادة تسمية", "اختيار صورة الحساب", "حذف الحساب")
-        AlertDialog.Builder(this)
-            .setTitle(AccountStore.label(this, accountId))
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> renameAccount(accountId)
-                    1 -> pickIdentity(accountId)
-                    else -> confirmDelete(accountId)
-                }
+        GlassDialog.menu(
+            this,
+            AccountStore.label(this, accountId),
+            listOf("إعادة تسمية", "اختيار صورة الحساب", "حذف الحساب")
+        ) { which ->
+            when (which) {
+                0 -> renameAccount(accountId)
+                1 -> pickIdentity(accountId)
+                else -> confirmDelete(accountId)
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+        }
     }
 
     private fun renameAccount(accountId: String) {
-        val input = android.widget.EditText(this).apply {
-            setText(AccountStore.label(this@BrowseActivity, accountId))
-            setSelection(text.length)
-            setTextColor(getColor(dev.glasskit.R.color.label))
-            setHintTextColor(getColor(dev.glasskit.R.color.secondary))
-            inputType = android.text.InputType.TYPE_CLASS_TEXT
+        GlassDialog.prompt(
+            this,
+            "اسم الحساب",
+            AccountStore.label(this, accountId)
+        ) { name ->
+            AccountStore.setLabel(this, accountId, name)
+            render()
         }
-        AlertDialog.Builder(this)
-            .setTitle("اسم الحساب")
-            .setView(input)
-            .setPositiveButton("احفظ") { _, _ ->
-                AccountStore.setLabel(this, accountId, input.text.toString())
-                render()
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
     }
 
     private fun pickIdentity(accountId: String) {
@@ -213,16 +209,16 @@ class BrowseActivity : Activity() {
 
     private fun confirmDelete(accountId: String) {
         val label = AccountStore.label(this, accountId)
-        AlertDialog.Builder(this)
-            .setTitle("حذف $label؟")
-            .setMessage("هيتشال معاه كل أحداثه وصوره وتقدمه. مش هينفع ترجع بعد كده.")
-            .setPositiveButton("احذف") { _, _ ->
-                AccountStore.remove(this, accountId)
-                toast("$label اتشال")
-                render()
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
+        GlassDialog.confirm(
+            this,
+            "حذف $label؟",
+            "هيتشال معاه كل أحداثه وصوره وتقدمه. مش هينفع ترجع بعد كده.",
+            "احذف"
+        ) {
+            AccountStore.remove(this, accountId)
+            toast("$label اتشال")
+            render()
+        }
     }
 
     private fun toast(text: String) {
