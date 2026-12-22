@@ -116,8 +116,9 @@ object FlowLoader {
             for (j in 0 until stepsJson.length()) {
                 val step = stepsJson.optJSONObject(j) ?: continue
                 val image = step.optString("image").takeIf { it.isNotBlank() }
-                // A step whose image is not in the APK is dropped: never guess and never tap blind.
-                if (image != null && !exists(context, image)) continue
+                // A step with no image, or one whose image is not in the APK, is dropped: never
+                // guess and never tap blind.
+                if (image == null || !exists(context, image)) continue
                 val action = when (step.optString("action", "tap").lowercase()) {
                     "wait" -> StepAction.WAIT
                     "finished" -> StepAction.FINISHED

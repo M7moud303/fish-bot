@@ -61,11 +61,19 @@ object AccountStore {
     fun key(context: Context, accountId: String = active(context)): String? =
         prefs(context).getString("key.$accountId", null)?.takeIf { it.isNotBlank() }
 
-    /** The account whose screen key is this one, or null. */
+    /** A display name read from the screen, kept beside the id so a name can find its account. */
+    fun alias(context: Context, accountId: String = active(context)): String? =
+        prefs(context).getString("alias.$accountId", null)?.takeIf { it.isNotBlank() }
+
+    fun bindAlias(context: Context, accountId: String, alias: String) {
+        prefs(context).edit().putString("alias.$accountId", alias).apply()
+    }
+
+    /** The account whose screen id or display name is this one, or null. */
     fun byKey(context: Context, key: String): String? {
         for (n in 1..count(context)) {
             val id = id(n)
-            if (key(context, id) == key) return id
+            if (key(context, id) == key || alias(context, id) == key) return id
         }
         return null
     }

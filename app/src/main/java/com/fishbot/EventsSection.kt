@@ -47,6 +47,14 @@ class EventsSection(private val activity: Activity) {
             }
         }
         status.postDelayed(ticker, 1000L)
+        // Which app the automatic session watches, so it can be checked without opening settings.
+        val game = AutoRecord.gamePackage(activity)
+        container.addView(
+            hint(
+                if (game.isBlank()) "اللعبة: لسه مش معروفة — أول تسجيل يدوي وأنت في اللعبة هيعلّمها"
+                else "اللعبة: $game — بتسجل لوحدها لما تفتحها"
+            )
+        )
         container.addView(label("الأحداث"))
         container.addView(hint("علّم على اللي تحبه، وارتّبه بالسهمين. البوت بيلاقي اللي موجود النهارده لوحده."))
 
@@ -415,13 +423,18 @@ class EventsSection(private val activity: Activity) {
                 row.gravity = Gravity.CENTER_VERTICAL
                 row.setPadding(0, dp(8), 0, dp(8))
 
+                val crop = step.crop
                 val thumb = android.widget.ImageView(activity)
-                thumb.setImageBitmap(step.crop)
-                thumb.layoutParams = LinearLayout.LayoutParams(dp(64), dp(64))
-                row.addView(thumb)
+                if (crop != null) {
+                    thumb.setImageBitmap(crop)
+                    thumb.layoutParams = LinearLayout.LayoutParams(dp(64), dp(64))
+                    row.addView(thumb)
+                }
 
                 val text = TextView(activity)
-                text.text = "خطوة ${index + 1}" + if (step.taps > 1) " (×${step.taps})" else ""
+                text.text = "خطوة ${index + 1}" +
+                    (if (crop == null) " — بدون صورة" else "") +
+                    if (step.taps > 1) " (×${step.taps})" else ""
                 text.setTextColor(activity.getColor(dev.glasskit.R.color.label))
                 text.textSize = 13f
                 text.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)

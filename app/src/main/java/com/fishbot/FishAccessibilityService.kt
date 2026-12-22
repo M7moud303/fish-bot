@@ -52,6 +52,14 @@ class FishAccessibilityService : AccessibilityService() {
         // coordinates, no interception, nothing in the path of the touch. The frames either side
         // of that moment are diffed to find where it happened.
         when (event?.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
+                // The game coming to the front starts recording; leaving it saves and stops.
+                val pkg = event.packageName?.toString()
+                if (pkg != null && pkg != this.packageName) {
+                    lastForegroundPackage = pkg
+                    AutoRecord.onForegroundPackage(this, pkg)
+                }
+            }
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
                 RecordDiag.touchStarts++
                 LiveStatus.onTouch("لمسة")
@@ -286,6 +294,10 @@ class FishAccessibilityService : AccessibilityService() {
     }
 
     private var tapCapture = false
+
+    /** The last app other than this one that came to the front, so the game can be learned. */
+    @Volatile
+    var lastForegroundPackage: String? = null
     private var markerOverlay: TapMarkerOverlay? = null
 
     /**
@@ -299,9 +311,9 @@ class FishAccessibilityService : AccessibilityService() {
      * a screenshot, and it never subscribes to input. Returns false only when neither feed can
      * work, so the page can say so instead of showing "recording".
      */
-    fun startTapCapture(): Boolean {
-        if (tapCapture) return canRecordFrames()
-        if (!canRecordFrames()) {
+    fun startTapCapture(requireFrames: Boolean = true): Boolean {
+        if (tapCapture) return !requireFrames || canRecordFrames()
+        if (requireFrames && !canRecordFrames()) {
             SafetyLog.write(this, "recording refused: screenshots need Android 11 or newer")
             return false
         }

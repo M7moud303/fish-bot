@@ -15,12 +15,16 @@ object LiveStatus {
     @Volatile private var lastStepAt = 0L
     @Volatile private var lastRefusal = ""
     @Volatile private var recordingSince = 0L
+    @Volatile private var withImages = true
+    @Volatile private var automatic = false
 
     @Volatile var accountLine = ""
         private set
 
-    fun onRecordingStarted() {
+    fun onRecordingStarted(withImages: Boolean = true, automatic: Boolean = false) {
         recordingSince = SystemClock.elapsedRealtime()
+        this.withImages = withImages
+        this.automatic = automatic
         lastTouchAt = 0L
         lastStepAt = 0L
         lastRefusal = ""
@@ -56,8 +60,15 @@ object LiveStatus {
 
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
-        val parts = ArrayList<String>(2)
+        val parts = ArrayList<String>(3)
         if (recordingSince > 0L) {
+            parts.add(
+                when {
+                    !withImages -> "● بسجّل من غير صور — لمسات ووقت بس"
+                    automatic -> "● بسجّل لوحدي — ببدأ وأقف مع اللعبة"
+                    else -> "● بسجّل دلوقتي"
+                }
+            )
             val touch = when {
                 lastTouchAt == 0L -> "آخر لمسة: مش بتوصل"
                 lastStepAt >= lastTouchAt -> "آخر لمسة: اتشافت — اتسجل منها خطوة"

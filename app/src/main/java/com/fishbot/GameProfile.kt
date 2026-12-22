@@ -17,6 +17,8 @@ data class GameProfile(
     val configAsset: String,
     val catchLimitsAsset: String,
     val fishTableAsset: String,
+    /** The game's package, so the app knows when the game comes to the front. */
+    val packageName: String = "",
     val rules: Map<String, String> = emptyMap()
 ) {
     companion object {

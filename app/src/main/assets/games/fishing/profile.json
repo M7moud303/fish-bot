@@ -5,6 +5,7 @@
   "config": "games/fishing/config.json",
   "catchLimits": "games/fishing/catch_limits.json",
   "fishTable": "games/fishing/fish.json",
+  "package": "",
   "rules": {
     "decision": "catchLimit",
     "reader": "numbers",

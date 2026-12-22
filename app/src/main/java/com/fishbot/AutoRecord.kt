@@ -1,28 +1,153 @@
 package com.fishbot
 
 import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 
 /**
- * Recording that starts and stops with capture. Using the phone while capture runs produces an
- * event without hunting for a button, and the event is saved under the account that was active,
- * which is named out loud at the start so it can never be the wrong one by accident.
+ * Recording that starts and stops with the game itself. The game's package coming to the front
+ * starts a session, leaving it saves and stops, and no button is ever required. A manual start and
+ * stop stays as a fallback for the day the package is not known yet.
+ *
+ * The one thing the system will not hand over in advance is screen capture: its consent is single
+ * use and belongs to one session. So the app asks once, at the moment the game opens, and if the
+ * answer is no it still records the taps and the timing instead of failing quietly.
  */
 object AutoRecord {
 
+    /** Set when recording was started by the game coming to the front, not by hand. */
+    @Volatile
+    private var startedAutomatically = false
+
+    /** True when this app started the projection itself, so it may stop it when the game closes. */
+    @Volatile
+    private var startedCapture = false
+
+    /** True between asking the system for capture and its answer. */
+    @Volatile
+    var awaitingConsent = false
+        private set
+
+    /** The package the app treats as the game, from the profile or from what it learned. */
+    fun gamePackage(context: Context): String {
+        val fromProfile = GameProfiles.current().packageName
+        if (fromProfile.isNotBlank()) return fromProfile
+        return prefs(context).getString(KEY_PACKAGE, "") ?: ""
+    }
+
+    fun setGamePackage(context: Context, packageName: String) {
+        prefs(context).edit().putString(KEY_PACKAGE, packageName).apply()
+    }
+
+    /**
+     * Learns the game from the first session he records by hand: the app in front at that moment is
+     * the game, so every later session needs no button at all.
+     */
+    fun learnGamePackage(context: Context, packageName: String?) {
+        if (packageName.isNullOrBlank()) return
+        if (packageName == context.packageName) return
+        if (gamePackage(context).isNotBlank()) return
+        setGamePackage(context, packageName)
+        SafetyLog.write(context, "game package learned: $packageName")
+    }
+
+    /** Called when the foreground app changes: the game starting and stopping drives recording. */
+    fun onForegroundPackage(context: Context, packageName: String?) {
+        val game = gamePackage(context)
+        if (game.isBlank() || packageName == null) return
+        if (packageName == game) {
+            if (!EventRecorder.active) {
+                startedAutomatically = true
+                start(context)
+            }
+        } else if (startedAutomatically) {
+            startedAutomatically = false
+            stopAndSave(context)
+            stopCaptureIfOurs(context)
+        }
+    }
+
     fun start(context: Context) {
         if (EventRecorder.active) return
+        learnGamePackage(context, FishAccessibilityService.instance?.lastForegroundPackage)
+        if (!CaptureService.running) {
+            // The system asks for capture once per session. Nothing else in the session needs a tap.
+            awaitingConsent = true
+            val i = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(MainActivity.EXTRA_START_CAPTURE, true)
+                .putExtra(MainActivity.EXTRA_AUTO_CONSENT, true)
+            val opened = runCatching { context.startActivity(i) }.isSuccess
+            if (!opened) {
+                awaitingConsent = false
+                startWithoutImages(context)
+            }
+            return
+        }
+        startNow(context, withImages = true)
+    }
+
+    /** The system dialog came back yes: wait for the service to come up, then record. */
+    fun onConsentGranted(context: Context) {
+        awaitingConsent = false
+        startedCapture = true
+        waitForCapture(context, 0)
+    }
+
+    /** The system dialog came back no: record what can be recorded, and say so. */
+    fun onConsentDenied(context: Context) {
+        awaitingConsent = false
+        startWithoutImages(context)
+    }
+
+    private fun waitForCapture(context: Context, attempt: Int) {
+        if (CaptureService.running) {
+            startNow(context, withImages = true)
+            return
+        }
+        if (attempt >= 16) {
+            SafetyLog.write(context, "capture did not come up; recording without images")
+            startWithoutImages(context)
+            return
+        }
+        Handler(Looper.getMainLooper()).postDelayed({ waitForCapture(context, attempt + 1) }, 250)
+    }
+
+    private fun startNow(context: Context, withImages: Boolean) {
+        if (EventRecorder.active) return
         val service = FishAccessibilityService.instance
-        if (service == null || !service.startTapCapture()) {
+        if (service == null || !service.startTapCapture(requireFrames = withImages)) {
             SafetyLog.write(context, "recording not started: the service cannot see the screen")
+            Toast.makeText(context, "مش قادر أسجّل: خدمة الشاشة مش شغالة", Toast.LENGTH_SHORT).show()
             return
         }
         EventRecorder.start()
         RecordDiag.reset()
-        LiveStatus.onRecordingStarted()
+        LiveStatus.onRecordingStarted(withImages = withImages, automatic = startedAutomatically)
         val account = AccountStore.activeLabel(context)
-        SafetyLog.write(context, "recording started on $account")
-        Toast.makeText(context, "بسجّل على $account", Toast.LENGTH_SHORT).show()
+        SafetyLog.write(context, "recording started on $account" + if (withImages) "" else " (no images)")
+        Toast.makeText(
+            context,
+            if (withImages) "بسجّل على $account" else "بسجّل من غير صور على $account",
+            Toast.LENGTH_SHORT
+        ).show()
+    }
+
+    /**
+     * No capture this session: the taps and their timing are still the session, so they are kept
+     * and the event is saved marked for review. Nothing pretends the pictures are there.
+     */
+    fun startWithoutImages(context: Context) {
+        if (EventRecorder.active) return
+        val service = FishAccessibilityService.instance
+        if (service == null) {
+            SafetyLog.write(context, "recording not started without images: the service is off")
+            return
+        }
+        service.startTapCapture(requireFrames = false)
+        startNow(context, withImages = false)
     }
 
     fun stopAndSave(context: Context) {
@@ -38,10 +163,15 @@ object AutoRecord {
         val id = "event-" + System.currentTimeMillis() / 1000
         val number = FlowLoader.load(context, profile).events.size + 1
         val saved = EventRecorder.save(context, profile, id, "حدث $number", steps, 0)
-        // An account that was not read with certainty marks its event for review, so nothing it
-        // recorded is ever treated as confirmed work.
-        if (saved && AccountResolver.lastNote.isNotEmpty()) {
-            EventStore.markReview(context, id, "الحساب مش متأكد")
+        val certain = AccountResolver.lastNote.isEmpty()
+        val unseen = steps.any { it.crop == null }
+        // An event that was not seen whole is never treated as confirmed work.
+        if (saved && (!certain || unseen)) {
+            EventStore.markReview(
+                context,
+                id,
+                if (!certain) "الحساب مش متأكد" else "بدون صور"
+            )
         }
         val account = AccountStore.activeLabel(context)
         SafetyLog.write(
@@ -50,4 +180,21 @@ object AutoRecord {
         )
         if (saved) Toast.makeText(context, "اتسجل حدث على $account", Toast.LENGTH_SHORT).show()
     }
+
+    /** Capture was started for the game, so it is let go when the game is closed. */
+    private fun stopCaptureIfOurs(context: Context) {
+        if (!startedCapture) return
+        startedCapture = false
+        if (!CaptureService.running) return
+        runCatching {
+            context.startService(
+                Intent(context, CaptureService::class.java).setAction(CaptureService.ACTION_STOP)
+            )
+        }
+    }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences("engine", Context.MODE_PRIVATE)
+
+    private const val KEY_PACKAGE = "game.package"
 }

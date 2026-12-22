@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     private var seenErrorAt = 0L
     private var seenFrameAt = 0L
     private var pendingRecord = false
+    private var autoConsent = false
 
     private val handler = Handler(Looper.getMainLooper())
     private val counter = Executors.newSingleThreadExecutor()
@@ -274,6 +275,7 @@ class MainActivity : Activity() {
         }
         if (SafetyGuard.safeMode(this)) showNote("الوضع الآمن: " + SafetyGuard.safeReason(this))
 
+        if (intent?.getBooleanExtra(EXTRA_AUTO_CONSENT, false) == true) autoConsent = true
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
         refresh()
@@ -1075,6 +1077,12 @@ class MainActivity : Activity() {
                 CaptureService.startRecording()
                 showNote(getString(R.string.msg_rec_on))
             }
+            if (AutoRecord.awaitingConsent) AutoRecord.onConsentGranted(this)
+            finishIfAutoConsent()
+        } else if (requestCode == REQ_PROJECTION && AutoRecord.awaitingConsent) {
+            // Capture refused: the session still records its taps, and says what it cannot see.
+            AutoRecord.onConsentDenied(this)
+            finishIfAutoConsent()
         } else if (requestCode == REQ_OVERLAY) {
             if (Settings.canDrawOverlays(this)) {
                 startForegroundService(Intent(this, BubbleService::class.java))
@@ -1087,13 +1095,22 @@ class MainActivity : Activity() {
         }
     }
 
+    /** The app opened itself only to ask for capture, so it closes again after the answer. */
+    private fun finishIfAutoConsent() {
+        if (!autoConsent) return
+        autoConsent = false
+        finish()
+    }
+
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
+        if (intent?.getBooleanExtra(EXTRA_AUTO_CONSENT, false) == true) autoConsent = true
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
     }
 
     companion object {
         const val EXTRA_START_CAPTURE = "start_capture"
+        const val EXTRA_AUTO_CONSENT = "auto_consent"
 
         private const val REQ_PROJECTION = 100
         private const val REQ_NOTIFICATIONS = 1

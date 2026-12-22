@@ -20,7 +20,8 @@ object EventRecorder {
 
     data class Step(
         val id: String,
-        val crop: Bitmap,
+        /** The screen around the tap, or null when capture was refused and only the tap is known. */
+        val crop: Bitmap?,
         val taps: Int,
         val action: StepAction = StepAction.TAP
     )
@@ -164,11 +165,10 @@ object EventRecorder {
                     continue
                 }
                 val frame = ring.lastOrNull { it.first <= tap.ts } ?: ring.lastOrNull()
-                if (frame == null) break
-                val crop = cropAround(frame.second, tap.x / frameScale, tap.y / frameScale)
-                if (crop != null) {
-                    steps.add(Step(id = "step-${index++}", crop = crop, taps = 1))
-                }
+                // No picture is a known state, not a reason to lose the session: the step keeps the
+                // tap and the event is saved as one that still needs review.
+                val crop = frame?.let { cropAround(it.second, tap.x / frameScale, tap.y / frameScale) }
+                steps.add(Step(id = "step-${index++}", crop = crop, taps = 1))
                 lastX = tap.x
                 lastY = tap.y
             }
@@ -204,14 +204,22 @@ object EventRecorder {
         val dir = AccountStore.dir(context)
         val images = AccountStore.imagesDir(context)
         val eventSteps = JSONArray()
+        var missing = 0
         for ((i, step) in steps.withIndex()) {
             val name = "$eventId-$i.png"
             val file = File(images, name)
-            FileOutputStream(file).use { step.crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val crop = step.crop
+            if (crop != null) {
+                FileOutputStream(file).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            } else {
+                missing++
+            }
             eventSteps.put(
                 JSONObject()
                     .put("id", step.id)
-                    .put("image", file.absolutePath)
+                    // An empty image means "this step was never seen": the loader drops it rather
+                    // than letting anything tap on a guess.
+                    .put("image", if (crop != null) file.absolutePath else "")
                     .put("action", if (i == steps.size - 1) "finished" else "tap")
                     .put("repeat", step.taps > 1)
                     .put("timeoutMs", 15000)
@@ -221,7 +229,7 @@ object EventRecorder {
         val entry = JSONObject()
             .put("id", eventId)
             .put("name", eventName)
-            .put("state", "ok")
+            .put("state", if (missing > 0) "review" else "ok")
             .put("stats", JSONObject())
             .put(
                 "entry",

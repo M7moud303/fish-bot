@@ -74,43 +74,55 @@ object AccountResolver {
      * what it decided, and never guesses: an unclear screen keeps the active account.
      */
     fun observe(context: Context, texts: List<String>): Outcome {
-        // (d) An id-shaped string is preferred over a heading or a label, and the order is stable
-        // so the same screen always offers the same candidate first.
         val candidates = texts
             .mapNotNull { normalise(it) }
             .filter { it.length in 2..48 && !isVolatile(it) }
             .distinct()
-            .sortedByDescending { idShaped(it) }
         if (candidates.isEmpty()) return uncertain(context, "مفيش نص على الشاشة")
 
-        // A key already bound to an account wins outright.
-        for (key in candidates) {
-            val bound = AccountStore.byKey(context, key)
-            if (bound != null) {
-                // A choice he made by hand outranks anything read off the screen.
-                val active = AccountStore.active(context)
-                if (active != bound && AccountStore.isConfirmed(context, active)) {
-                    val note = "الحساب متأكد يدويًا — مش هغيّره لـ${AccountStore.label(context, bound)}"
-                    SafetyLog.write(context, "account kept: $note (screen said $key)")
-                    lastNote = note
-                    return Outcome(active, key, note, false)
+        // The name is read first; the id is the tiebreak and the recovery path.
+        val names = candidates.filter { !idShaped(it) }
+        val ids = candidates.filter { idShaped(it) }
+        val nameAccount = names.firstNotNullOfOrNull { AccountStore.byKey(context, it) }
+        val idAccount = ids.firstNotNullOfOrNull { AccountStore.byKey(context, it) }
+
+        // A known name is the answer immediately, unless a known id says otherwise: the id is what
+        // separates two accounts that share a display name.
+        val chosen = when {
+            nameAccount != null && idAccount != null && nameAccount != idAccount -> idAccount
+            nameAccount != null -> nameAccount
+            idAccount != null -> idAccount
+            else -> null
+        }
+        if (chosen != null) {
+            // An id we have not seen before, on a screen whose name we know, is learned as this
+            // account's id so the next screen can decide by it.
+            if (nameAccount != null && idAccount == null) {
+                ids.firstOrNull { AccountStore.byKey(context, it) == null }?.let { freshId ->
+                    AccountStore.bindKey(context, nameAccount, freshId)
+                    SafetyLog.write(context, "id learned for ${AccountStore.label(context, nameAccount)}: $freshId")
                 }
-                if (active != bound) {
-                    AccountStore.setActive(context, bound)
-                    SafetyLog.write(context, "account from screen: $key -> ${AccountStore.label(context, bound)}")
-                }
-                lastKey = key
-                lastNote = ""
-                LiveStatus.onAccount(context, true, "")
-                return Outcome(bound, key, "", true)
             }
+            if (AccountStore.active(context) != chosen && AccountStore.isConfirmed(context)) {
+                val note = "الحساب متأكد يدويًا — مش هغيّره لـ${AccountStore.label(context, chosen)}"
+                SafetyLog.write(context, "account kept: $note")
+                lastNote = note
+                return Outcome(AccountStore.active(context), null, note, false)
+            }
+            if (AccountStore.active(context) != chosen) {
+                AccountStore.setActive(context, chosen)
+                SafetyLog.write(context, "account from screen: ${AccountStore.label(context, chosen)}")
+            }
+            lastKey = ids.firstOrNull() ?: names.firstOrNull()
+            lastNote = ""
+            LiveStatus.onAccount(context, true, "")
+            return Outcome(chosen, lastKey, "", true)
         }
 
-        // (d) A candidate is only a key once the same one has been read on two different screens,
-        // and only if it looks like an id or is the only text on the screen. A heading on a busy
-        // menu can never become a key, however often it is seen.
+        // Nothing known yet: the same candidate must be read on two screens before it is a key,
+        // and it must look like an id or be the only text on the screen.
         for (key in candidates) sightings[key] = (sightings[key] ?: 0) + 1
-        val idCandidate = candidates.firstOrNull { idShaped(it) && (sightings[it] ?: 0) >= 2 }
+        val idCandidate = ids.firstOrNull { (sightings[it] ?: 0) >= 2 }
         val loneCandidate = candidates.singleOrNull()?.takeIf { (sightings[it] ?: 0) >= 2 }
         val key = idCandidate ?: loneCandidate
             ?: return uncertain(
@@ -123,20 +135,23 @@ object AccountResolver {
             )
 
         // (b) A key belongs to the account that is active when it is first read, so the events he
-        // already has stay exactly where they are. A new account is only ever made when the active
-        // one is a different, empty account; never beside an account that holds events.
+        // already has stay where they are. A new account is only ever made when the active one is
+        // a different, empty account; never beside an account that holds events.
         val active = AccountStore.active(context)
         val activeKey = AccountStore.key(context, active)
         if (activeKey == null) {
             AccountStore.bindKey(context, active, key)
+            names.firstOrNull()?.let { AccountStore.bindAlias(context, active, it) }
             SafetyLog.write(context, "key bound to ${AccountStore.label(context, active)}: $key")
             lastKey = key
             lastNote = ""
+            LiveStatus.onAccount(context, true, "")
             return Outcome(active, key, "", true)
         }
         if (activeKey == key) {
             lastKey = key
             lastNote = ""
+            LiveStatus.onAccount(context, true, "")
             return Outcome(active, key, "", true)
         }
         if (AccountStore.hasEvents(context, active)) {
@@ -144,10 +159,12 @@ object AccountResolver {
         }
         val created = AccountStore.addNamed(context, key)
         AccountStore.bindKey(context, created, key)
+        names.firstOrNull()?.let { AccountStore.bindAlias(context, created, it) }
         AccountStore.setActive(context, created)
         SafetyLog.write(context, "new account from screen: $key -> ${AccountStore.label(context, created)}")
         lastKey = key
         lastNote = ""
+        LiveStatus.onAccount(context, true, "")
         return Outcome(created, key, "", true)
     }
 

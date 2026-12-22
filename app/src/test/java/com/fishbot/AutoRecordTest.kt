@@ -1,0 +1,89 @@
+package com.fishbot
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.test.core.app.ApplicationProvider
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * A session where capture was refused must still be kept and still be honest: its taps are saved,
+ * every step says it has no picture, and nothing may ever replay a step that was never seen.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class AutoRecordTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("accounts", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("engine", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test
+    fun aSessionWithoutPicturesIsSavedAndMarkedForReview() {
+        val steps = listOf(
+            EventRecorder.Step("step-0", null, 1),
+            EventRecorder.Step("step-1", null, 3)
+        )
+        val saved = EventRecorder.save(context, GameProfiles.current(), "event-blind", "حدث بدون صور", steps, 0)
+        assertTrue(saved)
+
+        val file = File(AccountStore.eventsDir(context), "event-blind.json")
+        assertTrue(file.isFile)
+        val event = JSONObject(file.readText())
+        assertEquals("review", event.getString("state"))
+        val written = event.getJSONArray("steps")
+        assertEquals(2, written.length())
+        assertEquals("", written.getJSONObject(0).getString("image"))
+        assertTrue(written.getJSONObject(1).getBoolean("repeat"))
+    }
+
+    @Test
+    fun aStepWithoutAPictureIsNeverRun() {
+        val images = AccountStore.imagesDir(context)
+        images.mkdirs()
+        val real = File(images, "seen.png")
+        Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888).let { bmp ->
+            FileOutputStream(real).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        val event = JSONObject()
+            .put("id", "event-mixed")
+            .put("name", "حدث مختلط")
+            .put("state", "review")
+            .put(
+                "steps",
+                org.json.JSONArray()
+                    .put(JSONObject().put("id", "blind").put("image", "").put("action", "tap"))
+                    .put(JSONObject().put("id", "seen").put("image", real.absolutePath).put("action", "tap"))
+            )
+        File(AccountStore.eventsDir(context), "event-mixed.json").writeText(event.toString())
+
+        val flow = FlowLoader.load(context, GameProfiles.current())
+        val loaded = flow.events.firstOrNull { it.id == "event-mixed" }
+        assertEquals(1, loaded?.steps?.size ?: -1)
+        assertEquals("seen", loaded?.steps?.first()?.id)
+    }
+
+    @Test
+    fun theGameIsLearnedOnceAndThenDrivesTheSession() {
+        assertEquals("", AutoRecord.gamePackage(context))
+        AutoRecord.learnGamePackage(context, context.packageName)
+        assertEquals("", AutoRecord.gamePackage(context))
+        AutoRecord.learnGamePackage(context, "com.example.game")
+        assertEquals("com.example.game", AutoRecord.gamePackage(context))
+        AutoRecord.learnGamePackage(context, "com.other.thing")
+        assertEquals("com.example.game", AutoRecord.gamePackage(context))
+    }
+}
