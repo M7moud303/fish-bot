@@ -55,6 +55,7 @@ class FrostedHeader @JvmOverloads constructor(
         val now = SystemClock.uptimeMillis()
         if (!force && now - lastRefreshAt < SOFT_INTERVAL_MS && !isHardwareAccelerated) return
         lastRefreshAt = now
+        if (Build.VERSION.SDK_INT < 31 || !isHardwareAccelerated) captureSoft()
         invalidate()
     }
 
@@ -79,7 +80,7 @@ class FrostedHeader @JvmOverloads constructor(
             if (Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated) {
                 drawHardwareBlur(canvas, src, w, h)
             } else {
-                drawSoftBlur(canvas, src, w, h)
+                drawSoftBlur(canvas, w, h)
             }
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
@@ -106,22 +107,38 @@ class FrostedHeader @JvmOverloads constructor(
         }
     }
 
-    private fun drawSoftBlur(canvas: Canvas, src: View, w: Int, h: Int) {
+    /**
+     * Renders the page under the strip into a small bitmap and blurs it there. Done outside the
+     * draw pass, so drawing the page never happens while the page itself is being drawn.
+     */
+    private fun captureSoft() {
+        val src = source ?: return
+        val w = width
+        val h = height
+        if (w <= 0 || h <= 0) return
         try {
             val scale = SOFT_DOWNSCALE
             val bw = (w / scale).coerceAtLeast(1)
             val bh = (h / scale).coerceAtLeast(1)
-            val bmp = soft ?: Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-                .also { soft = it }
+            val bmp = soft?.takeIf { it.width == bw && it.height == bh }
+                ?: Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also {
+                    soft?.recycle()
+                    soft = it
+                }
+            bmp.eraseColor(android.graphics.Color.TRANSPARENT)
             val c = Canvas(bmp)
             c.scale(1f / scale, 1f / scale)
             c.translate(-src.left.toFloat(), -src.top.toFloat())
             src.draw(c)
             boxBlur(bmp)
-            canvas.drawBitmap(bmp, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), bitmapPaint)
         } catch (t: Throwable) {
-            // Same as above: the tint and the hairline still hold the bar together.
+            // Keep the tint and the hairline: a strip that cannot blur is still a clean bar.
         }
+    }
+
+    private fun drawSoftBlur(canvas: Canvas, w: Int, h: Int) {
+        val bmp = soft ?: return
+        canvas.drawBitmap(bmp, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), bitmapPaint)
     }
 
     private fun boxBlur(bmp: Bitmap) {
