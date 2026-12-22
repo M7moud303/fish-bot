@@ -47,10 +47,16 @@ class TopFade @JvmOverloads constructor(
     override fun onDraw(canvas: Canvas) {
         val h = height
         if (h <= 0) return
+        // Four stops rather than two: solid at the top, solid under the pill, a long soft tail,
+        // and nothing at the end. The tail is what lets a card's own top edge emerge gradually
+        // instead of arriving at full brightness in one line.
+        val mid = ((opaqueUntil + 1f) / 2f).coerceIn(opaqueUntil + 0.01f, 0.99f)
         val s = shader ?: LinearGradient(
             0f, 0f, 0f, h.toFloat(),
-            intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0x00000000),
-            floatArrayOf(0f, opaqueUntil, 1f),
+            intArrayOf(
+                0xFF000000.toInt(), 0xFF000000.toInt(), 0x3D000000, 0x00000000
+            ),
+            floatArrayOf(0f, opaqueUntil, mid, 1f),
             Shader.TileMode.CLAMP
         ).also {
             shader = it

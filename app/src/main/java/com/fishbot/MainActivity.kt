@@ -228,8 +228,10 @@ class MainActivity : Activity() {
         pageHeader.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             // The fade runs from the top edge to a little past the pill, so the pill sits on
             // solid black and the fade finishes below it, never across a row it is resting on.
+            // The tail runs 150dp past the pill so a card's top edge always lands inside the
+            // fade and emerges gradually, never on the line where the fade happens to end.
             val pillBottom = btnPrimary.bottom + dp(6)
-            val band = (pillBottom + dp(56)).coerceAtLeast(v.height)
+            val band = (pillBottom + dp(150)).coerceAtLeast(v.height)
             if (topFade.layoutParams?.height != band) {
                 topFade.layoutParams = topFade.layoutParams.apply { height = band }
             }
