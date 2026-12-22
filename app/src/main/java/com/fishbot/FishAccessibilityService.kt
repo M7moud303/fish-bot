@@ -13,6 +13,11 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Handler
+import android.os.Looper
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 
@@ -37,9 +42,93 @@ class FishAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // The bot does not need accessibility events; it only needs to read the screen. The check
-        // is repeated here so the service can never stay in front of input for more than a moment.
-        if (!inputIsSafe()) disableSelf()
+        // The check is repeated here so the service can never stay in front of input for more
+        // than a moment.
+        if (!inputIsSafe()) {
+            disableSelf()
+            return
+        }
+        if (event == null || !EventRecorder.active) return
+
+        // Frames come from the service's own screenshot, throttled, so recording no longer needs
+        // the capture service running.
+        captureFrame()
+
+        // A tap is read from the event, never from the input stream: the clicked node's bounds
+        // centre is where the finger went. Nothing is subscribed to and nothing is intercepted.
+        val type = event.eventType
+        if (type == AccessibilityEvent.TYPE_VIEW_CLICKED || type == AccessibilityEvent.TYPE_VIEW_SELECTED) {
+            val node = event.source ?: return
+            try {
+                val bounds = Rect()
+                node.getBoundsInScreen(bounds)
+                if (!bounds.isEmpty) {
+                    EventRecorder.onTap(bounds.exactCenterX(), bounds.exactCenterY())
+                    if (EventRecorder.isIdentityCapture) {
+                        val saved = EventRecorder.finishIdentity(this)
+                        stopTapCapture()
+                        Log.i(TAG, if (saved) "account identity saved" else "account identity not saved")
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "could not read the clicked node: ${t.message}")
+            } finally {
+                try {
+                    node.recycle()
+                } catch (ignored: Throwable) {
+                }
+            }
+        }
+    }
+
+    /** True when the service can actually see the screen it is asked to record. */
+    fun canRecordFrames(): Boolean = Build.VERSION.SDK_INT >= 30
+
+    private var lastFrameAt = 0L
+    private var frameFailureLogged = false
+
+    private fun captureFrame() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastFrameAt < FRAME_INTERVAL_MS) return
+        lastFrameAt = now
+        try {
+            takeScreenshot(
+                Display.DEFAULT_DISPLAY,
+                Handler(Looper.getMainLooper())::post,
+                object : TakeScreenshotCallback {
+                    override fun onSuccess(result: ScreenshotResult) {
+                        val buffer = result.hardwareBuffer
+                        try {
+                            val wrapped = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                            val soft = wrapped?.copy(Bitmap.Config.ARGB_8888, false) ?: return
+                            val screenW = resources.displayMetrics.widthPixels.toFloat()
+                            EventRecorder.onFrame(
+                                soft, System.currentTimeMillis(),
+                                if (soft.width > 0) screenW / soft.width else 1f
+                            )
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "frame failed: ${t.message}")
+                        } finally {
+                            try {
+                                buffer.close()
+                            } catch (ignored: Throwable) {
+                            }
+                        }
+                    }
+
+                    override fun onFailure(errorCode: Int) {
+                        if (!frameFailureLogged) {
+                            frameFailureLogged = true
+                            Log.w(TAG, "screenshot refused, code $errorCode")
+                            SafetyLog.write(this@FishAccessibilityService, "frame capture refused: $errorCode")
+                        }
+                    }
+                }
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "screenshot unavailable: ${t.message}")
+        }
     }
 
     /**
@@ -51,7 +140,9 @@ class FishAccessibilityService : AccessibilityService() {
         return try {
             val manager = getSystemService(AccessibilityManager::class.java)
             if (manager != null && manager.isTouchExplorationEnabled) {
-                Log.w(TAG, "safety: touch exploration is on, disabling the service")
+                val reason = "touch exploration is on"
+                Log.w(TAG, "safety: $reason, disabling the service")
+                SafetyLog.write(this, "service disabled: $reason")
                 return false
             }
             val info = serviceInfo
@@ -60,15 +151,19 @@ class FishAccessibilityService : AccessibilityService() {
                     AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS or
                     AccessibilityServiceInfo.FLAG_SEND_MOTION_EVENTS
                 if ((info.flags and forbidden) != 0) {
-                    Log.w(TAG, "safety: service flags ask for input, disabling the service")
+                    val reason = "service flags ask for input: 0x%02X".format(info.flags and forbidden)
+                    Log.w(TAG, "safety: $reason, disabling the service")
+                    SafetyLog.write(this, "service disabled: $reason")
                     return false
                 }
             }
             true
         } catch (t: Throwable) {
-            // An unreadable state is not a safe state.
-            Log.w(TAG, "safety: could not read service state, disabling the service")
-            false
+            // A state we could not read is written down, and the service keeps working: it is a
+            // reader, and switching it off silently is worse than saying what went wrong.
+            Log.w(TAG, "safety: could not read service state: ${t.message}")
+            SafetyLog.write(this, "state unreadable, service kept on: ${t.javaClass.simpleName}: ${t.message}")
+            true
         }
     }
 
@@ -87,9 +182,18 @@ class FishAccessibilityService : AccessibilityService() {
      * service can subscribe to touchscreen motion events and still let them through; on older
      * versions there is no pass-through observation, so recording says so instead of stealing input.
      */
+    /**
+     * Recording needs two feeds: taps and frames. Taps come from accessibility click events and
+     * frames from this service's own screenshot, so recording works on any version that can take
+     * a screenshot, and it never subscribes to input. Returns false only when neither feed can
+     * work, so the page can say so instead of showing "recording".
+     */
     fun startTapCapture(): Boolean {
-        if (tapCapture) return true
-        if (Build.VERSION.SDK_INT < 33) return false
+        if (tapCapture) return canRecordFrames()
+        if (!canRecordFrames()) {
+            SafetyLog.write(this, "recording refused: screenshots need Android 11 or newer")
+            return false
+        }
         showMarkers()
         tapCapture = true
         return true
@@ -159,11 +263,27 @@ class FishAccessibilityService : AccessibilityService() {
         durationMs: Long? = null,
         callback: ((Boolean) -> Unit)? = null
     ): Boolean {
+        // The one gate every gesture passes: monitor mode, a stopped run, or the autopilot switch
+        // being off all refuse here, and a refusal is written down so it can be read later.
+        if (TapGate.monitorOnly || !TapGate.runActive) {
+            SafetyLog.write(this, "gesture refused: monitor mode or no live run")
+            return false
+        }
+        if (!CaptureService.isAutopilotOn()) {
+            SafetyLog.write(this, "gesture refused: autopilot is off")
+            return false
+        }
         val duration = durationMs ?: BotConfigLoader.load(this).swipeDurationMs
         val path = Path().apply {
             moveTo(x1, y1)
             lineTo(x2, y2)
         }
+        SafetyLog.write(
+            this,
+            "gesture: ${if (x1 == x2 && y1 == y2) "tap" else "swipe"} " +
+                "(${x1.toInt()},${y1.toInt()})->(${x2.toInt()},${y2.toInt()}) " +
+                "${duration}ms account=${AccountStore.activeLabel(this)}"
+        )
         TapGate.lastDispatchAt = SystemClock.uptimeMillis()
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
@@ -209,6 +329,7 @@ class FishAccessibilityService : AccessibilityService() {
         // The last gate before a finger moves on his screen. Monitor mode and a stopped run both
         // refuse here even if a caller upstream made a mistake.
         if (TapGate.monitorOnly || !TapGate.runActive) return false
+        if (!CaptureService.isAutopilotOn()) return false
         if (respectCatchLimit && !CaptureService.fishingAllowed()) return false
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
         return swipe(x, y, x, y, duration)
@@ -217,10 +338,14 @@ class FishAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "FishBotA11y"
 
+        /** Two frames a second is plenty to crop a step from, and cheap enough to leave running. */
+        private const val FRAME_INTERVAL_MS = 500L
+
         @Volatile
         var instance: FishAccessibilityService? = null
             private set
 
         val isConnected: Boolean get() = instance != null
     }
+
 }

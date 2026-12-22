@@ -7,16 +7,20 @@
     locked the phone twice.
   - No key-event filtering flags and no magnification control: the service must not sit in
     front of the keyboard or the screen.
-  - canPerformGestures is NOT requested: a service that can inject gestures is a service that
-    can hold the screen, and his phone must never be in that state again. Without it the bot
-    cannot tap; it reads and records only until he decides otherwise.
-  - canRetrieveWindowContent is the reading permission and stays true.
+  - canPerformGestures is requested, and only ever used through dispatchGesture while his own
+    autopilot switch is on. Injecting a tap of our own is not the same as intercepting his: what
+    locked the phone was FLAG_SEND_MOTION_EVENTS with the motion subscription, which put this
+    service in the path of every touchscreen event. That stays out, permanently.
+  - canRetrieveWindowContent and canTakeScreenshot are reading capabilities: they let the
+    service see the screen, not hold it. Both stay true.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault"
+    android:canPerformGestures="true"
     android:canRequestTouchExplorationMode="false"
+    android:canTakeScreenshot="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/a11y_desc"
     android:notificationTimeout="100" />

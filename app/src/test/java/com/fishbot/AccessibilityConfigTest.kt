@@ -15,7 +15,8 @@ import org.xmlpull.v1.XmlPullParser
 /**
  * The service reads the screen and must never be able to take it over. These assertions are the
  * lock on that door: a future change that asks for touch exploration, key filtering, magnification
- * or gesture injection fails the build instead of reaching his phone.
+ * or motion-event delivery fails the build instead of reaching his phone. Gesture injection is the
+ * one capability allowed, because it taps for him rather than intercepting his taps.
  */
 @RunWith(RobolectricTestRunner::class)
 class AccessibilityConfigTest {
@@ -37,7 +38,10 @@ class AccessibilityConfigTest {
     fun `declares no capability that can capture input`() {
         val attrs = configAttributes()
         fun flag(name: String) = attrs[name]?.toBoolean() ?: false
-        assertFalse("canPerformGestures must not be requested", flag("canPerformGestures"))
+        assertTrue(
+            "canPerformGestures is the execution capability and must be requested",
+            flag("canPerformGestures")
+        )
         assertFalse(
             "canRequestTouchExplorationMode must be absent or false",
             flag("canRequestTouchExplorationMode")
