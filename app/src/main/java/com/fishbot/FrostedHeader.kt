@@ -36,6 +36,7 @@ class FrostedHeader @JvmOverloads constructor(
     var radiusDp: Float = 22f
 
     private val tintPaint = Paint().apply { color = 0x1AFFFFFF.toInt() }
+    private val solidPaint = Paint().apply { color = 0xFF070605.toInt() }
     private val edgePaint = Paint()
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var node: RenderNode? = null
@@ -84,8 +85,9 @@ class FrostedHeader @JvmOverloads constructor(
             if (hardwarePath) {
                 drawHardwareBlur(canvas, src, w, h)
             } else {
-                if (soft == null) captureSoft()
-                drawSoftBlur(canvas, w, h)
+                // Without a hardware canvas there is no honest blur: an opaque bar is the only
+                // thing that never lets the page show through as a grey wash.
+                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), solidPaint)
             }
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
@@ -130,7 +132,7 @@ class FrostedHeader @JvmOverloads constructor(
                     soft?.recycle()
                     soft = it
                 }
-            bmp.eraseColor(android.graphics.Color.RED)
+            bmp.eraseColor(android.graphics.Color.TRANSPARENT)
             val c = Canvas(bmp)
             c.scale(1f / scale, 1f / scale)
             c.translate(-src.left.toFloat(), -src.top.toFloat())
