@@ -85,6 +85,7 @@ class FrostedHeader @JvmOverloads constructor(
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tintPaint)
         val hair = dp(1.2f)
         if (edgeShader != null) canvas.drawRect(0f, h - hair, w.toFloat(), h.toFloat(), edgePaint)
+        if (DEBUG_BLUE) canvas.drawColor(0xFF0000FF.toInt())
     }
 
     private fun drawHardwareBlur(canvas: Canvas, src: View, w: Int, h: Int) {
@@ -167,5 +168,6 @@ class FrostedHeader @JvmOverloads constructor(
     private companion object {
         const val SOFT_DOWNSCALE = 7
         const val SOFT_INTERVAL_MS = 60L
+        const val DEBUG_BLUE = true
     }
 }
