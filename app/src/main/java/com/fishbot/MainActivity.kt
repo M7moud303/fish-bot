@@ -283,6 +283,12 @@ class MainActivity : Activity() {
         rowAuto.setOnClickListener { setAuto(!AutoRecord.autoEnabled(this)) }
         rowRecord.setOnClickListener { toggleRecording() }
         rowGallery.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
+        findViewById<View>(R.id.rowTree).setOnClickListener {
+            startActivity(
+                Intent(this, BrowseActivity::class.java)
+                    .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_TREE)
+            )
+        }
         rowA11y.setOnClickListener { openAccessibilitySettings() }
         rowOverlay.setOnClickListener { openOverlaySettings() }
         rowNotif.setOnClickListener { openNotificationSettings() }

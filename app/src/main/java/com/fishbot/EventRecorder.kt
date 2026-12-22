@@ -23,7 +23,13 @@ object EventRecorder {
         /** The screen around the tap, or null when capture was refused and only the tap is known. */
         val crop: Bitmap?,
         val taps: Int,
-        val action: StepAction = StepAction.TAP
+        val action: StepAction = StepAction.TAP,
+        /** How much of what he pressed stayed still across the frames before the tap, 0..1. */
+        val stable: Float = 0f,
+        /** True when too little of it stayed still: this step is likely to miss on a run. */
+        val fragile: Boolean = false,
+        /** Which part of what he pressed the anchor came from, in words he can read. */
+        val anchorNote: String = ""
     )
 
     /** How long a recording may run before it stops itself. */
@@ -33,6 +39,11 @@ object EventRecorder {
     private const val FRAME_SCALE = 3
     private const val CROP_PX = 220f
     private const val SAME_POINT_PX = 60f
+
+    /** Below this share of still pixels, a step is called fragile the moment it is taught. */
+    private const val STABLE_MIN = 0.45f
+    private const val CELL_DIFF = 42
+    private const val MIN_ANCHOR_PX = 24
 
     /** The same press seen by two signals inside this window and this distance is one press. */
     private const val DEDUPE_MS = 450L
@@ -167,8 +178,22 @@ object EventRecorder {
                 val frame = ring.lastOrNull { it.first <= tap.ts } ?: ring.lastOrNull()
                 // No picture is a known state, not a reason to lose the session: the step keeps the
                 // tap and the event is saved as one that still needs review.
-                val crop = frame?.let { cropAround(it.second, tap.x / frameScale, tap.y / frameScale) }
-                steps.add(Step(id = "step-${index++}", crop = crop, taps = 1))
+                val anchor = frame?.let { anchorFor(ring, it, tap) }
+                steps.add(
+                    Step(
+                        id = "step-${index++}",
+                        crop = anchor?.first,
+                        taps = 1,
+                        stable = anchor?.second ?: 0f,
+                        fragile = anchor == null || anchor.second < STABLE_MIN,
+                        anchorNote = when {
+                            anchor == null -> "مفيش صورة للخطوة"
+                            anchor.second < STABLE_MIN -> "الجزء اللي دُس عليه بيتغير — خطوة هشة"
+                            anchor.second >= 0.85f -> "الجزء الثابت: الصورة كلها تقريبًا"
+                            else -> "الجزء الثابت: ${(anchor.second * 100).toInt()}% من الصورة"
+                        }
+                    )
+                )
                 lastX = tap.x
                 lastY = tap.y
             }
@@ -177,6 +202,80 @@ object EventRecorder {
         }
         taps.clear()
         return steps
+    }
+
+    /**
+     * The anchor for one tap: the part of what he pressed that did not move in the frames just
+     * before he pressed it. A fixed button gives a big still area; a button carrying a count or a
+     * timer gives a small one, and that step is marked fragile at teach time instead of failing
+     * silently on a run.
+     *
+     * Returns the anchor picture and the share of the original crop that stayed still.
+     */
+    private fun anchorFor(
+        ring: List<Pair<Long, Bitmap>>,
+        frame: Pair<Long, Bitmap>,
+        tap: Tap
+    ): Pair<Bitmap, Float>? {
+        val crop = cropAround(frame.second, tap.x / frameScale, tap.y / frameScale) ?: return null
+        // Compare against the frame before it, when there is one: the area that changed between the
+        // two is the area that moves, and it is exactly what an anchor must not rely on.
+        val previous = ring.lastOrNull { it.first < frame.first }
+        if (previous == null || previous.second.width != frame.second.width) return crop to 1f
+        val half = (CROP_PX / 2f / frameScale).toInt().coerceAtLeast(24)
+        val left = (tap.x / frameScale - half).toInt().coerceIn(0, (frame.second.width - 1).coerceAtLeast(0))
+        val top = (tap.y / frameScale - half).toInt().coerceIn(0, (frame.second.height - 1).coerceAtLeast(0))
+        val cells = 6
+        val cellW = (crop.width / cells).coerceAtLeast(1)
+        val cellH = (crop.height / cells).coerceAtLeast(1)
+        var stableCells = 0
+        var minX = cells
+        var minY = cells
+        var maxX = -1
+        var maxY = -1
+        for (cy in 0 until cells) {
+            for (cx in 0 until cells) {
+                var changed = 0
+                var samples = 0
+                var x = cx * cellW
+                while (x < (cx + 1) * cellW && x < crop.width) {
+                    var y = cy * cellH
+                    while (y < (cy + 1) * cellH && y < crop.height) {
+                        val ax = left + x
+                        val ay = top + y
+                        if (ax < previous.second.width && ay < previous.second.height) {
+                            val a = crop.getPixel(x, y)
+                            val b = previous.second.getPixel(ax, ay)
+                            val diff = kotlin.math.abs(((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)) +
+                                kotlin.math.abs(((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)) +
+                                kotlin.math.abs((a and 0xFF) - (b and 0xFF))
+                            if (diff > CELL_DIFF) changed++
+                            samples++
+                        }
+                        y += 2
+                    }
+                    x += 2
+                }
+                if (samples > 0 && changed * 100 / samples < 8) {
+                    stableCells++
+                    if (cx < minX) minX = cx
+                    if (cy < minY) minY = cy
+                    if (cx > maxX) maxX = cx
+                    if (cy > maxY) maxY = cy
+                }
+            }
+        }
+        val fraction = stableCells.toFloat() / (cells * cells)
+        if (maxX < minX || maxY < minY) return crop to 0f
+        val boxLeft = (minX * cellW).coerceIn(0, crop.width - 1)
+        val boxTop = (minY * cellH).coerceIn(0, crop.height - 1)
+        val boxRight = (((maxX + 1) * cellW).coerceAtMost(crop.width))
+        val boxBottom = (((maxY + 1) * cellH).coerceAtMost(crop.height))
+        val boxW = boxRight - boxLeft
+        val boxH = boxBottom - boxTop
+        // A box too small to recognise is worse than the whole crop, so it is not used.
+        if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) return crop to fraction
+        return Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH) to fraction
     }
 
     private fun cropAround(frame: Bitmap, cx: Float, cy: Float): Bitmap? {
@@ -237,6 +336,9 @@ object EventRecorder {
                     .put("image", if (crop != null) file.absolutePath else "")
                     .put("action", if (i == steps.size - 1) "finished" else "tap")
                     .put("repeat", step.taps > 1)
+                    .put("stable", step.stable.toDouble())
+                    .put("fragile", step.fragile)
+                    .put("anchor", step.anchorNote)
                     .put("timeoutMs", 15000)
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
             )

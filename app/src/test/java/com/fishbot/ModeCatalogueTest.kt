@@ -40,11 +40,12 @@ class ModeCatalogueTest {
     fun theListIsTheGamesOwnAndEveryModeStartsUnTaught() {
         val modes = ModeCatalogue.modes(context)
         assertEquals(21, modes.size)
+        assertEquals(21, ModeCatalogue.modes(context).size)
         // No Arabic is carried until it has been read off the game itself: the English stands alone.
         assertTrue(modes.all { !it.hasArabic })
         assertEquals("Dungeons", modes.first().title)
         assertEquals("Castle Crisis · Archdemon · Avaricer · Impster · Ember Army", modes.last().title)
-        val entries = ModeCatalogue.load(context)
+        val entries = ModeCatalogue.load(context).filter { it.mode.id != ModeCatalogue.BASE_ID }
         assertEquals(21, entries.size)
         assertTrue(entries.none { it.pathTaught || it.playTaught || it.autoPlay })
     }
@@ -91,6 +92,35 @@ class ModeCatalogueTest {
         val entry = ModeCatalogue.entry(context, "labyrinth")!!
         assertFalse(entry.autoPlay)
         assertNull(entry.playEvent)
+    }
+
+    @Test
+    fun theSharedBaseIsInheritedUntilAModeHasItsOwn() {
+        // One base taught once: every mode without its own path uses it.
+        assertTrue(ModeCatalogue.saveSteps(context, ModeCatalogue.BASE_ID, ModeCatalogue.KIND_PATH, steps(3)))
+        val arena = ModeCatalogue.entry(context, "arena")!!
+        assertTrue(arena.pathTaught)
+        assertTrue(arena.pathFromBase)
+        assertFalse(arena.hasOwnPath)
+        assertEquals("بيستخدم الأساس المشترك", arena.pathSource)
+
+        // Its own path wins, and re-teaching the base never touches it.
+        assertTrue(ModeCatalogue.saveSteps(context, "arena", ModeCatalogue.KIND_PATH, steps(1)))
+        assertTrue(ModeCatalogue.saveSteps(context, ModeCatalogue.BASE_ID, ModeCatalogue.KIND_PATH, steps(4)))
+        val own = ModeCatalogue.entry(context, "arena")!!
+        assertTrue(own.hasOwnPath)
+        assertFalse(own.pathFromBase)
+        assertEquals(1, own.path.size)
+        assertEquals("مسار خاص بالوضع", own.pathSource)
+
+        // A mode with nothing of its own follows the base as it is now.
+        assertEquals(4, ModeCatalogue.entry(context, "raid")!!.path.size)
+
+        // Clearing its own path falls back to the base instead of leaving it empty.
+        assertTrue(ModeCatalogue.clear(context, "arena", ModeCatalogue.KIND_PATH))
+        val back = ModeCatalogue.entry(context, "arena")!!
+        assertTrue(back.pathFromBase)
+        assertEquals(4, back.path.size)
     }
 
     @Test

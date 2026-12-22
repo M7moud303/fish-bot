@@ -52,6 +52,20 @@ class FishAccessibilityService : AccessibilityService() {
         }
     }
 
+    private var lastTreeAt = 0L
+
+    /**
+     * Keeps one bounded picture of the tree for the diagnostic page. Reading only: it never taps,
+     * never records and never holds a bitmap.
+     */
+    private fun snapshotTree(pkg: String?) {
+        if (pkg == null || pkg == this.packageName) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastTreeAt < 1500L) return
+        lastTreeAt = now
+        TreeSnapshot.capture(this, pkg)
+    }
+
     private fun handleEvent(event: AccessibilityEvent?) {
         // The check is repeated here so the service can never stay in front of input for more
         // than a moment.
@@ -70,6 +84,12 @@ class FishAccessibilityService : AccessibilityService() {
                     lastForegroundPackage = pkg
                     AutoRecord.onForegroundPackage(this, pkg)
                 }
+                snapshotTree(pkg)
+            }
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
+                // The page he reads is filled while the game is in front, so it is refreshed here
+                // too, throttled, and only for an app that is not ours.
+                snapshotTree(event.packageName?.toString())
             }
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
                 RecordDiag.touchStarts++

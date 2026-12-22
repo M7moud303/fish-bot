@@ -24,14 +24,33 @@ data class GameMode(val id: String, val name: String, val sub: String) {
  * Nothing here is invented. A mode with no recorded path has an empty list and says so; a mode
  * whose switch is off never runs its inside steps, however many it has.
  */
+/** What was said about one taught step: how still its anchor was, and whether it is fragile. */
+data class StepNote(val id: String, val note: String, val fragile: Boolean, val stable: Float)
+
 data class ModeEntry(
     val mode: GameMode,
     val path: List<FlowStep> = emptyList(),
     val play: List<FlowStep> = emptyList(),
-    val autoPlay: Boolean = false
+    val autoPlay: Boolean = false,
+    val pathNotes: List<StepNote> = emptyList(),
+    val playNotes: List<StepNote> = emptyList(),
+    /** True when this mode's path is the shared one, because it has none of its own. */
+    val pathFromBase: Boolean = false,
+    val playFromBase: Boolean = false,
+    val hasOwnPath: Boolean = false,
+    val hasOwnPlay: Boolean = false
 ) {
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
+    val fragileCount: Int get() = pathNotes.count { it.fragile } + playNotes.count { it.fragile }
+
+    /** Said in words on the page, so he always knows whose route is being used. */
+    val pathSource: String
+        get() = when {
+            hasOwnPath -> "مسار خاص بالوضع"
+            pathFromBase -> "بيستخدم الأساس المشترك"
+            else -> "مفيش مسار لسه"
+        }
 
     /** The path as the runner wants it: the first step's picture is what it looks for first. */
     val pathEvent: FlowEvent?
@@ -76,28 +95,54 @@ object ModeCatalogue {
         return out
     }
 
+    /** The shared base every mode inherits from when it has nothing of its own. */
+    const val BASE_ID = "_base"
+    private val BASE = GameMode(BASE_ID, "", "الأساس المشترك")
+
+    fun baseMode(): GameMode = BASE
+
     fun load(context: Context, accountId: String = AccountStore.active(context)): List<ModeEntry> =
-        modes(context).map { entry(context, it.id, accountId) ?: ModeEntry(it) }
+        (listOf(BASE) + modes(context)).map { entry(context, it.id, accountId) ?: ModeEntry(it) }
 
     fun entry(
         context: Context,
         modeId: String,
         accountId: String = AccountStore.active(context)
     ): ModeEntry? {
-        val mode = modes(context).firstOrNull { it.id == modeId } ?: return null
-        val file = fileFor(context, modeId, accountId)
-        if (!file.isFile) return ModeEntry(mode)
-        val json = try {
-            JSONObject(file.readText())
-        } catch (e: Exception) {
-            return ModeEntry(mode)
-        }
+        val mode = if (modeId == BASE_ID) BASE else modes(context).firstOrNull { it.id == modeId } ?: return null
+        val own = read(context, modeId, accountId)
+        val ownPath = steps(own?.optJSONArray("path"))
+        val ownPlay = steps(own?.optJSONArray("play"))
+        val ownNotes = notes(own?.optJSONArray("path"))
+        val ownPlayNotes = notes(own?.optJSONArray("play"))
+        // A mode with nothing of its own uses the shared base; the base itself has nothing above it.
+        val base = if (modeId == BASE_ID) null else read(context, BASE_ID, accountId)
+        val basePath = steps(base?.optJSONArray("path"))
+        val basePlay = steps(base?.optJSONArray("play"))
+        val fromBasePath = ownPath.isEmpty() && basePath.isNotEmpty()
+        val fromBasePlay = ownPlay.isEmpty() && basePlay.isNotEmpty()
         return ModeEntry(
             mode = mode,
-            path = steps(json.optJSONArray("path")),
-            play = steps(json.optJSONArray("play")),
-            autoPlay = json.optBoolean("autoPlay", false)
+            path = if (fromBasePath) basePath else ownPath,
+            play = if (fromBasePlay) basePlay else ownPlay,
+            autoPlay = own?.optBoolean("autoPlay", false) ?: false,
+            pathNotes = if (fromBasePath) notes(base?.optJSONArray("path")) else ownNotes,
+            playNotes = if (fromBasePlay) notes(base?.optJSONArray("play")) else ownPlayNotes,
+            pathFromBase = fromBasePath,
+            playFromBase = fromBasePlay,
+            hasOwnPath = ownPath.isNotEmpty(),
+            hasOwnPlay = ownPlay.isNotEmpty()
         )
+    }
+
+    private fun read(context: Context, modeId: String, accountId: String): JSONObject? {
+        val file = fileFor(context, modeId, accountId)
+        if (!file.isFile) return null
+        return try {
+            JSONObject(file.readText())
+        } catch (e: Exception) {
+            null
+        }
     }
 
     /** Saves a taught sequence for one mode, one picture per step, and returns true when written. */
@@ -108,7 +153,7 @@ object ModeCatalogue {
         steps: List<EventRecorder.Step>,
         accountId: String = AccountStore.active(context)
     ): Boolean {
-        val mode = modes(context).firstOrNull { it.id == modeId } ?: return false
+        val mode = if (modeId == BASE_ID) BASE else modes(context).firstOrNull { it.id == modeId } ?: return false
         if (steps.isEmpty()) return false
         val images = AccountStore.imagesDir(context, accountId).apply { mkdirs() }
         val array = JSONArray()
@@ -130,6 +175,9 @@ object ModeCatalogue {
                     .put("repeat", step.taps > 1)
                     .put("timeoutMs", 15000)
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
+                    .put("stable", step.stable.toDouble())
+                    .put("fragile", step.fragile)
+                    .put("anchor", step.anchorNote)
             )
         }
         if (written == 0) return false
@@ -199,6 +247,23 @@ object ModeCatalogue {
         .put("timeoutMs", step.timeoutMs)
         .put("fallback", step.fallback.name.lowercase())
         .put("threshold", step.threshold)
+
+    private fun notes(array: JSONArray?): List<StepNote> {
+        if (array == null) return emptyList()
+        val out = ArrayList<StepNote>()
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            out.add(
+                StepNote(
+                    id = o.optString("id", "step-$i"),
+                    note = o.optString("anchor", ""),
+                    fragile = o.optBoolean("fragile", false),
+                    stable = o.optDouble("stable", 0.0).toFloat()
+                )
+            )
+        }
+        return out
+    }
 
     private fun steps(array: JSONArray?): List<FlowStep> {
         if (array == null) return emptyList()

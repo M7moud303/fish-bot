@@ -46,6 +46,7 @@ class BrowseActivity : Activity() {
         root.setPadding(dp(16), dp(28), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
         when (level) {
             LEVEL_ACCOUNT -> renderAccount(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
+            LEVEL_TREE -> renderTree()
             LEVEL_MODES -> renderModes(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
             LEVEL_MODE -> renderMode(
                 intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this),
@@ -337,6 +338,70 @@ class BrowseActivity : Activity() {
         return row
     }
 
+    // ---------------------------------------------------------------- what the bot can see
+
+    private fun renderTree() {
+        root.addView(back("الحسابات") { open(LEVEL_ACCOUNTS, null, null) })
+        root.addView(title("اللي البوت شايفه"))
+        root.addView(
+            sub(
+                "دي قراءة بس. مفيش تسجيل ولا لمس. افتح اللعبة، افتح المركز الشخصي، " +
+                    "وارجع هنا وشوف النص ظاهر ولا لأ"
+            )
+        )
+        val snap = TreeSnapshot
+        val age = if (snap.takenAt == 0L) "لسه مفيش قراءة" else {
+            val seconds = ((System.currentTimeMillis() - snap.takenAt) / 1000).coerceAtLeast(0)
+            "اتقرأ قبل ${seconds}ث من ${snap.packageName}"
+        }
+        root.addView(sectionHeader("الحالة"))
+        root.addView(sub(age))
+        root.addView(
+            sub(
+                "العُقد: ${snap.visited} • فيها نص: ${snap.nodes.size} • " +
+                    "قابلة للدوس: ${snap.clickableCount}"
+            )
+        )
+        root.addView(
+            sub(
+                "لمسات: ${RecordDiag.touchStarts} • ضغطات: ${RecordDiag.clicks} • " +
+                    "فروق شاشة: ${RecordDiag.diffsAccepted}"
+            )
+        )
+        root.addView(button("اقرأ تاني") {
+            // Reading the tree again is the service's job; the page only shows what it last saw.
+            toast("ارجع للعبة لحظة، وبعدين افتح الصفحة دي تاني")
+        })
+        root.addView(sectionHeader("النص (${snap.nodes.size})"))
+        if (snap.nodes.isEmpty()) {
+            root.addView(
+                sub("مفيش نص خالص — اللعبة بترسم شاشتها بنفسها، فالحساب بيتعرف بالصورة اللي هتعلمها")
+            )
+            return
+        }
+        for (node in snap.nodes) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            row.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+            val text = TextView(this)
+            text.text = node.text
+            text.setTextColor(getColor(dev.glasskit.R.color.label))
+            text.textSize = 13f
+            row.addView(text)
+            val detail = TextView(this)
+            detail.text = node.bounds + "  •  " + node.kind + if (node.clickable) "  •  بيتداس" else ""
+            detail.setTextColor(getColor(dev.glasskit.R.color.secondary))
+            detail.textSize = 10f
+            row.addView(detail)
+            root.addView(row)
+        }
+    }
+
     // ---------------------------------------------------------------- the mode catalogue
 
     private fun renderModes(accountId: String) {
@@ -344,7 +409,8 @@ class BrowseActivity : Activity() {
         root.addView(title("أوضاع اللعبة"))
         root.addView(sub("كل وضع له مسار واحد من شاشة البيت، بيتعلم مرة واحدة وبعدها بيروح لوحده"))
         val entries = ModeCatalogue.load(this, accountId)
-        root.addView(sectionHeader("الأوضاع (${entries.size})"))
+        // The base is one extra row above the game's own list, not a mode of its own.
+        root.addView(sectionHeader("الأوضاع (${ModeCatalogue.modes(this).size})"))
         for (entry in entries) {
             root.addView(modeRow(accountId, entry))
         }
@@ -376,11 +442,16 @@ class BrowseActivity : Activity() {
             column.addView(subLine)
         }
         val state = TextView(this)
+        val isBase = entry.mode.id == ModeCatalogue.BASE_ID
         state.text = when {
+            isBase && entry.pathTaught -> "مسار متعلم (${stepsLabel(entry.path.size)})"
+            isBase -> "مفيش مسار لسه"
             !entry.pathTaught -> "مفيش مسار لسه"
-            entry.playTaught && entry.autoPlay -> "مسار متعلم (${stepsLabel(entry.path.size)}) • جوه الوضع شغال"
-            entry.playTaught -> "مسار متعلم (${stepsLabel(entry.path.size)}) • المسار بيوصلك وبس"
-            else -> "مسار متعلم (${stepsLabel(entry.path.size)})"
+            entry.playTaught && entry.autoPlay ->
+                "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource} • جوه الوضع شغال"
+            entry.playTaught ->
+                "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource} • المسار بيوصلك وبس"
+            else -> "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource}"
         }
         state.setTextColor(
             getColor(
@@ -390,6 +461,13 @@ class BrowseActivity : Activity() {
         )
         state.textSize = 11f
         column.addView(state)
+        if (entry.fragileCount > 0) {
+            val fragile = TextView(this)
+            fragile.text = "⚠ ${stepsLabel(entry.fragileCount)} هشة — ممكن ما تتطابقش"
+            fragile.setTextColor(getColor(dev.glasskit.R.color.orange))
+            fragile.textSize = 11f
+            column.addView(fragile)
+        }
         row.addView(column)
         row.setOnClickListener { openMode(accountId, entry.mode.id) }
         return row
@@ -402,8 +480,12 @@ class BrowseActivity : Activity() {
             root.addView(title("الوضع مش موجود"))
             return
         }
-        root.addView(title(entry.mode.title))
-        if (entry.mode.hasArabic) root.addView(sub(entry.mode.sub))
+        root.addView(title(if (modeId == ModeCatalogue.BASE_ID) "الأساس المشترك" else entry.mode.title))
+        if (modeId == ModeCatalogue.BASE_ID) {
+            root.addView(sub("مسار واحد وخطوات واحدة تتعلم مرة، وكل وضع مالهوش حاجة خاصة بياخدها"))
+        } else if (entry.mode.hasArabic) {
+            root.addView(sub(entry.mode.sub))
+        }
 
         root.addView(sectionHeader("المسار من شاشة البيت"))
         root.addView(
@@ -412,10 +494,27 @@ class BrowseActivity : Activity() {
                 else "مفيش مسار لسه — علّمه مرة واحدة"
             )
         )
+        if (modeId != ModeCatalogue.BASE_ID) {
+            val source = TextView(this)
+            source.text = entry.pathSource
+            source.setTextColor(
+                getColor(
+                    if (entry.hasOwnPath) dev.glasskit.R.color.accent_light
+                    else dev.glasskit.R.color.secondary
+                )
+            )
+            source.textSize = 11f
+            source.setPadding(0, dp(4), 0, 0)
+            root.addView(source)
+        }
         root.addView(
             button(if (entry.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
                 AutoRecord.startModeRecord(this, modeId, ModeCatalogue.KIND_PATH)
-                toast("افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين اقف من الفقاعة")
+                toast(
+                    if (modeId == ModeCatalogue.BASE_ID)
+                        "افتح اللعبة ودوس الطريق المشترك، وبعدين اقف من الفقاعة — كل وضع مالهوش مسار هياخده"
+                    else "افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين اقف من الفقاعة"
+                )
             }
         )
         if (entry.pathTaught) {
@@ -438,12 +537,14 @@ class BrowseActivity : Activity() {
             toast("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين اقف من الفقاعة")
         })
         if (entry.playTaught) {
+            root.addView(anchorNotes(entry.playNotes))
             root.addView(button("امسح خطوات جوه الوضع") {
                 ModeCatalogue.clear(this, modeId, ModeCatalogue.KIND_PLAY, accountId)
                 render()
             })
         }
 
+        if (modeId == ModeCatalogue.BASE_ID) return
         val switchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -702,6 +803,28 @@ class BrowseActivity : Activity() {
         setOnClickListener { action() }
     }
 
+    /** Which part of each press the anchor came from, and which steps are fragile before a run. */
+    private fun anchorNotes(notes: List<StepNote>): LinearLayout {
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) }
+        for ((i, note) in notes.withIndex()) {
+            val line = TextView(this)
+            line.text = "${i + 1}. " + (note.note.ifBlank {
+                if (note.fragile) "خطوة هشة" else "الجزء الثابت من الصورة"
+            })
+            line.setTextColor(
+                getColor(
+                    if (note.fragile) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary
+                )
+            )
+            line.textSize = 11f
+            column.addView(line)
+        }
+        return column
+    }
+
     /** Arabic counts, said properly: خطوة واحدة، خطوتين، ٣ خطوات، ١١ خطوة. */
     private fun stepsLabel(n: Int): String = when {
         n == 1 -> "خطوة واحدة"
@@ -720,6 +843,7 @@ class BrowseActivity : Activity() {
         const val LEVEL_ACCOUNT = "account"
         const val LEVEL_EVENT = "event"
         const val LEVEL_MODES = "modes"
+        const val LEVEL_TREE = "tree"
         const val LEVEL_MODE = "mode"
         const val EXTRA_MODE = "mode"
         private const val REQUEST_IDENTITY = 41
