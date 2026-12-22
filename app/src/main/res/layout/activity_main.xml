@@ -1311,7 +1311,7 @@
 
     <!-- The top fade: the mirror of the bottom fog. Opaque black at the very top edge, still
          opaque under the floating pill, then easing to nothing. Content dissolves into it. -->
-    <com.fishbot.TopFade
+    <com.fishbot.ui.TopFade
         android:id="@+id/topFade"
         android:layout_width="match_parent"
         android:layout_height="0dp" />

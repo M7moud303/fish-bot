@@ -1,5 +1,11 @@
 package com.fishbot
 
+import com.fishbot.capture.*
+import com.fishbot.record.*
+import com.fishbot.safety.*
+import com.fishbot.store.*
+import com.fishbot.ui.*
+
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button

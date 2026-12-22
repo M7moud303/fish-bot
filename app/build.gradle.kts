@@ -8,6 +8,21 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// ---- signing, resolved once at configuration time ----------------------------------------------
+val fishbotKeyPath = System.getenv("FISHBOT_KEYSTORE").orEmpty()
+val fishbotStorePassword = System.getenv("FISHBOT_STORE_PASSWORD").orEmpty()
+val fishbotKeyAlias = System.getenv("FISHBOT_KEY_ALIAS").orEmpty()
+val fishbotKeyPassword = System.getenv("FISHBOT_KEY_PASSWORD").orEmpty()
+// The store type comes from configuration, not from a constant: a JKS store is still a JKS.
+val fishbotStoreType = System.getenv("FISHBOT_KEYSTORE_TYPE")
+    ?: (project.findProperty("fishbotKeystoreType") as String?)
+    ?: "PKCS12"
+// Every path this build reads is checked here, once: the file exists, it can be read, and the
+// three values a signature needs are present.
+val fishbotKeyFile = fishbotKeyPath.takeIf { it.isNotBlank() }?.let { File(it) }
+val fishbotHasKey = fishbotKeyFile != null && fishbotKeyFile.isFile && fishbotKeyFile.canRead() &&
+    fishbotStorePassword.isNotBlank() && fishbotKeyAlias.isNotBlank()
+
 dependencies {
     implementation(project(":ui-kit"))
     testImplementation("junit:junit:4.13.2")
@@ -23,8 +38,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 135
-        versionName = "1.7.17"
+        versionCode = 136
+        versionName = "1.7.18"
     }
 
     // One fixed key for every build, from a keystore committed in this repo.
@@ -38,25 +53,20 @@ android {
             "A signing key is committed in the tree (${committedKey.name}). Remove it: keys belong to the build machine, not the repo."
         )
     }
-    val keyPath = System.getenv("FISHBOT_KEYSTORE").orEmpty()
-    val keyStorePassword = System.getenv("FISHBOT_STORE_PASSWORD").orEmpty()
-    val keyAliasName = System.getenv("FISHBOT_KEY_ALIAS").orEmpty()
-    val keyPasswordValue = System.getenv("FISHBOT_KEY_PASSWORD").orEmpty()
-    val hasKey = keyPath.isNotBlank() && File(keyPath).isFile &&
-        keyStorePassword.isNotBlank() && keyAliasName.isNotBlank()
-    if (project.hasProperty("requireSignature") && !hasKey) {
+    if (project.hasProperty("requireSignature") && !fishbotHasKey) {
         throw GradleException(
             "This build must be signed and no key is available: set FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD."
         )
     }
 
     signingConfigs {
-        if (hasKey) {
+        if (fishbotHasKey) {
             create("machine") {
-                storeFile = File(keyPath)
-                storePassword = keyStorePassword
-                keyAlias = keyAliasName
-                keyPassword = keyPasswordValue.ifBlank { keyStorePassword }
+                storeFile = fishbotKeyFile
+                storeType = fishbotStoreType
+                storePassword = fishbotStorePassword
+                keyAlias = fishbotKeyAlias
+                keyPassword = fishbotKeyPassword.ifBlank { fishbotStorePassword }
             }
         }
     }
@@ -69,10 +79,13 @@ android {
 
     buildTypes {
         getByName("debug") {
-            signingConfig = if (hasKey) signingConfigs.getByName("machine") else signingConfigs.getByName("debug")
+            signingConfig = if (fishbotHasKey) signingConfigs.getByName("machine") else signingConfigs.getByName("debug")
         }
         getByName("release") {
-            signingConfig = if (hasKey) signingConfigs.getByName("machine") else signingConfigs.getByName("debug")
+            // No silent fallback: a release build is signed with the machine key or it does not
+            // build at all. Signing a release with the debug key is how two installs end up unable
+            // to replace each other.
+            signingConfig = if (fishbotHasKey) signingConfigs.getByName("machine") else null
         }
     }
 
@@ -88,14 +101,14 @@ android {
 // The signing certificate is printed on every build, so a changed key is visible immediately.
 val showSigning by tasks.registering {
     doLast {
-        val path = System.getenv("FISHBOT_KEYSTORE").orEmpty()
-        if (path.isBlank() || !File(path).isFile) {
+        val path = fishbotKeyPath
+        if (path.isBlank() || !File(path).isFile || !File(path).canRead()) {
             logger.lifecycle("signing: no machine key (debug key only) - deliverable builds need FISHBOT_KEYSTORE")
             return@doLast
         }
-        val password = System.getenv("FISHBOT_STORE_PASSWORD").orEmpty()
-        val alias = System.getenv("FISHBOT_KEY_ALIAS").orEmpty()
-        val ks = KeyStore.getInstance("PKCS12")
+        val password = fishbotStorePassword
+        val alias = fishbotKeyAlias
+        val ks = KeyStore.getInstance(fishbotStoreType)
         FileInputStream(File(path)).use { ks.load(it, password.toCharArray()) }
         val cert = ks.getCertificate(alias)
         if (cert == null) {
@@ -110,4 +123,18 @@ val showSigning by tasks.registering {
 }
 
 tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(showSigning) }
+
+// A release build without a key fails here, with the reason, instead of quietly shipping a debug
+// signature that Android will refuse to install over the previous build.
+tasks.matching { it.name.startsWith("assembleRelease") || it.name.startsWith("bundleRelease") }
+    .configureEach {
+        doFirst {
+            if (!fishbotHasKey) {
+                throw GradleException(
+                    "release builds need a machine key: set FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, " +
+                        "FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD (FISHBOT_KEYSTORE_TYPE is optional)."
+                )
+            }
+        }
+    }
 

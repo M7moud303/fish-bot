@@ -1,0 +1,1166 @@
+package com.fishbot.ui
+
+import com.fishbot.capture.*
+import com.fishbot.record.*
+import com.fishbot.safety.*
+import com.fishbot.store.*
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.Typeface
+import android.os.Bundle
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Where everything the bot has stored can be walked: accounts, then the events of one account,
+ * then one event's own image, steps and history. Browsing only; nothing here changes a run.
+ */
+class BrowseActivity : Activity() {
+
+    private lateinit var root: LinearLayout
+    private var pendingIdentityAccount: String? = null
+    private var pendingIdentityTeach: String? = null
+    private var pendingMode: String? = null
+    private var pendingIsRow = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val scroll = ScrollView(this)
+        // Same field as the home screen, so the pages read as one app.
+        scroll.background = ObsidianBackdrop()
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(28), dp(16), dp(40))
+        }
+        scroll.addView(root)
+        setContentView(scroll)
+        render()
+    }
+
+    private fun render() {
+        root.removeAllViews()
+        val level = intent.getStringExtra(EXTRA_LEVEL) ?: LEVEL_ACCOUNTS
+        // One way back per page: the top level goes home, every deeper page names the level above it.
+        if (level == LEVEL_ACCOUNTS) root.addView(homeBar())
+        // The bubble floats over the bottom of the screen, so a page never ends under it.
+        root.setPadding(dp(16), dp(28), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
+        when (level) {
+            LEVEL_ACCOUNT -> renderAccount(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
+            LEVEL_TREE -> renderTree()
+            LEVEL_ROW -> renderRow(
+                intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this),
+                intent.getStringExtra(EXTRA_MODE) ?: ""
+            )
+            LEVEL_MODES -> renderModes(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
+            LEVEL_MODE -> renderMode(
+                intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this),
+                intent.getStringExtra(EXTRA_MODE) ?: ""
+            )
+            LEVEL_EVENT -> renderEvent(
+                intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this),
+                intent.getStringExtra(EXTRA_EVENT) ?: ""
+            )
+            else -> renderAccounts()
+        }
+    }
+
+    // ---------------------------------------------------------------- level 1: accounts
+
+    private fun renderAccounts() {
+        root.addView(title("الحسابات"))
+        root.addView(sub("كل حساب بيفتح أحداثه وتقدمه لوحده"))
+        // A real grid: equal cells, a fixed number of columns, and as many rows as the accounts
+        // need. One horizontal row with a weight per account is what squeezed twenty accounts into
+        // thin overlapping bars.
+        val count = AccountStore.count(this)
+        val columns = 3
+        val gap = dp(12)
+        val cellWidth = ((resources.displayMetrics.widthPixels - dp(32) - gap * (columns - 1)) / columns)
+            .coerceAtLeast(dp(72))
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(grid, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(14) })
+
+        var row: LinearLayout? = null
+        for (number in 1..count) {
+            val column = (number - 1) % columns
+            if (column == 0) {
+                row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                grid.addView(row, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { if (number > 1) topMargin = gap })
+            }
+            val tile = accountTile("acc$number")
+            val params = LinearLayout.LayoutParams(cellWidth, dp(132))
+            if (column > 0) params.marginStart = gap
+            row?.addView(tile, params)
+        }
+        val add = Button(this)
+        add.text = "+"
+        add.textSize = 16f
+        add.setTextColor(getColor(dev.glasskit.R.color.accent_light))
+        add.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        add.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+        ).apply { topMargin = dp(12) }
+        add.setOnClickListener {
+            if (AccountStore.count(this) >= 20) {
+                toast("الحد الأقصى 20 حساب — امسح واحد الأول")
+            } else {
+                AccountStore.add(this)
+                render()
+            }
+        }
+        root.addView(add)
+    }
+
+    private fun accountTile(accountId: String): android.widget.FrameLayout {
+        val tile = android.widget.FrameLayout(this).apply {
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            isClickable = true
+        }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(22), dp(6), dp(10))
+        }
+        tile.addView(column, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        val identity = AccountStore.identityFile(this, accountId)
+        if (identity.isFile) {
+            val badge = ImageView(this)
+            BitmapFactory.decodeFile(identity.absolutePath)?.let { badge.setImageBitmap(it) }
+            column.addView(badge, LinearLayout.LayoutParams(dp(44), dp(44)))
+        } else {
+            // No identity taught yet: the number in a glass circle, never a system icon.
+            val number = TextView(this)
+            number.text = accountId.removePrefix("acc")
+            number.setTextColor(getColor(dev.glasskit.R.color.accent_light))
+            number.textSize = 18f
+            number.setTypeface(number.typeface, Typeface.BOLD)
+            number.gravity = Gravity.CENTER
+            number.setBackgroundResource(dev.glasskit.R.drawable.bg_circle_soft)
+            column.addView(number, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }
+
+        val label = TextView(this)
+        label.text = AccountStore.label(this, accountId)
+        label.setTextColor(getColor(dev.glasskit.R.color.label))
+        label.textSize = 13f
+        label.setTypeface(label.typeface, Typeface.BOLD)
+        label.gravity = Gravity.CENTER
+        column.addView(label)
+
+        val events = eventsOf(accountId)
+        val info = TextView(this)
+        info.text = "${events.size} حدث"
+        info.setTextColor(getColor(dev.glasskit.R.color.secondary))
+        info.textSize = 11f
+        info.gravity = Gravity.CENTER
+        column.addView(info)
+
+        tile.setOnClickListener { open(LEVEL_ACCOUNT, accountId, null) }
+
+        // The account's own menu: rename, pick its icon, or remove it. Small and in the corner, so
+        // the tile itself stays one big target for opening the account.
+        val menu = TextView(this).apply {
+            text = "⋯"
+            textSize = 15f
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            gravity = Gravity.CENTER
+            setBackgroundResource(dev.glasskit.R.drawable.bg_circle_chip)
+            isClickable = true
+            contentDescription = "خيارات الحساب"
+        }
+        menu.setOnClickListener { accountMenu(accountId) }
+        // Thumb-sized: 44dp of touch area around a 32dp chip, so it is easy to hit and still small.
+        tile.addView(menu, android.widget.FrameLayout.LayoutParams(dp(44), dp(44)).apply {
+            gravity = Gravity.TOP or Gravity.END
+            marginEnd = 0
+            topMargin = 0
+        })
+        return tile
+    }
+
+    /** Rename, choose the icon, or delete — the only place an account can be changed. */
+    private fun accountMenu(accountId: String) {
+        GlassDialog.menu(
+            this,
+            AccountStore.label(this, accountId),
+            listOf("إعادة تسمية", "اختيار صورة الحساب", "حذف الحساب")
+        ) { which ->
+            when (which) {
+                0 -> renameAccount(accountId)
+                1 -> pickIdentity(accountId)
+                else -> confirmDelete(accountId)
+            }
+        }
+    }
+
+    private fun renameAccount(accountId: String) {
+        GlassDialog.prompt(
+            this,
+            "اسم الحساب",
+            AccountStore.label(this, accountId)
+        ) { name ->
+            AccountStore.setLabel(this, accountId, name)
+            render()
+        }
+    }
+
+    private fun pickIdentity(accountId: String) {
+        pendingIdentityAccount = accountId
+        val intent = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*" }
+        try {
+            startActivityForResult(intent, REQUEST_IDENTITY)
+        } catch (e: Exception) {
+            toast("مفيش تطبيق صور متاح")
+        }
+    }
+
+    private fun confirmDelete(accountId: String) {
+        val label = AccountStore.label(this, accountId)
+        GlassDialog.confirm(
+            this,
+            "حذف $label؟",
+            "هيتشال معاه كل أحداثه وصوره وتقدمه. مش هينفع ترجع بعد كده.",
+            "احذف"
+        ) {
+            AccountStore.remove(this, accountId)
+            toast("$label اتشال")
+            render()
+        }
+    }
+
+    private fun toast(text: String) {
+        android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PROJECTION) {
+            val mode = pendingMode
+            pendingMode = null
+            if (resultCode != RESULT_OK || data == null || mode == null) {
+                toast("من غير إذن التقاط الشاشة مفيش مسار بيتشغل")
+                return
+            }
+            val i = Intent(this, CaptureService::class.java)
+            i.putExtra("code", resultCode)
+            i.putExtra("data", data)
+            // Started for this run alone: it stops itself when the run ends.
+            i.putExtra("forMode", true)
+            if (runCatching { startForegroundService(i) }.isFailure) {
+                toast("النظام رفض تشغيل التقاط الشاشة")
+                return
+            }
+            if (pendingIsRow) ModeRun.requestRow(mode) else ModeRun.request(mode)
+            finish()
+            return
+        }
+        if (requestCode == REQUEST_IDENTITY_CAPTURE) {
+            val account = pendingIdentityTeach
+            if (resultCode != RESULT_OK || data == null || account == null) {
+                pendingIdentityTeach = null
+                toast("من غير إذن التقاط الشاشة مش هينفع أعلّم الحساب")
+                return
+            }
+            val i = Intent(this, CaptureService::class.java)
+            i.putExtra("code", resultCode)
+            i.putExtra("data", data)
+            // Started for this teach alone: it stops itself when the teach ends.
+            i.putExtra("forMode", true)
+            if (runCatching { startForegroundService(i) }.isFailure) {
+                pendingIdentityTeach = null
+                toast("النظام رفض تشغيل التقاط الشاشة")
+                return
+            }
+            waitForIdentityCapture(account, 0)
+            return
+        }
+        if (requestCode != REQUEST_IDENTITY || resultCode != RESULT_OK) return
+        val account = pendingIdentityAccount ?: return
+        val uri = data?.data ?: return
+        try {
+            val bitmap = contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            if (bitmap == null) {
+                toast("الصورة مش مقروءة")
+                return
+            }
+            val side = minOf(bitmap.width, bitmap.height)
+            val square = android.graphics.Bitmap.createBitmap(
+                bitmap,
+                (bitmap.width - side) / 2,
+                (bitmap.height - side) / 2,
+                side,
+                side
+            )
+            val scaled = android.graphics.Bitmap.createScaledBitmap(square, 256, 256, true)
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            if (AccountStore.saveIdentity(this, account, out)) {
+                toast("الصورة اتحفظت للعرض بس — الحساب بيتعرف لما تعلّمه من الشاشة")
+            } else {
+                toast("مش قادر أحفظ الصورة")
+            }
+            render()
+        } catch (e: Exception) {
+            toast("الصورة مش مقروءة")
+        }
+    }
+
+    // ---------------------------------------------------------------- level 2: one account
+
+    private fun renderAccount(accountId: String) {
+        root.addView(back("الحسابات") { open(LEVEL_ACCOUNTS, null, null) })
+        root.addView(title(AccountStore.label(this, accountId)))
+        val identity = when {
+            AccountStore.identityFromScreen(this, accountId) -> "الحساب بيتعرف من الشاشة"
+            AccountStore.hasIdentity(this, accountId) ->
+                "الصورة دي للعرض بس — الحساب مش بيتعرف منها. علّمه من الشاشة"
+            else -> "الحساب مش متعلّم — علّمه من الشاشة"
+        }
+        root.addView(sub(identity))
+        root.addView(identityTeachButton(accountId))
+
+        val taught = ModeCatalogue.load(this, accountId).count { it.pathTaught }
+        root.addView(modeEntryRow(accountId, taught))
+
+        val events = eventsOf(accountId)
+        root.addView(sectionHeader("الأحداث (${events.size})"))
+        if (events.isEmpty()) {
+            root.addView(sub("مفيش أحداث متعلّمة في الحساب ده لسه — سجّل حدث من الصفحة الرئيسية"))
+            return
+        }
+        for (event in events) {
+            root.addView(eventRow(accountId, event))
+        }
+    }
+
+    /**
+     * The one way to teach this account: it starts whatever is missing itself. He should never have
+     * to know that the accessibility service and screen capture are two separate things that both
+     * have to be on, so the button names the missing one and takes him to it.
+     */
+    private fun identityTeachButton(accountId: String): Button {
+        val taught = AccountStore.identityFromScreen(this, accountId)
+        return Button(this).apply {
+            text = if (taught) "علّم الحساب تاني من الشاشة" else "علّم الحساب من الشاشة"
+            textSize = 16f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(dev.glasskit.R.color.bg))
+            setBackgroundResource(com.fishbot.R.drawable.bg_primary)
+            minWidth = 0
+            minHeight = 0
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(12) }
+            stateListAnimator = null
+            setOnClickListener { startIdentityTeach(accountId) }
+        }
+    }
+
+    private fun startIdentityTeach(accountId: String) {
+        if (FishAccessibilityService.instance == null) {
+            toast("خدمة Accessibility مقفولة — هفتحلك الإعدادات، شغّلها وارجع")
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            return
+        }
+        if (CaptureService.running) {
+            beginIdentityTap(accountId)
+            return
+        }
+        pendingIdentityTeach = accountId
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_IDENTITY_CAPTURE)
+    }
+
+    private fun beginIdentityTap(accountId: String) {
+        val service = FishAccessibilityService.instance ?: return
+        if (!service.startTapCapture()) {
+            toast("التعليم من الشاشة محتاج أندرويد 13 أو أحدث")
+            return
+        }
+        EventRecorder.startIdentity(accountId)
+        toast("دوس على اسم الحساب أو الآي دي في اللعبة — هيتعلم من الشاشة")
+    }
+
+    /** The capture comes up a moment after the permission, so the teach waits for it. */
+    private fun waitForIdentityCapture(accountId: String, attempt: Int) {
+        if (pendingIdentityTeach != accountId) return
+        if (CaptureService.running) {
+            pendingIdentityTeach = null
+            beginIdentityTap(accountId)
+            return
+        }
+        if (attempt >= 16) {
+            pendingIdentityTeach = null
+            toast("التقاط الشاشة ما اشتغلش — جرّب تاني")
+            return
+        }
+        android.os.Handler(mainLooper).postDelayed({ waitForIdentityCapture(accountId, attempt + 1) }, 250)
+    }
+
+    /** The way into the mode catalogue, showing how many modes have a path today. */
+    private fun modeEntryRow(accountId: String, taught: Int): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            isClickable = true
+        }
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        val name = TextView(this)
+        name.text = "أوضاع اللعبة"
+        name.setTextColor(getColor(dev.glasskit.R.color.label))
+        name.textSize = 15f
+        column.addView(name)
+        val detail = TextView(this)
+        detail.text = "$taught من ${ModeCatalogue.modes(this).size} وضع ليهم مسار"
+        detail.setTextColor(getColor(dev.glasskit.R.color.secondary))
+        detail.textSize = 11f
+        column.addView(detail)
+        row.addView(column)
+        row.setOnClickListener { open(LEVEL_MODES, accountId, null) }
+        return row
+    }
+
+    // ---------------------------------------------------------------- what the bot can see
+
+    private fun renderTree() {
+        root.addView(back("الحسابات") { open(LEVEL_ACCOUNTS, null, null) })
+        root.addView(title("اللي البوت شايفه"))
+        root.addView(
+            sub(
+                "دي قراءة بس. مفيش تسجيل ولا لمس. افتح اللعبة، افتح المركز الشخصي، " +
+                    "وارجع هنا وشوف النص ظاهر ولا لأ"
+            )
+        )
+        val snap = TreeSnapshot
+        val age = if (snap.takenAt == 0L) "لسه مفيش قراءة" else {
+            val seconds = ((System.currentTimeMillis() - snap.takenAt) / 1000).coerceAtLeast(0)
+            "اتقرأ قبل ${seconds}ث من ${snap.packageName}"
+        }
+        root.addView(sectionHeader("الحالة"))
+        root.addView(sub(age))
+        root.addView(
+            sub(
+                "العُقد: ${snap.visited} • فيها نص: ${snap.nodes.size} • " +
+                    "قابلة للدوس: ${snap.clickableCount}"
+            )
+        )
+        root.addView(
+            sub(
+                "لمسات: ${RecordDiag.touchStarts} • ضغطات: ${RecordDiag.clicks} • " +
+                    "فروق شاشة: ${RecordDiag.diffsAccepted}"
+            )
+        )
+        root.addView(button("اقرأ تاني") {
+            // Reading the tree again is the service's job; the page only shows what it last saw.
+            toast("ارجع للعبة لحظة، وبعدين افتح الصفحة دي تاني")
+        })
+        root.addView(sectionHeader("النص (${snap.nodes.size})"))
+        if (snap.nodes.isEmpty()) {
+            root.addView(
+                sub("مفيش نص خالص — اللعبة بترسم شاشتها بنفسها، فالحساب بيتعرف بالصورة اللي هتعلمها")
+            )
+            return
+        }
+        for (node in snap.nodes) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+            }
+            row.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(6) }
+            val text = TextView(this)
+            text.text = node.text
+            text.setTextColor(getColor(dev.glasskit.R.color.label))
+            text.textSize = 13f
+            row.addView(text)
+            val detail = TextView(this)
+            detail.text = node.bounds + "  •  " + node.kind + if (node.clickable) "  •  بيتداس" else ""
+            detail.setTextColor(getColor(dev.glasskit.R.color.secondary))
+            detail.textSize = 10f
+            row.addView(detail)
+            root.addView(row)
+        }
+    }
+
+    // ---------------------------------------------------------------- the mode catalogue
+
+    private fun renderModes(accountId: String) {
+        root.addView(back(AccountStore.label(this, accountId)) { open(LEVEL_ACCOUNT, accountId, null) })
+        root.addView(title("الأحداث والأوضاع"))
+        root.addView(sub("نافذة الأحداث هي المدخل: كل صف بيتعلم مرة، وبيتقفل لو مش موجود في الموسم"))
+
+        // The events window is the primary container: its rows are taught as he finds them, and
+        // nothing is seeded. An empty list is the honest state of a fresh install.
+        val rows = EventRows.list(this, accountId)
+        root.addView(sectionHeader("نافذة الأحداث (${rows.size})"))
+        if (rows.isEmpty()) {
+            root.addView(sub("مفيش صفوف متعلّمة لسه"))
+        } else {
+            for (row in rows) root.addView(rowCard(accountId, row))
+        }
+        root.addView(button("علّم صف جديد") { askRowName(accountId) })
+
+        val entries = ModeCatalogue.load(this, accountId)
+        // The base is one extra row above the game's own list, not a mode of its own.
+        root.addView(sectionHeader("الأوضاع الثابتة (${ModeCatalogue.modes(this).size})"))
+        for (entry in entries) {
+            root.addView(modeRow(accountId, entry))
+        }
+    }
+
+    /** One row of the events window, exactly as he named it off the screen. */
+    private fun rowCard(accountId: String, row: EventRow): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            isClickable = true
+        }
+        card.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) }
+        val name = TextView(this)
+        name.text = row.name
+        name.setTextColor(getColor(dev.glasskit.R.color.label))
+        name.textSize = 15f
+        card.addView(name)
+        val state = TextView(this)
+        state.text = when {
+            !row.pathTaught -> "مفيش مسار لسه"
+            row.playTaught && row.autoPlay ->
+                "مسار متعلم (${stepsLabel(row.path.size)}) • جوه الحدث شغال"
+            row.playTaught -> "مسار متعلم (${stepsLabel(row.path.size)}) • المسار بيوصلك وبس"
+            else -> "مسار متعلم (${stepsLabel(row.path.size)})"
+        }
+        state.setTextColor(
+            getColor(
+                if (row.pathTaught) dev.glasskit.R.color.accent_light
+                else dev.glasskit.R.color.secondary
+            )
+        )
+        state.textSize = 11f
+        card.addView(state)
+        if (row.fragileCount > 0) {
+            val fragile = TextView(this)
+            fragile.text = "⚠ ${stepsLabel(row.fragileCount)} هشة — ممكن ما تتطابقش"
+            fragile.setTextColor(getColor(dev.glasskit.R.color.orange))
+            fragile.textSize = 11f
+            card.addView(fragile)
+        }
+        card.setOnClickListener { openRow(accountId, row.id) }
+        return card
+    }
+
+    private fun askRowName(accountId: String) {
+        val input = android.widget.EditText(this).apply {
+            hint = "اسم الصف زي ما هو مكتوب على الشاشة"
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            setHintTextColor(getColor(dev.glasskit.R.color.secondary))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("اسم الصف")
+            .setMessage("اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.")
+            .setView(input)
+            .setPositiveButton("تمام") { _, _ ->
+                val name = input.text?.toString()?.trim().orEmpty()
+                if (name.isBlank()) {
+                    toast("الاسم فاضي — مش هعمل صف من غير اسم")
+                    return@setPositiveButton
+                }
+                val id = "row-" + System.currentTimeMillis() / 1000
+                EventRows.rename(this, id, name, accountId)
+                openRow(accountId, id)
+            }
+            .setNegativeButton("إلغاء", null)
+            .create()
+        dialog.show()
+    }
+
+    private fun openRow(accountId: String, rowId: String) {
+        val next = Intent(this, BrowseActivity::class.java)
+            .putExtra(EXTRA_LEVEL, LEVEL_ROW)
+            .putExtra(EXTRA_ACCOUNT, accountId)
+            .putExtra(EXTRA_MODE, rowId)
+        startActivity(next)
+    }
+
+    private fun renderRow(accountId: String, rowId: String) {
+        root.addView(back("الأحداث") { open(LEVEL_MODES, accountId, null) })
+        val row = EventRows.get(this, rowId, accountId)
+        if (row == null) {
+            root.addView(title("الصف مش موجود"))
+            return
+        }
+        root.addView(title(row.name))
+        root.addView(sub("صف من نافذة الأحداث، بالاسم اللي اتقرأ من الشاشة"))
+
+        root.addView(sectionHeader("المسار: أيقونة الصندوق ← الصف ← متابعة"))
+        root.addView(
+            sub(
+                if (row.pathTaught) "متعلّم — ${stepsLabel(row.path.size)}. بيوصلك للحدث وبس"
+                else "مفيش مسار لسه — علّمه مرة واحدة"
+            )
+        )
+        if (row.pathTaught) root.addView(anchorNotes(row.pathNotes))
+        root.addView(button(if (row.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
+            AutoRecord.startRowRecord(this, rowId, row.name, EventRows.KIND_PATH)
+            toast("افتح اللعبة: الصندوق، بعدين الصف، بعدين اقف من الفقاعة")
+        })
+        if (row.pathTaught) {
+            root.addView(button("شغّل المسار") { runRow(rowId) })
+            root.addView(button("امسح المسار") {
+                EventRows.clear(this, rowId, EventRows.KIND_PATH, accountId)
+                toast("المسار اتشال")
+                render()
+            })
+        }
+
+        root.addView(sectionHeader("جوه الحدث"))
+        root.addView(
+            sub(
+                if (row.playTaught) "${stepsLabel(row.play.size)} متعلمة"
+                else "مفيش خطوات متعلمة جوه الحدث لسه"
+            )
+        )
+        if (row.playTaught) root.addView(anchorNotes(row.playNotes))
+        root.addView(button(if (row.playTaught) "علّم خطوات جوه الحدث من جديد" else "علّم خطوات جوه الحدث") {
+            AutoRecord.startRowRecord(this, rowId, row.name, EventRows.KIND_PLAY)
+            toast("افتح الحدث ودوس اللي بتحبه، وبعدين اقف من الفقاعة")
+        })
+
+        val switchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        switchRow.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        val label = TextView(this)
+        label.text = "التشغيل جوه الحدث"
+        label.setTextColor(getColor(dev.glasskit.R.color.label))
+        label.textSize = 14f
+        column.addView(label)
+        val warning = TextView(this)
+        warning.text = if (!row.playTaught) "محتاج خطوات متعلمة الأول"
+        else if (row.autoPlay) "شغال — البوت بيلعب جوه الحدث بدالك"
+        else "المسار بيوصلك وبس"
+        warning.setTextColor(
+            getColor(if (row.autoPlay) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary)
+        )
+        warning.textSize = 11f
+        column.addView(warning)
+        switchRow.addView(column)
+        val sw = dev.glasskit.GlassSwitch(this)
+        sw.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
+        sw.isEnabled = row.playTaught
+        sw.setCheckedQuietly(row.autoPlay)
+        sw.onCheckedChange { wanted ->
+            if (wanted && !row.playTaught) {
+                sw.setCheckedQuietly(false)
+                toast("علّم خطوات جوه الحدث الأول")
+            } else {
+                EventRows.setAutoPlay(this, rowId, wanted, accountId)
+                toast(
+                    if (wanted) "التشغيل جوه الحدث اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك"
+                    else "التشغيل جوه الحدث اتقفل — المسار بيوصلك وبس"
+                )
+                render()
+            }
+        }
+        switchRow.addView(sw)
+        root.addView(switchRow)
+
+        root.addView(button("امسح الصف") {
+            EventRows.remove(this, rowId, accountId)
+            open(LEVEL_MODES, accountId, null)
+        })
+    }
+
+    private fun runRow(rowId: String) {
+        if (CaptureService.running) {
+            ModeRun.requestRow(rowId)
+            toast("رايح ${EventRows.get(this, rowId)?.name ?: ""}")
+            finish()
+            return
+        }
+        pendingMode = rowId
+        pendingIsRow = true
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
+    }
+
+    private fun modeRow(accountId: String, entry: ModeEntry): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            isClickable = true
+        }
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        val name = TextView(this)
+        name.text = entry.mode.title
+        name.setTextColor(getColor(dev.glasskit.R.color.label))
+        name.textSize = 15f
+        column.addView(name)
+        if (entry.mode.hasArabic) {
+            val subLine = TextView(this)
+            subLine.text = entry.mode.sub
+            subLine.setTextColor(getColor(dev.glasskit.R.color.secondary))
+            subLine.textSize = 10f
+            column.addView(subLine)
+        }
+        val state = TextView(this)
+        state.text = when {
+            !entry.pathTaught -> "مفيش مسار لسه"
+            entry.playTaught && entry.autoPlay ->
+                "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource} • جوه الوضع شغال"
+            entry.playTaught ->
+                "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource} • المسار بيوصلك وبس"
+            else -> "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource}"
+        }
+        state.setTextColor(
+            getColor(
+                if (entry.pathTaught) dev.glasskit.R.color.accent_light
+                else dev.glasskit.R.color.secondary
+            )
+        )
+        state.textSize = 11f
+        column.addView(state)
+        if (entry.fragileCount > 0) {
+            val fragile = TextView(this)
+            fragile.text = "⚠ ${stepsLabel(entry.fragileCount)} هشة — ممكن ما تتطابقش"
+            fragile.setTextColor(getColor(dev.glasskit.R.color.orange))
+            fragile.textSize = 11f
+            column.addView(fragile)
+        }
+        row.addView(column)
+        row.setOnClickListener { openMode(accountId, entry.mode.id) }
+        return row
+    }
+
+    private fun renderMode(accountId: String, modeId: String) {
+        root.addView(back("الأوضاع") { open(LEVEL_MODES, accountId, null) })
+        val entry = ModeCatalogue.entry(this, modeId, accountId)
+        if (entry == null) {
+            root.addView(title("الوضع مش موجود"))
+            return
+        }
+        root.addView(title(entry.mode.title))
+        if (entry.mode.hasArabic) root.addView(sub(entry.mode.sub))
+
+        root.addView(sectionHeader("المسار من شاشة البيت"))
+        root.addView(
+            sub(
+                if (entry.pathTaught) "متعلّم — ${stepsLabel(entry.path.size)}. بيوصلك للوضع وبس"
+                else "مفيش مسار لسه — علّمه مرة واحدة"
+            )
+        )
+        run {
+            val source = TextView(this)
+            source.text = entry.pathSource
+            source.setTextColor(
+                getColor(
+                    if (entry.hasOwnPath) dev.glasskit.R.color.accent_light
+                    else dev.glasskit.R.color.secondary
+                )
+            )
+            source.textSize = 11f
+            source.setPadding(0, dp(4), 0, 0)
+            root.addView(source)
+        }
+        root.addView(
+            button(if (entry.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
+                AutoRecord.startModeRecord(this, modeId, ModeCatalogue.KIND_PATH)
+                toast(
+                    "افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين اقف من الفقاعة"
+                )
+            }
+        )
+        if (entry.pathTaught) {
+            root.addView(button("شغّل المسار") { runMode(accountId, modeId) })
+            root.addView(button("امسح المسار") {
+                ModeCatalogue.clear(this, modeId, ModeCatalogue.KIND_PATH, accountId)
+                render()
+            })
+        }
+
+        root.addView(sectionHeader("جوه الوضع"))
+        root.addView(
+            sub(
+                if (entry.playTaught) "${stepsLabel(entry.play.size)} متعلمة"
+                else "مفيش خطوات متعلمة جوه الوضع"
+            )
+        )
+        root.addView(button(if (entry.playTaught) "علّم خطوات جوه الوضع من جديد" else "علّم خطوات جوه الوضع") {
+            AutoRecord.startModeRecord(this, modeId, ModeCatalogue.KIND_PLAY)
+            toast("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين اقف من الفقاعة")
+        })
+        if (entry.playTaught) {
+            root.addView(anchorNotes(entry.playNotes))
+            root.addView(button("امسح خطوات جوه الوضع") {
+                ModeCatalogue.clear(this, modeId, ModeCatalogue.KIND_PLAY, accountId)
+                render()
+            })
+        }
+
+        val switchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        switchRow.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        val label = TextView(this)
+        label.text = "التشغيل جوه الوضع"
+        label.setTextColor(getColor(dev.glasskit.R.color.label))
+        label.textSize = 14f
+        column.addView(label)
+        val warning = TextView(this)
+        // Said plainly, because this is the part that plays the game for him.
+        warning.text = if (!entry.playTaught) "محتاج خطوات متعلمة الأول"
+        else if (entry.autoPlay) "شغال — البوت بيلعب جوه الوضع بدالك"
+        else "المسار بيوصلك وبس"
+        warning.setTextColor(
+            getColor(
+                if (entry.autoPlay) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary
+            )
+        )
+        warning.textSize = 11f
+        column.addView(warning)
+        switchRow.addView(column)
+        val sw = dev.glasskit.GlassSwitch(this)
+        sw.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
+        sw.isEnabled = entry.playTaught
+        sw.setCheckedQuietly(entry.autoPlay)
+        sw.onCheckedChange { wanted ->
+            if (wanted && !entry.playTaught) {
+                sw.setCheckedQuietly(false)
+                toast("علّم خطوات جوه الوضع الأول")
+            } else {
+                ModeCatalogue.setAutoPlay(this, modeId, wanted, accountId)
+                toast(
+                    if (wanted) "التشغيل جوه الوضع اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك"
+                    else "التشغيل جوه الوضع اتقفل — المسار بيوصلك وبس"
+                )
+                render()
+            }
+        }
+        switchRow.addView(sw)
+        root.addView(switchRow)
+    }
+
+    /** Starts the run: consent first if capture is not up, then the mode request to the service. */
+    private fun runMode(accountId: String, modeId: String) {
+        if (CaptureService.running) {
+            ModeRun.request(modeId)
+            toast("رايح ${ModeCatalogue.entry(this, modeId)?.mode?.name ?: ""}")
+            finish()
+            return
+        }
+        pendingMode = modeId
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
+    }
+
+    private fun eventRow(accountId: String, event: JSONObject): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isClickable = true
+        }
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) }
+
+        val thumb = ImageView(this)
+        val entry = event.optString("entry")
+        if (entry.isNotBlank()) {
+            BitmapFactory.decodeFile(entry)?.let { thumb.setImageBitmap(it) }
+        }
+        row.addView(thumb, LinearLayout.LayoutParams(dp(46), dp(46)))
+
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        column.setPadding(dp(10), 0, 0, 0)
+        val name = TextView(this)
+        val review = event.optString("state") == EventStore.REVIEW
+        name.text = event.optString("name", event.optString("id")) + if (review) "  • محل نظر" else ""
+        name.setTextColor(getColor(if (review) dev.glasskit.R.color.orange else dev.glasskit.R.color.label))
+        name.textSize = 14f
+        column.addView(name)
+
+        val steps = event.optJSONArray("steps")?.length() ?: 0
+        val stats = event.optJSONObject("stats")
+        val detail = TextView(this)
+        detail.text = "$steps خطوة" + if (stats != null) "  •  نجح ${stats.optInt("ok")}/${stats.optInt("runs")}" else ""
+        detail.setTextColor(getColor(dev.glasskit.R.color.secondary))
+        detail.textSize = 11f
+        column.addView(detail)
+        row.addView(column)
+
+        row.setOnClickListener { open(LEVEL_EVENT, accountId, event.optString("id")) }
+        return row
+    }
+
+    // ---------------------------------------------------------------- level 3: one event
+
+    private fun renderEvent(accountId: String, eventId: String) {
+        root.addView(back(AccountStore.label(this, accountId)) { open(LEVEL_ACCOUNT, accountId, null) })
+        val event = eventsOf(accountId).firstOrNull { it.optString("id") == eventId }
+        if (event == null) {
+            root.addView(title("الحدث مش موجود"))
+            return
+        }
+        root.addView(title(event.optString("name", eventId)))
+        val review = event.optString("state") == EventStore.REVIEW
+        root.addView(sub(if (review) "محل نظر — راجعه قبل ما تعتمد عليه" else "متعلّم وجاهز"))
+
+        val entry = event.optString("entry")
+        if (entry.isNotBlank()) {
+            root.addView(sectionHeader("صورة الحدث على شاشة الأحداث"))
+            val image = ImageView(this)
+            BitmapFactory.decodeFile(entry)?.let { image.setImageBitmap(it) }
+            root.addView(image, LinearLayout.LayoutParams(dp(120), dp(120)).apply { topMargin = dp(8) })
+        }
+
+        val steps = event.optJSONArray("steps")
+        root.addView(sectionHeader("الخطوات (${steps?.length() ?: 0})"))
+        if (steps != null) {
+            for (i in 0 until steps.length()) {
+                val step = steps.optJSONObject(i) ?: continue
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                }
+                row.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+                val thumb = ImageView(this)
+                val path = step.optString("image")
+                if (path.isNotBlank()) BitmapFactory.decodeFile(path)?.let { thumb.setImageBitmap(it) }
+                row.addView(thumb, LinearLayout.LayoutParams(dp(52), dp(52)))
+                val text = TextView(this)
+                text.text = "خطوة ${i + 1} • ${step.optString("action", "tap")}" +
+                    if (step.optBoolean("repeat")) " • مكررة" else ""
+                text.setTextColor(getColor(dev.glasskit.R.color.label))
+                text.textSize = 13f
+                text.setPadding(dp(10), 0, 0, 0)
+                row.addView(text)
+                root.addView(row)
+            }
+        }
+
+        val stats = event.optJSONObject("stats")
+        root.addView(sectionHeader("النتايج"))
+        root.addView(sub(
+            if (stats == null) "لسه متشغّلش"
+            else "شغّل ${stats.optInt("runs")} مرة • نجح ${stats.optInt("ok")} • فشل ${stats.optInt("failed")}"
+        ))
+
+        if (review) {
+            val done = Button(this)
+            done.text = "تم — اعتمده"
+            done.setTextColor(getColor(dev.glasskit.R.color.accent_light))
+            done.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+            done.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+            ).apply { topMargin = dp(12) }
+            done.setOnClickListener {
+                EventStore.markOk(this, eventId)
+                render()
+            }
+            root.addView(done)
+        }
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /** Every event file this account has, read straight from its own folder. */
+    private fun openMode(accountId: String, modeId: String) {
+        val next = Intent(this, BrowseActivity::class.java)
+            .putExtra(EXTRA_LEVEL, LEVEL_MODE)
+            .putExtra(EXTRA_ACCOUNT, accountId)
+            .putExtra(EXTRA_MODE, modeId)
+        startActivity(next)
+    }
+
+    private fun button(text: String, action: () -> Unit): Button = Button(this).apply {
+        this.text = text
+        textSize = 13f
+        setTextColor(getColor(dev.glasskit.R.color.accent_light))
+        setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        minWidth = 0
+        minHeight = 0
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+        ).apply { topMargin = dp(8) }
+        setOnClickListener { action() }
+    }
+
+    private fun eventsOf(accountId: String): List<JSONObject> {
+        val dir = AccountStore.eventsDir(this, accountId)
+        val out = ArrayList<JSONObject>()
+        dir.listFiles()?.sortedBy { it.name }?.forEach { file: File ->
+            try {
+                out.add(JSONObject(file.readText()))
+            } catch (e: Exception) {
+                // skip a broken file; the rest still show
+            }
+        }
+        return out
+    }
+
+    /** One tap back to the main screen, from anywhere in here. */
+    private fun homeBar(): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        bar.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) }
+        val home = back("الرئيسية") {
+            startActivity(
+                Intent(this, HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }
+        bar.addView(home)
+        return bar
+    }
+
+    private fun open(level: String, accountId: String?, eventId: String?) {
+        val next = Intent(this, BrowseActivity::class.java)
+            .putExtra(EXTRA_LEVEL, level)
+        if (accountId != null) next.putExtra(EXTRA_ACCOUNT, accountId)
+        if (eventId != null) next.putExtra(EXTRA_EVENT, eventId)
+        startActivity(next)
+    }
+
+    private fun title(text: String): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(getColor(dev.glasskit.R.color.label))
+        textSize = 26f
+        setTypeface(typeface, Typeface.BOLD)
+    }
+
+    private fun sub(text: String): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(getColor(dev.glasskit.R.color.secondary))
+        textSize = 12f
+        setPadding(0, dp(4), 0, 0)
+    }
+
+    private fun sectionHeader(text: String): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(getColor(dev.glasskit.R.color.accent_light))
+        textSize = 12f
+        setTypeface(typeface, Typeface.BOLD)
+        setPadding(0, dp(18), 0, dp(2))
+    }
+
+    private fun back(label: String, action: () -> Unit): Button = Button(this).apply {
+        text = "‹ $label"
+        textSize = 12f
+        setTextColor(getColor(dev.glasskit.R.color.accent_light))
+        setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        minWidth = 0
+        minHeight = 0
+        layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)
+        )
+        setOnClickListener { action() }
+    }
+
+    /** Which part of each press the anchor came from, and which steps are fragile before a run. */
+    private fun anchorNotes(notes: List<StepNote>): LinearLayout {
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) }
+        for ((i, note) in notes.withIndex()) {
+            val line = TextView(this)
+            line.text = "${i + 1}. " + (note.note.ifBlank {
+                if (note.fragile) "خطوة هشة" else "الجزء الثابت من الصورة"
+            })
+            line.setTextColor(
+                getColor(
+                    if (note.fragile) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary
+                )
+            )
+            line.textSize = 11f
+            column.addView(line)
+        }
+        return column
+    }
+
+    /** Arabic counts, said properly: خطوة واحدة، خطوتين، ٣ خطوات، ١١ خطوة. */
+    private fun stepsLabel(n: Int): String = when {
+        n == 1 -> "خطوة واحدة"
+        n == 2 -> "خطوتين"
+        n in 3..10 -> "$n خطوات"
+        else -> "$n خطوة"
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    companion object {
+        const val EXTRA_LEVEL = "level"
+        const val EXTRA_ACCOUNT = "account"
+        const val EXTRA_EVENT = "event"
+        const val LEVEL_ACCOUNTS = "accounts"
+        const val LEVEL_ACCOUNT = "account"
+        const val LEVEL_EVENT = "event"
+        const val LEVEL_MODES = "modes"
+        const val LEVEL_TREE = "tree"
+        const val LEVEL_ROW = "row"
+        const val LEVEL_MODE = "mode"
+        const val EXTRA_MODE = "mode"
+        private const val REQUEST_IDENTITY = 41
+        private const val REQUEST_IDENTITY_CAPTURE = 42
+        private const val REQUEST_PROJECTION = 42
+    }
+}

@@ -4,3 +4,4 @@ keystore.jks
 debug.keystore.b64
 *.jks
 *.keystore
+.gradle/

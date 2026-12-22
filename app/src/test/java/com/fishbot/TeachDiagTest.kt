@@ -1,12 +1,23 @@
 package com.fishbot
 
+import com.fishbot.capture.*
+import com.fishbot.record.*
+import com.fishbot.safety.*
+import com.fishbot.store.*
+import com.fishbot.ui.*
+
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Every way a teach run can end with nothing has a name and one sentence, and the most basic cause
  * wins: a service that was off explains every other symptom.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TeachDiagTest {
 
     @Test
@@ -36,7 +47,10 @@ class TeachDiagTest {
     @Test
     fun everyCauseHasOneSentence() {
         for (cause in TeachDiag.Cause.values()) {
-            val line = TeachDiag.sentence(cause)
+            val line = TeachDiag.sentence(
+                androidx.test.core.app.ApplicationProvider.getApplicationContext(),
+                cause
+            )
             if (cause == TeachDiag.Cause.NONE) {
                 assertEquals("", line)
             } else {

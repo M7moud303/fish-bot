@@ -173,4 +173,40 @@
 
     <!-- إحصائيات مباشرة -->
     <string name="stat_live">الآن — مباشر</string>
+
+    <!-- Home screen -->
+    <string name="home_teach_hint">افتح اللعبة: الصندوق، بعدين الصف، بعدين متابعة، وبعدين اقف من الفقاعة</string>
+    <string name="home_names_read">الأسماء اللي اتقرت من الشاشة %1$s — دوس على الاسم زي ما هو</string>
+    <string name="home_run_row">شغّل %1$s</string>
+    <string name="home_crash_line">قفل آخر مرة: %1$s — دوس عشان تمشي</string>
+    <string name="home_row_playing">مسار متعلم (%1$s) • جوه الحدث شغال</string>
+    <string name="home_row_learned">مسار متعلم (%1$s)</string>
+    <string name="home_row_benched">موقوف — فشل %1$d مرات ورا بعض، علّمه من جديد</string>
+    <string name="home_row_no_path">مفيش مسار لسه</string>
+    <string name="home_row_stopped">وقفت عند الخطوة %1$d من %2$d — %3$s</string>
+    <string name="home_metrics_events">الأحداث</string>
+    <string name="home_metrics_steps">الخطوات</string>
+    <string name="home_metrics_frames">صور</string>
+    <string name="home_state_running">الالتقاط شغال</string>
+    <string name="home_state_stopped">الالتقاط واقف</string>
+    <string name="home_section_events">الأحداث (%1$d)</string>
+    <string name="home_action_teach">علّم صف جديد</string>
+    <string name="home_action_teach_hint">مفيش صفوف لسه — ابدأ بتعليم أول صف</string>
+    <string name="home_action_teach_one">الصفوف دي محتاجة مسار — علّم واحد منهم</string>
+    <string name="home_teach_again">علّم من جديد</string>
+    <string name="home_teach_path">علّم المسار</string>
+    <string name="home_run">شغّل</string>
+    <string name="home_back_again">دوس رجوع تاني لو عايز تقفل التطبيق</string>
+
+    <!-- Why a teach run produced nothing: one sentence per cause, in one place -->
+    <string name="cause_none"></string>
+    <string name="cause_service_off">مفيش تسجيل: خدمة Accessibility مقفولة — شغّلها من إعدادات الأندرويد</string>
+    <string name="cause_capture_refused">مفيش صور: التقاط الشاشة اترفض — هسجل لمسات بس، والصور محتاجة موافقتك</string>
+    <string name="cause_no_frames">مفيش صور وصلت من الشاشة في الجلسة دي — وصل 0 صورة</string>
+    <string name="cause_no_touches">مفيش لمسات بتوصل من اللعبة — من غيرها مفيش خطوات</string>
+    <string name="cause_no_change">اللمسات وصلت بس الشاشة ما اتغيرتش بعدها — دوس على حاجة واضحة</string>
+    <string name="cause_game_not_front">اللعبة ما كانتش قدامك — افتحها الأول وبعدين سجّل</string>
+    <string name="cause_stopped_early">التسجيل وقف لوحده بعد ٦ دقايق — اقف قبله عشان تتحفظ الخطوات</string>
+    <string name="cause_already_recording">فيه تسجيل شغال — اقف الأول</string>
+    <string name="cause_save_failed">الخطوات اتسجلت بس مش قادر أكتبها على الجهاز — المساحة أو صلاحية التخزين</string>
 </resources>

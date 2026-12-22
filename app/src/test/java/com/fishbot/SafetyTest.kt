@@ -1,5 +1,11 @@
 package com.fishbot
 
+import com.fishbot.capture.*
+import com.fishbot.record.*
+import com.fishbot.safety.*
+import com.fishbot.store.*
+import com.fishbot.ui.*
+
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
