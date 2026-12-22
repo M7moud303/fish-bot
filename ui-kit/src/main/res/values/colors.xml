@@ -1,28 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Glass palette: one warm family (amber gold, deep gold, warm highlight) over a black field.
-         Surfaces are translucent white; the field supplies the colour, the panels the glass. -->
+    <!-- iOS-glass luxury: pure black field, translucent platinum surfaces, champagne gold accent. -->
     <color name="bg">#000000</color>
-    <color name="bg_deep">#000000</color>
-    <color name="card">#26FFFFFF</color>
-    <color name="card_raised">#33FFFFFF</color>
-    <color name="card_soft">#1AFFFFFF</color>
-    <color name="separator">#2BFFFFFF</color>
+    <color name="bg_deep">#050505</color>
+
+    <!-- Glass fills (white at low alpha — never solid grey) -->
+    <color name="card">#1FFFFFFF</color>
+    <color name="card_raised">#2AFFFFFF</color>
+    <color name="card_soft">#14FFFFFF</color>
+    <color name="separator">#26FFFFFF</color>
     <color name="fill">#66000000</color>
-    <color name="label">#F7E2B8</color>
-    <color name="secondary">#CBAE7C</color>
-    <color name="accent">#D9A441</color>
-    <color name="accent_light">#FFD98A</color>
+    <color name="glass_stroke">#38FFFFFF</color>
+
+    <!-- Type -->
+    <color name="label">#F5F0E8</color>
+    <color name="secondary">#A89F90</color>
+
+    <!-- Champagne / soft gold accent family -->
+    <color name="accent">#D4AF6A</color>
+    <color name="accent_light">#F0D9A8</color>
+    <color name="accent_deep">#B8924A</color>
+    <color name="accent_indigo">#C9B896</color>
+    <color name="accent_teal">#E2C99A</color>
+
+    <!-- Semantic (muted, never neon) -->
     <color name="badge">#8E8E93</color>
-    <color name="accent_deep">#B8862B</color>
-    <color name="accent_indigo">#E8B45C</color>
-    <color name="accent_teal">#F2C878</color>
-    <color name="blue">#D9A441</color>
-    <color name="blue_pressed">#B8862B</color>
-    <color name="green">#FFD98A</color>
-    <color name="red">#E0708A</color>
+    <color name="blue">#D4AF6A</color>
+    <color name="blue_pressed">#B8924A</color>
+    <color name="green">#8FCB9B</color>
+    <color name="red">#E07A8A</color>
     <color name="red_pressed">#C45C74</color>
-    <color name="orange">#E8B45C</color>
+    <color name="orange">#E0B06A</color>
     <color name="white">#FFFFFF</color>
-    <color name="glass_stroke">#40FFFFFF</color>
 </resources>

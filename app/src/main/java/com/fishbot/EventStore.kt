@@ -13,6 +13,9 @@ object EventStore {
     const val OK = "ok"
     const val REVIEW = "review"
 
+    /** Three failures in a row and the event stops being offered on its own. */
+    const val FAILS_TO_BENCH = 3
+
     private fun file(context: Context, eventId: String): File =
         File(AccountStore.eventsDir(context), "$eventId.json")
 
@@ -25,7 +28,7 @@ object EventStore {
 
     private fun write(context: Context, eventId: String, json: JSONObject) {
         try {
-            file(context, eventId).writeText(json.toString(2))
+            file(context, eventId).writeJsonAtomic(json.toString(2))
         } catch (e: Exception) {
             // Losing a stat is never worth crashing a run.
         }
@@ -56,6 +59,8 @@ object EventStore {
         val stats = json.optJSONObject("stats") ?: JSONObject()
         stats.put("runs", stats.optInt("runs") + 1)
         stats.put("ok", stats.optInt("ok") + 1)
+        // A run that worked breaks the streak, so one bad evening does not bench a good event.
+        stats.put("streak", 0)
         json.put("stats", stats)
         write(context, eventId, json)
     }
@@ -66,9 +71,33 @@ object EventStore {
         val stats = json.optJSONObject("stats") ?: JSONObject()
         stats.put("runs", stats.optInt("runs") + 1)
         stats.put("failed", stats.optInt("failed") + 1)
+        stats.put("streak", stats.optInt("streak") + 1)
         json.put("stats", stats)
         json.put("state", REVIEW)
         json.put("reviewReason", reason)
+        write(context, eventId, json)
+    }
+
+    /** How many runs in a row have failed; a success puts it back to zero. */
+    fun consecutiveFailures(context: Context, eventId: String): Int =
+        read(context, eventId)?.optJSONObject("stats")?.optInt("streak", 0) ?: 0
+
+    /**
+     * True once an event has failed [FAILS_TO_BENCH] runs in a row. It stays out of automatic runs
+     * until he teaches it again: burning every run on a path that no longer matches is worse than
+     * saying plainly that it needs him.
+     */
+    fun isBenched(context: Context, eventId: String): Boolean =
+        consecutiveFailures(context, eventId) >= FAILS_TO_BENCH
+
+    /** A fresh teach clears the bench and the streak, so the next run starts from zero. */
+    fun clearBench(context: Context, eventId: String) {
+        val json = read(context, eventId) ?: return
+        val stats = json.optJSONObject("stats") ?: JSONObject()
+        stats.put("streak", 0)
+        json.put("stats", stats)
+        json.put("state", OK)
+        json.remove("reviewReason")
         write(context, eventId, json)
     }
 

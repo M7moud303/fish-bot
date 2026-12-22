@@ -49,7 +49,7 @@ object ScoreNotes {
         }
         if (!changed) return false
         return try {
-            target.file.writeText(json.toString(2))
+            target.file.writeJsonAtomic(json.toString(2))
             demoted
         } catch (e: Exception) {
             false

@@ -1,42 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pill chip. -->
+<!-- Compact glass pill — iOS chip. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <layer-list>
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#222222"
-                android:endColor="#181818" />
-        </shape>
-    </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="18dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#33FFFFFF"
+                        android:endColor="#1FFFFFFF" />
+                </shape>
+            </item>
             <item
-                android:height="1.2dp"
+                android:height="1dp"
                 android:gravity="top"
-                android:left="22dp"
-                android:right="22dp"
+                android:left="16dp"
+                android:right="16dp"
                 android:top="1dp">
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="0"
                         android:startColor="#00FFFFFF"
-                        android:centerColor="#40FFFFFF"
-                        android:endColor="#00FFFFFF" />
-                </shape>
-            </item>
-            <item
-                android:height="1.2dp"
-                android:gravity="bottom"
-                android:left="22dp"
-                android:right="22dp"
-                android:top="0dp">
-                <shape android:shape="rectangle">
-                    <gradient
-                        android:angle="0"
-                        android:startColor="#00FFFFFF"
-                        android:centerColor="#40FFFFFF"
+                        android:centerColor="#55FFFFFF"
                         android:endColor="#00FFFFFF" />
                 </shape>
             </item>
@@ -44,40 +30,26 @@
     </item>
     <item>
         <layer-list>
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="26dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#12FFFFFF"
-                android:endColor="#0AFFFFFF" />
-        </shape>
-    </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="18dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#1AFFFFFF"
+                        android:endColor="#0CFFFFFF" />
+                </shape>
+            </item>
             <item
-                android:height="1.2dp"
+                android:height="1dp"
                 android:gravity="top"
-                android:left="22dp"
-                android:right="22dp"
+                android:left="16dp"
+                android:right="16dp"
                 android:top="1dp">
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="0"
                         android:startColor="#00FFFFFF"
-                        android:centerColor="#2AFFFFFF"
-                        android:endColor="#00FFFFFF" />
-                </shape>
-            </item>
-            <item
-                android:height="1.2dp"
-                android:gravity="bottom"
-                android:left="22dp"
-                android:right="22dp"
-                android:top="0dp">
-                <shape android:shape="rectangle">
-                    <gradient
-                        android:angle="0"
-                        android:startColor="#00FFFFFF"
-                        android:centerColor="#2AFFFFFF"
+                        android:centerColor="#40FFFFFF"
                         android:endColor="#00FFFFFF" />
                 </shape>
             </item>

@@ -1,3 +1,4 @@
+import java.io.File
 import java.io.FileInputStream
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -22,33 +23,56 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 122
-        versionName = "1.7.3"
+        versionCode = 125
+        versionName = "1.7.7"
     }
 
     // One fixed key for every build, from a keystore committed in this repo.
     // Android refuses an update whose signing certificate differs from the installed
     // app, so the key must never come from a default location or a generated keystore.
+    // Signing comes from the machine, never from the tree. A committed key is refused outright.
+    val committedKey = listOf("keystore.jks", "debug.keystore.b64").map { rootProject.file(it) }
+        .firstOrNull { it.exists() }
+    if (committedKey != null) {
+        throw GradleException(
+            "A signing key is committed in the tree (${committedKey.name}). Remove it: keys belong to the build machine, not the repo."
+        )
+    }
+    val keyPath = System.getenv("FISHBOT_KEYSTORE").orEmpty()
+    val keyStorePassword = System.getenv("FISHBOT_STORE_PASSWORD").orEmpty()
+    val keyAliasName = System.getenv("FISHBOT_KEY_ALIAS").orEmpty()
+    val keyPasswordValue = System.getenv("FISHBOT_KEY_PASSWORD").orEmpty()
+    val hasKey = keyPath.isNotBlank() && File(keyPath).isFile &&
+        keyStorePassword.isNotBlank() && keyAliasName.isNotBlank()
+    if (project.hasProperty("requireSignature") && !hasKey) {
+        throw GradleException(
+            "This build must be signed and no key is available: set FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD."
+        )
+    }
+
     signingConfigs {
-        create("fixed") {
-            storeFile = rootProject.file("keystore.jks")
-            storeType = "PKCS12"
-            storePassword = "android"
-            keyAlias = "androiddebugkey"
-            keyPassword = "android"
+        if (hasKey) {
+            create("machine") {
+                storeFile = File(keyPath)
+                storePassword = keyStorePassword
+                keyAlias = keyAliasName
+                keyPassword = keyPasswordValue.ifBlank { keyStorePassword }
+            }
         }
     }
 
     testOptions {
+        // Robolectric reads the real manifest, resources and assets, which is what makes the
+        // accessibility config and the game profile testable.
         unitTests.isIncludeAndroidResources = true
     }
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("fixed")
+            signingConfig = if (hasKey) signingConfigs.getByName("machine") else signingConfigs.getByName("debug")
         }
         getByName("release") {
-            signingConfig = signingConfigs.getByName("fixed")
+            signingConfig = if (hasKey) signingConfigs.getByName("machine") else signingConfigs.getByName("debug")
         }
     }
 
@@ -61,65 +85,29 @@ android {
     }
 }
 
-fun keystoreCertSha256(): String {
-    val store = rootProject.file("keystore.jks")
-    if (!store.isFile) {
-        throw GradleException("keystore.jks is missing from the repo root: builds would be signed with a different key and would not install over the old app")
-    }
-    val ks = KeyStore.getInstance("PKCS12")
-    FileInputStream(store).use { ks.load(it, "android".toCharArray()) }
-    val cert = ks.getCertificate("androiddebugkey")
-        ?: throw GradleException("keystore.jks has no androiddebugkey entry")
-    return MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(":") { "%02X".format(it) }
-}
-
-// Fails loudly if the repo keystore is missing or unreadable, and prints the signing
-// certificate on every build so a changed key is visible immediately.
-val verifyKeystore by tasks.registering {
+// The signing certificate is printed on every build, so a changed key is visible immediately.
+val showSigning by tasks.registering {
     doLast {
-        logger.lifecycle("signing env: user.home=${System.getProperty("user.home")} " +
-            "ANDROID_USER_HOME=${System.getenv("ANDROID_USER_HOME")} " +
-            "ANDROID_PREFS_ROOT=${System.getenv("ANDROID_PREFS_ROOT")} " +
-            "ANDROID_SDK_HOME=${System.getenv("ANDROID_SDK_HOME")} " +
-            "legacyDebugKeystore=${File(System.getProperty("user.home"), ".android/debug.keystore").isFile}")
-        logger.lifecycle("Signing certificate SHA-256: ${keystoreCertSha256()}")
-    }
-}
-
-// Checks the packaged APK itself against keystore.jks, so a silent key change cannot ship.
-val verifyApkSigning by tasks.registering {
-    doLast {
-        val want = keystoreCertSha256()
-        val apk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk").get().asFile
-        if (!apk.isFile) throw GradleException("APK not found at ${apk.path} - run assembleDebug first")
-        val sdk = sequenceOf(
-            System.getenv("ANDROID_SDK_ROOT"),
-            System.getenv("ANDROID_HOME"),
-            runCatching { android.sdkDirectory.absolutePath }.getOrNull()
-        ).filterNotNull().map(::File).firstOrNull { File(it, "build-tools").isDirectory }
-        val apksigner = sdk?.resolve("build-tools")?.listFiles()?.sortedBy { it.name }
-            ?.map { it.resolve("apksigner") }?.lastOrNull { it.canExecute() }
-        if (apksigner == null) {
-            logger.lifecycle("apksigner not found - skipped the APK certificate check")
+        val path = System.getenv("FISHBOT_KEYSTORE").orEmpty()
+        if (path.isBlank() || !File(path).isFile) {
+            logger.lifecycle("signing: no machine key (debug key only) - deliverable builds need FISHBOT_KEYSTORE")
             return@doLast
         }
-        // apksigner writes its report to stderr, so merge the streams in a shell.
-        val script = "\"${apksigner.absolutePath}\" verify --print-certs \"${apk.absolutePath}\" 2>&1 || true"
-        val raw = providers.exec {
-            commandLine("bash", "-c", script)
-        }.standardOutput.asText.get()
-        val got = raw.lineSequence()
-            .firstOrNull { it.contains("certificate SHA-256 digest:") }
-            ?.substringAfter("digest:")?.trim()?.replace(":", "")?.uppercase()?.ifEmpty { null }
-        logger.lifecycle("APK signing certificate SHA-256: $got")
-        if (got == null || got != want.replace(":", "")) {
-            throw GradleException("APK is not signed with keystore.jks - updates would fail to install")
+        val password = System.getenv("FISHBOT_STORE_PASSWORD").orEmpty()
+        val alias = System.getenv("FISHBOT_KEY_ALIAS").orEmpty()
+        val ks = KeyStore.getInstance("PKCS12")
+        FileInputStream(File(path)).use { ks.load(it, password.toCharArray()) }
+        val cert = ks.getCertificate(alias)
+        if (cert == null) {
+            logger.lifecycle("signing: key store has no entry named $alias")
+            return@doLast
         }
-        logger.lifecycle("OK: the APK is signed with keystore.jks")
+        logger.lifecycle(
+            "signing certificate SHA-256: " +
+                MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString(":") { "%02X".format(it) }
+        )
     }
 }
 
-tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(verifyKeystore) }
+tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(showSigning) }
 
-// packageDebug produces the APK, so the check runs on every assembleDebug build.
-tasks.matching { it.name == "packageDebug" }.configureEach { finalizedBy(verifyApkSigning) }

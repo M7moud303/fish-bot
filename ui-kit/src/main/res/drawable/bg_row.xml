@@ -1,42 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One floating glass row: same recipe, no side highlights. -->
+<!-- iOS-style floating glass row: soft white wash + top/bottom edge light only. -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_pressed="true">
         <layer-list>
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="30dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#333333"
-                android:endColor="#262626" />
-        </shape>
-    </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="22dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#2EFFFFFF"
+                        android:endColor="#1AFFFFFF" />
+                </shape>
+            </item>
             <item
-                android:height="1.2dp"
+                android:height="1dp"
                 android:gravity="top"
-                android:left="26dp"
-                android:right="26dp"
+                android:left="20dp"
+                android:right="20dp"
                 android:top="1dp">
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="0"
                         android:startColor="#00FFFFFF"
-                        android:centerColor="#5CFFFFFF"
+                        android:centerColor="#66FFFFFF"
                         android:endColor="#00FFFFFF" />
                 </shape>
             </item>
             <item
-                android:height="1.2dp"
+                android:height="1dp"
                 android:gravity="bottom"
-                android:left="26dp"
-                android:right="26dp"
-                android:top="0dp">
+                android:left="20dp"
+                android:right="20dp">
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="0"
                         android:startColor="#00FFFFFF"
-                        android:centerColor="#5CFFFFFF"
+                        android:centerColor="#33FFFFFF"
                         android:endColor="#00FFFFFF" />
                 </shape>
             </item>
@@ -44,20 +43,20 @@
     </item>
     <item>
         <layer-list>
-    <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="30dp" />
-            <gradient
-                android:angle="270"
-                android:startColor="#1FFFFFFF"
-                android:endColor="#12FFFFFF" />
-        </shape>
-    </item>
+            <item>
+                <shape android:shape="rectangle">
+                    <corners android:radius="22dp" />
+                    <gradient
+                        android:angle="270"
+                        android:startColor="#1AFFFFFF"
+                        android:endColor="#0EFFFFFF" />
+                </shape>
+            </item>
             <item
-                android:height="1.2dp"
+                android:height="1dp"
                 android:gravity="top"
-                android:left="26dp"
-                android:right="26dp"
+                android:left="20dp"
+                android:right="20dp"
                 android:top="1dp">
                 <shape android:shape="rectangle">
                     <gradient
@@ -68,16 +67,15 @@
                 </shape>
             </item>
             <item
-                android:height="1.2dp"
+                android:height="1dp"
                 android:gravity="bottom"
-                android:left="26dp"
-                android:right="26dp"
-                android:top="0dp">
+                android:left="20dp"
+                android:right="20dp">
                 <shape android:shape="rectangle">
                     <gradient
                         android:angle="0"
                         android:startColor="#00FFFFFF"
-                        android:centerColor="#4DFFFFFF"
+                        android:centerColor="#28FFFFFF"
                         android:endColor="#00FFFFFF" />
                 </shape>
             </item>

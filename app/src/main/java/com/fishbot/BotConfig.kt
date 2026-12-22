@@ -60,7 +60,7 @@ object BotConfigLoader {
             json.put("frameSaveEveryMs", 3000L)
         }
         json.put("_schemaVersion", 2)
-        file.writeText(json.toString(2))
+        file.writeJsonAtomic(json.toString(2))
         true
     } catch (_: Throwable) {
         false
@@ -139,7 +139,7 @@ object BotConfigLoader {
         edited.put(key, true)
         json.put("_userEdited", edited)
         json.put("_schemaVersion", 2)
-        file.writeText(json.toString(2))
+        file.writeJsonAtomic(json.toString(2))
         true
     } catch (_: Throwable) {
         false
@@ -173,7 +173,7 @@ object BotConfigLoader {
             }
             edited.put(upgrades)
             root.put("editedUpgrades", edited)
-            file.writeText(root.toString(2))
+            file.writeJsonAtomic(root.toString(2))
             true
         } catch (_: Throwable) {
             false

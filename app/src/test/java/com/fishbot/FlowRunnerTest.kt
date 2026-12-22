@@ -141,4 +141,31 @@ class FlowRunnerTest {
         assertTrue(finished.isEmpty())
         assertTrue(run.status.contains("step-0"))
     }
+
+    @Test
+    fun aBenchedEventIsNotOfferedOnItsOwn() {
+        val e = event("path-raid", 2)
+        java.io.File(AccountStore.eventsDir(context), "path-raid.json").let {
+            it.parentFile?.mkdirs()
+            it.writeJsonAtomic(
+                org.json.JSONObject().put("id", "path-raid").put("state", "ok")
+                    .put("stats", org.json.JSONObject().put("streak", EventStore.FAILS_TO_BENCH)).toString()
+            )
+        }
+        val logs = ArrayList<String>()
+        val run = FlowRunner(
+            context = context,
+            flow = Flow(listOf(e)),
+            state = FlowState(context),
+            monitorOnly = false,
+            accountConfirmed = true,
+            onlyEventId = null,
+            loadTemplate = { template },
+            log = { logs.add(it) },
+            find = { _, _, _ -> Match(10, 10, 40, 40, 0.95) }
+        )
+        run.onFrame(screen, 1_000_000L, { _, _ -> true }, {})
+        assertFalse("a benched row is skipped, not acted on", run.isAborted)
+        assertTrue("the skip is said out loud: $logs", logs.any { it.contains("موقوف") && it.contains("مسار") })
+    }
 }

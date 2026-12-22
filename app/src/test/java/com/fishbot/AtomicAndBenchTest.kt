@@ -1,0 +1,96 @@
+package com.fishbot
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * Two promises about what is on disk: a file is replaced whole or not at all, and an event that
+ * failed three runs in a row stops being offered until he teaches it again.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class AtomicAndBenchTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("accounts", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    private fun eventsFile(eventId: String): File =
+        File(AccountStore.eventsDir(context), "$eventId.json").also {
+            it.parentFile?.mkdirs()
+            it.writeJsonAtomic(JSONObject().put("id", eventId).put("state", "ok").toString())
+        }
+
+    @Test
+    fun aWriteLeavesNoTempFileBehind() {
+        val dir = File(context.cacheDir, "atomic-${System.nanoTime()}").apply { mkdirs() }
+        val file = File(dir, "profile.json")
+        file.writeJsonAtomic("{\"a\":1}")
+        file.writeJsonAtomic("{\"a\":2}")
+        assertEquals("{\"a\":2}", file.readText())
+        assertFalse("no half-written sibling left behind", File(dir, "profile.json.tmp").exists())
+    }
+
+    @Test
+    fun aFailedWriteKeepsTheOldFileIntact() {
+        val dir = File(context.cacheDir, "atomic-${System.nanoTime()}").apply { mkdirs() }
+        val file = File(dir, "profile.json")
+        file.writeJsonAtomic("{\"a\":1}")
+        // A directory sitting on the temp path makes the new write fail the way a full disk would.
+        File(dir, "profile.json.tmp").mkdirs()
+        try {
+            file.writeJsonAtomic("{\"a\":2}")
+        } catch (_: Exception) {
+        }
+        assertEquals("the old file is still the one on disk", "{\"a\":1}", file.readText())
+    }
+
+    @Test
+    fun threeFailuresInARowBenchTheEvent() {
+        val id = "row-raid"
+        eventsFile(id)
+        assertFalse(EventStore.isBenched(context, id))
+        EventStore.noteFailure(context, id, "الخطوة مش ظهرت")
+        EventStore.noteFailure(context, id, "الخطوة مش ظهرت")
+        assertFalse("two is not three", EventStore.isBenched(context, id))
+        assertEquals(2, EventStore.consecutiveFailures(context, id))
+        EventStore.noteFailure(context, id, "الخطوة مش ظهرت")
+        assertTrue(EventStore.isBenched(context, id))
+    }
+
+    @Test
+    fun aSuccessBreaksTheStreakAndClearsTheBench() {
+        val id = "row-raid"
+        eventsFile(id)
+        repeat(3) { EventStore.noteFailure(context, id, "مش ظهرت") }
+        assertTrue(EventStore.isBenched(context, id))
+        EventStore.noteSuccess(context, id)
+        assertEquals(0, EventStore.consecutiveFailures(context, id))
+        assertFalse(EventStore.isBenched(context, id))
+    }
+
+    @Test
+    fun aNewTeachTakesTheEventOffTheBench() {
+        val id = "row-raid"
+        eventsFile(id)
+        repeat(3) { EventStore.noteFailure(context, id, "مش ظهرت") }
+        assertTrue(EventStore.isBenched(context, id))
+        EventStore.clearBench(context, id)
+        assertFalse(EventStore.isBenched(context, id))
+        assertEquals("a cleared row is trusted again", false, EventStore.isUnderReview(context, id))
+    }
+}

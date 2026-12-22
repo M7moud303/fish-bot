@@ -78,7 +78,7 @@ class FlowRunner(
 
     private val maxRunMs = 10 * 60_000L
     private val maxActionsPerMinute = 30
-    private val repeatGapMs = 1200L
+    private val repeatGapMs = 250L
     private val maxRepeatsPerStep = 12
     private val unchangedTapsToAbort = 3
     private val MAX_STEP_RETRIES = 3
@@ -131,8 +131,15 @@ class FlowRunner(
         scanRound++
         queue.clear()
         val missing = ArrayList<String>()
+        val benched = ArrayList<String>()
         for (event in knownEvents()) {
             val entry = event.entry ?: continue
+            // Circuit breaker: an event that failed three runs in a row is not offered again on its
+            // own. It needs a new teach, and saying so is better than failing quietly every night.
+            if (EventStore.isBenched(context, event.id)) {
+                benched.add(event.name)
+                continue
+            }
             if (state.isDoneToday(event.id) && scanRound == 1) continue
             val reference = template(entry)
             if (reference == null) {
@@ -145,6 +152,9 @@ class FlowRunner(
             } else {
                 missing.add(event.name)
             }
+        }
+        if (benched.isNotEmpty()) {
+            log("موقوف لحد ما تعلّمه من جديد: ${benched.joinToString(", ")} — فشل ${EventStore.FAILS_TO_BENCH} مرات ورا بعض")
         }
         if (missing.isNotEmpty()) log("مش موجود النهارده: ${missing.joinToString(", ")}")
         if (queue.isEmpty()) {
@@ -330,7 +340,7 @@ class FlowRunner(
                         }
                     }
                     lastSignature = sig
-                    if (!TapGate.allow(nowMs)) {
+                    if (!TapGate.allow(nowMs, repeatStep = step.repeat)) {
                         status = "${event.name} • ${step.id} (مستني)"
                         return
                     }

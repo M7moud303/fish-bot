@@ -36,13 +36,17 @@ object TapGate {
     /** Two touches never leave closer together than this, so no loop can hammer the screen. */
     const val MIN_GAP_MS = 700L
 
-    fun allow(now: Long): Boolean {
+    /** A step that is explicitly a repeat may press again sooner, and only such a step may. */
+    const val REPEAT_GAP_MS = 250L
+
+    fun allow(now: Long, repeatStep: Boolean = false): Boolean {
         if (monitorOnly) {
             refusedInMonitor++
             return false
         }
         if (!runActive) return false
-        if (now - lastDispatchAt < MIN_GAP_MS) return false
+        val gap = if (repeatStep) REPEAT_GAP_MS else MIN_GAP_MS
+        if (now - lastDispatchAt < gap) return false
         lastDispatchAt = now
         dispatched++
         return true

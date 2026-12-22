@@ -10,7 +10,6 @@ import android.os.SystemClock
 import android.graphics.Path
 import android.util.Log
 import android.view.KeyEvent
-import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.graphics.Bitmap
@@ -94,6 +93,8 @@ class FishAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
                 RecordDiag.touchStarts++
                 LiveStatus.onTouch("لمسة")
+                // A new touch before the last one resolved must not strand the old frame.
+                pendingDiffFrom?.recycle()
                 pendingDiffFrom = EventRecorder.latestFrame()
             }
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_END -> {
@@ -320,6 +321,8 @@ class FishAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        pendingDiffFrom?.recycle()
+        pendingDiffFrom = null
         if (instance === this) instance = null
         super.onDestroy()
     }
@@ -358,34 +361,9 @@ class FishAccessibilityService : AccessibilityService() {
         hideMarkers()
     }
 
-    // The service does NOT subscribe to motion events any more. FLAG_SEND_MOTION_EVENTS with
-    // motionEventSources puts the service in the path of every touchscreen event on Android 13+,
-    // and on his phone that left the screen dead to touch. Reading the screen is done with
+    // The service does not subscribe to motion events, and it has no handler for them at all:
+    // nothing here can ever be in the path of a touch. Reading the screen is done with
     // accessibility events and screenshots only.
-    /** Called by the system for every touchscreen event while the sources above are subscribed. */
-    override fun onMotionEvent(event: MotionEvent) {
-        super.onMotionEvent(event)
-        // His own finger on the screen during a run: everything stops, at once, and stays stopped.
-        // Our injected touches are told apart by the dispatch timestamp, so a tap the bot makes can
-        // never be mistaken for his hand.
-        if (event.actionMasked == MotionEvent.ACTION_DOWN &&
-            TapGate.runActive &&
-            SystemClock.uptimeMillis() - TapGate.lastDispatchAt > 250L
-        ) {
-            CaptureService.abortFromUserTouch("لمست الشاشة")
-        }
-        if (!tapCapture || !EventRecorder.active) return
-        if (event.actionMasked == MotionEvent.ACTION_UP) {
-            EventRecorder.onTap(event.rawX, event.rawY)
-            markerOverlay?.add(event.rawX, event.rawY)
-            if (EventRecorder.isIdentityCapture) {
-                // One tap is all an identity needs: the crop around it becomes the account's mark.
-                val saved = EventRecorder.finishIdentity(this)
-                stopTapCapture()
-                Log.i(TAG, if (saved) "account identity saved" else "account identity not saved")
-            }
-        }
-    }
 
     /** A pass-through layer that only paints the tap markers; it never receives touches. */
     private fun showMarkers() {

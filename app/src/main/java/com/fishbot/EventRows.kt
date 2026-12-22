@@ -22,7 +22,9 @@ data class EventRow(
     val autoPlay: Boolean = false,
     val pathNotes: List<StepNote> = emptyList(),
     val playNotes: List<StepNote> = emptyList(),
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    /** Failed the last three runs in a row: it needs a fresh teach before it runs again. */
+    val benched: Boolean = false
 ) {
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
@@ -53,7 +55,13 @@ object EventRows {
     fun list(context: Context, accountId: String = AccountStore.active(context)): List<EventRow> {
         val dir = dir(context, accountId)
         val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return emptyList()
-        return files.sortedBy { it.name }.mapNotNull { read(it, it.nameWithoutExtension) }
+        // The bench flag comes with the row, read here on the caller's background thread, so the
+        // screen never opens a second file per row to find out.
+        return files.sortedBy { it.name }.mapNotNull { file ->
+            read(file, file.nameWithoutExtension)?.let { row ->
+                row.copy(benched = EventStore.isBenched(context, row.id))
+            }
+        }
     }
 
     fun get(context: Context, id: String, accountId: String = AccountStore.active(context)): EventRow? =
@@ -105,7 +113,10 @@ object EventRows {
             .put("autoPlay", current?.autoPlay ?: false)
             .put("path", if (kind == KIND_PATH) array else stepsJson(current?.path ?: emptyList()))
             .put("play", if (kind == KIND_PLAY) array else stepsJson(current?.play ?: emptyList()))
-        return write(context, rowId, json, accountId)
+        val saved = write(context, rowId, json, accountId)
+        // A fresh teach is the fix for a benched row, so it clears the streak and puts it back in play.
+        if (saved) EventStore.clearBench(context, rowId)
+        return saved
     }
 
     fun setAutoPlay(context: Context, rowId: String, on: Boolean, accountId: String = AccountStore.active(context)): Boolean {
@@ -188,7 +199,7 @@ object EventRows {
     private fun write(context: Context, rowId: String, json: JSONObject, accountId: String): Boolean = try {
         val file = File(dir(context, accountId), "$rowId.json")
         file.parentFile?.mkdirs()
-        file.writeText(json.toString(2))
+        file.writeJsonAtomic(json.toString(2))
         true
     } catch (e: Exception) {
         false

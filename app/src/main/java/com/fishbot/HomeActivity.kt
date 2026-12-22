@@ -22,8 +22,14 @@ class HomeActivity : Activity() {
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var teachLine: TextView
+    private lateinit var dot: android.widget.ImageView
     private val handler = Handler(Looper.getMainLooper())
     private var pendingRow: String? = null
+
+    // Reading the rows is a file read per row; it never runs on the thread that draws the screen.
+    private val io = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var rows: List<EventRow> = emptyList()
+    private var rowsLoaded = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -42,13 +48,14 @@ class HomeActivity : Activity() {
         }
         scroll.addView(root)
         setContentView(scroll)
-        GameProfiles.load(this)
         build()
+        refresh()
     }
 
     override fun onResume() {
         super.onResume()
         build()
+        refresh()
         handler.post(ticker)
     }
 
@@ -60,6 +67,28 @@ class HomeActivity : Activity() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
+        io.shutdownNow()
+    }
+
+    /**
+     * Loads the profiles and the rows off the main thread, then redraws the list once they are in.
+     * On a phone with a dozen taught rows the old way read every one of them before the first frame.
+     */
+    private fun refresh() {
+        io.execute {
+            val loaded = try {
+                GameProfiles.load(this)
+                EventRows.list(this)
+            } catch (e: Exception) {
+                null
+            } ?: return@execute
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                rows = loaded
+                rowsLoaded = true
+                build()
+            }
+        }
     }
 
     private var backPressedAt = 0L
@@ -85,6 +114,7 @@ class HomeActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
         }
         val title = TextView(this).apply {
             text = "303"
@@ -93,14 +123,11 @@ class HomeActivity : Activity() {
             setTypeface(typeface, Typeface.BOLD)
         }
         header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val gear = Button(this).apply {
-            text = "⚙"
-            textSize = 18f
-            minWidth = 0
-            minHeight = 0
-            setTextColor(getColor(dev.glasskit.R.color.accent_light))
-            setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(40))
+        val gear = android.widget.ImageButton(this).apply {
+            setImageResource(com.fishbot.R.drawable.ic_settings)
+            setBackgroundResource(dev.glasskit.R.drawable.bg_circle)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+            contentDescription = "الإعدادات"
             setOnClickListener {
                 startActivity(Intent(this@HomeActivity, MainActivity::class.java))
             }
@@ -109,21 +136,45 @@ class HomeActivity : Activity() {
         root.addView(header)
 
         // The one live line, and the reason a teach run failed when it did.
-        status = TextView(this).apply {
-            setTextColor(getColor(dev.glasskit.R.color.secondary))
-            textSize = 12f
-            setPadding(0, dp(6), 0, 0)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+            setBackgroundResource(dev.glasskit.R.drawable.bg_panel)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
         }
-        root.addView(status)
+        // The page reads right to left, so the dot belongs on the right of its line.
+        panel.layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+        panel.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(14) }
+        dot = android.widget.ImageView(this).apply {
+            setImageResource(com.fishbot.R.drawable.ic_status_dot_off)
+            layoutParams = LinearLayout.LayoutParams(dp(12), dp(12)).apply {
+                topMargin = dp(4)
+                marginEnd = dp(10)
+            }
+        }
+        panel.addView(dot)
+        val lines = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lines.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        status = TextView(this).apply {
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            textSize = 12.5f
+        }
+        lines.addView(status)
         teachLine = TextView(this).apply {
             setTextColor(getColor(dev.glasskit.R.color.orange))
             textSize = 12f
             setPadding(0, dp(4), 0, 0)
         }
-        root.addView(teachLine)
+        lines.addView(teachLine)
+        panel.addView(lines)
+        root.addView(panel)
         renderStatus()
 
-        val rows = EventRows.list(this)
+        // Until the list has been read once, the area stays empty: a flash of "no rows yet" on a
+        // phone that has rows would read as lost work.
+        if (!rowsLoaded) return
         root.addView(
             section(
                 if (rows.isEmpty()) "الأحداث" else "الأحداث (${rows.size})"
@@ -153,6 +204,10 @@ class HomeActivity : Activity() {
     private fun renderStatus() {
         if (!::status.isInitialized) return
         val lines = LiveStatus.lines()
+        dot.setImageResource(
+            if (CaptureService.running || lines.isNotBlank()) com.fishbot.R.drawable.ic_status_dot
+            else com.fishbot.R.drawable.ic_status_dot_off
+        )
         status.text = if (lines.isBlank()) {
             if (CaptureService.running) "الالتقاط شغال" else "الالتقاط واقف"
         } else lines
@@ -165,7 +220,8 @@ class HomeActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(dev.glasskit.R.drawable.bg_row)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
         }
         card.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -179,14 +235,20 @@ class HomeActivity : Activity() {
         card.addView(name)
         val state = TextView(this).apply {
             text = when {
+                // Saying why it will not run is the whole point: a row that quietly does nothing
+                // reads as the app being broken.
+                row.benched -> "موقوف — فشل ${EventStore.FAILS_TO_BENCH} مرات ورا بعض، علّمه من جديد"
                 !row.pathTaught -> "مفيش مسار لسه"
                 row.playTaught && row.autoPlay -> "مسار متعلم (${stepsLabel(row.path.size)}) • جوه الحدث شغال"
                 else -> "مسار متعلم (${stepsLabel(row.path.size)})"
             }
             setTextColor(
                 getColor(
-                    if (row.pathTaught) dev.glasskit.R.color.accent_light
-                    else dev.glasskit.R.color.secondary
+                    when {
+                        row.benched -> dev.glasskit.R.color.orange
+                        row.pathTaught -> dev.glasskit.R.color.accent_light
+                        else -> dev.glasskit.R.color.secondary
+                    }
                 )
             )
             textSize = 11f
@@ -195,17 +257,21 @@ class HomeActivity : Activity() {
         card.addView(state)
 
         val action = Button(this).apply {
-            text = if (row.pathTaught) "شغّل" else "علّم المسار"
+            text = when {
+                row.benched -> "علّم من جديد"
+                row.pathTaught -> "شغّل"
+                else -> "علّم المسار"
+            }
             textSize = 14f
             setTextColor(getColor(dev.glasskit.R.color.accent_light))
             setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
             minWidth = 0
             minHeight = 0
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-            ).apply { topMargin = dp(10) }
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+            ).apply { topMargin = dp(12) }
             setOnClickListener {
-                if (row.pathTaught) runRow(row) else teachRow(row)
+                if (row.benched) teachRow(row) else if (row.pathTaught) runRow(row) else teachRow(row)
             }
         }
         card.addView(action)
@@ -232,6 +298,7 @@ class HomeActivity : Activity() {
                 val id = "row-" + System.currentTimeMillis() / 1000
                 EventRows.rename(this, id, name)
                 build()
+                refresh()
                 teachRow(EventRows.get(this, id) ?: return@setPositiveButton)
             }
             .setNegativeButton("إلغاء", null)

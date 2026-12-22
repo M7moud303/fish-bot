@@ -32,6 +32,11 @@ object EventRecorder {
         val anchorNote: String = ""
     )
 
+    /** How many presses were merged into the step before it, for the anchor note. */
+    @Volatile
+    var mergedPresses = 0
+        private set
+
     /** How long a recording may run before it stops itself. */
     const val MAX_MS = 6 * 60 * 1000L
 
@@ -46,8 +51,8 @@ object EventRecorder {
     private const val MIN_ANCHOR_PX = 24
 
     /** The same press seen by two signals inside this window and this distance is one press. */
-    private const val DEDUPE_MS = 450L
-    private const val DEDUPE_PX = 90f
+    private const val DEDUPE_MS = 250L
+    private const val DEDUPE_PX = 60f
 
     private val taps = ArrayList<Tap>()
     private val frames = ArrayDeque<Pair<Long, Bitmap>>()
@@ -83,6 +88,7 @@ object EventRecorder {
     val isIdentityCapture: Boolean get() = identityTarget != null
 
     fun start() {
+        mergedPresses = 0
         taps.clear()
         frames.clear()
         startedAt = System.currentTimeMillis()
@@ -125,6 +131,9 @@ object EventRecorder {
         if (last != null && now - last.ts < DEDUPE_MS &&
             kotlin.math.abs(last.x - x) < DEDUPE_PX && kotlin.math.abs(last.y - y) < DEDUPE_PX
         ) {
+            // One press seen twice by two signals, not two presses: the step keeps a count and
+            // says so, so he can see that a press was merged.
+            mergedPresses++
             return
         }
         taps.add(Tap(now, x, y))
@@ -196,6 +205,8 @@ object EventRecorder {
                             anchor == null -> "مفيش صورة للخطوة"
                             anchor.second < STABLE_MIN -> "الجزء اللي دُس عليه بيتغير — خطوة هشة"
                             anchor.second >= 0.85f -> "الجزء الثابت: الصورة كلها تقريبًا"
+                            mergedPresses > 0 ->
+                                "الجزء الثابت: ${(anchor.second * 100).toInt()}% — اتدمجت $mergedPresses ضغطة"
                             else -> "الجزء الثابت: ${(anchor.second * 100).toInt()}% من الصورة"
                         }
                     )
@@ -363,7 +374,7 @@ object EventRecorder {
 
         // One file per event, so an event can never overwrite another one's steps.
         val eventsDir = AccountStore.eventsDir(context)
-        File(eventsDir, "$eventId.json").writeText(entry.toString(2))
+        File(eventsDir, "$eventId.json").writeJsonAtomic(entry.toString(2))
         return true
     }
 }

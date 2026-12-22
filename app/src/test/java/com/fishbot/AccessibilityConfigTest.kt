@@ -63,6 +63,26 @@ class AccessibilityConfigTest {
     }
 
     @Test
+    fun `declares every event type the recorder listens for`() {
+        // aapt compiles the flag list into a bitmask, so the test reads the mask the service will
+        // actually receive. These six are exactly what the recorder consumes: lose one and a
+        // session records nothing while every other part of the app looks healthy.
+        val raw = configAttributes()["accessibilityEventTypes"] ?: ""
+        val mask = raw.trim('[', ']').removePrefix("0x").toLongOrNull(16) ?: -1L
+        val needed = mapOf(
+            "typeViewClicked" to 0x00000001L,
+            "typeViewSelected" to 0x00000004L,
+            "typeWindowStateChanged" to 0x00000020L,
+            "typeWindowContentChanged" to 0x00000800L,
+            "typeTouchInteractionStart" to 0x00100000L,
+            "typeTouchInteractionEnd" to 0x00200000L
+        )
+        for ((name, bit) in needed) {
+            assertTrue("accessibilityEventTypes (0x${mask.toString(16)}) must declare $name", mask and bit != 0L)
+        }
+    }
+
+    @Test
     fun `service is bound only through the system permission`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val info = context.packageManager.getServiceInfo(

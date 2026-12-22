@@ -181,7 +181,7 @@ object AccountStore {
         identityFile(context, accountId).let { it.isFile && it.length() > 0 }
 
     fun saveIdentity(context: Context, accountId: String, bytes: java.io.ByteArrayOutputStream): Boolean = try {
-        identityFile(context, accountId).writeBytes(bytes.toByteArray())
+        identityFile(context, accountId).writeBytesAtomic(bytes.toByteArray())
         true
     } catch (e: Exception) {
         false
@@ -193,7 +193,7 @@ object AccountStore {
         if (ok) {
             try {
                 File(dir(context, accountId), "identity.json")
-                    .writeText(org.json.JSONObject().put("x", x).put("y", y).toString())
+                    .writeJsonAtomic(org.json.JSONObject().put("x", x).put("y", y).toString())
             } catch (e: Exception) {
                 // Without the position the matcher falls back to a wider search.
             }

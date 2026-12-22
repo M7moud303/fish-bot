@@ -205,7 +205,7 @@ object ModeCatalogue {
     private fun write(context: Context, modeId: String, accountId: String, json: JSONObject): Boolean = try {
         val file = fileFor(context, modeId, accountId)
         file.parentFile?.mkdirs()
-        file.writeText(json.toString(2))
+        file.writeJsonAtomic(json.toString(2))
         true
     } catch (e: Exception) {
         false
