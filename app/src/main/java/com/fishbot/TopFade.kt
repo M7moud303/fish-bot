@@ -2,16 +2,13 @@ package com.fishbot
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 
 /**
- * The top of the page: opaque black from the very top edge down to the pill's bottom edge, then a
- * short smooth dissolve (about 6dp) to fully transparent. Nothing below the tail is darkened, so
- * the band hugs 303 and the pill instead of covering the page.
+ * The top of the page: solid black from the very top edge down to just past the pill, so content
+ * scrolls under it and disappears cleanly. Nothing below it is darkened.
  */
 class TopFade @JvmOverloads constructor(
     context: Context,
@@ -19,14 +16,12 @@ class TopFade @JvmOverloads constructor(
     defStyleAttr: Int = 0
 ) : View(context, attrs, defStyleAttr) {
 
-    private val paint = Paint()
-    private var shader: Shader? = null
+    private val paint = Paint().apply { color = 0xFF000000.toInt() }
 
-    /** Fraction of the height that stays fully opaque; the rest fades out. */
-    var opaqueUntil: Float = 0.6f
+    /** Kept so callers can still set it; the band is solid now, so it changes nothing. */
+    var opaqueUntil: Float = 1f
         set(value) {
-            field = value.coerceIn(0.05f, 0.98f)
-            shader = null
+            field = value.coerceIn(0.05f, 1f)
             invalidate()
         }
 
@@ -35,29 +30,11 @@ class TopFade @JvmOverloads constructor(
         isFocusable = false
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        shader = null
-    }
-
     override fun onDraw(canvas: Canvas) {
         val h = height
         if (h <= 0) return
-        // Four stops over a short tail: solid, solid at the pill's bottom, half way down the tail,
-        // then nothing. The tail is what lets a card edge emerge softly instead of stepping.
-        val mid = (opaqueUntil + (1f - opaqueUntil) * 0.7f).coerceIn(opaqueUntil + 0.01f, 0.99f)
-        val s = shader ?: LinearGradient(
-            0f, 0f, 0f, h.toFloat(),
-            intArrayOf(
-                0xFF000000.toInt(), 0xFF000000.toInt(), 0x3D000000, 0x00000000
-            ),
-            floatArrayOf(0f, opaqueUntil, mid, 1f),
-            Shader.TileMode.CLAMP
-        ).also {
-            shader = it
-            paint.shader = it
-        }
-        paint.shader = s
+        // Solid, with no dissolve at the bottom edge: a heading is either clear of the band or
+        // behind it. A gradient here is what made text look half eaten while the page scrolled.
         canvas.drawRect(0f, 0f, width.toFloat(), h.toFloat(), paint)
     }
 }

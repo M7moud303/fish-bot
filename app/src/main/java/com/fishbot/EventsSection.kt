@@ -47,12 +47,16 @@ class EventsSection(private val activity: Activity) {
             }
         }
         status.postDelayed(ticker, 1000L)
-        // Which app the automatic session watches, so it can be checked without opening settings.
+        // Whether an automatic session is allowed at all, and which app it would watch.
         val game = AutoRecord.gamePackage(activity)
+        val autoOn = AutoRecord.autoEnabled(activity)
         container.addView(
             hint(
-                if (game.isBlank()) "اللعبة: لسه مش معروفة — أول تسجيل يدوي وأنت في اللعبة هيعلّمها"
-                else "اللعبة: $game — بتسجل لوحدها لما تفتحها"
+                when {
+                    !autoOn -> "التسجيل التلقائي مقفول — شغّله لما تقرر"
+                    game.isBlank() -> "اللعبة: لسه مش معروفة — أول تسجيل يدوي وأنت في اللعبة هيعلّمها"
+                    else -> "اللعبة: $game — بتسجل لوحدها لما تفتحها"
+                }
             )
         )
         container.addView(label("الأحداث"))

@@ -65,8 +65,26 @@ object AutoRecord {
         SafetyLog.write(context, "game package learned: $packageName")
     }
 
+    /**
+     * On by default: opening the game starts a session by itself, which is what he asked for. The
+     * switch is there so it can be turned off for good without uninstalling.
+     */
+    fun autoEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO, true)
+
+    fun setAutoEnabled(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO, on).apply()
+        SafetyLog.write(context, if (on) "automatic recording on" else "automatic recording off")
+        // Turning it off while a session it started is still running saves that session and stops.
+        if (!on && startedAutomatically) {
+            startedAutomatically = false
+            stopAndSave(context)
+            stopCaptureIfOurs(context)
+        }
+    }
+
     /** Called when the foreground app changes: the game starting and stopping drives recording. */
     fun onForegroundPackage(context: Context, packageName: String?) {
+        if (!autoEnabled(context)) return
         val game = gamePackage(context)
         if (game.isBlank() || packageName == null) return
         if (packageName == game) {
@@ -209,4 +227,5 @@ object AutoRecord {
         context.getSharedPreferences("engine", Context.MODE_PRIVATE)
 
     private const val KEY_PACKAGE = "game.package"
+    private const val KEY_AUTO = "auto.enabled"
 }

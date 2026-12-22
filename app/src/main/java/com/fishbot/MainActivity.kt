@@ -47,6 +47,9 @@ class MainActivity : Activity() {
     private lateinit var swBubble: GlassSwitch
     private lateinit var rowBubble: View
     private lateinit var tvBubbleSub: TextView
+    private lateinit var swAuto: GlassSwitch
+    private lateinit var rowAuto: View
+    private lateinit var tvAutoSub: TextView
     private lateinit var rowRecord: View
     private lateinit var rowGallery: View
     private lateinit var rowA11y: View
@@ -155,6 +158,9 @@ class MainActivity : Activity() {
         swBubble = findViewById(R.id.swBubble)
         rowBubble = findViewById(R.id.rowBubble)
         tvBubbleSub = findViewById(R.id.tvBubbleSub)
+        swAuto = findViewById(R.id.swAuto)
+        rowAuto = findViewById(R.id.rowAuto)
+        tvAutoSub = findViewById(R.id.tvAutoSub)
         rowRecord = findViewById(R.id.rowRecord)
         rowGallery = findViewById(R.id.rowGallery)
         rowA11y = findViewById(R.id.rowA11y)
@@ -271,6 +277,10 @@ class MainActivity : Activity() {
         swBubble.onCheckedChange { wanted -> toggleBubble(wanted) }
         applyBubbleGate()
         rowBubble.setOnClickListener { toggleBubble(!swBubble.isChecked) }
+        swAuto.setCheckedQuietly(AutoRecord.autoEnabled(this))
+        renderAutoRow()
+        swAuto.onCheckedChange { wanted -> setAuto(wanted) }
+        rowAuto.setOnClickListener { setAuto(!AutoRecord.autoEnabled(this)) }
         rowRecord.setOnClickListener { toggleRecording() }
         rowGallery.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
         rowA11y.setOnClickListener { openAccessibilitySettings() }
@@ -882,6 +892,28 @@ class MainActivity : Activity() {
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /** Turns the floating bubble on or off, asking for the overlay permission the first time. */
+    /** Automatic recording is his decision, so the row states which way it is set, in words. */
+    private fun renderAutoRow() {
+        val on = AutoRecord.autoEnabled(this)
+        swAuto.setCheckedQuietly(on)
+        tvAutoSub.text = getString(if (on) R.string.row_auto_on else R.string.row_auto_off)
+    }
+
+    private fun setAuto(want: Boolean) {
+        AutoRecord.setAutoEnabled(this, want)
+        renderAutoRow()
+        if (want) {
+            val game = AutoRecord.gamePackage(this)
+            showNote(
+                if (game.isBlank()) "التسجيل التلقائي اتفعّل — بس اللعبة لسه مش معروفة"
+                else "التسجيل التلقائي اتفعّل على $game"
+            )
+        } else {
+            showNote("التسجيل التلقائي اتقفل")
+        }
+        refresh()
+    }
+
     private fun toggleBubble(want: Boolean) {
         val prefs = getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
         if (!want) {

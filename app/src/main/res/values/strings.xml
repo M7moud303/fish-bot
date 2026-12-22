@@ -122,6 +122,9 @@
 
     <!-- إزالة الفقاعة من الشاشة -->
     <string name="row_bubble_remove">إزالة الفقاعة من الشاشة</string>
+    <string name="row_auto">التسجيل التلقائي</string>
+    <string name="row_auto_off">مقفول — شغّله لما تقرر</string>
+    <string name="row_auto_on">شغال — ببدأ وأقف مع اللعبة لوحدي</string>
     <string name="bubble_remove">إزالة الفقاعة من الشاشة</string>
     <string name="bubble_removed">الفقاعة اتشالت من الشاشة</string>
     <string name="msg_bubble_removed">الفقاعة اتشالت من الشاشة خالص — ترجّعها من المفتاح اللي فوق</string>

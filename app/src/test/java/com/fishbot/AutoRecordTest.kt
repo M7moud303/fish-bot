@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -74,6 +75,19 @@ class AutoRecordTest {
         val loaded = flow.events.firstOrNull { it.id == "event-mixed" }
         assertEquals(1, loaded?.steps?.size ?: -1)
         assertEquals("seen", loaded?.steps?.first()?.id)
+    }
+
+    @Test
+    fun automaticRecordingIsOnUntilHeTurnsItOff() {
+        GameProfiles.load(context)
+        // The package alone is enough: opening the game starts a session with nothing to press.
+        assertTrue(AutoRecord.autoEnabled(context))
+        AutoRecord.setAutoEnabled(context, false)
+        assertFalse(AutoRecord.autoEnabled(context))
+        AutoRecord.onForegroundPackage(context, "com.igg.castleclash")
+        assertFalse(EventRecorder.active)
+        AutoRecord.setAutoEnabled(context, true)
+        assertTrue(AutoRecord.autoEnabled(context))
     }
 
     @Test
