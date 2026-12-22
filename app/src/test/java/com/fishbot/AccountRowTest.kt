@@ -5,6 +5,7 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,14 +28,13 @@ class AccountRowTest {
         return total
     }
 
-    private fun depth(v: View): Int {
-        var d = 1
-        var cur: View? = v
-        while (cur != null) {
-            d++
-            cur = cur.parent as? View
+    /** How deep the tree under this view goes: nesting a card inside a card raises it. */
+    private fun maxDepth(v: View): Int {
+        var deepest = 1
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) deepest = maxOf(deepest, 1 + maxDepth(v.getChildAt(i)))
         }
-        return d
+        return deepest
     }
 
     private fun findButton(root: View, label: String): Button? {
@@ -52,6 +52,7 @@ class AccountRowTest {
         val report = StringBuilder()
 
         val viewsAtStart = countViews(section)
+        val depthAtStart = maxDepth(section)
         val accountsAtStart = AccountStore.count(activity)
         report.append("start views=$viewsAtStart accounts=$accountsAtStart")
 
@@ -73,10 +74,14 @@ class AccountRowTest {
         val viewsAfterConfirm = countViews(section)
         report.append(" after 10 confirm presses: views=$viewsAfterConfirm")
 
+        val depthAtEnd = maxDepth(section)
+        report.append(" depth=$depthAtStart->$depthAtEnd")
         java.io.File("/tmp/render/accountrow.txt").writeText(report.toString())
 
         assertEquals("the section grew on the switch button: $report", viewsAtStart, viewsAfterSwitch)
-        assertEquals("the section grew on the confirm button: $report", viewsAtStart, viewsAfterConfirm)
+        // Confirming removes the أكّد button itself, so the count may drop by one; it must never grow.
+        assertTrue("the section grew on the confirm button: $report", viewsAfterConfirm <= viewsAtStart)
+        assertEquals("the section nested deeper with each press: $report", depthAtStart, depthAtEnd)
         assertEquals("accounts changed on their own: $report", accountsAtStart, accountsAfterSwitch)
     }
 }
