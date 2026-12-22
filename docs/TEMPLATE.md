@@ -6,8 +6,8 @@ one profile. It lives in `template/android-app-template.zip` (the whole tree) an
 ## What the template contains
 - **Look**: gold-on-black glass palette, soft edge light, bottom fog, generous continuous radii,
   Arabic typography scale (title / row label / value / hint), the collapsing «303» large title.
-- **Controls**: glass rows, panels, pills, chips, `GlassSwitch`, `BrandButton` (the 303 mark pressed
-  into the button surface), the circular icon buttons.
+- **Controls**: glass rows, panels, pills, chips, `GlassSwitch` (the 303 mark carved into its knob), the
+  circular icon buttons, and the frosted pinned header strip.
 - **Screens**: the main page, the icon-grid accounts screen, one account's events with progress, one
   event's own page (image, steps, history) — all browseable.
 - **Engine**: screen capture, the floating bubble, pass-through tap recording with markers, the
