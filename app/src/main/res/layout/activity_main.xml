@@ -1316,6 +1316,13 @@
             android:minWidth="0dp"
             android:text="@string/start_capture" />
     </LinearLayout>
+
+        <View
+            android:id="@+id/headerFade"
+            android:layout_width="match_parent"
+            android:layout_height="20dp"
+            android:layout_gravity="bottom"
+            android:background="@drawable/bg_frost_fade" />
     </FrameLayout>
 
 </FrameLayout>

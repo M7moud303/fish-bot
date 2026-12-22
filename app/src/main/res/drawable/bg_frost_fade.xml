@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Under the frosted bar: the bar's own colour fading into the page, so its lower edge
+     dissolves instead of cutting across what scrolls under it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#FF070605"
+        android:endColor="#00070605" />
+</shape>

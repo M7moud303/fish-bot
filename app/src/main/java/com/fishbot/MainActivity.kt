@@ -241,8 +241,8 @@ class MainActivity : Activity() {
         // without this the wrap_content strip would measure to the whole page and the frost would
         // cover the screen instead of the bar.
         headerPinned.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            val barHeight = v.height
-            if (barHeight > 0 && headerStrip.layoutParams?.height != barHeight) {
+            val barHeight = v.height + dp(20)
+            if (barHeight > dp(20) && headerStrip.layoutParams?.height != barHeight) {
                 headerStrip.layoutParams = headerStrip.layoutParams.apply { height = barHeight }
                 frostedHeader.refresh(force = true)
                 onPageScroll()
@@ -862,7 +862,12 @@ class MainActivity : Activity() {
     private fun onPageScroll() {
         if (!::btnFloat.isInitialized) return
         // Where the page's own pill is, in the page's own coordinates, against the strip's bottom.
-        val show = contentTop(btnPrimary) < mainScrollView.scrollY + headerStrip.height
+        // The bar appears once the page's own pill is completely behind it: before that the pill
+        // is still on the page, and two pills must never be on screen at the same time.
+        val pillGone = contentTop(btnPrimary) + btnPrimary.height <=
+            mainScrollView.scrollY + headerPinned.height
+        val show = pillGone
+        btnPrimary.alpha = if (show) 0f else 1f
         tvLargeTitle.alpha = if (show) 0.15f else 1f
         if (show == floatShown) {
             if (show) frostedHeader.refresh()
