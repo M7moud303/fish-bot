@@ -92,7 +92,6 @@ class MainActivity : Activity() {
     private lateinit var tvLiveCost: TextView
     private lateinit var tvLiveSaved: TextView
     private lateinit var tvLiveSaveRate: TextView
-    private var backdrop: BackdropView? = null
 
     /** Fish the bot may catch this session; 10 at the start, 20 fully upgraded. */
     private var catchLimit = BotConfig.MIN_CATCH_LIMIT
@@ -148,6 +147,7 @@ class MainActivity : Activity() {
         topBlur = findViewById(R.id.topBlur)
         mainScrollView = findViewById(R.id.mainScrollView)
         topBlur.source = mainScrollView
+        btnPrimary.background = FrostedFill(btnPrimary, mainScrollView, dp(24).toFloat())
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
@@ -207,7 +207,6 @@ class MainActivity : Activity() {
         tvLiveCost = findViewById(R.id.tvLiveCost)
         tvLiveSaved = findViewById(R.id.tvLiveSaved)
         tvLiveSaveRate = findViewById(R.id.tvLiveSaveRate)
-        backdrop = null // the page-wide halo is gone: the only wash left is the bottom fog
 
         catchLimit = BotConfigLoader.load(this).catchLimit
             .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
@@ -227,8 +226,11 @@ class MainActivity : Activity() {
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
         pageHeader.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            if (topBlur.layoutParams?.height != v.height) {
-                topBlur.layoutParams = topBlur.layoutParams.apply { height = v.height }
+            // The band reaches a little past the header so a card that scrolls up dissolves into
+            // it instead of being sliced across its edge.
+            val bandHeight = v.height + dp(14)
+            if (topBlur.layoutParams?.height != bandHeight) {
+                topBlur.layoutParams = topBlur.layoutParams.apply { height = bandHeight }
             }
             val content = mainScrollView.getChildAt(0)
             if (content != null && content.paddingTop != v.height + dp(6)) {
@@ -420,15 +422,7 @@ class MainActivity : Activity() {
             paused -> R.string.resume_capture
             else -> R.string.pause_capture
         }
-        val actionBackground = when {
-            !running -> dev.glasskit.R.drawable.bg_pill
-            paused -> dev.glasskit.R.drawable.bg_pill_resume
-            else -> dev.glasskit.R.drawable.bg_pill_stop
-        }
         btnPrimary.setText(actionText)
-        btnPrimary.setBackgroundResource(actionBackground)
-        btnPrimary.setText(actionText)
-        btnPrimary.setBackgroundResource(actionBackground)
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
         refreshStats()
@@ -854,6 +848,7 @@ class MainActivity : Activity() {
         tvLargeTitle.scaleY = scale
         if (::tvTagline.isInitialized) tvTagline.alpha = 1f - progress
         topBlur.refresh()
+        btnPrimary.invalidate()
         val lift = tvLargeTitle.height * (1f - scale)
         btnPrimary.translationY = -lift
         tvStopFinal.translationY = -lift
