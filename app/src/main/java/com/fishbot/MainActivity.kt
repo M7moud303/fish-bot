@@ -237,6 +237,17 @@ class MainActivity : Activity() {
         // capture pill starts to slide under the strip, and big again the moment it comes back.
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
+        // The strip is exactly as tall as the bar inside it. Its blur view is match_parent, so
+        // without this the wrap_content strip would measure to the whole page and the frost would
+        // cover the screen instead of the bar.
+        headerPinned.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            val barHeight = v.height
+            if (barHeight > 0 && headerStrip.layoutParams?.height != barHeight) {
+                headerStrip.layoutParams = headerStrip.layoutParams.apply { height = barHeight }
+                frostedHeader.refresh(force = true)
+                onPageScroll()
+            }
+        }
         floatBar.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
         btnPrimary.post { updateGlowCenter() }
         floatBar.post { onPageScroll() }
