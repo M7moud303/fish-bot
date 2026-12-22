@@ -36,6 +36,7 @@ class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
     private lateinit var pageHeader: View
+    private lateinit var topBlur: BlurRegion
     private lateinit var mainScrollView: android.widget.ScrollView
     private lateinit var tvLargeTitle: TextView
     private lateinit var tvTagline: TextView
@@ -144,6 +145,8 @@ class MainActivity : Activity() {
         tvLargeTitle = findViewById(R.id.tvLargeTitle)
         tvTagline = findViewById(R.id.tvTagline)
         pageHeader = findViewById(R.id.pageHeader)
+        topBlur = findViewById(R.id.topBlur)
+        topBlur.source = mainScrollView
         mainScrollView = findViewById(R.id.mainScrollView)
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
@@ -224,6 +227,9 @@ class MainActivity : Activity() {
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
         pageHeader.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            if (topBlur.layoutParams?.height != v.height) {
+                topBlur.layoutParams = topBlur.layoutParams.apply { height = v.height }
+            }
             val content = mainScrollView.getChildAt(0)
             if (content != null && content.paddingTop != v.height + dp(6)) {
                 content.setPadding(
@@ -847,6 +853,7 @@ class MainActivity : Activity() {
         tvLargeTitle.scaleX = scale
         tvLargeTitle.scaleY = scale
         if (::tvTagline.isInitialized) tvTagline.alpha = 1f - progress
+        topBlur.refresh()
         val lift = tvLargeTitle.height * (1f - scale)
         btnPrimary.translationY = -lift
         tvStopFinal.translationY = -lift

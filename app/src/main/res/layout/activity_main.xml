@@ -1192,6 +1192,13 @@
         </LinearLayout>
     </ScrollView>
 
+    <!-- The top band: content scrolling under it is blurred, and nothing is drawn behind it.
+         No fill, no tint, no edge line, so the page is black from the top edge down. -->
+    <com.fishbot.BlurRegion
+        android:id="@+id/topBlur"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
+
     <!-- 303 and the capture pill float on pure black. No bar, no strip, no scrim: scrolling
          only changes their size and position. -->
     <LinearLayout
