@@ -57,6 +57,33 @@ object AccountStore {
         return "حساب $number"
     }
 
+    /** The screen key bound to an account (its name or id as read from the game), or null. */
+    fun key(context: Context, accountId: String = active(context)): String? =
+        prefs(context).getString("key.$accountId", null)?.takeIf { it.isNotBlank() }
+
+    /** The account whose screen key is this one, or null. */
+    fun byKey(context: Context, key: String): String? {
+        for (n in 1..count(context)) {
+            val id = id(n)
+            if (key(context, id) == key) return id
+        }
+        return null
+    }
+
+    fun bindKey(context: Context, accountId: String, key: String) {
+        prefs(context).edit().putString("key.$accountId", key).apply()
+    }
+
+    /**
+     * Adds an account that already has a name from the screen, instead of a number. It starts
+     * unconfirmed, exactly like a numbered one, so a run can never act on it unattended.
+     */
+    fun addNamed(context: Context, name: String): String {
+        val id = add(context)
+        setLabel(context, id, name)
+        return id
+    }
+
     /** His own name for this account. Empty puts the automatic name back. */
     fun setLabel(context: Context, id: String, name: String) {
         val edit = prefs(context).edit()

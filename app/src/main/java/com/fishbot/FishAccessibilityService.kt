@@ -48,6 +48,15 @@ class FishAccessibilityService : AccessibilityService() {
             disableSelf()
             return
         }
+        // Which account the screen is showing: read once per screen change, never per frame.
+        if (event != null) {
+            val type = event.eventType
+            if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+            ) {
+                readAccount()
+            }
+        }
         if (event == null || !EventRecorder.active) return
 
         // Frames come from the service's own screenshot, throttled, so recording no longer needs
@@ -79,6 +88,46 @@ class FishAccessibilityService : AccessibilityService() {
                 }
             }
         }
+    }
+
+    private var lastScreenReadAt = 0L
+
+    /**
+     * Reads the account the screen shows, from the text the tree offers. One decision per screen:
+     * the same texts seen again decide nothing.
+     */
+    private fun readAccount() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastScreenReadAt < SCREEN_READ_MS) return
+        lastScreenReadAt = now
+        val texts = screenTexts()
+        if (texts.isEmpty()) return
+        val signature = texts.sorted().joinToString("|").hashCode().toString()
+        if (!AccountResolver.isNewScreen(signature)) return
+        try {
+            AccountResolver.observe(this, texts)
+        } catch (t: Throwable) {
+            SafetyLog.write(this, "account read failed: ${t.javaClass.simpleName}: ${t.message}")
+        }
+    }
+
+    /** Every piece of text the current screen exposes, capped so a huge tree cannot stall us. */
+    private fun screenTexts(): List<String> {
+        val root = rootInActiveWindow ?: return emptyList()
+        val out = ArrayList<String>(64)
+        val queue = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < SCREEN_NODE_LIMIT) {
+            val node = queue.removeFirst()
+            visited++
+            node.text?.toString()?.let { out.add(it) }
+            node.contentDescription?.toString()?.let { out.add(it) }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return out
     }
 
     /** True when the service can actually see the screen it is asked to record. */
@@ -340,6 +389,12 @@ class FishAccessibilityService : AccessibilityService() {
 
         /** Two frames a second is plenty to crop a step from, and cheap enough to leave running. */
         private const val FRAME_INTERVAL_MS = 500L
+
+        /** How often the screen's account text may be read. */
+        private const val SCREEN_READ_MS = 400L
+
+        /** How much of a window tree is walked for text before giving up. */
+        private const val SCREEN_NODE_LIMIT = 300
 
         @Volatile
         var instance: FishAccessibilityService? = null

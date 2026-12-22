@@ -43,6 +43,12 @@ class EventsSection(private val activity: Activity) {
         note.setPadding(0, dp(8), 0, 0)
         container.addView(note)
         noteView = note
+        // If the account on screen could not be read with certainty, the page says so instead of
+        // letting events quietly land on whichever account happened to be active.
+        if (AccountResolver.lastNote.isNotEmpty()) {
+            note.text = AccountResolver.lastNote
+            note.visibility = android.view.View.VISIBLE
+        }
 
         container.addView(monitorRow())
         container.addView(runButton())
