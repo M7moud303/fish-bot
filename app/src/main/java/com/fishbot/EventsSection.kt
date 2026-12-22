@@ -23,7 +23,7 @@ class EventsSection(private val activity: Activity) {
         val flow = FlowLoader.load(activity, profile)
 
         AccountStore.migrate(activity, profile.id)
-        container.addView(accountRow())
+        container.addView(accountRow(container))
         container.addView(label("الأحداث"))
         container.addView(hint("علّم على اللي تحبه، وارتّبه بالسهمين. البوت بيلاقي اللي موجود النهارده لوحده."))
 
@@ -54,7 +54,7 @@ class EventsSection(private val activity: Activity) {
      * Which account is active, and the only things he needs: switch, teach it, confirm it, add one.
      * The text gets its own full-width block so Arabic never wraps into a one-letter column.
      */
-    private fun accountRow(): LinearLayout {
+    private fun accountRow(section: LinearLayout): LinearLayout {
         val card = LinearLayout(activity)
         card.orientation = LinearLayout.VERTICAL
         card.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
@@ -104,7 +104,7 @@ class EventsSection(private val activity: Activity) {
         swap.layoutParams = LinearLayout.LayoutParams(dp(58), dp(34)).apply { marginStart = dp(6) }
         swap.setOnClickListener {
             AccountStore.next(activity)
-            (it.parent?.parent as? LinearLayout)?.let { section -> bind(section) }
+            bind(section)
         }
         buttons.addView(swap)
 
@@ -137,7 +137,7 @@ class EventsSection(private val activity: Activity) {
             confirm.layoutParams = LinearLayout.LayoutParams(dp(52), dp(34)).apply { marginStart = dp(6) }
             confirm.setOnClickListener {
                 AccountStore.confirm(activity)
-                (it.parent?.parent as? LinearLayout)?.let { section -> bind(section) }
+                bind(section)
             }
             buttons.addView(confirm)
         }
@@ -152,7 +152,7 @@ class EventsSection(private val activity: Activity) {
         add.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) }
         add.setOnClickListener {
             AccountStore.add(activity)
-            (it.parent?.parent as? LinearLayout)?.let { section -> bind(section) }
+            bind(section)
         }
         buttons.addView(add)
         return card
