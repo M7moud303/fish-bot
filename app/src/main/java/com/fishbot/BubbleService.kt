@@ -341,13 +341,12 @@ class BubbleService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            // One panel on black, gold hairline, the same glass language as the app itself.
+            // One flat panel on black. No stroke, no gradient: the shape is the surface.
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(0xF20B0A07.toInt(), 0xF2070605.toInt())
             ).apply {
                 cornerRadius = dp(26).toFloat()
-                setStroke(dp(1), 0x33D9A441)
             }
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
