@@ -58,16 +58,40 @@ class BubbleView @JvmOverloads constructor(
         val r = minOf(cx, cy) - dp(7f)
         if (r <= 0f) return
 
-        // One flat body. No gradient, no gloss, no shadow: the shape is the surface.
-        body.shader = null
-        body.color = baseColor()
+        // Soft shadow under the disc.
+        canvas.drawCircle(cx, cy + dp(2f), r * 0.98f, shadow)
+
+        if (shaderState != state || shaderRadius != r) {
+            body.shader = RadialGradient(
+                cx - r * 0.35f, cy - r * 0.45f, r * 1.75f,
+                intArrayOf(lightColor(), baseColor()),
+                floatArrayOf(0f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            shaderState = state
+            shaderRadius = r
+        }
         canvas.drawCircle(cx, cy, r, body)
 
-        // The same hairline the run pill carries, and nothing else.
+        // Glass gloss: a soft white wash across the top half.
+        clip.set(cx - r, cy - r, cx + r, cy + r)
+        canvas.save()
+        canvas.clipRect(clip)
+        gloss.shader = android.graphics.LinearGradient(
+            0f, cy - r, 0f, cy + r * 0.30f,
+            0x26FFD98A, 0x00FFD98A, Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r, gloss)
+        canvas.restore()
+
+        // Same edge light as the panels: a segment on the top and one on the bottom, nothing on
+        // the sides, so the disc reads as glass instead of a drawn ring.
         clip.set(cx - r + dp(0.6f), cy - r + dp(0.6f), cx + r - dp(0.6f), cy + r - dp(0.6f))
-        ring.strokeWidth = 1f
-        ring.color = 0x1FFFFFFF
-        canvas.drawCircle(cx, cy, r - dp(0.5f), ring)
+        ring.strokeWidth = dp(1.1f)
+        ring.color = 0x40FFFFFF
+        canvas.drawArc(clip, 248f, 44f, false, ring)
+        ring.color = 0x2BFFFFFF
+        canvas.drawArc(clip, 68f, 44f, false, ring)
 
         // A glyph is always drawn, so the bubble never reads as an empty circle:
         // pause bars while capturing, a play triangle when stopped or paused, a dot while recording.
