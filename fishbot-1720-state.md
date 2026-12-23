@@ -654,3 +654,29 @@ the game hands text to Android at all; (2) if the tree is empty because the game
 surface, a coarse hash of a fixed region - the event title band - from the frames the app already
 captures, which is what `ScreenDiff` is for. Which world his game is in is a device question: one
 tree-page screenshot on the event screen and one on the account screen settles it.
+
+## 14:58 — bubble behaviour, speed, transitions, icon (build 196 / 1.7.73)
+
+**Bubble.** git diff 175..HEAD shows the whole capture package byte-identical, so no line in the
+bubble changed. The shared thing it does use — `Surface.panel()` for the panel's background — was
+taken over by the glass pass: `Surface.material()` returns `GlassCardDrawable(...)` for every
+plain-rim surface. Fixed with `Surface.overlayPanel()`, which always returns the 175 flat material.
+Hide/show restored per his final word: a11y window-state change -> `ForegroundApp` -> bubble
+visibility; ours = GONE (panel collapses), anything else = VISIBLE; screen-on re-reads it; a11y off
+means it never hides. `BubbleBehaviourTest` (4 tests) covers drag / tap / hold / hide-show.
+
+**Speed.** Card material baked once into a shared per-size bitmap: home 31.07 -> 20.13 ms/frame,
+settings 26.56 -> 20.02 (software raster, 1233x2673, comparable not device GPU). `UiFrames` now
+reports p50/p95/worst on the tree page, from the phone.
+
+**Transitions.** Window-level 340 open / 280 back. The real cause of "no animation": the platform
+decelerate curve spends 0.85 of its travel in the first 85ms. Replaced with pathInterpolator
+(0.25, 0.10, 0.25, 1.0) — eased 0.00/0.41/0.80/0.96/1.00 at 0/85/170/255/340ms, 14% travel.
+
+**Icon.** The green cast was the `<monochrome>` layer: a themed-icon launcher tints the whole icon
+from it. Removed from both adaptive XMLs. Rebuilt to spec 9 (black field, emerald #0F3D3E upper
+right, gold #3A2C0F lower left, 80% card, 1px rim, sheen, "303" #D4AF37 sampled 212,175,55).
+
+**Open:** page-background blur (dialog only, radius 6->10); the text recogniser; spec 10 line 4
+(the flat path still uses a radial corner light — flagged, not hidden). Push pending: commit
+f0fb5fa is local, the box has no credentials.
