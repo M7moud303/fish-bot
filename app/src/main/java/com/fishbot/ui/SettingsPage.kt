@@ -160,6 +160,20 @@ class SettingsPage(
 
     private lateinit var pageRoot: android.widget.FrameLayout
 
+    /**
+     * The settings 303 card stays where it is while the page moves under it: the card is still in
+     * the page's own column, held in place against the scroll, and the rows pass beneath it.
+     */
+    private fun pinBanner() {
+        val scroll = mainScrollView
+        val banner = (pageHeader as? android.widget.LinearLayout)
+            ?.getChildAt(0) as? android.view.View ?: return
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ -> banner.translationY = scrollY.toFloat() }
+        scroll.viewTreeObserver.addOnScrollChangedListener {
+            banner.translationY = scroll.scrollY.toFloat()
+        }
+    }
+
     private fun mark(m: String) {
         if (PageTransition.enabled) return
         runCatching { java.io.File("/tmp/render/settings-start.txt").appendText(m + "\n") }
@@ -415,6 +429,7 @@ class SettingsPage(
         if (intent?.getBooleanExtra(EXTRA_AUTO_CONSENT, false) == true) autoConsent = true
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
+        pinBanner()
         refresh()
         mark("refreshed")
         NavTrace.pageMark("التوصيل")

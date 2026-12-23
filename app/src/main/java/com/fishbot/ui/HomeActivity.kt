@@ -658,6 +658,32 @@ class HomeActivity : Activity() {
     private var settingsPage: SettingsPage? = null
     private var refreshKicked = false
 
+    /**
+     * The 303 card stays where it is while the page moves under it.
+     *
+     * The card is still part of the page's own column, so nothing about the layout changes; it is
+     * simply held in place against the scroll, which is the same thing a pinned header does without
+     * rebuilding the page around it. A fog band sits under it, full width, blurring the rows as they
+     * pass beneath.
+     */
+    fun pinCard() {
+        val scroll = pageScroll
+        val card = if (::badge.isInitialized) badge else return
+        val fog = EdgeFogView(this, topEdge = false)
+        fog.tag = "under-card-fog"
+        val overlay = (deck?.homeSlot) ?: return
+        overlay.addView(fog, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()
+        ).apply { topMargin = (card.height + (14 * resources.displayMetrics.density)).toInt() })
+        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
+            card.translationY = scrollY.toFloat()
+            fog.translationY = 0f
+            fog.postDelayed({ fog.refresh(this) }, 120L)
+        }
+        scroll.viewTreeObserver.addOnScrollChangedListener { fog.refresh(this) }
+        scroll.post { fog.refresh(this) }
+    }
+
     /** The render harness asks for the second page directly, without a finger. */
     fun buildSettingsForTest() = buildSettingsPage()
 

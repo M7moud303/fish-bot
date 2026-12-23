@@ -22,6 +22,14 @@ import java.io.FileOutputStream
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ShotDeckTest {
 
+    private fun findScroll(v: View): android.widget.ScrollView? {
+        if (v is android.widget.ScrollView) return v
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) findScroll(v.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
     private fun shot(v: View, path: String) {
         val dm = v.resources.displayMetrics
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
@@ -31,6 +39,29 @@ class ShotDeckTest {
 
     private fun mark(m: String) {
         File("/tmp/render/deck-trace.txt").appendText(m + "\n")
+    }
+
+    @Test
+    fun scrolledHome() {
+        com.fishbot.ui.AppBackdrop.hue = 226f
+        com.fishbot.ui.PageTransition.enabled = false
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        a.window.decorView.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        val sv = findScroll(a.window.decorView)
+        sv?.scrollTo(0, 520)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        fun walk(v: View) {
+            if (v is com.fishbot.ui.EdgeFogView) v.refresh(a)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        a.window.decorView.let { walk(it) }
+        shot(a.window.decorView, "/tmp/render/home-scrolled.png")
     }
 
     @Test
