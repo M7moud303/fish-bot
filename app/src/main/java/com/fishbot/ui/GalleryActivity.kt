@@ -67,7 +67,8 @@ class GalleryActivity : Activity() {
             findViewById(R.id.btnClearAll)
         )
         for (c in controls) {
-            c.background = Surface.control(this)
+            // A chip is a pill (spec section 4: 999dp on the short side), not a card.
+            c.background = Surface.pill(this)
             com.iosfeel.IosMotion.applyPressEffect(c, pressedScale = 0.97f)
         }
         // The destructive pair keeps its words, but wears the same material as everything else.

@@ -139,7 +139,8 @@ class BrowseActivity : Activity() {
         add.text = "+ إضافة حساب"
         IosTypography.apply(add, Style.BODY)
         add.setTextColor(getColor(dev.glasskit.R.color.accent_light))
-        add.background = Surface.control(this@BrowseActivity)
+        // A chip is a pill.
+        add.background = Surface.pill(this@BrowseActivity)
         add.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
         ).apply { topMargin = dp(12) }
@@ -1035,7 +1036,7 @@ class BrowseActivity : Activity() {
             val done = Button(this)
             done.text = "تم — اعتمده"
             done.setTextColor(getColor(dev.glasskit.R.color.accent_light))
-            done.background = Surface.control(this@BrowseActivity)
+            done.background = Surface.pill(this@BrowseActivity)
             done.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
             ).apply { topMargin = dp(12) }

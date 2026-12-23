@@ -183,7 +183,7 @@ object Surface {
             if (glass) 0 else specular,
             glass,
             d,
-            radiusFraction = ROUNDING_FRACTION,
+            radiusFraction = if (radiusFraction > 0f) radiusFraction else ROUNDING_FRACTION,
             maxRadiusPx = MAX_ROUNDING_DP * d
         )
     }

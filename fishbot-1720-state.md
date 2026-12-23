@@ -545,3 +545,20 @@ Built + signed: `/downloads/fishbot-183.apk`, 183 / 1.7.60, 1,642,360 bytes.
   height touches the taught-row path, so it needs its own frame harness first.
 
 Built + signed: `/downloads/fishbot-184.apk`, 184 / 1.7.61, 1,642,360 bytes.
+
+## 14:18 — 185 / 1.7.62: the pill fix that mattered
+
+`Surface.material` built its drawable with `radiusFraction = ROUNDING_FRACTION` (the 0.24 constant)
+instead of the parameter it was handed, so `Surface.pill()` was silently drawing the card radius. That
+is why three builds produced byte-identical gallery renders: the code really was drawing the same
+pixels, and the render was right.
+
+Fixed: the parameter is honoured, 0.24 is only the default. Gallery chips now call `Surface.pill` and
+measure 0.29 of their height instead of 0.10 - semicircular ends, confirmed in the render.
+
+Built + signed: `/downloads/fishbot-185.apk`, 185 / 1.7.62, 1,642,360 bytes. Capture and attach
+hashes printed and equal (`21418e4f...`).
+
+Open: the accordion height animation. The home page rebuilds itself on toggle (`build()`), so animating
+the opened section needs a post-build hook rather than a simple visibility animation - it touches the
+taught-row path, so it gets its own harness and its own build.
