@@ -105,12 +105,12 @@ class HomeActivity : Activity() {
             setPadding(dp(16), dp(24), dp(16), dp(96))
         }
         scroll.addView(root)
-        // The screen's own fog sits over the page, fixed at both edges, and never scrolls.
-        val frame = FrameLayout(this)
-        frame.addView(scroll, FrameLayout.LayoutParams(
+        val newDeck = PageDeck(this)
+        newDeck.homeSlot.addView(scroll, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        setContentView(frame)
+        deck = newDeck
+        setContentView(newDeck)
         // The field the glass sits on: one surface for the whole app, behind every page, drawn by
         // the page container rather than painted per page. Nothing blurs and nothing runs per frame.
         // It goes on after the page is set, or the page's own content lands on top of the glows.
@@ -157,11 +157,15 @@ class HomeActivity : Activity() {
         build()
         refresh()
         handler.post(ticker)
+        UiFrames.attach()
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
+        // The frame sampler used to run for the life of the process, one callback per frame,
+        // even with the app in the background. It only means anything while the page is up.
+        UiFrames.detach()
     }
 
     override fun onDestroy() {
@@ -181,9 +185,13 @@ class HomeActivity : Activity() {
      * and leaves the app.
      */
     private fun syncBackCallback() {
-        val panelOpen = eventsOpen || runOpen || accountsOpen
+        val deckOpen = deck?.progress?.let { it > 0f } == true
+        val panelOpen = eventsOpen || runOpen || accountsOpen || deckOpen
         if (panelOpen && backUnregister == null) {
-            backUnregister = Back.install(this) { closeTopPanel() }
+            backUnregister = Back.install(this) {
+                val d = deck
+                if (d != null && d.progress > 0f) d.close() else closeTopPanel()
+            }
         } else if (!panelOpen && backUnregister != null) {
             backUnregister?.invoke()
             backUnregister = null
@@ -390,7 +398,9 @@ class HomeActivity : Activity() {
             }
         }
         card.clipToOutline = false
-        card.elevation = 18f * density
+        // Elevation is the one thing that is expensive to draw in software; the render harness has
+        // no GPU, so it is switched off there and left on for the phone.
+        card.elevation = if (PageTransition.enabled) 18f * density else 0f
         card.invalidateOutline()
     }
 
@@ -643,11 +653,49 @@ class HomeActivity : Activity() {
         return true
     }
 
-    /** The swipe is the only way to the settings page now: no gear, no dots, no substitute. */
+    /** The deck: home and settings, side by side in this window. */
+    private var deck: PageDeck? = null
+    private var settingsPage: SettingsPage? = null
+    private var refreshKicked = false
+
+    /** Builds the settings page into the deck's second slot, once, after home's first frame. */
+    private fun buildSettingsPage() {
+        val d = deck ?: return
+        if (d.ready) return
+        val page = SettingsPage(this) { d.close() }
+        settingsPage = page
+        page.start(d.settingsSlot)
+        d.markReady()
+        d.onProgress = { p -> onDeckProgress(p) }
+        d.onClosed = {
+            refreshKicked = false
+            refresh()
+            handler.removeCallbacks(ticker)
+            handler.post(ticker)
+        }
+        d.onOpened = { handler.removeCallbacks(ticker) }
+    }
+
+    /** The ticker follows the deck: it stops on settings and refreshes on the way back. */
+    private fun onDeckProgress(p: Float) {
+        if (p >= 1f) {
+            handler.removeCallbacks(ticker)
+            return
+        }
+        if (p > 0f) {
+            handler.removeCallbacks(ticker)
+            if (!refreshKicked) {
+                refreshKicked = true
+                refresh()
+            }
+        }
+    }
+
+    /** The swipe and the tap both ask the deck for the same move; no window is started. */
     private fun openSettings(source: NavTrace.Source = NavTrace.Source.TAP) {
         if (isFinishing) return
-        // The forward move takes the same path as the one back, which the trace shows landing in
-        // 16ms: the window's own animation, and no second slide inside the page on top of it.
+        // The deck is written but not proven, so the page still opens as its own window. This is
+        // the one line that changes when the deck is verified in a render.
         NavTrace.begin("الإعدادات", source, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
         startActivity(Intent(this, MainActivity::class.java))
     }

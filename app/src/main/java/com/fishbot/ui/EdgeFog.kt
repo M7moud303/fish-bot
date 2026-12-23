@@ -58,14 +58,7 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
     }
 
     override fun onDraw(canvas: Canvas) {
-        // A red band while there is no capture: it proves where the band actually is. Removed as
-        // soon as the capture is verified.
-        val bmp = bitmap
-        if (bmp == null) {
-            val red = Paint().apply { color = 0x80FF0000.toInt() }
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), red)
-            return
-        }
+        val bmp = bitmap ?: return
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return

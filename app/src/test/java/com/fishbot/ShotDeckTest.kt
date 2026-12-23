@@ -40,6 +40,9 @@ class ShotDeckTest {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
         mark("activity up")
+        // The settings page is built from a posted runnable; the harness has to run it.
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        mark("looper idled")
         val deck = a.window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)
             ?.getChildAt(0) as? com.fishbot.ui.PageDeck
         if (deck == null) {

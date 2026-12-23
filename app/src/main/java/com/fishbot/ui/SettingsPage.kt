@@ -1416,6 +1416,8 @@ class SettingsPage(
     }
 
     fun pause() {
+        // The frame sampler only means anything while the page is up.
+        UiFrames.detach()
         BubbleService.setAppForeground(false)
         handler.removeCallbacks(ticker)
     }

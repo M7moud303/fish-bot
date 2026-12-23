@@ -23,6 +23,10 @@ import android.widget.FrameLayout
  */
 object EdgeToEdge {
 
+    /** Off for one bisect run at a time, to find what the deck's first layout hangs on. */
+    @JvmField
+    var enabled: Boolean = true
+
     private const val TOP_EXTRA_DP = 56
     private const val BOTTOM_EXTRA_DP = 56
     private const val CONTENT_TOP_DP = 12
@@ -32,6 +36,7 @@ object EdgeToEdge {
 
     /** Bars transparent, page behind them, haze strips at both edges, one insets listener. */
     fun setup(activity: Activity, scroll: View, topBand: Boolean = true) {
+        if (!enabled) return
         val window = activity.window
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
