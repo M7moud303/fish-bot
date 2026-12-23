@@ -1,4 +1,15 @@
-# BOT_303 (fish-bot) - what he asked for
+# BOT_303 (fish-bot) — what he asked for
+
+**This file is the single source of truth for status.** README describes the product and points
+here; the design spec describes the look and is subordinate to this file where the two disagree
+about what is built. A line marked DONE is in the code and has a test or a render behind it.
+
+**Remaining structural work, written down so the manifest is not mistaken for the plan:** the app
+still registers four activities (`HomeActivity`, `MainActivity`, `GalleryActivity`, `BrowseActivity`).
+The target is one activity hosting all four pages; until that move happens the manifest is a snapshot,
+not the design.
+
+
 
 ## THE SINGLE DEPENDENCY (his words: all new work builds on this only)
 0. `app/src/main/java/com/iosfeel/IosFullSystemComplete.kt` is the base for material, colour, motion,
@@ -12,17 +23,18 @@
 
 ## THE CORE FEATURE (top priority, above every styling line below)
 0a. A real event list, not one hardcoded entry. He adds an event by name; each event is a row he can
-    teach, edit and run. - NOT STARTED
+    teach, edit and run. - PARTIAL (events are stored one per file and shown one row each, and a row
+    can be taught, edited and run; the list is not yet read from the game screen)
 0b. Teaching an event produces its flow: he plays it once, the app records the steps, and the row
-    then shows the step count and can be run. - PARTIAL (a taught row exists and records steps; it is
-    not a list of events)
+    then shows the step count and can be run. - DONE for one event at a time (steps are recorded from
+    real play and the row runs them)
 0c. The app helps him fill the list: if the game shows its events on screen, read them and offer the
     names, so he picks and teaches rather than typing. Recognition from what is on screen, never a
     list we invented. - NOT STARTED
 0d. Running any event from its own row, by the same record-and-replay model, for every event - not
-    the spear-fishing one. - NOT STARTED
+    the spear-fishing one. - DONE for taught events (each taught row carries its own run)
 0e. One row per event; running is what you do from that row. No separate shortcut row duplicating the
-    list. - NOT STARTED
+    list. - DONE on home (the teach row is the last row of the events list)
 
 Every instruction he has given, one line each, with its state. Read this at the start of every run.
 Update the state, never delete a line. If a line is ambiguous, ask once through main instead of
