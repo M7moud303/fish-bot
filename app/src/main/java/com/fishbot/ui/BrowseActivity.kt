@@ -62,7 +62,6 @@ class BrowseActivity : Activity() {
         // container, and a page that installs them before it sets its own content lands on top of them.
         AppBackdrop.install(this)
         EdgeToEdge.setup(this, scroll)
-        EdgeHaze.apply(this, scroll)
         Surface.applyTo(this, root)
         // The way back is the swipe, as on every other page, whether a panel is open or not.
         swipe = SwipeBetween.detector(

@@ -113,7 +113,6 @@ class HomeActivity : Activity() {
         // The field runs from the top edge to the bottom edge, status bar included.
         EdgeToEdge.setup(this, scroll)
         // The two edges fade, so cards slide under the bars instead of being cut at them.
-        EdgeHaze.apply(this, scroll)
         Surface.applyTo(this, scroll)
         // The settings page is one swipe away, in either direction, and an open panel or a running
         // capture never takes the gesture away from him.

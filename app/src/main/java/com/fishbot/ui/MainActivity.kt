@@ -389,7 +389,6 @@ class MainActivity : Activity() {
         EdgeToEdge.setup(this, findViewById(R.id.mainScrollView))
         UiFrames.attach()
         // The two edges fade, so cards slide under the bars instead of being cut at them.
-        EdgeHaze.apply(this, findViewById(R.id.mainScrollView))
     }
 
     private fun requestProjection() {

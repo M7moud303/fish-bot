@@ -130,7 +130,6 @@ class GalleryActivity : Activity() {
         Surface.applyTo(this, findViewById(R.id.galleryRoot))
         // The two edges fade here too, over the grid, so tiles slide under the bars instead of
         // being cut off at them.
-        EdgeHaze.apply(this, grid)
         btnBack = findViewById(R.id.btnBackGallery)
         Chrome.back(btnBack)
 
