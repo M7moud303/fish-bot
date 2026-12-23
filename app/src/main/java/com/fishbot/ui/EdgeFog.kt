@@ -28,6 +28,13 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
     private var bitmap: Bitmap? = null
+
+    /**
+     * The capture that was showing when the new one arrived. It is drawn over the new one for a
+     * short fade, so a capture lands as a dissolve instead of a jump - the pop he can see now.
+     */
+    private var previous: Bitmap? = null
+    private var fadeStart = 0L
     private var builtForH = -1
     private val src = Rect()
     private val dst = Rect()
@@ -57,13 +64,20 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
             return
         }
         lastCaptureAt = now
-        bitmap = CardBlur.capturePage(activity, this)
+        val fresh = CardBlur.capturePage(activity, this)
+        previous?.recycle()
+        previous = bitmap
+        bitmap = fresh
+        fadeStart = System.currentTimeMillis()
         invalidate()
     }
 
     private companion object {
         /** Four captures a second at most, however often the page asks. */
         const val MIN_GAP_MS = 250L
+
+        /** Short enough to feel instant, long enough that the change is a dissolve. */
+        const val FADE_MS = 140f
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -105,6 +119,25 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
         dst.set(0, 0, w, h)
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         canvas.drawBitmap(bmp, src, dst, capture)
+        // The outgoing capture dissolves over the new one, so the change is a fade and not a jump.
+        val old = previous
+        if (old != null && !old.isRecycled) {
+            val t = ((System.currentTimeMillis() - fadeStart).toFloat() / FADE_MS).coerceIn(0f, 1f)
+            if (t < 1f) {
+                val oldTop = topInBitmap.coerceIn(0, (old.height - 1).coerceAtLeast(0))
+                val oldBottom = bottomInBitmap.coerceIn(oldTop + 1, old.height)
+                src.set(0, oldTop, old.width, oldBottom)
+                capture.alpha = ((1f - t) * 255).toInt().coerceIn(0, 255)
+                canvas.drawBitmap(old, src, dst, capture)
+                capture.alpha = 255
+                postInvalidateOnAnimation()
+            } else {
+                previous = null
+                old.recycle()
+            }
+            // Restore the slice for the next draw.
+            src.set(0, topInBitmap, bmp.width, bottomInBitmap)
+        }
         // A light wash of the page colour so the blur dissolves into the page at the inner end.
         // Light, not heavy: the blur has to stay readable through it.
         val wash = Paint().apply { color = 0x4D0B0B0E }
