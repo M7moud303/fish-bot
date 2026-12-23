@@ -69,11 +69,23 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (h != builtForH) {
             builtForH = h
+            // Full at the edge, gone before the inner end, and eased on the way: two stops left a
+            // visible place where the blur ran out and the page began again, which is the seam he
+            // circled. Four stops fade in a curve instead of a ramp, so there is no line to see.
+            val full = 0xB3
+            val half = 0x5C
+            val faint = 0x1A
             mask.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                if (topEdge) intArrayOf(Color.BLACK, Color.BLACK, Color.TRANSPARENT)
-                else intArrayOf(Color.TRANSPARENT, Color.BLACK, Color.BLACK),
-                if (topEdge) floatArrayOf(0f, 0.45f, 1f) else floatArrayOf(0f, 0.55f, 1f),
+                if (topEdge) intArrayOf(
+                    Color.argb(0xFF, 0, 0, 0), Color.argb(full, 0, 0, 0),
+                    Color.argb(half, 0, 0, 0), Color.argb(faint, 0, 0, 0), Color.TRANSPARENT
+                ) else intArrayOf(
+                    Color.TRANSPARENT, Color.argb(faint, 0, 0, 0), Color.argb(half, 0, 0, 0),
+                    Color.argb(full, 0, 0, 0), Color.argb(0xFF, 0, 0, 0)
+                ),
+                if (topEdge) floatArrayOf(0f, 0.35f, 0.62f, 0.85f, 1f)
+                else floatArrayOf(0f, 0.15f, 0.38f, 0.65f, 1f),
                 Shader.TileMode.CLAMP
             )
         }

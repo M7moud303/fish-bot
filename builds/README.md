@@ -1,11 +1,12 @@
 # Builds
 
-This folder holds every APK this project has produced, oldest work kept alongside the newest, under the exact file name each build was given. Sorted newest first.
+Every APK this project has produced, newest first, under the exact file name each build was given.
 
-`version code` and `version name` are read from each APK's own manifest, not from the file name. `signed` means the file carries the release certificate (CN=Fish Bot 303).
+`version code` and `version name` are read from each APK's own manifest. `signed` means the release certificate (CN=Fish Bot 303).
 
 | version code | version name | file | md5 | date | size | signed |
 | --- | --- | --- | --- | --- | --- | --- |
+| 233 | 1.8.10 | `fishbot-303-233.apk` | `001e61a01c7f9575b25e95afdb3b6652` | 2026-12-24 00:18 | 2,051,520 | yes |
 | 232 | 1.8.09 | `fishbot-303-232.apk` | `3dbffbd9885ac50314e7306b63e32bc3` | 2026-12-23 23:57 | 2,047,424 | yes |
 | 231 | 1.8.08 | `fishbot-303-231.apk` | `40bd4a9f9c3a13c2bf9201df3521df1e` | 2026-12-23 23:42 | 2,047,424 | yes |
 | 230 | 1.8.07 | `fishbot-303-230.apk` | `6d69203401ae5afa0e5988a25ab684c7` | 2026-12-23 23:35 | 2,047,424 | yes |
@@ -20,7 +21,7 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 | 225 | 1.8.02 | `fishbot-303-225.apk` | `26dbbfca31884dcf47e4f68f662bcff8` | 2026-12-23 23:12 | 2,137,536 | yes |
 | 224 | 1.8.01 | `fishbot-303-224.apk` | `21aa0b9ca201fcb9f428e4190f755f3e` | 2026-12-23 22:45 | 2,137,536 | yes |
 | 224 | 1.8.01 | `f224.apk` | `d196bffbc68f2fa6e7079f26253bc3b1` | 2026-12-23 22:45 | 2,116,607 | no (unsigned build) |
-| 223 | 1.8.00 | `fishbot-303-229.apk` *(its manifest says 223 - built after the version was reverted; Android refuses it as a downgrade)* | `6d4081592e50fcbd8e752a0e0c635595` | 2026-12-23 23:30 | 2,047,424 | yes |
+| 223 | 1.8.00 | `fishbot-303-229.apk` *(manifest says 223 - built after the version was reverted; Android refuses it as a downgrade)* | `6d4081592e50fcbd8e752a0e0c635595` | 2026-12-23 23:30 | 2,047,424 | yes |
 | 223 | 1.8.00 | `f229.apk` | `1c7ce484e7f2ab1217c8cc91114665ff` | 2026-12-23 23:30 | 2,028,771 | no (unsigned build) |
 | 223 | 1.8.00 | `fishbot-303-223.apk` | `b94f0ad49ebc29888776127c703e3e50` | 2026-12-23 21:11 | 2,129,344 | yes |
 | 223 | 1.8.00 | `fishbot-223-aligned.apk` | `a6e901f17b3d2e27e3a78081d2c4459b` | 2026-12-23 21:11 | 2,107,343 | yes |
@@ -165,7 +166,7 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 
 ## Notes
 
-- `fishbot-303-<n>.apk` is the signed build that was handed over. `f<n>.apk` is the same build before signing, kept because it exists.
-- `fishbot-303-229.apk` reports version code 223 in its own manifest and must not be installed over a newer build.
-- `fishbot-303-230.apk` carries the old navigation settle rule; 231 and 232 supersede it.
-- `fishbot-303-232.apk` (version 232 / 1.8.09) is the stable build.
+- `fishbot-303-<n>.apk` is the signed build. `f<n>.apk` is the same build before signing, kept because it exists.
+- `fishbot-303-229.apk` reports 223 and must not be installed over a newer build.
+- 230 carries the old navigation rule; 231, 232 and 233 supersede it.
+- 233 is built and verified but NOT handed over: the card offset, the fog ramp and the gesture change are in it, the sub-page deck is not.
