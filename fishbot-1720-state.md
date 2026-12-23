@@ -309,3 +309,37 @@ spacing/type/row heights, the press + island motion, then the bubble redraw.
 - Manifest: `android:enableOnBackInvokedCallback="true"`.
 - Built + signed: `/downloads/fishbot-173.apk`, 173 / 1.7.50, 1,630,072 bytes.
 - STILL TO DO: edge haze, full token pass, bubble redraw.
+
+## 02:40 — 174 / 1.7.51: the master spec pass, and the repo pushed
+
+His master spec (`/downloads/Ios 303 Master Spec-e85364d3.md`) is now the single authority, and the
+app has been walked against it section by section.
+
+- §2 colours: one source, `Surface` + `ui-kit/colors.xml`. Done earlier in this pass.
+- §3 sizes: KPI cards 10dp apart (`HomeActivity.weight()` is 5dp a side), card padding and screen
+  margins 16dp, 12dp between cards, 0.5dp divider with a 16dp inset.
+- §4 corners: `RowDrawable` cuts a real superellipse at curvature 4.6f, sampled 14 segments a
+  corner, rebuilt only when bounds or radius change. Discs stay discs. Rim 1.0dp, specular 8% to 0
+  over the top 35%. No RenderEffect blur: it would run on the same GPU as capture.
+- §5 type: `IosTypography` is the six spec styles (30/700/36, 20/600/26, 24/700/28 tnum, 16/600/21,
+  15/400/20, 12/500/16) with the spec tracking and line heights. 88 code sites, 39 layout sizes and
+  the four `Glass.*` styles route through it; no screen sets a size by hand.
+- §6 motion: press 0.97/0.90 over 90ms, return 230ms at Overshoot(1.25); haptics wired on the
+  settings page - tick on rows that flip something, confirm/reject on the safety check.
+- §7 haze: home, settings, gallery grid and browse all wear it now.
+- §8 back: platform `OnBackInvokedDispatcher`, sheet then subscreen then exit, 24dp side zones,
+  220ms in / 180ms out timed from the first frame.
+- §9 icon: unchanged, his own 303.
+- Settings: status muted when off with red only for a fault, the 303 mark gold like home, and the
+  empty preview collapsed from a 190dp block to a 56dp placeholder row.
+
+Built + signed: `/downloads/fishbot-174.apk`, 174 / 1.7.51, 1,634,168 bytes.
+
+Repo: the tree had no git history at all. Initialised on `main`, committed on top of the remote's
+`c456b53`, and pushed as `b8ee03c5af36df616cf3690d1764430ff562b3e2`. The first push was refused
+because the token had no `workflow` scope and the tree's `.github/workflows/build.yml` differed from
+the repo's; the repo's copy was restored into the commit (local edits kept at
+`/workspace/fishbot-local-build-workflow.yml`) and the push then went through. Never force.
+
+STILL TO DO: bubble redraw; press feel, tap targets and the panel checked on his phone (no device
+here); the capsule word question is still open with him.
