@@ -185,6 +185,23 @@ object CardBlur {
      * The page drawn small, blurred, ready to be shown through glass. The card and the edge bands
      * both come through here, so there is one capture path in the app, not two.
      */
+    /** Captures one view, not the whole window: the page's content, never the band itself. */
+    fun captureView(source: View, skip: View): Bitmap? = runCatching {
+        captures++
+        val smallW = (source.width * SCALE).toInt().coerceAtLeast(1)
+        val smallH = (source.height * SCALE).toInt().coerceAtLeast(1)
+        if (smallW <= 1 || smallH <= 1) return null
+        val bmp = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.scale(SCALE, SCALE)
+        val alpha = skip.alpha
+        skip.alpha = 0f
+        runCatching { source.draw(canvas) }
+        skip.alpha = alpha
+        boxBlur(bmp, BLUR_RADIUS)
+        bmp
+    }.getOrNull()
+
     fun capturePage(activity: Activity, skip: View): Bitmap? = runCatching {
         captures++
         val root = activity.window?.decorView ?: return null

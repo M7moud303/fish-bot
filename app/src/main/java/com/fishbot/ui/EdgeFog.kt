@@ -27,6 +27,15 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     private val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
     }
+    /**
+     * The page's own content, which is what this band captures. Never the decor: the band lives in
+     * the decor, so drawing the decor would draw the band into its own capture and recurse.
+     */
+    var contentSource: View? = null
+
+    /** True when there is a capture to draw. The harness asserts this rather than eyeballing it. */
+    val hasCapture: Boolean get() = bitmap != null
+
     private var bitmap: Bitmap? = null
 
     /**
@@ -46,6 +55,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     }
 
     private var pending: Runnable? = null
+    private val retry = Runnable { refresh(act) }
     private var pendingCapture = false
     private var lastCaptureAt = 0L
 
@@ -65,7 +75,9 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             return
         }
         lastCaptureAt = now
-        val fresh = CardBlur.capturePage(activity, this)
+        val source = contentSource
+        val fresh = if (source != null) CardBlur.captureView(source, this)
+                    else CardBlur.capturePage(activity, this)
         previous?.recycle()
         previous = bitmap
         bitmap = fresh
@@ -86,6 +98,12 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        // The window has a size now: this is the moment a capture is worth taking, and it is the
+        // one that used to be missed because the page pinned its card before the first layout.
+        if (w > 0 && h > 0) {
+            removeCallbacks(retry)
+            post(retry)
+        }
         if (h != builtForH) {
             builtForH = h
             // Full at the edge, gone before the inner end, and eased on the way: two stops left a
@@ -111,15 +129,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     }
 
     override fun onDraw(canvas: Canvas) {
-        val bmp = bitmap ?: run {
-            // No capture yet: the band has nothing to show. Ask for one on the next frame instead of
-            // staying empty - a page that pins its card before its first layout lands here.
-            if (isShown && !pendingCapture) {
-                pendingCapture = true
-                post { pendingCapture = false; refresh(act) }
-            }
-            return
-        }
+        val bmp = bitmap ?: return
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return

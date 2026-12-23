@@ -84,8 +84,8 @@ object EdgeToEdge {
 
         // A page whose first element sits under the top edge has nothing there to blur: on
         // settings that is the 303 card, so the top band is dropped rather than left doing nothing.
-        val top = EdgeFogView(activity, topEdge = true)
-        val bottom = EdgeFogView(activity, topEdge = false)
+        val top = EdgeFogView(activity, topEdge = true).apply { contentSource = scroll }
+        val bottom = EdgeFogView(activity, topEdge = false).apply { contentSource = scroll }
         if (topBand) {
             frame.addView(
                 top,
