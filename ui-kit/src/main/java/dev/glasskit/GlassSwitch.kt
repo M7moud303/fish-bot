@@ -150,12 +150,12 @@ class GlassSwitch @JvmOverloads constructor(
         canvas.drawRoundRect(rect, r, r, trackPaint)
         canvas.drawRoundRect(rect, r, r, rimPaint)
 
-        val radius = (r - dp(2)) * if (isPressed) 1.07f else 1f
+        val radius = (r * THUMB_FRACTION) * if (isPressed) 1.07f else 1f
         val cx = r + travel * (w - 2 * r)
-        canvas.drawCircle(cx, r + dp(1), radius, shadowPaint)
+        canvas.drawCircle(cx, r + r * 0.05f, radius, shadowPaint)
         canvas.drawCircle(cx, r, radius, thumbPaint)
         // On the hard frost the thumb is white on near-white, so it keeps its own edge.
-        if (checkedState) canvas.drawCircle(cx, r, radius - 0.5f * resources.displayMetrics.density, thumbEdge)
+        if (checkedState) canvas.drawCircle(cx, r, radius - r * 0.03f, thumbEdge)
 
         // 303 carved into the knob, low enough to stay clear of its top highlight and readable
         // whether the switch is on or off, because the knob is the same light surface in both.
@@ -201,8 +201,11 @@ class GlassSwitch @JvmOverloads constructor(
     private companion object {
         // White frost, two depths: off is a light frost, on is the hard frosted white he asked for.
         /** The one size and the one travel time every toggle in the app shares. */
-        const val WIDTH_DP = 58
+        // Width only: the capsule got shorter, the height and the round thumb stayed as they were.
+        const val WIDTH_DP = 52
         const val HEIGHT_DP = 30
         const val TRAVEL_MS = 160L
+        /** The thumb is this share of the track's half-height, so it scales with the switch. */
+        const val THUMB_FRACTION = 0.86f
     }
 }
