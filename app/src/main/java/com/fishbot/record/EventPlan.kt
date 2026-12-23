@@ -1,0 +1,55 @@
+package com.fishbot.record
+
+/**
+ * A step whose outcome is decided when it runs, not when it was taught.
+ *
+ * Most steps are fixed: tap this, wait, swipe. A few depend on what the screen says at that moment -
+ * look at the collection and take what is missing, pick a choice that is not always the same, use a
+ * count that changes. Those are modelled as one kind of step, [StepKind.RESOLVE], carrying the name
+ * of the resolver that settles it. An event is then simply an ordered list of steps that may or may
+ * not contain one, so nothing is special-cased by name and fishing is only an example of an event
+ * that happens to contain one.
+ */
+enum class StepKind {
+    TAP,
+    WAIT,
+    SWIPE,
+
+    /** Settled at run time by reading the screen; [Step.resolver] says how. */
+    RESOLVE
+}
+
+data class Step(
+    val kind: StepKind,
+    /** What the step is called on screen, for the log and for naming a stop. */
+    val label: String,
+    /** For [StepKind.RESOLVE] only: which resolver settles this step. Null on a fixed step. */
+    val resolver: String? = null
+) {
+    init {
+        require(kind == StepKind.RESOLVE || resolver == null) {
+            "a fixed step cannot carry a resolver"
+        }
+        require(kind != StepKind.RESOLVE || !resolver.isNullOrBlank()) {
+            "a resolved step has to name its resolver"
+        }
+    }
+}
+
+/**
+ * Reading an event's plan. Nothing here decides which events have resolved steps: that is whatever
+ * he taught, and the plan is read from the steps themselves rather than from a list of names.
+ */
+object EventPlan {
+
+    /** True when this step has to be settled at run time rather than followed. */
+    fun isResolved(step: Step): Boolean = step.kind == StepKind.RESOLVE
+
+    /** The resolvers an event's steps will need, in the order they are met. */
+    fun resolversIn(steps: List<Step>): List<String> =
+        steps.filter { isResolved(it) }.mapNotNull { it.resolver }
+
+    /** How many of the events in a set carry at least one resolved step. */
+    fun eventsWithResolvedSteps(plans: Map<String, List<Step>>): List<String> =
+        plans.filterValues { steps -> steps.any { isResolved(it) } }.keys.toList()
+}
