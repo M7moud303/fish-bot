@@ -21,7 +21,7 @@ import android.view.View
  * gradient so the edge is mist and the inner end is the page again. It refreshes when the page
  * stops scrolling, and it holds the last true frame while it moves.
  */
-class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activity) {
+class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : View(act) {
 
     private val capture = Paint(Paint.FILTER_BITMAP_FLAG)
     private val mask = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -46,6 +46,7 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
     }
 
     private var pending: Runnable? = null
+    private var pendingCapture = false
     private var lastCaptureAt = 0L
 
     /**
@@ -68,6 +69,10 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
         previous?.recycle()
         previous = bitmap
         bitmap = fresh
+        if (fresh == null) {
+            // The page had no size yet: try again shortly rather than staying blank.
+            postDelayed({ refresh(act) }, MIN_GAP_MS)
+        }
         fadeStart = System.currentTimeMillis()
         invalidate()
     }
@@ -106,7 +111,15 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
     }
 
     override fun onDraw(canvas: Canvas) {
-        val bmp = bitmap ?: return
+        val bmp = bitmap ?: run {
+            // No capture yet: the band has nothing to show. Ask for one on the next frame instead of
+            // staying empty - a page that pins its card before its first layout lands here.
+            if (isShown && !pendingCapture) {
+                pendingCapture = true
+                post { pendingCapture = false; refresh(act) }
+            }
+            return
+        }
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return

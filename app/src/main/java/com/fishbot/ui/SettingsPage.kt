@@ -222,6 +222,9 @@ class SettingsPage(
             mainScrollView.layoutParams = lp
         }
         mainScrollView.viewTreeObserver.addOnScrollChangedListener { underCardFog?.refresh(activity) }
+        // The first capture, once the page has a size: without it the band has nothing to draw and
+        // the row under the card shows through sharp.
+        underCardFog?.post { underCardFog?.refresh(activity) }
         // Insets arrive after the page is built: re-place the card when the page's padding settles.
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             val settled = mainScrollView.paddingTop.takeIf { it > 0 } ?: top
@@ -231,6 +234,7 @@ class SettingsPage(
             (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
                 if (it.topMargin != settled + height) { it.topMargin = settled + height; underCardFog?.layoutParams = it }
             }
+            underCardFog?.refresh(activity)
         }
     }
 
