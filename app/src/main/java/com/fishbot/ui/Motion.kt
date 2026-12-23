@@ -18,12 +18,12 @@ object Motion {
     private const val RISE_DP = 8f
 
     /** Cards settle in, one just after the other, instead of appearing all at once. */
-    fun settleIn(root: View, maxStaggered: Int = 12) {
+    fun settleIn(root: View, maxStaggered: Int = 12, delayMs: Long = 0L) {
         val cards = ArrayList<View>()
         collect(root, cards)
         val density = root.resources.displayMetrics.density
         cards.forEachIndexed { index, view ->
-            val delay = if (index < maxStaggered) index * STAGGER_MS else 0L
+            val delay = delayMs + if (index < maxStaggered) index * STAGGER_MS else 0L
             view.alpha = 0f
             view.translationY = RISE_DP * density
             view.animate()

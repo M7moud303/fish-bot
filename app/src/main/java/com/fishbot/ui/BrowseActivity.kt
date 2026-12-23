@@ -494,6 +494,7 @@ class BrowseActivity : Activity() {
         root.addView(sectionHeader("الحالة"))
         val frames = UiFrames.summary()
         if (frames.isNotEmpty()) root.addView(sub(frames))
+        if (PageTrace.lastBuildMs > 0) root.addView(sub("بناء الصفحه: ${PageTrace.lastBuildMs} مللي"))
         root.addView(sub(age))
         root.addView(
             sub(

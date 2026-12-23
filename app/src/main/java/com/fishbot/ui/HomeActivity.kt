@@ -117,8 +117,10 @@ class HomeActivity : Activity() {
             // is open does it leave the page. A panel being open never takes the gesture away.
             onBack = { if (!closeTopPanel()) openSettings() }
         )
+        val t0 = System.nanoTime()
         build()
         refresh()
+        PageTrace.lastBuildMs = (System.nanoTime() - t0) / 1_000_000L
         UiFrames.attach()
         PageTransition.enter(this, scroll)
     }

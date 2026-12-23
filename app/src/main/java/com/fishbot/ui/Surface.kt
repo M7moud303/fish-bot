@@ -257,6 +257,9 @@ object Surface {
         }
         walk(root)
         // The cards settle in, staggered, from the same place as the material.
-        Motion.settleIn(root)
+        // The window's own move is playing while the page is built. A stagger on top of it is two
+        // animations at once, which is what makes a transition read as a stutter: it waits for the
+        // window's 340ms to finish, then settles the cards.
+        Motion.settleIn(root, delayMs = PageTransition.ENTER_MS)
     }
 }

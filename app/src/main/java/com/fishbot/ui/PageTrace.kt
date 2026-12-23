@@ -7,6 +7,11 @@ package com.fishbot.ui
  */
 object PageTrace {
 
+    /** How long the last page took to build before its first frame, in milliseconds. */
+    @Volatile
+    var lastBuildMs: Long = 0L
+
+
     private const val LIMIT = 40
     private val lines = ArrayDeque<String>()
 

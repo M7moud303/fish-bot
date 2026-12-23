@@ -23,8 +23,9 @@ object UiFrames {
             if (!running) return
             if (lastFrame != 0L) {
                 val ms = (frameTimeNanos - lastFrame) / 1_000_000L
-                // A gap longer than 500ms is the app being away, not a slow frame.
-                if (ms in 0..500) {
+                // A long gap IS the lag he feels: a 300ms freeze while a page is built is exactly
+                // the frame that must not be thrown away. Only a gap past 5s is the app being away.
+                if (ms in 0..5000) {
                     samples[cursor] = ms
                     cursor = (cursor + 1) % CAPACITY
                     if (count < CAPACITY) count++
@@ -63,6 +64,7 @@ object UiFrames {
         val p50 = copy[(count * 0.50).toInt().coerceAtMost(count - 1)]
         val p95 = copy[(count * 0.95).toInt().coerceAtMost(count - 1)]
         val worst = copy[count - 1]
-        return "الإطار: وسط $p50 • 95% $p95 • أسوأ $worst مللي"
+        val over = copy.count { it > 32 }
+        return "الإطار: وسط $p50 • 95% $p95 • أسوأ $worst مللي • $over فريم فوق 32"
     }
 }
