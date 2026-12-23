@@ -55,4 +55,36 @@ class SettingsPinTest {
         fog(root, a)
         shot(root, "/tmp/render/settings-pin-after.png")
     }
+
+    /**
+     * The same page at the heavier radius, for the pair he picks from. Same scroll position, so the
+     * frame holds the card's bottom edge and the first row's top edge together - a band over empty
+     * background cannot show a difference, which is what made the earlier pair worthless.
+     */
+    @Test
+    fun pinnedWhileScrollingHeavy() {
+        try {
+            com.fishbot.ui.EdgeFogView.defaultRadiusScale = 3
+            com.fishbot.ui.AppBackdrop.hue = 226f
+            com.fishbot.ui.PageTransition.enabled = false
+            val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val dm = a.resources.displayMetrics
+            val root = a.window.decorView
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            fog(root, a)
+            val sv = a.findViewById<android.widget.ScrollView>(com.fishbot.R.id.mainScrollView)
+            sv?.scrollTo(0, 520)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            fog(root, a)
+            shot(root, "/tmp/render/settings-pin-heavy.png")
+        } finally {
+            com.fishbot.ui.EdgeFogView.defaultRadiusScale = 1
+        }
+    }
 }
