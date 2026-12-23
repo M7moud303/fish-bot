@@ -16,7 +16,10 @@ enum class StepKind {
     SWIPE,
 
     /** Settled at run time by reading the screen; [Step.resolver] says how. */
-    RESOLVE
+    RESOLVE,
+
+    /** Another event that has to be done first; [Step.resolver] holds its normalised key. */
+    REQUIRES
 }
 
 data class Step(
@@ -27,11 +30,12 @@ data class Step(
     val resolver: String? = null
 ) {
     init {
-        require(kind == StepKind.RESOLVE || resolver == null) {
+        val named = kind == StepKind.RESOLVE || kind == StepKind.REQUIRES
+        require(named || resolver == null) {
             "a fixed step cannot carry a resolver"
         }
-        require(kind != StepKind.RESOLVE || !resolver.isNullOrBlank()) {
-            "a resolved step has to name its resolver"
+        require(!named || !resolver.isNullOrBlank()) {
+            "a resolved or required step has to name its resolver"
         }
     }
 }
