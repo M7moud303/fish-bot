@@ -213,7 +213,9 @@ class HomeActivity : Activity() {
         root.addView(headerBlock())
         root.addView(metricsRow())
         root.addView(accountSelector())
-        root.addView(runSelector())
+        // No standalone run row: an event is run from the events list like every other event, and
+        // no event gets a row of its own. Navigation is the swipe, so there is no settings row
+        // either - a row whose only job is to open another screen is a button we removed on purpose.
         if (!rowsLoaded) {
             renderStatus()
             return
@@ -225,7 +227,6 @@ class HomeActivity : Activity() {
             return
         }
         root.addView(eventsKey())
-        root.addView(settingsRow())
         // The state belongs on the first frame, not one tick later.
         renderStatus()
     }
@@ -508,6 +509,9 @@ class HomeActivity : Activity() {
                 title = "الحساب",
                 value = value,
                 open = accountsOpen,
+                // His gold treatment, the same one the run row carried: accounts and events are
+                // the two rows that matter, and they read as one family with it.
+                primary = true,
                 iconRes = com.fishbot.R.drawable.ic_line_person,
                 lit = taughtAccounts.isNotEmpty(),
                 onTap = {
@@ -524,14 +528,11 @@ class HomeActivity : Activity() {
         if (accountsOpen) {
             val opened = ArrayList<android.view.View>()
             for (id in taughtAccounts) {
+                // Display only: accounts are added, edited and taught in the settings list, and
+                // the home card never opens one of those flows. A tap here does nothing at all.
                 val row = optionRow(
                     text = AccountStore.label(this, id) + if (id == active) " ✓" else "",
-                    onTap = {
-                        AccountStore.setActive(this, id)
-                        accountsOpen = false
-                        build()
-                        refresh()
-                    }
+                    onTap = null
                 )
                 box.addView(row)
                 opened.add(row)
@@ -748,15 +749,16 @@ class HomeActivity : Activity() {
     }
 
     /** One choice inside an open selector. */
-    private fun optionRow(text: String, onTap: () -> Unit): LinearLayout {
+    private fun optionRow(text: String, onTap: (() -> Unit)?): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             background = surface()
             setPadding(dp(16), dp(12), dp(16), dp(12))
-            isClickable = true
-            setOnClickListener { onTap() }
+            // A null tap makes the row a label: nothing to press, nothing to open.
+            isClickable = onTap != null
+            if (onTap != null) setOnClickListener { onTap() }
         }
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -785,6 +787,7 @@ class HomeActivity : Activity() {
                 title = "الأحداث",
                 value = "(${rows.size})",
                 open = eventsOpen,
+                primary = true,
                 onTap = {
                     eventsOpen = !eventsOpen
                     runOpen = false

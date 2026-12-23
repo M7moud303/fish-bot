@@ -31,6 +31,9 @@ sealed class LoopEnd {
     data class NothingToTake(val ran: Int, val event: String) : LoopEnd()
 }
 
+/** One event's own result. Events are separate units: one failing never speaks for another. */
+data class EventOutcome(val event: String, val ok: Boolean, val reason: String = "")
+
 class EventLoop(
     private val rows: List<LoopEvent>,
     /** How many events one loop may run. His number, not mine; five is the starting default. */
@@ -67,4 +70,25 @@ class EventLoop(
     fun emptyCollection(event: String): LoopEnd = LoopEnd.NothingToTake(ran, event)
 
     val ranCount: Int get() = ran
+
+    private val outcomes = ArrayList<EventOutcome>()
+
+    /** Each event reports for itself, and a failure is recorded rather than ending the loop. */
+    fun record(event: String, ok: Boolean, reason: String = "") {
+        outcomes.add(EventOutcome(event, ok, reason))
+    }
+
+    /** The end line: every event's own result, then what stopped the loop. */
+    fun endLine(end: LoopEnd): String {
+        val each = outcomes.joinToString(" • ") { o ->
+            if (o.ok) "${o.event}: تمام" else "${o.event}: وقف — ${o.reason}"
+        }
+        val stop = when (end) {
+            is LoopEnd.NothingAvailable -> "مفيش احداث متاحه"
+            is LoopEnd.LimitReached -> end.reason
+            is LoopEnd.ConditionNeverTrue -> "الشرط «${end.condition}» محصلش في ${end.event}"
+            is LoopEnd.NothingToTake -> "مفيش ناقص في المجره لـ${end.event}"
+        }
+        return listOf(each, stop).filter { it.isNotEmpty() }.joinToString("\n")
+    }
 }

@@ -58,6 +58,19 @@ class EventLoopTest {
     }
 
     @Test
+    fun oneEventFailingDoesNotSpeakForTheOthers() {
+        val loop = EventLoop(rows)
+        loop.start(0)
+        assertTrue(loop.next(10) is com.fishbot.record.LoopEvent)
+        loop.record("الصيد العادي", ok = false, reason = "الشرط محصلش")
+        assertTrue(loop.next(20) is com.fishbot.record.LoopEvent)
+        loop.record("الصيد بالرمح في البحر المفتوح", ok = true)
+        val line = loop.endLine(LoopEnd.NothingAvailable(loop.ranCount))
+        assertTrue(line.contains("الصيد العادي: وقف"))
+        assertTrue(line.contains("الصيد بالرمح في البحر المفتوح: تمام"))
+    }
+
+    @Test
     fun aStuckConditionAndAnEmptyCollectionAreNamedStops() {
         val loop = EventLoop(rows)
         loop.start(0)
