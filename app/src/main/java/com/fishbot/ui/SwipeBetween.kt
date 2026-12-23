@@ -39,6 +39,11 @@ object SwipeBetween {
      */
     private const val EDGE_DP = 24f
 
+    /** Which way a horizontal drag means. Left is deeper, right is back - one mapping, testable. */
+    enum class Direction { DEEPER, BACK }
+
+    fun direction(dx: Float): Direction = if (dx < 0f) Direction.DEEPER else Direction.BACK
+
     fun detector(
         context: Context,
         canGo: () -> Boolean = { true },
@@ -60,8 +65,11 @@ object SwipeBetween {
             if (fired || !canGo()) return
             fired = true
             PageTrace.add("swipe dx=${dx.toInt()} dir=" + (if (dx < 0) "fwd" else "back"))
-            // Right to left goes forward; left to right is the way back.
-            if (dx < 0) onForward() else onBack()
+            // Right to left goes deeper; left to right is the way back. One place decides it.
+            when (direction(dx)) {
+                Direction.DEEPER -> onForward()
+                Direction.BACK -> onBack()
+            }
         }
 
         return GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
