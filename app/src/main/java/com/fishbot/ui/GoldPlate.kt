@@ -39,8 +39,6 @@ class GoldPlate(
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
     private val depth = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    /** The fog the floating card sits in: a wide, soft, dark ring under the rim. */
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     /** Glass seen edge-on: the inner shadow that gives the pane thickness at its edges. */
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -113,13 +111,10 @@ class GoldPlate(
             floatArrayOf(0f, 0.18f, 0.72f, 1f), Shader.TileMode.CLAMP
         )
 
-        // The fog the card floats in: a wide soft dark ring. Its inner half is covered by the body
-        // drawn after it, so what shows is only the part just outside the card, dying out.
-        halo.strokeWidth = Math.max(6f, h * 0.16f)
-        halo.color = 0xCC05050A.toInt()
-        halo.maskFilter = android.graphics.BlurMaskFilter(
-            Math.max(4f, h * 0.10f), android.graphics.BlurMaskFilter.Blur.NORMAL
-        )
+        // The fog around the floating edge is the card's own elevation shadow: a drawable cannot
+        // paint outside its bounds, so a ring drawn here would show only its inner half - which is
+        // what put two dark smudges inside the card's ends. The shadow is outside the view by
+        // definition, so that is where the fog lives.
 
         // The rim: 1dp of metal, bright at the top, matte gold at the bottom.
         rim.strokeWidth = Math.max(1f, density)
@@ -137,7 +132,6 @@ class GoldPlate(
     override fun draw(canvas: Canvas) {
         build()
         if (shape.isEmpty) return
-        canvas.drawPath(shape, halo)
         canvas.drawPath(shape, body)
         canvas.drawPath(shape, tint)
         canvas.drawPath(shape, sheen)

@@ -61,6 +61,10 @@ object Mark303 {
         // laid over the blur. Opaque metal was the wrong answer - he wants glass with a high
         // proportion of real blur, and the same card on both pages.
         CardBlur.install(activity, box, scrollHost)
+        // The same float as home's card: the shadow is drawn outside the card, so the blur clip is
+        // released and the outline is the card's own corner.
+        box.clipToOutline = false
+        box.elevation = 10f * density
         box.addView(
             TextView(activity).apply {
                 text = "303"

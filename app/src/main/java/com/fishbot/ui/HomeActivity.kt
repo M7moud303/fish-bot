@@ -367,9 +367,7 @@ class HomeActivity : Activity() {
             com.fishbot.capture.CaptureService.setAutopilot(true)
             Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
         }
-        // The same gold glass as the 303, from the same implementation: same radius, same rim,
-        // same sheen, same blur behind it, and floating on the page the same way.
-        floatingGold(autopilot)
+        // A plain row, like every other one: the gold belongs to the 303 card and to nothing else.
         box.addView(autopilot)
         return box
     }
