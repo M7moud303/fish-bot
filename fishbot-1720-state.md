@@ -343,3 +343,21 @@ the repo's; the repo's copy was restored into the commit (local edits kept at
 
 STILL TO DO: bubble redraw; press feel, tap targets and the panel checked on his phone (no device
 here); the capsule word question is still open with him.
+
+## 12:29 — 175 / 1.7.52: the hero card is a card
+
+He circled the 303 hero on home and asked "شايف دا؟". It was not a card: it was two `GlassView`
+layers (the bubble's 5-layer glass, with its own body tint and a radial light bloom) plus a state
+cross-fade through them. That is the grey plate with the smudge in his screenshot.
+
+Now `badge.background = Surface.card(this)`, the same call as every other card. Sampled in the
+render (1233x2673): hero body #121317 at left, centre and right; KPI cards #121317; row card
+#121418; specular #212226 at the top edge falling to #121317 by 35% of the height. The digits are
+#D4AF37 at 24sp bold. The glass layers, their fields and `crossFadeBadge` are deleted.
+
+State colour no longer lives on the card or the digits - the dot and the island word carry it.
+`Mark303.badge(glass = true)` is now dead code (nothing calls it). The bubble over the game still
+uses `Surface.disc` + `SquircleDrawable`; left alone on purpose, reported to him.
+
+Built + signed: `/downloads/fishbot-175.apk`, 175 / 1.7.52, 1,634,168 bytes.
+Pushed: `518c5bbcb6e58136c847ed8b6a5b2d10954ee15b` on main.
