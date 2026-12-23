@@ -112,10 +112,10 @@ class HomeActivity : Activity() {
         // capture never takes the gesture away from him.
         swipe = SwipeBetween.detector(
             this,
+            // Home is the parent: leftward goes deeper into settings, rightward has nothing to go
+            // back to. A rightward swipe still closes an open panel first, which is its only job.
             onForward = { openSettings() },
-            // Left to right is the way back: the panel on top closes first, and only when nothing
-            // is open does it leave the page. A panel being open never takes the gesture away.
-            onBack = { if (!closeTopPanel()) openSettings() }
+            onBack = { closeTopPanel() }
         )
         val t0 = System.nanoTime()
         build()

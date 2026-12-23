@@ -30,6 +30,8 @@ import java.io.File
  */
 class BrowseActivity : Activity() {
 
+    private var interactiveBack: InteractiveBack? = null
+
     private lateinit var root: LinearLayout
     private var pendingIdentityAccount: String? = null
     private var pendingIdentityTeach: String? = null
@@ -41,12 +43,14 @@ class BrowseActivity : Activity() {
     private var closing = false
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (interactiveBack?.onTouch(ev) == true) return true
         swipe?.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        interactiveBack = InteractiveBack(this, root) { moved -> closePage(moved) }
         Back.install(this) { closePage() }
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
@@ -1126,13 +1130,14 @@ class BrowseActivity : Activity() {
     }
 
     /** One step back: the page slides out and the one below is left untouched. */
-    private fun closePage() {
+    private fun closePage(alreadyMoved: Boolean = false) {
         if (closing || isFinishing) return
         closing = true
         // The window's own 180ms move takes the page out; nothing slides inside it.
         finish()
         @Suppress("DEPRECATION")
-        overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
+        if (alreadyMoved) overridePendingTransition(0, 0)
+        else overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
     }
 
     @Suppress("DEPRECATION")

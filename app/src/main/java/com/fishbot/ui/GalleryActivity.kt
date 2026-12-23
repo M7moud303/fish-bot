@@ -50,6 +50,7 @@ class GalleryActivity : Activity() {
     private var pendingDeleteFrames: List<Frame> = emptyList()
     private var retryDeleteAfterApproval = false
     private var swipe: android.view.GestureDetector? = null
+    private var interactiveBack: InteractiveBack? = null
 
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
@@ -92,12 +93,13 @@ class GalleryActivity : Activity() {
     }
 
     /** One step back: the gallery slides out over the field, and the page below is untouched. */
-    private fun closePage() {
+    private fun closePage(alreadyMoved: Boolean = false) {
         if (closing || isFinishing) return
         closing = true
         finish()
         @Suppress("DEPRECATION")
-        overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
+        if (alreadyMoved) overridePendingTransition(0, 0)
+        else overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
     }
 
     @Suppress("DEPRECATION")
@@ -106,6 +108,7 @@ class GalleryActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (interactiveBack?.onTouch(ev) == true) return true
         swipe?.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
@@ -113,6 +116,7 @@ class GalleryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        interactiveBack = InteractiveBack(this, findViewById(R.id.galleryRoot)) { moved -> closePage(moved) }
         Back.install(this) { closePage() }
         setContentView(R.layout.activity_gallery)
 

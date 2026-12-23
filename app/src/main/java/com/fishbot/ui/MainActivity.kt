@@ -296,9 +296,12 @@ class MainActivity : Activity() {
         }
         restructurePage()
         // Swiping either way goes back to the home page, whether a panel is open or not.
+        interactiveBack = InteractiveBack(this, mainScrollView) { moved -> backToHome(moved) }
         swipe = SwipeBetween.detector(
             this,
-            onForward = { backToHome() },
+            // One direction per meaning: rightward is back to home, leftward is nothing, because
+            // settings has no deeper page of its own - its rows open pages, the swipe does not.
+            onForward = { },
             onBack = { backToHome() }
         )
         // Pure black, no bar and no strip: scrolling only shrinks 303 and tightens the pill under
@@ -1108,23 +1111,28 @@ class MainActivity : Activity() {
 
     /** One step back to the page this one was opened from. */
     private var swipe: android.view.GestureDetector? = null
+    private var interactiveBack: InteractiveBack? = null
 
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        // The interactive back owns a horizontal drag from the first few pixels; the old
+        // detector only sees the events it does not take, so a drag is never counted twice.
+        if (interactiveBack?.onTouch(ev) == true) return true
         swipe?.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
 
     /** Back to the page he came from: it slides away, and the page below is exactly as it was. */
-    private fun backToHome() {
+    private fun backToHome(alreadyMoved: Boolean = false) {
         if (closing || isFinishing) return
         closing = true
         // The window's own 180ms move takes the whole page out, header and list together.
         finish()
         @Suppress("DEPRECATION")
-        overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
+        if (alreadyMoved) overridePendingTransition(0, 0)
+        else overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
     }
 
     /** The hardware back is the same move as the swipe, so a page never leaves without it. */
