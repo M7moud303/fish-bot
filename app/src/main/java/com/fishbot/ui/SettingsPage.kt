@@ -189,7 +189,7 @@ class SettingsPage(
             ))
             underCardFog = EdgeFogView(activity, topEdge = false).also { fog ->
                 it.addView(fog, android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT, (56 * density).toInt()
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT, (96 * density).toInt()
                 ))
             }
         }
@@ -202,7 +202,8 @@ class SettingsPage(
         val height = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
         // The card sits where it sat before it was hoisted: at the top of the page's content, below
         // the status bar. A flat 14dp put its rim against the window edge and cut it.
-        val top = mainScrollView.paddingTop.takeIf { it > 0 } ?: (14 * density).toInt()
+        val top = (mainScrollView.paddingTop.takeIf { it > 0 } ?: (14 * density).toInt()) +
+            (28 * density).toInt()
         banner.layoutParams = android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT, height
         ).apply {
@@ -215,6 +216,11 @@ class SettingsPage(
         overlay.addView(banner)
         underCardFog?.layoutParams = (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)
             ?.apply { topMargin = top + height }
+        // The list is clipped to the card's bottom edge: nothing can draw above the card.
+        (mainScrollView.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+            lp.topMargin = top + height
+            mainScrollView.layoutParams = lp
+        }
         mainScrollView.viewTreeObserver.addOnScrollChangedListener { underCardFog?.refresh(activity) }
         // Insets arrive after the page is built: re-place the card when the page's padding settles.
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->

@@ -707,7 +707,7 @@ class HomeActivity : Activity(), PageHost {
             ))
             underCardFog = EdgeFogView(this, topEdge = false)
             cardOverlay.addView(underCardFog, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, (56 * density).toInt()
+                FrameLayout.LayoutParams.MATCH_PARENT, (96 * density).toInt()
             ))
         }
         hoistCard(card, density)
@@ -734,7 +734,7 @@ class HomeActivity : Activity(), PageHost {
         )
         cardOverlay.addView(card)
         underCardFog.layoutParams = (underCardFog.layoutParams as FrameLayout.LayoutParams).apply {
-            height = (56 * density).toInt()
+            height = (96 * density).toInt()
         }
         // The card sits where it sat before it was hoisted: at the top of the page's content, which
         // starts below the status bar. A flat 14dp put its rim against the window edge and cut it.
@@ -749,12 +749,23 @@ class HomeActivity : Activity(), PageHost {
         val density = resources.displayMetrics.density
         // The scroll's padding already carries the status bar plus the page's own 12dp, which is
         // exactly where the card lived before it was lifted out.
-        val top = pageScroll.paddingTop.takeIf { it > 0 } ?: (14 * density).toInt()
+        // Lower than the page's content top: he has asked twice, and the clip below is what makes
+        // it safe - nothing can draw above the card however low it sits.
+        val top = (pageScroll.paddingTop.takeIf { it > 0 } ?: (14 * density).toInt()) +
+            (28 * density).toInt()
         (cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams as? FrameLayout.LayoutParams)
             ?.let { lp -> lp.topMargin = top; cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams = lp }
         (underCardFog.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.topMargin = top + height
             underCardFog.layoutParams = lp
+        }
+        // The list starts at the card's bottom edge, so a scrolled row can never appear above the
+        // card. The rows still pass under it - the band below the card is where they go.
+        (pageScroll.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            if (lp.topMargin != top + height) {
+                lp.topMargin = top + height
+                pageScroll.layoutParams = lp
+            }
         }
     }
 
