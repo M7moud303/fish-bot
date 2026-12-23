@@ -31,7 +31,7 @@ object EdgeToEdge {
     private const val BOTTOM_MID = 0.55f
 
     /** Bars transparent, page behind them, haze strips at both edges, one insets listener. */
-    fun setup(activity: Activity, scroll: View) {
+    fun setup(activity: Activity, scroll: View, topBand: Boolean = true) {
         val window = activity.window
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -76,14 +76,18 @@ object EdgeToEdge {
             created
         }
 
+        // A page whose first element sits under the top edge has nothing there to blur: on
+        // settings that is the 303 card, so the top band is dropped rather than left doing nothing.
         val top = EdgeFogView(activity, topEdge = true)
         val bottom = EdgeFogView(activity, topEdge = false)
-        frame.addView(
-            top,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOP_EXTRA_DP)).apply {
-                gravity = android.view.Gravity.TOP
-            }
-        )
+        if (topBand) {
+            frame.addView(
+                top,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOP_EXTRA_DP)).apply {
+                    gravity = android.view.Gravity.TOP
+                }
+            )
+        }
         frame.addView(
             bottom,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_EXTRA_DP)).apply {
@@ -120,7 +124,7 @@ object EdgeToEdge {
                 @Suppress("DEPRECATION")
                 bottomInset = insets.systemWindowInsetBottom
             }
-            top.layoutParams = (top.layoutParams as FrameLayout.LayoutParams).apply {
+            if (topBand) top.layoutParams = (top.layoutParams as FrameLayout.LayoutParams).apply {
                 height = topInset + dp(TOP_EXTRA_DP)
             }
             bottom.layoutParams = (bottom.layoutParams as FrameLayout.LayoutParams).apply {

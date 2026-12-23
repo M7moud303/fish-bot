@@ -426,7 +426,7 @@ class SettingsPage(
      * left visible and transparent, so the page is painted behind it instead of showing a band.
      */
     private fun setupEdgeToEdge() {
-        EdgeToEdge.setup(activity, findViewById(R.id.mainScrollView))
+        EdgeToEdge.setup(activity, findViewById(R.id.mainScrollView), topBand = false)
         UiFrames.attach()
         // The two edges fade, so cards slide under the bars instead of being cut at them.
     }
