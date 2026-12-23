@@ -19,17 +19,20 @@ enum class StepKind {
     RESOLVE,
 
     /** Another event that has to be done first; [Step.resolver] holds its normalised key. */
-    REQUIRES
+    REQUIRES,
+
+    /** Take what the collection said was missing. Settled by that check, so it names no resolver. */
+    TAKE_MISSING
 }
 
 data class Step(
     val kind: StepKind,
     /** What the step is called on screen, for the log and for naming a stop. */
     val label: String,
-    /** Stable identity in the shared library, so an event can override this step by id. */
-    val id: String = label,
     /** For [StepKind.RESOLVE] only: which resolver settles this step. Null on a fixed step. */
-    val resolver: String? = null
+    val resolver: String? = null,
+    /** Stable identity in the shared library, so an event can override this step by id. */
+    val id: String = label
 ) {
     init {
         val named = kind == StepKind.RESOLVE || kind == StepKind.REQUIRES

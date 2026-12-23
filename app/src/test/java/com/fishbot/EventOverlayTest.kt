@@ -12,9 +12,9 @@ import org.junit.Test
 class EventOverlayTest {
 
     private val shared = listOf(
-        Step(StepKind.TAP, "افتح الاحداث", "open-events"),
-        Step(StepKind.TAP, "اختار الحدث", "pick-event"),
-        Step(StepKind.WAIT, "استنى", "wait")
+        Step(StepKind.TAP, "افتح الاحداث", id = "open-events"),
+        Step(StepKind.TAP, "اختار الحدث", id = "pick-event"),
+        Step(StepKind.WAIT, "استنى", id = "wait")
     )
 
     @Test
@@ -26,7 +26,7 @@ class EventOverlayTest {
 
     @Test
     fun anEventCanAddItsOwnTouchAfterTheLibrary() {
-        val mine = Step(StepKind.TAP, "دوس على المجره", "my-collection")
+        val mine = Step(StepKind.TAP, "دوس على المجره", id = "my-collection")
         val resolved = EventOverlay.resolve(shared, own = listOf(mine))
         assertEquals(4, resolved.size)
         assertEquals(mine, resolved.last().step)
@@ -35,7 +35,7 @@ class EventOverlayTest {
 
     @Test
     fun anOverrideReplacesTheSharedStepInPlaceAndSaysSo() {
-        val replacement = Step(StepKind.TAP, "اختار حدث تاني", "pick-event")
+        val replacement = Step(StepKind.TAP, "اختار حدث تاني", id = "pick-event")
         val resolved = EventOverlay.resolve(shared, overrides = mapOf("pick-event" to replacement))
         assertEquals(replacement, resolved[1].step)
         assertTrue("the override has to be visible", resolved[1].overridden)

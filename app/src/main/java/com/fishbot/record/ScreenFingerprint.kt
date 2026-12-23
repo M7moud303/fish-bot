@@ -27,6 +27,20 @@ object ScreenFingerprint {
     private val ORDINAL = Regex("^حدث\\s*[0-9٠-٩]+$")
     private val COUNT = Regex("^[0-9٠-٩]+\\s*(خطوات|خطوة|حدث|أحداث|احداث)$")
 
+    /**
+     * Names that mean the same event. The farm is called "مزرعة نارسيا" on one screen and
+     * "مزرعة الإمبراطورية" on another; one event, one key, both labels resolving to it.
+     */
+    private val ALIASES = mapOf(
+        "مزرعة الامبراطوريه" to "مزرعة نارسيا"
+    )
+
+    /** The key with any alias resolved to its one event. */
+    fun canonical(raw: String): String {
+        val n = normalise(raw)
+        return ALIASES[n] ?: n
+    }
+
     fun normalise(raw: String): String {
         var s = raw.trim()
         // Diacritics and tatweel carry no identity.
@@ -58,7 +72,7 @@ object ScreenFingerprint {
     fun eventKey(texts: List<String>): String? =
         texts.filter { usable(it) }
             .maxByOrNull { normalise(it).length }
-            ?.let { normalise(it) }
+            ?.let { canonical(it) }
 
     /** The ordinal beside the name, kept apart: it says where the event sits, not which one it is. */
     fun eventOrdinal(texts: List<String>): Int? =
