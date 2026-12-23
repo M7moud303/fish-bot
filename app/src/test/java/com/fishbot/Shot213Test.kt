@@ -102,6 +102,10 @@ class Shot213Test {
         )
         com.fishbot.ui.NavTrace.onResumed(a)
         com.fishbot.ui.NavReadout.attach(a)
-        shot(a.window.decorView, "/tmp/render/v213-readout.png")
+        // Hidden state: only the handle is on the page.
+        shot(a.window.decorView, "/tmp/render/v214-readout-hidden.png")
+        // Visible state: a move just finished, so the readout is up.
+        com.fishbot.ui.NavReadout.refresh()
+        shot(a.window.decorView, "/tmp/render/v214-readout-shown.png")
     }
 }
