@@ -607,3 +607,19 @@ Built + signed: `/downloads/fishbot-187.apk`, 187 / 1.7.64, 1,523,670 bytes.
 Built + signed: `/downloads/fishbot-188.apk`, 188 / 1.7.65, 1,523,670 bytes.
 
 Still open: the accordion frames.
+
+## 14:29 — 189 / 1.7.66: black surfaces, the blur eased, sheen down
+
+He corrected the last two instructions: "انا بقول هنا علي الضبابيه" - he meant the blur, not the fill.
+
+- Fill back to black glass: #C2181A1F on a #000000 field, KPI tiles #AD1C1E24, panel #C2181A1F. Measured
+  on the home render: field 0, card centre 19, rim at the top edge 78.
+- The dialog backdrop blur eased: three box passes at radius 6 (was 12) in the 22%-scale bitmap, dim
+  0x66 (was 0x80) - shapes you can see but not read. It runs once when the dialog opens, not per frame.
+- Sheen one notch down: #24FFFFFF; measured at the card's top-left 50 (was 56, then 78).
+- Limit, reported to him: the floating bubble sits over another app's window, so Android gives it no
+  pixels to blur; that panel stays a dark fill.
+
+Built + signed: `/downloads/fishbot-189.apk`, 189 / 1.7.66, 1,523,670 bytes.
+
+Still open: the accordion frames.

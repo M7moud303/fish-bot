@@ -41,7 +41,7 @@ object Surface {
      * The overlay's fill: the app's dark glass held back enough that the game shows through it, but
      * a notch firmer than the pages so the panel stays easy to read over whatever is behind it.
      */
-    val PANEL_FILL = 0x38FFFFFF
+    val PANEL_FILL = 0xC2181A1F.toInt()
 
     /**
      * The card, as the reference has it: a flat dark translucency with no inner sheen at all, and a
@@ -51,20 +51,23 @@ object Surface {
     /** His table, locked: card fill 76%, secondary 68%, pressed 85% while touched. */
     // Water glass, not near-black: a light scrim over the field. On his screen #C2181A1F read as a
     // black page with faint shapes, so the fill is a translucent white now - visible, but quiet.
+    // Black glass, as he corrected: the surface is near-black and the shape reads from its rim and
+    // the soft corner light, not from the fill being lighter than the field.
     @JvmField
-    var ROW_FILL = 0x29FFFFFF
+    var ROW_FILL = 0xC2181A1F.toInt()
     private val ROW_FILL_BOTTOM get() = ROW_FILL
     @JvmField
-    var SECONDARY_FILL = 0x24FFFFFF
-    private val PRESSED_FILL = 0x3DFFFFFF
-    private val RIM_TOP = 0x2EFFFFFF
-    private const val RIM_BOTTOM = 0x0DFFFFFF
+    var SECONDARY_FILL = 0xAD1C1E24.toInt()
+    private val PRESSED_FILL = 0xD924272F.toInt()
+    // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
+    private val RIM_TOP = 0x3DFFFFFF
+    private const val RIM_BOTTOM = 0x14FFFFFF
     /**
      * His own numbers: a vertical gradient from #1AFFFFFF at the top edge to nothing by 35% of the
      * card's height, full width, with no radial anywhere.
      */
     @JvmField
-    var SPECULAR = 0x42FFFFFF
+    var SPECULAR = 0x24FFFFFF
     /** The inner divider: 12% white, half a dp. */
     const val DIVIDER = 0x1FFFFFFF
     private const val HIGHLIGHT = 0x33FFFFFF

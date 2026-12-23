@@ -23,10 +23,13 @@ object DialogField {
     private const val SCALE = 0.22f
 
     /** How dark the blurred page is left under the card. */
-    private const val DIM = 0x80
+    private const val DIM = 0x66
 
-    /** Blur radius in the small bitmap's pixels. Three passes of this is a strong blur. */
-    private const val RADIUS = 12
+    /**
+     * Blur radius in the small bitmap's pixels. Three passes of 6 is water glass: what is behind
+     * reads as shapes you can see but not read, instead of a grey field.
+     */
+    private const val RADIUS = 6
 
     /**
      * The page under this context, blurred, dimmed, ready to sit behind a dialog. Null when the
