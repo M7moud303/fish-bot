@@ -108,8 +108,12 @@ object CardBlur {
         holders.removeAll { it.card.get() == null }
 
         if (scrollHost != null) {
-            scrollHost.setOnScrollChangeListener { _, _, _, _, _ -> markMoving(holder) }
-            scrollHost.viewTreeObserver.addOnScrollChangedListener { markMoving(holder) }
+            // One listener for the page, not one per card. setOnScrollChangeListener replaces the
+            // previous one, so a rebuild cannot stack them; the tree-observer listener beside it
+            // could, and every dead card kept marking itself on every scroll.
+            scrollHost.setOnScrollChangeListener { _, _, _, _, _ ->
+                holders.forEach { live -> markMoving(live) }
+            }
         }
         // First frame: the page is laid out, so the capture is worth taking.
         card.post { capture(holder, force = true) }
