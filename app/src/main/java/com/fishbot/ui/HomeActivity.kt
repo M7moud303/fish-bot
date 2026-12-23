@@ -111,7 +111,6 @@ class HomeActivity : Activity() {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         setContentView(frame)
-        ScreenFog.install(this)
         // The field the glass sits on: one surface for the whole app, behind every page, drawn by
         // the page container rather than painted per page. Nothing blurs and nothing runs per frame.
         // It goes on after the page is set, or the page's own content lands on top of the glows.

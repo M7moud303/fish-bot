@@ -23,8 +23,8 @@ import android.widget.FrameLayout
  */
 object EdgeToEdge {
 
-    private const val TOP_EXTRA_DP = 36
-    private const val BOTTOM_EXTRA_DP = 40
+    private const val TOP_EXTRA_DP = 28
+    private const val BOTTOM_EXTRA_DP = 32
     private const val CONTENT_TOP_DP = 12
     private const val CONTENT_BOTTOM_DP = 24
     private const val TOP_MID = 0.45f
@@ -142,7 +142,7 @@ object EdgeToEdge {
     }
 
     /**
-     * One edge: a strip of black that fades out toward the content, at his stop positions.
+     * One edge: a strip of lifted mist that fades out toward the content, at his stop positions.
      *
      * Drawn by hand rather than with a GradientDrawable, because GradientDrawable only takes stop
      * positions from API 29 and this app runs below that. The gradient is built once per height.
@@ -162,10 +162,12 @@ object EdgeToEdge {
             if (h <= 0f) return
             if (builtForH != height) {
                 builtForH = height
+                // A lifted mist, not a black band: on a page this close to black a dark strip
+                // cannot read as fog at all. #1A1A22 at 80% at the very edge, gone by the inner end.
                 val colors = if (topEdge) {
-                    intArrayOf(0xE6000000.toInt(), 0x99000000.toInt(), Color.TRANSPARENT)
+                    intArrayOf(0xCC1A1A22.toInt(), 0x661A1A22, Color.TRANSPARENT)
                 } else {
-                    intArrayOf(Color.TRANSPARENT, 0x99000000.toInt(), 0xE6000000.toInt())
+                    intArrayOf(Color.TRANSPARENT, 0x661A1A22, 0xCC1A1A22.toInt())
                 }
                 paint.shader = android.graphics.LinearGradient(
                     0f, 0f, 0f, h,

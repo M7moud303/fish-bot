@@ -167,7 +167,6 @@ class SettingsPage(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        ScreenFog.install(activity)
         // The trace reports where this page's time goes, slice by slice.
         NavTrace.pageMark("بدأ")
         // A sub-screen goes back to home; an open dialog closes itself first. The registration is
