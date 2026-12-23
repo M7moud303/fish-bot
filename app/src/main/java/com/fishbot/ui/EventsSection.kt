@@ -96,7 +96,8 @@ class EventsSection(private val activity: Activity) {
         container.addView(monitorRow())
         container.addView(runButton())
         container.addView(recordButton())
-        container.addView(browseButton())
+        // The accounts-and-events row is gone: accounts are going away, and the events list is
+        // the page itself. The other three rows stay for now.
     }
 
     /**

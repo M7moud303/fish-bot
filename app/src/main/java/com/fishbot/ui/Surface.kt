@@ -54,10 +54,10 @@ object Surface {
     // Black glass, as he corrected: the surface is near-black and the shape reads from its rim and
     // the soft corner light, not from the fill being lighter than the field.
     @JvmField
-    var ROW_FILL = 0xC2181A1F.toInt()
+    var ROW_FILL = 0x9E181A1F.toInt()
     private val ROW_FILL_BOTTOM get() = ROW_FILL
     @JvmField
-    var SECONDARY_FILL = 0xAD1C1E24.toInt()
+    var SECONDARY_FILL = 0x7A1C1E24.toInt()
     private val PRESSED_FILL = 0xD924272F.toInt()
     // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
     private val RIM_TOP = 0x3DFFFFFF

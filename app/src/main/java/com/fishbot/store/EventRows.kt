@@ -64,7 +64,13 @@ object EventRows {
         val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return emptyList()
         // The bench flag comes with the row, read here on the caller's background thread, so the
         // screen never opens a second file per row to find out.
-        val own = files.sortedBy { it.name }.mapNotNull { file ->
+        // The one shared folder first: it is where a newly taught row lands, and where every row
+        // ends up once the account folders stop being read. The account folder is still read for
+        // anything not yet migrated, so nothing he taught disappears in the move.
+        val shared = SharedStore.rows(context)
+        val own = (shared + files.filter { f -> shared.none { it.name == f.name } })
+            .distinctBy { it.name }
+            .sortedBy { it.name }.mapNotNull { file ->
             read(file, file.nameWithoutExtension)?.let { row ->
                 row.copy(benched = EventStore.isBenched(context, row.id))
             }
@@ -96,7 +102,7 @@ object EventRows {
         accountId: String = AccountStore.active(context)
     ): Boolean {
         if (steps.isEmpty()) return false
-        val images = AccountStore.imagesDir(context, accountId).apply { mkdirs() }
+        val images = SharedStore.imagesDir(context).apply { mkdirs() }
         val array = JSONArray()
         var written = 0
         for ((i, step) in steps.withIndex()) {
@@ -230,6 +236,11 @@ object EventRows {
         val file = File(dir(context, accountId), "$rowId.json")
         file.parentFile?.mkdirs()
         file.writeJsonAtomic(json.toString(2))
+        // And the one shared folder, so a row taught now is already where every account reads it.
+        runCatching {
+            val shared = File(SharedStore.windowDir(context), "$rowId.json")
+            shared.writeJsonAtomic(json.toString(2))
+        }
         true
     } catch (e: Exception) {
         false

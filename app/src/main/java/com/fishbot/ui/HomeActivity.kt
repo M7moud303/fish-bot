@@ -102,7 +102,14 @@ class HomeActivity : Activity() {
         field = AppBackdrop.install(this)
         // One shared set of events across every account. The migration copies what he already
         // taught and leaves the old files alone; off the main thread, because it is file work.
-        Thread { runCatching { com.fishbot.store.GlobalEvents.migrate(this) } }.start()
+        // The harness draws one frame and never starts a run: the file work would only make it
+        // wait. On a phone this is off the main thread and idempotent.
+        if (PageTransition.enabled) {
+            Thread {
+                runCatching { com.fishbot.store.GlobalEvents.migrate(this) }
+                runCatching { com.fishbot.store.SharedStore.migrate(this) }
+            }.start()
+        }
         // The field runs from the top edge to the bottom edge, status bar included.
         EdgeToEdge.setup(this, scroll)
         // The two edges fade, so cards slide under the bars instead of being cut at them.

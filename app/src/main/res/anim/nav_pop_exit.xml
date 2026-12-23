@@ -2,6 +2,6 @@
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@interpolator/nav_curve"
     android:duration="280">
-    <translate android:fromXDelta="0" android:toXDelta="14%p" />
+    <translate android:fromXDelta="0" android:toXDelta="100%p" />
     <alpha android:fromAlpha="1" android:toAlpha="0.85" />
 </set>

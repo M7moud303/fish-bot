@@ -3,5 +3,5 @@
 <set xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@interpolator/nav_curve"
     android:duration="280">
-    <translate android:fromXDelta="-7%p" android:toXDelta="0" />
+    <translate android:fromXDelta="-30%p" android:toXDelta="0" />
 </set>
