@@ -413,7 +413,7 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = surface()
-            setPadding(dp(8), dp(16), dp(8), dp(16))
+            setPadding(dp(8), dp(20), dp(8), dp(20))
             com.iosfeel.IosMotion.applyPressEffect(this)
         }
         box.addView(

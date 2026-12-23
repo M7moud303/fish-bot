@@ -80,7 +80,8 @@ class GalleryActivity : Activity() {
 
     /** A tile is the same rounded rectangle as every other surface, with its picture inside it. */
     private fun roundTile(view: View) {
-        val radius = 14f * resources.displayMetrics.density
+        // The same corner as every other card: 28dp, circular.
+        val radius = 28f * resources.displayMetrics.density
         view.outlineProvider = object : android.view.ViewOutlineProvider() {
             override fun getOutline(v: View, outline: android.graphics.Outline) {
                 outline.setRoundRect(0, 0, v.width, v.height, radius)

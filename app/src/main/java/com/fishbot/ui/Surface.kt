@@ -60,7 +60,7 @@ object Surface {
      * card's height, full width, with no radial anywhere.
      */
     @JvmField
-    var SPECULAR = 0x1AFFFFFF
+    var SPECULAR = 0x2EFFFFFF
     /** The inner divider: 12% white, half a dp. */
     const val DIVIDER = 0x1FFFFFFF
     private const val HIGHLIGHT = 0x33FFFFFF
@@ -82,11 +82,11 @@ object Surface {
     // His latest measure: a corner should span about 0.25 of the card's height, the same softness as
     // the 303 badge, so the radii sit at 24dp on the 64dp rows and KPI tiles, 26dp on the cards and
     // 16dp on the inner buttons.
-    private const val CARD_RADIUS_DP = 26f
-    private const val ROW_RADIUS_DP = 24f
-    private const val KPI_RADIUS_DP = 24f
-    private const val ICON_RADIUS_DP = 12f
-    private const val BUTTON_RADIUS_DP = 16f
+    private const val CARD_RADIUS_DP = 30f
+    private const val ROW_RADIUS_DP = 28f
+    private const val KPI_RADIUS_DP = 28f
+    private const val ICON_RADIUS_DP = 14f
+    private const val BUTTON_RADIUS_DP = 20f
 
     /**
      * The row material: a normal rectangle, corners rounded a little, one fill and a two-tone edge.

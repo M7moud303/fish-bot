@@ -471,3 +471,22 @@ His two corrections, and the corner bug was real.
 Measured corner ratios (span / height, the way he measures): badge 0.241, KPI 0.213, wide row 0.177.
 
 Built + signed: `/downloads/fishbot-180.apk`, 180 / 1.7.57, 1,638,264 bytes.
+
+## 13:46 — 181 / 1.7.58: the whole app on the home look
+
+Home is his approved reference; everything else matches it in this build.
+
+- Rows and KPI tiles 72dp (were 64); gap 12dp and margins 16dp unchanged.
+- Radii 28dp rows/KPI, 30dp cards, 20dp buttons, 14dp icon backgrounds - circular arcs.
+- Sheen #2EFFFFFF (18%), an elliptical wash anchored at the top-left corner, 40% of the width and 35%
+  of the height, dying before the middle.
+- Gallery tiles take the same 28dp corner (were 14dp).
+
+Measured corner span / height: badge 0.241, KPI 0.233, wide row 0.177. Sheen across a wide row: rim
+70, then 55, 45, 32, body 20 from x=300 of 728.
+
+Still not converted: the floating bubble (Surface.disc ring + the kit's SquircleDrawable body). It is
+the overlay control he approved; converting it touches the drag and stop paths, so it waits for his
+word.
+
+Built + signed: `/downloads/fishbot-181.apk`, 181 / 1.7.58, 1,638,264 bytes.
