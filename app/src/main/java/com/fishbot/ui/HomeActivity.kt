@@ -74,6 +74,8 @@ class HomeActivity : Activity() {
     private var liveShown = false
     private var runOpen = false
     private var accountsOpen = false
+    /** Set by a toggle so the rebuild can animate the section it just opened. */
+    private var openSection: String? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -502,6 +504,7 @@ class HomeActivity : Activity() {
                 onTap = {
                     if (taughtAccounts.isNotEmpty()) {
                         accountsOpen = !accountsOpen
+                        openSection = "accounts"
                         build()
                     } else {
                         Say.show(this, "علّم حساب من صفحة الحسابات الأول")

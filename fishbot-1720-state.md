@@ -562,3 +562,20 @@ hashes printed and equal (`21418e4f...`).
 Open: the accordion height animation. The home page rebuilds itself on toggle (`build()`), so animating
 the opened section needs a post-build hook rather than a simple visibility animation - it touches the
 taught-row path, so it gets its own harness and its own build.
+
+## 14:22 — 186 / 1.7.63: the icon on the app's own material, and the navigation beat
+
+- Icon: same 303 and gold, new material - black field with the two ambient lights, the card at
+  #C2181A1F, the top-left sheen at #42FFFFFF dying before the middle, the 1dp rim #2EFFFFFF to
+  #0DFFFFFF. Adaptive background + foreground + monochrome at 432px and legacy square/round at five
+  densities; the card sits at 62% of the canvas, inside the safe zone. Previews in /downloads as
+  `icon-186-full.png`, `icon-186-masked.png`, `icon-186-sizes.png`.
+- Navigation: page move 240ms in and out (was 220/180), ease-out, no overshoot; the content fades up
+  40ms behind the page so the two do not land together. One direction language: back is the same move
+  reversed, and system back, the in-app back and the bubble all go through `PageTransition`.
+- Open: the accordion height animation. The home page rebuilds itself on toggle (`build()`), so the
+  section is constructed at full height and there is no view to grow. `Motion.expandHeight` and
+  `Motion.turnChevron` are written and waiting; wiring them means hooking the rebuilt section after
+  layout, which is the taught-row path, so it gets its own run and its own frames.
+
+Built + signed: `/downloads/fishbot-186.apk`, 186 / 1.7.63, 1,523,670 bytes.

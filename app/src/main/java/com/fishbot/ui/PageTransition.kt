@@ -18,8 +18,11 @@ import android.view.View
  */
 object PageTransition {
 
-    private const val IN_MS = 220f
-    private const val OUT_MS = 180f
+    // Calm: one beat in and the same beat out, no overshoot, and the content settles just after the
+    // page itself so the change reads as navigation rather than a redraw.
+    private const val IN_MS = 240f
+    private const val OUT_MS = 240f
+    private const val CONTENT_DELAY_MS = 40L
 
     /** Off in the render harness, where a page is drawn the moment it is built. */
     @JvmField
@@ -37,6 +40,15 @@ object PageTransition {
     fun enter(activity: Activity, page: View) {
         PageTrace.add("enter ${activity.javaClass.simpleName}/${page.javaClass.simpleName}")
         if (!enabled) return
+        // The page fades up over the same beat, starting a beat after the slide: the content lands
+        // slightly behind the page, which is what makes it read as navigation.
+        page.alpha = 0f
+        page.animate()
+            .alpha(1f)
+            .setStartDelay(CONTENT_DELAY_MS)
+            .setDuration(IN_MS.toLong())
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))
+            .start()
         val start = object : View.OnLayoutChangeListener {
             override fun onLayoutChange(
                 v: View, left: Int, top: Int, right: Int, bottom: Int,

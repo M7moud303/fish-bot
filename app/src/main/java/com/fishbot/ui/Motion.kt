@@ -36,6 +36,39 @@ object Motion {
         }
     }
 
+    /**
+     * An accordion opens by growing: the view's height runs from zero to its measured height, and the
+     * chevron beside it turns with it. Nothing else about the row changes, so the taught-row actions
+     * are untouched.
+     */
+    fun expandHeight(view: View, durationMs: Long = 220L) {
+        view.post {
+            val target = view.measuredHeight
+            if (target <= 0) return@post
+            val params = view.layoutParams
+            params.height = 0
+            view.layoutParams = params
+            val animator = android.animation.ValueAnimator.ofInt(0, target)
+            animator.duration = durationMs
+            animator.interpolator = DecelerateInterpolator(1.2f)
+            animator.addUpdateListener { a ->
+                val p = view.layoutParams
+                p.height = a.animatedValue as Int
+                view.layoutParams = p
+            }
+            animator.start()
+        }
+    }
+
+    /** The chevron turns as the section opens, at the same speed. */
+    fun turnChevron(chevron: View, open: Boolean, durationMs: Long = 220L) {
+        chevron.animate()
+            .rotation(if (open) 270f else 90f)
+            .setDuration(durationMs)
+            .setInterpolator(DecelerateInterpolator(1.2f))
+            .start()
+    }
+
     /** A dialog arrives from 0.96 rather than popping. */
     fun scaleIn(view: View) {
         view.alpha = 0f
