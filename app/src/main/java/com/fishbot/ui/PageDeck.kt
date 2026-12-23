@@ -25,6 +25,12 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     val homeSlot = FrameLayout(activity)
     val settingsSlot = FrameLayout(activity)
 
+    /**
+     * The stack, deepest first: index 0 is home, 1 is settings, and any page added later goes on
+     * top. Only the top two can be seen at once, which is all a move needs.
+     */
+    private val slots = ArrayList<FrameLayout>()
+
     /** 0 is home, 1 is settings. The only state the move has. */
     var progress = 0f
         private set
@@ -99,8 +105,23 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         addView(homeSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(settingsSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         settingsSlot.visibility = View.INVISIBLE
+        slots.add(homeSlot)
+        slots.add(settingsSlot)
         clipChildren = false
     }
+
+    /** Adds a page on top of the stack and returns its slot. Hidden until the deck travels to it. */
+    fun addPage(): FrameLayout {
+        val slot = FrameLayout(context)
+        slot.visibility = View.INVISIBLE
+        addView(slot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        slots.add(slot)
+        apply()
+        return slot
+    }
+
+    /** True once there is a page above the current one to travel to. */
+    val canGoDeeper: Boolean get() = top < slots.size - 1
 
     /** The settings page exists now: from here the deck can be dragged. */
     fun markReady() {
@@ -109,18 +130,33 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         apply()
     }
 
+    /** True when the deck is on its first page and nothing is showing above it. */
+    val atHome: Boolean get() = top == 0 && progress == 0f
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         width = w.coerceAtLeast(1)
         apply()
     }
 
-    /** Puts both pages where this progress says they are. No animation, no clock. */
+    /**
+     * Puts every page where this progress says it is. No animation, no clock.
+     *
+     * The current page sits at progress * width to the right, the page it is travelling to sits a
+     * full width to its left, and each page deeper again a width further left. With two pages this
+     * is the same arithmetic as before: home at p*w, settings at (p-1)*w.
+     */
     private fun apply() {
         val w = width.toFloat()
-        homeSlot.translationX = progress * w
-        settingsSlot.translationX = -(1f - progress) * w
+        slots.forEachIndexed { i, slot ->
+            val k = (i - top).toFloat()
+            slot.translationX = (progress - k) * w
+            slot.visibility = if (i <= top + 1) View.VISIBLE else View.INVISIBLE
+        }
         onProgress?.invoke(progress)
     }
+
+    /** Which page the deck is on: 0 home, 1 settings, and so on. */
+    private var top = 0
 
     /** The position the finger asks for, clamped to the two ends. */
     private fun setProgress(p: Float) {
@@ -257,6 +293,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         if (!ready || progress <= 0f) return
         settle(0f)
     }
+
 
     /** The render harness steps the deck to a position without a finger. */
     fun setProgressForTest(p: Float) {
