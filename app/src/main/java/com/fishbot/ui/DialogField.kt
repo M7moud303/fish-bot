@@ -29,7 +29,7 @@ object DialogField {
      * Blur radius in the small bitmap's pixels. Three passes of 6 is water glass: what is behind
      * reads as shapes you can see but not read, instead of a grey field.
      */
-    private const val RADIUS = 6
+    private const val RADIUS = 10
 
     /**
      * The page under this context, blurred, dimmed, ready to sit behind a dialog. Null when the

@@ -116,6 +116,7 @@ class HomeActivity : Activity() {
         )
         build()
         refresh()
+        UiFrames.attach()
         PageTransition.enter(this, scroll)
     }
 
@@ -177,8 +178,12 @@ class HomeActivity : Activity() {
         pressBack()
     }
 
-    /** Home lets the app exit, but not on the first press: the message says press again. */
+    /**
+     * Spec 8.2: an open sheet closes first, then the page is the last thing before the app exits.
+     * Home never leaves by accident: the exit itself still asks for a second press.
+     */
     private fun pressBack() {
+        if (closeTopPanel()) return
         val now = System.currentTimeMillis()
         if (now - backPressedAt < 2000L) {
             finish()
@@ -470,10 +475,9 @@ class HomeActivity : Activity() {
     private fun openSettings() {
         if (isFinishing) return
         startActivity(Intent(this, MainActivity::class.java))
-        // The page move is drawn by the app (PageTransition), so the platform's own window
-        // animation is switched off: one move, always the same one.
+        // Spec 8.5: the window moves 220ms, slide + fade. One move, always the same one.
         @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
     }
 
     /**

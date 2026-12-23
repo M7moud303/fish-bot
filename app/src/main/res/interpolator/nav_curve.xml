@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The page's easing: a gentle start, an even middle, a soft landing. Chosen because the frame
+     sheet showed the platform's decelerate curve had spent almost all its travel in the first
+     85ms, which is why a 340ms move still read as instant on the phone. -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.25"
+    android:controlY1="0.10"
+    android:controlX2="0.25"
+    android:controlY2="1.0" />

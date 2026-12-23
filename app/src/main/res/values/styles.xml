@@ -5,8 +5,8 @@
         <item name="android:colorPrimary">@color/card</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:windowBackground">@color/bg</item>
-        <!-- No window animation at all: the page move is drawn inside the app, and a platform or
-             OEM activity transition has nothing to substitute for it. -->
+        <!-- The move is the window's own: 220ms in, 180ms back, so the page travels on the
+             device instead of the new window appearing instantly. -->
         <item name="android:windowAnimationStyle">@style/Animation.FishBot</item>
 
         <item name="android:statusBarColor">@color/bg</item>
@@ -17,9 +17,9 @@
         <item name="android:textColorSecondary">@color/secondary</item>
     </style>
     <style name="Animation.FishBot" parent="@android:style/Animation.Activity">
-        <item name="android:activityOpenEnterAnimation">@null</item>
-        <item name="android:activityOpenExitAnimation">@null</item>
-        <item name="android:activityCloseEnterAnimation">@null</item>
-        <item name="android:activityCloseExitAnimation">@null</item>
+        <item name="android:activityOpenEnterAnimation">@anim/nav_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/nav_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/nav_pop_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/nav_pop_exit</item>
     </style>
 </resources>

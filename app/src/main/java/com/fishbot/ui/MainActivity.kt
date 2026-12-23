@@ -342,7 +342,7 @@ class MainActivity : Activity() {
         rowGallery.setOnClickListener {
             startActivity(Intent(this, GalleryActivity::class.java))
             @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
+            overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
         }
         findViewById<View>(R.id.rowTree).setOnClickListener {
             startActivity(
@@ -384,6 +384,7 @@ class MainActivity : Activity() {
      */
     private fun setupEdgeToEdge() {
         EdgeToEdge.setup(this, findViewById(R.id.mainScrollView))
+        UiFrames.attach()
         // The two edges fade, so cards slide under the bars instead of being cut at them.
         EdgeHaze.apply(this, findViewById(R.id.mainScrollView))
     }
@@ -1029,7 +1030,7 @@ class MainActivity : Activity() {
                         .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_ACCOUNTS)
                 )
                 @Suppress("DEPRECATION")
-                overridePendingTransition(0, 0)
+                overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
             }
         }
         accountRow.layoutParams = android.widget.LinearLayout.LayoutParams(
@@ -1120,12 +1121,10 @@ class MainActivity : Activity() {
     private fun backToHome() {
         if (closing || isFinishing) return
         closing = true
-        // The whole page moves out, not only its list: a list sliding inside a still header reads as a glitch.
-        PageTransition.leave(this, findViewById(android.R.id.content) ?: mainScrollView) {
-            finish()
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
-        }
+        // The window's own 180ms move takes the whole page out, header and list together.
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
     }
 
     /** The hardware back is the same move as the swipe, so a page never leaves without it. */

@@ -139,8 +139,29 @@ class BackdropView @JvmOverloads constructor(
             Shader.TileMode.CLAMP
         )
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+
+        // Two deep blooms, the only light behind the cards. They are what the glass has to show
+        // when it sits over this field: without them a card on black is a card on nothing.
+        paint.shader = RadialGradient(
+            w * 0.82f, h * 0.16f, 300f * density,
+            intArrayOf(BLOOM_COOL, Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = RadialGradient(
+            w * 0.12f, h * 0.62f, 260f * density,
+            intArrayOf(BLOOM_WARM, Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         paint.shader = null
         canvas.restore()
+
+        // The field is blurred once, here, at the spec's radius scaled into this small bitmap:
+        // 28dp on screen is 7px at quarter size. Baked, so the page pays nothing per frame.
+        boxBlur(bitmap, (BLUR_DP * density * scale / 2f).toInt().coerceAtLeast(1))
         invalidate()
     }
 
@@ -163,7 +184,49 @@ class BackdropView @JvmOverloads constructor(
         super.onDetachedFromWindow()
     }
 
+    /** Three box passes: a real Gaussian-looking blur, done once at build time. */
+    private fun boxBlur(bitmap: Bitmap, radius: Int) {
+        if (radius < 1) return
+        val w = bitmap.width
+        val h = bitmap.height
+        val pixels = IntArray(w * h)
+        bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+        val temp = IntArray(pixels.size)
+        repeat(3) {
+            blurPass(pixels, temp, w, h, radius, horizontal = true)
+            blurPass(temp, pixels, w, h, radius, horizontal = false)
+        }
+        bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+    }
+
+    private fun blurPass(src: IntArray, dst: IntArray, w: Int, h: Int, radius: Int, horizontal: Boolean) {
+        val span = radius * 2 + 1
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                var a = 0; var r = 0; var g = 0; var b = 0; var n = 0
+                for (k in -radius..radius) {
+                    val sx = if (horizontal) x + k else x
+                    val sy = if (horizontal) y else y + k
+                    if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue
+                    val c = src[sy * w + sx]
+                    a += c ushr 24 and 0xFF
+                    r += c ushr 16 and 0xFF
+                    g += c ushr 8 and 0xFF
+                    b += c and 0xFF
+                    n++
+                }
+                dst[y * w + x] = if (n == 0) src[y * w + x] else
+                    ((a / n) shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+            }
+        }
+    }
+
     companion object {
+        /** The spec's blur radius on the page's own field, in dp. */
+        const val BLUR_DP = 28f
+        /** Deep, barely there: a cool bloom upper right and a warm one lower left. */
+        private val BLOOM_COOL = Color.argb(0x16, 0x6C, 0x8D, 0xFF)
+        private val BLOOM_WARM = Color.argb(0x0C, 0xD4, 0xAF, 0x37)
         const val IDLE = 0
         const val CAPTURING = 1
         const val PAUSED = 2

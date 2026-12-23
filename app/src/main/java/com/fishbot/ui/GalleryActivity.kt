@@ -95,11 +95,9 @@ class GalleryActivity : Activity() {
     private fun closePage() {
         if (closing || isFinishing) return
         closing = true
-        PageTransition.leave(this, findViewById(R.id.galleryRoot)) {
-            finish()
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
-        }
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
     }
 
     @Suppress("DEPRECATION")

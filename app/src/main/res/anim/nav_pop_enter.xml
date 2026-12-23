@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Back is 280ms: the same move a little quicker, so it reads as the reverse of the open. -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@interpolator/nav_curve"
+    android:duration="280">
+    <translate android:fromXDelta="-7%p" android:toXDelta="0" />
+</set>

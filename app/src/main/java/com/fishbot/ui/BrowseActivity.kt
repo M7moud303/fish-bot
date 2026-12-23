@@ -1,5 +1,6 @@
 package com.fishbot.ui
 
+import com.fishbot.R
 import com.fishbot.capture.*
 import com.fishbot.record.*
 import com.fishbot.safety.*
@@ -491,6 +492,8 @@ class BrowseActivity : Activity() {
             "اتقرأ قبل ${seconds}ث من ${snap.packageName}"
         }
         root.addView(sectionHeader("الحالة"))
+        val frames = UiFrames.summary()
+        if (frames.isNotEmpty()) root.addView(sub(frames))
         root.addView(sub(age))
         root.addView(
             sub(
@@ -642,7 +645,7 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_MODE, rowId)
         startActivity(next)
         @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
     }
 
     private fun renderRow(accountId: String, rowId: String) {
@@ -1058,7 +1061,7 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_MODE, modeId)
         startActivity(next)
         @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
     }
 
     private fun button(text: String, action: () -> Unit): Button = Button(this).apply {
@@ -1125,11 +1128,10 @@ class BrowseActivity : Activity() {
     private fun closePage() {
         if (closing || isFinishing) return
         closing = true
-        PageTransition.leave(this, root) {
-            finish()
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
-        }
+        // The window's own 180ms move takes the page out; nothing slides inside it.
+        finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
     }
 
     @Suppress("DEPRECATION")
@@ -1144,7 +1146,7 @@ class BrowseActivity : Activity() {
         if (eventId != null) next.putExtra(EXTRA_EVENT, eventId)
         startActivity(next)
         @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
     }
 
     private fun title(text: String): TextView = TextView(this).apply {

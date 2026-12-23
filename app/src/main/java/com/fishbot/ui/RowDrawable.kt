@@ -1,5 +1,6 @@
 package com.fishbot.ui
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -12,6 +13,28 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
+import android.util.LruCache
+
+/**
+ * Cost switches for the card material. Each one is a layer of the same look, so the bench can draw
+ * a page with one layer off and say what that layer costs. Nothing in the app flips them: the
+ * defaults are the look.
+ */
+object DrawCost {
+    /** Bake the whole card once into a bitmap and blit it, instead of redrawing its layers. */
+    @JvmField var bake: Boolean = true
+    @JvmField var halo: Boolean = true
+    @JvmField var grain: Boolean = true
+    @JvmField var glass: Boolean = true
+
+    private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+
+    fun cached(key: String): Bitmap? = cache.get(key)
+    fun put(key: String, bitmap: Bitmap) { cache.put(key, bitmap) }
+    fun clear() = cache.evictAll()
+}
 
 /**
  * The card material: one smoked glass, drawn the way the 303 hero draws it.
@@ -73,6 +96,9 @@ class RowDrawable(
     private var bend: LinearGradient? = null
 
     private var grain: android.graphics.Bitmap? = null
+    private val blitPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private var alphaValue = 255
+    private var cacheKey: String? = null
     private var shapedW = -1f
     private var shapedH = -1f
     private var shapedR = -1f
@@ -98,6 +124,9 @@ class RowDrawable(
             bounds.bottom - half
         )
         strokePaint.strokeWidth = strokePx
+        // Everything the baked card depends on, and nothing about where it sits.
+        cacheKey = "${bounds.width()}x${bounds.height()}:$fill:$fillBottom:$radiusPx:$rimTop:$rimBottom:" +
+            "$strokePx:$specular:$glass:$tintAlpha:$radiusFraction:$maxRadiusPx:$minRadiusPx" 
         bendPaint.strokeWidth = 2.4f
         val h = rect.height()
         val w = rect.width()
@@ -249,14 +278,48 @@ class RowDrawable(
 
     override fun draw(canvas: Canvas) {
         if (rect.width() <= 0f || rect.height() <= 0f) return
+        if (DrawCost.bake) {
+            // One blit per card per frame. The layers below are drawn once into a bitmap that every
+            // card of the same size and colour shares, so a scrolling list tessellates nothing.
+            val bitmap = baked() ?: return
+            blitPaint.alpha = alphaValue
+            canvas.drawBitmap(bitmap, bounds.left.toFloat(), bounds.top.toFloat(), blitPaint)
+            return
+        }
+        drawLayers(canvas)
+    }
+
+    /**
+     * The card as a bitmap, built on first draw for its size and colour and then shared. The halo,
+     * the body tint, the corner light, the refraction ring, the rim and the grain all land here
+     * once; nothing in it depends on the card's position, so two rows of the same height are one
+     * bitmap.
+     */
+    private fun baked(): Bitmap? {
+        val key = cacheKey ?: return null
+        DrawCost.cached(key)?.let { return it }
+        val w = bounds.width()
+        val h = bounds.height()
+        if (w <= 0 || h <= 0) return null
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+        drawLayers(canvas)
+        DrawCost.put(key, bitmap)
+        return bitmap
+    }
+
+    private fun drawLayers(canvas: Canvas) {
         val outline = shape()
         // Floating, not printed on the field: a soft halo just outside the edge, so the surface
         // separates from the black instead of sitting in it. A dark drop shadow is invisible on a
         // #000000 field - this is what reads as depth there, and it is drawn from this one place.
-        haloPaint.shader = null
-        haloPaint.color = HALO
-        haloPaint.strokeWidth = haloPx
-        canvas.drawPath(outline, haloPaint)
+        if (DrawCost.halo) {
+            haloPaint.shader = null
+            haloPaint.color = HALO
+            haloPaint.strokeWidth = haloPx
+            canvas.drawPath(outline, haloPaint)
+        }
         // A fill is drawn first when the surface carries a colour of its own (the gold card, the
         // pressed state, a dot). The glass then sits on top of it.
         if (fill != 0) {
@@ -265,7 +328,7 @@ class RowDrawable(
             canvas.drawPath(outline, fillPaint)
             fillPaint.shader = null
         }
-        if (glass) {
+        if (glass && DrawCost.glass) {
             tint?.let {
                 tintPaint.shader = it
                 canvas.drawPath(outline, tintPaint)
@@ -294,12 +357,13 @@ class RowDrawable(
             strokePaint.shader = null
         }
         // The grain, last and only inside the shape: a surface, not a painted rectangle.
-        if (!glass && grain != null) {
+        if (!glass && DrawCost.grain && grain != null) {
             canvas.drawPath(outline, grainPaint)
         }
     }
 
     override fun setAlpha(alpha: Int) {
+        alphaValue = alpha
         fillPaint.alpha = alpha
         tintPaint.alpha = alpha
         lightPaint.alpha = alpha

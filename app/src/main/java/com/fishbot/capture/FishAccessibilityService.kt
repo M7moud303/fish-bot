@@ -104,6 +104,9 @@ class FishAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
                 // The game coming to the front starts recording; leaving it saves and stops.
                 val pkg = event.packageName?.toString()
+                // Every app switch, ours included: the bubble gets out of the way over our own
+                // pages and comes back the moment he leaves them, whichever way he left.
+                if (pkg != null) ForegroundApp.set(pkg)
                 if (pkg != null && pkg != this.packageName) {
                     lastForegroundPackage = pkg
                     AutoRecord.onForegroundPackage(this, pkg)

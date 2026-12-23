@@ -216,6 +216,51 @@ class BubbleService : Service() {
         bubble = view
         bubbleParams = p
         applyState()
+        watchScreen(true)
+        if (foregroundListener == null) {
+            val listener: (String) -> Unit = { pkg -> applyForeground(pkg) }
+            foregroundListener = listener
+            ForegroundApp.addListener(listener)
+        }
+    }
+
+    private var foregroundListener: ((String) -> Unit)? = null
+    private var screenReceiver: android.content.BroadcastReceiver? = null
+
+    /**
+     * Over the app's own pages the bubble goes away; anywhere else it is there. Anything that is
+     * not this package counts as outside, so the launcher, the recents screen, the game and the
+     * lock screen all bring it back - it can never be left hidden while he is outside the app.
+     */
+    private fun applyForeground(pkg: String) {
+        val view = bubble ?: return
+        val ours = pkg == packageName || pkg.startsWith("$packageName.")
+        if (ours && expanded) collapsePanel()
+        view.visibility = if (ours) View.GONE else View.VISIBLE
+    }
+
+    /**
+     * The screen going off and on again is the one switch the accessibility service may not report,
+     * so it is watched here: waking up re-reads the last package and never leaves the bubble hidden
+     * by a stale value.
+     */
+    private fun watchScreen(on: Boolean) {
+        if (screenReceiver != null) return
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context?, intent: android.content.Intent?) {
+                if (intent?.action == android.content.Intent.ACTION_SCREEN_ON) {
+                    applyForeground(ForegroundApp.current)
+                } else if (intent?.action == android.content.Intent.ACTION_USER_PRESENT) {
+                    applyForeground(ForegroundApp.current)
+                }
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(android.content.Intent.ACTION_SCREEN_ON)
+            addAction(android.content.Intent.ACTION_USER_PRESENT)
+        }
+        runCatching { registerReceiver(receiver, filter) }
+        screenReceiver = receiver
     }
 
     /** Drag follows the finger exactly; a tap that never left the slop opens the panel. */
@@ -391,7 +436,7 @@ class BubbleService : Service() {
         // soft bubbles inside it, so what is behind it - the game - is still there, softened. The
         // rows sit on the same translucent material as every row in the app.
         val root = android.widget.FrameLayout(this).apply {
-            background = com.fishbot.ui.Surface.panel(this@BubbleService)
+            background = com.fishbot.ui.Surface.overlayPanel(this@BubbleService)
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(v: View, outline: android.graphics.Outline) {
@@ -597,7 +642,7 @@ class BubbleService : Service() {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(40)
             ).also { it.setMargins(0, dp(1), 0, dp(1)) }
             // Full-width rounded row, one flat fill: no nesting, nothing to stack.
-            background = com.fishbot.ui.Surface.panel(this@BubbleService, fill, 10f)
+            background = com.fishbot.ui.Surface.overlayPanel(this@BubbleService, fill, 10f)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -724,6 +769,10 @@ class BubbleService : Service() {
     override fun onDestroy() {
         running = false
         instance = null
+        foregroundListener?.let { ForegroundApp.removeListener(it) }
+        foregroundListener = null
+        screenReceiver?.let { runCatching { unregisterReceiver(it) } }
+        screenReceiver = null
         handler.removeCallbacksAndMessages(null)
         if (expanded) collapsePanel()
         bubble?.let { view ->

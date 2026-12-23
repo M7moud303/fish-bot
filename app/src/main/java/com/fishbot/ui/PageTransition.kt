@@ -29,6 +29,13 @@ object PageTransition {
     var enabled: Boolean = true
 
     /**
+     * The page slide inside the window. Off: the move is the window's own animation now (220ms in,
+     * 180ms back), and two moves at once would read as one slow, doubled one.
+     */
+    @JvmField
+    var slide: Boolean = false
+
+    /**
      * The clock the move runs on. On a phone this is the frame clock the Choreographer hands back,
      * which is the same nanoTime base; the render harness swaps in the scheduler's clock so it can
      * step through the move and photograph it.
@@ -39,7 +46,7 @@ object PageTransition {
     /** The page arrives: it starts one page-width to the left and comes to rest. */
     fun enter(activity: Activity, page: View) {
         PageTrace.add("enter ${activity.javaClass.simpleName}/${page.javaClass.simpleName}")
-        if (!enabled) return
+        if (!enabled || !slide) return
         // The page fades up over the same beat, starting a beat after the slide: the content lands
         // slightly behind the page, which is what makes it read as navigation.
         page.alpha = 0f
@@ -82,7 +89,7 @@ object PageTransition {
      * appears to come from the same side it returns to.
      */
     fun leave(activity: Activity, page: View, then: () -> Unit) {
-        if (!enabled) {
+        if (!enabled || !slide) {
             then()
             return
         }

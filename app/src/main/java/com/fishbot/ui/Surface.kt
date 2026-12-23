@@ -153,6 +153,15 @@ object Surface {
     fun panel(context: Context, fill: Int = PANEL_FILL, radiusDp: Float = CARD_RADIUS_DP): Drawable =
         material(context, fill, radiusDp, specular = SPECULAR)
 
+    /**
+     * The floating panel's material: the flat one, never the glass component. The bubble's job is
+     * its behaviour, and the material pass must not reach into a window the app does not own.
+     */
+    fun overlayPanel(context: Context, fill: Int = PANEL_FILL, radiusDp: Float = CARD_RADIUS_DP): Drawable {
+        val d = context.resources.displayMetrics.density
+        return RowDrawable(fill, fill, radiusDp * d, RIM_TOP, RIM_BOTTOM, d * 1.0f, SPECULAR)
+    }
+
     private fun material(
         context: Context,
         fill: Int,
