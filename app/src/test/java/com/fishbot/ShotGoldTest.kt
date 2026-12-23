@@ -30,7 +30,6 @@ class ShotGoldTest {
     fun gold() {
         com.fishbot.ui.NavTrace.enabled = false
         com.fishbot.ui.PageTransition.enabled = false
-        com.fishbot.ui.GoldPlate.variant = 0
         val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create().get()
         a.window.decorView.measure(
             View.MeasureSpec.makeMeasureSpec(a.resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY),
@@ -39,7 +38,6 @@ class ShotGoldTest {
         a.window.decorView.layout(0, 0, a.resources.displayMetrics.widthPixels, a.resources.displayMetrics.heightPixels)
         shot(a.window.decorView, "/tmp/render/gold-a.png")
 
-        com.fishbot.ui.GoldPlate.variant = 1
         val b = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create().get()
         b.window.decorView.measure(
             View.MeasureSpec.makeMeasureSpec(b.resources.displayMetrics.widthPixels, View.MeasureSpec.EXACTLY),

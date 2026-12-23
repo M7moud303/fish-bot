@@ -11,178 +11,133 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
 /**
- * Dark polished metal with gold light on it. Not a gold fill.
+ * Luxury golden liquid glass, to his spec.
  *
- * The body is near-black with a brown undertone; the gold is a narrow, sharp specular band, a much
- * fainter second reflection low on the card, fine horizontal brush streaks, and crisp edges. A broad
- * soft band over half the card reads as beige paint, which is what he rejected twice.
+ * Shape: a continuous squircle, curvature 4.6 - not a rounded rectangle, so the curve never breaks
+ * into a straight edge and a corner.
+ * Body: #CC14110A with a warm translucent gold laid over it, #26D4AF37, and a soft inner gradient
+ * at the edges that reads as the thickness of the glass.
+ * Rim: 1dp of metal, #B3F5D77A at the top fading to #338A6A1E at the bottom.
+ * Sheen: one horizontal band of #26FFF3C4 at the top, gone by 35% of the height.
+ * Nothing else: no glitter, no spots in the corners, no shine past that.
  */
 class GoldPlate(
     private val radiusPx: Float,
-    /** How much of the plate's dark body covers what is behind it: 1 is solid metal, less lets a
-     *  blurred backdrop through while the gold light stays at full strength on top. */
+    /** 1 is the solid body; less lets a blurred backdrop through underneath. */
     private val bodyAlpha: Float = 1f
 ) : Drawable() {
 
     companion object {
-        /** 0: the band as specified. 1: 30% narrower and the body darker still. */
-        @JvmField
-        var variant: Int = 0
+        /** His curvature, as the superellipse exponent the squircle is drawn from. */
+        const val CURVATURE = 4.6f
     }
 
-    private val density = android.content.res.Resources.getSystem().displayMetrics.density
-    private val base = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val band = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val low = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val mid = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val mask = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var midTop = 0f
-    private var midBottom = 0f
-    private val streak = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val body = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val depth = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
     private val rect = RectF()
-    private val path = Path()
-    private var builtForWidth = -1f
-    private var builtForHeight = -1f
+    private val shape = Path()
+    private var builtW = -1f
+    private var builtH = -1f
 
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         super.onBoundsChange(bounds)
         rect.set(bounds)
-        builtForWidth = -1f
+        builtW = -1f
     }
 
     private fun build() {
         val w = rect.width()
         val h = rect.height()
         if (w <= 0f || h <= 0f) return
-        if (w == builtForWidth && h == builtForHeight) return
-        builtForWidth = w
-        builtForHeight = h
+        if (w == builtW && h == builtH) return
+        builtW = w
+        builtH = h
 
-        path.reset()
-        path.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
+        // A superellipse: |x/a|^n + |y/b|^n = 1 with n = 4.6 is the continuous squircle, sampled
+        // finely enough that the curve has no visible facets at any size.
+        shape.reset()
+        val a = w / 2f
+        val b = h / 2f
+        val cx = rect.centerX()
+        val cy = rect.centerY()
+        val n = CURVATURE
+        val steps = 360
+        for (i in 0..steps) {
+            val t = (i.toFloat() / steps) * 2f * Math.PI.toFloat()
+            val ct = Math.cos(t.toDouble())
+            val st = Math.sin(t.toDouble())
+            val x = cx + a * Math.signum(ct).toFloat() * Math.pow(Math.abs(ct), 2.0 / n).toFloat()
+            val y = cy + b * Math.signum(st).toFloat() * Math.pow(Math.abs(st), 2.0 / n).toFloat()
+            if (i == 0) shape.moveTo(x, y) else shape.lineTo(x, y)
+        }
+        shape.close()
 
-        // Near-black with a brown undertone, not gold-brown.
-        val top = if (variant == 1) 0xFF0D0904.toInt() else 0xFF120C05.toInt()
-        val bottom = if (variant == 1) 0xFF1B1308.toInt() else 0xFF241A0B.toInt()
-        base.alpha = (255f * bodyAlpha).toInt().coerceIn(0, 255)
-        base.shader = LinearGradient(
+        // The body: near-black with a brown undertone, at the alpha his spec gives it.
+        body.color = 0x14110A or (((0xCC * bodyAlpha).toInt().coerceIn(0, 255)) shl 24)
+
+        // The warm gold in the glass: #26D4AF37, a tint rather than a colour.
+        tint.color = 0x26D4AF37
+
+        // One soft band of light across the top, gone by 35% of the height.
+        sheen.shader = LinearGradient(
+            rect.left, rect.top, rect.left, rect.top + h * 0.35f,
+            intArrayOf(0x26FFF3C4, 0x00FFF3C4),
+            null, Shader.TileMode.CLAMP
+        )
+
+        // Glass thickness: a soft inner edge, darker than the body, just inside the rim.
+        depth.strokeWidth = Math.max(2f, h * 0.05f)
+        depth.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(top, bottom), null, Shader.TileMode.CLAMP
+            intArrayOf(0x00000000, 0x33000000, 0x55000000),
+            floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP
         )
 
-        // The specular band: 7% of the card tall, its peak at 25% of the height, gone within about
-        // 20dp above and below the peak. Variant 1 is 30% narrower than that.
-        val bandHeight = Math.max(h * 0.14f, 18f * density)
-        val peakY = rect.top + h * 0.25f
-        val bandTop = peakY - bandHeight / 2f
-        band.shader = LinearGradient(
-            rect.left, bandTop, rect.left, bandTop + bandHeight,
-            intArrayOf(0x00FFEFC4, 0xF2FFEFC4.toInt(), 0x00FFEFC4),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        bandShaderTop = bandTop
-        bandShaderBottom = bandTop + bandHeight
-
-        // A warm lift across the middle third: the face reads gold-black rather than grey-black.
-        mid.shader = LinearGradient(
-            rect.left, rect.top + h * 0.30f, rect.left, rect.top + h * 0.70f,
-            intArrayOf(0x002A1C0C, 0x1A2A1C0C, 0x002A1C0C),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        midTop = rect.top + h * 0.30f
-        midBottom = rect.top + h * 0.70f
-
-        // A second, much fainter reflection low on the card: two light sources, not one.
-        val lowTop = rect.top + h * 0.68f
-        low.shader = LinearGradient(
-            rect.left, lowTop, rect.left, lowTop + h * 0.18f,
-            intArrayOf(0x00FFF6DC, 0x0FFFF6DC, 0x00FFF6DC),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        lowShaderTop = lowTop
-        lowShaderBottom = lowTop + h * 0.18f
-
-        // Fine horizontal brush streaks across the face.
-        streak.color = if (variant == 1) 0x0DFFFFFF else 0x0FFFFFFF
-
-        // One stroke that follows the rounded outline: light at the top edge, dark at the bottom.
-        rim.strokeWidth = Math.max(1.2f, h * 0.010f)
+        // The rim: 1dp of metal, bright at the top, matte gold at the bottom.
+        rim.strokeWidth = Math.max(1f, 1f * densityPx)
         rim.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(0xE6FFF3D0.toInt(), 0x33FFF3D0, 0xB3000000.toInt()),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP
+            intArrayOf(0xB3F5D77A.toInt(), 0x338A6A1E),
+            null, Shader.TileMode.CLAMP
         )
-
-        // The band dies out before the card's ends, the way light does on a rounded bar.
-        mask.shader = LinearGradient(
-            rect.left, rect.top, rect.right, rect.top,
-            intArrayOf(0x00FFFFFF, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), 0x00FFFFFF),
-            floatArrayOf(0f, 0.15f, 0.85f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        mask.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
     }
 
-    private var bandShaderTop = 0f
-    private var bandShaderBottom = 0f
-    private var lowShaderTop = 0f
-    private var lowShaderBottom = 0f
+    /** One dp in this drawable's own pixels, from the bounds it is drawn at. */
+    private val densityPx: Float
+        get() = (rect.height() / 84f).coerceAtLeast(1f)
 
     override fun draw(canvas: Canvas) {
         build()
-        if (path.isEmpty) return
-
-        val outer = canvas.save()
-        // Everything is clipped to the card's rounded outline: nothing may leak past a corner.
-        canvas.clipPath(path)
-        canvas.drawPath(path, base)
-        canvas.drawRect(rect.left, midTop, rect.right, midBottom, mid)
-
-        // The band, tilted, then masked at both ends so it dies out before the card's ends the way
-        // light does on a rounded polished bar instead of running to the corner.
-        val layer = canvas.saveLayer(rect, null)
-        val tilt = canvas.save()
-        canvas.rotate(2.5f, rect.centerX(), rect.centerY())
-        canvas.drawRect(rect.left, bandShaderTop, rect.right, bandShaderBottom, band)
-        canvas.restoreToCount(tilt)
-        canvas.drawRect(rect, mask)
-        canvas.restoreToCount(layer)
-
-        canvas.drawRect(rect.left, lowShaderTop, rect.right, lowShaderBottom, low)
-
-        // Brush streaks: one hairline every few dp, clipped to the plate.
-        val step = Math.max(3f, rect.height() / 28f)
-        var y = rect.top + step
-        while (y < rect.bottom) {
-            canvas.drawRect(rect.left, y, rect.right, y + 1f, streak)
-            y += step
-        }
-        canvas.restoreToCount(outer)
-
-        // The edge follows the outline, inside the clip.
-        val rimSave = canvas.save()
-        canvas.clipPath(path)
-        canvas.drawPath(path, rim)
-        canvas.restoreToCount(rimSave)
+        if (shape.isEmpty) return
+        canvas.drawPath(shape, body)
+        canvas.drawPath(shape, tint)
+        canvas.drawPath(shape, sheen)
+        // The inner edge is drawn inside the shape, then the rim on top of it.
+        val save = canvas.save()
+        canvas.clipPath(shape)
+        canvas.drawPath(shape, depth)
+        canvas.restoreToCount(save)
+        canvas.drawPath(shape, rim)
     }
 
     override fun setAlpha(alpha: Int) {
-        base.alpha = alpha
-        band.alpha = alpha
-        low.alpha = alpha
-        streak.alpha = alpha
+        body.alpha = alpha
+        tint.alpha = alpha
+        sheen.alpha = alpha
+        rim.alpha = alpha
+        depth.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
-        base.colorFilter = colorFilter
-        band.colorFilter = colorFilter
-        low.colorFilter = colorFilter
-        streak.colorFilter = colorFilter
+        body.colorFilter = colorFilter
+        tint.colorFilter = colorFilter
+        sheen.colorFilter = colorFilter
+        rim.colorFilter = colorFilter
+        depth.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")
