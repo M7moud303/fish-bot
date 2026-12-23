@@ -92,3 +92,19 @@ gradle assembleDebug
   أندرويد العام القياسي وليس مفتاح التوقيع.
 - لا يلمس البوت شيئًا إلا من خلال بوابة واحدة، ولا يعمل إلا إذا كانت الخدمة قرأت حالتها بنجاح؛ وأي حالة
   غير مقروءة تُوقف الخدمة بدل أن تُترك تعمل.
+
+## Where things live
+
+- **Branch:** `main` is the current branch. Everything is committed and pushed there; there are no
+  side branches waiting to be merged.
+- **Builds:** every APK this project has produced is in [`builds/`](builds/README.md), newest first,
+  under the name it was given, with its version code, version name, md5, date and whether it is
+  release-signed. The newest build that was handed over is also tagged in the repo, so it can be
+  downloaded from the releases page.
+- **CI:** `.github/workflows/build.yml` builds the debug APK on every push to `main`. It needs the
+  Android debug key that is committed as `debug.keystore.b64` (the standard debug identity, not the
+  release key). The release key is never in this repository; builds handed over are signed on the
+  build machine.
+- **What changed, in plain words:** [`docs/CHANGES.md`](docs/CHANGES.md).
+- **Navigation plan:** [`docs/NAVIGATION.md`](docs/NAVIGATION.md) - one deck motion for every page,
+  and the order the conversion happens in.
