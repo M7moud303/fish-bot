@@ -28,8 +28,8 @@ object EdgeToEdge {
     var enabled: Boolean = true
 
     // Longer than before: the ramp needs room to reach nothing, or the band ends in a line.
-    private const val TOP_EXTRA_DP = 76
-    private const val BOTTOM_EXTRA_DP = 76
+    private const val TOP_EXTRA_DP = 104
+    private const val BOTTOM_EXTRA_DP = 104
     private const val CONTENT_TOP_DP = 12
     private const val CONTENT_BOTTOM_DP = 24
     private const val TOP_MID = 0.45f
