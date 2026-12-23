@@ -40,7 +40,7 @@ class GalleryTest {
             }
             frames.add(com.fishbot.capture.Frame(Uri.fromFile(f), "frame$i.jpg", System.currentTimeMillis() - i * 60000L))
         }
-        com.fishbot.ui.GalleryActivity.previewFrames = frames
+        com.fishbot.ui.GalleryPage.previewFrames = frames
         val a = Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).setup().get()
         Thread.sleep(700)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()

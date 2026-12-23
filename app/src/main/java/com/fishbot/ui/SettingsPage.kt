@@ -48,7 +48,9 @@ class SettingsPage(
      * What opening the tree page means to whoever hosts it. In the deck the page above this one is
      * a deck page and moves with the same finger; alone, it is a window of its own.
      */
-    private val onOpenTree: (() -> Unit)? = null
+    private val onOpenTree: (() -> Unit)? = null,
+    /** The same, for the gallery. */
+    private val onOpenGallery: (() -> Unit)? = null
 ) : android.content.ContextWrapper(activity) {
 
     // The page is a view, not a window: it asks its host for everything a window used to give it.
@@ -438,7 +440,8 @@ class SettingsPage(
         }
         rowGallery.setOnClickListener {
             NavTrace.begin("المعرض", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
-            startActivity(Intent(this, GalleryActivity::class.java))
+            val open = onOpenGallery
+            if (open != null) open() else startActivity(Intent(this, GalleryActivity::class.java))
         }
         findViewById<View>(R.id.rowTree).setOnClickListener {
             NavTrace.begin(

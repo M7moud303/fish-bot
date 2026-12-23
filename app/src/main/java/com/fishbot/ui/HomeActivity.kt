@@ -682,6 +682,7 @@ class HomeActivity : Activity(), PageHost {
     private var deck: PageDeck? = null
     private var settingsPage: SettingsPage? = null
     private var browsePage: BrowsePage? = null
+    private var galleryPage: GalleryPage? = null
     private var refreshKicked = false
 
     /**
@@ -778,6 +779,22 @@ class HomeActivity : Activity(), PageHost {
         d.open()
     }
 
+    /** The gallery, as a deck page: the same move as everything else. */
+    fun openGalleryPage() {
+        val d = deck ?: return
+        if (!d.ready) return
+        if (d.currentPage > 1) { d.open(); return }
+        val slot = d.addPage()
+        val page = GalleryPage(this)
+        slot.addView(page, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        page.attach()
+        page.resume()
+        galleryPage = page
+        d.open()
+    }
+
     /** The render harness asks for the second page directly, without a finger. */
     fun buildSettingsForTest() = buildSettingsPage()
 
@@ -785,7 +802,7 @@ class HomeActivity : Activity(), PageHost {
     private fun buildSettingsPage() {
         val d = deck ?: return
         if (d.ready) return
-        val page = SettingsPage(this, { d.close() }, { openTreePage() })
+        val page = SettingsPage(this, { d.close() }, { openTreePage() }, { openGalleryPage() })
         settingsPage = page
         page.hostedInDeck = true
         page.start(d.settingsSlot)
@@ -1590,6 +1607,7 @@ class HomeActivity : Activity(), PageHost {
         super.onActivityResult(requestCode, resultCode, data)
         // A deck page asked for this result, so the deck page answers it.
         browsePage?.onResult(requestCode, resultCode, data)
+        galleryPage?.onResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_PROJECTION) return
         if (pendingBadgeStart) {
             // The consent answer can arrive twice; the running check is what keeps one session.
