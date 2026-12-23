@@ -50,9 +50,12 @@ class BackFramesTest {
         frames.add(shoot())
         // The page's own back: the same call the hardware back and the swipe make.
         // backToHome takes the "already moved" flag, so the test calls it the way the page does.
-        com.fishbot.ui.MainActivity::class.java
-            .getDeclaredMethod("backToHome", java.lang.Boolean.TYPE).apply { isAccessible = true }
-            .invoke(a, false)
+        // The page owns the back now: MainActivity only holds it. Reflect through the page.
+        val page = com.fishbot.ui.MainActivity::class.java
+            .getDeclaredField("page").apply { isAccessible = true }.get(a)
+        page.javaClass
+            .getDeclaredMethod("back").apply { isAccessible = true }
+            .invoke(page)
 
         // One photograph per real frame the animation draws, so the strip is the move itself.
         val choreographer = android.view.Choreographer.getInstance()
