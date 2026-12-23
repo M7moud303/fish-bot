@@ -76,7 +76,10 @@ class BrowseActivity : Activity() {
 
     private fun render() {
         root.removeAllViews()
-        val level = intent.getStringExtra(EXTRA_LEVEL) ?: LEVEL_ACCOUNTS
+        // Accounts are cancelled: the page that listed them is never shown, whatever asks for it.
+        // The browse page now opens straight on the events of the one account.
+        val requested = intent.getStringExtra(EXTRA_LEVEL) ?: LEVEL_TREE
+        val level = if (requested == LEVEL_ACCOUNTS) LEVEL_TREE else requested
         // One way back per page: the top level goes home, every deeper page names the level above it.
         // The bubble floats over the bottom of the screen, so a page never ends under it.
         root.setPadding(dp(16), dp(28), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))

@@ -228,6 +228,9 @@ class HomeActivity : Activity() {
         // The two actions are the reason he opens the app, so they come first - the run button at
         // the very top, the teach button under it, and the rest of the page below them.
         root.addView(primaryActions())
+        // The two behaviours he keeps at hand, right under the run row: they are switches here and
+        // nowhere else now.
+        root.addView(behaviourSwitches())
         root.addView(metricsRow())
         // No standalone run row: an event is run from the events list like every other event, and
         // no event gets a row of its own. Navigation is the swipe, so there is no settings row
