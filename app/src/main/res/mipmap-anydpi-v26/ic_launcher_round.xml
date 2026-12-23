@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- His icon: the dark glass field with its glow and droplets, and the chrome 303 on top.
+     The glass square sits inside the 66dp safe zone so circle and squircle masks cannot crop its
+     corners; the field itself bleeds to the canvas edge, so a mask never shows a seam. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_303" />
+    <!-- Android 13 themed icons: the same mark in one colour, tinted by the system. -->
+    <monochrome android:drawable="@drawable/ic_launcher_303_mono" />
 </adaptive-icon>
