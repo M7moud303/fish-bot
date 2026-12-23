@@ -1002,22 +1002,8 @@ class MainActivity : Activity() {
             advanced.addView(v)
         }
 
-        // The gesture record: what the last swipes actually did on this phone, so a report about
-        // the page move is evidence rather than a description. Under متقدم, out of the way.
-        advanced.addView(android.widget.TextView(this).apply {
-            text = "سجل الحركة"
-            setTextColor(getColor(dev.glasskit.R.color.label))
-            IosTypography.apply(this, Style.BODY)
-            gravity = Gravity.CENTER
-            background = Surface.row(this@MainActivity)
-            setPadding(dp(18), dp(15), dp(18), dp(15))
-            isClickable = true
-            setOnClickListener { showPageTrace() }
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
-        })
+        // The movement log row is gone with the other diagnostics: he asked for the rows to go,
+        // and the trace is still written to the log for a bug report.
 
         // Account: the one on the surface, because everything the app does happens on it.
         val accountRow = android.widget.LinearLayout(this).apply {
@@ -1071,7 +1057,8 @@ class MainActivity : Activity() {
                 IosTypography.apply(this, Style.CAPTION)
             }
         )
-        content.addView(accountRow)
+        // The accounts row is gone: accounts are being removed, and the row only ever switched
+        // between them. The rest of the page is untouched.
 
         val toggle = TextView(this).apply {
             text = if (advanced.visibility == android.view.View.VISIBLE) "متقدم ▲" else "متقدم ▼"

@@ -94,8 +94,8 @@ class EventsSection(private val activity: Activity) {
         }
 
         container.addView(monitorRow())
-        container.addView(runButton())
-        container.addView(recordButton())
+        // Start and teach live on home, and only there. This page is the list of events, not a
+        // second control panel: two copies of one action is how they drift apart.
         // The accounts-and-events row is gone: accounts are going away, and the events list is
         // the page itself. The other three rows stay for now.
     }
