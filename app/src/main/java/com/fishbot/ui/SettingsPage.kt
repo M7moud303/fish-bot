@@ -160,9 +160,16 @@ class SettingsPage(
 
     private lateinit var pageRoot: android.widget.FrameLayout
 
+    private fun mark(m: String) {
+        if (PageTransition.enabled) return
+        runCatching { java.io.File("/tmp/render/settings-start.txt").appendText(m + "\n") }
+    }
+
     fun start(host: android.view.ViewGroup) {
+        mark("start")
         pageRoot = android.widget.FrameLayout(activity)
         activity.layoutInflater.inflate(R.layout.activity_main, pageRoot, true)
+        mark("inflated")
         host.addView(pageRoot, android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -317,7 +324,9 @@ class SettingsPage(
         // the advanced section - stays exactly as it was.
         btnPrimary.visibility = android.view.View.GONE
         NavTrace.pageMark("الحقول")
+        mark("fields")
         restructurePage()
+        mark("restructured")
         NavTrace.pageMark("البناء")
         // Swiping either way goes back to the home page, whether a panel is open or not.
         interactiveBack = InteractiveBack(activity, mainScrollView) { moved ->
@@ -407,6 +416,7 @@ class SettingsPage(
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
         refresh()
+        mark("refreshed")
         NavTrace.pageMark("التوصيل")
 
         // The last slice: from here to the frame that actually reaches the glass.

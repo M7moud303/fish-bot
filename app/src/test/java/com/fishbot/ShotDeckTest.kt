@@ -43,13 +43,16 @@ class ShotDeckTest {
         // The settings page is built from a posted runnable; the harness has to run it.
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         mark("looper idled")
+        (a as? com.fishbot.ui.HomeActivity)?.buildSettingsForTest()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        mark("settings asked")
         val deck = a.window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)
             ?.getChildAt(0) as? com.fishbot.ui.PageDeck
         if (deck == null) {
             File("/tmp/render/deck-missing.txt").writeText("no deck in the content view")
             return
         }
-        mark("deck found")
+        mark("deck found children=" + deck.settingsSlot.childCount)
         deck.measure(
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(2340, View.MeasureSpec.EXACTLY)

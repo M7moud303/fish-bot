@@ -658,6 +658,9 @@ class HomeActivity : Activity() {
     private var settingsPage: SettingsPage? = null
     private var refreshKicked = false
 
+    /** The render harness asks for the second page directly, without a finger. */
+    fun buildSettingsForTest() = buildSettingsPage()
+
     /** Builds the settings page into the deck's second slot, once, after home's first frame. */
     private fun buildSettingsPage() {
         val d = deck ?: return
@@ -694,10 +697,14 @@ class HomeActivity : Activity() {
     /** The swipe and the tap both ask the deck for the same move; no window is started. */
     private fun openSettings(source: NavTrace.Source = NavTrace.Source.TAP) {
         if (isFinishing) return
-        // The deck is written but not proven, so the page still opens as its own window. This is
-        // the one line that changes when the deck is verified in a render.
-        NavTrace.begin("الإعدادات", source, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
-        startActivity(Intent(this, MainActivity::class.java))
+        val d = deck ?: return
+        if (!d.ready) {
+            buildSettingsPage()
+            d.post { if (d.ready) d.open() }
+            return
+        }
+        NavTrace.begin("الإعدادات", source, PageTransition.ENTER_MS, "deck open", slide = false)
+        d.open()
     }
 
     /**
