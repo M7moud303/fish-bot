@@ -528,3 +528,20 @@ in a still render and I will not ship what the render cannot show. The bubble st
 body and ring.
 
 Built + signed: `/downloads/fishbot-183.apk`, 183 / 1.7.60, 1,642,360 bytes.
+
+## 14:16 — 184 / 1.7.61: chips are pills, motion in, frames as proof
+
+- Chips and short controls are pills again (spec section 4, 999dp on the short side): `Surface.pill`
+  is the one place, and the shared conversion pass sends every legacy chip to it. The gallery header
+  chip and "مسح الكل" were boxy after the 0.24 proportion; they are pills again.
+- Motion: cards settle in staggered (200ms each, 24ms step) from `Motion.settleIn`, called from the
+  same pass as the material; dialogs scale and fade from 0.96 over 200ms. Press 0.97/0.90 90ms and
+  release 230ms Overshoot(1.25) unchanged; island corrected to 260ms Overshoot(1.15); overscroll
+  corrected to 140dp at 0.36; haptics per spec.
+- Proof: `MotionTest` captures frames with the clock advanced between draws - `/tmp/render/motion-0..4.png`.
+  Frame 0 differs from frame 2, frame 2 equals frame 4, so it moves and settles. Still renders are
+  unaffected (home render byte-identical to before).
+- Open: the accordion rows still change height instantly; the chevron already rotates. Animating that
+  height touches the taught-row path, so it needs its own frame harness first.
+
+Built + signed: `/downloads/fishbot-184.apk`, 184 / 1.7.61, 1,642,360 bytes.

@@ -122,6 +122,8 @@ object GlassDialog {
             )
         }
         dialog.show()
+        // The card arrives from 0.96 with a fade, the spec's entry, instead of popping.
+        Motion.scaleIn(content)
         return dialog
     }
 

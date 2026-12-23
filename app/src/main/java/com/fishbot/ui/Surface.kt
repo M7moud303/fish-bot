@@ -120,6 +120,14 @@ object Surface {
     fun control(context: Context): Drawable =
         material(context, SECONDARY_FILL, BUTTON_RADIUS_DP, fillBottom = SECONDARY_FILL, specular = SPECULAR)
 
+    /**
+     * A pill, from the spec's section 4: Dynamic Island, chips and short controls are 999dp - full
+     * round on the short side - not the card's proportion. A short chip with a card radius reads
+     * almost square, which is exactly what he caught.
+     */
+    fun pill(context: Context, fill: Int = SECONDARY_FILL): Drawable =
+        material(context, fill, ROW_RADIUS_DP, fillBottom = fill, specular = SPECULAR, radiusFraction = 0.5f)
+
     /** The active choice: the same material with the reference gold on its edge. */
     fun gold(context: Context): Drawable = stateful(
         context,
@@ -224,7 +232,7 @@ object Surface {
             if (state != null) {
                 when {
                     cards.any { it == state } -> v.background = card(context)
-                    buttons.any { it == state } -> v.background = control(context)
+                    buttons.any { it == state } -> v.background = pill(context)
                 }
             }
             if (v is android.view.ViewGroup) {
@@ -232,5 +240,7 @@ object Surface {
             }
         }
         walk(root)
+        // The cards settle in, staggered, from the same place as the material.
+        Motion.settleIn(root)
     }
 }
