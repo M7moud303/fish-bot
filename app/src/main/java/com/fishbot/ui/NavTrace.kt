@@ -338,7 +338,12 @@ object NavTrace {
             mgr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
         }.getOrDefault(0f)
         val sb = StringBuilder()
-        sb.appendLine("fishbot · سجل التنقل · بناء 213")
+        // Stamped from the installed build, never typed: the header said 213 while the phone ran 220.
+        val version = runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            "بناء ${info.versionCode} · ${info.versionName}"
+        }.getOrElse { "بناء غير معروف" }
+        sb.appendLine("fishbot · سجل التنقل · $version")
         sb.appendLine("الوقت: $stamp")
         sb.appendLine(
             "الجهاز: ${Build.MANUFACTURER} ${Build.MODEL} · أندرويد ${Build.VERSION.RELEASE} " +

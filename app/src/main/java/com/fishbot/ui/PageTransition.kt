@@ -21,7 +21,7 @@ object PageTransition {
     // Calm: one beat in and the same beat out, no overshoot, and the content settles just after the
     // page itself so the change reads as navigation rather than a redraw.
     /** The window's own enter time. The entry stagger waits for it so the two never overlap. */
-    const val ENTER_MS: Long = 340L
+    const val ENTER_MS: Long = 280L
 
     private const val IN_MS = 240f
     private const val OUT_MS = 240f
