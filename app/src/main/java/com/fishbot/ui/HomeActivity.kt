@@ -86,8 +86,9 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Predictive back on 13+, the same double-press guard as before on every version.
-        Back.install(this) { pressBack() }
+        // Predictive back is the platform's here: home registers a back callback only while one of
+        // its own panels is open (see syncBackCallback), so with nothing open the system's own
+        // predictive back takes the gesture and goes to the launcher, as it should.
         Crash.install(this)
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
@@ -145,8 +146,28 @@ class HomeActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        backUnregister?.invoke()
+        backUnregister = null
         handler.removeCallbacksAndMessages(null)
         io.shutdownNow()
+    }
+
+    /** Removes home's back callback, when it has one. */
+    private var backUnregister: (() -> Unit)? = null
+
+    /**
+     * Home only claims the back gesture while a panel of its own is open: then back closes the
+     * panel. With nothing open it claims nothing, so the system plays its predictive back animation
+     * and leaves the app.
+     */
+    private fun syncBackCallback() {
+        val panelOpen = eventsOpen || runOpen || accountsOpen
+        if (panelOpen && backUnregister == null) {
+            backUnregister = Back.install(this) { closeTopPanel() }
+        } else if (!panelOpen && backUnregister != null) {
+            backUnregister?.invoke()
+            backUnregister = null
+        }
     }
 
     /**
@@ -257,6 +278,7 @@ class HomeActivity : Activity() {
         root.addView(eventsKey())
         // The state belongs on the first frame, not one tick later.
         renderStatus()
+        syncBackCallback()
     }
 
     /**

@@ -114,10 +114,13 @@ class GalleryActivity : Activity() {
     }
     private var countBeforeDelete = 0
 
+    /** Removes this page's back callback when the page goes away. */
+    private var backUnregister: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         interactiveBack = InteractiveBack(this, findViewById(R.id.galleryRoot)) { moved -> closePage(moved) }
-        Back.install(this) { closePage() }
+        backUnregister = Back.install(this) { closePage() }
         setContentView(R.layout.activity_gallery)
 
         tvCount = findViewById(R.id.tvCount)
@@ -307,6 +310,8 @@ class GalleryActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        backUnregister?.invoke()
+        backUnregister = null
         loader.shutdownNow()
     }
 

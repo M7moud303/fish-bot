@@ -145,13 +145,17 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // A sub-screen goes back to home; an open dialog closes itself first.
-        Back.install(this) { backToHome() }
+        // A sub-screen goes back to home; an open dialog closes itself first. The registration is
+        // kept so it can be removed again when the page goes away.
+        backUnregister = Back.install(this) { backToHome() }
         setContentView(R.layout.activity_main)
         BotConfigLoader.ensureCurrentConfig(this)
         CaptureService.applySaveIntervalFromConfig(this)
 
-        if (Build.VERSION.SDK_INT >= 33) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFICATIONS)
         }
 
@@ -288,12 +292,6 @@ class MainActivity : Activity() {
         // it is gone from this page. The rest of this page - the permission rows, the account and
         // the advanced section - stays exactly as it was.
         btnPrimary.visibility = android.view.View.GONE
-        // The settings page always has one way back, in the header, whatever else is on it.
-        run {
-            val backToHome = Button(this).apply {
-                Unit
-            }
-        }
         restructurePage()
         // Swiping either way goes back to the home page, whether a panel is open or not.
         interactiveBack = InteractiveBack(this, mainScrollView) { moved -> backToHome(moved) }
@@ -1099,14 +1097,19 @@ class MainActivity : Activity() {
     private var swipe: android.view.GestureDetector? = null
     private var interactiveBack: InteractiveBack? = null
 
+    /** Removes this page's back callback when the page goes away. */
+    private var backUnregister: (() -> Unit)? = null
+
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        // The interactive back owns a horizontal drag from the first few pixels; the old
-        // detector only sees the events it does not take, so a drag is never counted twice.
-        if (interactiveBack?.onTouch(ev) == true) return true
-        swipe?.onTouchEvent(ev)
+        // One gesture, one system. The interactive back claims a gesture that starts inside the
+        // page; while it is tracking, the swipe detector is not fed at all, so the two can never
+        // both act on the same finger.
+        val back = interactiveBack
+        if (back?.onTouch(ev) == true) return true
+        if (back?.isTracking != true) swipe?.onTouchEvent(ev)
         return super.dispatchTouchEvent(ev)
     }
 
@@ -1148,7 +1151,7 @@ class MainActivity : Activity() {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             isClickable = true
             isFocusable = true
-            setOnClickListener { finish() }
+            setOnClickListener { backToHome() }
             addView(
                 android.widget.TextView(this@MainActivity).apply {
                     text = getString(R.string.back_home)
@@ -1401,6 +1404,8 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        backUnregister?.invoke()
+        backUnregister = null
         handler.removeCallbacksAndMessages(null)
         counter.shutdownNow()
     }

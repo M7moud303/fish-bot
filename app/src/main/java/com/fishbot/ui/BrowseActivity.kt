@@ -48,9 +48,12 @@ class BrowseActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    /** Removes this page's back callback when the page goes away. */
+    private var backUnregister: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Back.install(this) { closePage() }
+        backUnregister = Back.install(this) { closePage() }
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -643,6 +646,12 @@ class BrowseActivity : Activity() {
                 true
             }
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        backUnregister?.invoke()
+        backUnregister = null
     }
 
     private fun openRow(accountId: String, rowId: String) {
