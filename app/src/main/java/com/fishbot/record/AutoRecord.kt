@@ -71,9 +71,20 @@ object AutoRecord {
      * Learns the game from the first session he records by hand: the app in front at that moment is
      * the game, so every later session needs no button at all.
      */
+    private val SYSTEM_SURFACES = listOf(
+        "com.android.systemui",
+        "com.samsung.android.sidegesturepad",
+        "com.samsung.android.app.smartcapture",
+        "com.android.launcher",
+        "com.sec.android.app.launcher"
+    )
+
     fun learnGamePackage(context: Context, packageName: String?) {
         if (packageName.isNullOrBlank()) return
         if (packageName == context.packageName) return
+        // Never learn a system surface as the game: the side-gesture pad and the system UI sit in
+        // front of everything and would otherwise be stored as "the game".
+        if (SYSTEM_SURFACES.any { packageName.startsWith(it) }) return
         if (gamePackage(context).isNotBlank()) return
         setGamePackage(context, packageName)
         SafetyLog.write(context, "game package learned: $packageName")

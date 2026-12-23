@@ -155,6 +155,13 @@ class HomeActivity : Activity() {
      * with a dozen taught rows the old way read every one of them before the first frame.
      */
     private fun refresh() {
+        // The harness draws one frame and never runs a bot: load on the spot instead of handing the
+        // work to a thread it would then have to wait for.
+        if (!PageTransition.enabled) {
+            val loaded = try { GameProfiles.load(this); EventRows.list(this) } catch (e: Exception) { null }
+            if (loaded != null) { rows = loaded; rowsLoaded = true; build() }
+            return
+        }
         io.execute {
             val loaded = try {
                 GameProfiles.load(this)
@@ -218,6 +225,9 @@ class HomeActivity : Activity() {
         }
         root.removeAllViews()
         root.addView(headerBlock())
+        // The two actions are the reason he opens the app, so they come first - the run button at
+        // the very top, the teach button under it, and the rest of the page below them.
+        root.addView(primaryActions())
         root.addView(metricsRow())
         root.addView(accountSelector())
         // No standalone run row: an event is run from the events list like every other event, and
@@ -242,6 +252,69 @@ class HomeActivity : Activity() {
      * The wordmark alone, floating at the top centre: no surface, no label, no button. The digits
      * carry the state colour and nothing else on the page wears it.
      */
+    /** TEMPORARY: autopilot and a run button per taught event, under the start button. */
+    private fun temporaryRunBlock(): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        for (row in rows.filter { it.pathTaught && !it.benched }) {
+            box.addView(optionRow(text = "شغّل ${row.name}", onTap = { runRow(row) }))
+        }
+        return box
+    }
+
+    /**
+     * The bot's two jobs, in his order: start it, then teach it. The run button is first because
+     * starting is what he does most while training, and both are gold so they read as the reason
+     * the page exists rather than as two more cards.
+     */
+    private fun primaryActions(): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(4))
+        }
+        val run = Button(this).apply {
+            text = getString(R.string.home_run_autopilot)
+            IosTypography.apply(this, Style.HEADLINE)
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(getColor(dev.glasskit.R.color.gold_light))
+            background = gold()
+            minWidth = 0
+            minHeight = 0
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+            )
+            setOnClickListener {
+                com.fishbot.capture.CaptureService.setAutopilot(true)
+                Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
+            }
+        }
+        val teach = Button(this).apply {
+            text = getString(R.string.home_action_teach)
+            IosTypography.apply(this, Style.HEADLINE)
+            setTextColor(getColor(dev.glasskit.R.color.gold_light))
+            background = gold()
+            minWidth = 0
+            minHeight = 0
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+            ).apply { topMargin = dp(10) }
+            setOnClickListener { askRowName() }
+        }
+        box.addView(run)
+        // TEMPORARY (his words): the buttons that actually run the bot sit together under the
+        // start button while they are still training it. One block, one method, so moving it later
+        // is deleting one call rather than hunting for scattered views.
+        box.addView(temporaryRunBlock())
+        box.addView(teach)
+        return box
+    }
+
     private fun headerBlock(): LinearLayout {
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

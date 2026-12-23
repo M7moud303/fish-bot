@@ -191,6 +191,7 @@
     <string name="home_state_running">الالتقاط شغال</string>
     <string name="home_state_stopped">الالتقاط واقف</string>
     <string name="home_section_events">الأحداث (%1$d)</string>
+    <string name="home_run_autopilot">شغّل الأوتوبايلوت</string>
     <string name="home_action_teach">علّم صف جديد</string>
     <string name="home_action_teach_hint">مفيش صفوف لسه — ابدأ بتعليم أول صف</string>
     <string name="home_action_teach_one">الصفوف دي محتاجة مسار — علّم واحد منهم</string>
