@@ -33,6 +33,9 @@ import com.iosfeel.IosTypography.Style
  * of three figures; one primary action; then the events. Row actions are secondary by design, so
  * nothing on this screen shouts as loudly as the thing he should press.
  */
+/** One height for the three figures and for the bar under them, so the row reads as one rhythm. */
+private const val KPI_HEIGHT_DP = 84
+
 class HomeActivity : Activity() {
 
     private lateinit var root: LinearLayout
@@ -121,7 +124,7 @@ class HomeActivity : Activity() {
             this,
             // Home is the parent: leftward goes deeper into settings, rightward has nothing to go
             // back to. A rightward swipe still closes an open panel first, which is its only job.
-            onForward = { openSettings() },
+            onForward = { openSettings(NavTrace.Source.SWIPE) },
             onBack = { closeTopPanel() }
         )
         val t0 = System.nanoTime()
@@ -308,11 +311,14 @@ class HomeActivity : Activity() {
                 checked = AutoRecord.autoEnabled(this)
             ) { on -> AutoRecord.setAutoEnabled(this, on) }
         )
+        // The same gap every other block on the page uses: the two switches were touching.
         box.addView(
-            switchRow(
+            Rows.toggle(
+                this,
                 title = "مراقبة فقط",
                 subtitle = "بيسجل اللي كان هيعمله من غير ما يدوس",
-                checked = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
+                checked = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true),
+                topMarginDp = 10
             ) { on -> FlowPrefs.setMonitorOnly(this, GameProfiles.current().id, on) }
         )
         return box
@@ -342,8 +348,10 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(4))
         }
+        // The one gold control on the page, in the gold his icon is made of. Same fill in both
+        // states: the label says what pressing it does, and gold carries the press, not the state.
         box.addView(
-            Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
+            Rows.gold(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
                 com.fishbot.capture.CaptureService.setAutopilot(true)
                 Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
             }
@@ -526,7 +534,8 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = surface()
-            setPadding(dp(8), dp(20), dp(8), dp(20))
+            setPadding(dp(8), dp(14), dp(8), dp(14))
+            minimumHeight = dp(KPI_HEIGHT_DP)
             com.iosfeel.IosMotion.applyPressEffect(this)
         }
         box.addView(
@@ -578,8 +587,9 @@ class HomeActivity : Activity() {
     }
 
     /** The swipe is the only way to the settings page now: no gear, no dots, no substitute. */
-    private fun openSettings() {
+    private fun openSettings(source: NavTrace.Source = NavTrace.Source.TAP) {
         if (isFinishing) return
+        NavTrace.begin("الإعدادات", source, PageEnter.MS, "0,0", slide = true)
         startActivity(Intent(this, MainActivity::class.java))
         // Spec 8.5: the window moves 220ms, slide + fade. One move, always the same one.
         @Suppress("DEPRECATION")
@@ -771,6 +781,10 @@ class HomeActivity : Activity() {
             // One material for every row: gold stays inside the 303 mark and nowhere else.
             background = surface()
             setPadding(dp(16), if (primary) dp(14) else dp(12), dp(16), if (primary) dp(14) else dp(12))
+            // The bar under the three figures is the fourth tile of that row: same height, or the
+            // row stops reading as one rhythm.
+            if (primary) minimumHeight = dp(KPI_HEIGHT_DP)
+            gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             setOnClickListener { onTap() }
         }

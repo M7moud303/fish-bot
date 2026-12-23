@@ -1,5 +1,6 @@
 package com.fishbot.capture
 
+import com.fishbot.ui.NavTrace
 import com.fishbot.record.*
 import com.fishbot.safety.*
 import com.fishbot.store.*
@@ -726,6 +727,7 @@ class BubbleService : Service() {
     // ---------------------------------------------------------------- helpers
 
     private fun openApp() {
+        NavTrace.begin("الإعدادات", NavTrace.Source.BUBBLE, 0, "0,0")
         val i = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         try {

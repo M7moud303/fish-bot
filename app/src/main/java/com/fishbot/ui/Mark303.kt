@@ -19,13 +19,15 @@ import android.widget.TextView
 object Mark303 {
 
     /** The digits, the radius and the height: the numbers every use of the mark shares. */
-    const val WORD_SP = 24f
-    const val RADIUS_DP = 22f
-    const val HEIGHT_DP = 64
+    // One step down from 24/64: he asked for the mark on home to be smaller, and every page wears
+    // the same mark, so the whole family comes down together rather than one screen drifting.
+    const val WORD_SP = 21f
+    const val RADIUS_DP = 20f
+    const val HEIGHT_DP = 56
 
     /** Padding around the digits, and the space the stop mark always reserves beside them. */
-    const val SIDE_DP = 36
-    const val STOP_DP = 22
+    const val SIDE_DP = 32
+    const val STOP_DP = 20
 
     /** One glass layer of the mark, in the mark's own gold. Frosted, never saturated. */
     fun glassLayer(activity: Activity, density: Float): FrostSurface {

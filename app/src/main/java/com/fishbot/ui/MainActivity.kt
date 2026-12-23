@@ -294,13 +294,15 @@ class MainActivity : Activity() {
         btnPrimary.visibility = android.view.View.GONE
         restructurePage()
         // Swiping either way goes back to the home page, whether a panel is open or not.
-        interactiveBack = InteractiveBack(this, mainScrollView) { moved -> backToHome(moved) }
+        interactiveBack = InteractiveBack(this, mainScrollView) { moved ->
+            backToHome(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
+        }
         swipe = SwipeBetween.detector(
             this,
             // One direction per meaning: rightward is back to home, leftward is nothing, because
             // settings has no deeper page of its own - its rows open pages, the swipe does not.
             onForward = { },
-            onBack = { backToHome() }
+            onBack = { backToHome(source = NavTrace.Source.SWIPE) }
         )
         // Pure black, no bar and no strip: scrolling only shrinks 303 and tightens the pill under
         // it, the way Settings collapses its title. The page keeps clear of the header by padding
@@ -341,11 +343,16 @@ class MainActivity : Activity() {
             toggleRecording()
         }
         rowGallery.setOnClickListener {
+            NavTrace.begin("المعرض", NavTrace.Source.TAP, 0, "0,0", slide = true)
             startActivity(Intent(this, GalleryActivity::class.java))
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
         }
         findViewById<View>(R.id.rowTree).setOnClickListener {
+            NavTrace.begin(
+                "تصفح/${BrowseActivity.LEVEL_TREE}", NavTrace.Source.TAP,
+                PageEnter.MS, "theme 340", slide = true
+            )
             startActivity(
                 Intent(this, BrowseActivity::class.java)
                     .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_TREE)
@@ -980,83 +987,47 @@ class MainActivity : Activity() {
         for (v in listOf(iconA11y, iconOverlay)) {
             v.background = Surface.disc(this, v === iconA11y && isAccessibilityEnabled())
         }
-        // The surface rows that already exist keep their place; everything else moves behind متقدم.
-        val surface = ArrayList<android.view.View>()
-        for (v in listOf(rowA11y, rowOverlay)) surface.add(v)
+        // What the page shows without opening متقدم, top to bottom: every permission together as
+        // one group - so the screen no longer opens on the two that used to sit alone at the top -
+        // then the tools, then the status block. متقدم keeps what is genuinely advanced and moves
+        // to the end.
         val advanced = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             visibility = if (prefs().getBoolean(KEY_ADVANCED, false)) android.view.View.VISIBLE
                 else android.view.View.GONE
         }
-        val moving = ArrayList<android.view.View>()
-        for (i in 0 until content.childCount) {
-            val v = content.getChildAt(i)
-            if (v === pageHeader || surface.contains(v)) continue
-            moving.add(v)
+        val perms = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
         }
-        for (v in moving) {
-            content.removeView(v)
-            advanced.addView(v)
+        val tools = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
         }
-
-        // The movement log row is gone with the other diagnostics: he asked for the rows to go,
-        // and the trace is still written to the log for a bug report.
-
-        // Account: the one on the surface, because everything the app does happens on it.
-        val accountRow = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
-            background = com.fishbot.ui.Surface.row(this@MainActivity)
-            setPadding(dp(18), dp(14), dp(18), dp(14))
-            isClickable = true
-            setOnClickListener {
-                startActivity(
-                    Intent(this@MainActivity, BrowseActivity::class.java)
-                        .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_ACCOUNTS)
-                )
-                @Suppress("DEPRECATION")
-                overridePendingTransition(0, 0)
-            }
+        val stateBlock = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
         }
-        accountRow.layoutParams = android.widget.LinearLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(8) }
-        val taughtAccount = (1..AccountStore.count(this))
-            .any { AccountStore.identityFromScreen(this, "acc$it") }
-        val accountIcon = android.widget.FrameLayout(this).apply {
-            layoutParams = android.widget.LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-                marginEnd = dp(12)
-            }
-            background = SoftCard.disc(resources.displayMetrics.density, lit = taughtAccount)
-        }
-        accountIcon.addView(
-            android.widget.ImageView(this).apply {
-                setImageResource(com.fishbot.R.drawable.ic_line_person)
-                contentDescription = null
-                layoutParams = android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-            }
+        // A block is placed by the section heading that introduces it, not by an index: the two
+        // permission rows moved down into their own section without any row being rebuilt.
+        val groups = mapOf(
+            getString(R.string.section_perms) to perms,
+            getString(R.string.section_actions) to tools,
+            getString(R.string.section_state) to stateBlock
         )
-        accountRow.addView(accountIcon)
-        accountRow.addView(
-            TextView(this).apply {
-                text = "الحساب"
-                setTextColor(getColor(dev.glasskit.R.color.label))
-                IosTypography.apply(this, Style.BODY)
-            },
-            android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        )
-        accountRow.addView(
-            TextView(this).apply {
-                text = AccountStore.activeLabel(this@MainActivity)
-                setTextColor(getColor(dev.glasskit.R.color.secondary))
-                IosTypography.apply(this, Style.CAPTION)
+        val eventsBlock = findViewById<android.view.View>(R.id.eventsSection)
+        val order = ArrayList<android.view.View>()
+        for (i in 0 until content.childCount) order.add(content.getChildAt(i))
+        content.removeAllViews()
+        var current: android.widget.LinearLayout = advanced
+        for (v in order) {
+            if (v === pageHeader) continue
+            if (v === eventsBlock) {
+                advanced.addView(v)
+                continue
             }
-        )
-        // The accounts row is gone: accounts are being removed, and the row only ever switched
-        // between them. The rest of the page is untouched.
-
+            val heading = (v as? TextView)?.text?.toString()
+            if (heading != null && groups.containsKey(heading)) current = groups.getValue(heading)
+            current.addView(v)
+        }
+        // متقدم last: the heading opens and closes the block, and remembers being open.
         val toggle = TextView(this).apply {
             text = if (advanced.visibility == android.view.View.VISIBLE) "متقدم ▲" else "متقدم ▼"
             setTextColor(getColor(dev.glasskit.R.color.muted))
@@ -1070,6 +1041,10 @@ class MainActivity : Activity() {
                 text = if (open) "متقدم ▲" else "متقدم ▼"
             }
         }
+        content.addView(pageHeader, 0)
+        content.addView(perms)
+        content.addView(tools)
+        content.addView(stateBlock)
         content.addView(toggle)
         content.addView(advanced)
     }
@@ -1114,9 +1089,13 @@ class MainActivity : Activity() {
     }
 
     /** Back to the page he came from: it slides away, and the page below is exactly as it was. */
-    private fun backToHome(alreadyMoved: Boolean = false) {
+    private fun backToHome(
+        alreadyMoved: Boolean = false,
+        source: NavTrace.Source = NavTrace.Source.SYSTEM_BACK
+    ) {
         if (closing || isFinishing) return
         closing = true
+        NavTrace.begin("الرئيسية", source, 280, "nav_pop 280")
         // The window's own 180ms move takes the whole page out, header and list together.
         finish()
         @Suppress("DEPRECATION")

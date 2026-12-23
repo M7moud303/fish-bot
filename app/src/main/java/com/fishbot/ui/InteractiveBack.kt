@@ -70,7 +70,10 @@ class InteractiveBack(
                 if (!isTracking) return false
                 isTracking = false
                 when (gesture.onUp(event.eventTime)) {
-                    SwipeBack.Decision.COMPLETE -> finishTravel()
+                    SwipeBack.Decision.COMPLETE -> {
+                        NavTrace.markGesture(NavTrace.Source.BACK_GESTURE)
+                        finishTravel()
+                    }
                     SwipeBack.Decision.SETTLE -> settle()
                     SwipeBack.Decision.NONE -> Unit
                 }

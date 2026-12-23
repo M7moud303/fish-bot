@@ -93,9 +93,13 @@ class GalleryActivity : Activity() {
     }
 
     /** One step back: the gallery slides out over the field, and the page below is untouched. */
-    private fun closePage(alreadyMoved: Boolean = false) {
+    private fun closePage(
+        alreadyMoved: Boolean = false,
+        source: NavTrace.Source = NavTrace.Source.SYSTEM_BACK
+    ) {
         if (closing || isFinishing) return
         closing = true
+        NavTrace.begin("رجوع", source, 280, "nav_pop 280")
         finish()
         @Suppress("DEPRECATION")
         if (alreadyMoved) overridePendingTransition(0, 0)
@@ -119,7 +123,9 @@ class GalleryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        interactiveBack = InteractiveBack(this, findViewById(R.id.galleryRoot)) { moved -> closePage(moved) }
+        interactiveBack = InteractiveBack(this, findViewById(R.id.galleryRoot)) { moved ->
+            closePage(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
+        }
         backUnregister = Back.install(this) { closePage() }
         setContentView(R.layout.activity_gallery)
 
@@ -142,11 +148,11 @@ class GalleryActivity : Activity() {
         EdgeToEdge.setup(this, findViewById(R.id.galleryRoot))
         swipe = SwipeBetween.detector(
             this,
-            onBack = { closePage() }
+            onBack = { closePage(source = NavTrace.Source.SWIPE) }
         )
         PageEnter.install(this, findViewById(R.id.galleryRoot))
         kitMaterials()
-        btnBack.setOnClickListener { closePage() }
+        btnBack.setOnClickListener { closePage(source = NavTrace.Source.TAP) }
         findViewById<TextView>(R.id.btnSystemGallery).setOnClickListener {
             FrameStore.openInSystemGallery(this)
         }

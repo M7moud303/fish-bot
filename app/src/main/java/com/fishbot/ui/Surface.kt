@@ -149,6 +149,19 @@ object Surface {
         )
     }
 
+    /**
+     * The gold button: a filled gold row, in the champagne his icon is made of rather than the
+     * reference's saturated #D4AF37 - that one at full fill read as muddy olive on a black field.
+     * A bright top edge and a darker bottom keep it reading as metal.
+     */
+    fun goldButton(context: Context): Drawable = material(
+        context,
+        context.getColor(dev.glasskit.R.color.gold_icon),
+        ROW_RADIUS_DP,
+        fillBottom = context.getColor(dev.glasskit.R.color.gold_icon_deep),
+        specular = 0x59FFFFFF
+    )
+
     /** The active choice: the same material with the reference gold on its edge. */
     fun gold(context: Context): Drawable = stateful(
         context,

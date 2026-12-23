@@ -65,6 +65,8 @@ object SwipeBetween {
             if (fired || !canGo()) return
             fired = true
             PageTrace.add("swipe dx=${dx.toInt()} dir=" + (if (dx < 0) "fwd" else "back"))
+            // The move is decided here, before the finger lifts: the trace measures from now.
+            NavTrace.markGesture(NavTrace.Source.SWIPE)
             // Right to left goes deeper; left to right is the way back. One place decides it.
             when (direction(dx)) {
                 Direction.DEEPER -> onForward()
