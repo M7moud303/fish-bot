@@ -59,7 +59,8 @@ object Surface {
      * His own numbers: a vertical gradient from #1AFFFFFF at the top edge to nothing by 35% of the
      * card's height, full width, with no radial anywhere.
      */
-    private const val SPECULAR = 0x1AFFFFFF
+    @JvmField
+    var SPECULAR = 0x1AFFFFFF
     /** The inner divider: 12% white, half a dp. */
     const val DIVIDER = 0x1FFFFFFF
     private const val HIGHLIGHT = 0x33FFFFFF
@@ -78,10 +79,12 @@ object Surface {
     const val GOLD = 0xFFD4AF37.toInt()
 
     /** The kit's continuous corner for a row, and a calmer one for a tall panel. */
+    // The spec's radii, verbatim: 22 card, 18 KPI, 14 inner button, 10 icon background.
     private const val CARD_RADIUS_DP = 22f
     private const val ROW_RADIUS_DP = 14f
     private const val KPI_RADIUS_DP = 18f
     private const val ICON_RADIUS_DP = 10f
+    private const val BUTTON_RADIUS_DP = 14f
 
     /**
      * The row material: a normal rectangle, corners rounded a little, one fill and a two-tone edge.
@@ -109,7 +112,7 @@ object Surface {
 
     /** A control: the same material one step lighter, so "this opens something" reads at a glance. */
     fun control(context: Context): Drawable =
-        material(context, SECONDARY_FILL, ROW_RADIUS_DP, fillBottom = SECONDARY_FILL, specular = SPECULAR)
+        material(context, SECONDARY_FILL, BUTTON_RADIUS_DP, fillBottom = SECONDARY_FILL, specular = SPECULAR)
 
     /** The active choice: the same material with the reference gold on its edge. */
     fun gold(context: Context): Drawable = stateful(
@@ -136,7 +139,8 @@ object Surface {
         rimTop: Int = RIM_TOP,
         rimBottom: Int = RIM_BOTTOM,
         fillBottom: Int = fill,
-        specular: Int = 0
+        specular: Int = 0,
+        radiusFraction: Float = 0f
     ): Drawable {
         val d = context.resources.displayMetrics.density
         // A disc is a disc: a dot or an icon holder keeps its fill and its own faint rim, never the
@@ -180,4 +184,45 @@ object Surface {
 
     /** The field, for a window that is not a page. */
     fun field(): AppBackdrop = AppBackdrop.field()
+
+    /**
+     * Style 3 on everything a screen already built.
+     *
+     * Any view still wearing a drawable from before the spec is given the spec's surface: the old
+     * row, panel and card drawables become the card, the old chips, badges and pills become the inner
+     * button. Halos, thumbs and the bottom fog are left alone - they are not cards. Called from every
+     * page and from the dialogs, so no screen is half converted.
+     */
+    fun applyTo(context: Context, root: android.view.View) {
+        val cards = listOf(
+            com.fishbot.R.drawable.bg_row,
+            com.fishbot.R.drawable.bg_row_soft,
+            com.fishbot.R.drawable.bg_row_flat,
+            com.fishbot.R.drawable.bg_panel,
+            com.fishbot.R.drawable.bg_card,
+            com.fishbot.R.drawable.bg_card_raised,
+            com.fishbot.R.drawable.bg_glass_card
+        ).mapNotNull { runCatching { context.resources.getDrawable(it, context.theme).constantState }.getOrNull() }
+        val buttons = listOf(
+            com.fishbot.R.drawable.bg_chip,
+            com.fishbot.R.drawable.bg_pill_stop,
+            com.fishbot.R.drawable.bg_pill_resume,
+            com.fishbot.R.drawable.bg_rate_selected
+        ).mapNotNull { runCatching { context.resources.getDrawable(it, context.theme).constantState }.getOrNull() }
+
+        fun walk(v: android.view.View) {
+            val bg = v.background
+            val state = bg?.constantState
+            if (state != null) {
+                when {
+                    cards.any { it == state } -> v.background = card(context)
+                    buttons.any { it == state } -> v.background = control(context)
+                }
+            }
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(root)
+    }
 }

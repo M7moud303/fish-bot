@@ -30,8 +30,8 @@ object Chrome {
     enum class Style { STYLE_1, STYLE_2 }
 
     /**
-     * What the cards wear. Style 2 is back as the default: he rejected the Style 1 spread and asked
-     * for build 174's look in his hand again. Style 1 stays compiled and one constant away.
+     * There are two systems, by his naming. Style 1 is the iOS glass system, the one the 303 card
+     * matches. Style 2 is the flat card he asked to keep. Nothing else.
      */
     @JvmField
     var style: Style = Style.STYLE_2
@@ -43,7 +43,7 @@ object Chrome {
     @JvmField
     var heroGlass: Boolean = true
 
-    /** True while the app is wearing Style 1, the smoked glass. */
+    /** True while the cards wear Style 1, the hero's stacked glass. */
     fun glass(): Boolean = style == Style.STYLE_1
 
     /** Applies the flag to a back control a page has just built. */

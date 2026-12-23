@@ -123,6 +123,7 @@ class GalleryActivity : Activity() {
         btnDeleteSelected = findViewById(R.id.btnDeleteSelected)
         btnCancelSelection = findViewById(R.id.btnCancelSelection)
         grid = findViewById(R.id.gridFrames)
+        Surface.applyTo(this, findViewById(R.id.galleryRoot))
         // The two edges fade here too, over the grid, so tiles slide under the bars instead of
         // being cut off at them.
         EdgeHaze.apply(this, grid)

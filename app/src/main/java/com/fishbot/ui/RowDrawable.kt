@@ -47,7 +47,14 @@ class RowDrawable(
     /** The screen density, so the light can be scaled by the element's real height. */
     private val density: Float = 1f,
     /** The body tint: the hero's is 24. */
-    private val tintAlpha: Int = 24
+    private val tintAlpha: Int = 24,
+    /**
+     * His reference mockup: the KPI card's top edge reaches full width 26px into a 124px card, so a
+     * corner is about 0.21 of the element's height. When this is above zero the radius is that
+     * fraction of the height, never below [minRadiusPx].
+     */
+    private val radiusFraction: Float = 0f,
+    private val minRadiusPx: Float = 0f
 ) : Drawable() {
 
     private val rect = RectF()
@@ -166,8 +173,13 @@ class RowDrawable(
     private fun withAlpha(color: Int, alpha: Int): Int =
         (color and 0x00FFFFFF) or (alpha shl 24)
 
-    private fun corner(): Float =
-        if (radiusPx < 0f) minOf(rect.width(), rect.height()) / 2f else radiusPx
+    private fun corner(): Float {
+        if (radiusPx < 0f) return minOf(rect.width(), rect.height()) / 2f
+        if (radiusFraction > 0f) {
+            return maxOf(minRadiusPx, rect.height() * radiusFraction)
+        }
+        return radiusPx
+    }
 
     /**
      * The outline. A disc stays a disc; everything else is a superellipse corner of the spec's

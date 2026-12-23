@@ -428,3 +428,27 @@ x = 80/200/360/520/640 on the same row; wide row 46 then 43/41/40/38/37/36/34, b
 303 hero 95/86/60/43 - brightest on the page. Settings row 42/37/27/19, browse card 40/38/31/19.
 
 Built + signed: `/downloads/fishbot-178.apk`, 178 / 1.7.55, 1,638,264 bytes.
+
+## 13:09 — the top-light comparison, and the naming settled
+
+He settled the naming: there are two systems, no third. **Style 1** is the iOS glass system, the one
+the 303 card matches. **Style 2** is the flat card he asked to keep. `Chrome.style` is back to those
+two values; the Style 3 name is gone.
+
+The open question is narrower than the last few passes: our wide cards read flat next to the 303. The
+badge's top edge sits at luminance 95 against a body of 19 (5:1); the wide cards at 41 against 20
+(2:1). Three home renders were produced with one variable - the top-light alpha - everything else
+identical:
+
+| render | alpha | top edge | 22% down | body |
+|---|---|---|---|---|
+| /downloads/spec-10.png | #1AFFFFFF | 41 | 23 | 19 |
+| /downloads/spec-18.png | #2EFFFFFF | 59 | 26 | 19 |
+| /downloads/spec-26.png | #42FFFFFF | 77 | 30 | 19 |
+
+The tree ships 10% (`Surface.SPECULAR = 0x1AFFFFFF`) until he picks. Matching the badge exactly would
+need about 32% (#52FFFFFF); that one has not been rendered.
+
+`Surface.applyTo(context, root)` now walks a screen and gives every legacy drawable the spec surface
+(bg_row / bg_panel / bg_card / bg_glass_card → card, bg_chip / bg_badge / pills → inner button), so no
+page is half converted. Wired into home, settings, gallery and browse.

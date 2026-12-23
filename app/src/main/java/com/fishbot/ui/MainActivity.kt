@@ -1139,27 +1139,9 @@ class MainActivity : Activity() {
      * Swaps every old row drawable on this page for the one material. The old rows keep their
      * layout, their text and their behaviour; only the thing they are painted with changes.
      */
+    /** Style 3 on the whole page, from the one shared pass. */
     private fun kitMaterials(root: android.view.View) {
-        val old = listOf(R.drawable.bg_row, R.drawable.bg_row_soft, R.drawable.bg_row_flat)
-            .mapNotNull { id -> resources.getDrawable(id, theme).constantState }
-        fun walk(v: android.view.View) {
-            val bg = v.background
-            // Every block on this page wears the one card - the hero's own component - whatever
-            // drawable it used to carry. A constant-state match misses some of them, which is how
-            // two materials ended up on one page.
-            val tall = v.height >= dp(44) || (v.layoutParams?.height ?: 0) >= dp(44)
-            val cardLike = bg is RowDrawable ||
-                bg is GlassCardDrawable ||
-                bg is android.graphics.drawable.StateListDrawable ||
-                bg is android.graphics.drawable.GradientDrawable
-            if (tall && bg != null && (cardLike || old.any { it == bg.constantState })) {
-                v.background = Surface.card(this)
-            }
-            if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
-        }
-        walk(root)
+        Surface.applyTo(this, root)
     }
 
     /** A visible way back, in the app's own row material. */
