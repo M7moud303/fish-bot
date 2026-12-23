@@ -100,6 +100,9 @@ class HomeActivity : Activity() {
         // the page container rather than painted per page. Nothing blurs and nothing runs per frame.
         // It goes on after the page is set, or the page's own content lands on top of the glows.
         field = AppBackdrop.install(this)
+        // One shared set of events across every account. The migration copies what he already
+        // taught and leaves the old files alone; off the main thread, because it is file work.
+        Thread { runCatching { com.fishbot.store.GlobalEvents.migrate(this) } }.start()
         // The field runs from the top edge to the bottom edge, status bar included.
         EdgeToEdge.setup(this, scroll)
         // The two edges fade, so cards slide under the bars instead of being cut at them.
