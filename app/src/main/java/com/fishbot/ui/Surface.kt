@@ -156,10 +156,13 @@ object Surface {
      */
     fun goldButton(context: Context): Drawable = material(
         context,
-        context.getColor(dev.glasskit.R.color.gold_icon),
+        // Gold as glass, not as paint: the same builder every row uses - one fill, the same
+        // two-tone rim, the same specular band - with the fill kept translucent so the black field
+        // reads through it and it sits in the same family as the dark cards beside it.
+        0xC9D8BA94.toInt(),
         ROW_RADIUS_DP,
-        fillBottom = context.getColor(dev.glasskit.R.color.gold_icon_deep),
-        specular = 0x59FFFFFF
+        fillBottom = 0x99B08E5F.toInt(),
+        specular = 0x4DFFFFFF
     )
 
     /** The active choice: the same material with the reference gold on its edge. */

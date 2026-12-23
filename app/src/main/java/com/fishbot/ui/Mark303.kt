@@ -41,6 +41,38 @@ object Mark303 {
         return surface
     }
 
+    /**
+     * The mark as a card: full width, gold glass, floating.
+     *
+     * Same stack as every other card in the app - the frosted gold surface at the row radius, a
+     * second layer so a state colour can cross-fade, the digits above - and the same height as every
+     * other card. Elevation lifts it off the page so it reads as floating rather than as one more row.
+     */
+    fun banner(activity: Activity): FrameLayout {
+        val density = activity.resources.displayMetrics.density
+        val box = FrameLayout(activity)
+        val lp = FrameLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT
+        )
+        box.addView(glassLayer(activity, density).apply { layoutParams = lp })
+        box.addView(glassLayer(activity, density).apply { layoutParams = lp; alpha = 0f })
+        box.addView(wordmark(activity), FrameLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        ))
+        box.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            (Rows.HEIGHT_DP * density).toInt()
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            marginStart = (16 * density).toInt()
+            marginEnd = (16 * density).toInt()
+        }
+        box.elevation = 9f * density
+        return box
+    }
+
     /** The digits. */
     fun wordmark(activity: Activity): TextView = TextView(activity).apply {
         text = "303"

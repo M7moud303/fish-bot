@@ -21,7 +21,8 @@ import dev.glasskit.GlassSwitch
  */
 object Rows {
 
-    const val HEIGHT_DP = 64
+    /** One height for every card in the app: rows, the KPI tiles and the events bar. */
+    const val HEIGHT_DP = 84
     const val ICON_DP = 26
 
     /** The card every row sits on. */
@@ -31,8 +32,8 @@ object Rows {
         layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
         background = Surface.row(context)
         val d = context.resources.displayMetrics.density
-        // 64dp is the floor, not a fixed box: the row grows with its text, so a second line and a
-        // larger system font scale are accommodated instead of being cut off at the bottom.
+        // HEIGHT_DP is the floor, not a fixed box: the row grows with its text, so a second line and
+        // a larger system font scale are accommodated instead of being cut off at the bottom.
         setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT

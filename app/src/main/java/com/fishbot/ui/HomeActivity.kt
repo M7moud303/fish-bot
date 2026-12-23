@@ -34,7 +34,7 @@ import com.iosfeel.IosTypography.Style
  * nothing on this screen shouts as loudly as the thing he should press.
  */
 /** One height for the three figures and for the bar under them, so the row reads as one rhythm. */
-private const val KPI_HEIGHT_DP = 84
+private const val KPI_HEIGHT_DP = Rows.HEIGHT_DP
 
 class HomeActivity : Activity() {
 
