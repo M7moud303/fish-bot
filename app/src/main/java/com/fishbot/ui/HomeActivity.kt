@@ -242,6 +242,16 @@ class HomeActivity : Activity() {
         // Nothing taught yet: the primary button and its caption are the whole story, so the list
         // does not repeat them with an empty heading.
         if (rows.isEmpty()) {
+            // Nothing taught: the events list is empty, and the way to teach is the last row of
+            // that list - so it is the one row here. Without it a fresh install has no way to start.
+            root.addView(
+                Rows.action(
+                    this,
+                    "سجّل حدث جديد",
+                    getString(R.string.home_action_teach_hint),
+                    topMarginDp = 4
+                ) { askRowName() }
+            )
             renderStatus()
             return
         }
