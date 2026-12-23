@@ -1020,7 +1020,7 @@ class SettingsPage(
         // left wearing the old drawable. The old XML rows are recognised by the drawable they were
         // given in the layout and swapped in place, which keeps their layout and their behaviour.
         for (v in listOf(iconA11y, iconOverlay)) {
-            v.background = Surface.disc(this, v === iconA11y && isAccessibilityEnabled())
+            v.background = null
         }
         // What the page shows without opening متقدم, top to bottom: every permission together as
         // one group - so the screen no longer opens on the two that used to sit alone at the top -
@@ -1318,13 +1318,10 @@ class SettingsPage(
         tvOverlayValue.text = getString(if (overlay) R.string.perm_on else R.string.perm_off)
         tvOverlayValue.setTextColor(getColor(if (overlay) dev.glasskit.R.color.green else dev.glasskit.R.color.secondary))
 
-        // Light marks state: an icon glows only when the thing behind it is granted or taught.
-        iconA11y.setBackgroundResource(
-            if (a11y) com.fishbot.R.drawable.bg_icon_halo_lit else com.fishbot.R.drawable.bg_icon_halo
-        )
-        iconOverlay.setBackgroundResource(
-            if (overlay) com.fishbot.R.drawable.bg_icon_halo_lit else com.fishbot.R.drawable.bg_icon_halo
-        )
+        // No halo behind an icon: it sits on the row's own surface with nothing painted under it.
+        // State is carried by the words on the row, not by a white spot in the corner.
+        iconA11y.background = null
+        iconOverlay.background = null
 
         val notif = notificationsEnabled()
         tvNotifValue.text = getString(if (notif) R.string.perm_on else R.string.perm_off)

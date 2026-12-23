@@ -36,6 +36,15 @@ class ShotGoldTest {
             View.MeasureSpec.makeMeasureSpec(a.resources.displayMetrics.heightPixels, View.MeasureSpec.EXACTLY)
         )
         a.window.decorView.layout(0, 0, a.resources.displayMetrics.widthPixels, a.resources.displayMetrics.heightPixels)
+        // Content under the bands, and the bands refreshed, so the fog has something to blur.
+        (a.findViewById<android.view.View>(android.R.id.content) as? android.view.ViewGroup)
+            ?.let { root ->
+                fun walk(v: android.view.View) {
+                    if (v is com.fishbot.ui.EdgeFogView) v.refresh(a)
+                    if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+                }
+                walk(root)
+            }
         shot(a.window.decorView, "/tmp/render/gold-a.png")
 
         val b = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create().get()

@@ -23,8 +23,8 @@ import android.widget.FrameLayout
  */
 object EdgeToEdge {
 
-    private const val TOP_EXTRA_DP = 28
-    private const val BOTTOM_EXTRA_DP = 32
+    private const val TOP_EXTRA_DP = 56
+    private const val BOTTOM_EXTRA_DP = 56
     private const val CONTENT_TOP_DP = 12
     private const val CONTENT_BOTTOM_DP = 24
     private const val TOP_MID = 0.45f
@@ -76,8 +76,8 @@ object EdgeToEdge {
             created
         }
 
-        val top = haze(activity, topEdge = true)
-        val bottom = haze(activity, topEdge = false)
+        val top = EdgeFogView(activity, topEdge = true)
+        val bottom = EdgeFogView(activity, topEdge = false)
         frame.addView(
             top,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(TOP_EXTRA_DP)).apply {
@@ -139,6 +139,16 @@ object EdgeToEdge {
         frame.requestApplyInsets()
         top.bringToFront()
         bottom.bringToFront()
+
+        // The fog is the page under it, blurred: it is refreshed when the page stops moving and
+        // holds the last true frame while it moves.
+        fun refreshFog() {
+            top.postDelayed({ top.refresh(activity) }, 120L)
+            bottom.postDelayed({ bottom.refresh(activity) }, 120L)
+        }
+        scroll.viewTreeObserver.addOnScrollChangedListener { refreshFog() }
+        frame.post { refreshFog() }
+        frame.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> refreshFog() }
     }
 
     /**

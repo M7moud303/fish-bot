@@ -165,6 +165,29 @@ object CardBlur {
         if (force) card.invalidate()
     }
 
+    /**
+     * The page drawn small, blurred, ready to be shown through glass. The card and the edge bands
+     * both come through here, so there is one capture path in the app, not two.
+     */
+    fun capturePage(activity: Activity, skip: View): Bitmap? = runCatching {
+        val root = activity.window?.decorView ?: return null
+        val smallW = (root.width * SCALE).toInt().coerceAtLeast(1)
+        val smallH = (root.height * SCALE).toInt().coerceAtLeast(1)
+        if (smallW <= 1 || smallH <= 1) return null
+        val bmp = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.scale(SCALE, SCALE)
+        val alpha = skip.alpha
+        skip.alpha = 0f
+        runCatching { root.draw(canvas) }
+        skip.alpha = alpha
+        boxBlur(bmp, BLUR_RADIUS)
+        bmp
+    }.getOrNull()
+
+    /** The capture scale, so a caller can map screen pixels onto the small bitmap. */
+    const val CAPTURE_SCALE = SCALE
+
     /** A separable box blur, run twice: cheap, and at a quarter scale it reads as real glass. */
     private fun boxBlur(src: Bitmap, radius: Int) {
         val w = src.width
