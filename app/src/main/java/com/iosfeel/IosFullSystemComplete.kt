@@ -331,7 +331,7 @@ object IosMotion {
     @SuppressLint("ClickableViewAccessibility")
     fun applyBounceOverscroll(
         scrollView: ScrollView,
-        maxPullPx: Float = 160f,
+        maxPullPx: Float = 140f,
         resistance: Float = 0.36f
     ) {
         scrollView.overScrollMode = View.OVER_SCROLL_NEVER
@@ -706,7 +706,7 @@ class DynamicIslandView @JvmOverloads constructor(
             .scaleX(scale)
             .scaleY(scale)
             .setDuration(260L)
-            .setInterpolator(OvershootInterpolator(1.25f))
+            .setInterpolator(OvershootInterpolator(1.15f))
             .start()
         IosHaptics.tick(this)
     }
@@ -1378,7 +1378,14 @@ enum class GestureKind(val key: String, val labelAr: String) {
     WAIT("wait", "انتظار");
 
     companion object {
-        fun fromKey(k: String?): GestureKind = values().firstOrNull { it.key == k } ?: TAP
+        /**
+         * The kind a stored key names, or null when it names none.
+         *
+         * This used to fall back to TAP, so a file written by an older version, or a file with one
+         * bad key in it, quietly became a stray tap on his account. An unknown kind is now a
+         * refusal the caller has to deal with, and the command it came from is dropped.
+         */
+        fun fromKey(k: String?): GestureKind? = values().firstOrNull { it.key == k }
     }
 }
 
@@ -1421,7 +1428,8 @@ data class GestureCommand(
     }
 
     companion object {
-        fun fromJson(o: JSONObject): GestureCommand {
+        /** The command a stored object describes, or null when its kind is not one this build knows. */
+        fun fromJson(o: JSONObject): GestureCommand? {
             val pts = mutableListOf<GesturePoint>()
             val arr = o.optJSONArray("points")
             if (arr != null) {
@@ -1429,9 +1437,12 @@ data class GestureCommand(
                     arr.optJSONObject(i)?.let { pts.add(GesturePoint.fromJson(it)) }
                 }
             }
+            // A command whose kind is not a kind this build knows is not a tap and is not anything
+            // else: it is dropped, and the caller logs that it was dropped.
+            val kind = GestureKind.fromKey(o.optString("kind")) ?: return null
             return GestureCommand(
                 id = o.optString("id", "g_" + UUID.randomUUID().toString().take(8)),
-                kind = GestureKind.fromKey(o.optString("kind")),
+                kind = kind,
                 points = pts,
                 durationMs = o.optLong("durationMs", 80L).coerceIn(18L, 2500L),
                 waitAfterMs = o.optLong("waitAfterMs", 450L).coerceIn(50L, 15000L),
@@ -1467,6 +1478,17 @@ class GestureEngine(
     ) {
         if (cmd.kind == GestureKind.WAIT) {
             mainHandler.postDelayed({ onDone(true, "تم الانتظار") }, cmd.durationMs.coerceIn(50L, 15000L))
+            return
+        }
+
+        // The command is checked before anything is built: a gesture with no points, the wrong
+        // number of points for its kind, or coordinates outside the screen is refused here with a
+        // reason he can read, instead of failing somewhere inside the gesture builder.
+        val invalid = validate(cmd, screenW, screenH)
+        if (invalid != null) {
+            val msg = "إيماءة غير صالحة (${cmd.kind.labelAr}): $invalid"
+            onLog("GESTURE_INVALID", msg)
+            onDone(false, msg)
             return
         }
 
@@ -1524,6 +1546,33 @@ class GestureEngine(
             consecutiveFailures.incrementAndGet()
             onDone(false, "رفض النظام إرسال الإيماءة")
         }
+    }
+
+    /**
+     * Why this command cannot be performed, or null when it can. Every answer names the fault, so
+     * the log and the screen say which gesture and what was wrong with it.
+     */
+    private fun validate(cmd: GestureCommand, w: Int, h: Int): String? {
+        if (w <= 0 || h <= 0) return "أبعاد الشاشة غير معروفة ($w×$h)"
+        if (cmd.durationMs <= 0L) return "مدة غير صالحة (${cmd.durationMs}ms)"
+        val need = when (cmd.kind) {
+            GestureKind.TAP, GestureKind.DOUBLE_TAP, GestureKind.LONG_PRESS,
+            GestureKind.PINCH_IN, GestureKind.PINCH_OUT -> 1
+            GestureKind.SWIPE, GestureKind.DRAG_PATH -> 2
+            GestureKind.WAIT -> 0
+        }
+        if (cmd.points.size < need) return "محتاجة $need نقطة على الأقل، فيها ${cmd.points.size}"
+        for (p in cmd.points) {
+            if (p.normX !in 0f..1f || p.normY !in 0f..1f) {
+                return "نقطة خارج الشاشة (${p.normX}, ${p.normY})"
+            }
+        }
+        if ((cmd.kind == GestureKind.PINCH_IN || cmd.kind == GestureKind.PINCH_OUT) &&
+            cmd.pinchSpan <= 0f
+        ) {
+            return "مسافة القرص غير صالحة (${cmd.pinchSpan})"
+        }
+        return null
     }
 
     private fun buildGesture(cmd: GestureCommand, w: Int, h: Int): GestureDescription {
@@ -1624,11 +1673,49 @@ class GestureRecorderView(context: Context) : View(context) {
 
     var onGestureRecorded: ((GestureCommand) -> Unit)? = null
 
+    /**
+     * How long a single tap is held before it is recorded. A second tap inside this window turns
+     * the pair into one DOUBLE_TAP; a tap that is never followed is recorded once, as a TAP.
+     *
+     * Without the hold the first tap was recorded the moment it lifted and the second one was
+     * recorded as DOUBLE_TAP as well, so replaying a recorded double tap pressed three times.
+     */
+    companion object {
+        const val DOUBLE_TAP_WINDOW_MS = 340L
+        private const val DOUBLE_TAP_MIN_MS = 60L
+        private const val DOUBLE_TAP_SLOP = 0.06
+    }
+
     private val trailPoints = mutableListOf<GesturePoint>()
     private val drawPath = Path()
     private var downAt = 0L
     private var lastTapAt = 0L
     private var lastTapPt: GesturePoint? = null
+
+    /** A tap waiting out the double-tap window. At most one, and it is always resolved. */
+    private var pendingTap: GestureCommand? = null
+    private val flushPending = Runnable { emitPending() }
+    // Its own handler, not View.postDelayed: a view that is not attached yet queues its runnables
+    // until it is, and a held tap must be released on time whatever the view's state is.
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private fun emitPending() {
+        val cmd = pendingTap ?: return
+        pendingTap = null
+        handler.removeCallbacks(flushPending)
+        onGestureRecorded?.invoke(cmd)
+    }
+
+    private fun holdTap(cmd: GestureCommand) {
+        emitPending()
+        pendingTap = cmd
+        handler.postDelayed(flushPending, DOUBLE_TAP_WINDOW_MS)
+    }
+
+    private fun dropPending() {
+        pendingTap = null
+        handler.removeCallbacks(flushPending)
+    }
 
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -1679,27 +1766,49 @@ class GestureRecorderView(context: Context) : View(context) {
                 val startPt = trailPoints.firstOrNull() ?: endPt
                 val dist = hypot((endPt.normX - startPt.normX).toDouble(), (endPt.normY - startPt.normY).toDouble())
 
-                val cmd = when {
-                    dist < 0.035 && dur >= 400L ->
-                        GestureCommand(kind = GestureKind.LONG_PRESS, points = listOf(startPt), durationMs = dur)
+                when {
+                    dist < 0.035 && dur >= 400L -> {
+                        // A long press is not a tap: anything waiting to be recorded goes first, so
+                        // the order he made the gestures in is the order they replay in.
+                        emitPending()
+                        onGestureRecorded?.invoke(
+                            GestureCommand(kind = GestureKind.LONG_PRESS, points = listOf(startPt), durationMs = dur)
+                        )
+                    }
 
-                    dist < 0.035 && isDoubleTap(startPt) ->
-                        GestureCommand(kind = GestureKind.DOUBLE_TAP, points = listOf(startPt), durationMs = 185L)
+                    dist < 0.035 && isDoubleTap(startPt) -> {
+                        // The tap waiting out the window and this one are one double tap, not a tap
+                        // and a double tap.
+                        dropPending()
+                        lastTapAt = 0L
+                        lastTapPt = null
+                        onGestureRecorded?.invoke(
+                            GestureCommand(kind = GestureKind.DOUBLE_TAP, points = listOf(startPt), durationMs = 185L)
+                        )
+                    }
 
                     dist < 0.035 -> {
                         lastTapAt = SystemClock.uptimeMillis()
                         lastTapPt = startPt
-                        GestureCommand(kind = GestureKind.TAP, points = listOf(startPt), durationMs = dur.coerceIn(40L, 140L))
+                        holdTap(
+                            GestureCommand(
+                                kind = GestureKind.TAP,
+                                points = listOf(startPt),
+                                durationMs = dur.coerceIn(40L, 140L)
+                            )
+                        )
                     }
 
-                    trailPoints.size <= 3 ->
-                        GestureCommand(kind = GestureKind.SWIPE, points = listOf(startPt, endPt), durationMs = dur.coerceIn(120L, 1800L))
-
-                    else ->
-                        GestureCommand(kind = GestureKind.DRAG_PATH, points = trailPoints.toList() + endPt, durationMs = dur.coerceIn(200L, 2400L))
+                    else -> {
+                        emitPending()
+                        val cmd = if (trailPoints.size <= 3) {
+                            GestureCommand(kind = GestureKind.SWIPE, points = listOf(startPt, endPt), durationMs = dur.coerceIn(120L, 1800L))
+                        } else {
+                            GestureCommand(kind = GestureKind.DRAG_PATH, points = trailPoints.toList() + endPt, durationMs = dur.coerceIn(200L, 2400L))
+                        }
+                        onGestureRecorded?.invoke(cmd)
+                    }
                 }
-
-                onGestureRecorded?.invoke(cmd)
                 postDelayed({
                     drawPath.reset()
                     trailPoints.clear()
@@ -1710,6 +1819,8 @@ class GestureRecorderView(context: Context) : View(context) {
 
             MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
+                // A cancelled gesture still owes the tap it was holding.
+                emitPending()
                 drawPath.reset()
                 trailPoints.clear()
                 invalidate()
@@ -1719,10 +1830,10 @@ class GestureRecorderView(context: Context) : View(context) {
     }
 
     private fun isDoubleTap(pt: GesturePoint): Boolean {
-        val dt = SystemClock.uptimeMillis() - lastTapAt
         val prev = lastTapPt ?: return false
+        val dt = SystemClock.uptimeMillis() - lastTapAt
         val d = hypot((pt.normX - prev.normX).toDouble(), (pt.normY - prev.normY).toDouble())
-        return dt in 60L..340L && d < 0.06
+        return dt in DOUBLE_TAP_MIN_MS..DOUBLE_TAP_WINDOW_MS && d < DOUBLE_TAP_SLOP
     }
 
     override fun onDraw(canvas: Canvas) {
