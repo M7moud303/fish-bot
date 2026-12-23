@@ -158,7 +158,10 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     private fun apply() {
         val w = width.toFloat()
         slots.forEachIndexed { i, slot ->
-            slot.translationX = (i - pos) * w
+            // Deeper pages sit to the LEFT of the page that opened them: at rest, slot i is i
+            // widths to the left of the deck's position, so travelling forward pulls the next page
+            // in from the left and the page you are on leaves to the right.
+            slot.translationX = (pos - i) * w
             slot.visibility = if (i >= currentPage && i <= currentPage + 1) View.VISIBLE else View.INVISIBLE
         }
         onProgress?.invoke(progress)
