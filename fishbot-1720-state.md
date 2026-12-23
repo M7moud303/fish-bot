@@ -490,3 +490,17 @@ the overlay control he approved; converting it touches the drag and stop paths, 
 word.
 
 Built + signed: `/downloads/fishbot-181.apk`, 181 / 1.7.58, 1,638,264 bytes.
+
+## 13:47 — 182 / 1.7.59: the gallery tiles' corner, and why the bubble stays
+
+The tiles were clipping with `clipToOutline` while their picture drew straight over the frame, so the
+corner existed on the outline and nowhere on the pixels. `ui/RoundedFrame.kt` now clips its own canvas
+to a 28dp rounded path before drawing, and `item_frame.xml` uses it as the tile root. Real in any
+renderer, and visible in the render.
+
+The floating bubble is not converted on purpose: it is a circular control that paints its own body,
+gloss, ring, glyph and dot every frame with its own paints, and its hit area is that circle. Swapping
+in `Surface` would leave those painting over a new body, and changing them touches the drag and stop
+paths. It needs its own change with its own verification.
+
+Built + signed: `/downloads/fishbot-182.apk`, 182 / 1.7.59, 1,638,264 bytes.
