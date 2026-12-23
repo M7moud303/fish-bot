@@ -64,7 +64,7 @@ object Mark303 {
         // The same float as home's card: the shadow is drawn outside the card, so the blur clip is
         // released and the outline is the card's own corner.
         box.clipToOutline = false
-        box.elevation = 10f * density
+        box.elevation = 18f * density
         box.addView(
             TextView(activity).apply {
                 text = "303"

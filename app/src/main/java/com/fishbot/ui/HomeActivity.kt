@@ -385,7 +385,7 @@ class HomeActivity : Activity() {
             }
         }
         card.clipToOutline = false
-        card.elevation = 10f * density
+        card.elevation = 18f * density
         card.invalidateOutline()
     }
 
