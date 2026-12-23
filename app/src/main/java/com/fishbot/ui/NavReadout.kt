@@ -32,6 +32,12 @@ object NavReadout {
     private val panels = ArrayList<WeakReference<LinearLayout>>()
 
     fun attach(activity: Activity) {
+        // Nothing is added to the page any more. The readout used to dock a small panel in the
+        // top corner, and in a right-to-left page that corner is exactly where the 303 card sits,
+        // so it landed on the card every time a move finished. The trace is exported from a plain
+        // row in متقدم instead; the record itself is unchanged.
+        return
+        @Suppress("UNREACHABLE_CODE")
         if (!NavTrace.enabled) return
         val root = activity.findViewById<FrameLayout>(android.R.id.content) ?: return
         if (root.findViewWithTag<android.widget.LinearLayout>(TAG_PANEL) != null) {

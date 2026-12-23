@@ -17,7 +17,12 @@ import android.graphics.drawable.Drawable
  * fainter second reflection low on the card, fine horizontal brush streaks, and crisp edges. A broad
  * soft band over half the card reads as beige paint, which is what he rejected twice.
  */
-class GoldPlate(private val radiusPx: Float) : Drawable() {
+class GoldPlate(
+    private val radiusPx: Float,
+    /** How much of the plate's dark body covers what is behind it: 1 is solid metal, less lets a
+     *  blurred backdrop through while the gold light stays at full strength on top. */
+    private val bodyAlpha: Float = 1f
+) : Drawable() {
 
     companion object {
         /** 0: the band as specified. 1: 30% narrower and the body darker still. */
@@ -60,6 +65,7 @@ class GoldPlate(private val radiusPx: Float) : Drawable() {
         // Near-black with a brown undertone, not gold-brown.
         val top = if (variant == 1) 0xFF0D0904.toInt() else 0xFF120C05.toInt()
         val bottom = if (variant == 1) 0xFF1B1308.toInt() else 0xFF241A0B.toInt()
+        base.alpha = (255f * bodyAlpha).toInt().coerceIn(0, 255)
         base.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
             intArrayOf(top, bottom), null, Shader.TileMode.CLAMP

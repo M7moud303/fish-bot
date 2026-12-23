@@ -53,19 +53,31 @@ object Mark303 {
      * second layer so a state colour can cross-fade, the digits above - and the same height as every
      * other card. Elevation lifts it off the page so it reads as floating rather than as one more row.
      */
-    fun banner(activity: Activity): FrameLayout {
+    fun banner(activity: Activity, scrollHost: android.view.View? = null): FrameLayout {
         val density = activity.resources.displayMetrics.density
         val box = FrameLayout(activity)
-        val lp = FrameLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT
+        // The same glass home wears: a real blur of what is behind the card, with the gold light
+        // laid over the blur. Opaque metal was the wrong answer - he wants glass with a high
+        // proportion of real blur, and the same card on both pages.
+        CardBlur.install(activity, box, scrollHost)
+        box.addView(
+            TextView(activity).apply {
+                text = "303"
+                setTextColor(0xFFF7E3AE.toInt())
+                // The home badge's digits, value for value, including the tight shadow that keeps
+                // them above the metal instead of in it.
+                setShadowLayer(2.5f * density, 0f, 1f * density, 0xCC000000.toInt())
+                textSize = CARD_WORD_SP
+                letterSpacing = 0.02f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            }
         )
-        box.addView(glassLayer(activity, density).apply { layoutParams = lp })
-        box.addView(glassLayer(activity, density).apply { layoutParams = lp; alpha = 0f })
-        box.addView(wordmark(activity), FrameLayout.LayoutParams(
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            LinearLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        ))
         box.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             (Rows.HEIGHT_DP * density).toInt()

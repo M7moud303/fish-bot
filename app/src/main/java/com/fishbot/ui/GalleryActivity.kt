@@ -128,6 +128,7 @@ class GalleryActivity : Activity() {
         }
         backUnregister = Back.install(this) { closePage() }
         setContentView(R.layout.activity_gallery)
+        PageTransition.enterPage(this)
 
         tvCount = findViewById(R.id.tvCount)
         tvEmpty = findViewById(R.id.tvEmpty)

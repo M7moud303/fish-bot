@@ -387,6 +387,8 @@ class MainActivity : Activity() {
 
         refresh()
         NavTrace.pageMark("التوصيل")
+        // The slide happens here, inside the window, with the page already built.
+        PageTransition.enterPage(this)
 
         // The last slice: from here to the frame that actually reaches the glass.
         mainScrollView.viewTreeObserver.addOnPreDrawListener(
@@ -988,7 +990,7 @@ class MainActivity : Activity() {
         header.removeView(tvTagline)
         header.setPadding(header.paddingLeft, dp(14), header.paddingRight, dp(4))
         // The mark wears the same glass as a row on this page: no flat dark rectangle.
-        header.addView(Mark303.banner(this), 0)
+        header.addView(Mark303.banner(this, mainScrollView), 0)
 
         // One edge for every surface on this page, the same one the home screen wears.
         val density = resources.displayMetrics.density

@@ -1,0 +1,233 @@
+package com.fishbot.ui
+
+import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Paint
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.widget.ImageView
+import java.lang.ref.WeakReference
+
+/**
+ * Real blur behind the 303 card.
+ *
+ * The card is glass, and glass with real blur shows what is actually behind it: the rows, the
+ * page's own field, the text as it scrolls past. Android will not blur a view's backdrop for us,
+ * so the page is drawn once into a small bitmap, that bitmap is blurred in software, and the card
+ * shows it under its own gold light.
+ *
+ * Two rules keep it honest. The capture never includes the card itself, so the card cannot show a
+ * picture of its own stale self. And the capture is only taken when the page is at rest: while a
+ * scroll is still moving the card keeps the last frame that was true, and if it cannot get a fresh
+ * one in [STALE_MS] it drops the blur and shows the flat metal instead of a blur of the wrong
+ * content.
+ */
+object CardBlur {
+
+    /** How long after the last scroll event the page counts as at rest. */
+    private const val SETTLE_MS = 120L
+
+    /** Past this age a capture is no longer the truth, and the card falls back to flat metal. */
+    const val STALE_MS = 600L
+
+    /** The capture is drawn at this fraction of the page's size, which is what makes it cheap. */
+    private const val SCALE = 0.25f
+
+    /** Two box passes at this radius, upscaled by four, is a heavy, soft blur. */
+    private const val BLUR_RADIUS = 6
+
+    private class Holder(
+        val card: WeakReference<ViewGroup>,
+        val blur: WeakReference<ImageView>,
+        val sheen: WeakReference<Sheen>,
+        val host: WeakReference<View>
+    ) {
+        var lastCaptureAt = 0L
+        var hasCapture = false
+        /** Refreshes the capture once the page stops moving. */
+        val settle = Runnable { refresh(this) }
+    }
+
+    private val holders = ArrayList<Holder>()
+
+    /**
+     * Turns [card] into blurred glass with the gold light on top. [scrollHost] is the thing that
+     * moves under it, so the capture is refreshed when it stops.
+     */
+    fun install(activity: Activity, card: FrameLayout, scrollHost: View?, bodyAlpha: Float = 0.5f) {
+        val density = activity.resources.displayMetrics.density
+        val radius = Mark303.RADIUS_DP * density
+
+        val blur = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        val sheen = Sheen(activity, radius, bodyAlpha).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
+        card.background = null
+        card.addView(blur, 0)
+        card.addView(sheen, 1)
+        card.clipToOutline = true
+        card.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: Outline) {
+                outline.setRoundRect(0, 0, v.width, v.height, radius)
+            }
+        }
+        card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> card.invalidateOutline() }
+
+        val holder = Holder(WeakReference(card), WeakReference(blur), WeakReference(sheen), WeakReference(scrollHost))
+        holders.add(holder)
+        holders.removeAll { it.card.get() == null }
+
+        if (scrollHost != null) {
+            scrollHost.setOnScrollChangeListener { _, _, _, _, _ -> markMoving(holder) }
+            scrollHost.viewTreeObserver.addOnScrollChangedListener { markMoving(holder) }
+        }
+        // First frame: the page is laid out, so the capture is worth taking.
+        card.post { capture(holder, force = true) }
+    }
+
+    /** A scroll is under way: the card holds what it has until the page stops. */
+    private fun markMoving(holder: Holder) {
+        val card = holder.card.get() ?: return
+        card.removeCallbacks(holder.settle)
+        card.postDelayed(holder.settle, SETTLE_MS)
+        // While it moves, the last capture is still what was behind the card a moment ago, which is
+        // close enough; only a capture older than STALE_MS is dropped, and then the card is metal.
+        val sheen = holder.sheen.get() ?: return
+        sheen.opaque = !holder.hasCapture ||
+            System.currentTimeMillis() - holder.lastCaptureAt > STALE_MS
+    }
+
+    private fun refresh(holder: Holder) = capture(holder, force = false)
+
+    private fun capture(holder: Holder, force: Boolean) {
+        val card = holder.card.get() ?: return
+        val blur = holder.blur.get() ?: return
+        val sheen = holder.sheen.get() ?: return
+        if (card.width <= 0 || card.height <= 0) return
+        val activity = card.context as? Activity ?: return
+        val root = activity.window?.decorView ?: return
+        val loc = IntArray(2)
+        val rootLoc = IntArray(2)
+        card.getLocationInWindow(loc)
+        root.getLocationInWindow(rootLoc)
+        if (loc[0] - rootLoc[0] < 0 || loc[1] - rootLoc[1] < 0) return
+
+        val smallW = (root.width * SCALE).toInt().coerceAtLeast(1)
+        val smallH = (root.height * SCALE).toInt().coerceAtLeast(1)
+        val bitmap = runCatching {
+            val bmp = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            canvas.scale(SCALE, SCALE)
+            // The card must not photograph itself: for the length of this draw it is invisible.
+            val alpha = card.alpha
+            card.alpha = 0f
+            runCatching { root.draw(canvas) }
+            card.alpha = alpha
+            // A scrim so the gold light on top still reads over a bright page.
+            canvas.drawColor(Color.argb(90, 0, 0, 0))
+            boxBlur(bmp, BLUR_RADIUS)
+            bmp
+        }.getOrNull() ?: run {
+            sheen.opaque = true
+            return
+        }
+        blur.setImageBitmap(bitmap)
+        blur.visibility = View.VISIBLE
+        sheen.opaque = false
+        holder.lastCaptureAt = System.currentTimeMillis()
+        holder.hasCapture = true
+        if (force) card.invalidate()
+    }
+
+    /** A separable box blur, run twice: cheap, and at a quarter scale it reads as real glass. */
+    private fun boxBlur(src: Bitmap, radius: Int) {
+        val w = src.width
+        val h = src.height
+        if (radius < 1 || w < 2 || h < 2) return
+        val pix = IntArray(w * h)
+        src.getPixels(pix, 0, w, 0, 0, w, h)
+        val tmp = IntArray(w * h)
+        repeat(2) {
+            blurPass(pix, tmp, w, h, radius, true)
+            blurPass(tmp, pix, w, h, radius, false)
+        }
+        src.setPixels(pix, 0, w, 0, 0, w, h)
+    }
+
+    private fun blurPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
+        val span = r * 2 + 1
+        if (horizontal) {
+            for (y in 0 until h) {
+                var a = 0; var rr = 0; var gg = 0; var bb = 0
+                val row = y * w
+                for (i in -r..r) {
+                    val c = src[row + i.coerceIn(0, w - 1)]
+                    a += c ushr 24; rr += (c shr 16) and 0xFF; gg += (c shr 8) and 0xFF; bb += c and 0xFF
+                }
+                for (x in 0 until w) {
+                    dst[row + x] = ((a / span) shl 24) or ((rr / span) shl 16) or ((gg / span) shl 8) or (bb / span)
+                    val out = src[row + (x - r).coerceIn(0, w - 1)]
+                    val inn = src[row + (x + r + 1).coerceIn(0, w - 1)]
+                    a += (inn ushr 24) - (out ushr 24)
+                    rr += ((inn shr 16) and 0xFF) - ((out shr 16) and 0xFF)
+                    gg += ((inn shr 8) and 0xFF) - ((out shr 8) and 0xFF)
+                    bb += (inn and 0xFF) - (out and 0xFF)
+                }
+            }
+        } else {
+            for (x in 0 until w) {
+                var a = 0; var rr = 0; var gg = 0; var bb = 0
+                for (i in -r..r) {
+                    val c = src[i.coerceIn(0, h - 1) * w + x]
+                    a += c ushr 24; rr += (c shr 16) and 0xFF; gg += (c shr 8) and 0xFF; bb += c and 0xFF
+                }
+                for (y in 0 until h) {
+                    dst[y * w + x] = ((a / span) shl 24) or ((rr / span) shl 16) or ((gg / span) shl 8) or (bb / span)
+                    val out = src[(y - r).coerceIn(0, h - 1) * w + x]
+                    val inn = src[(y + r + 1).coerceIn(0, h - 1) * w + x]
+                    a += (inn ushr 24) - (out ushr 24)
+                    rr += ((inn shr 16) and 0xFF) - ((out shr 16) and 0xFF)
+                    gg += ((inn shr 8) and 0xFF) - ((out shr 8) and 0xFF)
+                    bb += (inn and 0xFF) - (out and 0xFF)
+                }
+            }
+        }
+    }
+
+    /** The gold light, drawn over the blurred glass instead of over a flat fill. */
+    private class Sheen(context: android.content.Context, radius: Float, bodyAlpha: Float) : View(context) {
+        private val plate = GoldPlate(radius, bodyAlpha)
+        private val solid = GoldPlate(radius, 1f)
+
+        /** True when there is no honest blur to show: the card is plain metal. */
+        var opaque: Boolean = true
+            set(value) {
+                if (field != value) {
+                    field = value
+                    invalidate()
+                }
+            }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            val bounds = android.graphics.Rect(0, 0, w, h)
+            plate.bounds = bounds
+            solid.bounds = bounds
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            if (opaque) solid.draw(canvas) else plate.draw(canvas)
+        }
+    }
+}

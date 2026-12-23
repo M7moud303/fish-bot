@@ -61,6 +61,7 @@ class BrowseActivity : Activity() {
         }
         scroll.addView(root)
         setContentView(scroll)
+        PageTransition.enterPage(this)
         // The field and its glows go on after the page is set: the glows are a view inside the page
         // container, and a page that installs them before it sets its own content lands on top of them.
         AppBackdrop.install(this)

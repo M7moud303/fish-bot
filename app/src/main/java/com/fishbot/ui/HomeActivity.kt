@@ -42,6 +42,8 @@ private const val GOLD_GLASS_TINT = 130
 class HomeActivity : Activity() {
 
     private lateinit var root: LinearLayout
+    /** The page's own scroller: the blur behind the card is refreshed when it stops. */
+    private lateinit var pageScroll: ScrollView
     private lateinit var wordmark: TextView
     private lateinit var badge: FrameLayout
     /** The one word the capsule shows while the bot is working. */
@@ -97,6 +99,7 @@ class HomeActivity : Activity() {
         // predictive back takes the gesture and goes to the launcher, as it should.
         Crash.install(this)
         val scroll = ScrollView(this)
+        pageScroll = scroll
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(24), dp(16), dp(96))
@@ -398,7 +401,6 @@ class HomeActivity : Activity() {
         // both render, and switching is that one constant.
         // Dark metal with gold light on it, not a gold fill: a deep base, one bright specular band
         // across the upper third, a light top rim and a dark bottom one.
-        badge.background = GoldPlate(Mark303.RADIUS_DP * resources.displayMetrics.density)
         if (false) {
             val glassLp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -413,9 +415,6 @@ class HomeActivity : Activity() {
             badge.addView(badgeGlassA)
             badge.addView(badgeGlassB)
             badgeRes = 0
-        } else {
-            // The plate stays: a flat card here is what made the 303 look like plain gold digits.
-            badge.background = GoldPlate(Mark303.RADIUS_DP * resources.displayMetrics.density)
         }
         wordmark = TextView(this).apply {
             text = "303"
@@ -450,6 +449,9 @@ class HomeActivity : Activity() {
             dp(Rows.HEIGHT_DP)
         ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         badge.elevation = 9f * resources.displayMetrics.density
+        // Glass, not a flat fill: the card shows a real blur of whatever is behind it, with the
+        // gold light laid over that blur instead of over a solid colour.
+        CardBlur.install(this, badge, if (::pageScroll.isInitialized) pageScroll else null)
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
         // tap while it runs ends it. The stop mark is the affordance; the edge colour is the state.
@@ -837,10 +839,11 @@ class HomeActivity : Activity() {
         row.addView(
             TextView(this).apply {
                 text = title
-                setTextColor(
-                    getColor(if (primary) dev.glasskit.R.color.gold else dev.glasskit.R.color.muted)
-                )
-                IosTypography.apply(this, Style.CAPTION)
+                // The header of an open list is a header, not a label: white and bold, so it reads
+                // as the row that opens the list instead of as a thin gold caption.
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                IosTypography.apply(this, if (primary) Style.HEADLINE else Style.CAPTION)
+                if (primary) setTypeface(typeface, Typeface.BOLD)
             },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -849,13 +852,12 @@ class HomeActivity : Activity() {
         row.addView(
             TextView(this).apply {
                 text = value
-                setTextColor(
-                    getColor(if (primary) dev.glasskit.R.color.bg else dev.glasskit.R.color.label)
-                )
+                setTextColor(getColor(dev.glasskit.R.color.label))
                 IosTypography.apply(
                     this,
                     if (primary) Style.HEADLINE else Style.BODY
                 )
+                if (primary) setTypeface(typeface, Typeface.BOLD)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             },
@@ -865,9 +867,7 @@ class HomeActivity : Activity() {
             android.widget.ImageView(this).apply {
                 setImageResource(dev.glasskit.R.drawable.ic_chevron)
                 rotation = if (open) 270f else 90f
-                setColorFilter(
-                    getColor(if (primary) dev.glasskit.R.color.bg else dev.glasskit.R.color.muted)
-                )
+                setColorFilter(getColor(dev.glasskit.R.color.label))
                 layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
             }
         )
