@@ -229,7 +229,6 @@ class HomeActivity : Activity() {
         // the very top, the teach button under it, and the rest of the page below them.
         root.addView(primaryActions())
         root.addView(metricsRow())
-        root.addView(accountSelector())
         // No standalone run row: an event is run from the events list like every other event, and
         // no event gets a row of its own. Navigation is the swipe, so there is no settings row
         // either - a row whose only job is to open another screen is a button we removed on purpose.
@@ -252,6 +251,39 @@ class HomeActivity : Activity() {
      * The wordmark alone, floating at the top centre: no surface, no label, no button. The digits
      * carry the state colour and nothing else on the page wears it.
      */
+    /**
+     * One switch on home: the bot's two behaviours he wants at hand - automatic recording, and
+     * monitor-only. They are the same switches that lived in settings and in the events list, moved
+     * here with their state and their text; there is no second copy left behind.
+     */
+    private fun switchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit): LinearLayout =
+        Rows.toggle(this, title, subtitle, checked, topMarginDp = 0, onChange = onChange)
+
+    /** The two behaviour switches, directly under the run block. */
+    private fun behaviourSwitches(): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        box.addView(
+            switchRow(
+                title = "التسجيل التلقائي",
+                subtitle = if (AutoRecord.autoEnabled(this)) "شغال — يبدأ وأوقف مع اللعبة لوحدي" else "مقفول — مش هيبدأ لوحده",
+                checked = AutoRecord.autoEnabled(this)
+            ) { on -> AutoRecord.setAutoEnabled(this, on) }
+        )
+        box.addView(
+            switchRow(
+                title = "مراقبة فقط",
+                subtitle = "بيسجل اللي كان هيعمله من غير ما يدوس",
+                checked = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
+            ) { on -> FlowPrefs.setMonitorOnly(this, GameProfiles.current().id, on) }
+        )
+        return box
+    }
+
     /** TEMPORARY: autopilot and a run button per taught event, under the start button. */
     private fun temporaryRunBlock(): LinearLayout {
         val box = LinearLayout(this).apply {
@@ -276,42 +308,12 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(4))
         }
-        val run = Button(this).apply {
-            text = getString(R.string.home_run_autopilot)
-            IosTypography.apply(this, Style.HEADLINE)
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(getColor(dev.glasskit.R.color.gold_light))
-            background = gold()
-            minWidth = 0
-            minHeight = 0
-            stateListAnimator = null
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
-            )
-            setOnClickListener {
+        box.addView(
+            Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
                 com.fishbot.capture.CaptureService.setAutopilot(true)
                 Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
             }
-        }
-        val teach = Button(this).apply {
-            text = getString(R.string.home_action_teach)
-            IosTypography.apply(this, Style.HEADLINE)
-            setTextColor(getColor(dev.glasskit.R.color.gold_light))
-            background = gold()
-            minWidth = 0
-            minHeight = 0
-            stateListAnimator = null
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-            ).apply { topMargin = dp(10) }
-            setOnClickListener { askRowName() }
-        }
-        box.addView(run)
-        // TEMPORARY (his words): the buttons that actually run the bot sit together under the
-        // start button while they are still training it. One block, one method, so moving it later
-        // is deleting one call rather than hunting for scattered views.
-        box.addView(temporaryRunBlock())
-        box.addView(teach)
+        )
         return box
     }
 
@@ -623,20 +625,7 @@ class HomeActivity : Activity() {
         if (chosen == null) {
             // Nothing to choose: the one action is teaching the first row.
             box.addView(
-                Button(this).apply {
-                    text = getString(R.string.home_action_teach)
-                    IosTypography.apply(this, Style.HEADLINE)
-                    setTypeface(typeface, Typeface.BOLD)
-                    setTextColor(getColor(dev.glasskit.R.color.gold_light))
-                    background = gold()
-                    minWidth = 0
-                    minHeight = 0
-                    stateListAnimator = null
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-                    )
-                    setOnClickListener { askRowName() }
-                }
+                Rows.action(this, getString(R.string.home_action_teach), topMarginDp = 0) { askRowName() }
             )
             box.addView(
                 TextView(this).apply {
@@ -678,7 +667,7 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            background = gold()
+            background = surface()
         }
         bar.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
@@ -697,7 +686,7 @@ class HomeActivity : Activity() {
                 text = getString(R.string.home_run_row, chosen.name)
                 IosTypography.apply(this, Style.HEADLINE)
                 setTypeface(typeface, Typeface.BOLD)
-                setTextColor(getColor(dev.glasskit.R.color.gold_light))
+                setTextColor(getColor(dev.glasskit.R.color.label))
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER
@@ -745,8 +734,8 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            // Gold as an accent: dark card, thin gold edge. A gold fill read as muddy olive.
-            background = if (primary) Surface.goldBorder(this@HomeActivity) else control()
+            // One material for every row: gold stays inside the 303 mark and nowhere else.
+            background = surface()
             setPadding(dp(16), if (primary) dp(14) else dp(12), dp(16), if (primary) dp(14) else dp(12))
             isClickable = true
             setOnClickListener { onTap() }
@@ -865,21 +854,6 @@ class HomeActivity : Activity() {
             box.addView(eventOption(row))
             if (row.id == openEventId) box.addView(eventDetail(row))
         }
-        box.addView(
-            TextView(this).apply {
-                text = "+ أضف حدث"
-                setTextColor(getColor(dev.glasskit.R.color.gold_light))
-                IosTypography.apply(this, Style.BODY)
-                gravity = Gravity.CENTER
-                background = surface()
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                isClickable = true
-                setOnClickListener { askRowName() }
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(6) }
-            }
-        )
         return box
     }
 
@@ -1230,7 +1204,7 @@ class HomeActivity : Activity() {
      * tap; typing stays as the fallback for when the read was empty. Retyping a name by hand is how
      * a row ends up taught for a window it will never match.
      */
-    private fun askRowName() {
+    fun askRowName() {
         val names = WindowNames.recent(this)
         if (names.isNotEmpty()) {
             val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }

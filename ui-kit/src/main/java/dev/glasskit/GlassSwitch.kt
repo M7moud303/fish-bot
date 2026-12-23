@@ -45,6 +45,9 @@ class GlassSwitch @JvmOverloads constructor(
 
     private var checkedState = false
     private var listener: ((Boolean) -> Unit)? = null
+    /** Thumb travel, 0 at rest on the off side, 1 on the on side. Animated, so both states move the same. */
+    private var travel = 0f
+    private var animator: android.animation.ValueAnimator? = null
 
     var isChecked: Boolean
         get() = checkedState
@@ -63,27 +66,40 @@ class GlassSwitch @JvmOverloads constructor(
     fun setCheckedQuietly(value: Boolean) {
         if (checkedState == value) return
         checkedState = value
+        travel = if (value) 1f else 0f
         invalidate()
     }
 
     private fun applyChecked(value: Boolean, notify: Boolean) {
         if (checkedState == value) return
         checkedState = value
+        slideTo(if (value) 1f else 0f)
         invalidate()
         if (notify) listener?.invoke(value)
     }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(
-            resolve(widthMeasureSpec, dp(51)),
-            resolve(heightMeasureSpec, dp(31))
-        )
+    /** The same travel in both directions: one duration, one curve, so on and off feel alike. */
+    private fun slideTo(target: Float) {
+        animator?.cancel()
+        if (!isAttachedToWindow) {
+            travel = target
+            return
+        }
+        animator = android.animation.ValueAnimator.ofFloat(travel, target).apply {
+            duration = TRAVEL_MS
+            interpolator = android.view.animation.DecelerateInterpolator()
+            addUpdateListener { travel = it.animatedValue as Float; invalidate() }
+            start()
+        }
     }
 
-    private fun resolve(spec: Int, fallback: Int): Int = when (MeasureSpec.getMode(spec)) {
-        MeasureSpec.EXACTLY -> MeasureSpec.getSize(spec)
-        MeasureSpec.AT_MOST -> minOf(MeasureSpec.getSize(spec), fallback)
-        else -> fallback
+    /**
+     * One size, everywhere. The measure ignores what a layout asked for: a toggle that is 51dp on
+     * one page and 62dp on another is the drift he caught, so the component owns its own size and
+     * every screen gets the same switch.
+     */
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(dp(WIDTH_DP), dp(HEIGHT_DP))
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -122,8 +138,8 @@ class GlassSwitch @JvmOverloads constructor(
         if (checkedState) canvas.drawRoundRect(rect, r, r, trackWash)
         canvas.drawRoundRect(rect, r, r, rimPaint)
 
-        val radius = r - dp(2)
-        val cx = if (checkedState) w - r else r
+        val radius = (r - dp(2)) * if (isPressed) 1.07f else 1f
+        val cx = r + travel * (w - 2 * r)
         canvas.drawCircle(cx, r + dp(1), radius, shadowPaint)
         canvas.drawCircle(cx, r, radius, thumbPaint)
 
@@ -142,11 +158,13 @@ class GlassSwitch @JvmOverloads constructor(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 isPressed = true
+                invalidate()
                 return true
             }
 
             MotionEvent.ACTION_UP -> {
                 isPressed = false
+                invalidate()
                 if (isEnabled) performClick()
                 return true
             }
@@ -161,6 +179,7 @@ class GlassSwitch @JvmOverloads constructor(
 
     override fun performClick(): Boolean {
         super.performClick()
+        performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
         applyChecked(!checkedState, true)
         return true
     }
@@ -168,5 +187,9 @@ class GlassSwitch @JvmOverloads constructor(
     private companion object {
         // The on wash is the pack's aqua-green, at the alpha that reads as glass rather than paint.
         val ON: Int = 0x66A8E6C1.toInt()
+        /** The one size and the one travel time every toggle in the app shares. */
+        const val WIDTH_DP = 58
+        const val HEIGHT_DP = 30
+        const val TRAVEL_MS = 160L
     }
 }

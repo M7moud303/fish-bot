@@ -31,7 +31,6 @@ class EventsSection(private val activity: Activity) {
         val flow = FlowLoader.load(activity, profile)
 
         AccountStore.migrate(activity, profile.id)
-        container.addView(accountRow(container))
         // One plain line that reports what the recorder is actually seeing, updated by itself, so
         // the app can answer "is anything arriving?" without him running a test.
         val status = TextView(activity).apply {
@@ -84,6 +83,21 @@ class EventsSection(private val activity: Activity) {
         IosTypography.apply(note, Style.CAPTION)
         note.visibility = android.view.View.GONE
         note.setPadding(0, dp(8), 0, 0)
+        // Teaching is the last row of the list, where the events are: "سجّل حدث جديد".
+        container.addView(android.widget.TextView(activity).apply {
+            text = "سجّل حدث جديد"
+            setTextColor(activity.getColor(dev.glasskit.R.color.gold))
+            IosTypography.apply(this, Style.BODY)
+            gravity = Gravity.CENTER
+            background = Surface.row(activity)
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            isClickable = true
+            setOnClickListener { (activity as? HomeActivity)?.askRowName() }
+            layoutParams = LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        })
         container.addView(note)
         noteView = note
         // If the account on screen could not be read with certainty, the page says so instead of
