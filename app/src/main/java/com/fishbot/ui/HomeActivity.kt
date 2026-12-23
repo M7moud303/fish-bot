@@ -504,7 +504,7 @@ class HomeActivity : Activity() {
                 onTap = {
                     if (taughtAccounts.isNotEmpty()) {
                         accountsOpen = !accountsOpen
-                        openSection = "accounts"
+                        openSection = if (accountsOpen) "accounts" else null
                         build()
                     } else {
                         Say.show(this, "علّم حساب من صفحة الحسابات الأول")
@@ -513,18 +513,30 @@ class HomeActivity : Activity() {
             )
         )
         if (accountsOpen) {
+            val opened = ArrayList<android.view.View>()
             for (id in taughtAccounts) {
-                box.addView(
-                    optionRow(
-                        text = AccountStore.label(this, id) + if (id == active) " ✓" else "",
-                        onTap = {
-                            AccountStore.setActive(this, id)
-                            accountsOpen = false
-                            build()
-                            refresh()
-                        }
-                    )
+                val row = optionRow(
+                    text = AccountStore.label(this, id) + if (id == active) " ✓" else "",
+                    onTap = {
+                        AccountStore.setActive(this, id)
+                        accountsOpen = false
+                        build()
+                        refresh()
+                    }
                 )
+                box.addView(row)
+                opened.add(row)
+            }
+            // The section grew out of the row that opened it, one row after another, and the content
+            // fades in as it makes room. Only on the build that follows a tap - the first build of a
+            // page has nothing to animate.
+            if (openSection == "accounts") {
+                openSection = null
+                opened.forEachIndexed { i, row ->
+                    row.alpha = 0f
+                    Motion.expandHeight(row, 230L, delayMs = i * 30L)
+                    row.animate().alpha(1f).setStartDelay(i * 30L).setDuration(230L).start()
+                }
             }
         }
         return box

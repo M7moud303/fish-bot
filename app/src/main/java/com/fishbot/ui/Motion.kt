@@ -41,7 +41,7 @@ object Motion {
      * chevron beside it turns with it. Nothing else about the row changes, so the taught-row actions
      * are untouched.
      */
-    fun expandHeight(view: View, durationMs: Long = 220L) {
+    fun expandHeight(view: View, durationMs: Long = 230L, delayMs: Long = 0L) {
         view.post {
             val target = view.measuredHeight
             if (target <= 0) return@post
@@ -50,6 +50,7 @@ object Motion {
             view.layoutParams = params
             val animator = android.animation.ValueAnimator.ofInt(0, target)
             animator.duration = durationMs
+            animator.startDelay = delayMs
             animator.interpolator = DecelerateInterpolator(1.2f)
             animator.addUpdateListener { a ->
                 val p = view.layoutParams

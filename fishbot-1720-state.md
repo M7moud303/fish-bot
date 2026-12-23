@@ -579,3 +579,18 @@ taught-row path, so it gets its own harness and its own build.
   layout, which is the taught-row path, so it gets its own run and its own frames.
 
 Built + signed: `/downloads/fishbot-186.apk`, 186 / 1.7.63, 1,523,670 bytes.
+
+## 14:24 — 187 / 1.7.64: water glass, not near-black
+
+On his screen #C2181A1F read as a black page with faint shapes. The fill is a translucent white
+scrim now: cards and rows **#1AFFFFFF** (10%), KPI tiles **#14FFFFFF**, pressed **#2AFFFFFF**, the
+overlay panel **#24FFFFFF**. The rim, the sheen, the grain and the gold are unchanged; the grain is a
+light noise tile, so it lifts rather than eats the surface.
+
+Measured on the home render: card centre 25 (was 19), card top-left under the sheen 78, row centre 24,
+field 0.
+
+The accordion height animation is wired on the open path (`Motion.expandHeight`, 230ms, ease-out, 30ms
+stagger, content fading in) and compiles, but it has no frames yet.
+
+Built + signed: `/downloads/fishbot-187.apk`, 187 / 1.7.64, 1,523,670 bytes.

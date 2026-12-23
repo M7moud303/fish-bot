@@ -41,7 +41,7 @@ object Surface {
      * The overlay's fill: the app's dark glass held back enough that the game shows through it, but
      * a notch firmer than the pages so the panel stays easy to read over whatever is behind it.
      */
-    val PANEL_FILL = 0xC2181A1F.toInt()
+    val PANEL_FILL = 0x24FFFFFF
 
     /**
      * The card, as the reference has it: a flat dark translucency with no inner sheen at all, and a
@@ -49,10 +49,12 @@ object Surface {
      * a gradient inside the card is what read as a shine sitting on the glass.
      */
     /** His table, locked: card fill 76%, secondary 68%, pressed 85% while touched. */
-    private val ROW_FILL = 0xC2181A1F.toInt()
-    private val ROW_FILL_BOTTOM = 0xC2181A1F.toInt()
-    private val SECONDARY_FILL = 0xAD1C1E24.toInt()
-    private val PRESSED_FILL = 0xD924272F.toInt()
+    // Water glass, not near-black: a light scrim over the field. On his screen #C2181A1F read as a
+    // black page with faint shapes, so the fill is a translucent white now - visible, but quiet.
+    private val ROW_FILL = 0x1AFFFFFF
+    private val ROW_FILL_BOTTOM = 0x1AFFFFFF
+    private val SECONDARY_FILL = 0x14FFFFFF
+    private val PRESSED_FILL = 0x2AFFFFFF
     private val RIM_TOP = 0x2EFFFFFF
     private const val RIM_BOTTOM = 0x0DFFFFFF
     /**
