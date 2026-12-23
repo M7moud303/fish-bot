@@ -363,13 +363,39 @@ class HomeActivity : Activity() {
         }
         // One of the cards, not a special one: the same dark glass, the same width, the same
         // height and the same gap as everything under it. Gold belongs to the 303 and nowhere else.
-        box.addView(
-            Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
-                com.fishbot.capture.CaptureService.setAutopilot(true)
-                Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
-            }
-        )
+        val autopilot = Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
+            com.fishbot.capture.CaptureService.setAutopilot(true)
+            Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
+        }
+        // The same gold glass as the 303, from the same implementation: same radius, same rim,
+        // same sheen, same blur behind it, and floating on the page the same way.
+        floatingGold(autopilot)
+        box.addView(autopilot)
         return box
+    }
+
+    /**
+     * A gold card floats: the page shows under its soft shadow, and the blur behind it reads as
+     * depth under a pane rather than as paint on the page. Elevation only, so no row below moves.
+     */
+    private fun floatAbovePage(card: View) {
+        val density = resources.displayMetrics.density
+        val radius = Surface.ROW_RADIUS_DP * density
+        card.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, v.width, v.height, radius)
+            }
+        }
+        card.clipToOutline = false
+        card.elevation = 10f * density
+        card.invalidateOutline()
+    }
+
+    /** The autopilot card is a gold card too, so it gets the same glass and the same float. */
+    private fun floatingGold(row: View) {
+        val density = resources.displayMetrics.density
+        row.background = GoldPlate(Surface.ROW_RADIUS_DP * density)
+        floatAbovePage(row)
     }
 
     private fun headerBlock(): LinearLayout {
@@ -452,6 +478,7 @@ class HomeActivity : Activity() {
         // Glass, not a flat fill: the card shows a real blur of whatever is behind it, with the
         // gold light laid over that blur instead of over a solid colour.
         CardBlur.install(this, badge, if (::pageScroll.isInitialized) pageScroll else null)
+        floatAbovePage(badge)
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
         // tap while it runs ends it. The stop mark is the affordance; the edge colour is the state.

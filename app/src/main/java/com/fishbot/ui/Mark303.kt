@@ -25,7 +25,8 @@ object Mark303 {
 
     /** The digits when the mark is a full-width card rather than a small badge. */
     const val CARD_WORD_SP = 24f
-    const val RADIUS_DP = 18f
+    /** The row radius, read from the rows themselves so the mark cannot drift away from them. */
+    const val RADIUS_DP = Surface.ROW_RADIUS_DP
     const val HEIGHT_DP = 48
 
     /** Padding around the digits, and the space the stop mark always reserves beside them. */

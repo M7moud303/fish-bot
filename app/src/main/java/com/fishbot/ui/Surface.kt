@@ -94,7 +94,11 @@ object Surface {
     // the 303 badge, so the radii sit at 24dp on the 64dp rows and KPI tiles, 26dp on the cards and
     // 16dp on the inner buttons.
     private const val CARD_RADIUS_DP = 30f
-    private const val ROW_RADIUS_DP = 28f
+    /**
+     * The radius every plain row on a page is drawn at. It is public because the gold cards are
+     * built from it too: one family of corners, read from the rows rather than chosen again.
+     */
+    const val ROW_RADIUS_DP = 28f
     private const val KPI_RADIUS_DP = 28f
     private const val ICON_RADIUS_DP = 14f
     private const val BUTTON_RADIUS_DP = 20f

@@ -38,6 +38,10 @@ class GoldPlate(
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
     private val depth = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    /** The fog the floating card sits in: a wide, soft, dark ring under the rim. */
+    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    /** Glass seen edge-on: the inner shadow that gives the pane thickness at its edges. */
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private val rect = RectF()
     private val shape = Path()
@@ -119,6 +123,23 @@ class GoldPlate(
             floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP
         )
 
+        // Glass seen edge-on. The top and bottom edges are where a pane shows its thickness: a
+        // short inner shadow just inside the outline, in the card's own dark, never black.
+        edge.strokeWidth = Math.max(3f, h * 0.09f)
+        edge.shader = LinearGradient(
+            rect.left, rect.top, rect.left, rect.bottom,
+            intArrayOf(0x66120C05, 0x00120C05, 0x00120C05, 0x80120C05.toInt()),
+            floatArrayOf(0f, 0.18f, 0.72f, 1f), Shader.TileMode.CLAMP
+        )
+
+        // The fog the card floats in: a wide soft dark ring. Its inner half is covered by the body
+        // drawn after it, so what shows is only the part just outside the card, dying out.
+        halo.strokeWidth = Math.max(6f, h * 0.16f)
+        halo.color = 0xCC05050A.toInt()
+        halo.maskFilter = android.graphics.BlurMaskFilter(
+            Math.max(4f, h * 0.10f), android.graphics.BlurMaskFilter.Blur.NORMAL
+        )
+
         // The rim: 1dp of metal, bright at the top, matte gold at the bottom.
         rim.strokeWidth = Math.max(1f, 1f * densityPx)
         rim.shader = LinearGradient(
@@ -135,6 +156,7 @@ class GoldPlate(
     override fun draw(canvas: Canvas) {
         build()
         if (shape.isEmpty) return
+        canvas.drawPath(shape, halo)
         canvas.drawPath(shape, body)
         canvas.drawPath(shape, tint)
         canvas.drawPath(shape, sheen)
@@ -143,6 +165,7 @@ class GoldPlate(
         val save = canvas.save()
         canvas.clipPath(shape)
         canvas.drawPath(shape, depth)
+        canvas.drawPath(shape, edge)
         canvas.restoreToCount(save)
         canvas.drawPath(shape, rim)
     }
