@@ -55,11 +55,17 @@ object Surface {
     private val PRESSED_FILL = 0xD924272F.toInt()
     private val RIM_TOP = 0x2EFFFFFF
     private const val RIM_BOTTOM = 0x0DFFFFFF
-    /** The specular: 8% white at the top edge, gone by 35% of the card's height. */
-    private const val SPECULAR = 0x14FFFFFF
+    /**
+     * His own numbers: a vertical gradient from #1AFFFFFF at the top edge to nothing by 35% of the
+     * card's height, full width, with no radial anywhere.
+     */
+    private const val SPECULAR = 0x1AFFFFFF
     /** The inner divider: 12% white, half a dp. */
     const val DIVIDER = 0x1FFFFFFF
     private const val HIGHLIGHT = 0x33FFFFFF
+
+    /** The hero card's corner radius, used unchanged by every card in Style 1. */
+    private const val HERO_RADIUS_DP = 20f
 
     /** The glass card's rim, the hero's own: bright at the top, half at the bottom. */
     private const val GLASS_RIM_TOP = 0xCCFFFFFF.toInt()
@@ -82,18 +88,14 @@ object Surface {
      * The corner radius is small on purpose - he asked for a plain rounded rectangle, not a pill -
      * and the edge is drawn inside the bounds so nothing is ever clipped at a corner.
      */
-    fun row(context: Context): Drawable = stateful(
-        context,
-        material(context, ROW_FILL, ROW_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR),
-        material(context, pressedFill(), ROW_RADIUS_DP, fillBottom = pressedFill(), specular = SPECULAR)
-    )
+    // One drawable, not a state list: a StateListDrawable was swallowing the top light on the rows,
+    // and the press is answered by the spring anyway. The light is the same on every card.
+    fun row(context: Context): Drawable =
+        material(context, ROW_FILL, ROW_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR)
 
     /** A card: the same material at the card radius, with the specular the table asks for. */
-    fun card(context: Context): Drawable = stateful(
-        context,
-        material(context, ROW_FILL, CARD_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR),
-        material(context, pressedFill(), CARD_RADIUS_DP, fillBottom = pressedFill(), specular = SPECULAR)
-    )
+    fun card(context: Context): Drawable =
+        material(context, ROW_FILL, CARD_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR)
 
     /** A KPI card: 68% fill, 18dp. */
     fun kpi(context: Context): Drawable =
@@ -106,11 +108,8 @@ object Surface {
     fun divider(context: Context): Drawable = material(context, DIVIDER, 0f, rimTop = 0, rimBottom = 0)
 
     /** A control: the same material one step lighter, so "this opens something" reads at a glance. */
-    fun control(context: Context): Drawable = stateful(
-        context,
-        material(context, SECONDARY_FILL, ROW_RADIUS_DP, fillBottom = SECONDARY_FILL),
-        material(context, pressedFill(), ROW_RADIUS_DP, fillBottom = pressedFill())
-    )
+    fun control(context: Context): Drawable =
+        material(context, SECONDARY_FILL, ROW_RADIUS_DP, fillBottom = SECONDARY_FILL, specular = SPECULAR)
 
     /** The active choice: the same material with the reference gold on its edge. */
     fun gold(context: Context): Drawable = stateful(
@@ -144,7 +143,14 @@ object Surface {
         // card's glass and never a bright ring. A hairline with no rim asked for (a divider) stays
         // a hairline.
         val isDisc = radiusDp < 0f
-        val glass = Chrome.glass() && !isDisc && (rimTop != 0 || rimBottom != 0)
+        // Gold and any custom rim keep their own colour; everything else is the hero's component.
+        val plainRim = rimTop == RIM_TOP && rimBottom == RIM_BOTTOM
+        val glass = Chrome.glass() && !isDisc && plainRim
+        if (glass) {
+            // The hero's exact component, unchanged: same layer stack, same light, same rim, same
+            // radius as the 303 card. Only the bounds differ.
+            return GlassCardDrawable(HERO_RADIUS_DP * d, pressed = fill == 0x1FFFFFFF)
+        }
         // In glass mode a card is the tint, not a dark fill. A fill only survives when it is an
         // accent (the gold), a state (pressed) or a colour the caller means (a dot).
         val plain = fill == ROW_FILL || fill == SECONDARY_FILL || fill == PANEL_FILL

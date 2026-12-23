@@ -29,9 +29,19 @@ object Chrome {
      */
     enum class Style { STYLE_1, STYLE_2 }
 
-    /** What the whole app wears. Style 1 is the one he asked for, so it is the default. */
+    /**
+     * What the cards wear. Style 2 is back as the default: he rejected the Style 1 spread and asked
+     * for build 174's look in his hand again. Style 1 stays compiled and one constant away.
+     */
     @JvmField
-    var style: Style = Style.STYLE_1
+    var style: Style = Style.STYLE_2
+
+    /**
+     * The 303 hero keeps its stacked glass layers and its state colour whatever the cards wear -
+     * that is exactly how 174 drew it, and 174 is what he asked to have back.
+     */
+    @JvmField
+    var heroGlass: Boolean = true
 
     /** True while the app is wearing Style 1, the smoked glass. */
     fun glass(): Boolean = style == Style.STYLE_1

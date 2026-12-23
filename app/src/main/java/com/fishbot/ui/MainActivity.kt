@@ -1144,11 +1144,12 @@ class MainActivity : Activity() {
             .mapNotNull { id -> resources.getDrawable(id, theme).constantState }
         fun walk(v: android.view.View) {
             val bg = v.background
-            // Every block on this page wears the one card: the 303 card's body, its light from the
-            // upper left and its rounding. A row is not a different material from a card here, and
-            // a leftover drawable from an older build is replaced whatever its constant state says.
+            // Every block on this page wears the one card - the hero's own component - whatever
+            // drawable it used to carry. A constant-state match misses some of them, which is how
+            // two materials ended up on one page.
             val tall = v.height >= dp(44) || (v.layoutParams?.height ?: 0) >= dp(44)
             val cardLike = bg is RowDrawable ||
+                bg is GlassCardDrawable ||
                 bg is android.graphics.drawable.StateListDrawable ||
                 bg is android.graphics.drawable.GradientDrawable
             if (tall && bg != null && (cardLike || old.any { it == bg.constantState })) {

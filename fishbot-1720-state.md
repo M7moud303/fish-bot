@@ -409,3 +409,22 @@ home row #131313, settings five cards #2D2D2D / #141414 / #181818 / #171717 / #1
 #272727, browse card #353535 / #292929 / #151515, field #000000.
 
 Built + signed: `/downloads/fishbot-177.apk`, 177 / 1.7.54, 1,638,264 bytes.
+
+## 12:57 — 178 / 1.7.55: his own card recipe, literally
+
+His critique, verbatim, supersedes every radial experiment: every card, row and inner button takes
+the 303's squircle, its `#C2181A1F` body, its 1dp rim (`#2EFFFFFF` top to `#0DFFFFFF` bottom, no
+extra brightness at the sides) and one **full-width vertical** gradient from `#1AFFFFFF` at the top
+edge to `#00FFFFFF` by 35% of the height. No `RadialGradient` anywhere, including the play button and
+the gold row. The 303 stays a touch brighter than the rest - it keeps its own jewel light - and the
+two ambient background lights stay.
+
+Found while doing it: `Surface.row` returned a `StateListDrawable`, which swallowed the gradient - rows
+had the rim but a flat body. Row, card and control are single drawables now; the press is answered by
+the spring.
+
+Measured on the home render (luminance): KPI top edge 63 then 41/40/39/37/36/35/34/33/31, and 41 at
+x = 80/200/360/520/640 on the same row; wide row 46 then 43/41/40/38/37/36/34, body 20 from 35% down;
+303 hero 95/86/60/43 - brightest on the page. Settings row 42/37/27/19, browse card 40/38/31/19.
+
+Built + signed: `/downloads/fishbot-178.apk`, 178 / 1.7.55, 1,638,264 bytes.

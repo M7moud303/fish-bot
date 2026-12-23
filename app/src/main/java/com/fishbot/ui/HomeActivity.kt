@@ -245,7 +245,7 @@ class HomeActivity : Activity() {
         // He pointed at this card and said he wants everything like it, so the glass stack is the
         // default. The flat card of build 175 is kept behind Chrome.cardMaterial: both compile and
         // both render, and switching is that one constant.
-        if (Chrome.glass()) {
+        if (Chrome.heroGlass) {
             val glassLp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
@@ -264,7 +264,7 @@ class HomeActivity : Activity() {
         }
         wordmark = TextView(this).apply {
             text = "303"
-            if (Chrome.glass()) {
+            if (Chrome.heroGlass) {
                 setTextColor(getColor(dev.glasskit.R.color.gold_light))
                 textSize = Mark303.WORD_SP
                 letterSpacing = 0.02f
@@ -1041,7 +1041,7 @@ class HomeActivity : Activity() {
         // The rectangle's own material carries the state: gold at rest, light green while capture
         // runs, red only for a real fault. The flat card keeps one material and lets the dot and
         // the island word speak instead.
-        if (Chrome.glass() && ::badgeGlassA.isInitialized) {
+        if (Chrome.heroGlass && ::badgeGlassA.isInitialized) {
             val want = when {
                 SafetyGuard.safeMode(this) -> getColor(dev.glasskit.R.color.rose)
                 CaptureService.running -> getColor(dev.glasskit.R.color.emerald_light)

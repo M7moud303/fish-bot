@@ -99,6 +99,7 @@ class RowDrawable(
             null
         }
         shine = if (specular != 0 && h > 0f) {
+            // Full width, top edge to 35% of the height: one vertical fade, no corner light.
             LinearGradient(
                 rect.left, rect.top, rect.left, rect.top + h * 0.35f,
                 specular, specular and 0x00FFFFFF, Shader.TileMode.CLAMP
