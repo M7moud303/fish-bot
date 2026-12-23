@@ -12,10 +12,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.pow
-import kotlin.math.sin
 
 /**
  * The card material: one smoked glass, drawn the way the 303 hero draws it.
@@ -28,7 +24,7 @@ import kotlin.math.sin
  *    the element's height so a small row does not blow out while a tall panel does not go flat.
  *  - FLAT (build 175): the dark fill with the vertical specular over the top third.
  *
- * Either way the corner is the spec's superellipse at curvature 4.6f. Everything is built when the
+ * Either way the corner is a plain circular arc at the spec's radius. Everything is built when the
  * bounds change, so drawing allocates nothing.
  */
 class RowDrawable(
@@ -68,14 +64,10 @@ class RowDrawable(
 
     private var rim: LinearGradient? = null
     private var body: LinearGradient? = null
-    private var shine: LinearGradient? = null
+    private var shine: android.graphics.Shader? = null
     private var tint: LinearGradient? = null
     private var light: RadialGradient? = null
     private var bend: LinearGradient? = null
-
-    /** The spec's curvature, and the segment count each corner is cut into. */
-    private val curvature = 4.6f
-    private val segments = 14
 
     private var shapedW = -1f
     private var shapedH = -1f
@@ -106,11 +98,22 @@ class RowDrawable(
             null
         }
         shine = if (specular != 0 && h > 0f) {
-            // Full width, top edge to 35% of the height: one vertical fade, no corner light.
-            LinearGradient(
-                rect.left, rect.top, rect.left, rect.top + h * 0.35f,
+            // His correction: the light is not full width. It is a soft wash that starts at the
+            // top-left corner and has died out before the middle of the card - no visible edge, no
+            // spot sitting on the corner. Anchored at the corner and reaching a little under half
+            // the width, so it covers roughly the left third to 40%.
+            val reachX = w * 0.40f
+            val reachY = h * 0.35f
+            RadialGradient(
+                rect.left, rect.top, reachX,
                 specular, specular and 0x00FFFFFF, Shader.TileMode.CLAMP
-            )
+            ).apply {
+                // An ellipse, not a circle: 40% of the width across and 35% of the height down, so
+                // the wash dies before the middle of the card in both directions.
+                setLocalMatrix(android.graphics.Matrix().apply {
+                    setScale(1f, reachY / reachX, rect.left, rect.top)
+                })
+            }
         } else {
             null
         }
@@ -203,30 +206,13 @@ class RowDrawable(
             path.addRect(rect, Path.Direction.CW)
             return path
         }
-        val e = (2f / curvature).toDouble()
-        val l = rect.left
-        val t = rect.top
-        val rt = rect.right
-        val b = rect.bottom
-
-        fun arc(cx: Float, cy: Float, from: Double, to: Double) {
-            for (i in 0..segments) {
-                val a = from + (to - from) * i / segments
-                val c = cos(a)
-                val s = sin(a)
-                val x = cx + r * (if (c < 0) -1f else 1f) * abs(c).pow(e).toFloat()
-                val y = cy + r * (if (s < 0) -1f else 1f) * abs(s).pow(e).toFloat()
-                if (i == 0 && from == -Math.PI / 2) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-        }
-
-        val half = Math.PI / 2.0
-        arc(rt - r, t + r, -half, 0.0)        // top right
-        arc(rt - r, b - r, 0.0, half)         // bottom right
-        arc(l + r, b - r, half, 2 * half)     // bottom left
-        arc(l + r, t + r, 2 * half, 3 * half) // top left
-        path.close()
+        // Plain circular arcs. The superellipse sampled here drew a corner that only read as about a
+        // third of its radius (18dp measured as 5.7dp on a KPI card), because a curvature of 4.6
+        // pulls the curve into the straight edge almost at once. A circle segment is what a radius
+        // is supposed to look like, and now the drawn span equals the radius.
+        path.addRoundRect(rect, r, r, Path.Direction.CW)
         return path
+
     }
 
     override fun draw(canvas: Canvas) {

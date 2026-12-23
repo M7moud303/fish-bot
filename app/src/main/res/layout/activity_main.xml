@@ -38,7 +38,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="64dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
@@ -63,7 +63,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="64dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
@@ -92,7 +92,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="64dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
@@ -121,7 +121,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="64dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
@@ -146,7 +146,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="64dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
@@ -171,7 +171,7 @@
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="64dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"

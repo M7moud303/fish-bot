@@ -452,3 +452,22 @@ need about 32% (#52FFFFFF); that one has not been rendered.
 `Surface.applyTo(context, root)` now walks a screen and gives every legacy drawable the spec surface
 (bg_row / bg_panel / bg_card / bg_glass_card → card, bg_chip / bg_badge / pills → inner button), so no
 page is half converted. Wired into home, settings, gallery and browse.
+
+## 13:39 — 180 / 1.7.57: the corner bug, the corner light, taller cards
+
+His two corrections, and the corner bug was real.
+
+- **The radius was not being drawn.** `RowDrawable` sampled a superellipse at curvature 4.6f, which
+  pulls into the straight edge almost at once: 18dp drew as roughly 6dp. It is a plain circular arc
+  now, so the drawn span equals the written radius.
+- **Radii** raised to hit his 0.25-of-height proportion: 24dp rows and KPI tiles, 26dp cards, 16dp
+  inner buttons, 12dp icon backgrounds.
+- **The light is no longer full width.** A soft elliptical wash anchored at the top-left corner: 40%
+  of the width across, 35% of the height down, no visible edge. Across a wide row: rim 70, then 39,
+  34, 27, body 20 from x=300 of 728; down the left edge 64, 34, 22, body.
+- **Cards are taller**: rows and KPI tiles 64dp (were 56dp) on home and settings; 12dp gap and 16dp
+  margins unchanged.
+
+Measured corner ratios (span / height, the way he measures): badge 0.241, KPI 0.213, wide row 0.177.
+
+Built + signed: `/downloads/fishbot-180.apk`, 180 / 1.7.57, 1,638,264 bytes.
