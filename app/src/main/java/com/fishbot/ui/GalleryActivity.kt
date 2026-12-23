@@ -150,7 +150,6 @@ class GalleryActivity : Activity() {
             this,
             onBack = { closePage(source = NavTrace.Source.SWIPE) }
         )
-        PageEnter.install(this, findViewById(R.id.galleryRoot))
         kitMaterials()
         btnBack.setOnClickListener { closePage(source = NavTrace.Source.TAP) }
         findViewById<TextView>(R.id.btnSystemGallery).setOnClickListener {

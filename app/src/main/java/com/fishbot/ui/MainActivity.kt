@@ -343,15 +343,13 @@ class MainActivity : Activity() {
             toggleRecording()
         }
         rowGallery.setOnClickListener {
-            NavTrace.begin("المعرض", NavTrace.Source.TAP, 0, "0,0", slide = true)
+            NavTrace.begin("المعرض", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
             startActivity(Intent(this, GalleryActivity::class.java))
-            @Suppress("DEPRECATION")
-            overridePendingTransition(0, 0)
         }
         findViewById<View>(R.id.rowTree).setOnClickListener {
             NavTrace.begin(
                 "تصفح/${BrowseActivity.LEVEL_TREE}", NavTrace.Source.TAP,
-                PageEnter.MS, "theme 340", slide = true
+                PageTransition.ENTER_MS, "theme nav_enter", slide = false
             )
             startActivity(
                 Intent(this, BrowseActivity::class.java)
@@ -383,7 +381,6 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
         refresh()
-        PageEnter.install(this, mainScrollView)
     }
 
     /**

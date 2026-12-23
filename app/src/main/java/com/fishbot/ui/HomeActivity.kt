@@ -121,6 +121,12 @@ class HomeActivity : Activity() {
         EdgeToEdge.setup(this, scroll)
         // The two edges fade, so cards slide under the bars instead of being cut at them.
         Surface.applyTo(this, scroll)
+        // The page field is not pure black any more: a quiet vertical gradient, a few points lighter
+        // at the top, so a floating card's shadow has something to fall on. Depth, not a glow.
+        scroll.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFF15151A.toInt(), 0xFF0B0B0E.toInt(), 0xFF050506.toInt())
+        )
         // The settings page is one swipe away, in either direction, and an open panel or a running
         // capture never takes the gesture away from him.
         swipe = SwipeBetween.detector(
@@ -349,7 +355,8 @@ class HomeActivity : Activity() {
     private fun primaryActions(): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), 0)
+            // Same edges as every other card: the action card is not inset.
+            setPadding(0, 0, 0, 0)
         }
         // One of the cards, not a special one: the same dark glass, the same width, the same
         // height and the same gap as everything under it. Gold belongs to the 303 and nowhere else.
@@ -365,9 +372,12 @@ class HomeActivity : Activity() {
     private fun headerBlock(): LinearLayout {
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(Rows.GAP_DP))
-            clipChildren = true
-            clipToPadding = true
+            // No horizontal padding: the 303 card spans the page exactly like the cards below it.
+            setPadding(0, dp(14), 0, dp(Rows.GAP_DP))
+            // The floating card's shadow is drawn outside its bounds; clipping it away is what made
+            // the lift invisible.
+            clipChildren = false
+            clipToPadding = false
         }
 
         // The badge: the number in a small rounded rectangle that hugs the digits, state colour on
@@ -488,6 +498,7 @@ class HomeActivity : Activity() {
         head.addView(badge)
 
         statusSub = TextView(this).apply {
+            setPadding(dp(16), 0, dp(16), 0)
             setTextColor(getColor(dev.glasskit.R.color.muted))
             IosTypography.apply(this, Style.CAPTION)
             gravity = Gravity.CENTER_HORIZONTAL
@@ -498,6 +509,7 @@ class HomeActivity : Activity() {
         head.addView(statusSub)
 
         warnLine = TextView(this).apply {
+            setPadding(dp(16), 0, dp(16), 0)
             setTextColor(getColor(dev.glasskit.R.color.amber))
             IosTypography.apply(this, Style.CAPTION)
             gravity = Gravity.CENTER_HORIZONTAL
@@ -602,11 +614,10 @@ class HomeActivity : Activity() {
     /** The swipe is the only way to the settings page now: no gear, no dots, no substitute. */
     private fun openSettings(source: NavTrace.Source = NavTrace.Source.TAP) {
         if (isFinishing) return
-        NavTrace.begin("الإعدادات", source, PageEnter.MS, "0,0", slide = true)
+        // The forward move takes the same path as the one back, which the trace shows landing in
+        // 16ms: the window's own animation, and no second slide inside the page on top of it.
+        NavTrace.begin("الإعدادات", source, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
         startActivity(Intent(this, MainActivity::class.java))
-        // Spec 8.5: the window moves 220ms, slide + fade. One move, always the same one.
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
     }
 
     /**

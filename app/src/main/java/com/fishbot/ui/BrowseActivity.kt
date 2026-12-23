@@ -72,7 +72,6 @@ class BrowseActivity : Activity() {
             onBack = { closePage(source = NavTrace.Source.SWIPE) }
         )
         render()
-        PageEnter.install(this, scroll)
         interactiveBack = InteractiveBack(this, root) { moved ->
             closePage(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
         }
@@ -661,10 +660,8 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_LEVEL, LEVEL_ROW)
             .putExtra(EXTRA_ACCOUNT, accountId)
             .putExtra(EXTRA_MODE, rowId)
-        NavTrace.begin("تصفح/$LEVEL_ROW", NavTrace.Source.TAP, PageEnter.MS, "0,0", slide = true)
+        NavTrace.begin("تصفح/$LEVEL_ROW", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
         startActivity(next)
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
     }
 
     private fun renderRow(accountId: String, rowId: String) {
@@ -1078,10 +1075,8 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_LEVEL, LEVEL_MODE)
             .putExtra(EXTRA_ACCOUNT, accountId)
             .putExtra(EXTRA_MODE, modeId)
-        NavTrace.begin("تصفح/$LEVEL_MODE", NavTrace.Source.TAP, PageEnter.MS, "0,0", slide = true)
+        NavTrace.begin("تصفح/$LEVEL_MODE", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
         startActivity(next)
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
     }
 
     private fun button(text: String, action: () -> Unit): Button = Button(this).apply {
@@ -1169,10 +1164,8 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_LEVEL, level)
         if (accountId != null) next.putExtra(EXTRA_ACCOUNT, accountId)
         if (eventId != null) next.putExtra(EXTRA_EVENT, eventId)
-        NavTrace.begin("تصفح/$level", NavTrace.Source.TAP, PageEnter.MS, "0,0", slide = true)
+        NavTrace.begin("تصفح/$level", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
         startActivity(next)
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
     }
 
     private fun title(text: String): TextView = TextView(this).apply {
