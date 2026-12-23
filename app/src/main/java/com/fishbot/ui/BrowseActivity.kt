@@ -71,7 +71,7 @@ class BrowseActivity : Activity() {
             onBack = { closePage() }
         )
         render()
-        PageTransition.enter(this, scroll)
+        PageEnter.install(this, scroll)
     }
 
     private fun render() {
@@ -650,7 +650,7 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_MODE, rowId)
         startActivity(next)
         @Suppress("DEPRECATION")
-        overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
+        overridePendingTransition(0, 0)
     }
 
     private fun renderRow(accountId: String, rowId: String) {
@@ -1066,7 +1066,7 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_MODE, modeId)
         startActivity(next)
         @Suppress("DEPRECATION")
-        overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
+        overridePendingTransition(0, 0)
     }
 
     private fun button(text: String, action: () -> Unit): Button = Button(this).apply {
@@ -1152,7 +1152,7 @@ class BrowseActivity : Activity() {
         if (eventId != null) next.putExtra(EXTRA_EVENT, eventId)
         startActivity(next)
         @Suppress("DEPRECATION")
-        overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
+        overridePendingTransition(0, 0)
     }
 
     private fun title(text: String): TextView = TextView(this).apply {

@@ -28,11 +28,13 @@
 
         <activity
             android:name="com.fishbot.ui.MainActivity"
+            android:theme="@style/Theme.FishBot.Pushed"
             android:exported="false"
             android:launchMode="singleTop" />
 
         <activity
             android:name="com.fishbot.ui.GalleryActivity"
+            android:theme="@style/Theme.FishBot.Pushed"
             android:exported="false" />
 
         <service
@@ -63,6 +65,7 @@
         </service>
         <activity
             android:name="com.fishbot.ui.BrowseActivity"
+            android:theme="@style/Theme.FishBot.Pushed"
             android:exported="false" />
     </application>
 </manifest>

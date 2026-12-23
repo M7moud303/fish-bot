@@ -345,7 +345,7 @@ class MainActivity : Activity() {
         rowGallery.setOnClickListener {
             startActivity(Intent(this, GalleryActivity::class.java))
             @Suppress("DEPRECATION")
-            overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
+            overridePendingTransition(0, 0)
         }
         findViewById<View>(R.id.rowTree).setOnClickListener {
             startActivity(
@@ -378,7 +378,7 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
         refresh()
-        PageTransition.enter(this, mainScrollView)
+        PageEnter.install(this, mainScrollView)
     }
 
     /**
@@ -1019,7 +1019,7 @@ class MainActivity : Activity() {
                         .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_ACCOUNTS)
                 )
                 @Suppress("DEPRECATION")
-                overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
+                overridePendingTransition(0, 0)
             }
         }
         accountRow.layoutParams = android.widget.LinearLayout.LayoutParams(

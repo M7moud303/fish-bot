@@ -563,7 +563,7 @@ class HomeActivity : Activity() {
         startActivity(Intent(this, MainActivity::class.java))
         // Spec 8.5: the window moves 220ms, slide + fade. One move, always the same one.
         @Suppress("DEPRECATION")
-        overridePendingTransition(R.anim.nav_enter, R.anim.nav_exit)
+        overridePendingTransition(0, 0)
     }
 
     /**

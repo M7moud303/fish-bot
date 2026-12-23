@@ -22,4 +22,14 @@
         <item name="android:activityCloseEnterAnimation">@anim/nav_pop_enter</item>
         <item name="android:activityCloseExitAnimation">@anim/nav_pop_exit</item>
     </style>
+
+    <!-- A pushed page: the window itself is transparent, so the page underneath stays drawn and
+         visible while this one slides in over it. No black frame, and nothing to animate two
+         windows against each other. -->
+    <style name="Theme.FishBot.Pushed" parent="Theme.FishBot">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

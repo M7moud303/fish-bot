@@ -142,7 +142,7 @@ class GalleryActivity : Activity() {
             this,
             onBack = { closePage() }
         )
-        PageTransition.enter(this, findViewById(R.id.galleryRoot))
+        PageEnter.install(this, findViewById(R.id.galleryRoot))
         kitMaterials()
         btnBack.setOnClickListener { closePage() }
         findViewById<TextView>(R.id.btnSystemGallery).setOnClickListener {
