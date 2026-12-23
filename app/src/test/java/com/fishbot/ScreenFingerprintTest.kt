@@ -56,6 +56,15 @@ class ScreenFingerprintTest {
     }
 
     @Test
+    fun theEventKeyDoesNotDependOnTheAccount() {
+        // Same event seen on two accounts: one shared event, two runs.
+        val onFirst = listOf("الحساب", "مسار 85") + eventsScreen
+        val onSecond = listOf("الحساب", "مسار 86") + eventsScreen
+        assertEquals(ScreenFingerprint.eventKey(onFirst), ScreenFingerprint.eventKey(onSecond))
+        assertEquals("مسار #", ScreenFingerprint.accountKey(onSecond))
+    }
+
+    @Test
     fun oneWordTypedTwoWaysIsOneKey() {
         assertEquals(ScreenFingerprint.normalise("الصيد بالرمح تحت الماء"),
             ScreenFingerprint.normalise("الصيد بالرمح تحت الماء"))

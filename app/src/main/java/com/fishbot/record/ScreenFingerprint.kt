@@ -3,6 +3,10 @@ package com.fishbot.record
 /**
  * Which event and which account a screen is showing, read from the words on it.
  *
+ * The two are independent. Events are one shared set across every account: an event owns its own
+ * details and steps and is not nested inside an account. The account only says where a run happened,
+ * so it is carried on the run, never used to scope the event key.
+ *
  * His tree page showed that the game hands Android real text, so nothing here looks at pixels. The
  * rules are built so a count can change without changing the identity:
  *
