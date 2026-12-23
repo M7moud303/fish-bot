@@ -713,16 +713,34 @@ class HomeActivity : Activity() {
         val lp = card.layoutParams
         parent.removeView(card)
         parent.addView(View(this).apply { layoutParams = lp }, index, lp)
-        val top = (14 * density).toInt()
-        val height = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
+        val cardHeight = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
         card.layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, height
-        ).apply { topMargin = top }
+            FrameLayout.LayoutParams.MATCH_PARENT, cardHeight
+        )
         cardOverlay.addView(card)
         underCardFog.layoutParams = (underCardFog.layoutParams as FrameLayout.LayoutParams).apply {
-            topMargin = top + height
+            height = (56 * density).toInt()
         }
+        // The card sits where it sat before it was hoisted: at the top of the page's content, which
+        // starts below the status bar. A flat 14dp put its rim against the window edge and cut it.
+        placeCard(cardHeight)
+        pageScroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeCard(cardHeight) }
         cardOverlay.post { underCardFog.refresh(this) }
+    }
+
+    /** Puts the pinned card and its fog at the page's own top offset, whatever the insets are. */
+    private fun placeCard(height: Int) {
+        if (!::cardOverlay.isInitialized || !::underCardFog.isInitialized) return
+        val density = resources.displayMetrics.density
+        // The scroll's padding already carries the status bar plus the page's own 12dp, which is
+        // exactly where the card lived before it was lifted out.
+        val top = pageScroll.paddingTop.takeIf { it > 0 } ?: (14 * density).toInt()
+        (cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams as? FrameLayout.LayoutParams)
+            ?.let { lp -> lp.topMargin = top; cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams = lp }
+        (underCardFog.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.topMargin = top + height
+            underCardFog.layoutParams = lp
+        }
     }
 
     /** The render harness asks for the second page directly, without a finger. */

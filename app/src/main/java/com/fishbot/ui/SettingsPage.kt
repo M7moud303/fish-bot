@@ -192,8 +192,10 @@ class SettingsPage(
         val lp = banner.layoutParams
         parent.removeView(banner)
         parent.addView(android.view.View(activity).apply { layoutParams = lp }, index, lp)
-        val top = (14 * density).toInt()
         val height = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
+        // The card sits where it sat before it was hoisted: at the top of the page's content, below
+        // the status bar. A flat 14dp put its rim against the window edge and cut it.
+        val top = mainScrollView.paddingTop.takeIf { it > 0 } ?: (14 * density).toInt()
         banner.layoutParams = android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT, height
         ).apply {
@@ -207,6 +209,16 @@ class SettingsPage(
         underCardFog?.layoutParams = (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)
             ?.apply { topMargin = top + height }
         mainScrollView.viewTreeObserver.addOnScrollChangedListener { underCardFog?.refresh(activity) }
+        // Insets arrive after the page is built: re-place the card when the page's padding settles.
+        mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val settled = mainScrollView.paddingTop.takeIf { it > 0 } ?: top
+            (banner.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
+                if (it.topMargin != settled) { it.topMargin = settled; banner.layoutParams = it }
+            }
+            (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
+                if (it.topMargin != settled + height) { it.topMargin = settled + height; underCardFog?.layoutParams = it }
+            }
+        }
     }
 
     fun start(host: android.view.ViewGroup) {
