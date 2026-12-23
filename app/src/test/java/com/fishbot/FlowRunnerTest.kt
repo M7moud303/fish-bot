@@ -127,7 +127,7 @@ class FlowRunnerTest {
             run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
         }
         assertTrue(run.isAborted)
-        assertTrue(run.status.contains("الصف مش متحدد"))
+        assertTrue(run.status.contains("الحدث مش متحدد"))
         // The two taps before it happened; متابعة never did.
         assertTrue(taps.size <= 2)
     }
