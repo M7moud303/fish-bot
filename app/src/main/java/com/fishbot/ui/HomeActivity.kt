@@ -33,9 +33,17 @@ import com.iosfeel.IosTypography.Style
  * of three figures; one primary action; then the events. Row actions are secondary by design, so
  * nothing on this screen shouts as loudly as the thing he should press.
  */
+/** One height for the three figures and for the bar under them, so the row reads as one rhythm. */
+private const val KPI_HEIGHT_DP = Rows.HEIGHT_DP
+
+/** How much gold the 303 card's glass carries: 24 read as grey over the black field. */
+private const val GOLD_GLASS_TINT = 130
+
 class HomeActivity : Activity() {
 
     private lateinit var root: LinearLayout
+    /** The page's own scroller: the blur behind the card is refreshed when it stops. */
+    private lateinit var pageScroll: ScrollView
     private lateinit var wordmark: TextView
     private lateinit var badge: FrameLayout
     /** The one word the capsule shows while the bot is working. */
@@ -86,16 +94,23 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Predictive back on 13+, the same double-press guard as before on every version.
-        Back.install(this) { pressBack() }
+        // Predictive back is the platform's here: home registers a back callback only while one of
+        // its own panels is open (see syncBackCallback), so with nothing open the system's own
+        // predictive back takes the gesture and goes to the launcher, as it should.
         Crash.install(this)
         val scroll = ScrollView(this)
+        pageScroll = scroll
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(24), dp(16), dp(96))
         }
         scroll.addView(root)
-        setContentView(scroll)
+        val newDeck = PageDeck(this)
+        newDeck.homeSlot.addView(scroll, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        deck = newDeck
+        setContentView(newDeck)
         // The field the glass sits on: one surface for the whole app, behind every page, drawn by
         // the page container rather than painted per page. Nothing blurs and nothing runs per frame.
         // It goes on after the page is set, or the page's own content lands on top of the glows.
@@ -113,15 +128,20 @@ class HomeActivity : Activity() {
         // The field runs from the top edge to the bottom edge, status bar included.
         EdgeToEdge.setup(this, scroll)
         // The two edges fade, so cards slide under the bars instead of being cut at them.
-        EdgeHaze.apply(this, scroll)
         Surface.applyTo(this, scroll)
+        // The page field is not pure black any more: a quiet vertical gradient, a few points lighter
+        // at the top, so a floating card's shadow has something to fall on. Depth, not a glow.
+        scroll.background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0xFF15151A.toInt(), 0xFF0B0B0E.toInt(), 0xFF050506.toInt())
+        )
         // The settings page is one swipe away, in either direction, and an open panel or a running
         // capture never takes the gesture away from him.
         swipe = SwipeBetween.detector(
             this,
             // Home is the parent: leftward goes deeper into settings, rightward has nothing to go
             // back to. A rightward swipe still closes an open panel first, which is its only job.
-            onForward = { openSettings() },
+            onForward = { openSettings(NavTrace.Source.SWIPE) },
             onBack = { closeTopPanel() }
         )
         val t0 = System.nanoTime()
@@ -137,17 +157,45 @@ class HomeActivity : Activity() {
         build()
         refresh()
         handler.post(ticker)
+        UiFrames.attach()
     }
 
     override fun onPause() {
         super.onPause()
         handler.removeCallbacks(ticker)
+        // The frame sampler used to run for the life of the process, one callback per frame,
+        // even with the app in the background. It only means anything while the page is up.
+        UiFrames.detach()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        backUnregister?.invoke()
+        backUnregister = null
         handler.removeCallbacksAndMessages(null)
         io.shutdownNow()
+    }
+
+    /** Removes home's back callback, when it has one. */
+    private var backUnregister: (() -> Unit)? = null
+
+    /**
+     * Home only claims the back gesture while a panel of its own is open: then back closes the
+     * panel. With nothing open it claims nothing, so the system plays its predictive back animation
+     * and leaves the app.
+     */
+    private fun syncBackCallback() {
+        val deckOpen = deck?.progress?.let { it > 0f } == true
+        val panelOpen = eventsOpen || runOpen || accountsOpen || deckOpen
+        if (panelOpen && backUnregister == null) {
+            backUnregister = Back.install(this) {
+                val d = deck
+                if (d != null && d.progress > 0f) d.close() else closeTopPanel()
+            }
+        } else if (!panelOpen && backUnregister != null) {
+            backUnregister?.invoke()
+            backUnregister = null
+        }
     }
 
     /**
@@ -249,7 +297,7 @@ class HomeActivity : Activity() {
                     this,
                     "سجّل حدث جديد",
                     getString(R.string.home_action_teach_hint),
-                    topMarginDp = 4
+                    topMarginDp = Rows.GAP_DP
                 ) { askRowName() }
             )
             renderStatus()
@@ -258,6 +306,12 @@ class HomeActivity : Activity() {
         root.addView(eventsKey())
         // The state belongs on the first frame, not one tick later.
         renderStatus()
+        syncBackCallback()
+        // Every rebuild makes a new card: the pinned one is the one on screen, so the fresh card
+        // is lifted out of the column again, every time.
+        if (::cardOverlay.isInitialized && ::badge.isInitialized) {
+            hoistCard(badge, resources.displayMetrics.density)
+        }
     }
 
     /**
@@ -278,7 +332,7 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+            ).apply { topMargin = dp(Rows.GAP_DP) }
         }
         box.addView(
             switchRow(
@@ -287,11 +341,14 @@ class HomeActivity : Activity() {
                 checked = AutoRecord.autoEnabled(this)
             ) { on -> AutoRecord.setAutoEnabled(this, on) }
         )
+        // The same gap every other block on the page uses: the two switches were touching.
         box.addView(
-            switchRow(
+            Rows.toggle(
+                this,
                 title = "مراقبة فقط",
                 subtitle = "بيسجل اللي كان هيعمله من غير ما يدوس",
-                checked = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
+                checked = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true),
+                topMarginDp = Rows.GAP_DP
             ) { on -> FlowPrefs.setMonitorOnly(this, GameProfiles.current().id, on) }
         )
         return box
@@ -319,23 +376,55 @@ class HomeActivity : Activity() {
     private fun primaryActions(): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(4))
+            // Same edges as every other card: the action card is not inset.
+            setPadding(0, 0, 0, 0)
         }
-        box.addView(
-            Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
-                com.fishbot.capture.CaptureService.setAutopilot(true)
-                Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
-            }
-        )
+        // One of the cards, not a special one: the same dark glass, the same width, the same
+        // height and the same gap as everything under it. Gold belongs to the 303 and nowhere else.
+        val autopilot = Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
+            com.fishbot.capture.CaptureService.setAutopilot(true)
+            Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
+        }
+        // A plain row, like every other one: the gold belongs to the 303 card and to nothing else.
+        box.addView(autopilot)
         return box
+    }
+
+    /**
+     * A gold card floats: the page shows under its soft shadow, and the blur behind it reads as
+     * depth under a pane rather than as paint on the page. Elevation only, so no row below moves.
+     */
+    private fun floatAbovePage(card: View) {
+        val density = resources.displayMetrics.density
+        val radius = Surface.ROW_RADIUS_DP * density
+        card.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, v.width, v.height, radius)
+            }
+        }
+        card.clipToOutline = false
+        // Elevation is the one thing that is expensive to draw in software; the render harness has
+        // no GPU, so it is switched off there and left on for the phone.
+        card.elevation = if (PageTransition.enabled) 18f * density else 0f
+        card.invalidateOutline()
+    }
+
+    /** The autopilot card is a gold card too, so it gets the same glass and the same float. */
+    private fun floatingGold(row: View) {
+        val density = resources.displayMetrics.density
+        row.background = GoldPlate(density)
+        floatAbovePage(row)
     }
 
     private fun headerBlock(): LinearLayout {
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(10))
-            clipChildren = true
-            clipToPadding = true
+            // No horizontal padding: the 303 card spans the page exactly like the cards below it.
+            setPadding(0, dp(14), 0, dp(Rows.GAP_DP))
+            // The floating card's shadow is drawn outside its bounds; clipping it away is what made
+            // the lift invisible.
+            clipChildren = false
+            clipToPadding = false
         }
 
         // The badge: the number in a small rounded rectangle that hugs the digits, state colour on
@@ -354,28 +443,30 @@ class HomeActivity : Activity() {
         // He pointed at this card and said he wants everything like it, so the glass stack is the
         // default. The flat card of build 175 is kept behind Chrome.cardMaterial: both compile and
         // both render, and switching is that one constant.
-        if (Chrome.heroGlass) {
+        // Dark metal with gold light on it, not a gold fill: a deep base, one bright specular band
+        // across the upper third, a light top rim and a dark bottom one.
+        if (false) {
             val glassLp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
             // The same 5-layer glass the bubble wears: body tint, refraction rim, specular light
             // from the upper left. Two layers so the state colour can cross-fade between them.
-            badgeGlassA = GlassView(this, Mark303.RADIUS_DP).apply { layoutParams = glassLp }
-            badgeGlassB = GlassView(this, Mark303.RADIUS_DP).apply {
+            badgeGlassA = GlassView(this, Mark303.RADIUS_DP, GOLD_GLASS_TINT).apply { layoutParams = glassLp }
+            badgeGlassB = GlassView(this, Mark303.RADIUS_DP, GOLD_GLASS_TINT).apply {
                 layoutParams = glassLp
                 alpha = 0f
             }
             badge.addView(badgeGlassA)
             badge.addView(badgeGlassB)
             badgeRes = 0
-        } else {
-            badge.background = Surface.card(this)
         }
         wordmark = TextView(this).apply {
             text = "303"
             if (Chrome.heroGlass) {
-                setTextColor(getColor(dev.glasskit.R.color.gold_light))
-                textSize = Mark303.WORD_SP
+                setTextColor(0xFFF7E3AE.toInt())
+                // A tight dark shadow so the digits sit above the metal instead of in it.
+                setShadowLayer(2.5f * resources.displayMetrics.density, 0f, 1f * resources.displayMetrics.density, 0xCC000000.toInt())
+                textSize = Mark303.CARD_WORD_SP
                 letterSpacing = 0.02f
             } else {
                 setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
@@ -394,10 +485,18 @@ class HomeActivity : Activity() {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
+        // The mark is a card on the page's own grid now: the full width every other card takes, the
+        // same height, the same gap under it. It keeps the gold glass and its state cross-fade, and
+        // elevation lifts it off the page so it reads as floating rather than as one more row.
         badge.layoutParams = LinearLayout.LayoutParams(
-            wordmark.measuredWidth + dp(Mark303.SIDE_DP) + dp(Mark303.STOP_DP),
-            dp(Mark303.HEIGHT_DP)
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(Rows.HEIGHT_DP)
         ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        badge.elevation = 9f * resources.displayMetrics.density
+        // Glass, not a flat fill: the card shows a real blur of whatever is behind it, with the
+        // gold light laid over that blur instead of over a solid colour.
+        CardBlur.install(this, badge, if (::pageScroll.isInitialized) pageScroll else null)
+        floatAbovePage(badge)
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
         // tap while it runs ends it. The stop mark is the affordance; the edge colour is the state.
@@ -446,6 +545,7 @@ class HomeActivity : Activity() {
         head.addView(badge)
 
         statusSub = TextView(this).apply {
+            setPadding(dp(16), 0, dp(16), 0)
             setTextColor(getColor(dev.glasskit.R.color.muted))
             IosTypography.apply(this, Style.CAPTION)
             gravity = Gravity.CENTER_HORIZONTAL
@@ -456,6 +556,7 @@ class HomeActivity : Activity() {
         head.addView(statusSub)
 
         warnLine = TextView(this).apply {
+            setPadding(dp(16), 0, dp(16), 0)
             setTextColor(getColor(dev.glasskit.R.color.amber))
             IosTypography.apply(this, Style.CAPTION)
             gravity = Gravity.CENTER_HORIZONTAL
@@ -476,7 +577,7 @@ class HomeActivity : Activity() {
         }
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(20) }
+        ).apply { topMargin = dp(Rows.GAP_DP) }
 
         val steps = rows.sumOf { it.path.size }
         row.addView(metric("${rows.size}", "الأحداث"), weight())
@@ -505,7 +606,8 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             background = surface()
-            setPadding(dp(8), dp(20), dp(8), dp(20))
+            setPadding(dp(8), dp(14), dp(8), dp(14))
+            minimumHeight = dp(KPI_HEIGHT_DP)
             com.iosfeel.IosMotion.applyPressEffect(this)
         }
         box.addView(
@@ -556,13 +658,119 @@ class HomeActivity : Activity() {
         return true
     }
 
-    /** The swipe is the only way to the settings page now: no gear, no dots, no substitute. */
-    private fun openSettings() {
+    /** The deck: home and settings, side by side in this window. */
+    private var deck: PageDeck? = null
+    private var settingsPage: SettingsPage? = null
+    private var refreshKicked = false
+
+    /**
+     * The 303 card stays where it is while the page moves under it.
+     *
+     * A translation against the scroll was not enough: the card is rebuilt with the page, and the
+     * instance being moved was not the one on screen. So the card is lifted out of the scrolling
+     * column into a fixed overlay at the top of the page, and a spacer of its own height is left in
+     * the column where it was - the list keeps its spacing, and the rows pass under the card.
+     */
+    private lateinit var cardOverlay: FrameLayout
+    private lateinit var underCardFog: EdgeFogView
+
+    fun pinCard() {
+        val d = deck ?: return
+        val card = if (::badge.isInitialized) badge else return
+        val density = resources.displayMetrics.density
+        if (!::cardOverlay.isInitialized) {
+            cardOverlay = FrameLayout(this)
+            d.homeSlot.addView(cardOverlay, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            underCardFog = EdgeFogView(this, topEdge = false)
+            cardOverlay.addView(underCardFog, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, (56 * density).toInt()
+            ))
+        }
+        hoistCard(card, density)
+        pageScroll.viewTreeObserver.addOnScrollChangedListener { underCardFog.refresh(this) }
+        pageScroll.post { underCardFog.refresh(this) }
+    }
+
+    /** Moves the card out of the column, leaving a spacer of the same size behind it. */
+    private fun hoistCard(card: View, density: Float) {
+        val parent = card.parent as? ViewGroup ?: return
+        val index = parent.indexOfChild(card)
+        val lp = card.layoutParams
+        parent.removeView(card)
+        parent.addView(View(this).apply { layoutParams = lp }, index, lp)
+        val top = (14 * density).toInt()
+        val height = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
+        card.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, height
+        ).apply { topMargin = top }
+        cardOverlay.addView(card)
+        underCardFog.layoutParams = (underCardFog.layoutParams as FrameLayout.LayoutParams).apply {
+            topMargin = top + height
+        }
+        cardOverlay.post {
+            underCardFog.refresh(this)
+            if (!PageTransition.enabled) {
+                runCatching {
+                    java.io.File("/tmp/render/pin.txt").appendText(
+                        "overlay children=" + cardOverlay.childCount +
+                            " card " + card.width + "x" + card.height +
+                            " vis=" + card.visibility + " overlay " +
+                            cardOverlay.width + "x" + cardOverlay.height + "\n"
+                    )
+                }
+            }
+        }
+    }
+
+    /** The render harness asks for the second page directly, without a finger. */
+    fun buildSettingsForTest() = buildSettingsPage()
+
+    /** Builds the settings page into the deck's second slot, once, after home's first frame. */
+    private fun buildSettingsPage() {
+        val d = deck ?: return
+        if (d.ready) return
+        val page = SettingsPage(this) { d.close() }
+        settingsPage = page
+        page.start(d.settingsSlot)
+        d.markReady()
+        d.onProgress = { p -> onDeckProgress(p) }
+        d.onClosed = {
+            refreshKicked = false
+            refresh()
+            handler.removeCallbacks(ticker)
+            handler.post(ticker)
+        }
+        d.onOpened = { handler.removeCallbacks(ticker) }
+    }
+
+    /** The ticker follows the deck: it stops on settings and refreshes on the way back. */
+    private fun onDeckProgress(p: Float) {
+        if (p >= 1f) {
+            handler.removeCallbacks(ticker)
+            return
+        }
+        if (p > 0f) {
+            handler.removeCallbacks(ticker)
+            if (!refreshKicked) {
+                refreshKicked = true
+                refresh()
+            }
+        }
+    }
+
+    /** The swipe and the tap both ask the deck for the same move; no window is started. */
+    private fun openSettings(source: NavTrace.Source = NavTrace.Source.TAP) {
         if (isFinishing) return
-        startActivity(Intent(this, MainActivity::class.java))
-        // Spec 8.5: the window moves 220ms, slide + fade. One move, always the same one.
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
+        val d = deck ?: return
+        if (!d.ready) {
+            buildSettingsPage()
+            d.post { if (d.ready) d.open() }
+            return
+        }
+        NavTrace.begin("الإعدادات", source, PageTransition.ENTER_MS, "deck open", slide = false)
+        d.open()
     }
 
     /**
@@ -750,6 +958,10 @@ class HomeActivity : Activity() {
             // One material for every row: gold stays inside the 303 mark and nowhere else.
             background = surface()
             setPadding(dp(16), if (primary) dp(14) else dp(12), dp(16), if (primary) dp(14) else dp(12))
+            // The bar under the three figures is the fourth tile of that row: same height, or the
+            // row stops reading as one rhythm.
+            if (primary) minimumHeight = dp(KPI_HEIGHT_DP)
+            gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             setOnClickListener { onTap() }
         }
@@ -778,10 +990,11 @@ class HomeActivity : Activity() {
         row.addView(
             TextView(this).apply {
                 text = title
-                setTextColor(
-                    getColor(if (primary) dev.glasskit.R.color.gold else dev.glasskit.R.color.muted)
-                )
-                IosTypography.apply(this, Style.CAPTION)
+                // The header of an open list is a header, not a label: white and bold, so it reads
+                // as the row that opens the list instead of as a thin gold caption.
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                IosTypography.apply(this, if (primary) Style.HEADLINE else Style.CAPTION)
+                if (primary) setTypeface(typeface, Typeface.BOLD)
             },
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -790,13 +1003,12 @@ class HomeActivity : Activity() {
         row.addView(
             TextView(this).apply {
                 text = value
-                setTextColor(
-                    getColor(if (primary) dev.glasskit.R.color.bg else dev.glasskit.R.color.label)
-                )
+                setTextColor(getColor(dev.glasskit.R.color.label))
                 IosTypography.apply(
                     this,
                     if (primary) Style.HEADLINE else Style.BODY
                 )
+                if (primary) setTypeface(typeface, Typeface.BOLD)
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END
             },
@@ -806,9 +1018,7 @@ class HomeActivity : Activity() {
             android.widget.ImageView(this).apply {
                 setImageResource(dev.glasskit.R.drawable.ic_chevron)
                 rotation = if (open) 270f else 90f
-                setColorFilter(
-                    getColor(if (primary) dev.glasskit.R.color.bg else dev.glasskit.R.color.muted)
-                )
+                setColorFilter(getColor(dev.glasskit.R.color.label))
                 layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
             }
         )
@@ -848,7 +1058,7 @@ class HomeActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12) }
+        ).apply { topMargin = dp(Rows.GAP_DP) }
         box.addView(
             selectorRow(
                 title = "الأحداث",

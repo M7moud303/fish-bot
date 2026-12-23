@@ -38,6 +38,9 @@ object UiFrames {
 
     /** Called by a page once it is up. Safe to call twice. */
     fun attach() {
+        // The harness has no frame clock: a callback that re-posts itself every frame would spin
+        // there forever, which is exactly what it was doing.
+        if (!PageTransition.enabled) return
         if (running) return
         running = true
         lastFrame = 0L

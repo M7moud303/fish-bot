@@ -94,7 +94,11 @@ object Surface {
     // the 303 badge, so the radii sit at 24dp on the 64dp rows and KPI tiles, 26dp on the cards and
     // 16dp on the inner buttons.
     private const val CARD_RADIUS_DP = 30f
-    private const val ROW_RADIUS_DP = 28f
+    /**
+     * The radius every plain row on a page is drawn at. It is public because the gold cards are
+     * built from it too: one family of corners, read from the rows rather than chosen again.
+     */
+    const val ROW_RADIUS_DP = 28f
     private const val KPI_RADIUS_DP = 28f
     private const val ICON_RADIUS_DP = 14f
     private const val BUTTON_RADIUS_DP = 20f
@@ -148,6 +152,22 @@ object Surface {
             radiusFraction = ROUNDING_FRACTION, maxRadiusPx = MAX_ROUNDING_DP * d
         )
     }
+
+    /**
+     * The gold button: a filled gold row, in the champagne his icon is made of rather than the
+     * reference's saturated #D4AF37 - that one at full fill read as muddy olive on a black field.
+     * A bright top edge and a darker bottom keep it reading as metal.
+     */
+    fun goldButton(context: Context): Drawable = material(
+        context,
+        // Gold as glass, not as paint: the same builder every row uses - one fill, the same
+        // two-tone rim, the same specular band - with the fill kept translucent so the black field
+        // reads through it and it sits in the same family as the dark cards beside it.
+        0xC9D8BA94.toInt(),
+        ROW_RADIUS_DP,
+        fillBottom = 0x99B08E5F.toInt(),
+        specular = 0x4DFFFFFF
+    )
 
     /** The active choice: the same material with the reference gold on its edge. */
     fun gold(context: Context): Drawable = stateful(

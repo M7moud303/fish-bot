@@ -1,5 +1,6 @@
 package com.fishbot.record
 
+import com.fishbot.ui.NavTrace
 import com.fishbot.capture.*
 import com.fishbot.safety.*
 import com.fishbot.store.*
@@ -156,6 +157,7 @@ object AutoRecord {
         if (!CaptureService.running) {
             // The system asks for capture once per session. Nothing else in the session needs a tap.
             awaitingConsent = true
+            NavTrace.begin("الإعدادات", NavTrace.Source.AUTO, 0, "0,0")
             val i = Intent(context, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 .putExtra(MainActivity.EXTRA_START_CAPTURE, true)

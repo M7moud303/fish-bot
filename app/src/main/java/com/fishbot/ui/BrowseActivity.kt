@@ -48,9 +48,12 @@ class BrowseActivity : Activity() {
         return super.dispatchTouchEvent(ev)
     }
 
+    /** Removes this page's back callback when the page goes away. */
+    private var backUnregister: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Back.install(this) { closePage() }
+        backUnregister = Back.install(this) { closePage() }
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -58,20 +61,21 @@ class BrowseActivity : Activity() {
         }
         scroll.addView(root)
         setContentView(scroll)
+        PageTransition.enterPage(this)
         // The field and its glows go on after the page is set: the glows are a view inside the page
         // container, and a page that installs them before it sets its own content lands on top of them.
         AppBackdrop.install(this)
         EdgeToEdge.setup(this, scroll)
-        EdgeHaze.apply(this, scroll)
         Surface.applyTo(this, root)
         // The way back is the swipe, as on every other page, whether a panel is open or not.
         swipe = SwipeBetween.detector(
             this,
-            onBack = { closePage() }
+            onBack = { closePage(source = NavTrace.Source.SWIPE) }
         )
         render()
-        PageEnter.install(this, scroll)
-        interactiveBack = InteractiveBack(this, root) { moved -> closePage(moved) }
+        interactiveBack = InteractiveBack(this, root) { moved ->
+            closePage(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
+        }
     }
 
     private fun render() {
@@ -646,24 +650,29 @@ class BrowseActivity : Activity() {
         }
     }
 
+    override fun onDestroy() {
+        super.onDestroy()
+        backUnregister?.invoke()
+        backUnregister = null
+    }
+
     private fun openRow(accountId: String, rowId: String) {
         val next = Intent(this, BrowseActivity::class.java)
             .putExtra(EXTRA_LEVEL, LEVEL_ROW)
             .putExtra(EXTRA_ACCOUNT, accountId)
             .putExtra(EXTRA_MODE, rowId)
+        NavTrace.begin("تصفح/$LEVEL_ROW", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
         startActivity(next)
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
     }
 
     private fun renderRow(accountId: String, rowId: String) {
         val row = EventRows.get(this, rowId, accountId)
         if (row == null) {
-            root.addView(title("الصف مش موجود"))
+            root.addView(title("الحدث مش موجود"))
             return
         }
         root.addView(title(row.name))
-        root.addView(sub("صف من نافذة الأحداث، بالاسم اللي اتقرأ من الشاشة"))
+        root.addView(sub("حدث من قائمة الأحداث، بالاسم اللي اتقرأ من الشاشة"))
 
         root.addView(sectionHeader("المسار: أيقونة الصندوق ← الصف ← متابعة"))
         root.addView(
@@ -1067,9 +1076,8 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_LEVEL, LEVEL_MODE)
             .putExtra(EXTRA_ACCOUNT, accountId)
             .putExtra(EXTRA_MODE, modeId)
+        NavTrace.begin("تصفح/$LEVEL_MODE", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
         startActivity(next)
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
     }
 
     private fun button(text: String, action: () -> Unit): Button = Button(this).apply {
@@ -1133,9 +1141,13 @@ class BrowseActivity : Activity() {
     }
 
     /** One step back: the page slides out and the one below is left untouched. */
-    private fun closePage(alreadyMoved: Boolean = false) {
+    private fun closePage(
+        alreadyMoved: Boolean = false,
+        source: NavTrace.Source = NavTrace.Source.SYSTEM_BACK
+    ) {
         if (closing || isFinishing) return
         closing = true
+        NavTrace.begin("رجوع", source, 280, "nav_pop 280")
         // The window's own 180ms move takes the page out; nothing slides inside it.
         finish()
         @Suppress("DEPRECATION")
@@ -1153,9 +1165,8 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_LEVEL, level)
         if (accountId != null) next.putExtra(EXTRA_ACCOUNT, accountId)
         if (eventId != null) next.putExtra(EXTRA_EVENT, eventId)
+        NavTrace.begin("تصفح/$level", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
         startActivity(next)
-        @Suppress("DEPRECATION")
-        overridePendingTransition(0, 0)
     }
 
     private fun title(text: String): TextView = TextView(this).apply {

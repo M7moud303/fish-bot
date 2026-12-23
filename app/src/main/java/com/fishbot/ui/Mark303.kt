@@ -19,24 +19,80 @@ import android.widget.TextView
 object Mark303 {
 
     /** The digits, the radius and the height: the numbers every use of the mark shares. */
-    const val WORD_SP = 24f
-    const val RADIUS_DP = 22f
-    const val HEIGHT_DP = 64
+    // One step down from 24/64: he asked for the mark on home to be smaller, and every page wears
+    // the same mark, so the whole family comes down together rather than one screen drifting.
+    const val WORD_SP = 18f
+
+    /** The digits when the mark is a full-width card rather than a small badge. */
+    const val CARD_WORD_SP = 24f
+    /** The row radius, read from the rows themselves so the mark cannot drift away from them. */
+    const val RADIUS_DP = Surface.ROW_RADIUS_DP
+    const val HEIGHT_DP = 48
 
     /** Padding around the digits, and the space the stop mark always reserves beside them. */
-    const val SIDE_DP = 36
-    const val STOP_DP = 22
+    const val SIDE_DP = 28
+    const val STOP_DP = 18
 
     /** One glass layer of the mark, in the mark's own gold. Frosted, never saturated. */
     fun glassLayer(activity: Activity, density: Float): FrostSurface {
+        // THICK, not REGULAR: at the card's size the lighter frost read as grey glass rather than
+        // gold, because a 42-alpha tint over a black field is barely gold at all.
         val surface = Glass.surface(
             activity,
-            FrostLevel.REGULAR,
+            FrostLevel.THICK,
             RADIUS_DP * density,
-            activity.getColor(dev.glasskit.R.color.gold_light)
+            activity.getColor(dev.glasskit.R.color.gold_icon)
         )
-        Glass.applyFrost(surface, FrostLevel.REGULAR, 1.0f)
+        Glass.applyFrost(surface, FrostLevel.THICK, 1.0f)
         return surface
+    }
+
+    /**
+     * The mark as a card: full width, gold glass, floating.
+     *
+     * Same stack as every other card in the app - the frosted gold surface at the row radius, a
+     * second layer so a state colour can cross-fade, the digits above - and the same height as every
+     * other card. Elevation lifts it off the page so it reads as floating rather than as one more row.
+     */
+    fun banner(activity: Activity, scrollHost: android.view.View? = null): FrameLayout {
+        val density = activity.resources.displayMetrics.density
+        val box = FrameLayout(activity)
+        // The same glass home wears: a real blur of what is behind the card, with the gold light
+        // laid over the blur. Opaque metal was the wrong answer - he wants glass with a high
+        // proportion of real blur, and the same card on both pages.
+        CardBlur.install(activity, box, scrollHost)
+        // The same float as home's card: the shadow is drawn outside the card, so the blur clip is
+        // released and the outline is the card's own corner.
+        box.clipToOutline = false
+        box.elevation = 18f * density
+        box.addView(
+            TextView(activity).apply {
+                text = "303"
+                setTextColor(0xFFF7E3AE.toInt())
+                // The home badge's digits, value for value, including the tight shadow that keeps
+                // them above the metal instead of in it.
+                setShadowLayer(2.5f * density, 0f, 1f * density, 0xCC000000.toInt())
+                textSize = CARD_WORD_SP
+                letterSpacing = 0.02f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+                layoutParams = FrameLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
+            }
+        )
+        box.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            (Rows.HEIGHT_DP * density).toInt()
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            marginStart = (16 * density).toInt()
+            marginEnd = (16 * density).toInt()
+        }
+        box.elevation = 9f * density
+        return box
     }
 
     /** The digits. */

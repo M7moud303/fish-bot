@@ -62,7 +62,8 @@ object PageEnter {
         }
 
         apply(0f)
-        TransitionReadout.attach(activity, activity.javaClass.simpleName) { progress }
+        // The trace has to know the page moved itself, not only its window.
+        NavTrace.noteInWindowSlide(activity, true)
         val start = System.nanoTime()
         page.post(object : Runnable {
             override fun run() {

@@ -93,9 +93,13 @@ class GalleryActivity : Activity() {
     }
 
     /** One step back: the gallery slides out over the field, and the page below is untouched. */
-    private fun closePage(alreadyMoved: Boolean = false) {
+    private fun closePage(
+        alreadyMoved: Boolean = false,
+        source: NavTrace.Source = NavTrace.Source.SYSTEM_BACK
+    ) {
         if (closing || isFinishing) return
         closing = true
+        NavTrace.begin("رجوع", source, 280, "nav_pop 280")
         finish()
         @Suppress("DEPRECATION")
         if (alreadyMoved) overridePendingTransition(0, 0)
@@ -114,11 +118,17 @@ class GalleryActivity : Activity() {
     }
     private var countBeforeDelete = 0
 
+    /** Removes this page's back callback when the page goes away. */
+    private var backUnregister: (() -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        interactiveBack = InteractiveBack(this, findViewById(R.id.galleryRoot)) { moved -> closePage(moved) }
-        Back.install(this) { closePage() }
+        interactiveBack = InteractiveBack(this, findViewById(R.id.galleryRoot)) { moved ->
+            closePage(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
+        }
+        backUnregister = Back.install(this) { closePage() }
         setContentView(R.layout.activity_gallery)
+        PageTransition.enterPage(this)
 
         tvCount = findViewById(R.id.tvCount)
         tvEmpty = findViewById(R.id.tvEmpty)
@@ -130,7 +140,6 @@ class GalleryActivity : Activity() {
         Surface.applyTo(this, findViewById(R.id.galleryRoot))
         // The two edges fade here too, over the grid, so tiles slide under the bars instead of
         // being cut off at them.
-        EdgeHaze.apply(this, grid)
         btnBack = findViewById(R.id.btnBackGallery)
         Chrome.back(btnBack)
 
@@ -140,11 +149,10 @@ class GalleryActivity : Activity() {
         EdgeToEdge.setup(this, findViewById(R.id.galleryRoot))
         swipe = SwipeBetween.detector(
             this,
-            onBack = { closePage() }
+            onBack = { closePage(source = NavTrace.Source.SWIPE) }
         )
-        PageEnter.install(this, findViewById(R.id.galleryRoot))
         kitMaterials()
-        btnBack.setOnClickListener { closePage() }
+        btnBack.setOnClickListener { closePage(source = NavTrace.Source.TAP) }
         findViewById<TextView>(R.id.btnSystemGallery).setOnClickListener {
             FrameStore.openInSystemGallery(this)
         }
@@ -308,6 +316,8 @@ class GalleryActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        backUnregister?.invoke()
+        backUnregister = null
         loader.shutdownNow()
     }
 

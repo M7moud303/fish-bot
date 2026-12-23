@@ -1,0 +1,420 @@
+package com.fishbot.ui
+
+import android.app.Activity
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.Choreographer
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.WeakHashMap
+
+/**
+ * What actually happened when the app moved from one page to another, recorded on the phone.
+ *
+ * Every page change in this app goes through one of a handful of calls - a row is tapped, a page is
+ * pushed, the back gesture completes, the bubble opens settings - and each of those now says so
+ * here. From that moment the recorder watches the display's own frame clock until the page has
+ * settled, and writes down what it saw: how long the move took, how many frames were drawn, which
+ * ones were missed, how many windows were open, and whether the motion was the window's or the
+ * page's own.
+ *
+ * The cost is one frame callback for the length of one transition (under a second) and a few longs
+ * per transition. Nothing is allocated per frame, nothing runs while the app is at rest, and the
+ * numbers are only written to a string when he asks for the file.
+ */
+object NavTrace {
+
+    /** Where the move came from, because a swipe and a tap settle very differently. */
+    enum class Source(val label: String) {
+        SWIPE("سحب"),
+        BACK_GESTURE("سحب رجوع"),
+        SYSTEM_BACK("زر الرجوع"),
+        TAP("ضغط"),
+        BUBBLE("الفقاعة"),
+        AUTO("تلقائي"),
+        SYSTEM("النظام")
+    }
+
+    /** One page change, from the moment it was decided to the moment the page stopped moving. */
+    class Step(
+        val from: String,
+        val target: String,
+        val source: Source,
+        val expectedMs: Long,
+        val windowAnim: String,
+        val activities: Int,
+        val animatorScale: Float,
+        val inWindowSlide: Boolean,
+        val commitNs: Long
+    ) {
+        val callNs: Long = System.nanoTime()
+        var resumeNs: Long = 0L
+        var settleNs: Long = 0L
+        var entered: String = ""
+        var translucent: Boolean = false
+        var frames: Int = 0
+        var drops: Int = 0
+        var worstGapMs: Long = 0L
+        var closed: Boolean = false
+        var note: String = ""
+
+        /** Where the target page spent its time before its first frame, in order. */
+        val pageMarks: StringBuilder = StringBuilder()
+
+        /** Decision to settled, which is the number he feels. */
+        val totalMs: Long
+            get() = if (settleNs == 0L || commitNs == 0L) 0L else (settleNs - commitNs) / 1_000_000L
+
+        /** The call to the page being visible: how long the app itself took. */
+        val openMs: Long
+            get() = if (resumeNs == 0L) 0L else (resumeNs - callNs) / 1_000_000L
+    }
+
+    /** When the last page mark was taken, so each mark reports its own slice. */
+    private var markAt = 0L
+
+    /** Off in tests and in the render harness, where there is no frame clock to watch. */
+    @JvmField
+    var enabled: Boolean = true
+
+    /** A dropped frame is a gap this long: past one 60Hz beat plus the frame's own budget. */
+    private const val DROP_MS = 25L
+
+    /** If no page resumes (a move that goes nowhere), the record still closes at this point. */
+    private const val HARD_LIMIT_MS = 1_500L
+
+    /** How long a gesture stays "the one that caused this move". */
+    private const val GESTURE_WINDOW_NS = 1_500_000_000L
+
+    private const val KEEP = 80
+
+    private var app: Context? = null
+
+    private val history = ArrayDeque<Step>()
+    private var live: Step? = null
+    private var watching = false
+    private var lastFrameNs = 0L
+    private var deadlineNs = 0L
+
+    private var topRoute: String = "؟"
+    private var alive: Int = 0
+    private var lastGestureNs: Long = 0L
+    private var lastGestureSource: Source? = null
+    private val inWindowSlide = WeakHashMap<Activity, Boolean>()
+
+    /** Called once from the application, so settings can be read without a context at every move. */
+    fun install(context: Context) {
+        app = context.applicationContext
+    }
+
+    // ------------------------------------------------------------------ routes and windows
+
+    /** The page a screenshot would name. Browse carries its level, so a push says where it went. */
+    fun route(activity: Activity): String = when (activity) {
+        is HomeActivity -> "الرئيسية"
+        is MainActivity -> "الإعدادات"
+        is GalleryActivity -> "المعرض"
+        is BrowseActivity -> "تصفح/" + (
+            activity.intent?.getStringExtra(BrowseActivity.EXTRA_LEVEL) ?: "؟"
+            )
+        else -> activity.javaClass.simpleName
+    }
+
+    /** The page on screen right now, for a call site that is about to leave it. */
+    fun current(): String = topRoute
+
+    /** PageEnter says so here, so the report can tell an in-page slide from a window animation. */
+    fun noteInWindowSlide(activity: Activity, on: Boolean) {
+        if (on) inWindowSlide[activity] = true
+    }
+
+    // ------------------------------------------------------------------ lifecycle
+
+    fun onCreated(activity: Activity) {
+        alive++
+    }
+
+    fun onDestroyed(activity: Activity) {
+        alive = (alive - 1).coerceAtLeast(0)
+        inWindowSlide.remove(activity)
+    }
+
+    /** A page is on screen: this is what the last move was waiting for. */
+    fun onResumed(activity: Activity) {
+        topRoute = route(activity)
+        val step = live ?: return
+        if (step.resumeNs != 0L) return
+        step.resumeNs = System.nanoTime()
+        step.entered = topRoute
+        step.translucent = translucent(activity)
+        deadlineNs = step.resumeNs + (step.expectedMs + 140L) * 1_000_000L
+    }
+
+    // ------------------------------------------------------------------ recording
+
+    /** A gesture decided the move. The moment is kept so the report measures from the decision. */
+    fun markGesture(source: Source) {
+        if (!enabled) return
+        lastGestureNs = System.nanoTime()
+        lastGestureSource = source
+    }
+
+    /**
+     * A move is starting. Called immediately before the startActivity or finish that makes it, with
+     * the animation the call site asked for, so the report can name who is driving the motion.
+     */
+    fun begin(
+        target: String,
+        source: Source,
+        expectedMs: Long = 0L,
+        windowAnim: String = "0,0",
+        slide: Boolean = false
+    ) {
+        if (!enabled) return
+        val commit = if (lastGestureSource == source && System.nanoTime() - lastGestureNs < GESTURE_WINDOW_NS) {
+            lastGestureNs
+        } else {
+            System.nanoTime()
+        }
+        lastGestureSource = null
+        val step = Step(
+            from = topRoute,
+            target = target,
+            source = source,
+            expectedMs = expectedMs,
+            windowAnim = windowAnim,
+            activities = alive,
+            animatorScale = animatorScale(),
+            inWindowSlide = slide,
+            commitNs = commit
+        )
+        live = step
+        deadlineNs = 0L
+        // A move can be decided off the main thread - an automatic start, a service opening the
+        // app. The record is still written, but the frame clock belongs to the main thread, so no
+        // watcher is started from anywhere else and the app is never touched from the wrong thread.
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            startWatch()
+        } else {
+            step.note = "اتنده من غير الخيط الرئيسي"
+            finish(step)
+        }
+    }
+
+    private fun startWatch() {
+        if (watching) return
+        watching = true
+        lastFrameNs = 0L
+        Choreographer.getInstance().postFrameCallback(frameCallback)
+    }
+
+    private val frameCallback = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (!enabled) {
+                watching = false
+                return
+            }
+            val step = live
+            if (step == null) {
+                watching = false
+                lastFrameNs = 0L
+                return
+            }
+            if (lastFrameNs != 0L) {
+                val gapMs = (frameTimeNanos - lastFrameNs) / 1_000_000L
+                step.frames++
+                if (gapMs > DROP_MS) step.drops++
+                if (gapMs > step.worstGapMs) step.worstGapMs = gapMs
+            }
+            lastFrameNs = frameTimeNanos
+            step.settleNs = frameTimeNanos
+            val hardStop = step.callNs + HARD_LIMIT_MS * 1_000_000L
+            if (deadlineNs != 0L && frameTimeNanos >= deadlineNs) {
+                finish(step)
+                return
+            }
+            if (deadlineNs == 0L && frameTimeNanos >= hardStop) {
+                step.note = "الصفحة مظهرتش في الوقت"
+                finish(step)
+                return
+            }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private fun finish(step: Step) {
+        if (step.closed) return
+        markAt = 0L
+        step.closed = true
+        live = null
+        watching = false
+        lastFrameNs = 0L
+        deadlineNs = 0L
+        synchronized(history) {
+            history.addLast(step)
+            while (history.size > KEEP) history.removeFirst()
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            NavReadout.refresh()
+        } else {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { NavReadout.refresh() }
+        }
+    }
+
+    /**
+     * Records one step of building the page that is opening, so the trace says where the time went
+     * instead of only how much of it there was. Each call reports the time since the previous mark,
+     * and the first mark measures from the moment the move was asked for.
+     */
+    @JvmStatic
+    fun pageMark(label: String) {
+        if (!enabled) return
+        val step = live ?: return
+        val now = System.nanoTime()
+        val since = if (markAt == 0L) now - step.callNs else now - markAt
+        markAt = now
+        if (step.pageMarks.isNotEmpty()) step.pageMarks.append(" · ")
+        step.pageMarks.append(label).append(' ').append(since / 1_000_000L).append(" مللي")
+    }
+
+    /** The last closed move, or the one still running. */
+    fun last(): Step? = live ?: synchronized(history) { history.lastOrNull() }
+
+    fun history(): List<Step> = synchronized(history) { history.toList() }
+
+    // ------------------------------------------------------------------ the file
+
+    /**
+     * Writes everything recorded so far to a text file he can send back. On a phone that has a
+     * Downloads folder it lands there through the media store, so no permission is asked for and it
+     * shows up in Files and in any app's attach picker.
+     */
+    fun export(context: Context): String {
+        val text = report(context)
+        val name = "fishbot-nav-" +
+            SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        if (Build.VERSION.SDK_INT >= 29) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = runCatching {
+                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            }.getOrNull()
+            if (uri != null) {
+                runCatching {
+                    resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                    values.clear()
+                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    resolver.update(uri, values, null, null)
+                }
+                return "Download/$name"
+            }
+        }
+        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        val file = File(dir, name)
+        file.writeText(text)
+        return file.absolutePath
+    }
+
+    // ------------------------------------------------------------------ what the report says
+
+    private fun animatorScale(): Float = runCatching {
+        val ctx = app ?: return 1f
+        Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    }.getOrDefault(1f)
+
+    private fun transitionScale(): Float = runCatching {
+        val ctx = app ?: return 1f
+        Settings.Global.getFloat(
+            ctx.contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f
+        )
+    }.getOrDefault(1f)
+
+    private fun windowScale(): Float = runCatching {
+        val ctx = app ?: return 1f
+        Settings.Global.getFloat(ctx.contentResolver, Settings.Global.WINDOW_ANIMATION_SCALE, 1f)
+    }.getOrDefault(1f)
+
+    private fun translucent(activity: Activity): Boolean = runCatching {
+        val a = activity.obtainStyledAttributes(intArrayOf(android.R.attr.windowIsTranslucent))
+        val v = a.getBoolean(0, false)
+        a.recycle()
+        v
+    }.getOrDefault(false)
+
+    /** The whole trace as one text file: a header that says how it was measured, then every move. */
+    fun report(context: Context): String {
+        val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
+        val dm = context.resources.displayMetrics
+        val refresh = runCatching {
+            val mgr = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            mgr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
+        }.getOrDefault(0f)
+        val sb = StringBuilder()
+        // Stamped from the installed build, never typed: the header said 213 while the phone ran 220.
+        val version = runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            "بناء ${info.versionCode} · ${info.versionName}"
+        }.getOrElse { "بناء غير معروف" }
+        sb.appendLine("fishbot · سجل التنقل · $version")
+        sb.appendLine("الوقت: $stamp")
+        sb.appendLine(
+            "الجهاز: ${Build.MANUFACTURER} ${Build.MODEL} · أندرويد ${Build.VERSION.RELEASE} " +
+                "(SDK ${Build.VERSION.SDK_INT}) · شاشة ${dm.widthPixels}x${dm.heightPixels}px " +
+                "· ${dm.density} كثافة · ${"%.1f".format(Locale.US, refresh)} هرتز"
+        )
+        sb.appendLine(
+            "مقاييس الحركة: انتقالي ${transitionScale()} · نوافذ ${windowScale()} · " +
+                "رسوم ${animatorScale()} (صفر معناها إن النظام بيلغي الحركة)"
+        )
+        sb.appendLine("")
+        sb.appendLine("طريقة القياس:")
+        sb.appendLine("- الحركة بتتسجل من لحظة القرار: ضغط الزر لحظة رفع الصباع، والسحب لحظة ما الإصبع")
+        sb.appendLine("  يعدي مسافة القرار (قبل ما يترفع، لأن الصفحة بتتحرك تحت الصباع).")
+        sb.appendLine("- الفريمات متعددة من ساعة العرض نفسها (Choreographer) من أول فريم بعد ظهور")
+        sb.appendLine("  الصفحة لحد آخر فريم في الحركة. الفريم الضايع = فجوة أكبر من ${DROP_MS}مللي.")
+        sb.appendLine("- عدد النوافذ = الأنشطة الحية وقت القرار، مش الأنشطة اللي في الـback stack بس.")
+        sb.appendLine("")
+        val all = history()
+        if (all.isEmpty()) {
+            sb.appendLine("مفيش حركة اتسجلت لسه.")
+        } else {
+            all.forEachIndexed { i, s -> sb.append(format(i + 1, s)) }
+        }
+        sb.appendLine("")
+        sb.appendLine("--- سجل الصفحات الخام (PageTrace) ---")
+        sb.appendLine(PageTrace.dump())
+        sb.appendLine("")
+        sb.appendLine("--- إطارات الصفحة الحالية (UiFrames) ---")
+        sb.appendLine(UiFrames.summary().ifEmpty { "مفيش عينات كفاية" })
+        return sb.toString()
+    }
+
+    private fun format(index: Int, s: Step): String {
+        val sb = StringBuilder()
+        val time = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date((System.currentTimeMillis() - (System.nanoTime() - s.callNs) / 1_000_000L)))
+        sb.appendLine("$index) $time  ${s.from} → ${s.entered.ifEmpty { s.target }}  [${s.source.label}]")
+        sb.appendLine(
+            "   القرار ← الاستقرار: ${s.totalMs} مللي · النداء ← الصفحة ظهرت: ${s.openMs} مللي"
+        )
+        sb.appendLine("   فريمات: ${s.frames} · ضايعة: ${s.drops} · أسوأ فجوة: ${s.worstGapMs} مللي")
+        sb.appendLine(
+            "   النافذة: ${s.windowAnim} · شفافة: ${if (s.translucent) "نعم" else "لا"} · " +
+                "سلايد جوه الصفحة: ${if (s.inWindowSlide) "نعم" else "لا"} · " +
+                "نوافذ: ${s.activities} · مقياس الرسوم: ${s.animatorScale}"
+        )
+        if (s.pageMarks.isNotEmpty()) sb.appendLine("   بناء الصفحة: ${s.pageMarks}")
+        if (s.note.isNotEmpty()) sb.appendLine("   ملاحظة: ${s.note}")
+        return sb.toString()
+    }
+}

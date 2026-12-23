@@ -38,14 +38,14 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 211
-        versionName = "1.7.88"
+        versionCode = 223
+        versionName = "1.8.00"
     }
 
-    // One fixed key for every build, from a keystore committed in this repo.
-    // Android refuses an update whose signing certificate differs from the installed
-    // app, so the key must never come from a default location or a generated keystore.
-    // Signing comes from the machine, never from the tree. A committed key is refused outright.
+    // One fixed key for every build, and it comes from the build machine through the environment
+    // (FISHBOT_KEYSTORE and friends), never from this repository. Android refuses an update whose
+    // signing certificate differs from the installed app, so the key must not be generated fresh
+    // per build either. A keystore found in the tree fails the build outright.
     val committedKey = listOf("keystore.jks", "debug.keystore.b64").map { rootProject.file(it) }
         .firstOrNull { it.exists() }
     if (committedKey != null) {
@@ -72,7 +72,10 @@ android {
     }
 
     testOptions {
-        unitTests.all { it.maxHeapSize = "420m" }
+        // 420m was not enough for the off-device render tests: the settings, browse and gallery
+        // pages build real views and draw them, and the harness was being killed mid-draw. Home
+        // fitted in 420m, which is why only home ever rendered.
+        unitTests.all { it.maxHeapSize = "1g" }
         // Robolectric reads the real manifest, resources and assets, which is what makes the
         // accessibility config and the game profile testable.
         unitTests.isIncludeAndroidResources = true
@@ -80,7 +83,14 @@ android {
 
     buildTypes {
         getByName("debug") {
-            signingConfig = if (fishbotHasKey) signingConfigs.getByName("machine") else signingConfigs.getByName("debug")
+            // The debug build still needs a signature to install. With no machine key it falls
+            // back to the platform debug key, which Gradle always defines; findByName with a clear
+            // failure beats getByName throwing an anonymous "not found".
+            signingConfig = if (fishbotHasKey) signingConfigs.getByName("machine") else (
+                signingConfigs.findByName("debug") ?: throw GradleException(
+                    "No debug signing config is available and no machine key was given: set FISHBOT_KEYSTORE."
+                )
+                )
         }
         getByName("release") {
             // No silent fallback: a release build is signed with the machine key or it does not

@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- The icon is his own picture. The launcher art is cropped out of the image he sent - the glass
+     square with its chrome 303, plus 4% of his own dark field around it - and scaled to fill the
+     108dp canvas edge to edge. Nothing is redrawn. Because the picture is the whole icon, it sits in
+     the background layer and the foreground layer is empty; the launcher's mask (circle, squircle,
+     rounded square) is what shapes it, so no ring or second frame is ever drawn around the glass. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
     <foreground android:drawable="@drawable/ic_launcher_303" />
+    <!-- Android 13 themed icons: the same picture in one colour, so the system tint can recolour it. -->
+    <monochrome android:drawable="@drawable/ic_launcher_303_mono" />
 </adaptive-icon>

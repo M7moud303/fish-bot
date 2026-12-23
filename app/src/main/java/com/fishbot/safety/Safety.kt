@@ -44,7 +44,17 @@ object TapGate {
     /** A step that is explicitly a repeat may press again sooner, and only such a step may. */
     const val REPEAT_GAP_MS = 250L
 
-    fun allow(now: Long, repeatStep: Boolean = false): Boolean {
+    /**
+     * The gate itself. [now] defaults to the monotonic clock, which is the only clock a gesture
+     * timestamp may come from: the caller used to pass wall-clock millis while the service stamped
+     * the last dispatch with uptime millis, so the subtraction was about fifty years and the rate
+     * limit never once refused a touch. The parameter stays for tests that drive time themselves.
+     *
+     * Synchronized: two capture paths can reach this at the same time, and an unsynchronized
+     * check-then-set lets both through.
+     */
+    @Synchronized
+    fun allow(now: Long = android.os.SystemClock.elapsedRealtime(), repeatStep: Boolean = false): Boolean {
         if (monitorOnly) {
             refusedInMonitor++
             return false
@@ -57,9 +67,15 @@ object TapGate {
         return true
     }
 
-    /** Stops everything that could touch the screen. Called by every stop path. */
+    /**
+     * Stops everything that could touch the screen. Called by every stop path.
+     *
+     * Monitor-only is restored here on purpose: after any stop the app must refuse touches until a
+     * run explicitly arms it again, so a stop can never leave the gate open.
+     */
     fun close(reason: String) {
         stopReason = reason
         runActive = false
+        monitorOnly = true
     }
 }

@@ -21,7 +21,7 @@ object PageTransition {
     // Calm: one beat in and the same beat out, no overshoot, and the content settles just after the
     // page itself so the change reads as navigation rather than a redraw.
     /** The window's own enter time. The entry stagger waits for it so the two never overlap. */
-    const val ENTER_MS: Long = 340L
+    const val ENTER_MS: Long = 280L
 
     private const val IN_MS = 240f
     private const val OUT_MS = 240f
@@ -36,7 +36,7 @@ object PageTransition {
      * 180ms back), and two moves at once would read as one slow, doubled one.
      */
     @JvmField
-    var slide: Boolean = false
+    var slide: Boolean = true
 
     /**
      * The clock the move runs on. On a phone this is the frame clock the Choreographer hands back,
@@ -45,6 +45,20 @@ object PageTransition {
      */
     @JvmField
     var clock: () -> Long = { System.nanoTime() }
+
+    /**
+     * The page slides in inside its own window, after its content has been built.
+     *
+     * The window itself only fades now: an empty window sliding in is the grey panel with no content
+     * in it that he filmed, because the window's animation starts before the page has drawn a single
+     * frame. The motion moved inside, where the content is already there to carry it.
+     */
+    fun enterPage(activity: Activity) {
+        if (!enabled || !slide) return
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val page = if (content.childCount > 0) content.getChildAt(0) else return
+        enter(activity, page)
+    }
 
     /** The page arrives: it starts one page-width to the left and comes to rest. */
     fun enter(activity: Activity, page: View) {

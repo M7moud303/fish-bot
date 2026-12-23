@@ -2,6 +2,7 @@ package com.fishbot.ui
 
 import android.app.Activity
 import android.os.Build
+import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 
 /**
@@ -13,20 +14,19 @@ import android.window.OnBackInvokedDispatcher
  * OnBackPressedDispatcher registers with - and every page keeps its old onBackPressed for the
  * versions below 33, where the platform does not have the callback at all.
  *
- * The order is the same on every page: an open dialog or panel closes first (the dialog owns its own
- * back), then a sub-screen returns to home, then home lets the app exit.
+ * [install] hands back the function that removes the callback again. A page that registers and never
+ * removes leaks the callback onto a dispatcher that outlives it, and the next registration on the
+ * same dispatcher throws. Nothing here swallows errors: a registration that fails is a bug in the
+ * page, and it must be visible rather than silently leaving the page without a back route.
  */
 object Back {
 
-    /** Registers the page's own back action with the system, where the system supports it. */
-    fun install(activity: Activity, onBack: () -> Unit) {
-        if (Build.VERSION.SDK_INT < 33) return
-        try {
-            activity.onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                OnBackInvokedDispatcher.PRIORITY_DEFAULT
-            ) { onBack() }
-        } catch (e: Throwable) {
-            // A device that refuses the registration still has onBackPressed, which every page keeps.
-        }
+    /** Registers the page's own back action. Returns the call that removes it again. */
+    fun install(activity: Activity, onBack: () -> Unit): () -> Unit {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return {}
+        val dispatcher = activity.onBackInvokedDispatcher
+        val callback = OnBackInvokedCallback { onBack() }
+        dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+        return { dispatcher.unregisterOnBackInvokedCallback(callback) }
     }
 }

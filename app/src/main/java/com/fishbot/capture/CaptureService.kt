@@ -333,6 +333,15 @@ class CaptureService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // The stop action is answered before anything else, and it is answered unconditionally.
+        // It used to sit below the safety check and below SafetyGuard.onServiceStart, so a stop
+        // arriving on a service that was already running counted as an abnormal restart and could
+        // push the app into safe mode instead of stopping it - the button made things worse.
+        if (intent?.action == ACTION_STOP) {
+            log("stop from notification")
+            abortRun("إيقاف من الإشعار")
+            return START_NOT_STICKY
+        }
         // Nothing runs until the safety check passes for this build, and a service that keeps
         // coming back after an abnormal stop is not allowed to come back at all.
         val check = SafetyCheck.ensure(this)
@@ -371,12 +380,6 @@ class CaptureService : Service() {
             // Works even when the app itself will not draw: the shade is the system's, not ours.
             .addAction(Notification.Action.Builder(null, "إيقاف", stopIntent).build())
             .build()
-
-        if (intent?.action == ACTION_STOP) {
-            log("stop from notification")
-            abortRun("إيقاف من الإشعار")
-            return START_NOT_STICKY
-        }
 
         // Android 12+ can refuse a foreground start outright; a refusal must leave a sentence in
         // the log and a stopped service, never an exception out of onStartCommand.
@@ -522,7 +525,7 @@ class CaptureService : Service() {
         val p = projection ?: return
         val h = handler ?: return
 
-        val size = screenSize()
+        val size = refreshScreenSize()
         val cw = size.first / 2
         val chh = size.second / 2
         if (cw <= 0 || chh <= 0) {
@@ -532,8 +535,10 @@ class CaptureService : Service() {
         if (!force && display != null && cw == captureWidth && chh == captureHeight) return
 
         val old = display
-        reader?.setOnImageAvailableListener(null, null)
-        reader?.close()
+        // The old reader stays open until the display has been pointed at the new one: closing it
+        // first leaves the VirtualDisplay rendering into a dead surface for the length of the
+        // rebuild, which is the source of the frame errors right after a rotation.
+        val oldReader = reader
         reader = null
 
         captureWidth = cw
@@ -585,7 +590,17 @@ class CaptureService : Service() {
             display = old
             log("virtual display recreated after rotation: ${cw}x$chh dpi=$densityDpi")
         }
+        // Only now, with the display on the new surface, is the old reader released.
+        oldReader?.setOnImageAvailableListener(null, null)
+        runCatching { oldReader?.close() }
     }
+
+    /** The display size, read when capture starts and when the display changes, not every frame. */
+    private var cachedScreenSize: Pair<Int, Int>? = null
+
+    private fun refreshScreenSize(): Pair<Int, Int> = screenSize().also { cachedScreenSize = it }
+
+    private fun screenSizeCached(): Pair<Int, Int> = cachedScreenSize ?: refreshScreenSize()
 
     /** Real current display size, so a landscape game is captured in landscape. */
     @Suppress("DEPRECATION")
@@ -652,7 +667,7 @@ class CaptureService : Service() {
                 status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
             }
 
-            EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSize().first.toFloat() / bmp.width else 1f)
+            EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f)
             if (ModeRun.pending() != null || ModeRun.running != null) {
                 runMode(bmp, now)
             } else {
@@ -757,9 +772,12 @@ class CaptureService : Service() {
             return
         }
         TapGate.runActive = true
-        if (flowScreenWidth == 0) flowScreenWidth = screenSize().first
+        if (flowScreenWidth == 0) flowScreenWidth = screenSizeCached().first
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
-        runner.onFrame(bmp, now, { x, y ->
+        // The runner gets the monotonic clock: every duration it measures is an elapsed time, and
+        // the gate it feeds stamps its last dispatch from the same clock. It used to get wall
+        // clock here while the service stamped uptime millis, so the rate limit never fired.
+        runner.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
             if (service == null) {
                 if (!flowTapRefused) {
@@ -816,9 +834,9 @@ class CaptureService : Service() {
             return
         }
         TapGate.runActive = true
-        if (flowScreenWidth == 0) flowScreenWidth = screenSize().first
+        if (flowScreenWidth == 0) flowScreenWidth = screenSizeCached().first
         live.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
-        live.onFrame(bmp, now, { x, y ->
+        live.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
             service != null && service.tap(x, y, respectCatchLimit = false)
         }, {})
@@ -911,13 +929,17 @@ class CaptureService : Service() {
                 noteError("الكتابة في المعرض فشلت: ${e.message}")
                 false
             }
-            val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-            try {
-                contentResolver.update(uri, done, null, null)
-            } catch (e: Exception) {
-                log("record: finish failed: ${e.message}")
-            }
-            if (!ok) {
+            // A write that failed is not a picture: the pending entry is deleted as it stands. It
+            // used to be marked finished first and then deleted, which publishes a broken entry for
+            // as long as the delete takes, and leaves a visible one if the delete fails.
+            if (ok) {
+                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                try {
+                    contentResolver.update(uri, done, null, null)
+                } catch (e: Exception) {
+                    log("record: finish failed: ${e.message}")
+                }
+            } else {
                 try {
                     contentResolver.delete(uri, null, null)
                 } catch (e: Exception) {
@@ -997,7 +1019,11 @@ class CaptureService : Service() {
         reader = null
         projection?.stop()
         projection = null
-        thread?.quitSafely()
+        // The capture thread is stopped and then waited for: a frame still in flight would touch a
+        // reader that is already closed.
+        val t = thread
+        t?.quitSafely()
+        runCatching { t?.join(500L) }
         thread = null
         handler = null
         super.onDestroy()

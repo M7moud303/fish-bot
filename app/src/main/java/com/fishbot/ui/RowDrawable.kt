@@ -211,9 +211,9 @@ class RowDrawable(
                 Shader.TileMode.CLAMP
             )
         }
-        if (grain == null) grain = makeGrain()
+        val grainBitmap = grain ?: makeGrain().also { grain = it }
         grainPaint.shader = android.graphics.BitmapShader(
-            grain!!, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT
+            grainBitmap, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT
         )
         grainPaint.alpha = GRAIN_ALPHA
         shapedW = -1f

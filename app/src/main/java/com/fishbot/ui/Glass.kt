@@ -5,12 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorFilter
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.RenderEffect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Build
@@ -39,18 +35,18 @@ enum class FrostLevel(val blurPx: Float, val tintAlpha: Int, val saturation: Flo
 
 object Glass {
 
-    /** Real hardware frost on the glass layer only; the text lives in a sibling view above it. */
+    /**
+     * Frost used to be a RenderEffect on the surface itself. A render effect applies to the view's
+     * own drawing, so it blurred the surface's rim and grain instead of what sits behind the card,
+     * which is why the edges went soft while the background stayed sharp. The surface keeps its own
+     * tint, grain and rim, and no effect is attached to it.
+     */
     fun applyFrost(
         glassLayer: View,
         level: FrostLevel = FrostLevel.REGULAR,
         boost: Float = level.saturation
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val blur = RenderEffect.createBlurEffect(level.blurPx, level.blurPx, Shader.TileMode.MIRROR)
-            val matrix = ColorMatrix().apply { setSaturation(boost) }
-            val sat = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(matrix))
-            glassLayer.setRenderEffect(RenderEffect.createChainEffect(blur, sat))
-        }
+        glassLayer.setRenderEffect(null)
     }
 
     /**
@@ -77,7 +73,7 @@ object Glass {
     fun surface(
         context: Context,
         level: FrostLevel = FrostLevel.REGULAR,
-        radiusPx: Float = 56f,
+        radiusPx: Float = 22f * context.resources.displayMetrics.density,
         tint: Int = Color.WHITE
     ): FrostSurface = FrostSurface(context, level, radiusPx, tint)
 }
@@ -92,9 +88,10 @@ class FrostSurface(
 
     private var tint = tint
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val strokePx = 1f * resources.displayMetrics.density
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2.2f
+        strokeWidth = strokePx
     }
     private val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = grainShader()
@@ -115,7 +112,10 @@ class FrostSurface(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         if (builtForH != height) buildShaders(height.toFloat())
-        rect.set(1f, 1f, w - 1f, h - 1f)
+        // Half the stroke in from each edge: the frame is drawn inside the bounds, so no part of it
+        // is clipped at the corners.
+        val half = strokePx / 2f
+        rect.set(half, half, w - half, h - half)
         canvas.drawRoundRect(rect, radius, radius, fillPaint)
         canvas.drawRoundRect(rect, radius, radius, grainPaint)
         canvas.drawRoundRect(rect, radius, radius, rimPaint)
@@ -154,7 +154,8 @@ class FrostSurface(
         @Volatile
         private var sharedGrain: BitmapShader? = null
 
-        /** Built once, shared by every frosted surface in the app. */
+        /** Built once, shared by every frosted surface in the app, from whichever thread asks first. */
+        @Synchronized
         private fun grainShader(): BitmapShader {
             sharedGrain?.let { return it }
             val size = 64

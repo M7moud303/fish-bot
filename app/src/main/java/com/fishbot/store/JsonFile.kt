@@ -1,47 +1,73 @@
 package com.fishbot.store
 
-import com.fishbot.capture.*
-import com.fishbot.record.*
-import com.fishbot.safety.*
-import com.fishbot.ui.*
-
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * A JSON file written whole or not at all. A half-written profile or event file is a lost path or a
- * row that will not load, so the text goes to a sibling temp file first and is then renamed over the
- * real one in a single step: a reader sees either the old file or the new one, never a torn one.
+ * A file written whole or not at all.
+ *
+ * A half-written profile or event file is a lost path or a row that will not load, so the bytes go
+ * to a temp file first, are flushed to the disk, and only then replace the real file in one step: a
+ * reader sees either the old file or the new one, never a torn one.
+ *
+ * Three things here were wrong and are fixed:
+ *  - the temp file had a fixed name, so two writers of the same file wrote into the same temp file
+ *    and one of them could rename the other's half-finished bytes into place. It is unique now.
+ *  - nothing was synchronized, so the same two writers raced inside the same file. Writes to one
+ *    path now take that path's lock.
+ *  - the original was deleted before the rename was known to work, so a failed rename lost both
+ *    copies. Nothing deletes the original any more: the replacement either lands or it does not.
  */
-fun File.writeJsonAtomic(text: String) {
-    parentFile?.let { if (!it.exists()) it.mkdirs() }
-    val tmp = File(parentFile, "$name.tmp")
-    try {
-        tmp.writeText(text)
-        if (!tmp.renameTo(this)) {
-            // Some file systems refuse to rename over an existing file; replace it by hand.
-            if (delete() && tmp.renameTo(this)) return
-            writeText(text)
-            tmp.delete()
+private val fileLocks = ConcurrentHashMap<String, Any>()
+
+private fun lockFor(path: String): Any = fileLocks.getOrPut(path) { Any() }
+
+fun File.writeJsonAtomic(text: String) = writeAtomic { out -> out.write(text.toByteArray(Charsets.UTF_8)) }
+
+/** Same contract for a binary file such as the account identity image. */
+fun File.writeBytesAtomic(bytes: ByteArray) = writeAtomic { out -> out.write(bytes) }
+
+private inline fun File.writeAtomic(write: (FileOutputStream) -> Unit) {
+    val target = absoluteFile
+    val parent = target.parentFile
+    synchronized(lockFor(target.path)) {
+        parent?.let { if (!it.exists()) it.mkdirs() }
+        // Unique per write: name, thread and a nanosecond stamp.
+        val tmp = File(
+            parent,
+            "${target.name}.${Thread.currentThread().id}.${System.nanoTime()}.tmp"
+        )
+        try {
+            FileOutputStream(tmp).use { out ->
+                write(out)
+                out.flush()
+                // On the disk before it replaces anything: a rename that lands on a file the disk
+                // never received is the same torn file, one power cut later.
+                out.fd.sync()
+            }
+            move(tmp, target)
+        } finally {
+            if (tmp.exists()) tmp.delete()
         }
-    } catch (e: Exception) {
-        tmp.delete()
-        throw e
     }
 }
 
-/** Same contract for a binary file such as the account identity image. */
-fun File.writeBytesAtomic(bytes: ByteArray) {
-    parentFile?.let { if (!it.exists()) it.mkdirs() }
-    val tmp = File(parentFile, "$name.tmp")
+/** Replace the target with the temp file, never the other way round. */
+private fun move(tmp: File, target: File) {
     try {
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(this)) {
-            if (delete() && tmp.renameTo(this)) return
-            writeBytes(bytes)
-            tmp.delete()
-        }
+        Files.move(
+            tmp.toPath(),
+            target.toPath(),
+            StandardCopyOption.ATOMIC_MOVE,
+            StandardCopyOption.REPLACE_EXISTING
+        )
+        return
     } catch (e: Exception) {
-        tmp.delete()
-        throw e
+        // Not every file system the app can sit on supports an atomic replace; a plain move with
+        // REPLACE_EXISTING still leaves the old file in place until the new one is there.
+        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
 }

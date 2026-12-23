@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 340ms, slide + fade, on the window itself. The travel is 14% of the width and the incoming
-     page starts slightly transparent, so it is never fully formed on the first frame; the slide is
-     what carries the move, the fade only softens its leading edge. -->
-<set xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- The window itself only fades. The slide is the page's own, inside the window, and it starts
+     after the page has drawn: a window that slides in empty is a blank panel travelling over the
+     page he just left, which is what he filmed. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
     android:interpolator="@interpolator/nav_curve"
-    android:duration="340">
-    <translate android:fromXDelta="100%p" android:toXDelta="0" />
-    <alpha android:fromAlpha="0.85" android:toAlpha="1" />
-</set>
+    android:duration="160"
+    android:fromAlpha="0.0"
+    android:toAlpha="1.0" />
