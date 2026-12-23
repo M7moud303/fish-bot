@@ -594,3 +594,16 @@ The accordion height animation is wired on the open path (`Motion.expandHeight`,
 stagger, content fading in) and compiles, but it has no frames yet.
 
 Built + signed: `/downloads/fishbot-187.apk`, 187 / 1.7.64, 1,523,670 bytes.
+
+## 14:25 — 188 / 1.7.65: the 16% notch, with a comparison to choose from
+
+- Cards and rows #29FFFFFF (16%), KPI tiles #24FFFFFF (14%), pressed #3DFFFFFF, overlay panel
+  #38FFFFFF. Rim, sheen, grain and gold unchanged; still translucent, never opaque grey.
+- `Surface.ROW_FILL` and `SECONDARY_FILL` are swappable fields, so a notch is one constant and a
+  rebuild. The three-notch comparison is `/downloads/fill-compare.png` (10 / 16 / 22 side by side).
+- Measured card-centre luminance: 25 at 10%, 40 at 16%, 54 at 22%; top-left under the sheen 78 / 89 /
+  100; the field stays 0.
+
+Built + signed: `/downloads/fishbot-188.apk`, 188 / 1.7.65, 1,523,670 bytes.
+
+Still open: the accordion frames.
