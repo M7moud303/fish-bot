@@ -18,7 +18,7 @@ import android.widget.FrameLayout
 object ScreenFog {
 
     /** How tall each band is. */
-    const val HEIGHT_DP = 44
+    const val HEIGHT_DP = 60
 
     fun install(activity: Activity) {
         val root = activity.findViewById<ViewGroup>(android.R.id.content) ?: return
@@ -26,18 +26,20 @@ object ScreenFog {
         if (host.findViewWithTag<View>("screen-fog-top") != null) return
         val density = activity.resources.displayMetrics.density
         val h = (HEIGHT_DP * density).toInt()
+        // Four stops over 60dp: mist, not a stripe, and no visible line where it ends.
+        val stops = floatArrayOf(0f, 0.35f, 0.7f, 1f)
         val top = View(activity).apply {
             tag = "screen-fog-top"
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xF20E0E14.toInt(), 0x9914141C.toInt(), 0x0014141C)
-            )
+                intArrayOf(0xCC1A1A22.toInt(), 0x661A1A22, 0x1A1A1A22, 0x001A1A22)
+            ).apply { gradientType = GradientDrawable.LINEAR_GRADIENT }
         }
         val bottom = View(activity).apply {
             tag = "screen-fog-bottom"
             background = GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0xF20E0E14.toInt(), 0x9914141C.toInt(), 0x0014141C)
+                intArrayOf(0xCC1A1A22.toInt(), 0x661A1A22, 0x1A1A1A22, 0x001A1A22)
             )
         }
         host.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h).apply {
@@ -46,11 +48,14 @@ object ScreenFog {
         host.addView(bottom, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, h).apply {
             gravity = android.view.Gravity.BOTTOM
         })
-        top.isClickable = false
-        bottom.isClickable = false
+        // The fog is paint, not a control: it must never eat the swipe he navigates with.
+        for (v in listOf(top, bottom)) {
+            v.isClickable = false
+            v.isFocusable = false
+            v.isEnabled = false
+        }
         top.elevation = 0f
         bottom.elevation = 0f
         // Nothing under the bands can be pressed through them: they are only paint.
-        top.background?.setAlpha(255)
     }
 }
