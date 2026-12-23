@@ -635,3 +635,22 @@ exactly like 189 with the instant accordion.
 `Motion.expandHeight` and `Motion.turnChevron` stay in the kit, unused, for the next attempt.
 
 Built + signed: `/downloads/fishbot-190.apk`, 190 / 1.7.67, 1,523,670 bytes.
+
+## 14:31 — interface closed, recording engine scoped
+
+Interface is closed at 190 / 1.7.67 (he has 189/190; the accordion motion is shelved, not shipped
+broken). New target, his words: "انسي انه يعمل حدث واحد انا عايزه يعمل كل الأحداث" - a taught routine
+per event, and a recogniser that picks the right one.
+
+Read `capture/TreeSnapshot.kt` before committing to an approach. What it carries today, per labelled
+node: `text` (text + contentDescription), `bounds`, `clickable`, `kind` (className, last segment), plus
+`packageName`, `takenAt`, `visited`, `clickableCount`. Bounded at 400 nodes / depth 30.
+
+Missing for recognition: `viewIdResourceName`, hierarchy (parent/depth/order), state flags (selected,
+checked, enabled), and any screen-level fingerprint.
+
+Cheapest signals, in order: (1) a fingerprint of the sorted labelled texts plus node resource ids, if
+the game hands text to Android at all; (2) if the tree is empty because the game draws into one
+surface, a coarse hash of a fixed region - the event title band - from the frames the app already
+captures, which is what `ScreenDiff` is for. Which world his game is in is a device question: one
+tree-page screenshot on the event screen and one on the account screen settles it.
