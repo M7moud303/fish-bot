@@ -23,7 +23,21 @@ object PageEnter {
 
     fun install(activity: Activity, page: View) {
         if (!PageTransition.enabled) return
-        val parent = page.parent as? FrameLayout ?: return
+        // The host has to be able to stack the scrim under the page. If the page's parent is not a
+        // frame, wrap it in one - otherwise the whole move silently does nothing, which is exactly
+        // what "same as before" looks like on a phone.
+        val parent = page.parent as? FrameLayout ?: run {
+            val original = page.parent as? android.view.ViewGroup ?: return
+            val index = original.indexOfChild(page)
+            val params = page.layoutParams
+            original.removeViewAt(index)
+            val frame = FrameLayout(activity)
+            frame.addView(page, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            original.addView(frame, index, params)
+            frame
+        }
         val density = activity.resources.displayMetrics.density
 
         // The scrim sits behind the page and in front of whatever is under the window: it is what
@@ -57,6 +71,7 @@ object PageEnter {
         }
 
         apply(0f)
+        TransitionReadout.attach(activity, activity.javaClass.simpleName) { progress }
         val start = System.nanoTime()
         page.post(object : Runnable {
             override fun run() {
