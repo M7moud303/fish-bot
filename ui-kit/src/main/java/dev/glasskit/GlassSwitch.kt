@@ -25,8 +25,14 @@ class GlassSwitch @JvmOverloads constructor(
         strokeWidth = 1.2f * resources.displayMetrics.density
     }
     private var builtForH = -1
+    private var builtForState = false
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2FFFFFF.toInt() }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1A000000 }
+    private val thumbEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * resources.displayMetrics.density
+        color = 0x33000000
+    }
     private val rect = RectF()
     // The 303, pressed into the knob: a dark glyph with a light edge under it, so it reads as
     // carved into the thumb rather than printed on it. It sits just under the knob's highlight.
@@ -111,19 +117,26 @@ class GlassSwitch @JvmOverloads constructor(
      */
     private fun buildTrackShaders(h: Float) {
         builtForH = height
+        builtForState = checkedState
+        // White frosted glass in both states. Off is a light frost, on is a hard one: the hue never
+        // changes, only how much frost sits on the track - so on and off read as the same switch.
+        val on = checkedState
+        val top: Int = if (on) 0xB8FFFFFF.toInt() else 0x2EFFFFFF
+        val bottom: Int = if (on) 0x99FFFFFF.toInt() else 0x14FFFFFF
         trackPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(0x2EFFFFFF, 0x14FFFFFF),
+            intArrayOf(top, bottom),
             floatArrayOf(0f, 1f),
             android.graphics.Shader.TileMode.CLAMP
         )
         rimPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
-            intArrayOf(0xAFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF),
+            if (checkedState) intArrayOf(0xF2FFFFFF.toInt(), 0x99FFFFFF.toInt(), 0xC4FFFFFF.toInt())
+            else intArrayOf(0xAFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF),
             floatArrayOf(0f, 0.5f, 1f),
             android.graphics.Shader.TileMode.CLAMP
         )
-        trackWash.color = if (checkedState) ON else Color.TRANSPARENT
+        trackWash.color = if (checkedState) 0xFFFFFFFF.toInt() else Color.TRANSPARENT
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -131,17 +144,18 @@ class GlassSwitch @JvmOverloads constructor(
         val w = width.toFloat()
         val r = h / 2f
         rect.set(0f, 0f, w, h)
-        if (builtForH != height || trackWash.color != (if (checkedState) ON else Color.TRANSPARENT)) {
+        if (builtForH != height || builtForState != checkedState) {
             buildTrackShaders(h)
         }
         canvas.drawRoundRect(rect, r, r, trackPaint)
-        if (checkedState) canvas.drawRoundRect(rect, r, r, trackWash)
         canvas.drawRoundRect(rect, r, r, rimPaint)
 
         val radius = (r - dp(2)) * if (isPressed) 1.07f else 1f
         val cx = r + travel * (w - 2 * r)
         canvas.drawCircle(cx, r + dp(1), radius, shadowPaint)
         canvas.drawCircle(cx, r, radius, thumbPaint)
+        // On the hard frost the thumb is white on near-white, so it keeps its own edge.
+        if (checkedState) canvas.drawCircle(cx, r, radius - 0.5f * resources.displayMetrics.density, thumbEdge)
 
         // 303 carved into the knob, low enough to stay clear of its top highlight and readable
         // whether the switch is on or off, because the knob is the same light surface in both.
@@ -185,8 +199,7 @@ class GlassSwitch @JvmOverloads constructor(
     }
 
     private companion object {
-        // The on wash is the pack's aqua-green, at the alpha that reads as glass rather than paint.
-        val ON: Int = 0x66A8E6C1.toInt()
+        // White frost, two depths: off is a light frost, on is the hard frosted white he asked for.
         /** The one size and the one travel time every toggle in the app shares. */
         const val WIDTH_DP = 58
         const val HEIGHT_DP = 30
