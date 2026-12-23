@@ -275,7 +275,7 @@ class HomeActivity : Activity() {
                     this,
                     "سجّل حدث جديد",
                     getString(R.string.home_action_teach_hint),
-                    topMarginDp = 4
+                    topMarginDp = Rows.GAP_DP
                 ) { askRowName() }
             )
             renderStatus()
@@ -349,7 +349,7 @@ class HomeActivity : Activity() {
     private fun primaryActions(): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, dp(16), dp(4))
+            setPadding(dp(16), 0, dp(16), 0)
         }
         // One of the cards, not a special one: the same dark glass, the same width, the same
         // height and the same gap as everything under it. Gold belongs to the 303 and nowhere else.
@@ -438,10 +438,7 @@ class HomeActivity : Activity() {
         badge.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(Rows.HEIGHT_DP)
-        ).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            bottomMargin = dp(Rows.GAP_DP)
-        }
+        ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         badge.elevation = 9f * resources.displayMetrics.density
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
