@@ -55,6 +55,18 @@ class DialogShotsTest {
         canvas.drawColor(Color.BLACK)
         decor.draw(canvas)
         save(page, "$name-page")
+        // The dialog itself over that backdrop, so one frame shows the card, its buttons and the
+        // blurred page behind them - the thing worth looking at.
+        org.robolectric.shadows.ShadowDialog.getLatestDialog()?.window?.decorView?.let { dv ->
+            dv.measure(
+                View.MeasureSpec.makeMeasureSpec(pw, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(ph, View.MeasureSpec.EXACTLY)
+            )
+            dv.layout(0, 0, pw, ph)
+            val canvas2 = Canvas(page)
+            dv.draw(canvas2)
+            save(page, name)
+        }
         return page
     }
 
