@@ -6,20 +6,21 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 
 | version code | version name | file | md5 | date | size | signed |
 | --- | --- | --- | --- | --- | --- | --- |
+| 231 | 1.8.08 | `fishbot-303-231.apk` | `40bd4a9f9c3a13c2bf9201df3521df1e` | 2026-12-23 23:42 | 2,047,424 | yes |
 | 230 | 1.8.07 | `fishbot-303-230.apk` | `6d69203401ae5afa0e5988a25ab684c7` | 2026-12-23 23:35 | 2,047,424 | yes |
-| 228 | 1.8.05 | `fishbot-303-228.apk` | `1b95f8f730a5332105c759bccbe00dfb` | 2026-12-23 23:25 | 2,047,424 | yes |
+| 230 | 1.8.07 | `app-debug.apk` | `cb61ec5c99169f0e315c5f576cb03464` | 2026-12-23 23:35 | 2,032,219 | no (unsigned build) |
 | 228 | 1.8.05 | `f228.apk` | `f7fe3d229a4ede0150708a3462c40ead` | 2026-12-23 23:25 | 2,027,999 | no (unsigned build) |
-| 227 | 1.8.04 | `fishbot-303-227.apk` | `06aad51f5284d52482b64f3b1403c8cd` | 2026-12-23 23:18 | 2,047,424 | yes |
+| 228 | 1.8.05 | `fishbot-303-228.apk` | `1b95f8f730a5332105c759bccbe00dfb` | 2026-12-23 23:25 | 2,047,424 | yes |
 | 227 | 1.8.04 | `f227.apk` | `283971d36fe6bd1128e3c1800ebf7d5c` | 2026-12-23 23:18 | 2,026,915 | no (unsigned build) |
-| 226 | 1.8.03 | `fishbot-303-226.apk` | `4295d13e6ef583bdb045b0a6c8fe1267` | 2026-12-23 23:15 | 2,137,536 | yes |
+| 227 | 1.8.04 | `fishbot-303-227.apk` | `06aad51f5284d52482b64f3b1403c8cd` | 2026-12-23 23:18 | 2,047,424 | yes |
 | 226 | 1.8.03 | `f226.apk` | `5de44d5ccfa538e825a6278052904971` | 2026-12-23 23:15 | 2,118,507 | no (unsigned build) |
-| 225 | 1.8.02 | `fishbot-303-225.apk` | `26dbbfca31884dcf47e4f68f662bcff8` | 2026-12-23 23:12 | 2,137,536 | yes |
+| 226 | 1.8.03 | `fishbot-303-226.apk` | `4295d13e6ef583bdb045b0a6c8fe1267` | 2026-12-23 23:15 | 2,137,536 | yes |
 | 225 | 1.8.02 | `f225.apk` | `190d40463e9c0cc6ad452a6df389336c` | 2026-12-23 23:12 | 2,117,979 | no (unsigned build) |
+| 225 | 1.8.02 | `fishbot-303-225.apk` | `26dbbfca31884dcf47e4f68f662bcff8` | 2026-12-23 23:12 | 2,137,536 | yes |
 | 224 | 1.8.01 | `fishbot-303-224.apk` | `21aa0b9ca201fcb9f428e4190f755f3e` | 2026-12-23 22:45 | 2,137,536 | yes |
 | 224 | 1.8.01 | `f224.apk` | `d196bffbc68f2fa6e7079f26253bc3b1` | 2026-12-23 22:45 | 2,116,607 | no (unsigned build) |
-| 223 | 1.8.00 | `fishbot-303-229.apk` *(reports 223 in its manifest - it was built after the version was reverted, so Android will refuse it as a downgrade)* | `6d4081592e50fcbd8e752a0e0c635595` | 2026-12-23 23:30 | 2,047,424 | yes |
+| 223 | 1.8.00 | `fishbot-303-229.apk` *(its manifest says 223 - built after the version was reverted; Android refuses it as a downgrade)* | `6d4081592e50fcbd8e752a0e0c635595` | 2026-12-23 23:30 | 2,047,424 | yes |
 | 223 | 1.8.00 | `f229.apk` | `1c7ce484e7f2ab1217c8cc91114665ff` | 2026-12-23 23:30 | 2,028,771 | no (unsigned build) |
-| 223 | 1.8.00 | `app-debug.apk` | `8a58e3f16b7e73f4e11c01aac94f92d7` | 2026-12-23 23:30 | 2,032,867 | no (unsigned build) |
 | 223 | 1.8.00 | `fishbot-303-223.apk` | `b94f0ad49ebc29888776127c703e3e50` | 2026-12-23 21:11 | 2,129,344 | yes |
 | 223 | 1.8.00 | `fishbot-223-aligned.apk` | `a6e901f17b3d2e27e3a78081d2c4459b` | 2026-12-23 21:11 | 2,107,343 | yes |
 | 222 | 1.7.99 | `fishbot-303-222.apk` | `46187bce2da873307b1998f75a433b9c` | 2026-12-23 20:54 | 2,121,152 | yes |
@@ -30,8 +31,8 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 | 220 | 1.7.97 | `a220.apk` | `c7ff7b94cd44da13b53da5dc22c2f462` | 2026-12-23 20:49 | 2,099,503 | no (unsigned build) |
 | 219 | 1.7.96 | `fishbot-303-219.apk` | `2d34c2a41f1aa7ee51d6a2640b47a36f` | 2026-12-23 20:42 | 2,121,152 | yes |
 | 219 | 1.7.96 | `a219.apk` | `6a18f9c120b18825ec26346cea5c0a12` | 2026-12-23 20:42 | 2,099,471 | no (unsigned build) |
-| 218 | 1.7.95 | `fishbot-303-218.apk` | `477925486fb7474ce1c5f873a192f44c` | 2026-12-23 20:39 | 2,121,152 | yes |
 | 218 | 1.7.95 | `a218b.apk` | `5671895f3d76e2bde67524d37756f1b9` | 2026-12-23 20:39 | 2,099,479 | no (unsigned build) |
+| 218 | 1.7.95 | `fishbot-303-218.apk` | `477925486fb7474ce1c5f873a192f44c` | 2026-12-23 20:39 | 2,121,152 | yes |
 | 216 | 1.7.93 | `fishbot-303-216.apk` | `a06722fb2903f7e95eca57af59f7949f` | 2026-12-23 20:19 | 2,121,152 | yes |
 | 216 | 1.7.93 | `a216.apk` | `1b79d122567a1fd0ca879c7cd9c53d62` | 2026-12-23 20:19 | 2,099,639 | no (unsigned build) |
 | 215 | 1.7.92 | `fishbot-303-215.apk` | `3659a137bb2bc1cefef1323de644cf94` | 2026-12-23 20:18 | 2,121,152 | yes |
@@ -40,60 +41,60 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 | 214 | 1.7.91 | `a214.apk` | `6c11d95b147046ca3b42807eb1a856aa` | 2026-12-23 20:15 | 2,099,359 | no (unsigned build) |
 | 213 | 1.7.90 | `fishbot-303-navtrace.apk` | `2b2fb73efd0e0ee14df3f9d8467d7636` | 2026-12-23 20:09 | 2,117,056 | yes |
 | 213 | 1.7.90 | `a213.apk` | `0bdf65fca1a2aab46cfa2ca146c7d469` | 2026-12-23 20:09 | 2,098,089 | no (unsigned build) |
-| 212 | 1.7.89 | `fishbot-303-837773d-v212.apk` | `a94a987d22fb059d2dc99008211d20df` | 2026-12-23 19:47 | 2,104,768 | yes |
 | 212 | 1.7.89 | `aligned.apk` | `9b134f99abc225f5969cf4823ef91e3e` | 2026-12-23 19:47 | 2,085,811 | no (unsigned build) |
+| 212 | 1.7.89 | `fishbot-303-837773d-v212.apk` | `a94a987d22fb059d2dc99008211d20df` | 2026-12-23 19:47 | 2,104,768 | yes |
 | 211 | 1.7.88 | `fishbot-211.apk` | `f3fe787eb05a63374eb9a6dd2467f8fe` | 2026-12-23 18:15 | 1,552,696 | yes |
 | 210 | 1.7.87 | `fishbot-210.apk` | `a3acd1a532e8667881d1ea30dae9455e` | 2026-12-23 18:10 | 1,552,696 | yes |
 | 209 | 1.7.86 | `fishbot-209.apk` | `7a586d567d4cd770f975295d58786986` | 2026-12-23 18:08 | 1,552,696 | yes |
 | 208 | 1.7.85 | `fishbot-208.apk` | `6a501a546a978305dbda1c382ebc61b4` | 2026-12-23 18:04 | 1,552,696 | yes |
 | 207 | 1.7.84 | `fishbot-207.apk` | `b67c5c3f8e42a273f573175295b30e3e` | 2026-12-23 17:30 | 1,548,600 | yes |
 | 207 | 1.7.84 | `aligned-207.apk` | `e8dc847365cd6bfb824177456dd74799` | 2026-12-23 17:30 | 1,529,471 | no (unsigned build) |
-| 206 | 1.7.83 | `fishbot-206.apk` | `c507e402d7d2780839a9b373e658c858` | 2026-12-23 16:50 | 1,548,600 | yes |
 | 206 | 1.7.83 | `aligned-206.apk` | `0715cf9e29ff114e5bdd3f4577e511b1` | 2026-12-23 16:50 | 1,529,663 | no (unsigned build) |
-| 205 | 1.7.82 | `fishbot-205.apk` | `8071c7fbe35c953454ae4ee31d84b7be` | 2026-12-23 16:44 | 1,548,600 | yes |
+| 206 | 1.7.83 | `fishbot-206.apk` | `c507e402d7d2780839a9b373e658c858` | 2026-12-23 16:50 | 1,548,600 | yes |
 | 205 | 1.7.82 | `aligned-205.apk` | `674f2c3a80de4107029a2e089892b553` | 2026-12-23 16:44 | 1,527,023 | no (unsigned build) |
+| 205 | 1.7.82 | `fishbot-205.apk` | `8071c7fbe35c953454ae4ee31d84b7be` | 2026-12-23 16:44 | 1,548,600 | yes |
 | 204 | 1.7.81 | `fishbot-204.apk` | `4d5a27a59fadc5bb9c3fa5eeb755c089` | 2026-12-23 16:39 | 1,544,504 | yes |
 | 204 | 1.7.81 | `aligned-204.apk` | `e95763ef6b7911c0932b43344256b7a7` | 2026-12-23 16:39 | 1,525,271 | no (unsigned build) |
 | 203 | 1.7.80 | `fishbot-203.apk` | `f9154f80a256e18fd28a57ce2771d062` | 2026-12-23 16:25 | 1,544,504 | yes |
 | 203 | 1.7.80 | `aligned-203.apk` | `6359d2a373fdc492f4eafa35c42a17ad` | 2026-12-23 16:24 | 1,525,487 | no (unsigned build) |
-| 202 | 1.7.79 | `fishbot-202.apk` | `223c2b2c645317271c4aca508413ca7d` | 2026-12-23 16:24 | 1,544,504 | yes |
 | 202 | 1.7.79 | `aligned-202.apk` | `1a8fdb1253bcf6ee83474f69885d7cb3` | 2026-12-23 16:24 | 1,525,127 | no (unsigned build) |
-| 201 | 1.7.78 | `fishbot-201.apk` | `e0bcd6fbcf90f840d7923f48d21d5954` | 2026-12-23 16:18 | 1,544,504 | yes |
+| 202 | 1.7.79 | `fishbot-202.apk` | `223c2b2c645317271c4aca508413ca7d` | 2026-12-23 16:24 | 1,544,504 | yes |
 | 201 | 1.7.78 | `aligned-201.apk` | `eb55e49e9e187580d9f739ee402d7c2c` | 2026-12-23 16:18 | 1,523,879 | no (unsigned build) |
+| 201 | 1.7.78 | `fishbot-201.apk` | `e0bcd6fbcf90f840d7923f48d21d5954` | 2026-12-23 16:18 | 1,544,504 | yes |
 | 200 | 1.7.77 | `fishbot-200.apk` | `a98ab8d2dee7171338d177827a26d8c2` | 2026-12-23 16:11 | 1,544,504 | yes |
 | 200 | 1.7.77 | `aligned-200.apk` | `f2c0d5e2c1a2d1532692fdb66adeb62f` | 2026-12-23 16:11 | 1,523,887 | no (unsigned build) |
 | 199 | 1.7.76 | `fishbot-199.apk` | `083e13f593d640a993d6a441abe75876` | 2026-12-23 16:00 | 1,536,312 | yes |
 | 199 | 1.7.76 | `aligned-199.apk` | `78a14992df9449d6613c81dd402c4543` | 2026-12-23 16:00 | 1,514,483 | no (unsigned build) |
 | 198 | 1.7.75 | `fishbot-198.apk` | `282010e5e287d4ed5b424cf78667110f` | 2026-12-23 15:44 | 1,532,216 | yes |
 | 198 | 1.7.75 | `aligned-198.apk` | `ef42bdab7c91e0b9c05d7edf7f7d5345` | 2026-12-23 15:44 | 1,509,463 | no (unsigned build) |
-| 197 | 1.7.74 | `fishbot-197.apk` | `1b36ba309e1eb427ef8b59ce8cd8b15e` | 2026-12-23 15:35 | 1,524,024 | yes |
 | 197 | 1.7.74 | `aligned-197.apk` | `8b66b70d207ef8068891f5483f9ab661` | 2026-12-23 15:35 | 1,504,251 | no (unsigned build) |
+| 197 | 1.7.74 | `fishbot-197.apk` | `1b36ba309e1eb427ef8b59ce8cd8b15e` | 2026-12-23 15:35 | 1,524,024 | yes |
 | 196 | 1.7.73 | `fishbot-196.apk` | `223dbdbd2fc5e342463021c2cb722b25` | 2026-12-23 14:57 | 1,503,544 | yes |
 | 196 | 1.7.73 | `aligned-196.apk` | `626fcc718ae79a761e4fc6df2846ee26` | 2026-12-23 14:57 | 1,484,131 | no (unsigned build) |
 | 195 | 1.7.72 | `fishbot-195.apk` | `7a642eb1de3508fb924ed5785f02eb1a` | 2026-12-23 14:56 | 1,503,468 | yes |
 | 195 | 1.7.72 | `aligned-195.apk` | `01693497e8a4c478810656de4fe43d95` | 2026-12-23 14:56 | 1,483,499 | no (unsigned build) |
 | 194 | 1.7.71 | `fishbot-194.apk` | `93136ea7b49f7026caa19980c287ce98` | 2026-12-23 14:56 | 1,503,468 | yes |
 | 194 | 1.7.71 | `aligned-194.apk` | `64aeb2f6e1111fd0f2f7fba46afb6f29` | 2026-12-23 14:56 | 1,483,495 | no (unsigned build) |
-| 193 | 1.7.70 | `fishbot-193.apk` | `7b052427817c2551461a0e9f997dec72` | 2026-12-23 14:56 | 1,503,468 | yes |
 | 193 | 1.7.70 | `aligned-193.apk` | `ffd591c2f4b2c1d71bb138dcf65ac0ca` | 2026-12-23 14:56 | 1,483,611 | no (unsigned build) |
+| 193 | 1.7.70 | `fishbot-193.apk` | `7b052427817c2551461a0e9f997dec72` | 2026-12-23 14:56 | 1,503,468 | yes |
 | 192 | 1.7.69 | `fishbot-192.apk` | `0fcf4fb8056ccf9e798fd93526c1a1b6` | 2026-12-23 14:53 | 1,503,468 | yes |
 | 192 | 1.7.69 | `aligned-192.apk` | `c217b02a07eb86d898df8f4494b4adf9` | 2026-12-23 14:53 | 1,483,500 | no (unsigned build) |
 | 191 | 1.7.68 | `fishbot-191.apk` | `588d309fb736ecfe2f62e1a804ab76ad` | 2026-12-23 14:43 | 1,507,286 | yes |
 | 191 | 1.7.68 | `aligned-191.apk` | `3f6c9c34ef0a977bdb05e6b3f14fc17d` | 2026-12-23 14:43 | 1,486,709 | no (unsigned build) |
 | 190 | 1.7.67 | `fishbot-190.apk` | `c3d4f21f4f80d6fe9c9baf77185e966b` | 2026-12-23 14:30 | 1,523,670 | yes |
 | 190 | 1.7.67 | `aligned-190.apk` | `f9ede0e2df7aa7cb799d52736c55ce7f` | 2026-12-23 14:30 | 1,501,413 | no (unsigned build) |
-| 189 | 1.7.66 | `fishbot-189.apk` | `4f104acf8357b92c2817fe701f61cdca` | 2026-12-23 14:28 | 1,523,670 | yes |
 | 189 | 1.7.66 | `aligned-189.apk` | `1470c487fea48ac65023e60506238f6d` | 2026-12-23 14:28 | 1,501,665 | no (unsigned build) |
-| 188 | 1.7.65 | `fishbot-188.apk` | `e04e5cdc6ae79447c78d63110c05515f` | 2026-12-23 14:25 | 1,523,670 | yes |
+| 189 | 1.7.66 | `fishbot-189.apk` | `4f104acf8357b92c2817fe701f61cdca` | 2026-12-23 14:28 | 1,523,670 | yes |
 | 188 | 1.7.65 | `aligned-188.apk` | `9c79594bcca16793ec609deec5d57869` | 2026-12-23 14:25 | 1,501,693 | no (unsigned build) |
+| 188 | 1.7.65 | `fishbot-188.apk` | `e04e5cdc6ae79447c78d63110c05515f` | 2026-12-23 14:25 | 1,523,670 | yes |
 | 187 | 1.7.64 | `fishbot-187.apk` | `e1f66774d7ea69b067b729f71ba534da` | 2026-12-23 14:23 | 1,523,670 | yes |
 | 187 | 1.7.64 | `aligned-187.apk` | `961db3ec30c1727c0e78b62dec5ca40f` | 2026-12-23 14:23 | 1,501,677 | no (unsigned build) |
-| 186 | 1.7.63 | `fishbot-186.apk` | `4182f6c1073f161d3f74b8df20aab560` | 2026-12-23 14:22 | 1,523,670 | yes |
 | 186 | 1.7.63 | `aligned-186.apk` | `7a510f7081793f15622b21805634d12d` | 2026-12-23 14:22 | 1,501,285 | no (unsigned build) |
+| 186 | 1.7.63 | `fishbot-186.apk` | `4182f6c1073f161d3f74b8df20aab560` | 2026-12-23 14:22 | 1,523,670 | yes |
 | 185 | 1.7.62 | `fishbot-185.apk` | `ed2c9590f5bf16adab4baebfdc412d83` | 2026-12-23 14:18 | 1,642,360 | yes |
 | 185 | 1.7.62 | `aligned-185.apk` | `cde9225494367c784a421426c77bfd21` | 2026-12-23 14:18 | 1,621,771 | no (unsigned build) |
-| 184 | 1.7.61 | `fishbot-184.apk` | `041d24755979c8dd7d3af585bc9c764f` | 2026-12-23 14:16 | 1,642,360 | yes |
 | 184 | 1.7.61 | `aligned-184.apk` | `94fd3077431f6fd03ebd4dac481f3612` | 2026-12-23 14:16 | 1,621,707 | no (unsigned build) |
+| 184 | 1.7.61 | `fishbot-184.apk` | `041d24755979c8dd7d3af585bc9c764f` | 2026-12-23 14:16 | 1,642,360 | yes |
 | 183 | 1.7.60 | `fishbot-183.apk` | `e0a571243d015e5a9b10667c05f4cffe` | 2026-12-23 14:12 | 1,642,360 | yes |
 | 183 | 1.7.60 | `aligned-183.apk` | `059545a6aabc6d67ffae4868b71659c1` | 2026-12-23 14:12 | 1,620,691 | no (unsigned build) |
 | 182 | 1.7.59 | `fishbot-182.apk` | `b4b22909ca7ed58debd1f0dc261d2566` | 2026-12-23 13:46 | 1,638,264 | yes |
@@ -104,33 +105,33 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 | 180 | 1.7.57 | `aligned-180.apk` | `6f47930008d5e69125c421b42e9d9049` | 2026-12-23 13:38 | 1,618,879 | no (unsigned build) |
 | 179 | 1.7.56 | `fishbot-179.apk` | `20538e1acf7cdb11615181733b7c1eb8` | 2026-12-23 13:05 | 1,638,264 | yes |
 | 179 | 1.7.56 | `aligned-179.apk` | `66105597e121951a56477c6cc644578f` | 2026-12-23 13:05 | 1,618,519 | no (unsigned build) |
-| 178 | 1.7.55 | `fishbot-178.apk` | `3b2918c034c3f3bec1194f5bfe9c30f4` | 2026-12-23 12:57 | 1,638,264 | yes |
 | 178 | 1.7.55 | `aligned-178.apk` | `f6e209b963cff3a062b7301c131f3157` | 2026-12-23 12:57 | 1,618,071 | no (unsigned build) |
+| 178 | 1.7.55 | `fishbot-178.apk` | `3b2918c034c3f3bec1194f5bfe9c30f4` | 2026-12-23 12:57 | 1,638,264 | yes |
 | 177 | 1.7.54 | `fishbot-177.apk` | `c1bc0590d79dca8ec337b4f128e81a39` | 2026-12-23 12:40 | 1,638,264 | yes |
 | 177 | 1.7.54 | `aligned-177.apk` | `d9596a4d3a22767a7c51d2b2cd5504a7` | 2026-12-23 12:40 | 1,617,363 | no (unsigned build) |
-| 176 | 1.7.53 | `fishbot-176.apk` | `bae8cdd1dc6b416282e67327b151df15` | 2026-12-23 12:37 | 1,638,264 | yes |
 | 176 | 1.7.53 | `aligned-176.apk` | `a73032ce2854b1a950b3e87fa194d7b7` | 2026-12-23 12:37 | 1,617,295 | no (unsigned build) |
-| 175 | 1.7.52 | `fishbot-175.apk` | `96007d885d5177e86fe39b43d2e2bf90` | 2026-12-23 12:29 | 1,634,168 | yes |
+| 176 | 1.7.53 | `fishbot-176.apk` | `bae8cdd1dc6b416282e67327b151df15` | 2026-12-23 12:37 | 1,638,264 | yes |
 | 175 | 1.7.52 | `aligned-175.apk` | `e8d3007f553ad666c4f36a6659ea526a` | 2026-12-23 12:29 | 1,614,487 | no (unsigned build) |
-| 174 | 1.7.51 | `fishbot-174.apk` | `5900a194f0490e6a29ef019a64ae075e` | 2026-12-23 02:39 | 1,634,168 | yes |
+| 175 | 1.7.52 | `fishbot-175.apk` | `96007d885d5177e86fe39b43d2e2bf90` | 2026-12-23 12:29 | 1,634,168 | yes |
 | 174 | 1.7.51 | `aligned-174b.apk` | `e5a01b044649f98c9af3f20b11606c6d` | 2026-12-23 02:39 | 1,615,183 | no (unsigned build) |
+| 174 | 1.7.51 | `fishbot-174.apk` | `5900a194f0490e6a29ef019a64ae075e` | 2026-12-23 02:39 | 1,634,168 | yes |
 | 174 | 1.7.51 | `aligned-174.apk` | `59c3b40c1f705d9eda486bcda9e8812d` | 2026-12-23 02:20 | 1,611,015 | no (unsigned build) |
 | 173 | 1.7.50 | `fishbot-173.apk` | `4f22f07920b4df1c07f2c960b2fc8b26` | 2026-12-23 02:14 | 1,630,072 | yes |
 | 173 | 1.7.50 | `aligned-173.apk` | `3bac8f856a8f1daf4c6fe8f01cdc3328` | 2026-12-23 02:14 | 1,608,095 | no (unsigned build) |
 | 172 | 1.7.49 | `fishbot-172.apk` | `bca1ce0e0bd59e69dfad9868400fc3ba` | 2026-12-23 02:11 | 1,630,072 | yes |
 | 172 | 1.7.49 | `aligned-172.apk` | `459aa110ad99b8fb3953c2acaf6962de` | 2026-12-23 02:11 | 1,608,063 | no (unsigned build) |
-| 170 | 1.7.47 | `fishbot-170.apk` | `a7986f9353b7df532e1c97475b72847f` | 2026-12-23 01:58 | 1,671,032 | yes |
 | 170 | 1.7.47 | `aligned-170.apk` | `efcf503738afe7a592bc07a476d561ff` | 2026-12-23 01:58 | 1,650,599 | no (unsigned build) |
+| 170 | 1.7.47 | `fishbot-170.apk` | `a7986f9353b7df532e1c97475b72847f` | 2026-12-23 01:58 | 1,671,032 | yes |
 | 169 | 1.7.46 | `fishbot-169.apk` | `c51a816109b86eab8f4e48f008cd8d9a` | 2026-12-23 01:38 | 1,440,551 | yes |
 | 169 | 1.7.46 | `aligned-169.apk` | `ec760106ec74dca4bf716cb998c8f937` | 2026-12-23 01:38 | 1,419,422 | no (unsigned build) |
 | 168 | 1.7.45 | `fishbot-168.apk` | `957dba221f6de39d906536d81a71942a` | 2026-12-23 01:36 | 1,440,551 | yes |
 | 168 | 1.7.45 | `aligned-168.apk` | `fd9385466148e48251af9b73099a0f3f` | 2026-12-23 01:35 | 1,419,094 | no (unsigned build) |
 | 167 | 1.7.44 | `fishbot-167.apk` | `1341025e0d5896240badfab020568423` | 2026-12-23 01:32 | 1,427,271 | yes |
 | 167 | 1.7.44 | `aligned-167.apk` | `afdc5454c2522061b90680fc3fcd8222` | 2026-12-23 01:32 | 1,410,210 | no (unsigned build) |
-| 166 | 1.7.43 | `fishbot-166.apk` | `f2b6fac034df2b9fd3fe0255b3cc1fd8` | 2026-12-23 01:22 | 1,427,271 | yes |
 | 166 | 1.7.43 | `aligned-166.apk` | `7f2a77d3667c4c06ead683a3f58327a2` | 2026-12-23 01:22 | 1,408,638 | no (unsigned build) |
-| 165 | 1.7.42 | `fishbot-165.apk` | `8a3bd5a7f018337f4c4690f668fef988` | 2026-12-23 00:44 | 1,427,271 | yes |
+| 166 | 1.7.43 | `fishbot-166.apk` | `f2b6fac034df2b9fd3fe0255b3cc1fd8` | 2026-12-23 01:22 | 1,427,271 | yes |
 | 165 | 1.7.42 | `aligned-165.apk` | `2e6e9e2b88f77bd192820b8e39ecb24c` | 2026-12-23 00:44 | 1,408,606 | no (unsigned build) |
+| 165 | 1.7.42 | `fishbot-165.apk` | `8a3bd5a7f018337f4c4690f668fef988` | 2026-12-23 00:44 | 1,427,271 | yes |
 | 164 | 1.7.41 | `fishbot-164.apk` | `5ed57f654f9537bbb7c41fd39eff9c9a` | 2026-12-23 00:37 | 1,427,271 | yes |
 | 164 | 1.7.41 | `fb164.apk` | `6d9ed8d5c5a9a29ac2ee7abde91019ce` | 2026-12-23 00:37 | 1,407,406 | no (unsigned build) |
 | 163 | 1.7.40 | `fishbot-163.apk` | `5f475cf11106b8a35b7a205b82e0bb01` | 2026-12-23 00:26 | 1,427,271 | yes |
@@ -165,4 +166,5 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 
 - `fishbot-303-<n>.apk` is the signed build that was handed over. `f<n>.apk` is the same build before signing, kept because it exists.
 - `fishbot-303-229.apk` reports version code 223 in its own manifest. The version was bumped, the build ran, and the bump was not in the tree at build time. It is left here as it was built; do not install it over a newer build.
-- Build 230 (`fishbot-303-230.apk`, version 230 / 1.8.07) is the newest.
+- `fishbot-303-230.apk` was built before the navigation fix, so it carries the old settle rule. 231 supersedes it.
+- Build 231 (`fishbot-303-231.apk`, version 231 / 1.8.08) is the newest.

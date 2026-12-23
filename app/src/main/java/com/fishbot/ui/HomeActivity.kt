@@ -143,8 +143,11 @@ class HomeActivity : Activity() {
         // capture never takes the gesture away from him.
         swipe = SwipeBetween.detector(
             this,
-            // Home is the parent: leftward goes deeper into settings, rightward has nothing to go
-            // back to. A rightward swipe still closes an open panel first, which is its only job.
+            // Once the deck is ready it owns the horizontal gesture, finger and release together.
+            // Before, both of them took the same swipe: the deck followed the finger while the
+            // detector fired a settle at 48dp, so one drag started two moves. The detector is only
+            // the fallback for the moment before the settings page exists.
+            canGo = { deck?.ready != true },
             onForward = { openSettings(NavTrace.Source.SWIPE) },
             onBack = { closeTopPanel() }
         )
@@ -699,6 +702,12 @@ class HomeActivity : Activity() {
 
     /** Moves the card out of the column, leaving a spacer of the same size behind it. */
     private fun hoistCard(card: View, density: Float) {
+        // One card in the overlay, ever. A rebuild makes a new card, and the old one used to stay
+        // where it was, so copies stacked on top of each other over time.
+        for (i in cardOverlay.childCount - 1 downTo 0) {
+            val child = cardOverlay.getChildAt(i)
+            if (child !== underCardFog && child !== card) cardOverlay.removeViewAt(i)
+        }
         val parent = card.parent as? ViewGroup ?: return
         val index = parent.indexOfChild(card)
         val lp = card.layoutParams
@@ -747,7 +756,9 @@ class HomeActivity : Activity() {
             handler.removeCallbacks(ticker)
             if (!refreshKicked) {
                 refreshKicked = true
-                refresh()
+                // Off this frame: a rebuild here runs inside the deck's own step, on the frame the
+                // move is drawing, which is the frame that has to stay cheap.
+                handler.post { if (!isFinishing) refresh() }
             }
         }
     }
@@ -1352,11 +1363,16 @@ class HomeActivity : Activity() {
      * A slow breath on the live dot while the bot is working, and still when it is not. The view's
      * own animator, so nothing new runs per frame.
      */
+    private var pulsing = false
+
     private fun pulseDot(live: Boolean) {
         // The harness renders one frame: a looping breath there would never settle.
         if (!PageTransition.enabled) return
         if (live) {
-            if (stopMark.animation != null) return
+            // View.getAnimation() is always null for a ViewPropertyAnimator, so the old guard never
+            // fired and every call started another infinite breath on top of the last one.
+            if (pulsing) return
+            pulsing = true
             stopMark.animate()
                 .scaleX(0.72f).scaleY(0.72f).alpha(0.55f)
                 .setDuration(760L)
@@ -1366,11 +1382,15 @@ class HomeActivity : Activity() {
                         .scaleX(1f).scaleY(1f).alpha(1f)
                         .setDuration(760L)
                         .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
-                        .withEndAction { if (CaptureService.running) pulseDot(true) }
+                        .withEndAction {
+                            pulsing = false
+                            if (CaptureService.running) pulseDot(true)
+                        }
                         .start()
                 }
                 .start()
         } else {
+            pulsing = false
             stopMark.animate().cancel()
             stopMark.scaleX = 1f
             stopMark.scaleY = 1f

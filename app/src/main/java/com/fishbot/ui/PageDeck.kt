@@ -47,7 +47,52 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     private var velocity: VelocityTracker? = null
 
     /** How far it must be carried before letting go completes the move. */
-    private val threshold = 0.28f
+    private val threshold = 0.35f
+
+    /**
+     * Where a released drag lands. One threshold, used once.
+     *
+     * It used to be two rules that overlapped: "decided" was progress over the threshold and "back"
+     * was progress under its mirror, so every drag between 28% and 72% satisfied both, "back" won,
+     * and the page snapped home. Settings only opened if he carried it most of the way across, and
+     * everything else sprang back. That is the navigation he kept calling broken.
+     *
+     * A fast flick can still decide a drag that stopped short, but only near the boundary - a throw
+     * across a quarter of the screen should not undo a drag that was almost home.
+     */
+    fun targetFor(progress: Float, vx: Float): Float = when {
+        vx < -minVelocity && progress > 0.15f -> 1f
+        vx > minVelocity && progress < 0.85f -> 0f
+        progress > threshold -> 1f
+        else -> 0f
+    }
+
+    /**
+     * The settle that is running, if one is.
+     *
+     * Two settles at once is what makes the move look broken: a second tap, or a second back, used
+     * to start a second runnable that stepped the same pages from a different start point while the
+     * first one was still going. The two fought, and the page jumped. Only one settle exists now.
+     */
+    private var settling: Runnable? = null
+
+    /** Stops the running settle where it is, leaving the page at the position it reached. */
+    private fun stopSettle() {
+        settling?.let {
+            removeCallbacks(it)
+            settlesCancelled++
+        }
+        settling = null
+    }
+
+    /** Counters the settle test reads: one settle may run, and every other one is dropped. */
+    var settlesStarted = 0
+        private set
+    var settlesCancelled = 0
+        private set
+
+    /** True while a settle is running. */
+    val settlingNow: Boolean get() = settling != null
 
     init {
         addView(homeSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -86,6 +131,8 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         if (!ready) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                // A finger on the page owns the move from the moment it lands.
+                stopSettle()
                 downX = ev.x
                 downY = ev.y
                 startProgress = progress
@@ -144,11 +191,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 val tracker = velocity
                 tracker?.computeCurrentVelocity(1000)
                 val vx = tracker?.xVelocity ?: 0f
-                // A short, fast flick counts as a decision even if it did not travel far.
-                val decided = progress > threshold || vx < -minVelocity
-                val back = progress < (1f - threshold) || vx > minVelocity
-                val target = if (decided && !back) 1f else 0f
-                settle(target)
+                settle(targetFor(progress, vx))
                 tracking = false
                 dragging = false
                 tracker?.recycle()
@@ -161,24 +204,40 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     /** Lets go: the rest of the distance is finished from where the finger left it. */
     private fun settle(target: Float) {
+        // One settle at a time: whatever was running is dropped before this one starts, and it
+        // starts from where the page actually is, so a second tap continues the move instead of
+        // fighting the first.
+        stopSettle()
         val from = progress
+        if (from == target) {
+            if (target == 1f) onOpened?.invoke() else onClosed?.invoke()
+            return
+        }
         val distance = kotlin.math.abs(target - from)
         // Time is proportional to what is left, so a short flick settles quickly.
         val ms = (60 + 200 * distance).toLong()
-        animate().cancel()
         val start = System.nanoTime()
         val step = object : Runnable {
             override fun run() {
+                if (settling !== this) return
                 val t = ((System.nanoTime() - start) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
                 val eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)
                 setProgress((from + (target - from) * eased).toFloat())
                 if (t < 1.0) postOnAnimation(this) else {
+                    settling = null
                     setProgress(target)
                     if (target == 1f) onOpened?.invoke() else onClosed?.invoke()
                 }
             }
         }
+        settling = step
+        settlesStarted++
         postOnAnimation(step)
+    }
+
+    override fun onDetachedFromWindow() {
+        stopSettle()
+        super.onDetachedFromWindow()
     }
 
     /** Called when the deck comes to rest on settings, and when it comes back to home. */
@@ -192,7 +251,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     }
 
     fun close() {
-        if (progress <= 0f) return
+        if (!ready || progress <= 0f) return
         settle(0f)
     }
 
