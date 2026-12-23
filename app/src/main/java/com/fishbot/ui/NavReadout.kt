@@ -48,18 +48,6 @@ object NavReadout {
             setLineSpacing(0f, 1.12f)
             text = text()
         }
-        val save = TextView(activity).apply {
-            text = "احفظ السجل"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(7).toFloat()
-                setColor(0x40FFFFFF)
-            }
-            isClickable = true
-            setOnClickListener { onSave(activity, label) }
-        }
         val panel = LinearLayout(activity).apply {
             tag = TAG_PANEL
             orientation = LinearLayout.VERTICAL
@@ -69,38 +57,16 @@ object NavReadout {
                 setColor(0xCC000000.toInt())
             }
             addView(label)
-            addView(save, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(6) })
             // Hidden until a move happens: the readout is never parked over the page.
             visibility = android.view.View.GONE
             alpha = 0f
         }
-        val handle = TextView(activity).apply {
-            tag = TAG_HANDLE
-            text = "السجل"
-            setTextColor(0xD9FFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(0x99000000.toInt())
-            }
-            // A real touch target, not a 20dp sliver.
-            minimumWidth = dp(56)
-            minimumHeight = dp(48)
-            isClickable = true
-            contentDescription = "سجل التنقل"
-            setOnClickListener { show(activity, panel, label) }
-        }
         val holder = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            addView(handle)
             addView(panel, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(6) })
+            ))
         }
         root.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT,

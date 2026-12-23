@@ -38,8 +38,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 220
-        versionName = "1.7.97"
+        versionCode = 221
+        versionName = "1.7.98"
     }
 
     // One fixed key for every build, and it comes from the build machine through the environment

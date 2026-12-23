@@ -1009,6 +1009,13 @@ class MainActivity : Activity() {
             getString(R.string.section_actions) to tools,
             getString(R.string.section_state) to stateBlock
         )
+        // Anything the app does on its own lives in متقدم, including the navigation trace: a plain
+        // row that writes the file, instead of a floating control over the page.
+        val traceRow = Rows.action(this, "تصدير سجل التنقل", "ملف في Download تنزله وتتبعتله", topMarginDp = Rows.GAP_DP) {
+            val where = runCatching { NavTrace.export(this@MainActivity) }.getOrElse { "مقدرتش أكتب الملف" }
+            android.widget.Toast.makeText(this@MainActivity, "السجل اتحفظ في $where", android.widget.Toast.LENGTH_LONG).show()
+        }
+        advanced.addView(traceRow)
         val eventsBlock = findViewById<android.view.View>(R.id.eventsSection)
         val order = ArrayList<android.view.View>()
         for (i in 0 until content.childCount) order.add(content.getChildAt(i))

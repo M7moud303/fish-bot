@@ -396,10 +396,9 @@ class HomeActivity : Activity() {
         // He pointed at this card and said he wants everything like it, so the glass stack is the
         // default. The flat card of build 175 is kept behind Chrome.cardMaterial: both compile and
         // both render, and switching is that one constant.
-        // The card's own material builder, tinted gold: the same vertical gradient, the same light
-        // rim on top and dark rim below, the same specular band as every other card - so the 303 is
-        // gold glass in the same family, not paint, and the digits stay the only saturated thing.
-        badge.background = Surface.goldButton(this)
+        // Dark metal with gold light on it, not a gold fill: a deep base, one bright specular band
+        // across the upper third, a light top rim and a dark bottom one.
+        badge.background = GoldPlate(Mark303.RADIUS_DP * resources.displayMetrics.density)
         if (false) {
             val glassLp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -415,14 +414,13 @@ class HomeActivity : Activity() {
             badge.addView(badgeGlassB)
             badgeRes = 0
         } else {
-            // The gold card material stays: the flat dark card here is what made the 303 look
-            // like a plain card with gold digits.
-            badge.background = Surface.goldButton(this)
+            // The plate stays: a flat card here is what made the 303 look like plain gold digits.
+            badge.background = GoldPlate(Mark303.RADIUS_DP * resources.displayMetrics.density)
         }
         wordmark = TextView(this).apply {
             text = "303"
             if (Chrome.heroGlass) {
-                setTextColor(getColor(dev.glasskit.R.color.gold_light))
+                setTextColor(0xFFF7E3AE.toInt())
                 textSize = Mark303.CARD_WORD_SP
                 letterSpacing = 0.02f
             } else {
