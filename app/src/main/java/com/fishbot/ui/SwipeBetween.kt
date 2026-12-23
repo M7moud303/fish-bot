@@ -39,10 +39,17 @@ object SwipeBetween {
      */
     private const val EDGE_DP = 24f
 
-    /** Which way a horizontal drag means. Left is deeper, right is back - one mapping, testable. */
+    /**
+     * Which way a horizontal drag means. One mapping, on every page.
+     *
+     * It follows the deck: home sits to the right of settings, so a rightward drag is the way
+     * deeper into the app and a leftward drag is the way back. The deck moves 1:1 with the finger
+     * in that direction, and every other page has to mean the same thing by the same motion, or the
+     * same swipe does two different things depending on where he is.
+     */
     enum class Direction { DEEPER, BACK }
 
-    fun direction(dx: Float): Direction = if (dx < 0f) Direction.DEEPER else Direction.BACK
+    fun direction(dx: Float): Direction = if (dx > 0f) Direction.DEEPER else Direction.BACK
 
     fun detector(
         context: Context,

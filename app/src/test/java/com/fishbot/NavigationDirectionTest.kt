@@ -5,26 +5,24 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * His mapping, asserted at the one place that decides it: a leftward drag goes deeper (home opens
- * settings) and a rightward drag comes back (settings returns home). The page tests cannot observe
- * a window, so the sign is pinned here instead of being described.
+ * One mapping, on every page: a rightward drag goes deeper (home pulls settings in from the left,
+ * with the finger) and a leftward drag comes back. Asserted at the one place that decides it.
  */
 class NavigationDirectionTest {
 
     @Test
-    fun leftIsDeeper() {
-        assertEquals(SwipeBetween.Direction.DEEPER, SwipeBetween.direction(-120f))
+    fun rightIsDeeper() {
+        assertEquals(SwipeBetween.Direction.DEEPER, SwipeBetween.direction(120f))
     }
 
     @Test
-    fun rightIsBack() {
-        assertEquals(SwipeBetween.Direction.BACK, SwipeBetween.direction(120f))
+    fun leftIsBack() {
+        assertEquals(SwipeBetween.Direction.BACK, SwipeBetween.direction(-120f))
     }
 
     @Test
-    fun theThresholdIsNotASecondMapping() {
-        // Just past zero is still rightward: the sign decides, the distance only decides when it fires.
-        assertEquals(SwipeBetween.Direction.BACK, SwipeBetween.direction(0.5f))
-        assertEquals(SwipeBetween.Direction.DEEPER, SwipeBetween.direction(-0.5f))
+    fun theSignDecidesTheDirection() {
+        assertEquals(SwipeBetween.Direction.BACK, SwipeBetween.direction(-0.5f))
+        assertEquals(SwipeBetween.Direction.DEEPER, SwipeBetween.direction(0.5f))
     }
 }
