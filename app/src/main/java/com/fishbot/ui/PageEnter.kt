@@ -26,18 +26,9 @@ object PageEnter {
         // The host has to be able to stack the scrim under the page. If the page's parent is not a
         // frame, wrap it in one - otherwise the whole move silently does nothing, which is exactly
         // what "same as before" looks like on a phone.
-        val parent = page.parent as? FrameLayout ?: run {
-            val original = page.parent as? android.view.ViewGroup ?: return
-            val index = original.indexOfChild(page)
-            val params = page.layoutParams
-            original.removeViewAt(index)
-            val frame = FrameLayout(activity)
-            frame.addView(page, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            ))
-            original.addView(frame, index, params)
-            frame
-        }
+        // Never reparent the page: an earlier version wrapped it in a frame and broke a page whose
+        // view was assigned later. If the host is not already a frame, this does nothing.
+        val parent = page.parent as? FrameLayout ?: return
         val density = activity.resources.displayMetrics.density
 
         // The scrim sits behind the page and in front of whatever is under the window: it is what

@@ -59,7 +59,10 @@ object TransitionReadout {
         val scale = android.provider.Settings.Global.getFloat(
             activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
         )
-        return "${activity.javaClass.simpleName} -> $page\n" +
+        val target = activity.intent?.component?.className?.substringAfterLast('.')
+            ?: activity.javaClass.simpleName
+        val from = activity.callingActivity?.javaClass?.simpleName ?: "?"
+        return "$from -> $target (${activity.javaClass.simpleName})\n" +
             "translucent=$translucent  animScale=$scale  progress=${"%.2f".format(progress)}"
     }
 }

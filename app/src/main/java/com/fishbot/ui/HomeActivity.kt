@@ -449,23 +449,7 @@ class HomeActivity : Activity() {
         }
         head.addView(warnLine)
 
-        val lastCrash = Crash.last(this)
-        if (lastCrash.isNotBlank()) {
-            head.addView(
-                TextView(this).apply {
-                    text = getString(R.string.home_crash_line, lastCrash)
-                    setTextColor(getColor(dev.glasskit.R.color.rose))
-                    IosTypography.apply(this, Style.CAPTION)
-                    gravity = Gravity.CENTER_HORIZONTAL
-                    setPadding(0, dp(6), 0, 0)
-                    isClickable = true
-                    setOnClickListener {
-                        Crash.clear(this@HomeActivity)
-                        build()
-                    }
-                }
-            )
-        }
+        // A crash belongs in the log, never on his screen: no exception text is drawn here.
         return head
     }
 
@@ -761,7 +745,8 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            background = if (primary) gold() else control()
+            // Gold as an accent: dark card, thin gold edge. A gold fill read as muddy olive.
+            background = if (primary) Surface.goldBorder(this@HomeActivity) else control()
             setPadding(dp(16), if (primary) dp(14) else dp(12), dp(16), if (primary) dp(14) else dp(12))
             isClickable = true
             setOnClickListener { onTap() }
@@ -792,7 +777,7 @@ class HomeActivity : Activity() {
             TextView(this).apply {
                 text = title
                 setTextColor(
-                    getColor(if (primary) dev.glasskit.R.color.bg else dev.glasskit.R.color.muted)
+                    getColor(if (primary) dev.glasskit.R.color.gold else dev.glasskit.R.color.muted)
                 )
                 IosTypography.apply(this, Style.CAPTION)
             },

@@ -50,7 +50,6 @@ class BrowseActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        interactiveBack = InteractiveBack(this, root) { moved -> closePage(moved) }
         Back.install(this) { closePage() }
         val scroll = ScrollView(this)
         root = LinearLayout(this).apply {
@@ -72,6 +71,7 @@ class BrowseActivity : Activity() {
         )
         render()
         PageEnter.install(this, scroll)
+        interactiveBack = InteractiveBack(this, root) { moved -> closePage(moved) }
     }
 
     private fun render() {

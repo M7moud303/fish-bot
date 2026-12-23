@@ -135,6 +135,20 @@ object Surface {
     fun pill(context: Context, fill: Int = SECONDARY_FILL): Drawable =
         material(context, fill, ROW_RADIUS_DP, fillBottom = fill, specular = SPECULAR, radiusFraction = 0.5f)
 
+    /**
+     * Gold as an accent, not as a surface: the card stays dark and the gold is a thin edge. A gold
+     * fill across a whole card reads as muddy olive, which is what he rejected.
+     */
+    fun goldBorder(context: Context): Drawable {
+        val d = context.resources.displayMetrics.density
+        return RowDrawable(
+            ROW_FILL, ROW_FILL_BOTTOM, ROW_RADIUS_DP * d,
+            0xCCD4AF37.toInt(), 0x66D4AF37.toInt(),
+            d * 1.0f, 0, false, d,
+            radiusFraction = ROUNDING_FRACTION, maxRadiusPx = MAX_ROUNDING_DP * d
+        )
+    }
+
     /** The active choice: the same material with the reference gold on its edge. */
     fun gold(context: Context): Drawable = stateful(
         context,
