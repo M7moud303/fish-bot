@@ -31,9 +31,19 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
      */
     private val slots = ArrayList<FrameLayout>()
 
-    /** 0 is home, 1 is settings. The only state the move has. */
-    var progress = 0f
+    /**
+     * Where the deck is, in pages: 0 is home, 1 is settings, 2 is the page above settings. A whole
+     * number is a page at rest; anything between is a move in progress. This is the only state the
+     * move has, and it is what lets the stack grow past two pages.
+     */
+    var pos = 0f
         private set
+
+    /** The page the deck is on: the whole part of [pos]. Not `top`: that is the view's own. */
+    val currentPage: Int get() = kotlin.math.floor(pos + 0.0001f).toInt().coerceIn(0, slots.size - 1)
+
+    /** How far the current move has got, 0 at the page it left and 1 at the page it is going to. */
+    val progress: Float get() = (pos - currentPage).coerceIn(0f, 1f)
 
     /** Told on every change, so the dots and the ticker can follow the finger. */
     var onProgress: ((Float) -> Unit)? = null
@@ -48,7 +58,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     private var dragging = false
     private var downX = 0f
     private var downY = 0f
-    private var startProgress = 0f
+    private var startPos = 0f
     private var width = 1
     private var velocity: VelocityTracker? = null
 
@@ -121,7 +131,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     }
 
     /** True once there is a page above the current one to travel to. */
-    val canGoDeeper: Boolean get() = top < slots.size - 1
+    val canGoDeeper: Boolean get() = currentPage < slots.size - 1
 
     /** The settings page exists now: from here the deck can be dragged. */
     fun markReady() {
@@ -131,7 +141,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     }
 
     /** True when the deck is on its first page and nothing is showing above it. */
-    val atHome: Boolean get() = top == 0 && progress == 0f
+    val atHome: Boolean get() = pos == 0f
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         width = w.coerceAtLeast(1)
@@ -148,19 +158,15 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     private fun apply() {
         val w = width.toFloat()
         slots.forEachIndexed { i, slot ->
-            val k = (i - top).toFloat()
-            slot.translationX = (progress - k) * w
-            slot.visibility = if (i <= top + 1) View.VISIBLE else View.INVISIBLE
+            slot.translationX = (i - pos) * w
+            slot.visibility = if (i >= currentPage && i <= currentPage + 1) View.VISIBLE else View.INVISIBLE
         }
         onProgress?.invoke(progress)
     }
 
-    /** Which page the deck is on: 0 home, 1 settings, and so on. */
-    private var top = 0
-
-    /** The position the finger asks for, clamped to the two ends. */
-    private fun setProgress(p: Float) {
-        progress = p.coerceIn(0f, 1f)
+    /** The position the finger asks for, clamped to the ends of the stack. */
+    private fun setPos(p: Float) {
+        pos = p.coerceIn(0f, (slots.size - 1).toFloat())
         apply()
     }
 
@@ -172,7 +178,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 stopSettle()
                 downX = ev.x
                 downY = ev.y
-                startProgress = progress
+                startPos = pos
                 tracking = true
                 dragging = false
                 velocity?.recycle()
@@ -202,7 +208,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
                 downY = ev.y
-                startProgress = progress
+                startPos = pos
                 tracking = true
                 dragging = false
                 return true
@@ -219,7 +225,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 // 1:1, and with the finger: settings sits off the LEFT edge, so a rightward drag is
                 // what pulls it in, and the pages travel the way the finger does. This was the
                 // subtraction - a leftward drag moved everything rightward, against the finger.
-                setProgress(startProgress + (ev.x - downX) / width.toFloat())
+                setPos(startPos + (ev.x - downX) / width.toFloat())
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -230,7 +236,12 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 val tracker = velocity
                 tracker?.computeCurrentVelocity(1000)
                 val vx = tracker?.xVelocity ?: 0f
-                settle(targetFor(progress, vx))
+                // Decided between the page it started on and the one next to it, in the direction
+                // the finger was going.
+                val dir = if (pos >= startPos) 1 else -1
+                val frac = kotlin.math.abs(pos - kotlin.math.floor(pos + if (dir > 0) 0.0001f else 0.9999f))
+                val forward = targetFor(if (dir > 0) frac else 1f - frac, vx)
+                settle(kotlin.math.floor(startPos + 0.0001f) + (if (forward == 1f) 1f else 0f))
                 tracking = false
                 dragging = false
                 tracker?.recycle()
@@ -247,12 +258,13 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         // starts from where the page actually is, so a second tap continues the move instead of
         // fighting the first.
         stopSettle()
-        val from = progress
-        if (from == target) {
-            if (target == 1f) onOpened?.invoke() else onClosed?.invoke()
+        val to = target.coerceIn(0f, (slots.size - 1).toFloat())
+        val from = pos
+        if (from == to) {
+            if (to > 0f) onOpened?.invoke() else onClosed?.invoke()
             return
         }
-        val distance = kotlin.math.abs(target - from)
+        val distance = kotlin.math.abs(to - from)
         // Time is proportional to what is left, so a short flick settles quickly.
         val ms = (60 + 200 * distance).toLong()
         val start = System.nanoTime()
@@ -261,11 +273,11 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 if (settling !== this) return
                 val t = ((System.nanoTime() - start) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
                 val eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)
-                setProgress((from + (target - from) * eased).toFloat())
+                setPos((from + (to - from) * eased).toFloat())
                 if (t < 1.0) postOnAnimation(this) else {
                     settling = null
-                    setProgress(target)
-                    if (target == 1f) onOpened?.invoke() else onClosed?.invoke()
+                    setPos(to)
+                    if (to > 0f) onOpened?.invoke() else onClosed?.invoke()
                 }
             }
         }
@@ -284,22 +296,26 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     var onClosed: (() -> Unit)? = null
 
     /** The tap on the settings row: the same travel, driven by the same code, once. */
+    /** Travels one page further up the stack. */
     fun open() {
-        if (!ready) return
-        settle(1f)
+        if (!ready || !canGoDeeper) return
+        settle((currentPage + 1).toFloat())
     }
 
+    /** Travels one page back down the stack. */
     fun close() {
-        if (!ready || progress <= 0f) return
-        settle(0f)
+        if (!ready || pos <= 0f) return
+        // Mid-move back means returning to the page it started from; at rest it means the one below.
+        val target = if (progress > 0f) currentPage else currentPage - 1
+        settle(target.coerceAtLeast(0).toFloat())
     }
 
 
     /** The render harness steps the deck to a position without a finger. */
     fun setProgressForTest(p: Float) {
-        setProgress(p)
+        setPos(p)
     }
 
     /** True while the deck is showing settings or on its way there. */
-    val showingSettings: Boolean get() = progress > 0f
+    val showingSettings: Boolean get() = pos > 0f
 }

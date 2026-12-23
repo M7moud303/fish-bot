@@ -66,7 +66,7 @@ class PreReleaseTest {
         println("homeSlot children=" + d.homeSlot.childCount + " " +
             (0 until d.homeSlot.childCount).joinToString { d.homeSlot.getChildAt(it).javaClass.simpleName })
         assertEquals("one settings page, however many times it is asked for", 1, d.settingsSlot.childCount)
-        assertEquals("the deck is back at home", 0f, d.progress, 0.001f)
+        assertEquals("the deck is back at home", 0f, d.pos, 0.001f)
         shot(a.window.decorView, "/tmp/render/prerelease-after20.png")
     }
 
@@ -79,11 +79,12 @@ class PreReleaseTest {
         d.open()
         ShadowLooper.idleMainLooper()
         d.setProgressForTest(1f)
-        assertEquals(1f, d.progress, 0.001f)
+        assertEquals("the deck is on settings", 1, d.currentPage)
         d.close()
         ShadowLooper.idleMainLooper()
         d.setProgressForTest(0f)
-        assertEquals(0f, d.progress, 0.001f)
+        assertEquals("and back on home", 0, d.currentPage)
+        assertEquals(0f, d.pos, 0.001f)
         assertTrue("the deck is ready and can be dragged again", d.ready)
     }
 
