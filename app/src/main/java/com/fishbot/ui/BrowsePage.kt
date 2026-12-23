@@ -43,11 +43,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
 
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (interactiveBack?.onTouch(ev) == true) return true
-        swipe?.onTouchEvent(ev)
-        return super.dispatchTouchEvent(ev)
-    }
+    // The deck owns the horizontal gesture on this page: it is one of its slots now, so the drag
+    // that brings the page in is the same drag that takes it back out. A detector here would be a
+    // second owner of the same finger.
 
     /** Removes this page's back callback when the page goes away. */
     private var backUnregister: (() -> Unit)? = null
@@ -64,7 +62,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        PageTransition.enterPage(host.activity)
+        // No page transition: the deck is the transition.
         // The field and its glows go on after the page is set: the glows are a view inside the page
         // container, and a page that installs them before it sets its own content lands on top of them.
         AppBackdrop.install(host.activity)
@@ -76,9 +74,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             onBack = { closePage(source = NavTrace.Source.SWIPE) }
         )
         render()
-        interactiveBack = InteractiveBack(host.activity, root) { moved ->
-            closePage(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
-        }
     }
 
     private fun render() {

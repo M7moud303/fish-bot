@@ -43,7 +43,12 @@ import java.util.concurrent.Executors
 class SettingsPage(
     private val activity: Activity,
     /** What leaving this page means to whoever hosts it: a window closes, or a deck slides back. */
-    private val onClose: () -> Unit = { activity.finish() }
+    private val onClose: () -> Unit = { activity.finish() },
+    /**
+     * What opening the tree page means to whoever hosts it. In the deck the page above this one is
+     * a deck page and moves with the same finger; alone, it is a window of its own.
+     */
+    private val onOpenTree: (() -> Unit)? = null
 ) : android.content.ContextWrapper(activity) {
 
     // The page is a view, not a window: it asks its host for everything a window used to give it.
@@ -440,7 +445,8 @@ class SettingsPage(
                 "تصفح/${BrowseActivity.LEVEL_TREE}", NavTrace.Source.TAP,
                 PageTransition.ENTER_MS, "theme nav_enter", slide = false
             )
-            startActivity(
+            val open = onOpenTree
+            if (open != null) open() else startActivity(
                 Intent(this, BrowseActivity::class.java)
                     .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_TREE)
             )

@@ -39,7 +39,20 @@ private const val KPI_HEIGHT_DP = Rows.HEIGHT_DP
 /** How much gold the 303 card's glass carries: 24 read as grey over the black field. */
 private const val GOLD_GLASS_TINT = 130
 
-class HomeActivity : Activity() {
+class HomeActivity : Activity(), PageHost {
+
+    // The deck's pages ask the window for the few things a page cannot do itself.
+    override val activity: Activity get() = this
+
+    override fun startForResult(intent: Intent, requestCode: Int) {
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, requestCode)
+    }
+
+    override fun closePage() {
+        deck?.close()
+    }
+
 
     private lateinit var root: LinearLayout
     /** The page's own scroller: the blur behind the card is refreshed when it stops. */
@@ -668,6 +681,7 @@ class HomeActivity : Activity() {
     /** The deck: home and settings, side by side in this window. */
     private var deck: PageDeck? = null
     private var settingsPage: SettingsPage? = null
+    private var browsePage: BrowsePage? = null
     private var refreshKicked = false
 
     /**
@@ -743,6 +757,27 @@ class HomeActivity : Activity() {
         }
     }
 
+    /** The tree page, as a deck page: the same move, the same finger, one window. */
+    fun openTreePage() {
+        val d = deck ?: return
+        if (!d.ready) return
+        // Already there: nothing to add, just travel to it.
+        if (d.currentPage > 1) {
+            d.open()
+            return
+        }
+        val slot = d.addPage()
+        val intent = android.content.Intent(this, BrowseActivity::class.java)
+            .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_TREE)
+        val page = BrowsePage(this, intent)
+        slot.addView(page, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        page.attach()
+        browsePage = page
+        d.open()
+    }
+
     /** The render harness asks for the second page directly, without a finger. */
     fun buildSettingsForTest() = buildSettingsPage()
 
@@ -750,7 +785,7 @@ class HomeActivity : Activity() {
     private fun buildSettingsPage() {
         val d = deck ?: return
         if (d.ready) return
-        val page = SettingsPage(this) { d.close() }
+        val page = SettingsPage(this, { d.close() }, { openTreePage() })
         settingsPage = page
         page.hostedInDeck = true
         page.start(d.settingsSlot)
@@ -1553,6 +1588,8 @@ class HomeActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        // A deck page asked for this result, so the deck page answers it.
+        browsePage?.onResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_PROJECTION) return
         if (pendingBadgeStart) {
             // The consent answer can arrive twice; the running check is what keeps one session.

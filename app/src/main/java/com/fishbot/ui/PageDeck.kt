@@ -281,6 +281,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                     settling = null
                     setPos(to)
                     if (to > 0f) onOpened?.invoke() else onClosed?.invoke()
+                    onSettled?.invoke(currentPage)
                 }
             }
         }
@@ -292,6 +293,19 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     override fun onDetachedFromWindow() {
         stopSettle()
         super.onDetachedFromWindow()
+    }
+
+    /** Told which page the deck came to rest on, whatever the depth. */
+    var onSettled: ((Int) -> Unit)? = null
+
+    /** Drops every page above [index] and puts the deck back on it. */
+    fun removePagesAbove(index: Int) {
+        stopSettle()
+        while (slots.size > index + 1) {
+            val last = slots.removeAt(slots.size - 1)
+            removeView(last)
+        }
+        setPos(index.toFloat())
     }
 
     /** Called when the deck comes to rest on settings, and when it comes back to home. */
