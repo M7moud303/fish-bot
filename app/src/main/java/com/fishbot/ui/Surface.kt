@@ -140,7 +140,11 @@ object Surface {
         specular: Int = 0
     ): Drawable {
         val d = context.resources.displayMetrics.density
-        val glass = Chrome.glass()
+        // A disc is a disc: a dot or an icon holder keeps its fill and its own faint rim, never the
+        // card's glass and never a bright ring. A hairline with no rim asked for (a divider) stays
+        // a hairline.
+        val isDisc = radiusDp < 0f
+        val glass = Chrome.glass() && !isDisc && (rimTop != 0 || rimBottom != 0)
         // In glass mode a card is the tint, not a dark fill. A fill only survives when it is an
         // accent (the gold), a state (pressed) or a colour the caller means (a dot).
         val plain = fill == ROW_FILL || fill == SECONDARY_FILL || fill == PANEL_FILL

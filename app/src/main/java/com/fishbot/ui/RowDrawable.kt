@@ -128,14 +128,23 @@ class RowDrawable(
             )
             // The light: always from the upper left. Its strength follows the element's height, so a
             // 56dp row gets a third of the hero's and a tall panel is not a white sheet.
+            // The light dies by 45% of the card's shorter side, so it sits in the corner of a small
+            // card instead of filling it, and it is capped so a row's peak never runs past the
+            // hero's own light. Without both, a small card is entirely inside the highlight and
+            // reads as a grey slab.
             val heightDp = h / density
-            val strength = (heightDp / 64f).coerceIn(0.42f, 1f) * if (heightDp > 96f) 0.62f else 1f
-            val radius = minOf(maxOf(w, h) * 0.58f, h * 1.6f).coerceAtLeast(h * 0.55f)
+            // Bigger card, softer light: the peak stays near the corner and the average never
+            // climbs far above the hero's own.
+            val strength = (64f / heightDp).coerceIn(0.45f, 1f)
+            val radius = minOf(w, h) * 0.5f
+            val peak = (86f * strength).toInt()
+            // The centre hugs the top-left corner, measured in the card's own height, so a wide row
+            // gets a corner glow rather than a bright disc floating in the middle of it.
             light = RadialGradient(
-                rect.left + w * 0.28f,
-                rect.top + h * 0.14f,
+                rect.left + minOf(w * 0.28f, h * 0.55f),
+                rect.top + h * 0.22f,
                 radius,
-                Color.argb((112 * strength).toInt(), 255, 255, 255),
+                Color.argb(peak, 255, 255, 255),
                 Color.TRANSPARENT,
                 Shader.TileMode.CLAMP
             )

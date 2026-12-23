@@ -388,3 +388,24 @@ The settings page had two materials fighting because the drawable swap compared 
 missed some rows; every block there is now the one card, chosen by shape and size.
 
 Built + signed: `/downloads/fishbot-176.apk`, 176 / 1.7.53, 1,638,264 bytes.
+
+## 12:41 — 177 / 1.7.54: the light scaled to the card
+
+176 was rejected: the light's radius was tied to the card's longest side, so a small card sat almost
+entirely inside the highlight and read as a grey slab. The rule now:
+
+- radius = half the card's **shorter** side, so the light dies by about 45% of it.
+- centre = `min(0.28w, 0.55h)` across and `0.22h` down, so the peak sits in the top-left corner of a
+  wide row instead of floating in the middle of it.
+- intensity = `86 x (64dp / height)`, clamped 0.45 to 1: a 56dp row gets the hero's strength, a tall
+  card gets less, so its average never climbs.
+
+Discs and dividers are exempt from the glass: a dot, an icon holder or a "..." chip keeps its own
+fill and the spec's hairline rim (#2EFFFFFF / #0DFFFFFF at 1dp), never the card's bright edge.
+
+Sampled, all inside the band he set (#101111 body, peak #45 to #60 at the corner):
+home hero #454545 / #3C3C3C / #2B2B2B (unchanged from 174), home KPI #3B3B3B / #272727 / #171717,
+home row #131313, settings five cards #2D2D2D / #141414 / #181818 / #171717 / #181818, gallery chip
+#272727, browse card #353535 / #292929 / #151515, field #000000.
+
+Built + signed: `/downloads/fishbot-177.apk`, 177 / 1.7.54, 1,638,264 bytes.
