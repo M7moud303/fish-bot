@@ -66,7 +66,7 @@ object CardBlur {
     fun install(activity: Activity, card: FrameLayout, scrollHost: View?, bodyAlpha: Float = 0.5f) {
         if (!enabled) {
             // No capture path: the card is plain metal, which is the same fallback the phone uses.
-            card.background = GoldPlate(Mark303.RADIUS_DP * activity.resources.displayMetrics.density)
+            card.background = GoldPlate(activity.resources.displayMetrics.density)
             return
         }
         val density = activity.resources.displayMetrics.density
@@ -78,7 +78,7 @@ object CardBlur {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        val sheen = Sheen(activity, radius, bodyAlpha).apply {
+        val sheen = Sheen(activity, density, bodyAlpha).apply {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
@@ -89,7 +89,9 @@ object CardBlur {
         card.clipToOutline = true
         card.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {
-                outline.setRoundRect(0, 0, v.width, v.height, radius)
+                val shorter = Math.min(v.width, v.height).toFloat()
+                val r = Math.min(Math.min(shorter * 0.24f, 34f * density), shorter / 2f)
+                outline.setRoundRect(0, 0, v.width, v.height, r)
             }
         }
         card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> card.invalidateOutline() }
@@ -216,9 +218,9 @@ object CardBlur {
     }
 
     /** The gold light, drawn over the blurred glass instead of over a flat fill. */
-    private class Sheen(context: android.content.Context, radius: Float, bodyAlpha: Float) : View(context) {
-        private val plate = GoldPlate(radius, bodyAlpha)
-        private val solid = GoldPlate(radius, 1f)
+    private class Sheen(context: android.content.Context, density: Float, bodyAlpha: Float) : View(context) {
+        private val plate = GoldPlate(density, bodyAlpha)
+        private val solid = GoldPlate(density, 1f)
 
         /** True when there is no honest blur to show: the card is plain metal. */
         var opaque: Boolean = true

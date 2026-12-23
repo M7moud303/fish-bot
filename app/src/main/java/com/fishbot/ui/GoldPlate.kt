@@ -22,7 +22,8 @@ import android.graphics.drawable.Drawable
  * Nothing else: no glitter, no spots in the corners, no shine past that.
  */
 class GoldPlate(
-    private val radiusPx: Float,
+    /** The display density: the corner is computed the way every row on the page computes it. */
+    private val density: Float,
     /** 1 is the solid body; less lets a blurred backdrop through underneath. */
     private val bodyAlpha: Float = 1f
 ) : Drawable() {
@@ -62,34 +63,14 @@ class GoldPlate(
         builtW = w
         builtH = h
 
-        // His curvature, on the established geometry: the card keeps the box it has always had -
-        // full width, the row height, the same radius - and only the corners are drawn as a
-        // continuous squircle instead of a circular arc. A superellipse stretched over the whole
-        // card would turn it into a pill, which is a different card, not a different corner.
+        // The corner is the rows' own rule, read from the same numbers they use: a plain circular
+        // arc at 24% of the card's shorter side, capped at 34dp. A superellipse sampled at curvature
+        // 4.6 reads as roughly a third of its radius, which is why the gold card's corners came out
+        // tighter than the rows beside it - measured, not guessed: 31px against the row's 35px.
         shape.reset()
-        val r = Math.min(radiusPx, Math.min(w, h) / 2f)
-        val n = CURVATURE
-        fun corner(cx: Float, cy: Float, from: Float, to: Float) {
-            val steps = 24
-            for (i in 0..steps) {
-                val t = from + (to - from) * (i.toFloat() / steps)
-                val ct = Math.cos(t.toDouble())
-                val st = Math.sin(t.toDouble())
-                val x = cx + r * Math.signum(ct).toFloat() * Math.pow(Math.abs(ct), 2.0 / n).toFloat()
-                val y = cy + r * Math.signum(st).toFloat() * Math.pow(Math.abs(st), 2.0 / n).toFloat()
-                if (shape.isEmpty) shape.moveTo(x, y) else shape.lineTo(x, y)
-            }
-        }
-        val l = rect.left
-        val t0 = rect.top
-        val rr = rect.right
-        val bt = rect.bottom
-        val half = Math.PI.toFloat() / 2f
-        // Top-left, then clockwise: the squircle corner is the quarter superellipse at each corner.
-        corner(l + r, t0 + r, Math.PI.toFloat(), Math.PI.toFloat() + half)
-        corner(rr - r, t0 + r, Math.PI.toFloat() + half, Math.PI.toFloat() * 2f)
-        corner(rr - r, bt - r, 0f, half)
-        corner(l + r, bt - r, half, Math.PI.toFloat())
+        val shorter = Math.min(w, h)
+        val r = Math.min(Math.min(shorter * 0.24f, 34f * density), shorter / 2f)
+        shape.addRoundRect(rect, r, r, Path.Direction.CW)
         shape.close()
 
         // The body: near-black with a brown undertone, at the alpha his spec gives it.
@@ -141,7 +122,7 @@ class GoldPlate(
         )
 
         // The rim: 1dp of metal, bright at the top, matte gold at the bottom.
-        rim.strokeWidth = Math.max(1f, 1f * densityPx)
+        rim.strokeWidth = Math.max(1f, density)
         rim.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
             intArrayOf(0xCCF5D77A.toInt(), 0x338A6A1E),
@@ -149,9 +130,9 @@ class GoldPlate(
         )
     }
 
-    /** One dp in this drawable's own pixels, from the bounds it is drawn at. */
+    /** One dp in pixels. */
     private val densityPx: Float
-        get() = (rect.height() / 84f).coerceAtLeast(1f)
+        get() = density.coerceAtLeast(1f)
 
     override fun draw(canvas: Canvas) {
         build()

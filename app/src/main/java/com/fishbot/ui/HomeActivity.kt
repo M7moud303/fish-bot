@@ -394,7 +394,7 @@ class HomeActivity : Activity() {
     /** The autopilot card is a gold card too, so it gets the same glass and the same float. */
     private fun floatingGold(row: View) {
         val density = resources.displayMetrics.density
-        row.background = GoldPlate(Surface.ROW_RADIUS_DP * density)
+        row.background = GoldPlate(density)
         floatAbovePage(row)
     }
 
