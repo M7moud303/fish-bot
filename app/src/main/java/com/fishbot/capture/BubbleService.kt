@@ -359,7 +359,6 @@ class BubbleService : Service() {
     private fun expandPanel() {
         if (expanded) return
         val wm = windowManager ?: return
-        showScrim(wm)
         val bp = bubbleParams ?: return
         val screenW = resources.displayMetrics.widthPixels
         val screenH = resources.displayMetrics.heightPixels
@@ -396,6 +395,9 @@ class BubbleService : Service() {
         panel = p
         panelParams = pp
         expanded = true
+        // The dim goes on only after the panel is really there. It used to go on first, so a panel
+        // that failed to add left a dim over the game with nothing behind it.
+        showScrim(wm)
         // It comes out of the bubble: a short grow from the bubble's side, not a window that
         // appears beside it.
         val fromRight = px < bp.x
@@ -774,6 +776,12 @@ class BubbleService : Service() {
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }
         screenReceiver = null
         handler.removeCallbacksAndMessages(null)
+        // Whatever state the panel is in, the dim goes with the service. It used to be removed
+        // only when expanded was true, so a dim left behind by a half-built panel stayed on the
+        // screen over the game with nothing behind it.
+        handler.removeCallbacks(scrimTimeout)
+        scrim?.let { v -> runCatching { windowManager?.removeView(v) } }
+        scrim = null
         if (expanded) collapsePanel()
         bubble?.let { view ->
             try {

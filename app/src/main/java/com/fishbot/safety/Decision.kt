@@ -87,7 +87,9 @@ object Decision {
     /** The one gate the capture loop asks before it lets the bot fish. */
     fun catchAllowed(inputs: DecisionInputs, caughtThisSession: Int): Boolean {
         val limit = inputs.catchLimit.value
-        if (limit !in BotConfig.MIN_CATCH_LIMIT..BotConfig.MAX_CATCH_LIMIT) return true
+        // A limit that is not a real limit is not permission to catch for ever: a nonsense value
+        // closes the gate instead of opening it, and the caller stops the run and says why.
+        if (limit !in BotConfig.MIN_CATCH_LIMIT..BotConfig.MAX_CATCH_LIMIT) return false
         return caughtThisSession < limit
     }
 }

@@ -21,6 +21,8 @@ import android.view.WindowManager
 object SafetyCheck {
 
     private const val PREFS = "safety"
+    /** Its own request code, so this check can never touch the notification's stop action. */
+    private const val STOP_CHECK_REQUEST = 90210
     private const val KEY_PASSED = "check_passed_for"
 
     data class Result(val passed: Boolean, val failures: List<String>)
@@ -52,16 +54,19 @@ object SafetyCheck {
             failures.add("التعتيم بياخد الفوكس")
         }
 
+        // Its own request code, and it is never cancelled. It used to share request code 2 and the
+        // same intent with the notification's stop button, and FLAG_UPDATE_CURRENT made the two the
+        // same PendingIntent - so the cancel here destroyed the live stop action at every start.
         val stop = PendingIntent.getService(
             context,
-            2,
+            STOP_CHECK_REQUEST,
             Intent(context, CaptureService::class.java).setAction(CaptureService.ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE
         )
-        if (stop == null) {
-            failures.add("زرار الإيقاف في الإشعار مش موصول")
-        } else {
-            stop.cancel()
+        // FLAG_NO_CREATE: this asks whether a stop action exists, it never makes one and never
+        // takes one away. Before the notification is built there is none, which is not a failure.
+        if (stop != null && !stop.isImmutable) {
+            failures.add("زرار الإيقاف مش immutable")
         }
 
         if (!TapGate.monitorOnly || TapGate.runActive) {

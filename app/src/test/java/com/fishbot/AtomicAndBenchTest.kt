@@ -56,11 +56,15 @@ class AtomicAndBenchTest {
         val dir = File(context.cacheDir, "atomic-${System.nanoTime()}").apply { mkdirs() }
         val file = File(dir, "profile.json")
         file.writeJsonAtomic("{\"a\":1}")
-        // A directory sitting on the temp path makes the new write fail the way a full disk would.
-        File(dir, "profile.json.tmp").mkdirs()
+        // A read-only directory makes the new write fail the way a full disk would: the temp file
+        // cannot be created, so nothing can replace the real one. The old simulation put a
+        // directory on the temp path, which only worked while the temp name was fixed.
+        assertTrue("could not make the directory read-only", dir.setWritable(false))
         try {
             file.writeJsonAtomic("{\"a\":2}")
         } catch (_: Exception) {
+        } finally {
+            dir.setWritable(true)
         }
         assertEquals("the old file is still the one on disk", "{\"a\":1}", file.readText())
     }

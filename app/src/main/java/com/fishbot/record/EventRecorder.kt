@@ -86,7 +86,7 @@ object EventRecorder {
 
     fun startIdentity(accountId: String) {
         taps.clear()
-        frames.clear()
+        clearFrames()
         identityTarget = accountId
         startedAt = System.currentTimeMillis()
         active = true
@@ -97,7 +97,7 @@ object EventRecorder {
     fun start() {
         mergedPresses = 0
         taps.clear()
-        frames.clear()
+        clearFrames()
         startedAt = System.currentTimeMillis()
         autoStopped = false
         active = true
@@ -107,7 +107,22 @@ object EventRecorder {
         identityTarget = null
         active = false
         taps.clear()
-        frames.clear()
+        clearFrames()
+    }
+
+    /**
+     * Empties the ring and gives every bitmap in it back. The ring is written from the capture
+     * thread and read from the page's thread, so the clear happens under the same lock as the
+     * writes, and nothing is left for the collector to find a frame at a time.
+     */
+    private fun clearFrames() {
+        synchronized(frames) {
+            for ((_, bitmap) in frames) {
+                @Suppress("DEPRECATION")
+                runCatching { bitmap.recycle() }
+            }
+            frames.clear()
+        }
     }
 
     /** Called from the capture loop with each processed frame, in screen pixels already scaled. */

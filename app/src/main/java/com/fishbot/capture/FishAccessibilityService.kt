@@ -247,10 +247,18 @@ class FishAccessibilityService : AccessibilityService() {
         while (queue.isNotEmpty() && visited < SCREEN_NODE_LIMIT) {
             val node = queue.removeFirst()
             visited++
-            node.text?.toString()?.let { out.add(it) }
-            node.contentDescription?.toString()?.let { out.add(it) }
-            for (i in 0 until node.childCount) {
-                node.getChild(i)?.let { queue.add(it) }
+            try {
+                node.text?.toString()?.let { out.add(it) }
+                node.contentDescription?.toString()?.let { out.add(it) }
+                for (i in 0 until node.childCount) {
+                    node.getChild(i)?.let { queue.add(it) }
+                }
+            } finally {
+                // Every node handed out by the framework is released again. This runs every 400ms
+                // while a session records, and an unreleased node is a leak the framework cannot
+                // take back: 300 of them per tick is how a long session ran out of memory.
+                @Suppress("DEPRECATION")
+                runCatching { node.recycle() }
             }
         }
         return out
@@ -278,9 +286,11 @@ class FishAccessibilityService : AccessibilityService() {
                 object : TakeScreenshotCallback {
                     override fun onSuccess(result: ScreenshotResult) {
                         val buffer = result.hardwareBuffer
+                        var wrapped: Bitmap? = null
+                        var soft: Bitmap? = null
                         try {
-                            val wrapped = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
-                            val soft = wrapped?.copy(Bitmap.Config.ARGB_8888, false) ?: return
+                            wrapped = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
+                            soft = wrapped?.copy(Bitmap.Config.ARGB_8888, false) ?: return
                             val screenW = resources.displayMetrics.widthPixels.toFloat()
                             RecordDiag.frames++
                             EventRecorder.onFrame(
@@ -291,6 +301,13 @@ class FishAccessibilityService : AccessibilityService() {
                         } catch (t: Throwable) {
                             Log.w(TAG, "frame failed: ${t.message}")
                         } finally {
+                            // Both bitmaps are ours and both are released: the hardware wrapper
+                            // holds the buffer, and the software copy is a full-screen ARGB bitmap
+                            // that used to be dropped on every frame, once every 400ms.
+                            @Suppress("DEPRECATION")
+                            runCatching { soft?.recycle() }
+                            @Suppress("DEPRECATION")
+                            runCatching { wrapped?.recycle() }
                             try {
                                 buffer.close()
                             } catch (ignored: Throwable) {
@@ -353,11 +370,12 @@ class FishAccessibilityService : AccessibilityService() {
             }
             true
         } catch (t: Throwable) {
-            // A state we could not read is written down, and the service keeps working: it is a
-            // reader, and switching it off silently is worse than saying what went wrong.
+            // Fail closed. A state that cannot be read is not evidence that the service is safe,
+            // and the old answer here - keep it on - meant any exception left it running with
+            // whatever flags it had.
             Log.w(TAG, "safety: could not read service state: ${t.message}")
-            SafetyLog.write(this, "state unreadable, service kept on: ${t.javaClass.simpleName}: ${t.message}")
-            true
+            SafetyLog.write(this, "state unreadable, service disabled: ${t.javaClass.simpleName}: ${t.message}")
+            false
         }
     }
 
@@ -460,7 +478,7 @@ class FishAccessibilityService : AccessibilityService() {
                 "(${x1.toInt()},${y1.toInt()})->(${x2.toInt()},${y2.toInt()}) " +
                 "${duration}ms account=${AccountStore.activeLabel(this)}"
         )
-        TapGate.lastDispatchAt = SystemClock.uptimeMillis()
+        TapGate.lastDispatchAt = SystemClock.elapsedRealtime()
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, object : GestureResultCallback() {
@@ -474,26 +492,13 @@ class FishAccessibilityService : AccessibilityService() {
         }, null)
     }
 
-    /**
-     * Hardware stop: two presses of a volume key in quick succession stop a live run. The key is
-     * always passed on to the system, so this can never block a button.
-     */
-    override fun onKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN &&
-            (event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN || event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
-        ) {
-            val now = SystemClock.uptimeMillis()
-            if (now - lastVolumeKeyAt < 1200L) {
-                lastVolumeKeyAt = 0L
-                CaptureService.abortFromUserTouch("زرار الصوت")
-            } else {
-                lastVolumeKeyAt = now
-            }
-        }
-        return false
-    }
+    // The volume-key stop is gone. It could only ever fire if this service asked for
+    // FLAG_REQUEST_FILTER_KEY_EVENTS, and accessibility_config.xml refuses key filtering on
+    // purpose: the service must not sit in front of the keyboard. A stop path that cannot work
+    // without taking his keys is not a stop path, so the documented choice wins and the code goes.
+    // Every stop that does work stays: the notification button, the bubble, and the overlay's own
+    // stop, all through CaptureService.abortRun / abortFromUserTouch.
 
-    private var lastVolumeKeyAt = 0L
 
     /** A tap is a fishing action, so it is refused once the session has reached the catch limit. */
     /**
