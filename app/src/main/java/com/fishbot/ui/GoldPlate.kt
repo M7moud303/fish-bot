@@ -35,6 +35,7 @@ class GoldPlate(
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
     private val depth = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -57,23 +58,34 @@ class GoldPlate(
         builtW = w
         builtH = h
 
-        // A superellipse: |x/a|^n + |y/b|^n = 1 with n = 4.6 is the continuous squircle, sampled
-        // finely enough that the curve has no visible facets at any size.
+        // His curvature, on the established geometry: the card keeps the box it has always had -
+        // full width, the row height, the same radius - and only the corners are drawn as a
+        // continuous squircle instead of a circular arc. A superellipse stretched over the whole
+        // card would turn it into a pill, which is a different card, not a different corner.
         shape.reset()
-        val a = w / 2f
-        val b = h / 2f
-        val cx = rect.centerX()
-        val cy = rect.centerY()
+        val r = Math.min(radiusPx, Math.min(w, h) / 2f)
         val n = CURVATURE
-        val steps = 360
-        for (i in 0..steps) {
-            val t = (i.toFloat() / steps) * 2f * Math.PI.toFloat()
-            val ct = Math.cos(t.toDouble())
-            val st = Math.sin(t.toDouble())
-            val x = cx + a * Math.signum(ct).toFloat() * Math.pow(Math.abs(ct), 2.0 / n).toFloat()
-            val y = cy + b * Math.signum(st).toFloat() * Math.pow(Math.abs(st), 2.0 / n).toFloat()
-            if (i == 0) shape.moveTo(x, y) else shape.lineTo(x, y)
+        fun corner(cx: Float, cy: Float, from: Float, to: Float) {
+            val steps = 24
+            for (i in 0..steps) {
+                val t = from + (to - from) * (i.toFloat() / steps)
+                val ct = Math.cos(t.toDouble())
+                val st = Math.sin(t.toDouble())
+                val x = cx + r * Math.signum(ct).toFloat() * Math.pow(Math.abs(ct), 2.0 / n).toFloat()
+                val y = cy + r * Math.signum(st).toFloat() * Math.pow(Math.abs(st), 2.0 / n).toFloat()
+                if (shape.isEmpty) shape.moveTo(x, y) else shape.lineTo(x, y)
+            }
         }
+        val l = rect.left
+        val t0 = rect.top
+        val rr = rect.right
+        val bt = rect.bottom
+        val half = Math.PI.toFloat() / 2f
+        // Top-left, then clockwise: the squircle corner is the quarter superellipse at each corner.
+        corner(l + r, t0 + r, Math.PI.toFloat(), Math.PI.toFloat() + half)
+        corner(rr - r, t0 + r, Math.PI.toFloat() + half, Math.PI.toFloat() * 2f)
+        corner(rr - r, bt - r, 0f, half)
+        corner(l + r, bt - r, half, Math.PI.toFloat())
         shape.close()
 
         // The body: near-black with a brown undertone, at the alpha his spec gives it.
@@ -83,9 +95,19 @@ class GoldPlate(
         tint.color = 0x26D4AF37
 
         // One soft band of light across the top, gone by 35% of the height.
+        // Tighter and a step brighter than the first pass: the light sits on the surface instead
+        // of washing over it, which is what gloss is.
         sheen.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.top + h * 0.35f,
-            intArrayOf(0x26FFF3C4, 0x00FFF3C4),
+            intArrayOf(0x40FFF3C4, 0x0FFFF3C4, 0x00FFF3C4),
+            floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP
+        )
+
+        // The bottom third goes deeper, so the lit top has something to be lit against. Gloss is a
+        // gradient, not a highlight.
+        shade.shader = LinearGradient(
+            rect.left, rect.top + h * 0.55f, rect.left, rect.bottom,
+            intArrayOf(0x00000000, 0x3D000000),
             null, Shader.TileMode.CLAMP
         )
 
@@ -101,7 +123,7 @@ class GoldPlate(
         rim.strokeWidth = Math.max(1f, 1f * densityPx)
         rim.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(0xB3F5D77A.toInt(), 0x338A6A1E),
+            intArrayOf(0xCCF5D77A.toInt(), 0x338A6A1E),
             null, Shader.TileMode.CLAMP
         )
     }
@@ -116,6 +138,7 @@ class GoldPlate(
         canvas.drawPath(shape, body)
         canvas.drawPath(shape, tint)
         canvas.drawPath(shape, sheen)
+        canvas.drawPath(shape, shade)
         // The inner edge is drawn inside the shape, then the rim on top of it.
         val save = canvas.save()
         canvas.clipPath(shape)
