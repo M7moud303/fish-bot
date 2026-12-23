@@ -22,6 +22,45 @@ import java.time.Duration
 class MotionTest {
 
     @Test
+    fun accordionGrows() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        val head = View(ctx).apply {
+            background = com.fishbot.ui.Surface.row(ctx)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 120)
+        }
+        val row = View(ctx).apply {
+            background = com.fishbot.ui.Surface.row(ctx)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 200)
+        }
+        root.addView(head)
+        root.addView(row)
+        val w = 600
+        val h = 640
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, w, h)
+        com.fishbot.ui.Motion.expandHeight(row, 230L)
+        var t = 0L
+        listOf(0L, 40L, 60L, 60L, 120L).forEachIndexed { i, step ->
+            if (step > 0) {
+                t += step
+                ShadowLooper.idleMainLooper(step, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawColor(android.graphics.Color.BLACK)
+            root.draw(c)
+            FileOutputStream(File("/tmp/render/accordion-$i.png")).use {
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            println("accordion frame $i at ${t}ms height=${row.height}")
+        }
+    }
+
+    @Test
     fun cardsSettleIn() {
         val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
         val root = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }

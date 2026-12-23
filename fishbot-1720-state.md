@@ -623,3 +623,15 @@ He corrected the last two instructions: "انا بقول هنا علي الضب�
 Built + signed: `/downloads/fishbot-189.apk`, 189 / 1.7.66, 1,523,670 bytes.
 
 Still open: the accordion frames.
+
+## 14:30 — 190 / 1.7.67: the accordion animation is NOT shipped, and why
+
+The accordion harness ran five frames with the clock advanced between them and all five were
+byte-identical: `Motion.expandHeight` does not move the row in the renderer. Either the post-layout
+hook never runs before the frames, or the ValueAnimator is not ticking in that mode. Either way there
+is no proof that the animation works, so the wiring was removed rather than shipped: 190 behaves
+exactly like 189 with the instant accordion.
+
+`Motion.expandHeight` and `Motion.turnChevron` stay in the kit, unused, for the next attempt.
+
+Built + signed: `/downloads/fishbot-190.apk`, 190 / 1.7.67, 1,523,670 bytes.
