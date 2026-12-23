@@ -38,6 +38,9 @@ object Rows {
         // HEIGHT_DP is the floor, not a fixed box: the row grows with its text, so a second line and
         // a larger system font scale are accommodated instead of being cut off at the bottom.
         setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
+        // 84dp is the floor for a full-width card, never a cap: a card shorter than the reference
+        // is raised to it, and a card that needs more room (a longer label, a bigger font scale)
+        // grows instead of being clipped or squeezed. Nothing is ever shrunk to fit.
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
