@@ -58,7 +58,14 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
     }
 
     override fun onDraw(canvas: Canvas) {
-        val bmp = bitmap ?: return
+        // A red band while there is no capture: it proves where the band actually is. Removed as
+        // soon as the capture is verified.
+        val bmp = bitmap
+        if (bmp == null) {
+            val red = Paint().apply { color = 0x80FF0000.toInt() }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), red)
+            return
+        }
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
@@ -71,8 +78,9 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
         dst.set(0, 0, w, h)
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         canvas.drawBitmap(bmp, src, dst, capture)
-        // The page colour, so the blur dissolves into the page at the inner end rather than ending.
-        val wash = Paint().apply { color = 0xCC0B0B0E.toInt() }
+        // A light wash of the page colour so the blur dissolves into the page at the inner end.
+        // Light, not heavy: the blur has to stay readable through it.
+        val wash = Paint().apply { color = 0x4D0B0B0E }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), wash)
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask)
         canvas.restoreToCount(layer)

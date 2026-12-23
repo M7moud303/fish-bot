@@ -26,6 +26,14 @@ class ShotGoldTest {
         println("SHOT $path")
     }
 
+    private fun findScroll(v: android.view.View): android.widget.ScrollView? {
+        if (v is android.widget.ScrollView) return v
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) findScroll(v.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
     @Test
     fun gold() {
         com.fishbot.ui.NavTrace.enabled = false
@@ -36,7 +44,14 @@ class ShotGoldTest {
             View.MeasureSpec.makeMeasureSpec(a.resources.displayMetrics.heightPixels, View.MeasureSpec.EXACTLY)
         )
         a.window.decorView.layout(0, 0, a.resources.displayMetrics.widthPixels, a.resources.displayMetrics.heightPixels)
-        // Content under the bands, and the bands refreshed, so the fog has something to blur.
+        // Content under the bands: the page is scrolled so cards sit under both strips, then the
+        // bands take their capture. A fog over empty black proves nothing.
+        (a.findViewById<android.view.View>(com.fishbot.R.id.mainScrollView)
+            ?: a.findViewById<android.view.View>(com.fishbot.R.id.previewPanel))
+        (a.window.decorView.findViewWithTag<android.view.View>("never") ?: run {
+            val sv = findScroll(a.window.decorView)
+            sv?.scrollTo(0, 220)
+        })
         (a.findViewById<android.view.View>(android.R.id.content) as? android.view.ViewGroup)
             ?.let { root ->
                 fun walk(v: android.view.View) {
