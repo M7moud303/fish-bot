@@ -352,7 +352,7 @@ class EventsSection(private val activity: Activity) {
     /** Everything stored, reachable by walking: accounts, then events, then one event. */
     private fun browseButton(): Button {
         val button = Button(activity)
-        button.text = "الحسابات والأحداث"
+        button.text = "الأحداث"
         IosTypography.apply(button, Style.CAPTION)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
         button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)

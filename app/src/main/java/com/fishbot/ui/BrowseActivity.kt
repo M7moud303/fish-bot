@@ -667,11 +667,11 @@ class BrowseActivity : Activity() {
     private fun renderRow(accountId: String, rowId: String) {
         val row = EventRows.get(this, rowId, accountId)
         if (row == null) {
-            root.addView(title("الصف مش موجود"))
+            root.addView(title("الحدث مش موجود"))
             return
         }
         root.addView(title(row.name))
-        root.addView(sub("صف من نافذة الأحداث، بالاسم اللي اتقرأ من الشاشة"))
+        root.addView(sub("حدث من قائمة الأحداث، بالاسم اللي اتقرأ من الشاشة"))
 
         root.addView(sectionHeader("المسار: أيقونة الصندوق ← الصف ← متابعة"))
         root.addView(

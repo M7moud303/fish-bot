@@ -274,7 +274,7 @@ class FlowRunner(
                 }
             }
             if (stillThere == true) {
-                abort("الصف مش متحدد — مش هدوس متابعة على حدث غلط")
+                abort("الحدث مش متحدد — مش هدوس متابعة على حدث غلط")
                 return
             }
             awaitingSelection = false

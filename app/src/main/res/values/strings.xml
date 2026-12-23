@@ -175,7 +175,7 @@
     <string name="stat_live">الآن — مباشر</string>
 
     <!-- Home screen -->
-    <string name="home_teach_hint">افتح اللعبة: الصندوق، بعدين الصف، بعدين متابعة، وبعدين اقف من الفقاعة</string>
+    <string name="home_teach_hint">افتح اللعبة: الصندوق، بعدين الحدث، بعدين متابعة، وبعدين اقف من الفقاعة</string>
     <string name="home_names_read">الأسماء اللي اتقرت من الشاشة %1$s — دوس على الاسم زي ما هو</string>
     <string name="home_run_row">شغّل %1$s</string>
     <string name="home_crash_line">قفل آخر مرة: %1$s — دوس عشان تمشي</string>
@@ -193,8 +193,8 @@
     <string name="home_section_events">الأحداث (%1$d)</string>
     <string name="home_run_autopilot">شغّل الأوتوبايلوت</string>
     <string name="home_action_teach">سجّل حدث جديد</string>
-    <string name="home_action_teach_hint">مفيش أحداث لسه — ابدأ بتعليم أول حدث</string>
-    <string name="home_action_teach_one">الصفوف دي محتاجة مسار — علّم واحد منهم</string>
+    <string name="home_action_teach_hint">مفيش أحداث لسه — علّم أول حدث، وكل حدث بتعلّمه بيتضاف للقائمة ويتلعب لوحده</string>
+    <string name="home_action_teach_one">الأحداث دي محتاجة مسار — علّم واحد منهم</string>
     <string name="home_teach_again">علّم من جديد</string>
     <string name="home_teach_path">علّم المسار</string>
     <string name="home_run">شغّل</string>
