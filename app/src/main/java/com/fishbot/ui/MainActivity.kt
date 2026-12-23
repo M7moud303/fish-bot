@@ -145,10 +145,13 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The trace reports where this page's time goes, slice by slice.
+        NavTrace.pageMark("بدأ")
         // A sub-screen goes back to home; an open dialog closes itself first. The registration is
         // kept so it can be removed again when the page goes away.
         backUnregister = Back.install(this) { backToHome() }
         setContentView(R.layout.activity_main)
+        NavTrace.pageMark("الملف")
         BotConfigLoader.ensureCurrentConfig(this)
         CaptureService.applySaveIntervalFromConfig(this)
 
@@ -292,7 +295,9 @@ class MainActivity : Activity() {
         // it is gone from this page. The rest of this page - the permission rows, the account and
         // the advanced section - stays exactly as it was.
         btnPrimary.visibility = android.view.View.GONE
+        NavTrace.pageMark("الحقول")
         restructurePage()
+        NavTrace.pageMark("البناء")
         // Swiping either way goes back to the home page, whether a panel is open or not.
         interactiveBack = InteractiveBack(this, mainScrollView) { moved ->
             backToHome(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
@@ -381,6 +386,18 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
         refresh()
+        NavTrace.pageMark("التوصيل")
+
+        // The last slice: from here to the frame that actually reaches the glass.
+        mainScrollView.viewTreeObserver.addOnPreDrawListener(
+            object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    mainScrollView.viewTreeObserver.removeOnPreDrawListener(this)
+                    NavTrace.pageMark("أول إطار")
+                    return true
+                }
+            }
+        )
     }
 
     /**

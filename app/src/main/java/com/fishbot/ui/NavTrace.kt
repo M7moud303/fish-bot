@@ -64,6 +64,9 @@ object NavTrace {
         var closed: Boolean = false
         var note: String = ""
 
+        /** Where the target page spent its time before its first frame, in order. */
+        val pageMarks: StringBuilder = StringBuilder()
+
         /** Decision to settled, which is the number he feels. */
         val totalMs: Long
             get() = if (settleNs == 0L || commitNs == 0L) 0L else (settleNs - commitNs) / 1_000_000L
@@ -72,6 +75,9 @@ object NavTrace {
         val openMs: Long
             get() = if (resumeNs == 0L) 0L else (resumeNs - callNs) / 1_000_000L
     }
+
+    /** When the last page mark was taken, so each mark reports its own slice. */
+    private var markAt = 0L
 
     /** Off in tests and in the render harness, where there is no frame clock to watch. */
     @JvmField
@@ -244,6 +250,7 @@ object NavTrace {
 
     private fun finish(step: Step) {
         if (step.closed) return
+        markAt = 0L
         step.closed = true
         live = null
         watching = false
@@ -258,6 +265,22 @@ object NavTrace {
         } else {
             android.os.Handler(android.os.Looper.getMainLooper()).post { NavReadout.refresh() }
         }
+    }
+
+    /**
+     * Records one step of building the page that is opening, so the trace says where the time went
+     * instead of only how much of it there was. Each call reports the time since the previous mark,
+     * and the first mark measures from the moment the move was asked for.
+     */
+    @JvmStatic
+    fun pageMark(label: String) {
+        if (!enabled) return
+        val step = live ?: return
+        val now = System.nanoTime()
+        val since = if (markAt == 0L) now - step.callNs else now - markAt
+        markAt = now
+        if (step.pageMarks.isNotEmpty()) step.pageMarks.append(" · ")
+        step.pageMarks.append(label).append(' ').append(since / 1_000_000L).append(" مللي")
     }
 
     /** The last closed move, or the one still running. */
@@ -390,6 +413,7 @@ object NavTrace {
                 "سلايد جوه الصفحة: ${if (s.inWindowSlide) "نعم" else "لا"} · " +
                 "نوافذ: ${s.activities} · مقياس الرسوم: ${s.animatorScale}"
         )
+        if (s.pageMarks.isNotEmpty()) sb.appendLine("   بناء الصفحة: ${s.pageMarks}")
         if (s.note.isNotEmpty()) sb.appendLine("   ملاحظة: ${s.note}")
         return sb.toString()
     }

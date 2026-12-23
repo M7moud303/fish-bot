@@ -421,6 +421,8 @@ class HomeActivity : Activity() {
             text = "303"
             if (Chrome.heroGlass) {
                 setTextColor(0xFFF7E3AE.toInt())
+                // A tight dark shadow so the digits sit above the metal instead of in it.
+                setShadowLayer(2.5f * resources.displayMetrics.density, 0f, 1f * resources.displayMetrics.density, 0xCC000000.toInt())
                 textSize = Mark303.CARD_WORD_SP
                 letterSpacing = 0.02f
             } else {
