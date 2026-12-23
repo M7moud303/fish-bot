@@ -361,3 +361,30 @@ uses `Surface.disc` + `SquircleDrawable`; left alone on purpose, reported to him
 
 Built + signed: `/downloads/fishbot-175.apk`, 175 / 1.7.52, 1,634,168 bytes.
 Pushed: `518c5bbcb6e58136c847ed8b6a5b2d10954ee15b` on main.
+
+## 12:37 — 176 / 1.7.53: Style 1 everywhere, Style 2 saved
+
+He named the two looks and chose Style 1 for the whole app.
+
+**Style 1** (default, `Chrome.Style.STYLE_1`) - his own definition: "نفس تصميم مستطيل ٣٠٣ بالألوان
+بالنعومة بالاستدارة هيتطبق على جميع التطبيق". The 303 card's smoked body tint, one soft light from
+the upper left, the aqua-to-gold refraction ring on the inside edge, a 1dp rim, the superellipse
+corner. The hero keeps its stacked `GlassView` layers and its state cross-fade.
+**Style 2** (`Chrome.Style.STYLE_2`) - the flat single-material card of build 175 ("بس احفظ النسخه دي
+لانها حلوه بردو"): one dark fill, one vertical specular over the top third. Saved as a whole design,
+not only an apk: the constant, the `glass = false` branch in `RowDrawable`, and
+`/downloads/fishbot-175.apk` (175 / 1.7.52).
+
+How Style 1 is built: `RowDrawable` paints body tint, radial light at 0.28w/0.14h (never mirrored for
+RTL), refraction and rim on the one superellipse path, so every `Surface.card / row / kpi / control /
+panel` call inherits it. Light strength follows height - 0.87 of the hero's on a 56dp row, damped to
+0.62 above 96dp so a tall card does not go white.
+
+Sampled in the renders: hero #3C3C3C (byte-identical to the 174 render at six points), KPI #505050,
+home row #1F1F1F, settings rows #2C2C2C / #303030 / #393939 / #272727, gallery chip #3A3A3A, browse
+card #4C4C4C, field #000000.
+
+The settings page had two materials fighting because the drawable swap compared constant states and
+missed some rows; every block there is now the one card, chosen by shape and size.
+
+Built + signed: `/downloads/fishbot-176.apk`, 176 / 1.7.53, 1,638,264 bytes.

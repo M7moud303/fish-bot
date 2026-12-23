@@ -1,11 +1,13 @@
 package com.fishbot.ui
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -16,15 +18,18 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * The row material: one fill, a two-tone edge that reads brighter along the top, and a continuous
- * corner.
+ * The card material: one smoked glass, drawn the way the 303 hero draws it.
  *
- * The corner is the spec's: a superellipse with curvature 4.6, not a circular arc, which is what
- * makes a card look like it was cut rather than rounded. The path is rebuilt only when the bounds
- * or the radius change, so drawing allocates nothing.
+ * Two looks live here, chosen by [Chrome.cardMaterial]:
  *
- * The edge is drawn inside the bounds, so no side is ever cut off, and the gradients are built once
- * per size.
+ *  - GLASS (his default): the five layers of the hero card - a low white body tint, a soft light
+ *    from the upper left, the aqua-to-gold refraction ring on the inside edge and the hairline rim.
+ *    The light always comes from the upper left, never mirrored for RTL, and its intensity follows
+ *    the element's height so a small row does not blow out while a tall panel does not go flat.
+ *  - FLAT (build 175): the dark fill with the vertical specular over the top third.
+ *
+ * Either way the corner is the spec's superellipse at curvature 4.6f. Everything is built when the
+ * bounds change, so drawing allocates nothing.
  */
 class RowDrawable(
     private val fill: Int,
@@ -35,18 +40,31 @@ class RowDrawable(
     private val rimTop: Int,
     private val rimBottom: Int,
     private val strokePx: Float,
-    /** The specular: #14FFFFFF at the top edge fading to nothing by 35% of the height. */
-    private val specular: Int = 0
+    /** The flat look's specular: #14FFFFFF at the top edge fading to nothing by 35% of the height. */
+    private val specular: Int = 0,
+    /** True for the smoked glass, false for the flat card of 175. */
+    private val glass: Boolean = false,
+    /** The screen density, so the light can be scaled by the element's real height. */
+    private val density: Float = 1f,
+    /** The body tint: the hero's is 24. */
+    private val tintAlpha: Int = 24
 ) : Drawable() {
 
     private val rect = RectF()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = Path()
+
     private var rim: LinearGradient? = null
     private var body: LinearGradient? = null
     private var shine: LinearGradient? = null
+    private var tint: LinearGradient? = null
+    private var light: RadialGradient? = null
+    private var bend: LinearGradient? = null
 
     /** The spec's curvature, and the segment count each corner is cut into. */
     private val curvature = 4.6f
@@ -55,6 +73,10 @@ class RowDrawable(
     private var shapedW = -1f
     private var shapedH = -1f
     private var shapedR = -1f
+
+    /** The hero's light: the bright 303 gold and the aqua the refraction runs through. */
+    private val aqua = 0xFF7DD3FC.toInt()
+    private val lightGold = 0xFFF2D79E.toInt()
 
     override fun onBoundsChange(bounds: Rect) {
         val half = strokePx / 2f
@@ -65,7 +87,10 @@ class RowDrawable(
             bounds.bottom - half
         )
         strokePaint.strokeWidth = strokePx
-        body = if (rect.height() > 0f) {
+        bendPaint.strokeWidth = 2.4f
+        val h = rect.height()
+        val w = rect.width()
+        body = if (h > 0f) {
             LinearGradient(
                 rect.left, rect.top, rect.left, rect.bottom,
                 fill, fillBottom, Shader.TileMode.CLAMP
@@ -73,15 +98,15 @@ class RowDrawable(
         } else {
             null
         }
-        shine = if (specular != 0 && rect.height() > 0f) {
+        shine = if (specular != 0 && h > 0f) {
             LinearGradient(
-                rect.left, rect.top, rect.left, rect.top + rect.height() * 0.35f,
+                rect.left, rect.top, rect.left, rect.top + h * 0.35f,
                 specular, specular and 0x00FFFFFF, Shader.TileMode.CLAMP
             )
         } else {
             null
         }
-        rim = if (rect.height() > 0f) {
+        rim = if (h > 0f) {
             LinearGradient(
                 rect.left, rect.top, rect.left, rect.bottom,
                 rimTop, rimBottom, Shader.TileMode.CLAMP
@@ -89,8 +114,47 @@ class RowDrawable(
         } else {
             null
         }
+        if (glass && w > 0f && h > 0f) {
+            // The body: the hero's own three-stop white tint, top to bottom.
+            tint = LinearGradient(
+                rect.left, rect.top, rect.left, rect.bottom,
+                intArrayOf(
+                    Color.argb((tintAlpha + 16).coerceAtMost(90), 255, 255, 255),
+                    Color.argb((tintAlpha / 2 + 4).coerceAtMost(60), 255, 255, 255),
+                    Color.argb((tintAlpha + 8).coerceAtMost(80), 255, 255, 255)
+                ),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            // The light: always from the upper left. Its strength follows the element's height, so a
+            // 56dp row gets a third of the hero's and a tall panel is not a white sheet.
+            val heightDp = h / density
+            val strength = (heightDp / 64f).coerceIn(0.42f, 1f) * if (heightDp > 96f) 0.62f else 1f
+            val radius = minOf(maxOf(w, h) * 0.58f, h * 1.6f).coerceAtLeast(h * 0.55f)
+            light = RadialGradient(
+                rect.left + w * 0.28f,
+                rect.top + h * 0.14f,
+                radius,
+                Color.argb((112 * strength).toInt(), 255, 255, 255),
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP
+            )
+            bend = LinearGradient(
+                rect.left, rect.top, rect.right, rect.bottom,
+                intArrayOf(
+                    withAlpha(aqua, 120),
+                    Color.argb(16, 255, 255, 255),
+                    withAlpha(lightGold, 118)
+                ),
+                floatArrayOf(0f, 0.5f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
         shapedW = -1f
     }
+
+    private fun withAlpha(color: Int, alpha: Int): Int =
+        (color and 0x00FFFFFF) or (alpha shl 24)
 
     private fun corner(): Float =
         if (radiusPx < 0f) minOf(rect.width(), rect.height()) / 2f else radiusPx
@@ -123,7 +187,6 @@ class RowDrawable(
         val rt = rect.right
         val b = rect.bottom
 
-        // One corner: the superellipse quadrant centred on (cx, cy), sweeping from [from] to [to].
         fun arc(cx: Float, cy: Float, from: Double, to: Double) {
             for (i in 0..segments) {
                 val a = from + (to - from) * i / segments
@@ -136,9 +199,9 @@ class RowDrawable(
         }
 
         val half = Math.PI / 2.0
-        arc(rt - r, t + r, -half, 0.0)      // top right
-        arc(rt - r, b - r, 0.0, half)       // bottom right
-        arc(l + r, b - r, half, 2 * half)   // bottom left
+        arc(rt - r, t + r, -half, 0.0)        // top right
+        arc(rt - r, b - r, 0.0, half)         // bottom right
+        arc(l + r, b - r, half, 2 * half)     // bottom left
         arc(l + r, t + r, 2 * half, 3 * half) // top left
         path.close()
         return path
@@ -147,18 +210,36 @@ class RowDrawable(
     override fun draw(canvas: Canvas) {
         if (rect.width() <= 0f || rect.height() <= 0f) return
         val outline = shape()
-        val gradient = body
-        if (gradient != null) {
-            fillPaint.shader = gradient
-        } else {
-            fillPaint.color = fill
+        // A fill is drawn first when the surface carries a colour of its own (the gold card, the
+        // pressed state, a dot). The glass then sits on top of it.
+        if (fill != 0) {
+            val gradient = body
+            if (gradient != null) fillPaint.shader = gradient else fillPaint.color = fill
+            canvas.drawPath(outline, fillPaint)
+            fillPaint.shader = null
         }
-        canvas.drawPath(outline, fillPaint)
-        fillPaint.shader = null
-        shine?.let {
-            shinePaint.shader = it
-            canvas.drawPath(outline, shinePaint)
-            shinePaint.shader = null
+        if (glass) {
+            tint?.let {
+                tintPaint.shader = it
+                canvas.drawPath(outline, tintPaint)
+                tintPaint.shader = null
+            }
+            light?.let {
+                lightPaint.shader = it
+                canvas.drawPath(outline, lightPaint)
+                lightPaint.shader = null
+            }
+            bend?.let {
+                bendPaint.shader = it
+                canvas.drawPath(outline, bendPaint)
+                bendPaint.shader = null
+            }
+        } else {
+            shine?.let {
+                shinePaint.shader = it
+                canvas.drawPath(outline, shinePaint)
+                shinePaint.shader = null
+            }
         }
         rim?.let {
             strokePaint.shader = it
@@ -169,10 +250,20 @@ class RowDrawable(
 
     override fun setAlpha(alpha: Int) {
         fillPaint.alpha = alpha
+        tintPaint.alpha = alpha
+        lightPaint.alpha = alpha
+        bendPaint.alpha = alpha
+        strokePaint.alpha = alpha
+        shinePaint.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         fillPaint.colorFilter = colorFilter
+        tintPaint.colorFilter = colorFilter
+        lightPaint.colorFilter = colorFilter
+        bendPaint.colorFilter = colorFilter
+        strokePaint.colorFilter = colorFilter
+        shinePaint.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")

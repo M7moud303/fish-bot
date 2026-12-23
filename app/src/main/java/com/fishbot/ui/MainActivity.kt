@@ -1144,8 +1144,15 @@ class MainActivity : Activity() {
             .mapNotNull { id -> resources.getDrawable(id, theme).constantState }
         fun walk(v: android.view.View) {
             val bg = v.background
-            if (bg != null && old.any { it == bg.constantState }) {
-                v.background = Surface.row(this)
+            // Every block on this page wears the one card: the 303 card's body, its light from the
+            // upper left and its rounding. A row is not a different material from a card here, and
+            // a leftover drawable from an older build is replaced whatever its constant state says.
+            val tall = v.height >= dp(44) || (v.layoutParams?.height ?: 0) >= dp(44)
+            val cardLike = bg is RowDrawable ||
+                bg is android.graphics.drawable.StateListDrawable ||
+                bg is android.graphics.drawable.GradientDrawable
+            if (tall && bg != null && (cardLike || old.any { it == bg.constantState })) {
+                v.background = Surface.card(this)
             }
             if (v is android.view.ViewGroup) {
                 for (i in 0 until v.childCount) walk(v.getChildAt(i))

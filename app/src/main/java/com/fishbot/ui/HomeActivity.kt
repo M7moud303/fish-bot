@@ -41,7 +41,8 @@ class HomeActivity : Activity() {
     /** The one word the capsule shows while the bot is working. */
     private lateinit var liveLabel: TextView
     private lateinit var stopMark: TextView
-    private var badgeShowsA = true
+    private lateinit var badgeGlassA: GlassView
+    private lateinit var badgeGlassB: GlassView
     private var badgeRes = 0
     private var consentPending = false
     private var pendingBadgeStart = false
@@ -241,14 +242,36 @@ class HomeActivity : Activity() {
         // above it crisp. Below Android 12 the same drawable is plain glass with no blur.
         // Two glass layers so the state colour can cross-fade: the incoming layer fades up over
         // the outgoing one, quick and flat - no bounce, no glow.
-        // The hero is a card like every other card: the same fill, the same 1dp rim, the same
-        // specular over the top third, the same squircle. What makes it special is only that it
-        // holds the mark - not a different material.
-        badge.background = Surface.card(this)
+        // He pointed at this card and said he wants everything like it, so the glass stack is the
+        // default. The flat card of build 175 is kept behind Chrome.cardMaterial: both compile and
+        // both render, and switching is that one constant.
+        if (Chrome.glass()) {
+            val glassLp = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            // The same 5-layer glass the bubble wears: body tint, refraction rim, specular light
+            // from the upper left. Two layers so the state colour can cross-fade between them.
+            badgeGlassA = GlassView(this, Mark303.RADIUS_DP).apply { layoutParams = glassLp }
+            badgeGlassB = GlassView(this, Mark303.RADIUS_DP).apply {
+                layoutParams = glassLp
+                alpha = 0f
+            }
+            badge.addView(badgeGlassA)
+            badge.addView(badgeGlassB)
+            badgeRes = 0
+        } else {
+            badge.background = Surface.card(this)
+        }
         wordmark = TextView(this).apply {
             text = "303"
-            setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
-            IosTypography.apply(this, Style.KPI_NUMBER)
+            if (Chrome.glass()) {
+                setTextColor(getColor(dev.glasskit.R.color.gold_light))
+                textSize = Mark303.WORD_SP
+                letterSpacing = 0.02f
+            } else {
+                setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
+                IosTypography.apply(this, Style.KPI_NUMBER)
+            }
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
             layoutParams = FrameLayout.LayoutParams(
@@ -1015,8 +1038,17 @@ class HomeActivity : Activity() {
         val lines = LiveStatus.lines()
         val flow = CaptureService.flowStatus
         val running = CaptureService.running || flow.isNotBlank()
-        // The card is one material for every state; the stop mark and the island word say whether
-        // the bot is working, so a glance still answers "is it on?".
+        // The rectangle's own material carries the state: gold at rest, light green while capture
+        // runs, red only for a real fault. The flat card keeps one material and lets the dot and
+        // the island word speak instead.
+        if (Chrome.glass() && ::badgeGlassA.isInitialized) {
+            val want = when {
+                SafetyGuard.safeMode(this) -> getColor(dev.glasskit.R.color.rose)
+                CaptureService.running -> getColor(dev.glasskit.R.color.emerald_light)
+                else -> getColor(dev.glasskit.R.color.gold_light)
+            }
+            crossFadeBadge(want)
+        }
         // The ring is the status: gold while stopped, light green while a run is live or recording.
         // Red stays for a real fault, so it never appears on this badge. While capture is actually
         // running the badge also carries a stop mark, so a tap reads as "end it", not "start again".
@@ -1262,6 +1294,27 @@ class HomeActivity : Activity() {
     private fun dpF(v: Float): Float = v * resources.displayMetrics.density
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /** Quick flat cross-fade between the two glass layers; no bounce and no glow pulse. */
+    /**
+     * The state colour moves onto the digits, because the glass itself is clear now: gold at rest,
+     * green while capture runs, red only for a fault. The fade is the same 170ms it always was.
+     */
+    private fun crossFadeBadge(want: Int) {
+        if (want == badgeRes) return
+        badgeRes = want
+        if (!::wordmark.isInitialized) return
+        val from = wordmark.currentTextColor
+        android.animation.ValueAnimator.ofArgb(from, want).apply {
+            duration = 170L
+            addUpdateListener { a ->
+                val c = a.animatedValue as Int
+                wordmark.setTextColor(c)
+                if (::stopMark.isInitialized) stopMark.setTextColor(c)
+            }
+            start()
+        }
+    }
 
     /**
      * The 303 rectangle is the capture control. While capture runs a tap stops it; otherwise a tap

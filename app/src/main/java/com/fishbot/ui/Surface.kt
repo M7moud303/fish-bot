@@ -61,6 +61,13 @@ object Surface {
     const val DIVIDER = 0x1FFFFFFF
     private const val HIGHLIGHT = 0x33FFFFFF
 
+    /** The glass card's rim, the hero's own: bright at the top, half at the bottom. */
+    private const val GLASS_RIM_TOP = 0xCCFFFFFF.toInt()
+    private const val GLASS_RIM_BOTTOM = 0x80FFFFFF.toInt()
+
+    /** Pressing a glass card brightens it; pressing a flat card fills it. */
+    private fun pressedFill(): Int = if (Chrome.glass()) 0x1FFFFFFF else PRESSED_FILL
+
     /** The reference's gold, for the one control that is active. */
     const val GOLD = 0xFFD4AF37.toInt()
 
@@ -78,14 +85,14 @@ object Surface {
     fun row(context: Context): Drawable = stateful(
         context,
         material(context, ROW_FILL, ROW_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR),
-        material(context, PRESSED_FILL, ROW_RADIUS_DP, fillBottom = PRESSED_FILL, specular = SPECULAR)
+        material(context, pressedFill(), ROW_RADIUS_DP, fillBottom = pressedFill(), specular = SPECULAR)
     )
 
     /** A card: the same material at the card radius, with the specular the table asks for. */
     fun card(context: Context): Drawable = stateful(
         context,
         material(context, ROW_FILL, CARD_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR),
-        material(context, PRESSED_FILL, CARD_RADIUS_DP, fillBottom = PRESSED_FILL, specular = SPECULAR)
+        material(context, pressedFill(), CARD_RADIUS_DP, fillBottom = pressedFill(), specular = SPECULAR)
     )
 
     /** A KPI card: 68% fill, 18dp. */
@@ -102,7 +109,7 @@ object Surface {
     fun control(context: Context): Drawable = stateful(
         context,
         material(context, SECONDARY_FILL, ROW_RADIUS_DP, fillBottom = SECONDARY_FILL),
-        material(context, PRESSED_FILL, ROW_RADIUS_DP, fillBottom = PRESSED_FILL)
+        material(context, pressedFill(), ROW_RADIUS_DP, fillBottom = pressedFill())
     )
 
     /** The active choice: the same material with the reference gold on its edge. */
@@ -133,8 +140,22 @@ object Surface {
         specular: Int = 0
     ): Drawable {
         val d = context.resources.displayMetrics.density
+        val glass = Chrome.glass()
+        // In glass mode a card is the tint, not a dark fill. A fill only survives when it is an
+        // accent (the gold), a state (pressed) or a colour the caller means (a dot).
+        val plain = fill == ROW_FILL || fill == SECONDARY_FILL || fill == PANEL_FILL
+        val body = if (glass && plain) 0 else fill
+        val bodyBottom = if (body == 0) 0 else fillBottom
         // A hairline: 1dp at most, so the card is defined by a line and not by a band.
-        return RowDrawable(fill, fillBottom, radiusDp * d, rimTop, rimBottom, d * 1.0f, specular)
+        return RowDrawable(
+            body, bodyBottom, radiusDp * d,
+            if (glass) GLASS_RIM_TOP else rimTop,
+            if (glass) GLASS_RIM_BOTTOM else rimBottom,
+            d * 1.0f,
+            if (glass) 0 else specular,
+            glass,
+            d
+        )
     }
 
     /** The pressed fill only while a finger is on it, and no ripple anywhere. */
