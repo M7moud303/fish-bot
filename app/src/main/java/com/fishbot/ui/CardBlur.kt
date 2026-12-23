@@ -96,6 +96,9 @@ object CardBlur {
         }
         card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> card.invalidateOutline() }
 
+        // The fog around the card lives outside it, in a view behind it.
+        CardHalo.install(card)
+
         val holder = Holder(WeakReference(card), WeakReference(blur), WeakReference(sheen), WeakReference(scrollHost))
         holders.add(holder)
         holders.removeAll { it.card.get() == null }

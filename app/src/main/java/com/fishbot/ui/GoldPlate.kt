@@ -39,8 +39,6 @@ class GoldPlate(
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
     private val depth = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    /** The fog hugging the inside of the edge. */
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     /** Glass seen edge-on: the inner shadow that gives the pane thickness at its edges. */
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
@@ -104,8 +102,8 @@ class GoldPlate(
             floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP
         )
 
-        // Glass seen edge-on. The top and bottom edges are where a pane shows its thickness: a
-        // short inner shadow just inside the outline, in the card's own dark, never black.
+        // Nothing is painted inside the card's face. The fog he asked for is around the card and
+        // at the screen's own edges, not on the glass.
         // Tall bands now, not a hint: the face has to be seen fading into the page at both ends in
         // a still image, not only while it moves.
         edge.strokeWidth = Math.max(8f, h * 0.22f)
@@ -115,13 +113,7 @@ class GoldPlate(
             floatArrayOf(0f, 0.22f, 0.38f, 0.62f, 0.78f, 1f), Shader.TileMode.CLAMP
         )
 
-        // The fog hugging the inside of the edge: a wide, dense, blurred dark ring, so the page
-        // reads as falling away toward the card even where the shadow cannot reach.
-        ring.strokeWidth = Math.max(10f, h * 0.22f)
-        ring.color = 0xD905050A.toInt()
-        ring.maskFilter = android.graphics.BlurMaskFilter(
-            Math.max(6f, h * 0.10f), android.graphics.BlurMaskFilter.Blur.NORMAL
-        )
+
 
         // The fog around the floating edge is the card's own elevation shadow: a drawable cannot
         // paint outside its bounds, so a ring drawn here would show only its inner half - which is
@@ -151,9 +143,6 @@ class GoldPlate(
         // The inner edge is drawn inside the shape, then the rim on top of it.
         val save = canvas.save()
         canvas.clipPath(shape)
-        canvas.drawPath(shape, ring)
-        canvas.drawPath(shape, depth)
-        canvas.drawPath(shape, edge)
         canvas.restoreToCount(save)
         canvas.drawPath(shape, rim)
     }

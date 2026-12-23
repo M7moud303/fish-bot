@@ -105,7 +105,13 @@ class HomeActivity : Activity() {
             setPadding(dp(16), dp(24), dp(16), dp(96))
         }
         scroll.addView(root)
-        setContentView(scroll)
+        // The screen's own fog sits over the page, fixed at both edges, and never scrolls.
+        val frame = FrameLayout(this)
+        frame.addView(scroll, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(frame)
+        ScreenFog.install(this)
         // The field the glass sits on: one surface for the whole app, behind every page, drawn by
         // the page container rather than painted per page. Nothing blurs and nothing runs per frame.
         // It goes on after the page is set, or the page's own content lands on top of the glows.
