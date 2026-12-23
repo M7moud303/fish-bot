@@ -6,6 +6,7 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 
 | version code | version name | file | md5 | date | size | signed |
 | --- | --- | --- | --- | --- | --- | --- |
+| 232 | 1.8.09 | `fishbot-303-232.apk` | `3dbffbd9885ac50314e7306b63e32bc3` | 2026-12-23 23:57 | 2,047,424 | yes |
 | 231 | 1.8.08 | `fishbot-303-231.apk` | `40bd4a9f9c3a13c2bf9201df3521df1e` | 2026-12-23 23:42 | 2,047,424 | yes |
 | 230 | 1.8.07 | `fishbot-303-230.apk` | `6d69203401ae5afa0e5988a25ab684c7` | 2026-12-23 23:35 | 2,047,424 | yes |
 | 230 | 1.8.07 | `app-debug.apk` | `cb61ec5c99169f0e315c5f576cb03464` | 2026-12-23 23:35 | 2,032,219 | no (unsigned build) |
@@ -165,6 +166,6 @@ This folder holds every APK this project has produced, oldest work kept alongsid
 ## Notes
 
 - `fishbot-303-<n>.apk` is the signed build that was handed over. `f<n>.apk` is the same build before signing, kept because it exists.
-- `fishbot-303-229.apk` reports version code 223 in its own manifest. The version was bumped, the build ran, and the bump was not in the tree at build time. It is left here as it was built; do not install it over a newer build.
-- `fishbot-303-230.apk` was built before the navigation fix, so it carries the old settle rule. 231 supersedes it.
-- Build 231 (`fishbot-303-231.apk`, version 231 / 1.8.08) is the newest.
+- `fishbot-303-229.apk` reports version code 223 in its own manifest and must not be installed over a newer build.
+- `fishbot-303-230.apk` carries the old navigation settle rule; 231 and 232 supersede it.
+- `fishbot-303-232.apk` (version 232 / 1.8.09) is the stable build.
