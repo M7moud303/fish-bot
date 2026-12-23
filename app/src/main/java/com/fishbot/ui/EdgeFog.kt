@@ -134,14 +134,18 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             mask.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 if (topEdge) intArrayOf(
-                    Color.argb(0xFF, 0, 0, 0), Color.argb(full, 0, 0, 0),
+                    Color.TRANSPARENT, Color.argb(full, 0, 0, 0),
                     Color.argb(half, 0, 0, 0), Color.argb(faint, 0, 0, 0), Color.TRANSPARENT
                 ) else intArrayOf(
                     Color.TRANSPARENT, Color.argb(faint, 0, 0, 0), Color.argb(half, 0, 0, 0),
-                    Color.argb(full, 0, 0, 0), Color.argb(0xFF, 0, 0, 0)
+                    Color.argb(full, 0, 0, 0), Color.TRANSPARENT
                 ),
-                if (topEdge) floatArrayOf(0f, 0.35f, 0.62f, 0.85f, 1f)
-                else floatArrayOf(0f, 0.15f, 0.38f, 0.65f, 1f),
+                // Never full at the band's own edge: a band whose first pixel is already at full
+                // strength draws a straight line across the page, which is the seam he circled.
+                // It rises within the first tenth and is gone at the far end, so the fog sits under
+                // the card and dissolves into the content below it.
+                if (topEdge) floatArrayOf(0f, 0.1f, 0.45f, 0.75f, 1f)
+                else floatArrayOf(0f, 0.25f, 0.55f, 0.9f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
@@ -180,10 +184,20 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             // Restore the slice for the next draw.
             src.set(0, topInBitmap, bmp.width, bottomInBitmap)
         }
-        // A light wash of the page colour so the blur dissolves into the page at the inner end.
-        // Light, not heavy: the blur has to stay readable through it.
-        val wash = Paint().apply { color = 0x4D0B0B0E }
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), wash)
+        // The page is near-black, so a blurred copy of it is near-black too and the band would be
+        // invisible however good the blur is. The band is lifted instead of tinted: a faint light
+        // that is strongest at the screen edge and gone at the inner end, so the haze reads against
+        // black without turning into a grey strip.
+        val lift = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                if (topEdge) intArrayOf(0x00FFFFFF, 0x2AFFFFFF, 0x18FFFFFF, 0x00FFFFFF)
+                else intArrayOf(0x00FFFFFF, 0x18FFFFFF, 0x2AFFFFFF, 0x00FFFFFF),
+                if (topEdge) floatArrayOf(0f, 0.12f, 0.55f, 1f) else floatArrayOf(0f, 0.45f, 0.88f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), lift)
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask)
         canvas.restoreToCount(layer)
     }

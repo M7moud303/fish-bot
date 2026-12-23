@@ -705,7 +705,7 @@ class HomeActivity : Activity(), PageHost {
             d.homeSlot.addView(cardOverlay, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
-            underCardFog = EdgeFogView(this, topEdge = false).apply { contentSource = pageScroll }
+            underCardFog = EdgeFogView(this, topEdge = true).apply { contentSource = pageScroll }
             cardOverlay.addView(underCardFog, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, (96 * density).toInt()
             ))
