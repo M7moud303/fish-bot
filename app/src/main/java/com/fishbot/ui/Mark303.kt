@@ -20,7 +20,7 @@ object Mark303 {
 
     /** The digits, the radius and the height: the numbers every use of the mark shares. */
     const val WORD_SP = 24f
-    const val RADIUS_DP = 20f
+    const val RADIUS_DP = 22f
     const val HEIGHT_DP = 64
 
     /** Padding around the digits, and the space the stop mark always reserves beside them. */
@@ -42,8 +42,9 @@ object Mark303 {
     /** The digits. */
     fun wordmark(activity: Activity): TextView = TextView(activity).apply {
         text = "303"
-        setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
-        com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.TITLE)
+        // The home badge's digits, value for value: the mark's own 24sp, bold, in its gold.
+        setTextColor(activity.getColor(dev.glasskit.R.color.gold_light))
+        textSize = WORD_SP
         setTypeface(typeface, Typeface.BOLD)
         letterSpacing = 0.02f
         gravity = Gravity.CENTER
@@ -67,11 +68,13 @@ object Mark303 {
         )
         val badge = FrameLayout(activity)
         if (glass) {
-            val surface = glassLayer(activity, density)
-            surface.layoutParams = FrameLayout.LayoutParams(
+            // Exactly the home badge's stack: two GlassView layers at the mark's radius, so the
+            // state colour can cross-fade between them, and the digits above.
+            val lp = FrameLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT
             )
-            badge.addView(surface)
+            badge.addView(GlassView(activity, RADIUS_DP).apply { layoutParams = lp })
+            badge.addView(GlassView(activity, RADIUS_DP).apply { layoutParams = lp; alpha = 0f })
         } else {
             badge.background = Surface.card(activity)
         }

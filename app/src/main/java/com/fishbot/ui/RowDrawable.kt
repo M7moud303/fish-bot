@@ -45,11 +45,12 @@ class RowDrawable(
     /** The body tint: the hero's is 24. */
     private val tintAlpha: Int = 24,
     /**
-     * His reference mockup: the KPI card's top edge reaches full width 26px into a 124px card, so a
-     * corner is about 0.21 of the element's height. When this is above zero the radius is that
-     * fraction of the height, never below [minRadiusPx].
+     * One rounding language: a corner is this fraction of the surface's shorter side, like the 303
+     * badge. [maxRadiusPx] keeps a big panel from turning into a lozenge.
      */
     private val radiusFraction: Float = 0f,
+    private val maxRadiusPx: Float = Float.MAX_VALUE,
+    /** A floor for the proportion, when a caller wants one. */
     private val minRadiusPx: Float = 0f
 ) : Drawable() {
 
@@ -57,6 +58,8 @@ class RowDrawable(
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
@@ -69,13 +72,22 @@ class RowDrawable(
     private var light: RadialGradient? = null
     private var bend: LinearGradient? = null
 
+    private var grain: android.graphics.Bitmap? = null
     private var shapedW = -1f
     private var shapedH = -1f
     private var shapedR = -1f
 
     /** The hero's light: the bright 303 gold and the aqua the refraction runs through. */
+    /** The halo outside the edge, and how wide it is. */
+    private val haloPx = 3f * density
     private val aqua = 0xFF7DD3FC.toInt()
     private val lightGold = 0xFFF2D79E.toInt()
+
+    private companion object {
+        const val HALO = 0x14FFFFFF
+        /** Barely visible at 100%, and never a pattern: 64px of static noise, tiled. */
+        const val GRAIN_ALPHA = 10
+    }
 
     override fun onBoundsChange(bounds: Rect) {
         val half = strokePx / 2f
@@ -102,8 +114,8 @@ class RowDrawable(
             // top-left corner and has died out before the middle of the card - no visible edge, no
             // spot sitting on the corner. Anchored at the corner and reaching a little under half
             // the width, so it covers roughly the left third to 40%.
-            val reachX = w * 0.40f
-            val reachY = h * 0.35f
+            val reachX = w * 0.46f
+            val reachY = h * 0.42f
             RadialGradient(
                 rect.left, rect.top, reachX,
                 specular, specular and 0x00FFFFFF, Shader.TileMode.CLAMP
@@ -170,7 +182,26 @@ class RowDrawable(
                 Shader.TileMode.CLAMP
             )
         }
+        if (grain == null) grain = makeGrain()
+        grainPaint.shader = android.graphics.BitmapShader(
+            grain!!, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT
+        )
+        grainPaint.alpha = GRAIN_ALPHA
         shapedW = -1f
+    }
+
+    /** One 64px grain tile for the whole app: static, tiled, never regenerated per frame. */
+    private fun makeGrain(): android.graphics.Bitmap {
+        val size = 64
+        val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
+        val px = IntArray(size * size)
+        val rnd = java.util.Random(303L)
+        for (i in px.indices) {
+            val v = rnd.nextInt(255)
+            px[i] = android.graphics.Color.argb(255, v, v, v)
+        }
+        bmp.setPixels(px, 0, size, 0, 0, size, size)
+        return bmp
     }
 
     private fun withAlpha(color: Int, alpha: Int): Int =
@@ -179,7 +210,8 @@ class RowDrawable(
     private fun corner(): Float {
         if (radiusPx < 0f) return minOf(rect.width(), rect.height()) / 2f
         if (radiusFraction > 0f) {
-            return maxOf(minRadiusPx, rect.height() * radiusFraction)
+            val shorter = minOf(rect.width(), rect.height())
+            return maxOf(minRadiusPx, minOf(shorter * radiusFraction, maxRadiusPx))
         }
         return radiusPx
     }
@@ -218,6 +250,13 @@ class RowDrawable(
     override fun draw(canvas: Canvas) {
         if (rect.width() <= 0f || rect.height() <= 0f) return
         val outline = shape()
+        // Floating, not printed on the field: a soft halo just outside the edge, so the surface
+        // separates from the black instead of sitting in it. A dark drop shadow is invisible on a
+        // #000000 field - this is what reads as depth there, and it is drawn from this one place.
+        haloPaint.shader = null
+        haloPaint.color = HALO
+        haloPaint.strokeWidth = haloPx
+        canvas.drawPath(outline, haloPaint)
         // A fill is drawn first when the surface carries a colour of its own (the gold card, the
         // pressed state, a dot). The glass then sits on top of it.
         if (fill != 0) {
@@ -253,6 +292,10 @@ class RowDrawable(
             strokePaint.shader = it
             canvas.drawPath(outline, strokePaint)
             strokePaint.shader = null
+        }
+        // The grain, last and only inside the shape: a surface, not a painted rectangle.
+        if (!glass && grain != null) {
+            canvas.drawPath(outline, grainPaint)
         }
     }
 

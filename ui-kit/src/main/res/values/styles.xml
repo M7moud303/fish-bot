@@ -69,9 +69,9 @@
 
     <style name="Glass.StatValue" parent="">
         <item name="android:textColor">@color/label</item>
-        <item name="android:textSize">24sp</item>
+        <item name="android:textSize">20sp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:letterSpacing">-0.02</item>
         <item name="android:fontFeatureSettings">tnum</item>
         <item name="android:gravity">center</item>

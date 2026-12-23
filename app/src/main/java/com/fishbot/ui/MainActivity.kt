@@ -966,7 +966,7 @@ class MainActivity : Activity() {
         header.removeView(tvTagline)
         header.setPadding(header.paddingLeft, dp(14), header.paddingRight, dp(4))
         // The mark wears the same glass as a row on this page: no flat dark rectangle.
-        header.addView(Mark303.badge(this, glass = false), 0)
+        header.addView(Mark303.badge(this), 0)
 
         // One edge for every surface on this page, the same one the home screen wears.
         val density = resources.displayMetrics.density

@@ -60,10 +60,14 @@ object Surface {
      * card's height, full width, with no radial anywhere.
      */
     @JvmField
-    var SPECULAR = 0x2EFFFFFF
+    var SPECULAR = 0x42FFFFFF
     /** The inner divider: 12% white, half a dp. */
     const val DIVIDER = 0x1FFFFFFF
     private const val HIGHLIGHT = 0x33FFFFFF
+
+    /** One rounding language for every rounded surface: 0.24 of the shorter side, capped. */
+    private const val ROUNDING_FRACTION = 0.24f
+    private const val MAX_ROUNDING_DP = 34f
 
     /** The hero card's corner radius, used unchanged by every card in Style 1. */
     private const val HERO_RADIUS_DP = 20f
@@ -170,7 +174,9 @@ object Surface {
             d * 1.0f,
             if (glass) 0 else specular,
             glass,
-            d
+            d,
+            radiusFraction = ROUNDING_FRACTION,
+            maxRadiusPx = MAX_ROUNDING_DP * d
         )
     }
 

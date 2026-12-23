@@ -25,6 +25,16 @@ class RoundedFrame @JvmOverloads constructor(
         }
 
     private val clip = Path()
+    private val rim = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeWidth = 1f * resources.displayMetrics.density
+        shader = android.graphics.LinearGradient(
+            0f, 0f, 0f, 1f,
+            intArrayOf(0x2EFFFFFF, 0x0DFFFFFF),
+            floatArrayOf(0f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+    }
 
     override fun dispatchDraw(canvas: Canvas) {
         val r = radiusPx
@@ -40,5 +50,14 @@ class RoundedFrame @JvmOverloads constructor(
         canvas.clipPath(clip)
         super.dispatchDraw(canvas)
         canvas.restoreToCount(save)
+        // The same hairline as every card, drawn over the picture so the tile reads as a card.
+        rim.shader?.setLocalMatrix(android.graphics.Matrix().apply {
+            setScale(1f, height.toFloat().coerceAtLeast(1f), 0f, 0f)
+        })
+        canvas.drawRoundRect(
+            rim.strokeWidth / 2f, rim.strokeWidth / 2f,
+            width - rim.strokeWidth / 2f, height - rim.strokeWidth / 2f,
+            r, r, rim
+        )
     }
 }

@@ -504,3 +504,27 @@ in `Surface` would leave those painting over a new body, and changing them touch
 paths. It needs its own change with its own verification.
 
 Built + signed: `/downloads/fishbot-182.apk`, 182 / 1.7.59, 1,638,264 bytes.
+
+## 14:13 — 183 / 1.7.60: sheen, grain, float, one rounding, shared badge, spec motion
+
+- Sheen #42FFFFFF (26%), anchored at the top-left corner, reaching 46% of the width and 42% of the
+  height so it dies just before the middle. Measured across a wide row: rim 71, 59, 43, 28, body 20.
+- Grain: a static 64px noise tile at alpha 10, tiled and clipped inside each shape, built once.
+- Floating: a 3dp halo just outside every surface. Not a black drop shadow - black on a #000000
+  field is invisible, so the halo is what reads as depth.
+- One rounding proportion from one place: 0.24 of the shorter side, capped at 34dp; circles stay
+  circles.
+- The badge is one shared component (`Mark303.badge`): same stacked glass, same 24sp bold gold digits
+  on home and settings, radius 22dp (~0.34 of its 64dp height).
+- Motion from the spec's section 6 literally: press 0.97/0.90 90ms, release 230ms Overshoot(1.25);
+  island 260ms Overshoot(1.15) (was 1.25); overscroll pull 140dp at 0.36 (was 160); haptics
+  KEYBOARD_TAP / CLOCK_TICK / CONFIRM / REJECT. Edge haze is section 7.
+- Taste: settings stat numbers 20sp medium (were 24 bold), gallery tiles carry the card rim over the
+  picture, dialog and panel buttons use the rounded material instead of pills.
+
+Not shipped, on purpose: real blur (RenderEffect 28f) because it shares the GPU with capture; the
+entry stagger, accordion height animation and dialog scale-in because an animation cannot be verified
+in a still render and I will not ship what the render cannot show. The bubble still paints its own
+body and ring.
+
+Built + signed: `/downloads/fishbot-183.apk`, 183 / 1.7.60, 1,642,360 bytes.
