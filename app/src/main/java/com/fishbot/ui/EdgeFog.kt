@@ -38,10 +38,32 @@ class EdgeFogView(activity: Activity, private val topEdge: Boolean) : View(activ
         isEnabled = false
     }
 
-    /** Takes a fresh capture of the page as it is now. */
+    private var pending: Runnable? = null
+    private var lastCaptureAt = 0L
+
+    /**
+     * Takes a fresh capture, but never more than a few times a second and never while the view is
+     * off screen: a capture is the whole page drawn small and blurred, and doing that on every
+     * layout change is what made the app heavier exactly when it was moving.
+     */
     fun refresh(activity: Activity) {
+        if (!isShown) return
+        val now = System.currentTimeMillis()
+        if (now - lastCaptureAt < MIN_GAP_MS) {
+            pending?.let { removeCallbacks(it) }
+            val again = Runnable { refresh(activity) }
+            pending = again
+            postDelayed(again, MIN_GAP_MS - (now - lastCaptureAt))
+            return
+        }
+        lastCaptureAt = now
         bitmap = CardBlur.capturePage(activity, this)
         invalidate()
+    }
+
+    private companion object {
+        /** Four captures a second at most, however often the page asks. */
+        const val MIN_GAP_MS = 250L
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

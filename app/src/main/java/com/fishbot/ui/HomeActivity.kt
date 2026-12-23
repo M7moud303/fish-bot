@@ -307,6 +307,11 @@ class HomeActivity : Activity() {
         // The state belongs on the first frame, not one tick later.
         renderStatus()
         syncBackCallback()
+        // Every rebuild makes a new card: the pinned one is the one on screen, so the fresh card
+        // is lifted out of the column again, every time.
+        if (::cardOverlay.isInitialized && ::badge.isInitialized) {
+            hoistCard(badge, resources.displayMetrics.density)
+        }
     }
 
     /**
@@ -661,35 +666,62 @@ class HomeActivity : Activity() {
     /**
      * The 303 card stays where it is while the page moves under it.
      *
-     * The card is still part of the page's own column, so nothing about the layout changes; it is
-     * simply held in place against the scroll, which is the same thing a pinned header does without
-     * rebuilding the page around it. A fog band sits under it, full width, blurring the rows as they
-     * pass beneath.
+     * A translation against the scroll was not enough: the card is rebuilt with the page, and the
+     * instance being moved was not the one on screen. So the card is lifted out of the scrolling
+     * column into a fixed overlay at the top of the page, and a spacer of its own height is left in
+     * the column where it was - the list keeps its spacing, and the rows pass under the card.
      */
+    private lateinit var cardOverlay: FrameLayout
+    private lateinit var underCardFog: EdgeFogView
+
     fun pinCard() {
-        val scroll = pageScroll
+        val d = deck ?: return
         val card = if (::badge.isInitialized) badge else return
-        val fog = EdgeFogView(this, topEdge = false)
-        fog.tag = "under-card-fog"
-        val overlay = (deck?.homeSlot) ?: return
-        overlay.addView(fog, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()
-        ).apply { topMargin = (card.height + (14 * resources.displayMetrics.density)).toInt() })
-        // Every ancestor between the card and the scroller must let it draw where it is held,
-        // or the translation is clipped at the header's own bounds and the card simply scrolls.
-        var v: android.view.View? = card.parent as? android.view.View
-        while (v != null && v !== scroll) {
-            (v as? android.view.ViewGroup)?.clipChildren = false
-            v = v.parent as? android.view.View
+        val density = resources.displayMetrics.density
+        if (!::cardOverlay.isInitialized) {
+            cardOverlay = FrameLayout(this)
+            d.homeSlot.addView(cardOverlay, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            underCardFog = EdgeFogView(this, topEdge = false)
+            cardOverlay.addView(underCardFog, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, (56 * density).toInt()
+            ))
         }
-        scroll.clipChildren = false
-        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
-            card.translationY = scrollY.toFloat()
-            fog.translationY = 0f
-            fog.postDelayed({ fog.refresh(this) }, 120L)
+        hoistCard(card, density)
+        pageScroll.viewTreeObserver.addOnScrollChangedListener { underCardFog.refresh(this) }
+        pageScroll.post { underCardFog.refresh(this) }
+    }
+
+    /** Moves the card out of the column, leaving a spacer of the same size behind it. */
+    private fun hoistCard(card: View, density: Float) {
+        val parent = card.parent as? ViewGroup ?: return
+        val index = parent.indexOfChild(card)
+        val lp = card.layoutParams
+        parent.removeView(card)
+        parent.addView(View(this).apply { layoutParams = lp }, index, lp)
+        val top = (14 * density).toInt()
+        val height = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
+        card.layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, height
+        ).apply { topMargin = top }
+        cardOverlay.addView(card)
+        underCardFog.layoutParams = (underCardFog.layoutParams as FrameLayout.LayoutParams).apply {
+            topMargin = top + height
         }
-        scroll.viewTreeObserver.addOnScrollChangedListener { fog.refresh(this) }
-        scroll.post { fog.refresh(this) }
+        cardOverlay.post {
+            underCardFog.refresh(this)
+            if (!PageTransition.enabled) {
+                runCatching {
+                    java.io.File("/tmp/render/pin.txt").appendText(
+                        "overlay children=" + cardOverlay.childCount +
+                            " card " + card.width + "x" + card.height +
+                            " vis=" + card.visibility + " overlay " +
+                            cardOverlay.width + "x" + cardOverlay.height + "\n"
+                    )
+                }
+            }
+        }
     }
 
     /** The render harness asks for the second page directly, without a finger. */

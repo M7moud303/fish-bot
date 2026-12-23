@@ -29,6 +29,10 @@ import java.lang.ref.WeakReference
  */
 object CardBlur {
 
+    /** How many times the page has been captured and blurred, for the cost test. */
+    @JvmField
+    var captures: Int = 0
+
     /** Off in the render harness, which draws a page without a window to photograph. */
     @JvmField
     var enabled: Boolean = true
@@ -123,7 +127,15 @@ object CardBlur {
             System.currentTimeMillis() - holder.lastCaptureAt > STALE_MS
     }
 
-    private fun refresh(holder: Holder) = capture(holder, force = false)
+    private fun refresh(holder: Holder) {
+        // The card is not captured while its page is off screen or hidden: two live pages in one
+        // window would otherwise both pay for it on every move.
+        val card = holder.card.get() ?: return
+        if (!card.isShown) return
+        val now = System.currentTimeMillis()
+        if (now - holder.lastCaptureAt < 250L) return
+        capture(holder, force = false)
+    }
 
     private fun capture(holder: Holder, force: Boolean) {
         val card = holder.card.get() ?: return
@@ -170,6 +182,7 @@ object CardBlur {
      * both come through here, so there is one capture path in the app, not two.
      */
     fun capturePage(activity: Activity, skip: View): Bitmap? = runCatching {
+        captures++
         val root = activity.window?.decorView ?: return null
         val smallW = (root.width * SCALE).toInt().coerceAtLeast(1)
         val smallH = (root.height * SCALE).toInt().coerceAtLeast(1)

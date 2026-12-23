@@ -42,6 +42,34 @@ class ShotDeckTest {
     }
 
     @Test
+    fun scrolledPair() {
+        com.fishbot.ui.AppBackdrop.hue = 226f
+        com.fishbot.ui.PageTransition.enabled = false
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        a.window.decorView.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        fun fog() {
+            fun walk(v: View) {
+                if (v is com.fishbot.ui.EdgeFogView) v.refresh(a)
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+            walk(a.window.decorView)
+        }
+        fog()
+        shot(a.window.decorView, "/tmp/render/pin-before.png")
+        findScroll(a.window.decorView)?.scrollTo(0, 520)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        fog()
+        shot(a.window.decorView, "/tmp/render/pin-after.png")
+    }
+
+    @Test
     fun scrolledHome() {
         com.fishbot.ui.AppBackdrop.hue = 226f
         com.fishbot.ui.PageTransition.enabled = false
