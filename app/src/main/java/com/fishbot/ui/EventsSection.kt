@@ -12,6 +12,8 @@ import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.iosfeel.IosTypography
+import com.iosfeel.IosTypography.Style
 import dev.glasskit.GlassSwitch
 
 /**
@@ -33,7 +35,7 @@ class EventsSection(private val activity: Activity) {
         // One plain line that reports what the recorder is actually seeing, updated by itself, so
         // the app can answer "is anything arriving?" without him running a test.
         val status = TextView(activity).apply {
-            textSize = 11.5f
+            IosTypography.apply(this, Style.CAPTION)
             setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
             setPadding(dp(16), dp(4), dp(16), dp(6))
             text = LiveStatus.lines()
@@ -79,7 +81,7 @@ class EventsSection(private val activity: Activity) {
 
         val note = TextView(activity)
         note.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
-        note.textSize = 12f
+        IosTypography.apply(note, Style.CAPTION)
         note.visibility = android.view.View.GONE
         note.setPadding(0, dp(8), 0, 0)
         container.addView(note)
@@ -104,7 +106,7 @@ class EventsSection(private val activity: Activity) {
     private fun accountRow(section: LinearLayout): LinearLayout {
         val card = LinearLayout(activity)
         card.orientation = LinearLayout.VERTICAL
-        card.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+        card.background = SoftCard(activity.resources.displayMetrics.density)
         card.setPadding(dp(14), dp(12), dp(14), dp(12))
         card.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -114,14 +116,14 @@ class EventsSection(private val activity: Activity) {
         val title = TextView(activity)
         title.text = "الحساب النشط"
         title.setTextColor(activity.getColor(dev.glasskit.R.color.label))
-        title.textSize = 15f
+        IosTypography.apply(title, Style.BODY)
         title.setTypeface(title.typeface, android.graphics.Typeface.BOLD)
         card.addView(title)
 
         val hint = TextView(activity)
         hint.text = "كل حساب ليه أحداثه وخطواته وتقدمه"
         hint.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
-        hint.textSize = 12f
+        IosTypography.apply(hint, Style.CAPTION)
         hint.setPadding(0, dp(3), 0, 0)
         card.addView(hint)
 
@@ -140,13 +142,13 @@ class EventsSection(private val activity: Activity) {
         name.setTextColor(activity.getColor(
             if (confirmed) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary
         ))
-        name.textSize = 13f
+        IosTypography.apply(name, Style.CAPTION)
         name.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         buttons.addView(name)
 
         val swap = Button(activity)
         swap.text = "بدّل"
-        swap.textSize = 12f
+        IosTypography.apply(swap, Style.CAPTION)
         swap.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
         swap.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         swap.minWidth = 0
@@ -162,7 +164,7 @@ class EventsSection(private val activity: Activity) {
         if (!AccountStore.isConfirmed(activity)) {
             val confirm = Button(activity)
             confirm.text = "أكّد"
-            confirm.textSize = 12f
+            IosTypography.apply(confirm, Style.CAPTION)
             confirm.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
             confirm.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
             confirm.minWidth = 0
@@ -177,7 +179,7 @@ class EventsSection(private val activity: Activity) {
 
         val add = Button(activity)
         add.text = "+"
-        add.textSize = 14f
+        IosTypography.apply(add, Style.BODY)
         add.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
         add.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         add.minWidth = 0
@@ -195,7 +197,7 @@ class EventsSection(private val activity: Activity) {
         val row = LinearLayout(activity)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+        row.background = SoftCard.inset(activity.resources.displayMetrics.density)
         row.setPadding(dp(14), dp(10), dp(10), dp(10))
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -208,7 +210,7 @@ class EventsSection(private val activity: Activity) {
         name.setTextColor(activity.getColor(
             if (review) dev.glasskit.R.color.orange else dev.glasskit.R.color.label
         ))
-        name.textSize = 14f
+        IosTypography.apply(name, Style.BODY)
         name.maxLines = 1
         name.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         row.addView(name)
@@ -219,7 +221,7 @@ class EventsSection(private val activity: Activity) {
         if (review) {
             val done = Button(activity)
             done.text = "تم"
-            done.textSize = 11f
+            IosTypography.apply(done, Style.CAPTION)
             done.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
             done.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
             done.minWidth = 0
@@ -246,7 +248,7 @@ class EventsSection(private val activity: Activity) {
     private fun arrow(glyph: String, event: FlowEvent, delta: Int): Button {
         val button = Button(activity)
         button.text = glyph
-        button.textSize = 12f
+        IosTypography.apply(button, Style.CAPTION)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
         button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         button.minWidth = 0
@@ -266,7 +268,7 @@ class EventsSection(private val activity: Activity) {
         val row = LinearLayout(activity)
         row.orientation = LinearLayout.HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
-        row.setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+        row.background = SoftCard.inset(activity.resources.displayMetrics.density)
         row.setPadding(dp(14), dp(12), dp(14), dp(12))
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -279,7 +281,7 @@ class EventsSection(private val activity: Activity) {
         val title = TextView(activity)
         title.text = "مراقبة فقط"
         title.setTextColor(activity.getColor(dev.glasskit.R.color.label))
-        title.textSize = 14f
+        IosTypography.apply(title, Style.BODY)
         column.addView(title)
         column.addView(hint("بيسجل اللي كان هيعمله من غير ما يدوس"))
         row.addView(column)
@@ -295,7 +297,7 @@ class EventsSection(private val activity: Activity) {
     private fun runButton(): Button {
         val button = Button(activity)
         button.text = "شغّل الأوتوبايلوت"
-        button.textSize = 14f
+        IosTypography.apply(button, Style.BODY)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.label))
         button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         button.layoutParams = LinearLayout.LayoutParams(
@@ -318,7 +320,7 @@ class EventsSection(private val activity: Activity) {
     private fun recordButton(): Button {
         val button = Button(activity)
         button.text = if (EventRecorder.active) "اقفل التسجيل" else "سجّل حدث"
-        button.textSize = 14f
+        IosTypography.apply(button, Style.BODY)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
         button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         button.layoutParams = LinearLayout.LayoutParams(
@@ -336,7 +338,7 @@ class EventsSection(private val activity: Activity) {
     private fun browseButton(): Button {
         val button = Button(activity)
         button.text = "الحسابات والأحداث"
-        button.textSize = 13f
+        IosTypography.apply(button, Style.CAPTION)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
         button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         button.layoutParams = LinearLayout.LayoutParams(
@@ -410,7 +412,7 @@ class EventsSection(private val activity: Activity) {
             val entryLabel = TextView(activity)
             entryLabel.text = "صورة الحدث على شاشة الأحداث: خطوة ${entryIndex + 1}"
             entryLabel.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
-            entryLabel.textSize = 12f
+            IosTypography.apply(entryLabel, Style.CAPTION)
             entryLabel.setPadding(0, 0, 0, dp(6))
             list.addView(entryLabel)
             for ((index, step) in steps.withIndex()) {
@@ -432,14 +434,14 @@ class EventsSection(private val activity: Activity) {
                     (if (crop == null) " — بدون صورة" else "") +
                     if (step.taps > 1) " (×${step.taps})" else ""
                 text.setTextColor(activity.getColor(dev.glasskit.R.color.label))
-                text.textSize = 13f
+                IosTypography.apply(text, Style.CAPTION)
                 text.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
                 text.setPadding(dp(12), 0, 0, 0)
                 row.addView(text)
 
                 val remove = Button(activity)
                 remove.text = "حذف"
-                remove.textSize = 12f
+                IosTypography.apply(remove, Style.CAPTION)
                 remove.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
                 remove.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
                 remove.minWidth = 0
@@ -454,7 +456,7 @@ class EventsSection(private val activity: Activity) {
 
                 val pick = Button(activity)
                 pick.text = "صورة الحدث"
-                pick.textSize = 10f
+                IosTypography.apply(pick, Style.CAPTION)
                 pick.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
                 pick.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
                 pick.minWidth = 0
@@ -470,18 +472,19 @@ class EventsSection(private val activity: Activity) {
         }
         render()
 
-        android.app.AlertDialog.Builder(activity)
-            .setTitle("الخطوات اللي اتسجلت")
-            .setView(scroll)
-            .setPositiveButton("احفظ") { _, _ ->
-                val id = "event-" + System.currentTimeMillis() / 1000
-                val number = FlowLoader.load(activity, profile).events.size + 1
-                val saved = EventRecorder.save(activity, profile, id, "حدث $number", steps, entryIndex)
-                toast(if (saved) "اتحفظ في البروفايل" else "الحفظ فشل")
-                bind(activity.findViewById(R.id.eventsSection))
-            }
-            .setNegativeButton("إلغاء", null)
-            .show()
+        GlassDialog.custom(
+            activity,
+            "الخطوات اللي اتسجلت",
+            content = scroll,
+            positiveLabel = "احفظ"
+        ) {
+            val id = "event-" + System.currentTimeMillis() / 1000
+            val number = FlowLoader.load(activity, profile).events.size + 1
+            val saved = EventRecorder.save(activity, profile, id, "حدث $number", steps, entryIndex)
+            toast(if (saved) "اتحفظ في البروفايل" else "الحفظ فشل")
+            bind(activity.findViewById(R.id.eventsSection))
+            true
+        }
     }
 
     /** Messages sit in the page above the buttons instead of floating over them. */
@@ -495,7 +498,7 @@ class EventsSection(private val activity: Activity) {
         val view = TextView(activity)
         view.text = text
         view.setTextColor(activity.getColor(dev.glasskit.R.color.label))
-        view.textSize = 15f
+        IosTypography.apply(view, Style.BODY)
         view.setTypeface(view.typeface, android.graphics.Typeface.BOLD)
         view.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -508,7 +511,7 @@ class EventsSection(private val activity: Activity) {
         val view = TextView(activity)
         view.text = text
         view.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
-        view.textSize = 12f
+        IosTypography.apply(view, Style.CAPTION)
         view.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT

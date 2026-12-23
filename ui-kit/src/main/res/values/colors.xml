@@ -6,47 +6,53 @@
     <color name="bg_top">#080C14</color>
 
     <!-- Glass surfaces -->
-    <color name="card">#CC0D121A</color>
+    <color name="card">#B30D121A</color>
     <color name="card_raised">#CC0D121A</color>
-    <color name="card_soft">#88070A10</color>
+    <color name="card_soft">#66070A10</color>
     <color name="separator">#22FFFFFF</color>
     <color name="fill">#CC0D121A</color>
     <color name="glass_stroke">#22FFFFFF</color>
     <color name="active">#24FFFFFF</color>
 
     <!-- Type -->
-    <color name="label">#F4F7FB</color>
-    <color name="secondary">#CBD5E1</color>
-    <color name="muted">#8D9BB0</color>
+    <color name="label">#FFFFFF</color>
+    <color name="secondary">#A6EBEBF5</color>
+    <color name="muted">#73EBEBF5</color>
     <color name="dim">#5C6A7E</color>
 
     <!-- Accent: cyan, with the softer variants the kit's names already use -->
-    <color name="accent">#22D3EE</color>
-    <color name="accent_light">#22D3EE</color>
+    <color name="accent">#D4AF37</color>
+    <color name="accent_light">#D4AF37</color>
     <color name="accent_deep">#0E7490</color>
-    <color name="accent_indigo">#22D3EE</color>
-    <color name="accent_teal">#10B981</color>
+    <color name="accent_indigo">#4C7F8C</color>
+    <color name="accent_teal">#2F7D5F</color>
 
-    <color name="cyan">#22D3EE</color>
-    <color name="cyan_soft">#1A22D3EE</color>
-    <color name="cyan_border">#5522D3EE</color>
-    <color name="emerald">#10B981</color>
-    <color name="emerald_soft">#1F10B981</color>
-    <color name="emerald_border">#5510B981</color>
-    <color name="amber">#F59E0B</color>
-    <color name="amber_soft">#1FF59E0B</color>
-    <color name="amber_border">#55F59E0B</color>
-    <color name="rose">#F43F5E</color>
-    <color name="rose_soft">#22F43F5E</color>
-    <color name="rose_border">#55F43F5E</color>
+    <color name="cyan">#0A84FF</color>
+    <color name="cyan_soft">#144C7F8C</color>
+    <color name="cyan_border">#3D4C7F8C</color>
+    <!-- Gold: the action. Nothing decorative ever wears it. -->
+    <color name="gold">#D4AF37</color>
+    <color name="gold_light">#E4C86B</color>
+    <color name="gold_soft">#1AD4AF37</color>
+    <color name="gold_border">#8CD4AF37</color>
+    <color name="emerald">#30D158</color>
+    <color name="emerald_light">#6FA98C</color>
+    <color name="emerald_soft">#142F7D5F</color>
+    <color name="emerald_border">#3D2F7D5F</color>
+    <color name="amber">#FF9F0A</color>
+    <color name="amber_soft">#14A87B3C</color>
+    <color name="amber_border">#3DA87B3C</color>
+    <color name="rose">#FF453A</color>
+    <color name="rose_soft">#149E4F5C</color>
+    <color name="rose_border">#3D9E4F5C</color>
 
     <!-- Semantic aliases the screens already use -->
     <color name="badge">#8D9BB0</color>
-    <color name="blue">#22D3EE</color>
+    <color name="blue">#0A84FF</color>
     <color name="blue_pressed">#0E7490</color>
-    <color name="green">#10B981</color>
-    <color name="red">#F43F5E</color>
+    <color name="green">#30D158</color>
+    <color name="red">#FF453A</color>
     <color name="red_pressed">#BE123C</color>
-    <color name="orange">#F59E0B</color>
+    <color name="orange">#FF9F0A</color>
     <color name="white">#FFFFFF</color>
 </resources>

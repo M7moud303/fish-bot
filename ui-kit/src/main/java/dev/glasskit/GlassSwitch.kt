@@ -18,7 +18,13 @@ class GlassSwitch @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = OFF }
+    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val trackWash = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.2f * resources.displayMetrics.density
+    }
+    private var builtForH = -1
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2FFFFFF.toInt() }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1A000000 }
     private val rect = RectF()
@@ -82,13 +88,39 @@ class GlassSwitch @JvmOverloads constructor(
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    /**
+     * The track wears the same water-glass material as every other control: a translucent capsule
+     * with a specular rim, washed with the state colour when on. Shaders are built once per size,
+     * never in the draw loop.
+     */
+    private fun buildTrackShaders(h: Float) {
+        builtForH = height
+        trackPaint.shader = android.graphics.LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(0x2EFFFFFF, 0x14FFFFFF),
+            floatArrayOf(0f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        rimPaint.shader = android.graphics.LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(0xAFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF),
+            floatArrayOf(0f, 0.5f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        trackWash.color = if (checkedState) ON else Color.TRANSPARENT
+    }
+
     override fun onDraw(canvas: Canvas) {
         val h = height.toFloat()
         val w = width.toFloat()
         val r = h / 2f
         rect.set(0f, 0f, w, h)
-        trackPaint.color = if (checkedState) ON else OFF
+        if (builtForH != height || trackWash.color != (if (checkedState) ON else Color.TRANSPARENT)) {
+            buildTrackShaders(h)
+        }
         canvas.drawRoundRect(rect, r, r, trackPaint)
+        if (checkedState) canvas.drawRoundRect(rect, r, r, trackWash)
+        canvas.drawRoundRect(rect, r, r, rimPaint)
 
         val radius = r - dp(2)
         val cx = if (checkedState) w - r else r
@@ -134,7 +166,7 @@ class GlassSwitch @JvmOverloads constructor(
     }
 
     private companion object {
-        val ON: Int = 0xFFD9A441.toInt()
-        val OFF: Int = 0x26FFFFFF.toInt()
+        // The on wash is the pack's aqua-green, at the alpha that reads as glass rather than paint.
+        val ON: Int = 0x66A8E6C1.toInt()
     }
 }

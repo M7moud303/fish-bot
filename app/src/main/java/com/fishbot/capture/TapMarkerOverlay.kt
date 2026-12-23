@@ -22,9 +22,10 @@ class TapMarkerOverlay(context: Context) : View(context) {
     private data class Dot(val x: Float, val y: Float, val at: Long)
 
     private val dots = ArrayDeque<Dot>()
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#8CC0FF") }
+    // The app's own emerald, the colour that means "the bot did this" everywhere else.
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#10B981") }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#8CC0FF")
+        color = Color.parseColor("#10B981")
         style = Paint.Style.STROKE
         strokeWidth = dp(2f)
     }

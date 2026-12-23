@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The round icon holder: smoke, not a circle. A soft white haze, strongest just inside the
+     middle and gone before the rim, so it dissolves into the card instead of ending on a hairline.
+     No stroke, no glow line. bg_icon_halo_lit is the same shape with the light on, and it is used
+     only where light means state: live capture, a granted permission, a taught account. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:gradientRadius="50%p"
+        android:centerX="50%"
+        android:centerY="50%"
+        android:startColor="#30FFFFFF"
+        android:centerColor="#18FFFFFF"
+        android:endColor="#00FFFFFF" />
+</shape>

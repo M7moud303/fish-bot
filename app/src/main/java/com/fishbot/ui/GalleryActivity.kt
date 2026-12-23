@@ -34,6 +34,7 @@ class GalleryActivity : Activity() {
     private lateinit var btnDeleteSelected: TextView
     private lateinit var btnCancelSelection: TextView
     private lateinit var grid: GridView
+    private lateinit var btnBack: TextView
 
     private val loader = Executors.newFixedThreadPool(2)
 
@@ -48,10 +49,71 @@ class GalleryActivity : Activity() {
     private var adapter: FrameAdapter? = null
     private var pendingDeleteFrames: List<Frame> = emptyList()
     private var retryDeleteAfterApproval = false
+    private var swipe: android.view.GestureDetector? = null
+
+    /** Set while the page is on its way out, so one back press is one page move. */
+    private var closing = false
+
+    /**
+     * Every surface on this page asks the one material for its background, so nothing here is a
+     * leftover chip from the old look. Same rim, same corner, same depth as settings and home.
+     */
+    private fun kitMaterials() {
+        val controls = listOf<TextView>(
+            findViewById(R.id.btnBackGallery),
+            findViewById(R.id.btnSystemGallery),
+            findViewById(R.id.btnCancelSelection),
+            findViewById(R.id.btnDeleteSelected),
+            findViewById(R.id.btnClearAll)
+        )
+        for (c in controls) {
+            c.background = Surface.control(this)
+            com.iosfeel.IosMotion.applyPressEffect(c, pressedScale = 0.97f)
+        }
+        // The destructive pair keeps its words, but wears the same material as everything else.
+        findViewById<TextView>(R.id.btnDeleteSelected).setTextColor(getColor(dev.glasskit.R.color.red))
+        findViewById<TextView>(R.id.btnClearAll).setTextColor(getColor(dev.glasskit.R.color.red))
+        tvCount.setTextColor(getColor(dev.glasskit.R.color.secondary))
+        tvSelectionCount.setTextColor(getColor(dev.glasskit.R.color.secondary))
+        tvEmpty.setTextColor(getColor(dev.glasskit.R.color.secondary))
+    }
+
+    /** A tile is the same rounded rectangle as every other surface, with its picture inside it. */
+    private fun roundTile(view: View) {
+        val radius = 14f * resources.displayMetrics.density
+        view.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(v: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, v.width, v.height, radius)
+            }
+        }
+        view.clipToOutline = true
+    }
+
+    /** One step back: the gallery slides out over the field, and the page below is untouched. */
+    private fun closePage() {
+        if (closing || isFinishing) return
+        closing = true
+        PageTransition.leave(this, findViewById(R.id.galleryRoot)) {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        closePage()
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        swipe?.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
     private var countBeforeDelete = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Back.install(this) { closePage() }
         setContentView(R.layout.activity_gallery)
 
         tvCount = findViewById(R.id.tvCount)
@@ -61,8 +123,23 @@ class GalleryActivity : Activity() {
         btnDeleteSelected = findViewById(R.id.btnDeleteSelected)
         btnCancelSelection = findViewById(R.id.btnCancelSelection)
         grid = findViewById(R.id.gridFrames)
+        // The two edges fade here too, over the grid, so tiles slide under the bars instead of
+        // being cut off at them.
+        EdgeHaze.apply(this, grid)
+        btnBack = findViewById(R.id.btnBackGallery)
+        Chrome.back(btnBack)
 
-        findViewById<ImageView>(R.id.btnBack).setOnClickListener { finish() }
+        // The way back is a control on the page first, and the swipe as well - a gesture is never the
+        // only route out of a page. The page wears the same field and the same material as the rest.
+        AppBackdrop.install(this)
+        EdgeToEdge.setup(this, findViewById(R.id.galleryRoot))
+        swipe = SwipeBetween.detector(
+            this,
+            onBack = { closePage() }
+        )
+        PageTransition.enter(this, findViewById(R.id.galleryRoot))
+        kitMaterials()
+        btnBack.setOnClickListener { closePage() }
         findViewById<TextView>(R.id.btnSystemGallery).setOnClickListener {
             FrameStore.openInSystemGallery(this)
         }
@@ -93,7 +170,8 @@ class GalleryActivity : Activity() {
     private fun load() {
         loader.execute {
             // Clear-all must include every saved image, not only the display-page limit.
-            val found = FrameStore.list(this, Int.MAX_VALUE)
+            // Harness hook: a render run can show the grid without a real MediaStore behind it.
+            val found = previewFrames ?: FrameStore.list(this, Int.MAX_VALUE)
             runOnUiThread {
                 frames.clear()
                 frames.addAll(found)
@@ -130,25 +208,25 @@ class GalleryActivity : Activity() {
 
     private fun confirmClearAll() {
         if (frames.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle(R.string.gallery_clear_title)
-            .setMessage(getString(R.string.gallery_clear_confirm, frames.size))
-            .setNegativeButton(R.string.gallery_cancel, null)
-            .setPositiveButton(R.string.gallery_clear_all) { _, _ ->
-                deleteFrames(frames.toList())
-            }
-            .show()
+        // The app's own dialog, not the system one: a white system panel on a black field is the
+        // one thing on this page that would not belong to the app.
+        GlassDialog.confirm(
+            this,
+            getString(R.string.gallery_clear_title),
+            getString(R.string.gallery_clear_confirm, frames.size),
+            getString(R.string.gallery_clear_all)
+        ) { deleteFrames(frames.toList()) }
     }
 
     private fun deleteSelected() {
         val chosen = frames.filter { it.uri in selected }
         if (chosen.isEmpty()) return
-        AlertDialog.Builder(this)
-            .setTitle(R.string.gallery_delete_title)
-            .setMessage(getString(R.string.gallery_delete_confirm, chosen.size))
-            .setNegativeButton(R.string.gallery_cancel, null)
-            .setPositiveButton(R.string.gallery_delete) { _, _ -> deleteFrames(chosen) }
-            .show()
+        GlassDialog.confirm(
+            this,
+            getString(R.string.gallery_delete_title),
+            getString(R.string.gallery_delete_confirm, chosen.size),
+            getString(R.string.gallery_delete)
+        ) { deleteFrames(chosen) }
     }
 
     private fun deleteFrames(chosen: List<Frame>, preserveCount: Boolean = false) {
@@ -234,13 +312,18 @@ class GalleryActivity : Activity() {
         override fun getItemId(position: Int): Long = frames[position].uri.hashCode().toLong()
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val view = convertView ?: layoutInflater.inflate(R.layout.item_frame, parent, false)
+            val view = convertView ?: layoutInflater.inflate(R.layout.item_frame, parent, false).apply {
+                background = Surface.row(this@GalleryActivity)
+            }
             val frame = frames[position]
             val thumb = view.findViewById<ImageView>(R.id.ivThumb)
             val check = view.findViewById<TextView>(R.id.tvSelected)
             val isSelected = frame.uri in selected
             check.visibility = if (isSelected) View.VISIBLE else View.GONE
             thumb.contentDescription = if (isSelected) getString(R.string.gallery_selected) else frame.name
+            thumb.background = null
+            roundTile(thumb)
+            roundTile(view)
             val key = frame.uri.toString()
             thumb.tag = key
             val cachedThumb = thumbCache.get(key)
@@ -262,5 +345,10 @@ class GalleryActivity : Activity() {
         }
     }
 
-    companion object { private const val REQUEST_DELETE = 4302 }
+    companion object {
+        private const val REQUEST_DELETE = 4302
+
+        /** Set only by the render harness, so the page can be drawn with frames in it. */
+        internal var previewFrames: List<Frame>? = null
+    }
 }

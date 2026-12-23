@@ -23,7 +23,7 @@
         android:gravity="center"
         android:text="✓"
         android:textColor="@color/label"
-        android:textSize="17sp"
+        android:textSize="20sp"
         android:textStyle="bold"
         android:visibility="gone" />
 </FrameLayout>

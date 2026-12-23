@@ -1,0 +1,85 @@
+package com.fishbot.ui
+
+import android.app.Activity
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+
+/**
+ * The 303 mark, once, for every page.
+ *
+ * One rounded rectangle of water glass with the digits sitting crisp above it: the same height, the
+ * same radius, the same tint and the same type wherever it appears. Home wears it as the capture
+ * control; the settings page wears the same rectangle as the page's mark. A page that shows a
+ * bigger, gold, differently-shaped 303 is what made the two screens read as two apps.
+ */
+object Mark303 {
+
+    /** The digits, the radius and the height: the numbers every use of the mark shares. */
+    const val WORD_SP = 24f
+    const val RADIUS_DP = 20f
+    const val HEIGHT_DP = 64
+
+    /** Padding around the digits, and the space the stop mark always reserves beside them. */
+    const val SIDE_DP = 36
+    const val STOP_DP = 22
+
+    /** One glass layer of the mark, in the mark's own gold. Frosted, never saturated. */
+    fun glassLayer(activity: Activity, density: Float): FrostSurface {
+        val surface = Glass.surface(
+            activity,
+            FrostLevel.REGULAR,
+            RADIUS_DP * density,
+            activity.getColor(dev.glasskit.R.color.gold_light)
+        )
+        Glass.applyFrost(surface, FrostLevel.REGULAR, 1.0f)
+        return surface
+    }
+
+    /** The digits. */
+    fun wordmark(activity: Activity): TextView = TextView(activity).apply {
+        text = "303"
+        setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
+        com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.TITLE)
+        setTypeface(typeface, Typeface.BOLD)
+        letterSpacing = 0.02f
+        gravity = Gravity.CENTER
+        layoutParams = FrameLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.CENTER
+        )
+    }
+
+    /**
+     * The mark as a page shows it, with nothing to press. [glass] false gives it the row material
+     * instead of the frosted gold: on a page where every row is a row, the mark is a row too.
+     */
+    fun badge(activity: Activity, glass: Boolean = true): FrameLayout {
+        val density = activity.resources.displayMetrics.density
+        val mark = wordmark(activity)
+        mark.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val badge = FrameLayout(activity)
+        if (glass) {
+            val surface = glassLayer(activity, density)
+            surface.layoutParams = FrameLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT
+            )
+            badge.addView(surface)
+        } else {
+            badge.background = Surface.card(activity)
+        }
+        badge.addView(mark)
+        badge.layoutParams = LinearLayout.LayoutParams(
+            mark.measuredWidth + ((SIDE_DP + STOP_DP) * density).toInt(),
+            (HEIGHT_DP * density).toInt()
+        ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+        return badge
+    }
+}

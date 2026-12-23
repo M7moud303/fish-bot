@@ -1,0 +1,175 @@
+package com.fishbot.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RenderEffect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.Build
+import android.view.View
+import android.widget.FrameLayout
+import kotlin.random.Random
+
+/**
+ * Frosted mist engine, ported from his pro kit into this app's own naming.
+ *
+ * The look is three things: a real Gaussian blur chained with a light saturation boost so the
+ * colours behind the glass glow through instead of going grey; a shared 64x64 grain shader at very
+ * low alpha to stop gradient banding; and a double-tone specular rim, bright along the top edge and
+ * softer at the bottom. Below Android 12 the blur is dropped and the surface stays translucent,
+ * which is the right fallback.
+ *
+ * Cost: the grain shader is built once and shared by every surface. The gradients are rebuilt only
+ * when the surface's size or tint changes, never per frame, and onDraw allocates nothing.
+ */
+enum class FrostLevel(val blurPx: Float, val tintAlpha: Int, val saturation: Float) {
+    ULTRA_THIN(10f, 28, 1.25f),
+    REGULAR(22f, 42, 1.35f),
+    THICK(36f, 60, 1.45f),
+    HEAVY_MIST(52f, 76, 1.50f)
+}
+
+object Glass {
+
+    /** Real hardware frost on the glass layer only; the text lives in a sibling view above it. */
+    fun applyFrost(
+        glassLayer: View,
+        level: FrostLevel = FrostLevel.REGULAR,
+        boost: Float = level.saturation
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val blur = RenderEffect.createBlurEffect(level.blurPx, level.blurPx, Shader.TileMode.MIRROR)
+            val matrix = ColorMatrix().apply { setSaturation(boost) }
+            val sat = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(matrix))
+            glassLayer.setRenderEffect(RenderEffect.createChainEffect(blur, sat))
+        }
+    }
+
+    /**
+     * A control: the glass surface at a frost level and tint, with its content in a sibling layer
+     * above it so the label stays crisp. The rim is drawn by the surface only - never by both.
+     */
+    fun control(
+        context: Context,
+        level: FrostLevel,
+        radiusPx: Float,
+        tint: Int,
+        boost: Float,
+        content: View
+    ): FrameLayout {
+        val wrap = FrameLayout(context)
+        val surface = surface(context, level, radiusPx, tint)
+        wrap.addView(surface, FrameLayout.LayoutParams(-1, -1))
+        wrap.addView(content, FrameLayout.LayoutParams(-1, -1))
+        applyFrost(surface, level, boost)
+        return wrap
+    }
+
+    /** A frosted surface to sit behind content. */
+    fun surface(
+        context: Context,
+        level: FrostLevel = FrostLevel.REGULAR,
+        radiusPx: Float = 56f,
+        tint: Int = Color.WHITE
+    ): FrostSurface = FrostSurface(context, level, radiusPx, tint)
+}
+
+/** The glass itself: tinted mist, shared grain, double rim. Draws with no allocation. */
+class FrostSurface(
+    context: Context,
+    private val level: FrostLevel,
+    private val radius: Float,
+    tint: Int
+) : View(context) {
+
+    private var tint = tint
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2.2f
+    }
+    private val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = grainShader()
+        alpha = 18
+    }
+    private val rect = RectF()
+    private var builtForH = -1
+
+    fun setTint(rgb: Int) {
+        if (rgb == tint) return
+        tint = rgb
+        builtForH = -1
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        if (builtForH != height) buildShaders(height.toFloat())
+        rect.set(1f, 1f, w - 1f, h - 1f)
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+        canvas.drawRoundRect(rect, radius, radius, grainPaint)
+        canvas.drawRoundRect(rect, radius, radius, rimPaint)
+    }
+
+    private fun buildShaders(h: Float) {
+        builtForH = height
+        val r = Color.red(tint)
+        val g = Color.green(tint)
+        val b = Color.blue(tint)
+        val aTop = (level.tintAlpha + 18).coerceIn(0, 140)
+        val aBot = (level.tintAlpha + 6).coerceIn(0, 120)
+        fillPaint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(
+                Color.argb(aTop, r, g, b),
+                Color.argb(level.tintAlpha / 2 + 8, r, g, b),
+                Color.argb(aBot, r, g, b)
+            ),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        rimPaint.shader = LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(
+                Color.argb(175, 255, 255, 255),
+                Color.argb(42, 255, 255, 255),
+                Color.argb(85, 255, 255, 255)
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+
+    companion object {
+        @Volatile
+        private var sharedGrain: BitmapShader? = null
+
+        /** Built once, shared by every frosted surface in the app. */
+        private fun grainShader(): BitmapShader {
+            sharedGrain?.let { return it }
+            val size = 64
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            val rnd = Random(303)
+            for (y in 0 until size) {
+                for (x in 0 until size) {
+                    val v = rnd.nextInt(180, 256)
+                    val a = rnd.nextInt(25, 110)
+                    bmp.setPixel(x, y, Color.argb(a, v, v, v))
+                }
+            }
+            return BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT).also {
+                sharedGrain = it
+            }
+        }
+    }
+}

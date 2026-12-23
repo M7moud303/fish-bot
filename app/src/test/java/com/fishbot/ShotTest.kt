@@ -35,6 +35,9 @@ class ShotTest {
         val method = BubbleService::class.java.getDeclaredMethod("buildPanel")
         method.isAccessible = true
         val panel = method.invoke(service) as View
+        val refresh = BubbleService::class.java.getDeclaredMethod("refreshPanel")
+        refresh.isAccessible = true
+        refresh.invoke(service)
         val density = service.resources.displayMetrics.density
         val panelW = (236 * density).toInt()
         panel.measure(
@@ -56,6 +59,37 @@ class ShotTest {
         }
     }
 
+
+    @Test
+    fun renderPanelBar() {
+        val service = org.robolectric.Robolectric.buildService(BubbleService::class.java).create().get()
+        val build = BubbleService::class.java.getDeclaredMethod("buildPanel")
+        build.isAccessible = true
+        val panel = build.invoke(service) as View
+        val refresh = BubbleService::class.java.getDeclaredMethod("refreshPanel")
+        refresh.isAccessible = true
+        refresh.invoke(service)
+        val toggle = BubbleService::class.java.getDeclaredMethod("toggleBody")
+        toggle.isAccessible = true
+        toggle.invoke(service)
+        val density = service.resources.displayMetrics.density
+        val panelW = (236 * density).toInt()
+        panel.measure(
+            View.MeasureSpec.makeMeasureSpec(panelW, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val panelH = panel.measuredHeight
+        panel.layout(0, 0, panelW, panelH)
+        val pad = (24 * density).toInt()
+        val bitmap = Bitmap.createBitmap(panelW + pad * 2, panelH + pad * 2, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(0xFF1A1A1A.toInt())
+        canvas.translate(pad.toFloat(), pad.toFloat())
+        panel.draw(canvas)
+        FileOutputStream(File("/tmp/render/shot-panel-bar.png")).use {
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+    }
 
     @Test
     fun renderFloating() {
@@ -322,7 +356,7 @@ class ShotTest {
             .put("stats", org.json.JSONObject().put("runs", 6).put("ok", 5).put("failed", 1))
         File(eventDir, "event-1.json").writeText(event.toString(2))
         // Five accounts, each with its own taught icon, which is his real count.
-        for (n in 1..20) {
+        for (n in 1..5) {
             val dirN = File(context.filesDir, "accounts/acc$n").apply { mkdirs() }
             val bmp = Bitmap.createBitmap(120, 120, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
@@ -835,5 +869,186 @@ class ShotTest {
         decor.layout(0, 0, w, h)
         settle()
         draw(decor, w, h, "/tmp/render/shot-home-empty.png")
+    }
+
+    /**
+     * The top edge with the status bar area included. On a device the page is drawn behind the
+     * transparent bar, so the strip at the top is the field itself; the inset here is the only
+     * simulated part, the colour is the real backdrop.
+     */
+    @Test
+    fun renderTopEdge() {
+        val app = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        app.getSharedPreferences("engine", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        GameProfiles.load(app)
+        AccountStore.dir(app, "acc1").deleteRecursively()
+        seedWindow(app, "acc1")
+        app.getSharedPreferences("accounts", android.content.Context.MODE_PRIVATE)
+            .edit().putString("active", "acc1").apply()
+        LiveStatus.onRecordingStopped()
+        TeachDiag.clear()
+
+        val home = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+        val w = home.resources.displayMetrics.widthPixels
+        val h = home.resources.displayMetrics.heightPixels
+        val inset = (24 * home.resources.displayMetrics.density).toInt()
+        home.findViewById<android.view.ViewGroup>(android.R.id.content)
+            .getChildAt(0).setPadding(0, inset, 0, 0)
+        draw(home.window.decorView, w, h, "/tmp/render/shot-edge-home.png")
+
+        val settings = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        settings.findViewById<android.view.ViewGroup>(android.R.id.content)
+            .getChildAt(0).setPadding(0, inset, 0, 0)
+        draw(settings.window.decorView, w, h, "/tmp/render/shot-edge-settings.png")
+
+        val browse = Robolectric.buildActivity(BrowseActivity::class.java).setup().get()
+        browse.findViewById<android.view.ViewGroup>(android.R.id.content)
+            .getChildAt(0).setPadding(0, inset, 0, 0)
+        draw(browse.window.decorView, w, h, "/tmp/render/shot-edge-account.png")
+    }
+
+    /**
+     * A page opened over the one before it: the page underneath is snapshotted and blurred once,
+     * and the new page draws its glass over that. Rendered as the two pages he sees in a row.
+     */
+    @Test
+    fun renderOverBlur() {
+        val app = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        app.getSharedPreferences("engine", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        GameProfiles.load(app)
+        AccountStore.dir(app, "acc1").deleteRecursively()
+        seedWindow(app, "acc1")
+        app.getSharedPreferences("accounts", android.content.Context.MODE_PRIVATE)
+            .edit().putString("active", "acc1").apply()
+        LiveStatus.onRecordingStopped()
+        TeachDiag.clear()
+
+        val home = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+        val w = home.resources.displayMetrics.widthPixels
+        val h = home.resources.displayMetrics.heightPixels
+        draw(home.window.decorView, w, h, "/tmp/render/shot-over-home.png")
+
+        val started = System.nanoTime()
+        val captured = PageBackdrop.capture(home)
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000.0
+        println("backdrop captured: " + captured + " in " + elapsedMs + " ms, blur " + PageBackdrop.lastBlurMs + " ms")
+
+        val settings = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        draw(settings.window.decorView, w, h, "/tmp/render/shot-over-settings.png")
+
+        PageBackdrop.capture(settings)
+        val browse = Robolectric.buildActivity(BrowseActivity::class.java).setup().get()
+        draw(browse.window.decorView, w, h, "/tmp/render/shot-over-accounts.png")
+
+        val gallery = Robolectric.buildActivity(GalleryActivity::class.java).setup().get()
+        draw(gallery.window.decorView, w, h, "/tmp/render/shot-gallery.png")
+    }
+
+    /** The events key open: every event inside one key, with its state and its teach action. */
+    @Test
+    fun renderEventsKeyOpen() {
+        val app = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        app.getSharedPreferences("engine", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        GameProfiles.load(app)
+        AccountStore.dir(app, "acc1").deleteRecursively()
+        seedWindow(app, "acc1")
+        app.getSharedPreferences("accounts", android.content.Context.MODE_PRIVATE)
+            .edit().putString("active", "acc1").apply()
+        LiveStatus.onRecordingStopped()
+        TeachDiag.clear()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+        val decor = activity.window.decorView
+        val w = activity.resources.displayMetrics.widthPixels
+        val h = activity.resources.displayMetrics.heightPixels
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, w, h)
+        settle()
+        // Open the key by pressing it, as he would.
+        val field = HomeActivity::class.java.getDeclaredField("eventsOpen")
+        field.isAccessible = true
+        field.setBoolean(activity, true)
+        val build = HomeActivity::class.java.getDeclaredMethod("build")
+        build.isAccessible = true
+        build.invoke(activity)
+        settle()
+        draw(decor, w, h, "/tmp/render/shot-home-events-open.png")
+    }
+
+    /**
+     * Three strengths of the glass over real app content. The page behind is the settings screen,
+     * not home itself: sampling the same page would draw a blurred copy of the very text that sits
+     * on the card, which is the halo, and that is not what a page opened over another looks like.
+     */
+    @Test
+    fun renderGlassSamples() {
+        val app = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        app.getSharedPreferences("engine", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        GameProfiles.load(app)
+        AccountStore.dir(app, "acc1").deleteRecursively()
+        seedWindow(app, "acc1")
+        app.getSharedPreferences("accounts", android.content.Context.MODE_PRIVATE)
+            .edit().putString("active", "acc1").apply()
+        LiveStatus.onRecordingStopped()
+        TeachDiag.clear()
+
+        // The page that ends up behind: settings, rendered once and known good.
+        val behind = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val w = behind.resources.displayMetrics.widthPixels
+        val h = behind.resources.displayMetrics.heightPixels
+        behind.window.decorView.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        )
+        behind.window.decorView.layout(0, 0, w, h)
+        settle()
+        draw(behind.window.decorView, w, h, "/tmp/render/shot-glass-source.png")
+        val page = android.graphics.BitmapFactory.decodeFile("/tmp/render/shot-glass-source.png")
+        println("glass backdrop adopted: " + PageBackdrop.adopt(page, w))
+
+        for (variant in 0..2) {
+            SoftGlass.variantNow = variant
+            val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+            activity.window.decorView.measure(
+                View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+            )
+            activity.window.decorView.layout(0, 0, w, h)
+            settle()
+            draw(activity.window.decorView, w, h, "/tmp/render/shot-glass-" + variant + ".png")
+        }
+        SoftGlass.variantNow = 1
+    }
+
+    /** Home on the new field: middle strength, specular as a corner bloom, nothing behind but depth. */
+    @Test
+    fun renderGlassField() {
+        val app = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        app.getSharedPreferences("engine", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        GameProfiles.load(app)
+        AccountStore.dir(app, "acc1").deleteRecursively()
+        seedWindow(app, "acc1")
+        app.getSharedPreferences("accounts", android.content.Context.MODE_PRIVATE)
+            .edit().putString("active", "acc1").apply()
+        LiveStatus.onRecordingStopped()
+        TeachDiag.clear()
+        SoftGlass.variantNow = 1
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
+        val w = activity.resources.displayMetrics.widthPixels
+        val h = activity.resources.displayMetrics.heightPixels
+        activity.window.decorView.measure(
+            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        )
+        activity.window.decorView.layout(0, 0, w, h)
+        settle()
+        draw(activity.window.decorView, w, h, "/tmp/render/shot-glass-field.png")
     }
 }

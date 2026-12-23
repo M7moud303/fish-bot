@@ -38,6 +38,20 @@ object OverlayWindows {
         }
 
     /** The open panel: sized to itself, never to the screen, and only modal inside its own box. */
+    /**
+     * Real cross-window blur behind an overlay, on the versions that have it (Android 12 and up).
+     * Below that there is no way to blur another app's pixels, so the panel falls back to its own
+     * field and glows inside the glass. Wrapped, because a device that does not allow it simply
+     * ignores the request instead of failing.
+     */
+    private fun WindowManager.LayoutParams.blurBehind(radiusDp: Int) {
+        if (android.os.Build.VERSION.SDK_INT < 31) return
+        runCatching {
+            flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+            blurBehindRadius = radiusDp
+        }
+    }
+
     fun panel(width: Int, height: Int, x: Int, y: Int): WindowManager.LayoutParams =
         WindowManager.LayoutParams(
             width,
@@ -51,6 +65,7 @@ object OverlayWindows {
             gravity = Gravity.TOP or Gravity.START
             this.x = x
             this.y = y
+            blurBehind(20)
         }
 
     /**

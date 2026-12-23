@@ -1,0 +1,152 @@
+package com.fishbot.ui
+
+import android.content.Context
+import android.graphics.drawable.Drawable
+
+/**
+ * The one place a surface asks for what it should look like.
+ *
+ * Every window the app draws - the pages, the overlay bubble, the bubble's panel, the 303 mark -
+ * asks here for the field, the material and the state colour, instead of each one painting its own
+ * copy. That is the rule that came out of the settings page coming out in two different materials in
+ * two different blocks: one material, referenced from one place.
+ */
+object Surface {
+
+    /** The states the app can be in. Nothing draws a state it did not get from here. */
+    enum class State { REST, RUNNING, RECORDING, PAUSED, FAILURE }
+
+    /** The state the app is in right now, read from the capture service. */
+    fun state(): State = when {
+        !com.fishbot.capture.CaptureService.running -> State.REST
+        com.fishbot.capture.CaptureService.paused -> State.PAUSED
+        com.fishbot.capture.CaptureService.recording -> State.RECORDING
+        else -> State.RUNNING
+    }
+
+    /**
+     * The colour that means this state, on the mark, on the bubble, in the panel header. The values
+     * come from the one system file, IosFullSystemComplete.kt, so a state can never be a different
+     * colour in two places.
+     */
+    fun stateColor(context: Context, state: State): Int = when (state) {
+        State.REST -> com.iosfeel.IosColors.textSecondary(context)
+        State.RUNNING -> com.iosfeel.IosColors.green(context)
+        State.RECORDING -> com.iosfeel.IosColors.green(context)
+        State.PAUSED -> com.iosfeel.IosColors.ORANGE_DARK
+        State.FAILURE -> com.iosfeel.IosColors.red(context)
+    }
+
+    /**
+     * The overlay's fill: the app's dark glass held back enough that the game shows through it, but
+     * a notch firmer than the pages so the panel stays easy to read over whatever is behind it.
+     */
+    val PANEL_FILL = 0xC2181A1F.toInt()
+
+    /**
+     * The card, as the reference has it: a flat dark translucency with no inner sheen at all, and a
+     * single hairline edge that carries the light. The fill is one value top to bottom on purpose -
+     * a gradient inside the card is what read as a shine sitting on the glass.
+     */
+    /** His table, locked: card fill 76%, secondary 68%, pressed 85% while touched. */
+    private val ROW_FILL = 0xC2181A1F.toInt()
+    private val ROW_FILL_BOTTOM = 0xC2181A1F.toInt()
+    private val SECONDARY_FILL = 0xAD1C1E24.toInt()
+    private val PRESSED_FILL = 0xD924272F.toInt()
+    private val RIM_TOP = 0x2EFFFFFF
+    private const val RIM_BOTTOM = 0x0DFFFFFF
+    /** The specular: 8% white at the top edge, gone by 35% of the card's height. */
+    private const val SPECULAR = 0x14FFFFFF
+    /** The inner divider: 12% white, half a dp. */
+    const val DIVIDER = 0x1FFFFFFF
+    private const val HIGHLIGHT = 0x33FFFFFF
+
+    /** The reference's gold, for the one control that is active. */
+    const val GOLD = 0xFFD4AF37.toInt()
+
+    /** The kit's continuous corner for a row, and a calmer one for a tall panel. */
+    private const val CARD_RADIUS_DP = 22f
+    private const val ROW_RADIUS_DP = 14f
+    private const val KPI_RADIUS_DP = 18f
+    private const val ICON_RADIUS_DP = 10f
+
+    /**
+     * The row material: a normal rectangle, corners rounded a little, one fill and a two-tone edge.
+     * The corner radius is small on purpose - he asked for a plain rounded rectangle, not a pill -
+     * and the edge is drawn inside the bounds so nothing is ever clipped at a corner.
+     */
+    fun row(context: Context): Drawable = stateful(
+        context,
+        material(context, ROW_FILL, ROW_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR),
+        material(context, PRESSED_FILL, ROW_RADIUS_DP, fillBottom = PRESSED_FILL, specular = SPECULAR)
+    )
+
+    /** A card: the same material at the card radius, with the specular the table asks for. */
+    fun card(context: Context): Drawable = stateful(
+        context,
+        material(context, ROW_FILL, CARD_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR),
+        material(context, PRESSED_FILL, CARD_RADIUS_DP, fillBottom = PRESSED_FILL, specular = SPECULAR)
+    )
+
+    /** A KPI card: 68% fill, 18dp. */
+    fun kpi(context: Context): Drawable =
+        material(context, SECONDARY_FILL, KPI_RADIUS_DP, fillBottom = SECONDARY_FILL, specular = SPECULAR)
+
+    /** The background behind a row icon: 10dp. */
+    fun iconBg(context: Context): Drawable = material(context, 0x1FFFFFFF, ICON_RADIUS_DP)
+
+    /** The inner divider: 12% white, half a dp. */
+    fun divider(context: Context): Drawable = material(context, DIVIDER, 0f, rimTop = 0, rimBottom = 0)
+
+    /** A control: the same material one step lighter, so "this opens something" reads at a glance. */
+    fun control(context: Context): Drawable = stateful(
+        context,
+        material(context, SECONDARY_FILL, ROW_RADIUS_DP, fillBottom = SECONDARY_FILL),
+        material(context, PRESSED_FILL, ROW_RADIUS_DP, fillBottom = PRESSED_FILL)
+    )
+
+    /** The active choice: the same material with the reference gold on its edge. */
+    fun gold(context: Context): Drawable = stateful(
+        context,
+        material(context, 0x1AD4AF37, ROW_RADIUS_DP, rimTop = 0x8CD4AF37.toInt(), rimBottom = 0x8CD4AF37.toInt()),
+        material(context, 0x2ED4AF37, ROW_RADIUS_DP, rimTop = 0x8CD4AF37.toInt(), rimBottom = 0x8CD4AF37.toInt())
+    )
+
+    /** A plain round dot, for a live indicator. */
+    fun dot(context: Context, color: Int): Drawable = material(context, color, -1f, rimTop = 0, rimBottom = 0)
+
+    /** A round holder for an icon. */
+    fun disc(context: Context, lit: Boolean): Drawable =
+        material(context, if (lit) 0x3DF2D79E else 0x1EFFFFFF, -1f)
+
+    /** The overlay's surfaces: the same rectangle, a little more rounded, filled to read over a game. */
+    fun panel(context: Context, fill: Int = PANEL_FILL, radiusDp: Float = CARD_RADIUS_DP): Drawable =
+        material(context, fill, radiusDp, specular = SPECULAR)
+
+    private fun material(
+        context: Context,
+        fill: Int,
+        radiusDp: Float,
+        rimTop: Int = RIM_TOP,
+        rimBottom: Int = RIM_BOTTOM,
+        fillBottom: Int = fill,
+        specular: Int = 0
+    ): Drawable {
+        val d = context.resources.displayMetrics.density
+        // A hairline: 1dp at most, so the card is defined by a line and not by a band.
+        return RowDrawable(fill, fillBottom, radiusDp * d, rimTop, rimBottom, d * 1.0f, specular)
+    }
+
+    /** The pressed fill only while a finger is on it, and no ripple anywhere. */
+    private fun stateful(context: Context, rest: Drawable, pressed: Drawable): Drawable =
+        android.graphics.drawable.StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), pressed)
+            addState(intArrayOf(), rest)
+        }
+
+    /** The round icon holder: a feathered haze, never a hairline. */
+    fun disc(lit: Boolean = false): Drawable = SmokeDisc(lit)
+
+    /** The field, for a window that is not a page. */
+    fun field(): AppBackdrop = AppBackdrop.field()
+}

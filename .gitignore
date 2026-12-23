@@ -5,3 +5,15 @@ debug.keystore.b64
 *.jks
 *.keystore
 .gradle/
+
+# Build output, local machine paths and anything that carries a secret.
+build/
+app/build/
+local.properties
+*.apk
+*.bin
+.git-credentials
+credentials
+.idea/
+.kotlin/
+captures/

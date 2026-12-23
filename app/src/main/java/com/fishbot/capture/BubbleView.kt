@@ -25,7 +25,15 @@ class BubbleView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x59000000 }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var edgeShader: RadialGradient? = null
+    private var edgeRadius = 0f
+
+    init {
+        // The bubble is the same glass as every row in the app: the kit's squircle at its roundest,
+        // with the kit's rim and its fixed highlight. Nothing is painted per frame but the glyph.
+        background = Surface.disc(context, false)
+    }
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
     private val gloss = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -33,13 +41,43 @@ class BubbleView @JvmOverloads constructor(
         strokeWidth = dp(1.2f)
         color = 0x59FFFFFF
     }
-    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD9A441.toInt() }
+    private val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF8D9BB0.toInt() }
     private val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF453A.toInt() }
     private val clip = RectF()
     private val glyphPath = android.graphics.Path()
 
     private var shaderState = -1
     private var shaderRadius = 0f
+
+    /** Where the specular light sits, 0..1 across the disc; moved by the finger, never per frame. */
+    private var lightX = com.fishbot.ui.GlassBody.REST_X
+    private var lightY = com.fishbot.ui.GlassBody.REST_Y
+
+    /** The finger is on the glass: the light follows it, and comes back on release. */
+    fun lightAt(x: Float, y: Float) {
+        val w = width.coerceAtLeast(1).toFloat()
+        val h = height.coerceAtLeast(1).toFloat()
+        lightX = (x / w).coerceIn(0.05f, 0.95f)
+        lightY = (y / h).coerceIn(0.05f, 0.95f)
+        moveKitLight()
+        invalidate()
+    }
+
+    /** The kit's highlight moves with the finger and nothing else. */
+    private fun moveKitLight() {
+        val squircle = background as? com.iosfeel.SquircleDrawable ?: return
+        squircle.highlightBiasX = lightX * 2f - 1f
+        squircle.highlightBiasY = lightY * 2f - 1f
+        background = squircle
+    }
+
+    fun lightRest() {
+        if (lightX == com.fishbot.ui.GlassBody.REST_X && lightY == com.fishbot.ui.GlassBody.REST_Y) return
+        lightX = com.fishbot.ui.GlassBody.REST_X
+        lightY = com.fishbot.ui.GlassBody.REST_Y
+        moveKitLight()
+        invalidate()
+    }
 
     var state: Int = IDLE
         set(value) {
@@ -52,10 +90,17 @@ class BubbleView @JvmOverloads constructor(
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
 
-    /** Dark warm glass body; the state shows through the glyph, not a colour fill. */
-    private fun baseColor(): Int = 0xFF17140F.toInt()
+    /** The same neutral glass the rest of the app wears: no warm tint of its own. */
+    private fun baseColor(): Int = 0xE0101418.toInt()
 
-    private fun lightColor(): Int = 0xFF2C2620.toInt()
+    private fun lightColor(): Int = 0xFF1E242B.toInt()
+
+    /** The glyph carries the state, the way the 303 rectangle does. */
+    private fun stateColor(): Int = when (state) {
+        PAUSED -> Surface.stateColor(context, Surface.State.PAUSED)
+        RECORDING, CAPTURING -> Surface.stateColor(context, Surface.State.RUNNING)
+        else -> Surface.stateColor(context, Surface.State.REST)
+    }
 
     override fun onDraw(canvas: Canvas) {
         val cx = width / 2f
@@ -63,41 +108,7 @@ class BubbleView @JvmOverloads constructor(
         val r = minOf(cx, cy) - dp(7f)
         if (r <= 0f) return
 
-        // Soft shadow under the disc.
-        canvas.drawCircle(cx, cy + dp(2f), r * 0.98f, shadow)
-
-        if (shaderState != state || shaderRadius != r) {
-            body.shader = RadialGradient(
-                cx - r * 0.35f, cy - r * 0.45f, r * 1.75f,
-                intArrayOf(lightColor(), baseColor()),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            shaderState = state
-            shaderRadius = r
-        }
-        canvas.drawCircle(cx, cy, r, body)
-
-        // Glass gloss: a soft white wash across the top half.
-        clip.set(cx - r, cy - r, cx + r, cy + r)
-        canvas.save()
-        canvas.clipRect(clip)
-        gloss.shader = android.graphics.LinearGradient(
-            0f, cy - r, 0f, cy + r * 0.30f,
-            0x26FFD98A, 0x00FFD98A, Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, r, gloss)
-        canvas.restore()
-
-        // Same edge light as the panels: a segment on the top and one on the bottom, nothing on
-        // the sides, so the disc reads as glass instead of a drawn ring.
-        clip.set(cx - r + dp(0.6f), cy - r + dp(0.6f), cx + r - dp(0.6f), cy + r - dp(0.6f))
-        ring.strokeWidth = dp(1.1f)
-        ring.color = 0x40FFFFFF
-        canvas.drawArc(clip, 248f, 44f, false, ring)
-        ring.color = 0x2BFFFFFF
-        canvas.drawArc(clip, 68f, 44f, false, ring)
-
+        glyph.color = stateColor()
         // A glyph is always drawn, so the bubble never reads as an empty circle:
         // pause bars while capturing, a play triangle when stopped or paused, a dot while recording.
         canvas.save()

@@ -8,17 +8,22 @@ import com.fishbot.store.*
 
 import android.app.Activity
 import android.content.Intent
+import android.media.projection.MediaProjectionManager
 import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.iosfeel.IosTypography
+import com.iosfeel.IosTypography.Style
 
 /**
  * The one screen: what the app is doing right now, three figures, one action worth pressing, and the
@@ -31,8 +36,17 @@ import android.widget.TextView
 class HomeActivity : Activity() {
 
     private lateinit var root: LinearLayout
-    private lateinit var dot: ImageView
-    private lateinit var statusTitle: TextView
+    private lateinit var wordmark: TextView
+    private lateinit var badge: FrameLayout
+    /** The one word the capsule shows while the bot is working. */
+    private lateinit var liveLabel: TextView
+    private lateinit var stopMark: TextView
+    private lateinit var badgeGlassA: GlassView
+    private lateinit var badgeGlassB: GlassView
+    private var badgeShowsA = true
+    private var badgeRes = 0
+    private var consentPending = false
+    private var pendingBadgeStart = false
     private lateinit var statusSub: TextView
     private lateinit var warnLine: TextView
     private lateinit var metricCapture: LinearLayout
@@ -44,6 +58,24 @@ class HomeActivity : Activity() {
     private var rows: List<EventRow> = emptyList()
     private var rowsLoaded = false
 
+    // The two selectors: which event the run action points at, and which account is chosen.
+    private var chosenRowId: String? = null
+    /**
+     * The events are the first thing on the page: the list starts open, one row per event, and
+     * folds back to its key with a tap. It is the only thing on this screen he has asked for by
+     * name, so it does not start hidden behind a key.
+     */
+    private var eventsOpen = true
+    /** Which event row is open. One at a time: opening another closes the one before it. */
+    private var openEventId: String? = null
+    /** The one field behind the page. */
+    private var field: AppBackdrop? = null
+    /** The capsule's resting width, so the live word grows it and never moves what is below. */
+    private var badgeRestWidth = 0
+    private var liveShown = false
+    private var runOpen = false
+    private var accountsOpen = false
+
     private val ticker = object : Runnable {
         override fun run() {
             renderStatus()
@@ -53,18 +85,36 @@ class HomeActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Predictive back on 13+, the same double-press guard as before on every version.
+        Back.install(this) { pressBack() }
         Crash.install(this)
         val scroll = ScrollView(this)
-        // The field the glass sits on: static, cached, no blur and no per-frame work.
-        scroll.background = ObsidianBackdrop()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(24), dp(16), dp(96))
         }
         scroll.addView(root)
         setContentView(scroll)
+        // The field the glass sits on: one surface for the whole app, behind every page, drawn by
+        // the page container rather than painted per page. Nothing blurs and nothing runs per frame.
+        // It goes on after the page is set, or the page's own content lands on top of the glows.
+        field = AppBackdrop.install(this)
+        // The field runs from the top edge to the bottom edge, status bar included.
+        EdgeToEdge.setup(this, scroll)
+        // The two edges fade, so cards slide under the bars instead of being cut at them.
+        EdgeHaze.apply(this, scroll)
+        // The settings page is one swipe away, in either direction, and an open panel or a running
+        // capture never takes the gesture away from him.
+        swipe = SwipeBetween.detector(
+            this,
+            onForward = { openSettings() },
+            // Left to right is the way back: the panel on top closes first, and only when nothing
+            // is open does it leave the page. A panel being open never takes the gesture away.
+            onBack = { if (!closeTopPanel()) openSettings() }
+        )
         build()
         refresh()
+        PageTransition.enter(this, scroll)
     }
 
     override fun onResume() {
@@ -107,13 +157,29 @@ class HomeActivity : Activity() {
     }
 
     private var backPressedAt = 0L
+    private var swipe: android.view.GestureDetector? = null
+
+    /**
+     * Every touch passes the page detector first, so a swipe works over anything on the page,
+     * including a row inside an open panel.
+     */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        swipe?.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
 
     /** On the main screen back never leaves by accident: it says so once, then closes. */
     @Suppress("DEPRECATION")
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        pressBack()
+    }
+
+    /** Home lets the app exit, but not on the first press: the message says press again. */
+    private fun pressBack() {
         val now = System.currentTimeMillis()
         if (now - backPressedAt < 2000L) {
-            super.onBackPressed()
+            finish()
             return
         }
         backPressedAt = now
@@ -123,10 +189,19 @@ class HomeActivity : Activity() {
     // ---------------------------------------------------------------- the screen
 
     private fun build() {
+        // The render harness opens the list so the accordion can be looked at; nothing sets this in
+        // the app itself.
+        // The render harness asks for one of the two shapes of this page; nothing sets it in the
+        // app itself, where the list simply starts open and he folds it.
+        if (forceList >= 0) {
+            eventsOpen = forceList == 1
+            if (eventsOpen && openEventId == null && rows.isNotEmpty()) openEventId = rows.first().id
+        }
         root.removeAllViews()
-        root.addView(headerCard())
+        root.addView(headerBlock())
         root.addView(metricsRow())
-        root.addView(primaryAction())
+        root.addView(accountSelector())
+        root.addView(runSelector())
         if (!rowsLoaded) {
             renderStatus()
             return
@@ -137,92 +212,146 @@ class HomeActivity : Activity() {
             renderStatus()
             return
         }
-        root.addView(sectionLabel(getString(R.string.home_section_events, rows.size)))
-        val primaryRow = rows.firstOrNull { it.pathTaught && !it.benched }
-        for (row in rows) root.addView(rowCard(row, isPrimary = row.id == primaryRow?.id))
+        root.addView(eventsKey())
+        root.addView(settingsRow())
         // The state belongs on the first frame, not one tick later.
         renderStatus()
     }
 
-    /** Wordmark, state, and every line that tells him something is wrong - all inside one card. */
-    private fun headerCard(): LinearLayout {
-        // With no sub-lines and no warning there is nothing under the state, so the card hugs the
-        // wordmark instead of holding an empty band.
-        val hasDetail = LiveStatus.lines().isNotBlank() || TeachDiag.line.isNotBlank() ||
-            Crash.last(this).isNotBlank()
-        val padV = if (hasDetail) dp(14) else dp(8)
-        val card = LinearLayout(this).apply {
+    /**
+     * The wordmark alone, floating at the top centre: no surface, no label, no button. The digits
+     * carry the state colour and nothing else on the page wears it.
+     */
+    private fun headerBlock(): LinearLayout {
+        val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_panel)
-            setPadding(dp(16), padV, dp(16), padV)
+            setPadding(dp(16), dp(14), dp(16), dp(10))
+            clipChildren = true
+            clipToPadding = true
         }
-        card.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        )
 
-        val top = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+        // The badge: the number in a small rounded rectangle that hugs the digits, state colour on
+        // the edge. The height stays 64dp so nothing below it moves; the width follows the digits.
+        badge = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(64)
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
         }
-        val wordmark = TextView(this).apply {
+        // Water glass: a blurred glass layer carries the fill and the state colour, the digits sit
+        // above it crisp. Below Android 12 the same drawable is plain glass with no blur.
+        // Two glass layers so the state colour can cross-fade: the incoming layer fades up over
+        // the outgoing one, quick and flat - no bounce, no glow.
+        val glassLp = FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        )
+        // The same 5-layer glass the bubble wears: clear body, refraction rim, specular light.
+        // Two layers so the state colour can cross-fade between them.
+        badgeGlassA = GlassView(this, Mark303.RADIUS_DP).apply { layoutParams = glassLp }
+        badgeGlassB = GlassView(this, Mark303.RADIUS_DP).apply {
+            layoutParams = glassLp
+            alpha = 0f
+        }
+        badge.addView(badgeGlassA)
+        badge.addView(badgeGlassB)
+        badgeRes = 0
+        wordmark = TextView(this).apply {
             text = "303"
             setTextColor(getColor(dev.glasskit.R.color.label))
-            textSize = 28f
+            textSize = Mark303.WORD_SP
             setTypeface(typeface, Typeface.BOLD)
             letterSpacing = 0.02f
+            gravity = Gravity.CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
         }
-        top.addView(wordmark, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        val gear = android.widget.ImageButton(this).apply {
-            setImageResource(com.fishbot.R.drawable.ic_settings)
-            setBackgroundResource(dev.glasskit.R.drawable.bg_circle)
-            layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-            contentDescription = "الإعدادات"
-            setOnClickListener { startActivity(Intent(this@HomeActivity, MainActivity::class.java)) }
-        }
-        top.addView(gear)
-        card.addView(top)
+        // The rectangle hugs the digits: width comes from the number itself, with the stop-mark
+        // space always reserved so a state change never resizes it.
+        wordmark.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        badge.layoutParams = LinearLayout.LayoutParams(
+            wordmark.measuredWidth + dp(Mark303.SIDE_DP) + dp(Mark303.STOP_DP),
+            dp(Mark303.HEIGHT_DP)
+        ).apply { gravity = Gravity.CENTER_HORIZONTAL }
 
-        val state = LinearLayout(this).apply {
+        // The badge is the capture control: a tap starts the session (system consent first) and a
+        // tap while it runs ends it. The stop mark is the affordance; the edge colour is the state.
+        val badgeRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            setPadding(0, if (hasDetail) dp(12) else dp(6), 0, 0)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), 0, dp(12), 0)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER
+            )
         }
-        dot = ImageView(this).apply {
-            setImageResource(com.fishbot.R.drawable.ic_status_dot_off)
-            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) }
+        // The live indicator: a soft round dot in the state colour, in a fixed slot so the chip
+        // never grows or spills. It pulses while the bot works, the way the phone's own does.
+        stopMark = TextView(this).apply {
+            text = ""
+            background = Surface.dot(this@HomeActivity, getColor(dev.glasskit.R.color.emerald_light))
+            layoutParams = LinearLayout.LayoutParams(dp(9), dp(9)).apply {
+                marginStart = dp(8)
+                marginEnd = dp(2)
+            }
+            visibility = android.view.View.GONE
         }
-        state.addView(dot)
-        statusTitle = TextView(this).apply {
+        badgeRow.addView(wordmark)
+        badgeRow.addView(stopMark)
+        // The capsule widens to say what the bot is doing, the way the island does: 303 alone at
+        // rest, 303 plus one live word while it works. The tap stays the capture control.
+        liveLabel = TextView(this).apply {
+            text = ""
             setTextColor(getColor(dev.glasskit.R.color.label))
-            textSize = 15f
+            IosTypography.apply(this, Style.CAPTION)
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(8), 0, 0, 0)
+            visibility = android.view.View.GONE
         }
-        state.addView(statusTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        card.addView(state)
+        badgeRow.addView(liveLabel)
+        badge.addView(badgeRow)
+        // Nothing inside the chip may be drawn outside it.
+        badge.clipChildren = true
+        badge.isClickable = true
+        badge.setOnClickListener { onBadgeTap() }
+        // A fresh badge starts at rest: the page rebuilds on every refresh, and the capsule's own
+        // width must be measured again for the new view.
+        badgeRestWidth = 0
+        liveShown = false
+        head.addView(badge)
 
         statusSub = TextView(this).apply {
             setTextColor(getColor(dev.glasskit.R.color.muted))
-            textSize = 12f
-            setPadding(0, dp(6), 0, 0)
+            IosTypography.apply(this, Style.CAPTION)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(8), 0, 0)
+            maxLines = 3
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        card.addView(statusSub)
+        head.addView(statusSub)
 
         warnLine = TextView(this).apply {
             setTextColor(getColor(dev.glasskit.R.color.amber))
-            textSize = 12f
+            IosTypography.apply(this, Style.CAPTION)
+            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(6), 0, 0)
             visibility = android.view.View.GONE
         }
-        card.addView(warnLine)
+        head.addView(warnLine)
 
         val lastCrash = Crash.last(this)
         if (lastCrash.isNotBlank()) {
-            card.addView(
+            head.addView(
                 TextView(this).apply {
                     text = getString(R.string.home_crash_line, lastCrash)
                     setTextColor(getColor(dev.glasskit.R.color.rose))
-                    textSize = 12f
+                    IosTypography.apply(this, Style.CAPTION)
+                    gravity = Gravity.CENTER_HORIZONTAL
                     setPadding(0, dp(6), 0, 0)
                     isClickable = true
                     setOnClickListener {
@@ -232,7 +361,7 @@ class HomeActivity : Activity() {
                 }
             )
         }
-        return card
+        return head
     }
 
     /** Three figures, all of them counted: taught rows, taught steps, and whether capture is live. */
@@ -243,31 +372,42 @@ class HomeActivity : Activity() {
         }
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12) }
+        ).apply { topMargin = dp(20) }
 
         val steps = rows.sumOf { it.path.size }
         row.addView(metric("${rows.size}", "الأحداث"), weight())
         row.addView(metric("$steps", getString(R.string.home_metrics_steps)), weight())
-        metricCapture = metric("${LiveStatus.framesThisSession()}", getString(R.string.home_metrics_frames))
+        metricCapture = metric("${LiveStatus.framesThisSession()}", getString(R.string.home_metrics_frames_session))
         row.addView(metricCapture, weight())
         return row
     }
 
+    /**
+     * The one row material, the same drawable the settings page wears: same fill, same radius, same
+     * hairline, no shadow - so nothing can spill over the row above it.
+     */
+    private fun surface(): android.graphics.drawable.Drawable = Surface.row(this)
+
+    /** A control: one step lighter than a readout, so "this opens something" reads at a glance. */
+    private fun control(): android.graphics.drawable.Drawable = Surface.control(this)
+
     private fun weight() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         .apply { marginStart = dp(6); marginEnd = dp(6) }
 
+    /** One readout of the three at the top: the value, and what it counts. */
     private fun metric(value: String, caption: String): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = surface()
             setPadding(dp(8), dp(12), dp(8), dp(12))
+            com.iosfeel.IosMotion.applyPressEffect(this)
         }
         box.addView(
             TextView(this).apply {
                 text = value
                 setTextColor(getColor(dev.glasskit.R.color.label))
-                textSize = 18f
+                IosTypography.apply(this, Style.TITLE)
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER_HORIZONTAL
             }
@@ -275,8 +415,8 @@ class HomeActivity : Activity() {
         box.addView(
             TextView(this).apply {
                 text = caption
-                setTextColor(getColor(dev.glasskit.R.color.muted))
-                textSize = 11f
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
+                IosTypography.apply(this, Style.CAPTION)
                 gravity = Gravity.CENTER_HORIZONTAL
                 setPadding(0, dp(2), 0, 0)
             }
@@ -284,80 +424,522 @@ class HomeActivity : Activity() {
         return box
     }
 
+    /** The round icon holder, in the kit's roundest squircle. */
+    private fun circle(lit: Boolean): android.graphics.drawable.Drawable = Surface.disc(this, lit)
+
+    /**
+     * The active event: an ordinary row with the gold on its edge. It used to be a filled gold
+     * capsule, which read as a block laid over the row above it.
+     */
+    private fun gold(): android.graphics.drawable.Drawable = Surface.gold(this)
+
+
     /**
      * One action, and only one. It is the teach when nothing is taught, and the run of the row that
      * has a path when there is one; its caption says which row, so its meaning is never a guess.
      */
-    private fun primaryAction(): LinearLayout {
+    /**
+     * Closes whatever is open on the page and says whether it did. The way back always works, and
+     * with a panel open the way back is the panel closing rather than the page changing.
+     */
+    private fun closeTopPanel(): Boolean {
+        if (!eventsOpen && !runOpen && !accountsOpen) return false
+        eventsOpen = false
+        runOpen = false
+        accountsOpen = false
+        build()
+        return true
+    }
+
+    /** The swipe is the only way to the settings page now: no gear, no dots, no substitute. */
+    private fun openSettings() {
+        if (isFinishing) return
+        startActivity(Intent(this, MainActivity::class.java))
+        // The page move is drawn by the app (PageTransition), so the platform's own window
+        // animation is switched off: one move, always the same one.
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
+    }
+
+    /**
+     * The account the run will happen on: it always shows the current one, and tapping it opens the
+     * list in place. Same shape as the run selector below it, so there is one idea on this screen.
+     */
+    private fun accountSelector(): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) }
 
-        val runnable = rows.firstOrNull { it.pathTaught && !it.benched }
-        val button = Button(this).apply {
-            text = when {
-                runnable != null -> getString(R.string.home_run_row, runnable.name)
-                else -> getString(R.string.home_action_teach)
-            }
-            textSize = 16f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(getColor(dev.glasskit.R.color.bg))
-            setBackgroundResource(com.fishbot.R.drawable.bg_primary)
-            minWidth = 0
-            minHeight = 0
-            stateListAnimator = null
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-            )
-            setOnClickListener {
-                if (runnable != null) runRow(runnable) else askRowName()
-            }
+        val count = AccountStore.count(this)
+        val taughtAccounts = (1..count).map { "acc$it" }.filter { AccountStore.identityFromScreen(this, it) }
+        val active = AccountStore.active(this)
+        val value = when {
+            taughtAccounts.isEmpty() -> "مفيش حساب متعلّم لسه"
+            else -> AccountStore.label(this, active)
         }
-        box.addView(button)
-        // A caption appears only when it says something the button does not: a button that already
-        // names the row does not need the name said again underneath it.
-        val caption = when {
-            runnable != null -> ""
-            rows.isEmpty() -> "مفيش صفوف لسه — ابدأ بتعليم أول صف"
-            else -> "الصفوف دي محتاجة مسار — علّم واحد منهم"
-        }
-        if (caption.isNotEmpty()) {
-            box.addView(
-                TextView(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                    )
-                    gravity = Gravity.START
-                    text = caption
-                    setTextColor(getColor(dev.glasskit.R.color.muted))
-                    textSize = 11f
-                    setPadding(dp(4), dp(6), dp(4), 0)
+
+        box.addView(
+            selectorRow(
+                title = "الحساب",
+                value = value,
+                open = accountsOpen,
+                iconRes = com.fishbot.R.drawable.ic_line_person,
+                lit = taughtAccounts.isNotEmpty(),
+                onTap = {
+                    if (taughtAccounts.isNotEmpty()) {
+                        accountsOpen = !accountsOpen
+                        build()
+                    } else {
+                        Say.show(this, "علّم حساب من صفحة الحسابات الأول")
+                    }
                 }
             )
+        )
+        if (accountsOpen) {
+            for (id in taughtAccounts) {
+                box.addView(
+                    optionRow(
+                        text = AccountStore.label(this, id) + if (id == active) " ✓" else "",
+                        onTap = {
+                            AccountStore.setActive(this, id)
+                            accountsOpen = false
+                            build()
+                            refresh()
+                        }
+                    )
+                )
+            }
         }
         return box
     }
 
-    /** One row, one secondary action. It never takes the weight of the primary button. */
-    private fun rowCard(row: EventRow, isPrimary: Boolean): LinearLayout {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-        }
-        card.layoutParams = LinearLayout.LayoutParams(
+    /**
+     * The run selector: it always shows the event the run action points at, with a chevron. Tapping
+     * it opens the taught events in place; choosing one folds the list back up and the selector
+     * shows that event. With nothing taught it falls back to teaching a new row.
+     */
+    private fun runSelector(): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(8) }
 
-        card.addView(
+        val runnable = rows.filter { it.pathTaught && !it.benched }
+        val chosen = runnable.firstOrNull { it.id == chosenRowId } ?: runnable.firstOrNull()
+        if (chosen != null) chosenRowId = chosen.id
+
+        if (chosen == null) {
+            // Nothing to choose: the one action is teaching the first row.
+            box.addView(
+                Button(this).apply {
+                    text = getString(R.string.home_action_teach)
+                    IosTypography.apply(this, Style.HEADLINE)
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(getColor(dev.glasskit.R.color.gold_light))
+                    background = gold()
+                    minWidth = 0
+                    minHeight = 0
+                    stateListAnimator = null
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+                    )
+                    setOnClickListener { askRowName() }
+                }
+            )
+            box.addView(
+                TextView(this).apply {
+                    text = if (rows.isEmpty()) getString(R.string.home_action_teach_hint)
+                    else getString(R.string.home_action_teach_one)
+                    setTextColor(getColor(dev.glasskit.R.color.muted))
+                    IosTypography.apply(this, Style.CAPTION)
+                    setPadding(dp(4), dp(6), dp(4), 0)
+                }
+            )
+            return box
+        }
+
+        box.addView(primaryRun(chosen))
+        if (runOpen) {
+            for (row in runnable) {
+                box.addView(
+                    optionRow(
+                        text = row.name + if (row.id == chosen.id) " ✓" else "",
+                        onTap = {
+                            chosenRowId = row.id
+                            runOpen = false
+                            build()
+                        }
+                    )
+                )
+            }
+        }
+        return box
+    }
+
+    /**
+     * The one primary action, and it still runs. The body of the button runs the event it names;
+     * the chevron on its edge is how that event changes. Splitting it this way keeps the run where
+     * his thumb already goes, and the list behind the arrow instead of in front of the run.
+     */
+    private fun primaryRun(chosen: EventRow): LinearLayout {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            background = gold()
+        }
+        bar.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+        )
+
+        val body = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            isClickable = true
+            contentDescription = getString(R.string.home_run_row, chosen.name)
+            setOnClickListener { runRow(chosen) }
+        }
+        body.addView(
+            TextView(this).apply {
+                text = getString(R.string.home_run_row, chosen.name)
+                IosTypography.apply(this, Style.HEADLINE)
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(getColor(dev.glasskit.R.color.gold_light))
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                gravity = Gravity.CENTER
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+        )
+        bar.addView(body, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+
+        val pick = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            isClickable = true
+            contentDescription = "اختار الحدث"
+            setOnClickListener {
+                runOpen = !runOpen
+                eventsOpen = false
+                build()
+            }
+        }
+        pick.addView(
+            android.widget.ImageView(this).apply {
+                setImageResource(dev.glasskit.R.drawable.ic_chevron)
+                rotation = if (runOpen) 270f else 90f
+                setColorFilter(getColor(dev.glasskit.R.color.gold))
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
+            }
+        )
+        bar.addView(
+            pick,
+            LinearLayout.LayoutParams(dp(52), ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        return bar
+    }
+
+    /** One selector: a small label, the value it holds right now, and a chevron that turns over. */
+    private fun selectorRow(
+        title: String,
+        value: String,
+        open: Boolean,
+        primary: Boolean = false,
+        iconRes: Int = 0,
+        lit: Boolean = false,
+        onTap: () -> Unit
+    ): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            background = if (primary) gold() else control()
+            setPadding(dp(16), if (primary) dp(14) else dp(12), dp(16), if (primary) dp(14) else dp(12))
+            isClickable = true
+            setOnClickListener { onTap() }
+        }
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        if (iconRes != 0) {
+            val holder = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginEnd = dp(10) }
+                setBackgroundResource(
+                    if (lit) com.fishbot.R.drawable.bg_icon_halo_lit
+                    else com.fishbot.R.drawable.bg_icon_halo
+                )
+            }
+            holder.addView(
+                android.widget.ImageView(this).apply {
+                    setImageResource(iconRes)
+                    contentDescription = null
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        dp(18), dp(18), Gravity.CENTER
+                    )
+                }
+            )
+            row.addView(holder)
+        }
+        row.addView(
+            TextView(this).apply {
+                text = title
+                setTextColor(
+                    getColor(if (primary) dev.glasskit.R.color.bg else dev.glasskit.R.color.muted)
+                )
+                IosTypography.apply(this, Style.CAPTION)
+            },
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(10) }
+        )
+        row.addView(
+            TextView(this).apply {
+                text = value
+                setTextColor(
+                    getColor(if (primary) dev.glasskit.R.color.bg else dev.glasskit.R.color.label)
+                )
+                IosTypography.apply(
+                    this,
+                    if (primary) Style.HEADLINE else Style.BODY
+                )
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(
+            android.widget.ImageView(this).apply {
+                setImageResource(dev.glasskit.R.drawable.ic_chevron)
+                rotation = if (open) 270f else 90f
+                setColorFilter(
+                    getColor(if (primary) dev.glasskit.R.color.bg else dev.glasskit.R.color.muted)
+                )
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
+            }
+        )
+        return row
+    }
+
+    /** One choice inside an open selector. */
+    private fun optionRow(text: String, onTap: () -> Unit): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            background = surface()
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            isClickable = true
+            setOnClickListener { onTap() }
+        }
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) }
+        row.addView(
+            TextView(this).apply {
+                this.text = text
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                IosTypography.apply(this, Style.BODY)
+            }
+        )
+        return row
+    }
+
+    /**
+     * Every event inside one key, the same shape as the account selector: one full-width row that
+     * opens the whole list in place and folds back when an event is picked. No stacked cards.
+     */
+    private fun eventsKey(): LinearLayout {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        box.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+        box.addView(
+            selectorRow(
+                title = "الأحداث",
+                value = "(${rows.size})",
+                open = eventsOpen,
+                onTap = {
+                    eventsOpen = !eventsOpen
+                    runOpen = false
+                    build()
+                }
+            )
+        )
+        if (!eventsOpen) return box
+        for (row in rows) {
+            box.addView(eventOption(row))
+            if (row.id == openEventId) box.addView(eventDetail(row))
+        }
+        box.addView(
+            TextView(this).apply {
+                text = "+ أضف حدث"
+                setTextColor(getColor(dev.glasskit.R.color.gold_light))
+                IosTypography.apply(this, Style.BODY)
+                gravity = Gravity.CENTER
+                background = surface()
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                isClickable = true
+                setOnClickListener { askRowName() }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            }
+        )
+        return box
+    }
+
+    /**
+     * The way to the settings page, on the page: a visible row, not a gesture he has to know. The
+     * swipe still works and still goes the same way, but nothing here depends on it.
+     */
+    private fun settingsRow(): LinearLayout {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            background = surface()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
+            isFocusable = true
+            contentDescription = getString(R.string.settings_title)
+            setOnClickListener { openSettings() }
+        }
+        row.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(12) }
+        row.addView(
+            TextView(this).apply {
+                text = getString(R.string.settings_title)
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                IosTypography.apply(this, Style.BODY)
+            },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        row.addView(
+            android.widget.ImageView(this).apply {
+                setImageResource(dev.glasskit.R.drawable.ic_chevron)
+                // Forward, in a right-to-left page: the arrow points left, the way the page goes.
+                rotation = 180f
+                setColorFilter(getColor(dev.glasskit.R.color.muted))
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
+            }
+        )
+        return row
+    }
+
+    /**
+     * What is open under an event row: what the app actually knows about it, and the three things he
+     * can do with it. Nothing invented - no statistics the app does not keep.
+     */
+    private fun eventDetail(row: EventRow): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = surface()
+            setPadding(dp(16), dp(10), dp(16), dp(14))
+        }
+        box.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(4) }
+
+        // The row above already says the state, so the detail only adds what the row does not
+        // carry: how many steps are stored, and only when the row's own line leaves that out.
+        val facts = when {
+            row.path.isEmpty() -> emptyList()
+            row.benched || !row.pathTaught -> listOf("الخطوات: " + stepsLabel(row.path.size))
+            else -> emptyList()
+        }
+        for (fact in facts) {
+            box.addView(
+                TextView(this).apply {
+                    text = fact
+                    setTextColor(getColor(dev.glasskit.R.color.secondary))
+                    IosTypography.apply(this, Style.CAPTION)
+                    setPadding(0, dp(4), 0, 0)
+                }
+            )
+        }
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = if (facts.isEmpty()) dp(2) else dp(10) }
+
+        fun action(label: String, gold: Boolean, run: () -> Unit) {
+            actions.addView(
+                TextView(this).apply {
+                    text = label
+                    IosTypography.apply(this, Style.BODY)
+                    setTextColor(
+                        getColor(
+                            if (gold) dev.glasskit.R.color.gold_light else dev.glasskit.R.color.label
+                        )
+                    )
+                    gravity = Gravity.CENTER
+                    background = surface()
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    isClickable = true
+                    setOnClickListener { run() }
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    ).apply { marginEnd = dp(6) }
+                }
+            )
+        }
+        action("شغّل", row.pathTaught && !row.benched) {
+            openEventId = null
+            eventsOpen = false
+            chosenRowId = row.id
+            build()
+            runRow(row)
+        }
+        action(if (row.pathTaught) "إعادة تعليم" else "علّم", false) {
+            openEventId = null
+            teachRow(row)
+        }
+        action("امسح", false) {
+            EventRows.remove(this, row.id)
+            openEventId = null
+            refresh()
+        }
+        box.addView(actions)
+        return box
+    }
+
+    private fun eventOption(row: EventRow): LinearLayout {
+        val runs = row.pathTaught && !row.benched
+        val line = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            background = surface()
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            isClickable = true
+            // Tapping a row opens it. One at a time: opening another closes the one before it.
+            setOnClickListener {
+                openEventId = if (openEventId == row.id) null else row.id
+                build()
+            }
+            // The kit's own press: a soft scale down and a spring back, with the kit's haptic.
+            com.iosfeel.IosMotion.applyPressEffect(this)
+        }
+        line.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) }
+
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(
             TextView(this).apply {
                 text = row.name
                 setTextColor(getColor(dev.glasskit.R.color.label))
-                textSize = 16f
+                IosTypography.apply(this, Style.BODY)
             }
         )
-        card.addView(
+        column.addView(
             TextView(this).apply {
                 text = when {
                     row.benched -> getString(R.string.home_row_benched, EventStore.FAILS_TO_BENCH)
@@ -370,56 +952,63 @@ class HomeActivity : Activity() {
                     getColor(
                         when {
                             row.benched -> dev.glasskit.R.color.amber
-                            row.pathTaught -> dev.glasskit.R.color.cyan
-                            else -> dev.glasskit.R.color.muted
+                            row.pathTaught -> dev.glasskit.R.color.emerald_light
+                            else -> dev.glasskit.R.color.secondary
                         }
                     )
                 )
-                textSize = 12f
-                setPadding(0, dp(4), 0, 0)
+                IosTypography.apply(this, Style.CAPTION)
+                setPadding(0, dp(3), 0, 0)
             }
         )
-        if (row.stopNote.isNotBlank()) {
-            card.addView(
-                TextView(this).apply {
-                    text = row.stopNote
-                    setTextColor(getColor(dev.glasskit.R.color.amber))
-                    textSize = 11f
-                    setPadding(0, dp(4), 0, 0)
+        line.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+        // The row's own affordance, never an add: a play mark to run this event, and a chevron
+        // that turns over to say whether the detail under it is open. A row with nothing taught
+        // yet carries the chevron alone - what it needs is تعليم, and that lives in the detail.
+        if (runs) {
+            val chosen = row.id == chosenRowId
+            val mark = android.widget.FrameLayout(this).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(10) }
+                background = circle(chosen)
+                isClickable = true
+                contentDescription = row.name
+                setOnClickListener {
+                    openEventId = null
+                    eventsOpen = false
+                    chosenRowId = row.id
+                    build()
+                    runRow(row)
+                }
+            }
+            mark.addView(
+                android.widget.ImageView(this).apply {
+                    setImageResource(com.fishbot.R.drawable.ic_play)
+                    setColorFilter(getColor(dev.glasskit.R.color.label))
+                    layoutParams = android.widget.FrameLayout.LayoutParams(
+                        dp(16), dp(16), Gravity.CENTER
+                    )
                 }
             )
+            line.addView(mark)
         }
-        // A row that is the primary action carries no chip: the big button already does it.
-        if (isPrimary) return card
-        card.addView(
-            Button(this).apply {
-                text = when {
-                    row.benched -> getString(R.string.home_teach_again)
-                    row.pathTaught -> getString(R.string.home_run)
-                    else -> getString(R.string.home_teach_path)
-                }
-                textSize = 13f
-                setTextColor(getColor(dev.glasskit.R.color.cyan))
-                setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
-                minWidth = 0
-                minHeight = 0
-                stateListAnimator = null
-                layoutParams = LinearLayout.LayoutParams(dp(132), dp(40)).apply {
-                    topMargin = dp(12)
-                    gravity = Gravity.END
-                }
-                setOnClickListener {
-                    if (row.benched) teachRow(row) else if (row.pathTaught) runRow(row) else teachRow(row)
+        line.addView(
+            android.widget.ImageView(this).apply {
+                setImageResource(dev.glasskit.R.drawable.ic_chevron)
+                rotation = if (row.id == openEventId) 270f else 90f
+                setColorFilter(getColor(dev.glasskit.R.color.muted))
+                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
+                    marginStart = dp(10)
                 }
             }
         )
-        return card
+        return line
     }
 
     private fun sectionLabel(text: String): TextView = TextView(this).apply {
         this.text = text
         setTextColor(getColor(dev.glasskit.R.color.muted))
-        textSize = 12f
+        IosTypography.apply(this, Style.CAPTION)
         setTypeface(typeface, Typeface.BOLD)
         setPadding(dp(4), dp(20), dp(4), 0)
     }
@@ -427,25 +1016,44 @@ class HomeActivity : Activity() {
     private fun body(text: String): TextView = TextView(this).apply {
         this.text = text
         setTextColor(getColor(dev.glasskit.R.color.muted))
-        textSize = 12f
+        IosTypography.apply(this, Style.CAPTION)
         setPadding(dp(4), dp(8), dp(4), 0)
     }
 
     /** The one place the state is written, called on every tick and after every change. */
     private fun renderStatus() {
-        if (!::statusTitle.isInitialized) return
+        if (!::wordmark.isInitialized) return
         val lines = LiveStatus.lines()
         val flow = CaptureService.flowStatus
         val running = CaptureService.running || flow.isNotBlank()
-        dot.setImageResource(
-            if (running) com.fishbot.R.drawable.ic_status_dot
-            else com.fishbot.R.drawable.ic_status_dot_off
-        )
-        statusTitle.text = when {
-            flow.isNotBlank() -> flow
-            running -> getString(R.string.home_state_running)
-            else -> getString(R.string.home_state_stopped)
+        // The rectangle's own material carries the state: gold at rest, light green while capture
+        // runs, red only for a real fault (safe mode). A glance answers "is it on?".
+        if (::badgeGlassA.isInitialized) {
+            val want = when {
+                SafetyGuard.safeMode(this) -> getColor(dev.glasskit.R.color.rose)
+                CaptureService.running -> getColor(dev.glasskit.R.color.emerald_light)
+                else -> getColor(dev.glasskit.R.color.gold_light)
+            }
+            crossFadeBadge(want)
         }
+        // The ring is the status: gold while stopped, light green while a run is live or recording.
+        // Red stays for a real fault, so it never appears on this badge. While capture is actually
+        // running the badge also carries a stop mark, so a tap reads as "end it", not "start again".
+        if (::stopMark.isInitialized) {
+            val live = CaptureService.running
+            stopMark.visibility = if (live) android.view.View.VISIBLE else android.view.View.GONE
+            pulseDot(live)
+        }
+        // Island behaviour: the capsule widens by one word while the bot is working, and settles
+        // back to the digits alone when it stops. A still render can only show the resting shape.
+        val live = when {
+            CaptureService.recording -> "بيسجل"
+            CaptureService.running -> "بيصور"
+            CaptureService.paused -> "متوقف مؤقت"
+            else -> ""
+        }
+        setIsland(live)
+
         statusSub.text = lines
         statusSub.visibility = if (lines.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         val warning = TeachDiag.line
@@ -454,6 +1062,70 @@ class HomeActivity : Activity() {
         if (::metricCapture.isInitialized) {
             (metricCapture.getChildAt(0) as? TextView)?.text = "${LiveStatus.framesThisSession()}"
         }
+    }
+
+    /**
+     * A slow breath on the live dot while the bot is working, and still when it is not. The view's
+     * own animator, so nothing new runs per frame.
+     */
+    private fun pulseDot(live: Boolean) {
+        // The harness renders one frame: a looping breath there would never settle.
+        if (!PageTransition.enabled) return
+        if (live) {
+            if (stopMark.animation != null) return
+            stopMark.animate()
+                .scaleX(0.72f).scaleY(0.72f).alpha(0.55f)
+                .setDuration(760L)
+                .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                .withEndAction {
+                    stopMark.animate()
+                        .scaleX(1f).scaleY(1f).alpha(1f)
+                        .setDuration(760L)
+                        .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                        .withEndAction { if (CaptureService.running) pulseDot(true) }
+                        .start()
+                }
+                .start()
+        } else {
+            stopMark.animate().cancel()
+            stopMark.scaleX = 1f
+            stopMark.scaleY = 1f
+            stopMark.alpha = 1f
+        }
+    }
+
+    /**
+     * Widens the capsule by one live word and pulls it back, with the kit's spring and a tick. The
+     * width is the only thing that moves; the height is fixed, so nothing below the capsule shifts.
+     */
+    private fun setIsland(live: String) {
+        if (!::liveLabel.isInitialized || !::badge.isInitialized) return
+        if (badgeRestWidth == 0) badgeRestWidth = badge.layoutParams.width
+        val open = live.isNotEmpty()
+        if (open) liveLabel.text = live
+        if (open == liveShown && liveLabel.text == live) return
+        liveShown = open
+        liveLabel.visibility = if (open) android.view.View.VISIBLE else android.view.View.GONE
+        val from = badge.layoutParams.width
+        val to = badgeRestWidth + if (open) dp(76) else 0
+        if (from == to) return
+        if (!PageTransition.enabled) {
+            // No animator running (the render harness): land on the final width so the shape is
+            // still the truth of what the capsule looks like expanded.
+            badge.layoutParams = (badge.layoutParams as LinearLayout.LayoutParams).apply { width = to }
+            return
+        }
+        android.animation.ValueAnimator.ofInt(from, to).apply {
+            duration = 240L
+            interpolator = android.view.animation.OvershootInterpolator(1.2f)
+            addUpdateListener { anim ->
+                badge.layoutParams = (badge.layoutParams as LinearLayout.LayoutParams).apply {
+                    width = anim.animatedValue as Int
+                }
+            }
+            start()
+        }
+        com.iosfeel.IosHaptics.tick(badge)
     }
 
     // ---------------------------------------------------------------- actions
@@ -467,21 +1139,29 @@ class HomeActivity : Activity() {
         val names = WindowNames.recent(this)
         if (names.isNotEmpty()) {
             val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            val dialog = android.app.AlertDialog.Builder(this)
-                .setTitle("اسم الصف")
-                .setMessage(getString(R.string.home_names_read, WindowNames.age(this)))
-                .setView(ScrollView(this).apply { addView(list) })
-                .setNeutralButton("اكتب الاسم بنفسي") { _, _ -> askRowNameTyped() }
-                .setNegativeButton("إلغاء", null)
-                .create()
+            val dialog = GlassDialog.custom(
+                this,
+                "اسم الصف",
+                message = getString(R.string.home_names_read, WindowNames.age(this)),
+                content = ScrollView(this).apply { addView(list) },
+                neutralLabel = "اكتب الاسم بنفسي",
+                onNeutral = { askRowNameTyped() }
+            )
             for (name in names) {
                 list.addView(
                     TextView(this).apply {
                         text = name
-                        textSize = 15f
+                        IosTypography.apply(this, Style.BODY)
                         setTextColor(getColor(dev.glasskit.R.color.label))
-                        setPadding(dp(20), dp(14), dp(20), dp(14))
+                        // A name he can tap is a control, so it carries the app's own row material.
+                        background = Surface.row(this@HomeActivity)
+                        setPadding(dp(16), dp(14), dp(16), dp(14))
+                        layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
                         isClickable = true
+                        isFocusable = true
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { topMargin = dp(6) }
                         setOnClickListener {
                             dialog.dismiss()
                             startRow(name)
@@ -509,21 +1189,27 @@ class HomeActivity : Activity() {
             hint = "اسم الصف زي ما هو مكتوب على الشاشة"
             setTextColor(getColor(dev.glasskit.R.color.label))
             setHintTextColor(getColor(dev.glasskit.R.color.muted))
+            // The app's own field inside the app's own dialog, not the platform underline.
+            background = Surface.row(this@HomeActivity)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
         }
-        android.app.AlertDialog.Builder(this)
-            .setTitle("اسم الصف")
-            .setMessage("اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.")
-            .setView(input)
-            .setPositiveButton("تمام") { _, _ ->
-                val name = input.text?.toString()?.trim().orEmpty()
-                if (name.isBlank()) {
-                    Say.show(this, "الاسم فاضي — مش هعمل صف من غير اسم")
-                    return@setPositiveButton
-                }
+        GlassDialog.custom(
+            this,
+            "اسم الصف",
+            message = "اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.",
+            content = input,
+            positiveLabel = "تمام"
+        ) {
+            val name = input.text?.toString()?.trim().orEmpty()
+            if (name.isBlank()) {
+                Say.show(this, "الاسم فاضي — مش هعمل صف من غير اسم")
+                false
+            } else {
                 startRow(name)
+                true
             }
-            .setNegativeButton("إلغاء", null)
-            .show()
+        }
     }
 
     private fun teachRow(row: EventRow) {
@@ -545,6 +1231,27 @@ class HomeActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_PROJECTION) return
+        if (pendingBadgeStart) {
+            // The consent answer can arrive twice; the running check is what keeps one session.
+            pendingBadgeStart = false
+            consentPending = false
+            if (resultCode == RESULT_OK && data != null) {
+                if (!CaptureService.running) {
+                    val i = Intent(this, CaptureService::class.java)
+                    i.putExtra("code", resultCode)
+                    i.putExtra("data", data)
+                    if (runCatching { startForegroundService(i) }.isFailure) {
+                        Say.show(this, "النظام رفض تشغيل الخدمة — جرّب تاني")
+                    }
+                }
+                if (AutoRecord.awaitingConsent) AutoRecord.onConsentGranted(this)
+            } else {
+                if (AutoRecord.awaitingConsent) AutoRecord.onConsentDenied(this)
+                Say.show(this, "الالتقاط ما بدأش — الإذن مرفوض")
+            }
+            renderStatus()
+            return
+        }
         val row = pendingRow
         pendingRow = null
         if (resultCode != RESULT_OK || data == null || row == null) {
@@ -571,9 +1278,74 @@ class HomeActivity : Activity() {
         else -> "$n خطوة"
     }
 
+    private fun dpF(v: Float): Float = v * resources.displayMetrics.density
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+    /** Quick flat cross-fade between the two glass layers; no bounce and no glow pulse. */
+    /**
+     * The state colour moves onto the digits, because the glass itself is clear now: gold at rest,
+     * green while capture runs, red only for a fault. The fade is the same 170ms it always was.
+     */
+    private fun crossFadeBadge(want: Int) {
+        if (want == badgeRes) return
+        badgeRes = want
+        if (!::wordmark.isInitialized) return
+        val from = wordmark.currentTextColor
+        android.animation.ValueAnimator.ofArgb(from, want).apply {
+            duration = 170L
+            addUpdateListener { a ->
+                val c = a.animatedValue as Int
+                wordmark.setTextColor(c)
+                if (::stopMark.isInitialized) stopMark.setTextColor(c)
+            }
+            start()
+        }
+    }
+
+    /**
+     * The 303 rectangle is the capture control. While capture runs a tap stops it; otherwise a tap
+     * asks the system for consent and starts the same service the app always used. It never starts
+     * a second session and it never starts anything while accessibility is off - it says why.
+     */
+    private fun onBadgeTap() {
+        if (CaptureService.running) {
+            stopService(Intent(this, CaptureService::class.java))
+            Say.show(this, getString(R.string.msg_stopped_final))
+            renderStatus()
+            return
+        }
+        if (consentPending) return
+        if (FishAccessibilityService.instance == null) {
+            Say.show(this, getString(R.string.msg_a11y_off))
+            return
+        }
+        if (SafetyGuard.safeMode(this)) {
+            // Safe mode is cleared only by a check that actually passes, never by a tap alone.
+            val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
+            if (!result.passed) {
+                Say.show(this, "مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
+                renderStatus()
+                return
+            }
+            SafetyGuard.exitSafeMode(this)
+        }
+        pendingBadgeStart = true
+        requestProjection()
+    }
+
+    private fun requestProjection() {
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        consentPending = true
+        @Suppress("DEPRECATION")
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
+    }
+
     companion object {
+        /** Render-harness only: opens the events list with its first row expanded. */
+        @JvmField
+        var forceList = -1
+
         private const val REQUEST_PROJECTION = 51
     }
 }

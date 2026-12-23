@@ -1,0 +1,185 @@
+package com.fishbot.ui
+
+import android.app.Activity
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.view.View
+import kotlin.random.Random
+
+/**
+ * The app's one field: a calm, muted colour that differs a little from launch to launch, with the
+ * 303 wordmark in gold behind everything.
+ *
+ * The colour is picked once per launch and shared by every page, so a page sliding in never changes
+ * the field under it and no page carries its own treatment. The hue moves, the tone does not: every
+ * colour it can pick is a dark, low-saturation one, so the white labels, the counters and the gold
+ * bar keep the same contrast they were built against.
+ *
+ * The wordmark is one line of text, measured once per surface size, drawn with a single fill: a
+ * background fill and a wordmark, nothing that costs a frame and nothing that touches capture.
+ */
+class AppBackdrop : Drawable() {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        color = MARK_GOLD
+        textAlign = Paint.Align.CENTER
+        letterSpacing = 0.06f
+    }
+
+    private var builtW = -1
+    private var builtH = -1
+    private var base: Shader? = null
+    private var warm: Shader? = null
+    private var cool: Shader? = null
+    private var deep: Shader? = null
+    private var extraA: Shader? = null
+    private var extraB: Shader? = null
+    private var extraC: Shader? = null
+    private var markBaseline = 0f
+
+    /**
+     * Whether the wordmark is drawn. It is decoration on the field, so a page whose own content
+     * fills that band turns it off instead of drawing rows over it. The field, its hue and its
+     * splatter stay exactly as they are.
+     */
+    var wordmark: Boolean = true
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidateSelf()
+            }
+        }
+
+    override fun draw(canvas: Canvas) {
+        val w = bounds.width()
+        val h = bounds.height()
+        if (w <= 0 || h <= 0) return
+        if (w != builtW || h != builtH) build(w.toFloat(), h.toFloat())
+
+        paint.shader = null
+        paint.color = Color.BLACK
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        for (shader in arrayOf(warm, cool)) {
+            if (shader == null) continue
+            paint.shader = shader
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        }
+        paint.shader = null
+        // No wordmark on the field: he asked for the big 303 behind the content to go.
+    }
+
+    private fun build(w: Float, h: Float) {
+        builtW = w.toInt()
+        builtH = h.toInt()
+        // The reference: a deep black field with exactly two very large, very soft glows - emerald
+        // in the top corner, warm gold in the bottom one. Nothing else: no small bubbles, no specks,
+        // no patches. Two gradients, drawn once per size, cost nothing per frame.
+        // His locked values: emerald #1F0F3D2E top-right at 82% of the width, gold #1A3A2C0F
+        // bottom-left at 76%. Nothing else on the field.
+        warm = RadialGradient(
+            w * 0.88f, h * 0.06f, w * 0.41f,
+            intArrayOf(0x1F_0F3D2E, 0x00_0F3D2E), null, Shader.TileMode.CLAMP
+        )
+        cool = RadialGradient(
+            w * 0.12f, h * 0.92f, w * 0.38f,
+            intArrayOf(0x1A_3A2C0F, 0x00_3A2C0F), null, Shader.TileMode.CLAMP
+        )
+        deep = null
+        extraA = null
+        extraB = null
+        extraC = null
+    }
+
+    /**
+     * A colour of the launch's own hue: soft and muted, but a colour he can see on a phone in
+     * daylight, not a black field. The saturation is low and the value is held in a narrow band,
+     * so every hue it can pick keeps white labels and the gold bar at the same contrast.
+     */
+    private fun tone(value: Float): Int =
+        Color.HSVToColor(floatArrayOf(hue, 0.38f, value))
+
+    /** One of the side-by-side colours: soft, low-saturation, only ever partly opaque. */
+    private fun wash(hue: Float, alpha: Int): Int {
+        val wrapped = ((hue % 360f) + 360f) % 360f
+        val rgb = Color.HSVToColor(floatArrayOf(wrapped, 0.42f, 0.62f))
+        return (rgb and 0x00FFFFFF) or (alpha shl 24)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        // The field is the bottom layer; nothing above it ever fades it.
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        // Fixed by design: the field is not a per-page choice.
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.OPAQUE
+
+    companion object {
+        private const val WORDMARK = "303"
+
+        /** Bright gold: the brightest thing on the field, still behind everything on it. */
+        private const val MARK_GOLD = 0x8CF2D79E.toInt()
+
+        /**
+         * The launch's hue: picked once from the calm range, read by every page, so the field never
+         * shifts under a page sliding in over it. The render harness sets it to compare launches.
+         */
+        /** The one field, and the one set of glows, shared by every page. */
+        private var shared: AppBackdrop? = null
+        private var sharedBubbles: SoftBubblesView? = null
+
+        @JvmField
+        var hue: Float = floatArrayOf(196f, 206f, 216f, 226f, 236f, 246f, 258f, 270f).random()
+
+        /** One blob of the splatter: where it sits (0..1), how wide, which hue, how strong. */
+        private class Blob(val x: Float, val y: Float, val radius: Float, val hue: Float, val alpha: Int)
+
+        /**
+         * The splatter, drawn once per launch: six blobs of different sizes in irregular places,
+         * some overlapping, no grid and no symmetry. Because they are fixed for the launch, every
+         * page wears the same field and it never shifts under a page that slides in over it.
+         */
+        private val blobs: List<Blob> = run {
+            val random = Random(hue.toInt() * 7919 + 13)
+            val offsets = floatArrayOf(44f, -38f, 96f, -74f, 132f, 18f)
+            val alphas = intArrayOf(0x44, 0x3A, 0x30, 0x3E, 0x2C, 0x36)
+            val radii = floatArrayOf(0.78f, 0.62f, 0.95f, 0.55f, 0.70f, 0.86f)
+            (0 until 6).map { index ->
+                Blob(
+                    x = 0.10f + random.nextFloat() * 0.80f,
+                    y = 0.05f + random.nextFloat() * 0.88f,
+                    radius = radii[index],
+                    hue = hue + offsets[index],
+                    alpha = alphas[index]
+                )
+            }
+        }
+
+        /** One field for the whole app: the same surface behind every page. */
+        fun install(activity: Activity): AppBackdrop? {
+            val content = activity.findViewById<View>(android.R.id.content) ?: return null
+            // One field and one set of glows for the whole app: the same instance is carried from
+            // page to page, so the colour and the drift never restart when he moves.
+            val backdrop = shared ?: AppBackdrop().also { shared = it }
+            content.background = backdrop
+            // The two glows are part of the field itself now, so no page adds a glows view on top of
+            // it: one less view per page, and nothing that can sit above the content by mistake.
+            return backdrop
+        }
+
+        /** A plain instance, for a page that paints its own surface. */
+        fun field(): AppBackdrop = AppBackdrop()
+    }
+}

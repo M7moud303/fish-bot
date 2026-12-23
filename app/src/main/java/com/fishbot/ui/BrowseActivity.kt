@@ -18,6 +18,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.iosfeel.IosTypography
+import com.iosfeel.IosTypography.Style
 import org.json.JSONObject
 import java.io.File
 
@@ -32,28 +34,53 @@ class BrowseActivity : Activity() {
     private var pendingIdentityTeach: String? = null
     private var pendingMode: String? = null
     private var pendingIsRow = false
+    private var swipe: android.view.GestureDetector? = null
+
+    /** Set while the page is on its way out, so one back press is one page move. */
+    private var closing = false
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        swipe?.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Back.install(this) { closePage() }
         val scroll = ScrollView(this)
-        // Same field as the home screen, so the pages read as one app.
-        scroll.background = ObsidianBackdrop()
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(28), dp(16), dp(40))
         }
         scroll.addView(root)
         setContentView(scroll)
+        // The field and its glows go on after the page is set: the glows are a view inside the page
+        // container, and a page that installs them before it sets its own content lands on top of them.
+        AppBackdrop.install(this)
+        EdgeToEdge.setup(this, scroll)
+        EdgeHaze.apply(this, scroll)
+        // The way back is the swipe, as on every other page, whether a panel is open or not.
+        swipe = SwipeBetween.detector(
+            this,
+            onBack = { closePage() }
+        )
         render()
+        PageTransition.enter(this, scroll)
     }
 
     private fun render() {
         root.removeAllViews()
         val level = intent.getStringExtra(EXTRA_LEVEL) ?: LEVEL_ACCOUNTS
         // One way back per page: the top level goes home, every deeper page names the level above it.
-        if (level == LEVEL_ACCOUNTS) root.addView(homeBar())
         // The bubble floats over the bottom of the screen, so a page never ends under it.
         root.setPadding(dp(16), dp(28), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
+        // A visible way back on the page itself. The swipe still works, but a gesture is never the
+        // only route out of a page.
+        // A small pill at the top, the same shape and size as the one on settings - not a bar
+        // across the page.
+        if (Chrome.backControl) root.addView(backRow(), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(10) })
         when (level) {
             LEVEL_ACCOUNT -> renderAccount(intent.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(this))
             LEVEL_TREE -> renderTree()
@@ -72,6 +99,7 @@ class BrowseActivity : Activity() {
             )
             else -> renderAccounts()
         }
+        figureSweep(root)
     }
 
     // ---------------------------------------------------------------- level 1: accounts
@@ -107,10 +135,10 @@ class BrowseActivity : Activity() {
             row?.addView(tile, params)
         }
         val add = Button(this)
-        add.text = "+"
-        add.textSize = 16f
+        add.text = "+ إضافة حساب"
+        IosTypography.apply(add, Style.BODY)
         add.setTextColor(getColor(dev.glasskit.R.color.accent_light))
-        add.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        add.background = Surface.control(this@BrowseActivity)
         add.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
         ).apply { topMargin = dp(12) }
@@ -127,13 +155,14 @@ class BrowseActivity : Activity() {
 
     private fun accountTile(accountId: String): android.widget.FrameLayout {
         val tile = android.widget.FrameLayout(this).apply {
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = Surface.row(this@BrowseActivity)
             isClickable = true
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(6), dp(22), dp(6), dp(10))
+            // Room at the top for the account's menu, so the two circles never touch.
+            setPadding(dp(6), dp(34), dp(6), dp(10))
         }
         tile.addView(column, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -147,18 +176,18 @@ class BrowseActivity : Activity() {
             // No identity taught yet: the number in a glass circle, never a system icon.
             val number = TextView(this)
             number.text = accountId.removePrefix("acc")
-            number.setTextColor(getColor(dev.glasskit.R.color.accent_light))
-            number.textSize = 18f
+            number.setTextColor(getColor(dev.glasskit.R.color.secondary))
+            IosTypography.apply(number, Style.TITLE)
             number.setTypeface(number.typeface, Typeface.BOLD)
             number.gravity = Gravity.CENTER
-            number.setBackgroundResource(dev.glasskit.R.drawable.bg_circle_soft)
+            number.background = Surface.disc(this@BrowseActivity, false)
             column.addView(number, LinearLayout.LayoutParams(dp(44), dp(44)))
         }
 
         val label = TextView(this)
         label.text = AccountStore.label(this, accountId)
         label.setTextColor(getColor(dev.glasskit.R.color.label))
-        label.textSize = 13f
+        IosTypography.apply(label, Style.CAPTION)
         label.setTypeface(label.typeface, Typeface.BOLD)
         label.gravity = Gravity.CENTER
         column.addView(label)
@@ -167,7 +196,7 @@ class BrowseActivity : Activity() {
         val info = TextView(this)
         info.text = "${events.size} حدث"
         info.setTextColor(getColor(dev.glasskit.R.color.secondary))
-        info.textSize = 11f
+        IosTypography.apply(info, Style.CAPTION)
         info.gravity = Gravity.CENTER
         column.addView(info)
 
@@ -177,19 +206,20 @@ class BrowseActivity : Activity() {
         // the tile itself stays one big target for opening the account.
         val menu = TextView(this).apply {
             text = "⋯"
-            textSize = 15f
+            IosTypography.apply(this, Style.BODY)
             setTextColor(getColor(dev.glasskit.R.color.label))
             gravity = Gravity.CENTER
-            setBackgroundResource(dev.glasskit.R.drawable.bg_circle_chip)
+            background = Surface.disc(this@BrowseActivity, false)
             isClickable = true
             contentDescription = "خيارات الحساب"
         }
         menu.setOnClickListener { accountMenu(accountId) }
-        // Thumb-sized: 44dp of touch area around a 32dp chip, so it is easy to hit and still small.
-        tile.addView(menu, android.widget.FrameLayout.LayoutParams(dp(44), dp(44)).apply {
-            gravity = Gravity.TOP or Gravity.END
-            marginEnd = 0
-            topMargin = 0
+        // Inside the tile, on the same inset as everything else: nothing floats over the gap.
+        // Its own corner, small, with a clear gap from the number below it.
+        tile.addView(menu, android.widget.FrameLayout.LayoutParams(dp(30), dp(30)).apply {
+            gravity = Gravity.TOP or Gravity.START
+            marginStart = dp(8)
+            topMargin = dp(8)
         })
         return tile
     }
@@ -324,7 +354,6 @@ class BrowseActivity : Activity() {
     // ---------------------------------------------------------------- level 2: one account
 
     private fun renderAccount(accountId: String) {
-        root.addView(back("الحسابات") { open(LEVEL_ACCOUNTS, null, null) })
         root.addView(title(AccountStore.label(this, accountId)))
         val identity = when {
             AccountStore.identityFromScreen(this, accountId) -> "الحساب بيتعرف من الشاشة"
@@ -358,10 +387,10 @@ class BrowseActivity : Activity() {
         val taught = AccountStore.identityFromScreen(this, accountId)
         return Button(this).apply {
             text = if (taught) "علّم الحساب تاني من الشاشة" else "علّم الحساب من الشاشة"
-            textSize = 16f
+            IosTypography.apply(this, Style.HEADLINE)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(getColor(dev.glasskit.R.color.bg))
-            setBackgroundResource(com.fishbot.R.drawable.bg_primary)
+            setTextColor(getColor(dev.glasskit.R.color.gold))
+            background = Surface.gold(this@BrowseActivity)
             minWidth = 0
             minHeight = 0
             layoutParams = LinearLayout.LayoutParams(
@@ -420,7 +449,7 @@ class BrowseActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = Surface.row(this@BrowseActivity)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             isClickable = true
         }
@@ -432,12 +461,12 @@ class BrowseActivity : Activity() {
         val name = TextView(this)
         name.text = "أوضاع اللعبة"
         name.setTextColor(getColor(dev.glasskit.R.color.label))
-        name.textSize = 15f
+        IosTypography.apply(name, Style.BODY)
         column.addView(name)
         val detail = TextView(this)
         detail.text = "$taught من ${ModeCatalogue.modes(this).size} وضع ليهم مسار"
         detail.setTextColor(getColor(dev.glasskit.R.color.secondary))
-        detail.textSize = 11f
+        IosTypography.apply(detail, Style.CAPTION)
         column.addView(detail)
         row.addView(column)
         row.setOnClickListener { open(LEVEL_MODES, accountId, null) }
@@ -447,7 +476,6 @@ class BrowseActivity : Activity() {
     // ---------------------------------------------------------------- what the bot can see
 
     private fun renderTree() {
-        root.addView(back("الحسابات") { open(LEVEL_ACCOUNTS, null, null) })
         root.addView(title("اللي البوت شايفه"))
         root.addView(
             sub(
@@ -488,7 +516,7 @@ class BrowseActivity : Activity() {
         for (node in snap.nodes) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+                background = Surface.row(this@BrowseActivity)
                 setPadding(dp(12), dp(8), dp(12), dp(8))
             }
             row.layoutParams = LinearLayout.LayoutParams(
@@ -497,12 +525,12 @@ class BrowseActivity : Activity() {
             val text = TextView(this)
             text.text = node.text
             text.setTextColor(getColor(dev.glasskit.R.color.label))
-            text.textSize = 13f
+            IosTypography.apply(text, Style.CAPTION)
             row.addView(text)
             val detail = TextView(this)
             detail.text = node.bounds + "  •  " + node.kind + if (node.clickable) "  •  بيتداس" else ""
             detail.setTextColor(getColor(dev.glasskit.R.color.secondary))
-            detail.textSize = 10f
+            IosTypography.apply(detail, Style.CAPTION)
             row.addView(detail)
             root.addView(row)
         }
@@ -511,7 +539,6 @@ class BrowseActivity : Activity() {
     // ---------------------------------------------------------------- the mode catalogue
 
     private fun renderModes(accountId: String) {
-        root.addView(back(AccountStore.label(this, accountId)) { open(LEVEL_ACCOUNT, accountId, null) })
         root.addView(title("الأحداث والأوضاع"))
         root.addView(sub("نافذة الأحداث هي المدخل: كل صف بيتعلم مرة، وبيتقفل لو مش موجود في الموسم"))
 
@@ -538,7 +565,7 @@ class BrowseActivity : Activity() {
     private fun rowCard(accountId: String, row: EventRow): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = Surface.row(this@BrowseActivity)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             isClickable = true
         }
@@ -548,7 +575,7 @@ class BrowseActivity : Activity() {
         val name = TextView(this)
         name.text = row.name
         name.setTextColor(getColor(dev.glasskit.R.color.label))
-        name.textSize = 15f
+        IosTypography.apply(name, Style.BODY)
         card.addView(name)
         val state = TextView(this)
         state.text = when {
@@ -564,13 +591,13 @@ class BrowseActivity : Activity() {
                 else dev.glasskit.R.color.secondary
             )
         )
-        state.textSize = 11f
+        IosTypography.apply(state, Style.CAPTION)
         card.addView(state)
         if (row.fragileCount > 0) {
             val fragile = TextView(this)
             fragile.text = "⚠ ${stepsLabel(row.fragileCount)} هشة — ممكن ما تتطابقش"
             fragile.setTextColor(getColor(dev.glasskit.R.color.orange))
-            fragile.textSize = 11f
+            IosTypography.apply(fragile, Style.CAPTION)
             card.addView(fragile)
         }
         card.setOnClickListener { openRow(accountId, row.id) }
@@ -582,24 +609,28 @@ class BrowseActivity : Activity() {
             hint = "اسم الصف زي ما هو مكتوب على الشاشة"
             setTextColor(getColor(dev.glasskit.R.color.label))
             setHintTextColor(getColor(dev.glasskit.R.color.secondary))
+            background = Surface.row(this@BrowseActivity)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("اسم الصف")
-            .setMessage("اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.")
-            .setView(input)
-            .setPositiveButton("تمام") { _, _ ->
-                val name = input.text?.toString()?.trim().orEmpty()
-                if (name.isBlank()) {
-                    toast("الاسم فاضي — مش هعمل صف من غير اسم")
-                    return@setPositiveButton
-                }
+        GlassDialog.custom(
+            this,
+            "اسم الصف",
+            message = "اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.",
+            content = input,
+            positiveLabel = "تمام"
+        ) {
+            val name = input.text?.toString()?.trim().orEmpty()
+            if (name.isBlank()) {
+                toast("الاسم فاضي — مش هعمل صف من غير اسم")
+                false
+            } else {
                 val id = "row-" + System.currentTimeMillis() / 1000
                 EventRows.rename(this, id, name, accountId)
                 openRow(accountId, id)
+                true
             }
-            .setNegativeButton("إلغاء", null)
-            .create()
-        dialog.show()
+        }
     }
 
     private fun openRow(accountId: String, rowId: String) {
@@ -608,10 +639,11 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_ACCOUNT, accountId)
             .putExtra(EXTRA_MODE, rowId)
         startActivity(next)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     private fun renderRow(accountId: String, rowId: String) {
-        root.addView(back("الأحداث") { open(LEVEL_MODES, accountId, null) })
         val row = EventRows.get(this, rowId, accountId)
         if (row == null) {
             root.addView(title("الصف مش موجود"))
@@ -657,7 +689,7 @@ class BrowseActivity : Activity() {
         val switchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = Surface.row(this@BrowseActivity)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         switchRow.layoutParams = LinearLayout.LayoutParams(
@@ -668,7 +700,7 @@ class BrowseActivity : Activity() {
         val label = TextView(this)
         label.text = "التشغيل جوه الحدث"
         label.setTextColor(getColor(dev.glasskit.R.color.label))
-        label.textSize = 14f
+        IosTypography.apply(label, Style.BODY)
         column.addView(label)
         val warning = TextView(this)
         warning.text = if (!row.playTaught) "محتاج خطوات متعلمة الأول"
@@ -677,7 +709,7 @@ class BrowseActivity : Activity() {
         warning.setTextColor(
             getColor(if (row.autoPlay) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary)
         )
-        warning.textSize = 11f
+        IosTypography.apply(warning, Style.CAPTION)
         column.addView(warning)
         switchRow.addView(column)
         val sw = dev.glasskit.GlassSwitch(this)
@@ -723,7 +755,7 @@ class BrowseActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = Surface.row(this@BrowseActivity)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             isClickable = true
         }
@@ -735,13 +767,13 @@ class BrowseActivity : Activity() {
         val name = TextView(this)
         name.text = entry.mode.title
         name.setTextColor(getColor(dev.glasskit.R.color.label))
-        name.textSize = 15f
+        IosTypography.apply(name, Style.BODY)
         column.addView(name)
         if (entry.mode.hasArabic) {
             val subLine = TextView(this)
             subLine.text = entry.mode.sub
             subLine.setTextColor(getColor(dev.glasskit.R.color.secondary))
-            subLine.textSize = 10f
+            IosTypography.apply(subLine, Style.CAPTION)
             column.addView(subLine)
         }
         val state = TextView(this)
@@ -759,13 +791,13 @@ class BrowseActivity : Activity() {
                 else dev.glasskit.R.color.secondary
             )
         )
-        state.textSize = 11f
+        IosTypography.apply(state, Style.CAPTION)
         column.addView(state)
         if (entry.fragileCount > 0) {
             val fragile = TextView(this)
             fragile.text = "⚠ ${stepsLabel(entry.fragileCount)} هشة — ممكن ما تتطابقش"
             fragile.setTextColor(getColor(dev.glasskit.R.color.orange))
-            fragile.textSize = 11f
+            IosTypography.apply(fragile, Style.CAPTION)
             column.addView(fragile)
         }
         row.addView(column)
@@ -774,7 +806,6 @@ class BrowseActivity : Activity() {
     }
 
     private fun renderMode(accountId: String, modeId: String) {
-        root.addView(back("الأوضاع") { open(LEVEL_MODES, accountId, null) })
         val entry = ModeCatalogue.entry(this, modeId, accountId)
         if (entry == null) {
             root.addView(title("الوضع مش موجود"))
@@ -799,7 +830,7 @@ class BrowseActivity : Activity() {
                     else dev.glasskit.R.color.secondary
                 )
             )
-            source.textSize = 11f
+            IosTypography.apply(source, Style.CAPTION)
             source.setPadding(0, dp(4), 0, 0)
             root.addView(source)
         }
@@ -841,7 +872,7 @@ class BrowseActivity : Activity() {
         val switchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = Surface.row(this@BrowseActivity)
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
         switchRow.layoutParams = LinearLayout.LayoutParams(
@@ -852,7 +883,7 @@ class BrowseActivity : Activity() {
         val label = TextView(this)
         label.text = "التشغيل جوه الوضع"
         label.setTextColor(getColor(dev.glasskit.R.color.label))
-        label.textSize = 14f
+        IosTypography.apply(label, Style.BODY)
         column.addView(label)
         val warning = TextView(this)
         // Said plainly, because this is the part that plays the game for him.
@@ -864,7 +895,7 @@ class BrowseActivity : Activity() {
                 if (entry.autoPlay) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary
             )
         )
-        warning.textSize = 11f
+        IosTypography.apply(warning, Style.CAPTION)
         column.addView(warning)
         switchRow.addView(column)
         val sw = dev.glasskit.GlassSwitch(this)
@@ -905,7 +936,7 @@ class BrowseActivity : Activity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = Surface.row(this@BrowseActivity)
             setPadding(dp(12), dp(10), dp(12), dp(10))
             isClickable = true
         }
@@ -927,7 +958,7 @@ class BrowseActivity : Activity() {
         val review = event.optString("state") == EventStore.REVIEW
         name.text = event.optString("name", event.optString("id")) + if (review) "  • محل نظر" else ""
         name.setTextColor(getColor(if (review) dev.glasskit.R.color.orange else dev.glasskit.R.color.label))
-        name.textSize = 14f
+        IosTypography.apply(name, Style.BODY)
         column.addView(name)
 
         val steps = event.optJSONArray("steps")?.length() ?: 0
@@ -935,7 +966,7 @@ class BrowseActivity : Activity() {
         val detail = TextView(this)
         detail.text = "$steps خطوة" + if (stats != null) "  •  نجح ${stats.optInt("ok")}/${stats.optInt("runs")}" else ""
         detail.setTextColor(getColor(dev.glasskit.R.color.secondary))
-        detail.textSize = 11f
+        IosTypography.apply(detail, Style.CAPTION)
         column.addView(detail)
         row.addView(column)
 
@@ -946,7 +977,6 @@ class BrowseActivity : Activity() {
     // ---------------------------------------------------------------- level 3: one event
 
     private fun renderEvent(accountId: String, eventId: String) {
-        root.addView(back(AccountStore.label(this, accountId)) { open(LEVEL_ACCOUNT, accountId, null) })
         val event = eventsOf(accountId).firstOrNull { it.optString("id") == eventId }
         if (event == null) {
             root.addView(title("الحدث مش موجود"))
@@ -972,7 +1002,7 @@ class BrowseActivity : Activity() {
                 val row = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+                    background = Surface.row(this@BrowseActivity)
                     setPadding(dp(12), dp(8), dp(12), dp(8))
                 }
                 row.layoutParams = LinearLayout.LayoutParams(
@@ -986,7 +1016,7 @@ class BrowseActivity : Activity() {
                 text.text = "خطوة ${i + 1} • ${step.optString("action", "tap")}" +
                     if (step.optBoolean("repeat")) " • مكررة" else ""
                 text.setTextColor(getColor(dev.glasskit.R.color.label))
-                text.textSize = 13f
+                IosTypography.apply(text, Style.CAPTION)
                 text.setPadding(dp(10), 0, 0, 0)
                 row.addView(text)
                 root.addView(row)
@@ -1004,7 +1034,7 @@ class BrowseActivity : Activity() {
             val done = Button(this)
             done.text = "تم — اعتمده"
             done.setTextColor(getColor(dev.glasskit.R.color.accent_light))
-            done.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+            done.background = Surface.control(this@BrowseActivity)
             done.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
             ).apply { topMargin = dp(12) }
@@ -1025,13 +1055,15 @@ class BrowseActivity : Activity() {
             .putExtra(EXTRA_ACCOUNT, accountId)
             .putExtra(EXTRA_MODE, modeId)
         startActivity(next)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     private fun button(text: String, action: () -> Unit): Button = Button(this).apply {
         this.text = text
-        textSize = 13f
+        IosTypography.apply(this, Style.CAPTION)
         setTextColor(getColor(dev.glasskit.R.color.accent_light))
-        setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        background = Surface.control(this@BrowseActivity)
         minWidth = 0
         minHeight = 0
         layoutParams = LinearLayout.LayoutParams(
@@ -1053,23 +1085,54 @@ class BrowseActivity : Activity() {
         return out
     }
 
-    /** One tap back to the main screen, from anywhere in here. */
-    private fun homeBar(): LinearLayout {
-        val bar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+    /** The way back, in the app's own row material: a chevron and a word, on every level. */
+    private fun backRow(): LinearLayout = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+        background = Surface.row(this@BrowseActivity)
+        setPadding(dp(16), dp(14), dp(16), dp(14))
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { closePage() }
+        addView(TextView(this@BrowseActivity).apply {
+            text = getString(com.fishbot.R.string.back_home)
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            IosTypography.apply(this, Style.BODY)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginStart = dp(8) }
+        })
+        addView(ImageView(this@BrowseActivity).apply {
+            setImageResource(dev.glasskit.R.drawable.ic_chevron)
+            setColorFilter(getColor(dev.glasskit.R.color.muted))
+            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
+        })
+        com.iosfeel.IosMotion.applyPressEffect(this, pressedScale = 0.985f)
+    }
+
+    /** Every live number on this page sits in tabular figures, as it does on every other page. */
+    private fun figureSweep(v: android.view.View) {
+        if (v is TextView && v.text.any { it.isDigit() }) {
+            v.fontFeatureSettings = "tnum"
         }
-        bar.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) }
-        val home = back("الرئيسية") {
-            startActivity(
-                Intent(this, HomeActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            )
+        if (v is ViewGroup) for (i in 0 until v.childCount) figureSweep(v.getChildAt(i))
+    }
+
+    /** One step back: the page slides out and the one below is left untouched. */
+    private fun closePage() {
+        if (closing || isFinishing) return
+        closing = true
+        PageTransition.leave(this, root) {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
         }
-        bar.addView(home)
-        return bar
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        closePage()
     }
 
     private fun open(level: String, accountId: String?, eventId: String?) {
@@ -1078,41 +1141,30 @@ class BrowseActivity : Activity() {
         if (accountId != null) next.putExtra(EXTRA_ACCOUNT, accountId)
         if (eventId != null) next.putExtra(EXTRA_EVENT, eventId)
         startActivity(next)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     private fun title(text: String): TextView = TextView(this).apply {
         this.text = text
         setTextColor(getColor(dev.glasskit.R.color.label))
-        textSize = 26f
+        IosTypography.apply(this, Style.LARGE_TITLE)
         setTypeface(typeface, Typeface.BOLD)
     }
 
     private fun sub(text: String): TextView = TextView(this).apply {
         this.text = text
         setTextColor(getColor(dev.glasskit.R.color.secondary))
-        textSize = 12f
+        IosTypography.apply(this, Style.CAPTION)
         setPadding(0, dp(4), 0, 0)
     }
 
     private fun sectionHeader(text: String): TextView = TextView(this).apply {
         this.text = text
         setTextColor(getColor(dev.glasskit.R.color.accent_light))
-        textSize = 12f
+        IosTypography.apply(this, Style.CAPTION)
         setTypeface(typeface, Typeface.BOLD)
         setPadding(0, dp(18), 0, dp(2))
-    }
-
-    private fun back(label: String, action: () -> Unit): Button = Button(this).apply {
-        text = "‹ $label"
-        textSize = 12f
-        setTextColor(getColor(dev.glasskit.R.color.accent_light))
-        setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
-        minWidth = 0
-        minHeight = 0
-        layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)
-        )
-        setOnClickListener { action() }
     }
 
     /** Which part of each press the anchor came from, and which steps are fragile before a run. */
@@ -1131,7 +1183,7 @@ class BrowseActivity : Activity() {
                     if (note.fragile) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary
                 )
             )
-            line.textSize = 11f
+            IosTypography.apply(line, Style.CAPTION)
             column.addView(line)
         }
         return column

@@ -38,8 +38,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 136
-        versionName = "1.7.18"
+        versionCode = 174
+        versionName = "1.7.51"
     }
 
     // One fixed key for every build, from a keystore committed in this repo.
@@ -72,6 +72,7 @@ android {
     }
 
     testOptions {
+        unitTests.all { it.maxHeapSize = "420m" }
         // Robolectric reads the real manifest, resources and assets, which is what makes the
         // accessibility config and the game profile testable.
         unitTests.isIncludeAndroidResources = true

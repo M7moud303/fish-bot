@@ -32,6 +32,8 @@ import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.iosfeel.IosTypography
+import com.iosfeel.IosTypography.Style
 import android.widget.Toast
 import dev.glasskit.GlassSwitch
 import java.io.File
@@ -42,7 +44,6 @@ class MainActivity : Activity() {
 
     private lateinit var btnPrimary: Button
     private lateinit var pageHeader: View
-    private lateinit var topFade: TopFade
     private lateinit var mainScrollView: android.widget.ScrollView
     private lateinit var tvLargeTitle: TextView
     private lateinit var tvTagline: TextView
@@ -62,6 +63,8 @@ class MainActivity : Activity() {
     private lateinit var rowOverlay: View
     private lateinit var rowNotif: View
     private lateinit var tvA11yValue: TextView
+    private lateinit var iconA11y: View
+    private lateinit var iconOverlay: View
     private lateinit var tvOverlayValue: TextView
     private lateinit var tvNotifValue: TextView
     private lateinit var tvStateValue: TextView
@@ -142,6 +145,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A sub-screen goes back to home; an open dialog closes itself first.
+        Back.install(this) { backToHome() }
         setContentView(R.layout.activity_main)
         BotConfigLoader.ensureCurrentConfig(this)
         CaptureService.applySaveIntervalFromConfig(this)
@@ -154,12 +159,55 @@ class MainActivity : Activity() {
         tvLargeTitle = findViewById(R.id.tvLargeTitle)
         tvTagline = findViewById(R.id.tvTagline)
         pageHeader = findViewById(R.id.pageHeader)
-        topFade = findViewById(R.id.topFade)
         mainScrollView = findViewById(R.id.mainScrollView)
-        mainScrollView.background = ObsidianBackdrop()
+        AppBackdrop.install(this)
+        // The way back is on the page, not behind a gesture: the same row material as everything
+        // else, first in the column, so a swipe is never the only way off this screen.
+        (mainScrollView.parent as? android.widget.FrameLayout)?.let { frame ->
+            if (Chrome.backControl && frame.findViewById<android.view.View>(R.id.backRow) == null) {
+                frame.addView(
+                    backRow(),
+                    android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
+                        android.view.Gravity.TOP or android.view.Gravity.START
+                    ).apply {
+                        setMargins(dp(12), dp(12), 0, 0)
+                    }
+                )
+            }
+        }
+        // The page is built by restructurePage(); once it has run, every surface on it is moved to
+        // the one material. Called here so it happens after the rows have been laid out.
+        mainScrollView.post {
+            kitMaterials(mainScrollView)
+            // The preview box belongs to the page: the same material, and a rounded outline so the
+            // picture inside is clipped to the same corners as the cards above it.
+            findViewById<android.view.View>(R.id.previewPanel)?.let { panel ->
+                panel.background = Surface.row(this)
+                panel.clipToOutline = true
+                panel.outlineProvider = object : android.view.ViewOutlineProvider() {
+                    override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
+                        outline.setRoundRect(
+                            0, 0, v.width, v.height, 14f * resources.displayMetrics.density
+                        )
+                    }
+                }
+                panel.invalidateOutline()
+            }
+        }
         configRows = findViewById(R.id.configRows)
         tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
+        // Toggles take the water-glass track and thumb from his pack.
+        for (sw in listOf(R.id.swRecord, R.id.swBubble, R.id.swAuto)) {
+            // The layout uses the app's own GlassSwitch, not a platform Switch; only the platform
+            // one takes these resources, and anything else is left exactly as it is.
+            (findViewById<android.view.View>(sw) as? android.widget.Switch)?.apply {
+                setThumbResource(com.fishbot.R.drawable.water_switch_thumb)
+                setTrackResource(com.fishbot.R.drawable.water_switch_track)
+            }
+        }
         swRecord = findViewById(R.id.swRecord)
         swBubble = findViewById(R.id.swBubble)
         rowBubble = findViewById(R.id.rowBubble)
@@ -173,6 +221,8 @@ class MainActivity : Activity() {
         rowOverlay = findViewById(R.id.rowOverlay)
         rowNotif = findViewById(R.id.rowNotif)
         tvA11yValue = findViewById(R.id.tvA11yValue)
+        iconA11y = findViewById(R.id.iconA11y)
+        iconOverlay = findViewById(R.id.iconOverlay)
         tvOverlayValue = findViewById(R.id.tvOverlayValue)
         tvNotifValue = findViewById(R.id.tvNotifValue)
         tvStateValue = findViewById(R.id.tvStateValue)
@@ -234,51 +284,28 @@ class MainActivity : Activity() {
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
         btnPrimary.setOnClickListener { performPrimaryAction() }
+        // Capture now lives on the 303 rectangle on the home page, so the button that only started
+        // it is gone from this page. The rest of this page - the permission rows, the account and
+        // the advanced section - stays exactly as it was.
+        btnPrimary.visibility = android.view.View.GONE
         // The settings page always has one way back, in the header, whatever else is on it.
         run {
             val backToHome = Button(this).apply {
-                text = "‹ الرئيسية"
-                textSize = 13f
-                setTextColor(getColor(dev.glasskit.R.color.accent_light))
-                setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
-                minWidth = 0
-                minHeight = 0
-                layoutParams = android.widget.LinearLayout.LayoutParams(dp(120), dp(38))
-                setOnClickListener { finish() }
+                Unit
             }
-            (pageHeader as? android.widget.LinearLayout)?.addView(backToHome, 0)
         }
+        restructurePage()
+        // Swiping either way goes back to the home page, whether a panel is open or not.
+        swipe = SwipeBetween.detector(
+            this,
+            onForward = { backToHome() },
+            onBack = { backToHome() }
+        )
         // Pure black, no bar and no strip: scrolling only shrinks 303 and tightens the pill under
         // it, the way Settings collapses its title. The page keeps clear of the header by padding
         // its content by the header's own height.
         mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
-        pageHeader.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
-            // The fade runs from the top edge to a little past the pill, so the pill sits on
-            // solid black and the fade finishes below it, never across a row it is resting on.
-            // Solid from the top edge to the pill's bottom, then a short dissolve: the band hugs
-            // 303 and the pill instead of eating the page. The tail is smooth rather than a stop,
-            // so a card edge landing inside it still emerges softly.
-            val pillBottom = btnPrimary.bottom + dp(4)
-            // A short tail, not a long one: a heading is either clear of the band or behind it,
-            // never half dissolved the way he saw it.
-            val band = pillBottom + dp(6)
-            if (topFade.layoutParams?.height != band) {
-                topFade.layoutParams = topFade.layoutParams.apply { height = band }
-            }
-            topFade.opaqueUntil = (pillBottom.toFloat() / band.toFloat()).coerceIn(0.05f, 0.95f)
-            // The page clears the whole band, not just the header: the first card must start
-            // below the fade's tail, so no heading is ever half dissolved at rest.
-            val clear = band + dp(6)
-            val content = mainScrollView.getChildAt(0)
-            if (content != null && content.paddingTop != clear) {
-                content.setPadding(
-                    content.paddingLeft, clear,
-                    content.paddingRight, content.paddingBottom
-                )
-            }
-            onPageScroll()
-        }
         pageHeader.post { onPageScroll() }
 
         tvStopFinal.setOnClickListener {
@@ -292,15 +319,31 @@ class MainActivity : Activity() {
             EventsSection(this).bind(section)
         }
 
-        swBubble.onCheckedChange { wanted -> toggleBubble(wanted) }
+        swBubble.onCheckedChange { wanted ->
+            com.iosfeel.IosHaptics.tick(swBubble)
+            toggleBubble(wanted)
+        }
         applyBubbleGate()
-        rowBubble.setOnClickListener { toggleBubble(!swBubble.isChecked) }
+        rowBubble.setOnClickListener {
+            com.iosfeel.IosHaptics.tick(rowBubble)
+            toggleBubble(!swBubble.isChecked)
+        }
         swAuto.setCheckedQuietly(AutoRecord.autoEnabled(this))
         renderAutoRow()
         swAuto.onCheckedChange { wanted -> setAuto(wanted) }
-        rowAuto.setOnClickListener { setAuto(!AutoRecord.autoEnabled(this)) }
-        rowRecord.setOnClickListener { toggleRecording() }
-        rowGallery.setOnClickListener { startActivity(Intent(this, GalleryActivity::class.java)) }
+        rowAuto.setOnClickListener {
+            com.iosfeel.IosHaptics.tick(rowAuto)
+            setAuto(!AutoRecord.autoEnabled(this))
+        }
+        rowRecord.setOnClickListener {
+            com.iosfeel.IosHaptics.tick(rowRecord)
+            toggleRecording()
+        }
+        rowGallery.setOnClickListener {
+            startActivity(Intent(this, GalleryActivity::class.java))
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
         findViewById<View>(R.id.rowTree).setOnClickListener {
             startActivity(
                 Intent(this, BrowseActivity::class.java)
@@ -311,6 +354,18 @@ class MainActivity : Activity() {
         rowOverlay.setOnClickListener { openOverlaySettings() }
         rowNotif.setOnClickListener { openNotificationSettings() }
 
+        // §6: every control answers a press the same way - scale 0.97 and alpha 0.90 over 90ms,
+        // spring back over 230ms with the light key tap under the finger. A row that flips
+        // something answers with the tick instead, so a toggle is felt as a toggle.
+        listOf(
+            btnPrimary, btnRate5s, btnRate3s, btnRate2s, btnRate1s, btnRateHalf,
+            btnCatchMinus, btnCatchPlus, tvBubbleRemove, tvStopFinal,
+            rowGallery, findViewById<View>(R.id.rowTree), rowA11y, rowOverlay, rowNotif
+        ).forEach { com.iosfeel.IosMotion.applyPressEffect(it) }
+        listOf(rowBubble, rowAuto, rowRecord).forEach {
+            com.iosfeel.IosMotion.applyPressEffect(it, enableHaptic = false)
+        }
+
         if (!SafetyCheck.passed(this, SafetyCheck.buildTag(this))) {
             SafetyCheck.run(this, SafetyCheck.buildTag(this))
         }
@@ -320,57 +375,17 @@ class MainActivity : Activity() {
         if (intent?.getBooleanExtra(EXTRA_START_CAPTURE, false) == true) startCaptureIfIdle()
 
         refresh()
+        PageTransition.enter(this, mainScrollView)
     }
 
     /**
-     * Draws behind the status bar and around the camera cutout, so that strip is the page colour
-     * itself instead of a separate band, and pads the header and the page by the real insets.
+     * The same field the other pages use, from the top edge to the bottom edge. The status bar is
+     * left visible and transparent, so the page is painted behind it instead of showing a band.
      */
     private fun setupEdgeToEdge() {
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.apply {
-                // Immersive: no status bar, and a swipe brings it back for a moment without
-                // leaving the page permanently shifted.
-                hide(android.view.WindowInsets.Type.statusBars())
-                systemBarsBehavior =
-                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            }
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
-                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
-                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_FULLSCREEN or
-                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        }
-        val content = findViewById<View>(android.R.id.content)
-        val scroll = findViewById<View>(R.id.mainScrollView)
-        val header = findViewById<View>(R.id.pageHeader)
-        content.setOnApplyWindowInsetsListener { _, insets ->
-            val top: Int
-            val bottom: Int
-            if (Build.VERSION.SDK_INT >= 30) {
-                top = insets.getInsets(
-                    android.view.WindowInsets.Type.statusBars() or
-                        android.view.WindowInsets.Type.displayCutout()
-                ).top
-                bottom = insets.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom
-            } else {
-                @Suppress("DEPRECATION")
-                top = insets.systemWindowInsetTop
-                @Suppress("DEPRECATION")
-                bottom = insets.systemWindowInsetBottom
-            }
-            header.setPadding(
-                header.paddingLeft, dp(12) + top, header.paddingRight, header.paddingBottom
-            )
-            scroll.setPadding(scroll.paddingLeft, top, scroll.paddingRight, bottom)
-            insets
-        }
-        content.requestApplyInsets()
+        EdgeToEdge.setup(this, findViewById(R.id.mainScrollView))
+        // The two edges fade, so cards slide under the bars instead of being cut at them.
+        EdgeHaze.apply(this, findViewById(R.id.mainScrollView))
     }
 
     private fun requestProjection() {
@@ -384,8 +399,10 @@ class MainActivity : Activity() {
             val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
             if (result.passed) {
                 SafetyGuard.exitSafeMode(this)
+                com.iosfeel.IosHaptics.confirm(btnPrimary)
                 showNote("الوضع الآمن اتشال — الفحص عدّى. جرّب تبدأ تاني")
             } else {
+                com.iosfeel.IosHaptics.reject(btnPrimary)
                 showNote("مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
             }
             refresh()
@@ -475,18 +492,19 @@ class MainActivity : Activity() {
         }
         // The capture control is this page's primary action: filled when it is the thing to press,
         // quieter once it is running and the press means pause.
-        val actionBackground = when {
-            !running -> com.fishbot.R.drawable.bg_primary
-            paused -> dev.glasskit.R.drawable.bg_pill_resume
-            else -> dev.glasskit.R.drawable.bg_pill_stop
-        }
         val actionColor = when {
-            !running -> dev.glasskit.R.color.bg
+            !running -> dev.glasskit.R.color.gold_light
             paused -> dev.glasskit.R.color.cyan
             else -> dev.glasskit.R.color.rose
         }
         btnPrimary.setText(actionText)
-        btnPrimary.setBackgroundResource(actionBackground)
+        // The primary is the same quiet metal as the run bar on home; once it is running, the press
+        // means pause or stop, so it steps back to the flat surface with a state colour.
+        btnPrimary.background = when {
+            !running -> SoftCard.glass(resources.displayMetrics.density, radiusDp = 24f)
+            paused -> getDrawable(dev.glasskit.R.drawable.bg_pill_resume)
+            else -> getDrawable(dev.glasskit.R.drawable.bg_pill_stop)
+        }
         btnPrimary.setTextColor(getColor(actionColor))
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
@@ -526,6 +544,7 @@ class MainActivity : Activity() {
                         if (bitmap != null) {
                             ivPreview.setImageBitmap(bitmap)
                             tvPreviewHint.visibility = View.GONE
+                            setPreviewHeight(true)
                         }
                     }
                 }
@@ -534,6 +553,7 @@ class MainActivity : Activity() {
             lastPreviewStamp = 0L
             ivPreview.setImageDrawable(null)
             tvPreviewHint.visibility = View.VISIBLE
+            setPreviewHeight(false)
         }
     }
 
@@ -590,8 +610,9 @@ class MainActivity : Activity() {
 
     /** One chip style: the selected one gets the low-alpha blue fill and the light-blue label. */
     private fun styleRateChip(chip: TextView, selected: Boolean) {
+        // The segmented control wears the water-glass material from his pack.
         chip.setBackgroundResource(
-            if (selected) dev.glasskit.R.drawable.bg_rate_selected else dev.glasskit.R.drawable.bg_rate_unselected
+            if (selected) com.fishbot.R.drawable.water_segment_active else com.fishbot.R.drawable.water_segment_track
         )
         chip.setTextColor(getColor(if (selected) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary))
     }
@@ -703,12 +724,12 @@ class MainActivity : Activity() {
                 minimumHeight = dp(40)
                 isClickable = true
                 isFocusable = true
-                setBackgroundResource(dev.glasskit.R.drawable.bg_row_flat)
+                background = Surface.control(this@MainActivity)
                 setOnClickListener { editCatchLimitRow(row) }
             }
             val upgrades = TextView(this).apply {
                 text = getString(R.string.setting_preliminary, row.upgrades.toString())
-                textSize = 12f
+                IosTypography.apply(this, Style.CAPTION)
                 setTextColor(getColor(if (current) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary))
                 layoutParams =
                     LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -716,7 +737,7 @@ class MainActivity : Activity() {
             val limit = TextView(this).apply {
                 text = if (row.edited) row.limit.toString()
                 else getString(R.string.setting_preliminary, row.limit.toString())
-                textSize = 12f
+                IosTypography.apply(this, Style.CAPTION)
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(getColor(if (current) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary))
                 gravity = Gravity.CENTER
@@ -758,28 +779,26 @@ class MainActivity : Activity() {
         val dialogTitle = getString(R.string.setting_catch_limit_dialog)
         val labeledTitle = if (row.edited) dialogTitle
         else getString(R.string.setting_preliminary, dialogTitle)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(labeledTitle)
-            .setView(content)
-            .setPositiveButton(R.string.setting_dialog_save, null)
-            .setNegativeButton(R.string.setting_dialog_cancel, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val upgrades = levelInput.text.toString().trim().toIntOrNull()
-                val limit = limitInput.text.toString().trim().toIntOrNull()
-                if (upgrades == null || limit == null ||
-                    !BotConfigLoader.setCatchLimitRow(this, row.upgrades, upgrades, limit)
-                ) {
-                    Toast.makeText(this, R.string.settings_invalid, Toast.LENGTH_LONG).show()
-                } else {
-                    renderCatchTable()
-                    showNote(getString(R.string.settings_saved))
-                    dialog.dismiss()
-                }
+        // The app's own card, with the same validation and the same save call as before.
+        GlassDialog.custom(
+            this,
+            labeledTitle,
+            content = content,
+            positiveLabel = getString(R.string.setting_dialog_save)
+        ) {
+            val upgrades = levelInput.text.toString().trim().toIntOrNull()
+            val limit = limitInput.text.toString().trim().toIntOrNull()
+            if (upgrades == null || limit == null ||
+                !BotConfigLoader.setCatchLimitRow(this, row.upgrades, upgrades, limit)
+            ) {
+                Toast.makeText(this, R.string.settings_invalid, Toast.LENGTH_LONG).show()
+                false
+            } else {
+                renderCatchTable()
+                showNote(getString(R.string.settings_saved))
+                true
             }
         }
-        dialog.show()
     }
 
     private fun renderConfigSettings() {
@@ -789,7 +808,7 @@ class MainActivity : Activity() {
         // One plain line so the numbers are not a mystery: the bot tunes them itself.
         val note = TextView(this).apply {
             text = getString(R.string.settings_auto_note)
-            textSize = 12f
+            IosTypography.apply(this, Style.CAPTION)
             setTextColor(getColor(dev.glasskit.R.color.secondary))
             setPadding(0, 0, 0, dp(6))
         }
@@ -811,7 +830,7 @@ class MainActivity : Activity() {
                 minimumHeight = dp(54)
                 isClickable = true
                 isFocusable = true
-                setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+                background = Surface.row(this@MainActivity)
                 contentDescription = getString(entry.titleRes)
                 setOnClickListener { editConfigSetting(entry) }
                 layoutParams = LinearLayout.LayoutParams(
@@ -821,13 +840,13 @@ class MainActivity : Activity() {
             val title = TextView(this).apply {
                 text = if (isDefault) getString(R.string.setting_preliminary, getString(entry.titleRes))
                 else getString(entry.titleRes)
-                textSize = 14f
+                IosTypography.apply(this, Style.BODY)
                 setTextColor(getColor(if (isDefault) dev.glasskit.R.color.secondary else dev.glasskit.R.color.label))
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             val valueText = TextView(this).apply {
                 text = formatSettingValue(entry)
-                textSize = 14f
+                IosTypography.apply(this, Style.BODY)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(getColor(if (isDefault) dev.glasskit.R.color.secondary else dev.glasskit.R.color.label))
@@ -857,26 +876,23 @@ class MainActivity : Activity() {
         } else {
             getString(entry.titleRes)
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(dialogTitle)
-            .setView(input)
-            .setPositiveButton(R.string.setting_dialog_save, null)
-            .setNegativeButton(R.string.setting_dialog_cancel, null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val raw = input.text.toString().trim().replace(',', '.')
-                val value = raw.toDoubleOrNull()
-                if (value == null || !BotConfigLoader.setNumericSetting(this, entry.key, value)) {
-                    Toast.makeText(this, R.string.settings_invalid, Toast.LENGTH_LONG).show()
-                } else {
-                    renderConfigSettings()
-                    showNote(getString(R.string.settings_saved))
-                    dialog.dismiss()
-                }
+        GlassDialog.custom(
+            this,
+            dialogTitle,
+            content = input,
+            positiveLabel = getString(R.string.setting_dialog_save)
+        ) {
+            val raw = input.text.toString().trim().replace(',', '.')
+            val value = raw.toDoubleOrNull()
+            if (value == null || !BotConfigLoader.setNumericSetting(this, entry.key, value)) {
+                Toast.makeText(this, R.string.settings_invalid, Toast.LENGTH_LONG).show()
+                false
+            } else {
+                renderConfigSettings()
+                showNote(getString(R.string.settings_saved))
+                true
             }
         }
-        dialog.show()
     }
 
     /** Session progress against the limit, and one note the first time the limit is reached. */
@@ -909,6 +925,8 @@ class MainActivity : Activity() {
      * at the top again. Nothing is drawn behind them, so no surface can ever stack up.
      */
     private fun onPageScroll() {
+        // The header scrolls with the page now, so there is nothing to shrink or lift.
+        if (true) return
         if (!::tvLargeTitle.isInitialized || !::btnPrimary.isInitialized) return
         val distance = dp(96).toFloat().coerceAtLeast(1f)
         val progress = (mainScrollView.scrollY / distance).coerceIn(0f, 1f)
@@ -924,8 +942,251 @@ class MainActivity : Activity() {
         tvNote.translationY = -lift
     }
 
+    /**
+     * Two levels, one flow. The surface is the four things that make the app work - the
+     * accessibility service, the overlay permission, screen capture and the active account - each
+     * showing its own state with one tap to fix it. Everything else sits behind متقدم, closed by
+     * default, and remembers being open.
+     *
+     * The header joins the scroll here too: it used to float over the list, which is how the capture
+     * button ended up drawn across a row.
+     */
+    private fun restructurePage() {
+        val content = mainScrollView.getChildAt(0) as? android.widget.LinearLayout ?: return
+        (pageHeader.parent as? android.view.ViewGroup)?.removeView(pageHeader)
+        content.addView(pageHeader, 0)
+        findViewById<android.view.View>(R.id.bottomFog)?.visibility = android.view.View.GONE
+
+        // The header is the mark itself, the one home wears: the same small rounded rectangle, the
+        // same glass, the same digits, in the same place at the top. The big gold wordmark and its
+        // subtitle are gone - they were what made this page look like another app.
+        val header = pageHeader as android.widget.LinearLayout
+        header.gravity = Gravity.CENTER_HORIZONTAL
+        header.removeView(tvLargeTitle)
+        header.removeView(tvTagline)
+        header.setPadding(header.paddingLeft, dp(14), header.paddingRight, dp(4))
+        // The mark wears the same glass as a row on this page: no flat dark rectangle.
+        header.addView(Mark303.badge(this, glass = false), 0)
+
+        // One edge for every surface on this page, the same one the home screen wears.
+        val density = resources.displayMetrics.density
+        // The same soft language as home: readouts on the flatter tone, controls one step lighter.
+        // The same drawable the state rows use, not a second implementation of it: one material per
+        // page, and the block at the top can never come out darker than the block below it.
+        // Every surface on this page asks the one material for its background, so nothing on it is
+        // left wearing the old drawable. The old XML rows are recognised by the drawable they were
+        // given in the layout and swapped in place, which keeps their layout and their behaviour.
+        for (v in listOf(iconA11y, iconOverlay)) {
+            v.background = Surface.disc(this, v === iconA11y && isAccessibilityEnabled())
+        }
+        // The surface rows that already exist keep their place; everything else moves behind متقدم.
+        val surface = ArrayList<android.view.View>()
+        for (v in listOf(rowA11y, rowOverlay)) surface.add(v)
+        val advanced = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            visibility = if (prefs().getBoolean(KEY_ADVANCED, false)) android.view.View.VISIBLE
+                else android.view.View.GONE
+        }
+        val moving = ArrayList<android.view.View>()
+        for (i in 0 until content.childCount) {
+            val v = content.getChildAt(i)
+            if (v === pageHeader || surface.contains(v)) continue
+            moving.add(v)
+        }
+        for (v in moving) {
+            content.removeView(v)
+            advanced.addView(v)
+        }
+
+        // The gesture record: what the last swipes actually did on this phone, so a report about
+        // the page move is evidence rather than a description. Under متقدم, out of the way.
+        advanced.addView(android.widget.TextView(this).apply {
+            text = "سجل الحركة"
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            IosTypography.apply(this, Style.BODY)
+            gravity = Gravity.CENTER
+            background = Surface.row(this@MainActivity)
+            setPadding(dp(18), dp(15), dp(18), dp(15))
+            isClickable = true
+            setOnClickListener { showPageTrace() }
+            layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        })
+
+        // Account: the one on the surface, because everything the app does happens on it.
+        val accountRow = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            background = com.fishbot.ui.Surface.row(this@MainActivity)
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+            isClickable = true
+            setOnClickListener {
+                startActivity(
+                    Intent(this@MainActivity, BrowseActivity::class.java)
+                        .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_ACCOUNTS)
+                )
+                @Suppress("DEPRECATION")
+                overridePendingTransition(0, 0)
+            }
+        }
+        accountRow.layoutParams = android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(8) }
+        val taughtAccount = (1..AccountStore.count(this))
+            .any { AccountStore.identityFromScreen(this, "acc$it") }
+        val accountIcon = android.widget.FrameLayout(this).apply {
+            layoutParams = android.widget.LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                marginEnd = dp(12)
+            }
+            background = SoftCard.disc(resources.displayMetrics.density, lit = taughtAccount)
+        }
+        accountIcon.addView(
+            android.widget.ImageView(this).apply {
+                setImageResource(com.fishbot.R.drawable.ic_line_person)
+                contentDescription = null
+                layoutParams = android.widget.FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
+            }
+        )
+        accountRow.addView(accountIcon)
+        accountRow.addView(
+            TextView(this).apply {
+                text = "الحساب"
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                IosTypography.apply(this, Style.BODY)
+            },
+            android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        )
+        accountRow.addView(
+            TextView(this).apply {
+                text = AccountStore.activeLabel(this@MainActivity)
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
+                IosTypography.apply(this, Style.CAPTION)
+            }
+        )
+        content.addView(accountRow)
+
+        val toggle = TextView(this).apply {
+            text = if (advanced.visibility == android.view.View.VISIBLE) "متقدم ▲" else "متقدم ▼"
+            setTextColor(getColor(dev.glasskit.R.color.muted))
+            IosTypography.apply(this, Style.CAPTION)
+            setPadding(dp(6), dp(22), dp(6), dp(10))
+            isClickable = true
+            setOnClickListener {
+                val open = advanced.visibility != android.view.View.VISIBLE
+                advanced.visibility = if (open) android.view.View.VISIBLE else android.view.View.GONE
+                prefs().edit().putBoolean(KEY_ADVANCED, open).apply()
+                text = if (open) "متقدم ▲" else "متقدم ▼"
+            }
+        }
+        content.addView(toggle)
+        content.addView(advanced)
+    }
+
+    private fun prefs() = getSharedPreferences("settings_page", MODE_PRIVATE)
+
+    /** What the last swipes did: path, transform at start and end, and whether a window ran. */
+    private fun showPageTrace() {
+        val view = android.widget.TextView(this).apply {
+            text = PageTrace.dump()
+            setTextIsSelectable(true)
+            IosTypography.apply(this, Style.CAPTION)
+            setTextColor(getColor(dev.glasskit.R.color.secondary))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        GlassDialog.custom(
+            this,
+            "سجل الحركة",
+            content = android.widget.ScrollView(this).apply { addView(view) },
+            positiveLabel = "تمام"
+        ) { true }
+    }
+
+    /** One step back to the page this one was opened from. */
+    private var swipe: android.view.GestureDetector? = null
+
+    /** Set while the page is on its way out, so one back press is one page move. */
+    private var closing = false
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        swipe?.onTouchEvent(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    /** Back to the page he came from: it slides away, and the page below is exactly as it was. */
+    private fun backToHome() {
+        if (closing || isFinishing) return
+        closing = true
+        // The whole page moves out, not only its list: a list sliding inside a still header reads as a glitch.
+        PageTransition.leave(this, findViewById(android.R.id.content) ?: mainScrollView) {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
+    /** The hardware back is the same move as the swipe, so a page never leaves without it. */
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        backToHome()
+    }
+
     /** Nothing glows over the page any more; the bottom fog is the only gradient on it. */
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    /**
+     * Swaps every old row drawable on this page for the one material. The old rows keep their
+     * layout, their text and their behaviour; only the thing they are painted with changes.
+     */
+    private fun kitMaterials(root: android.view.View) {
+        val old = listOf(R.drawable.bg_row, R.drawable.bg_row_soft, R.drawable.bg_row_flat)
+            .mapNotNull { id -> resources.getDrawable(id, theme).constantState }
+        fun walk(v: android.view.View) {
+            val bg = v.background
+            if (bg != null && old.any { it == bg.constantState }) {
+                v.background = Surface.row(this)
+            }
+            if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        walk(root)
+    }
+
+    /** A visible way back, in the app's own row material. */
+    private fun backRow(): android.view.View =
+        android.widget.LinearLayout(this).apply {
+            id = R.id.backRow
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+            background = com.fishbot.ui.Surface.row(this@MainActivity)
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { finish() }
+            addView(
+                android.widget.TextView(this@MainActivity).apply {
+                    text = getString(R.string.back_home)
+                    setTextColor(getColor(dev.glasskit.R.color.label))
+                    IosTypography.apply(this, Style.BODY)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
+                        android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { marginStart = dp(8) }
+                }
+            )
+            addView(
+                android.widget.ImageView(this@MainActivity).apply {
+                    setImageResource(dev.glasskit.R.drawable.ic_chevron)
+                    // Back, in a right-to-left page: the arrow points the way the page leaves.
+                    rotation = 0f
+                    setColorFilter(getColor(dev.glasskit.R.color.muted))
+                    layoutParams = android.widget.LinearLayout.LayoutParams(dp(16), dp(16))
+                }
+            )
+        }
 
     /** Turns the floating bubble on or off, asking for the overlay permission the first time. */
     /** Automatic recording is his decision, so the row states which way it is set, in words. */
@@ -1042,16 +1303,38 @@ class MainActivity : Activity() {
     private fun refreshPermissions() {
         val a11y = isAccessibilityEnabled()
         tvA11yValue.text = getString(if (a11y) R.string.perm_on else R.string.perm_off)
-        tvA11yValue.setTextColor(getColor(if (a11y) dev.glasskit.R.color.green else dev.glasskit.R.color.orange))
+        tvA11yValue.setTextColor(getColor(if (a11y) dev.glasskit.R.color.green else dev.glasskit.R.color.secondary))
 
         val overlay = Settings.canDrawOverlays(this)
         tvOverlayValue.text = getString(if (overlay) R.string.perm_on else R.string.perm_off)
-        tvOverlayValue.setTextColor(getColor(if (overlay) dev.glasskit.R.color.green else dev.glasskit.R.color.orange))
+        tvOverlayValue.setTextColor(getColor(if (overlay) dev.glasskit.R.color.green else dev.glasskit.R.color.secondary))
+
+        // Light marks state: an icon glows only when the thing behind it is granted or taught.
+        iconA11y.setBackgroundResource(
+            if (a11y) com.fishbot.R.drawable.bg_icon_halo_lit else com.fishbot.R.drawable.bg_icon_halo
+        )
+        iconOverlay.setBackgroundResource(
+            if (overlay) com.fishbot.R.drawable.bg_icon_halo_lit else com.fishbot.R.drawable.bg_icon_halo
+        )
 
         val notif = notificationsEnabled()
         tvNotifValue.text = getString(if (notif) R.string.perm_on else R.string.perm_off)
-        tvNotifValue.setTextColor(getColor(if (notif) dev.glasskit.R.color.green else dev.glasskit.R.color.orange))
+        tvNotifValue.setTextColor(getColor(if (notif) dev.glasskit.R.color.green else dev.glasskit.R.color.secondary))
     }
+
+    /**
+     * The preview card holds a picture, so it is a card only when there is one. With nothing to
+     * show it is a short placeholder row instead of a large empty block of glass.
+     */
+    private fun setPreviewHeight(hasPicture: Boolean) {
+        val panel = findViewById<View>(R.id.previewPanel) ?: return
+        val wanted = dp(if (hasPicture) 190 else 56)
+        if (panel.layoutParams?.height == wanted) return
+        panel.layoutParams = panel.layoutParams?.apply { height = wanted }
+        panel.requestLayout()
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     /** True when the accessibility service is actually enabled in the system settings. */
 
@@ -1183,6 +1466,7 @@ class MainActivity : Activity() {
         const val EXTRA_START_CAPTURE = "start_capture"
         const val EXTRA_AUTO_CONSENT = "auto_consent"
 
+        private const val KEY_ADVANCED = "advanced_open"
         private const val REQ_PROJECTION = 100
         private const val REQ_NOTIFICATIONS = 1
     }

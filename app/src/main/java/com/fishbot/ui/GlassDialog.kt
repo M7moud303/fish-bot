@@ -16,8 +16,12 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.iosfeel.IosTypography
+import com.iosfeel.IosTypography.Style
 
 /**
  * Dialogs that look like the app: the same dark glass panel, the same gold title, the same pill and
@@ -34,7 +38,7 @@ object GlassDialog {
     private fun title(context: Context, text: String): TextView = TextView(context).apply {
         this.text = text
         setTextColor(context.getColor(dev.glasskit.R.color.label))
-        textSize = 19f
+        IosTypography.apply(this, Style.TITLE)
         setTypeface(typeface, Typeface.BOLD)
         gravity = Gravity.START or Gravity.CENTER_VERTICAL
         layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
@@ -43,7 +47,7 @@ object GlassDialog {
     private fun body(context: Context, text: String): TextView = TextView(context).apply {
         this.text = text
         setTextColor(context.getColor(dev.glasskit.R.color.secondary))
-        textSize = 13f
+        IosTypography.apply(this, Style.CAPTION)
         setLineSpacing(dp(context, 3).toFloat(), 1f)
         layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
     }
@@ -51,22 +55,24 @@ object GlassDialog {
     private fun card(context: Context): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-        setBackgroundResource(dev.glasskit.R.drawable.bg_dialog)
+        // The same card as every page: the same dark translucency, the same hairline edge. A dialog
+        // is not a different material - it opens over the app's own field and reads as one of ours.
+        background = Surface.panel(context)
         setPadding(dp(context, 20), dp(context, 20), dp(context, 20), dp(context, 16))
     }
 
     private fun button(context: Context, text: String, primary: Boolean): Button = Button(context).apply {
         this.text = text
-        textSize = 14f
+        IosTypography.apply(this, Style.BODY)
         isAllCaps = false
         setTextColor(
             context.getColor(
                 if (primary) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary
             )
         )
-        setBackgroundResource(
-            if (primary) dev.glasskit.R.drawable.bg_pill else dev.glasskit.R.drawable.bg_chip
-        )
+        // The action that does the thing carries the reference gold on its edge; the other one is
+        // the plain card material, never a grey slab.
+        background = if (primary) Surface.gold(context) else Surface.row(context)
         minWidth = 0
         minHeight = 0
         stateListAnimator = null
@@ -80,14 +86,39 @@ object GlassDialog {
     private fun show(context: Context, content: LinearLayout): Dialog {
         val dialog = Dialog(context)
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
-        dialog.setContentView(content)
+        val screen = context.resources.displayMetrics.widthPixels
+        // The page behind, blurred and dimmed: a translucent card over live rows is what he could not
+        // tell apart, so the layer under the card is the page itself with nothing readable left in it.
+        val blurred = DialogField.blurred(context)
+        val root = FrameLayout(context).apply {
+            if (blurred != null) {
+                addView(
+                    ImageView(context).apply {
+                        setImageBitmap(blurred)
+                        scaleType = ImageView.ScaleType.FIT_XY
+                        contentDescription = null
+                    },
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                )
+            } else {
+                // No page to blur yet: a heavy scrim, so the rows behind still cannot be read.
+                setBackgroundColor(0xE6000000.toInt())
+            }
+            addView(
+                content,
+                FrameLayout.LayoutParams(
+                    (screen * 0.88f).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { gravity = Gravity.CENTER }
+            )
+        }
+        dialog.setContentView(root)
         dialog.window?.apply {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            setDimAmount(0.62f)
             setLayout(
-                (context.resources.displayMetrics.widthPixels * 0.88f).toInt(),
-                WindowManager.LayoutParams.WRAP_CONTENT
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT
             )
         }
         dialog.show()
@@ -114,12 +145,12 @@ object GlassDialog {
         items.forEachIndexed { index, label ->
             val row = Button(context).apply {
                 text = label
-                textSize = 14f
+                IosTypography.apply(this, Style.BODY)
                 isAllCaps = false
                 gravity = Gravity.START or Gravity.CENTER_VERTICAL
                 layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
                 setTextColor(context.getColor(dev.glasskit.R.color.label))
-                setBackgroundResource(dev.glasskit.R.drawable.bg_row_soft)
+                background = Surface.row(context)
                 minHeight = 0
                 stateListAnimator = null
                 setPadding(dp(context, 14), 0, dp(context, 14), 0)
@@ -147,11 +178,11 @@ object GlassDialog {
         val input = EditText(context).apply {
             setText(initial)
             setSelection(text.length)
-            textSize = 15f
+            IosTypography.apply(this, Style.BODY)
             setTextColor(context.getColor(dev.glasskit.R.color.label))
             setHintTextColor(context.getColor(dev.glasskit.R.color.secondary))
             inputType = InputType.TYPE_CLASS_TEXT
-            setBackgroundResource(dev.glasskit.R.drawable.bg_row)
+            background = Surface.row(context)
             setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12))
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
         }
@@ -170,6 +201,54 @@ object GlassDialog {
         }
         cancel.setOnClickListener { dialog.dismiss() }
         input.requestFocus()
+    }
+
+    /**
+     * The same card, with the page's own view inside it: a list, a field, a log. The positive action
+     * returns whether it is done - false keeps the dialog open, so validation still runs exactly as
+     * it did and nothing about saving changes.
+     */
+    fun custom(
+        context: Context,
+        heading: String,
+        message: String? = null,
+        content: android.view.View? = null,
+        positiveLabel: String? = null,
+        neutralLabel: String? = null,
+        onNeutral: (() -> Unit)? = null,
+        onPositive: (Dialog) -> Boolean = { true }
+    ): Dialog {
+        val card = card(context)
+        card.addView(title(context, heading))
+        if (message != null) {
+            card.addView(body(context, message), LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(context, 10) })
+        }
+        if (content != null) {
+            if (content.parent != null) (content.parent as? ViewGroup)?.removeView(content)
+            card.addView(content, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(context, 12) })
+        }
+        lateinit var dialog: Dialog
+        val cancel = button(context, "إلغاء", false)
+        val buttons = ArrayList<Button>()
+        val neutral = neutralLabel?.let { label ->
+            button(context, label, false).apply { setOnClickListener { dialog.dismiss(); onNeutral?.invoke() } }
+        }
+        if (neutral != null) buttons.add(neutral)
+        buttons.add(cancel)
+        val positive = positiveLabel?.let { label ->
+            button(context, label, true).apply { setOnClickListener { if (onPositive(dialog)) dialog.dismiss() } }
+        }
+        if (positive != null) buttons.add(positive)
+        card.addView(row(context, *buttons.toTypedArray()), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(context, 16) })
+        dialog = show(context, card)
+        cancel.setOnClickListener { dialog.dismiss() }
+        return dialog
     }
 
     /** A confirm that states the cost first. */

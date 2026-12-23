@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/bg">
+    android:background="@android:color/transparent">
 
     <ScrollView
         android:id="@+id/mainScrollView"
@@ -18,9 +18,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:paddingStart="14dp"
+            android:paddingStart="16dp"
             android:paddingTop="6dp"
-            android:paddingEnd="14dp"
+            android:paddingEnd="16dp"
             android:paddingBottom="170dp">
 
             <!-- The capture action is the first thing on the page -->
@@ -39,12 +39,12 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     style="@style/Glass.RowLabel"
@@ -64,12 +64,12 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     style="@style/Glass.RowLabel"
@@ -80,52 +80,54 @@
 
                 <TextView
                     android:id="@+id/tvFpsValue"
+                    android:fontFeatureSettings="tnum"
                     style="@style/Glass.RowValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/value_none"
                     android:textColor="@color/label"
-                    android:textSize="18sp"
+                    android:textSize="20sp"
                     android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="8dp"
-                android:background="@drawable/bg_row_soft"
+                android:layout_height="56dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     style="@style/Glass.RowLabel"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="@string/label_saved_rate"
-                    android:textColor="@color/secondary"
-                    android:textSize="13sp" />
+                    android:text="@string/label_saved_rate" />
 
                 <TextView
                     android:id="@+id/tvSavedFpsValue"
                     style="@style/Glass.RowValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
                     android:text="0.0"
-                    android:textSize="13sp" />
+                    android:textColor="@color/label"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     style="@style/Glass.RowLabel"
@@ -145,12 +147,12 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     style="@style/Glass.RowLabel"
@@ -170,12 +172,12 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="56dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="12dp"
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     style="@style/Glass.RowLabel"
@@ -186,6 +188,7 @@
 
                 <TextView
                     android:id="@+id/tvSavedValue"
+                    android:fontFeatureSettings="tnum"
                     style="@style/Glass.RowValue"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -194,12 +197,12 @@
 
             <!-- Live preview -->
             <FrameLayout
+                android:id="@+id/previewPanel"
                 android:layout_width="match_parent"
                 android:layout_height="190dp"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/bg_panel"
-                android:clipToOutline="true"
-                android:elevation="4dp">
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_row"
+                android:clipToOutline="true">
 
                 <ImageView
                     android:id="@+id/ivPreview"
@@ -216,7 +219,7 @@
                     android:gravity="center"
                     android:text="@string/preview_hint"
                     android:textColor="@color/secondary"
-                    android:textSize="14sp" />
+                    android:textSize="15sp" />
             </FrameLayout>
 
             <!-- Statistics: last session beside the best ever, kept on disk -->
@@ -236,8 +239,8 @@
                 android:layout_height="30dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     android:visibility="gone"
@@ -271,8 +274,8 @@
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     android:visibility="gone"
@@ -305,8 +308,8 @@
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     android:visibility="gone"
@@ -339,8 +342,8 @@
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     android:visibility="gone"
@@ -373,8 +376,8 @@
                 android:background="@drawable/bg_row"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="18dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <TextView
                     android:visibility="gone"
@@ -405,7 +408,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_panel"
-                android:elevation="4dp"
                 android:orientation="vertical"
                 android:paddingTop="14dp"
                 android:paddingBottom="12dp">
@@ -414,8 +416,8 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:letterSpacing="0.04"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
                     android:paddingBottom="4dp"
                     android:text="@string/stat_live"
                     android:textColor="@color/secondary"
@@ -426,8 +428,8 @@
                     android:layout_height="40dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp">
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
                     <TextView
                         style="@style/Glass.StatLabel"
@@ -435,7 +437,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/label_fps"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <TextView
                         android:id="@+id/tvLiveFps"
@@ -450,8 +452,8 @@
                     android:layout_height="40dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp">
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
                     <TextView
                         style="@style/Glass.StatLabel"
@@ -459,7 +461,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/label_size"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <TextView
                         android:id="@+id/tvLiveSize"
@@ -474,8 +476,8 @@
                     android:layout_height="40dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp">
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
                     <TextView
                         style="@style/Glass.StatLabel"
@@ -483,7 +485,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/label_cost"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <TextView
                         android:id="@+id/tvLiveCost"
@@ -498,8 +500,8 @@
                     android:layout_height="40dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp">
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
                     <TextView
                         style="@style/Glass.StatLabel"
@@ -507,7 +509,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/label_saved"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <TextView
                         android:id="@+id/tvLiveSaved"
@@ -522,8 +524,8 @@
                     android:layout_height="40dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp">
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
                     <TextView
                         style="@style/Glass.StatLabel"
@@ -531,7 +533,7 @@
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
                         android:text="@string/label_saved_rate"
-                        android:textSize="14sp" />
+                        android:textSize="15sp" />
 
                     <TextView
                         android:id="@+id/tvLiveSaveRate"
@@ -545,11 +547,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
                     android:text="@string/stat_note"
                     android:textColor="@color/secondary"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <!-- Catch limit: a real setting from 10 to 20, plus the upgrade table -->
@@ -568,7 +570,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_panel"
-                android:elevation="4dp"
                 android:orientation="vertical"
                 android:paddingBottom="14dp"
                 android:visibility="gone">
@@ -578,9 +579,9 @@
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="18dp"
+                    android:paddingStart="16dp"
                     android:paddingTop="16dp"
-                    android:paddingEnd="18dp">
+                    android:paddingEnd="16dp">
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -611,7 +612,7 @@
                         android:layout_height="wrap_content"
                         android:layout_marginStart="12dp"
                         android:text="10"
-                        android:textSize="24sp" />
+                        android:textSize="20sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -626,7 +627,7 @@
                         android:layout_width="44dp"
                         android:layout_height="44dp"
                         android:layout_marginEnd="10dp"
-                        android:background="@drawable/bg_circle"
+                        android:background="@drawable/bg_icon_halo"
                         android:clickable="true"
                         android:contentDescription="@string/catch_limit_decrease"
                         android:focusable="true"
@@ -639,7 +640,7 @@
                         android:id="@+id/btnCatchPlus"
                         android:layout_width="44dp"
                         android:layout_height="44dp"
-                        android:background="@drawable/bg_circle"
+                        android:background="@drawable/bg_icon_halo"
                         android:clickable="true"
                         android:contentDescription="@string/catch_limit_increase"
                         android:focusable="true"
@@ -655,8 +656,8 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:gravity="center"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
                     android:textColor="@color/secondary"
                     android:textSize="12sp" />
 
@@ -664,19 +665,19 @@
                     style="@style/Glass.RowLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:paddingStart="18dp"
+                    android:paddingStart="16dp"
                     android:paddingTop="18dp"
-                    android:paddingEnd="18dp"
+                    android:paddingEnd="16dp"
                     android:text="@string/catch_table_title"
-                    android:textSize="14sp" />
+                    android:textSize="15sp" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="32dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp">
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp">
 
                     <TextView
                         style="@style/Glass.StatHead"
@@ -704,11 +705,11 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="6dp"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
                     android:text="@string/catch_table_note"
                     android:textColor="@color/secondary"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <!-- Editable decision settings, one floating pill per value -->
@@ -758,21 +759,21 @@
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <FrameLayout
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_circle_soft">
+                    android:background="@drawable/bg_icon_halo">
 
                     <ImageView
-                        android:layout_width="21dp"
-                        android:layout_height="21dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_gallery" />
+                        android:src="@drawable/ic_line_gallery" />
                 </FrameLayout>
 
                 <TextView
@@ -814,21 +815,21 @@
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <FrameLayout
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_circle_soft">
+                    android:background="@drawable/bg_icon_halo">
 
                     <ImageView
-                        android:layout_width="21dp"
-                        android:layout_height="21dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_a11y" />
+                        android:src="@drawable/ic_line_a11y" />
                 </FrameLayout>
 
                 <TextView
@@ -872,21 +873,21 @@
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <FrameLayout
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_circle_soft">
+                    android:background="@drawable/bg_icon_halo">
 
                     <ImageView
-                        android:layout_width="21dp"
-                        android:layout_height="21dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_record" />
+                        android:src="@drawable/ic_line_record" />
                 </FrameLayout>
 
                 <TextView
@@ -908,7 +909,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
                 android:background="@drawable/bg_panel"
-                android:elevation="4dp"
                 android:orientation="vertical"
                 android:paddingStart="16dp"
                 android:paddingTop="16dp"
@@ -940,7 +940,7 @@
                         android:gravity="center"
                         android:text="@string/save_rate_5s"
                         android:textColor="@color/label"
-                        android:textSize="10sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/btnRate3s"
@@ -953,7 +953,7 @@
                         android:gravity="center"
                         android:text="@string/save_rate_3s"
                         android:textColor="@color/label"
-                        android:textSize="10sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/btnRate2s"
@@ -966,7 +966,7 @@
                         android:gravity="center"
                         android:text="@string/save_rate_2s"
                         android:textColor="@color/label"
-                        android:textSize="10sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/btnRate1s"
@@ -979,7 +979,7 @@
                         android:gravity="center"
                         android:text="@string/save_rate_1s"
                         android:textColor="@color/label"
-                        android:textSize="10sp" />
+                        android:textSize="12sp" />
 
                     <TextView
                         android:id="@+id/btnRateHalf"
@@ -991,7 +991,7 @@
                         android:gravity="center"
                         android:text="@string/save_rate_2fps"
                         android:textColor="@color/label"
-                        android:textSize="10sp" />
+                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <TextView
@@ -1000,7 +1000,7 @@
                     android:layout_marginTop="8dp"
                     android:text="@string/save_rate_note"
                     android:textColor="@color/secondary"
-                    android:textSize="11sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
 
             <!-- Permissions: state plus a tap straight to the right system screen -->
@@ -1023,21 +1023,22 @@
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <FrameLayout
+                    android:id="@+id/iconA11y"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_circle_soft">
+                    android:background="@drawable/bg_icon_halo">
 
                     <ImageView
-                        android:layout_width="21dp"
-                        android:layout_height="21dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_a11y" />
+                        android:src="@drawable/ic_line_a11y" />
                 </FrameLayout>
 
                 <TextView
@@ -1072,21 +1073,22 @@
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <FrameLayout
+                    android:id="@+id/iconOverlay"
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_circle_soft">
+                    android:background="@drawable/bg_icon_halo">
 
                     <ImageView
-                        android:layout_width="21dp"
-                        android:layout_height="21dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_overlay" />
+                        android:src="@drawable/ic_line_overlay" />
                 </FrameLayout>
 
                 <TextView
@@ -1121,21 +1123,21 @@
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
-                android:paddingEnd="14dp">
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp">
 
                 <FrameLayout
                     android:layout_width="40dp"
                     android:layout_height="40dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_circle_soft">
+                    android:background="@drawable/bg_icon_halo">
 
                     <ImageView
-                        android:layout_width="21dp"
-                        android:layout_height="21dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_bell" />
+                        android:src="@drawable/ic_line_bell" />
                 </FrameLayout>
 
                 <TextView
@@ -1171,23 +1173,23 @@
                 android:gravity="center_vertical"
                 android:minHeight="76dp"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
+                android:paddingStart="16dp"
                 android:paddingTop="12dp"
-                android:paddingEnd="14dp"
+                android:paddingEnd="16dp"
                 android:paddingBottom="12dp">
 
                 <FrameLayout
                     android:layout_width="42dp"
                     android:layout_height="42dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_circle_soft">
+                    android:background="@drawable/bg_icon_halo">
 
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_bubble" />
+                        android:src="@drawable/ic_line_bubble" />
                 </FrameLayout>
 
                 <LinearLayout
@@ -1232,23 +1234,23 @@
                 android:gravity="center_vertical"
                 android:minHeight="76dp"
                 android:orientation="horizontal"
-                android:paddingStart="14dp"
+                android:paddingStart="16dp"
                 android:paddingTop="12dp"
-                android:paddingEnd="14dp"
+                android:paddingEnd="16dp"
                 android:paddingBottom="12dp">
 
                 <FrameLayout
                     android:layout_width="42dp"
                     android:layout_height="42dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@drawable/bg_circle_soft">
+                    android:background="@drawable/bg_icon_halo">
 
                     <ImageView
                         android:layout_width="22dp"
                         android:layout_height="22dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_glass_record" />
+                        android:src="@drawable/ic_line_record" />
                 </FrameLayout>
 
                 <LinearLayout
@@ -1292,8 +1294,8 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
                 android:text="@string/row_bubble_remove"
                 android:textColor="@color/secondary"
                 android:textSize="12sp"
@@ -1309,12 +1311,6 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- The top fade: the mirror of the bottom fog. Opaque black at the very top edge, still
-         opaque under the floating pill, then easing to nothing. Content dissolves into it. -->
-    <com.fishbot.ui.TopFade
-        android:id="@+id/topFade"
-        android:layout_width="match_parent"
-        android:layout_height="0dp" />
 
     <!-- 303 and the capture pill float on pure black. No bar, no strip, no scrim: scrolling
          only changes their size and position. -->
@@ -1366,8 +1362,8 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:paddingStart="18dp"
-                    android:paddingEnd="18dp"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="16dp"
                     android:text="@string/stop_final"
                     android:textColor="@color/secondary"
                     android:textSize="12sp"
@@ -1380,7 +1376,7 @@
                     android:layout_marginTop="8dp"
                     android:gravity="center"
                     android:textColor="@color/secondary"
-                    android:textSize="13sp"
+                    android:textSize="12sp"
                     android:visibility="gone" />
             </LinearLayout>
     <!-- Frosted fog: content dissolves softly into the bottom edge -->

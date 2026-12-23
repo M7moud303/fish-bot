@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The one primary action, as glass like every other button: a gold tint at low alpha, a gold
+     hairline, and gold type. It is the only emerald on the screen, so it still reads as
+     the action at a glance without being a solid slab. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/gold_border" />
+            <corners android:radius="20dp" />
+            <stroke android:width="1dp" android:color="@color/gold" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/gold_soft" />
+            <corners android:radius="20dp" />
+            <stroke android:width="1dp" android:color="@color/gold_border" />
+        </shape>
+    </item>
+</selector>
