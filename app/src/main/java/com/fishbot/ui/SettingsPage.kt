@@ -164,26 +164,51 @@ class SettingsPage(
      * The settings 303 card stays where it is while the page moves under it: the card is still in
      * the page's own column, held in place against the scroll, and the rows pass beneath it.
      */
+    private var cardOverlay: android.widget.FrameLayout? = null
+    private var underCardFog: EdgeFogView? = null
+
     private fun pinBanner() {
-        val scroll = mainScrollView
         val banner = (pageHeader as? android.widget.LinearLayout)
             ?.getChildAt(0) as? android.view.View ?: return
-        scroll.setOnScrollChangeListener { _, _, scrollY, _, _ -> banner.translationY = scrollY.toFloat() }
-        scroll.viewTreeObserver.addOnScrollChangedListener {
-            banner.translationY = scroll.scrollY.toFloat()
+        val density = activity.resources.displayMetrics.density
+        val overlay = cardOverlay ?: android.widget.FrameLayout(activity).also {
+            cardOverlay = it
+            pageRoot.addView(it, android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            underCardFog = EdgeFogView(activity, topEdge = false).also { fog ->
+                it.addView(fog, android.widget.FrameLayout.LayoutParams(
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT, (56 * density).toInt()
+                ))
+            }
         }
-    }
-
-    private fun mark(m: String) {
-        if (PageTransition.enabled) return
-        runCatching { java.io.File("/tmp/render/settings-start.txt").appendText(m + "\n") }
+        // Lifted out of the column, with a spacer left where it was: the rows pass underneath.
+        val parent = banner.parent as? android.view.ViewGroup ?: return
+        val index = parent.indexOfChild(banner)
+        val lp = banner.layoutParams
+        parent.removeView(banner)
+        parent.addView(android.view.View(activity).apply { layoutParams = lp }, index, lp)
+        val top = (14 * density).toInt()
+        val height = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
+        banner.layoutParams = android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT, height
+        ).apply {
+            topMargin = top
+            // The same side margins as every card on this page: the pinned card is inset like the
+            // rows under it, not stretched to the glass.
+            marginStart = (16 * density).toInt()
+            marginEnd = (16 * density).toInt()
+        }
+        overlay.addView(banner)
+        underCardFog?.layoutParams = (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)
+            ?.apply { topMargin = top + height }
+        mainScrollView.viewTreeObserver.addOnScrollChangedListener { underCardFog?.refresh(activity) }
     }
 
     fun start(host: android.view.ViewGroup) {
-        mark("start")
         pageRoot = android.widget.FrameLayout(activity)
         activity.layoutInflater.inflate(R.layout.activity_main, pageRoot, true)
-        mark("inflated")
         host.addView(pageRoot, android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -338,9 +363,7 @@ class SettingsPage(
         // the advanced section - stays exactly as it was.
         btnPrimary.visibility = android.view.View.GONE
         NavTrace.pageMark("الحقول")
-        mark("fields")
         restructurePage()
-        mark("restructured")
         NavTrace.pageMark("البناء")
         // Swiping either way goes back to the home page, whether a panel is open or not.
         interactiveBack = InteractiveBack(activity, mainScrollView) { moved ->
@@ -431,7 +454,6 @@ class SettingsPage(
 
         pinBanner()
         refresh()
-        mark("refreshed")
         NavTrace.pageMark("التوصيل")
 
         // The last slice: from here to the frame that actually reaches the glass.
@@ -451,7 +473,10 @@ class SettingsPage(
      * left visible and transparent, so the page is painted behind it instead of showing a band.
      */
     private fun setupEdgeToEdge() {
-        EdgeToEdge.setup(activity, findViewById(R.id.mainScrollView), topBand = false)
+        // The top band is on here too. The 303 card is pinned in an overlay above this frame, so
+        // the band sits behind the card exactly as it does on home: fog at the top edge on every
+        // page, edge to edge, with the card on top of it.
+        EdgeToEdge.setup(activity, findViewById(R.id.mainScrollView), topBand = true)
         UiFrames.attach()
         // The two edges fade, so cards slide under the bars instead of being cut at them.
     }

@@ -111,6 +111,10 @@ class HomeActivity : Activity() {
         ))
         deck = newDeck
         setContentView(newDeck)
+        // The pinned card and its fog live in the deck's home slot, so they are created once the
+        // page is in its window.
+        newDeck.post { pinCard() }
+        newDeck.post { buildSettingsPage() }
         // The field the glass sits on: one surface for the whole app, behind every page, drawn by
         // the page container rather than painted per page. Nothing blurs and nothing runs per frame.
         // It goes on after the page is set, or the page's own content lands on top of the glows.
@@ -709,19 +713,7 @@ class HomeActivity : Activity() {
         underCardFog.layoutParams = (underCardFog.layoutParams as FrameLayout.LayoutParams).apply {
             topMargin = top + height
         }
-        cardOverlay.post {
-            underCardFog.refresh(this)
-            if (!PageTransition.enabled) {
-                runCatching {
-                    java.io.File("/tmp/render/pin.txt").appendText(
-                        "overlay children=" + cardOverlay.childCount +
-                            " card " + card.width + "x" + card.height +
-                            " vis=" + card.visibility + " overlay " +
-                            cardOverlay.width + "x" + cardOverlay.height + "\n"
-                    )
-                }
-            }
-        }
+        cardOverlay.post { underCardFog.refresh(this) }
     }
 
     /** The render harness asks for the second page directly, without a finger. */

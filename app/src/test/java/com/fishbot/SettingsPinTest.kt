@@ -1,0 +1,58 @@
+package com.fishbot
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * The settings card on a screen too short to show the whole page: before and after a scroll, in
+ * one run. If the card is pinned it holds its place while the rows move under it.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h560dp-xxhdpi")
+class SettingsPinTest {
+
+    private fun shot(v: View, path: String) {
+        val dm = v.resources.displayMetrics
+        val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        FileOutputStream(File(path)).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun fog(v: View, a: android.app.Activity) {
+        if (v is com.fishbot.ui.EdgeFogView) v.refresh(a)
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) fog(v.getChildAt(i), a)
+    }
+
+    @Test
+    fun pinnedWhileScrolling() {
+        com.fishbot.ui.AppBackdrop.hue = 226f
+        com.fishbot.ui.PageTransition.enabled = false
+        val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        val root = a.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        fog(root, a)
+        shot(root, "/tmp/render/settings-pin-before.png")
+        val sv = a.findViewById<android.widget.ScrollView>(com.fishbot.R.id.mainScrollView)
+        sv?.scrollTo(0, 520)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        fog(root, a)
+        shot(root, "/tmp/render/settings-pin-after.png")
+    }
+}

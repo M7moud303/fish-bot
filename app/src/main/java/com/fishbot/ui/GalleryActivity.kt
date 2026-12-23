@@ -123,11 +123,13 @@ class GalleryActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The content first: the back gesture needs the page's own root, and a view looked up
+        // before the layout is set is null. This page crashed on open because of that order.
+        setContentView(R.layout.activity_gallery)
         interactiveBack = InteractiveBack(this, findViewById(R.id.galleryRoot)) { moved ->
             closePage(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
         }
         backUnregister = Back.install(this) { closePage() }
-        setContentView(R.layout.activity_gallery)
         PageTransition.enterPage(this)
 
         tvCount = findViewById(R.id.tvCount)

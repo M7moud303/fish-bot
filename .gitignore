@@ -17,3 +17,8 @@ credentials
 .idea/
 .kotlin/
 captures/
+
+# The build history is part of the project: every APK ever handed over lives in builds/, with its
+# own README. The general *.apk rule above still keeps stray builds out of the rest of the tree.
+!builds/
+!builds/*.apk
