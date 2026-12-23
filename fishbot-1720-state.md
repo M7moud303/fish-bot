@@ -680,3 +680,19 @@ right, gold #3A2C0F lower left, 80% card, 1px rim, sheen, "303" #D4AF37 sampled 
 **Open:** page-background blur (dialog only, radius 6->10); the text recogniser; spec 10 line 4
 (the flat path still uses a radial corner light — flagged, not hidden). Push pending: commit
 f0fb5fa is local, the box has no credentials.
+
+## 16:25 — 203 / 1.7.80 (home order, accounts removal step 1)
+
+- Home order: start button at the top, then `temporaryRunBlock()` (autopilot + a run button per
+  taught event), then teach, then KPIs, accounts card, events card, status. **End state he stated:
+  once training is done the start button and the bot-run button become ONE primary action** - so
+  the temporary block must never be treated as two permanent buttons.
+- Accounts removal step 1 done: taught rows live in `filesDir/window`, migrated from every
+  `accounts/<id>/window` by copy + read-back verify, originals left in place, marker idempotent.
+  `EventRows` reads shared first, then the account folder, deduped by name.
+- Game package is learned, never hardcoded; system surfaces (systemui, sidegesturepad, smart
+  capture, launchers) are refused so an overlay cannot be stored as the game.
+- Travel is now full width (nav_enter 100%p, nav_exit -30%p, pop mirrored, 340/280ms).
+- Card fills lowered to #9E181A1F / #7A1C1E24 for translucency; NO blur behind them yet.
+- BLOCKER: the screenshot test runs past 115s in this box and is killed before it draws, so no
+  render has been produced since 14:06. Next run: build a render-only harness first.
