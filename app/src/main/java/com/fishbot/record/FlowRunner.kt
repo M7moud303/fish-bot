@@ -177,6 +177,13 @@ class FlowRunner(
         stepIndex = 0
         stepStartedAt = 0L
         repeatsThisStep = 0
+        // The watchdogs are per event, not per run: carried over, the second event inherited the
+        // first one's last screen signature and its tap count, so it could abort on its first tap
+        // for "the screen has not changed" when the screen had changed all along.
+        unchangedTaps = 0
+        lastSignature = 0L
+        lastTapAt = 0L
+        actionTimes.clear()
         // Bound once: the event is read three times below, and the !! pair used to re-read a field
         // another thread can clear between the null check and the read.
         val ev = current ?: run {

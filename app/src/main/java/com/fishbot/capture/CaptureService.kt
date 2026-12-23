@@ -525,7 +525,7 @@ class CaptureService : Service() {
         val p = projection ?: return
         val h = handler ?: return
 
-        val size = screenSize()
+        val size = refreshScreenSize()
         val cw = size.first / 2
         val chh = size.second / 2
         if (cw <= 0 || chh <= 0) {
@@ -595,6 +595,13 @@ class CaptureService : Service() {
         runCatching { oldReader?.close() }
     }
 
+    /** The display size, read when capture starts and when the display changes, not every frame. */
+    private var cachedScreenSize: Pair<Int, Int>? = null
+
+    private fun refreshScreenSize(): Pair<Int, Int> = screenSize().also { cachedScreenSize = it }
+
+    private fun screenSizeCached(): Pair<Int, Int> = cachedScreenSize ?: refreshScreenSize()
+
     /** Real current display size, so a landscape game is captured in landscape. */
     @Suppress("DEPRECATION")
     private fun screenSize(): Pair<Int, Int> {
@@ -660,7 +667,7 @@ class CaptureService : Service() {
                 status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
             }
 
-            EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSize().first.toFloat() / bmp.width else 1f)
+            EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f)
             if (ModeRun.pending() != null || ModeRun.running != null) {
                 runMode(bmp, now)
             } else {
@@ -765,7 +772,7 @@ class CaptureService : Service() {
             return
         }
         TapGate.runActive = true
-        if (flowScreenWidth == 0) flowScreenWidth = screenSize().first
+        if (flowScreenWidth == 0) flowScreenWidth = screenSizeCached().first
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
         // The runner gets the monotonic clock: every duration it measures is an elapsed time, and
         // the gate it feeds stamps its last dispatch from the same clock. It used to get wall
@@ -827,7 +834,7 @@ class CaptureService : Service() {
             return
         }
         TapGate.runActive = true
-        if (flowScreenWidth == 0) flowScreenWidth = screenSize().first
+        if (flowScreenWidth == 0) flowScreenWidth = screenSizeCached().first
         live.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
         live.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
