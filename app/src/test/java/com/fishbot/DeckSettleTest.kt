@@ -72,12 +72,32 @@ class DeckSettleTest {
     @Test
     fun aFlickCanDecideButOnlyNearTheBoundary() {
         val d = deck()
-        // Forward throw from a short drag opens; a backward throw from most of the way goes home.
-        assertEquals(1f, d.targetFor(0.20f, -4000f))
-        assertEquals(0f, d.targetFor(0.80f, 4000f))
+        // A rightward throw (positive) is the way settings is pulled in; a leftward one is back.
+        assertEquals(1f, d.targetFor(0.20f, 4000f))
+        assertEquals(0f, d.targetFor(0.80f, -4000f))
         // A throw cannot undo a drag that is already decided the other way.
-        assertEquals(0f, d.targetFor(0.05f, 4000f))
-        assertEquals(1f, d.targetFor(0.95f, -4000f))
+        assertEquals(0f, d.targetFor(0.05f, -4000f))
+        assertEquals(1f, d.targetFor(0.95f, 4000f))
+    }
+
+    @Test
+    fun thePageTravelsTheWayTheFingerDoes() {
+        val d = deck()
+        val t = android.os.SystemClock.uptimeMillis()
+        fun move(x: Float) {
+            val e = MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, x, 900f, 0)
+            d.onInterceptTouchEvent(e)
+            d.onTouchEvent(e)
+            e.recycle()
+        }
+        val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 500f, 900f, 0)
+        d.onInterceptTouchEvent(down); d.onTouchEvent(down); down.recycle()
+        // Rightward: settings is off the left edge, so this is what pulls it in.
+        move(700f)
+        assertEquals("a rightward drag brings settings in, with the finger", 200f / 1080f, d.progress, 0.01f)
+        // And back again.
+        move(300f)
+        assertEquals("a leftward drag takes it back out", 0f, d.progress, 0.01f)
     }
 
     @Test

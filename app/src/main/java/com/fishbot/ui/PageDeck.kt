@@ -61,8 +61,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
      * across a quarter of the screen should not undo a drag that was almost home.
      */
     fun targetFor(progress: Float, vx: Float): Float = when {
-        vx < -minVelocity && progress > 0.15f -> 1f
-        vx > minVelocity && progress < 0.85f -> 0f
+        // Positive velocity is the finger moving right, which is the way settings is pulled in.
+        vx > minVelocity && progress > 0.15f -> 1f
+        vx < -minVelocity && progress < 0.85f -> 0f
         progress > threshold -> 1f
         else -> 0f
     }
@@ -179,8 +180,10 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                     }
                     dragging = true
                 }
-                // 1:1: the page is exactly as far across as the finger has carried it.
-                setProgress(startProgress - (ev.x - downX) / width.toFloat())
+                // 1:1, and with the finger: settings sits off the LEFT edge, so a rightward drag is
+                // what pulls it in, and the pages travel the way the finger does. This was the
+                // subtraction - a leftward drag moved everything rightward, against the finger.
+                setProgress(startProgress + (ev.x - downX) / width.toFloat())
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {

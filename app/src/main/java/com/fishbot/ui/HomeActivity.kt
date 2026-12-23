@@ -734,6 +734,7 @@ class HomeActivity : Activity() {
         if (d.ready) return
         val page = SettingsPage(this) { d.close() }
         settingsPage = page
+        page.hostedInDeck = true
         page.start(d.settingsSlot)
         d.markReady()
         d.onProgress = { p -> onDeckProgress(p) }

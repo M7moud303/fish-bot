@@ -164,6 +164,9 @@ class SettingsPage(
      * The settings 303 card stays where it is while the page moves under it: the card is still in
      * the page's own column, held in place against the scroll, and the rows pass beneath it.
      */
+    /** True while this page lives inside the deck, where the deck handles the drag itself. */
+    var hostedInDeck: Boolean = false
+
     private var cardOverlay: android.widget.FrameLayout? = null
     private var underCardFog: EdgeFogView? = null
 
@@ -371,8 +374,10 @@ class SettingsPage(
         }
         swipe = SwipeBetween.detector(
             this,
-            // One direction per meaning: rightward is back to home, leftward is nothing, because
-            // settings has no deeper page of its own - its rows open pages, the swipe does not.
+            // Inside the deck the deck owns the horizontal gesture: the page has to follow the same
+            // finger that is dragging it, and a second detector firing its own back at 48dp would
+            // jump the page while the finger is still moving. Standalone, the swipe still works.
+            canGo = { !hostedInDeck },
             onForward = { },
             onBack = { backToHome(source = NavTrace.Source.SWIPE) }
         )

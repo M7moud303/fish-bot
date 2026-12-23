@@ -38,19 +38,25 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 231
-        versionName = "1.8.08"
+        versionCode = 232
+        versionName = "1.8.09"
     }
 
-    // One fixed key for every build, and it comes from the build machine through the environment
-    // (FISHBOT_KEYSTORE and friends), never from this repository. Android refuses an update whose
-    // signing certificate differs from the installed app, so the key must not be generated fresh
-    // per build either. A keystore found in the tree fails the build outright.
-    val committedKey = listOf("keystore.jks", "debug.keystore.b64").map { rootProject.file(it) }
-        .firstOrNull { it.exists() }
-    if (committedKey != null) {
+    // The release key never lives here: it comes from the build machine through the environment
+    // (FISHBOT_KEYSTORE and friends), and Android refuses an update whose signing certificate
+    // differs from the installed app, so it must not be generated fresh per build either. A release
+    // keystore found in the tree fails the build outright.
+    //
+    // The debug key is the exception, and only the debug key: debug.keystore.b64 is the standard
+    // Android debug keystore (alias androiddebugkey, password "android", published by every Android
+    // Studio install). It cannot sign anything a phone would accept as an update to this app, and CI
+    // needs it to run a build at all.
+    val releaseKey = rootProject.file("keystore.jks").takeIf { it.exists() }
+        ?: rootProject.fileTree(rootProject.projectDir) { include("*.jks", "*.keystore") }
+            .files.firstOrNull { !it.name.startsWith("debug") }
+    if (releaseKey != null) {
         throw GradleException(
-            "A signing key is committed in the tree (${committedKey.name}). Remove it: keys belong to the build machine, not the repo."
+            "A release signing key is committed in the tree (${releaseKey.name}). Remove it: keys belong to the build machine, not the repo."
         )
     }
     if (project.hasProperty("requireSignature") && !fishbotHasKey) {

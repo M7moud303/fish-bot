@@ -22,3 +22,7 @@ captures/
 # own README. The general *.apk rule above still keeps stray builds out of the rest of the tree.
 !builds/
 !builds/*.apk
+
+# The Android debug key is not a secret - every Android Studio install makes one with the published
+# password "android" - and CI needs it. The release key stays out.
+!debug.keystore.b64
