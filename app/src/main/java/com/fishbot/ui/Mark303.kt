@@ -21,23 +21,28 @@ object Mark303 {
     /** The digits, the radius and the height: the numbers every use of the mark shares. */
     // One step down from 24/64: he asked for the mark on home to be smaller, and every page wears
     // the same mark, so the whole family comes down together rather than one screen drifting.
-    const val WORD_SP = 21f
-    const val RADIUS_DP = 20f
-    const val HEIGHT_DP = 56
+    const val WORD_SP = 18f
+
+    /** The digits when the mark is a full-width card rather than a small badge. */
+    const val CARD_WORD_SP = 24f
+    const val RADIUS_DP = 18f
+    const val HEIGHT_DP = 48
 
     /** Padding around the digits, and the space the stop mark always reserves beside them. */
-    const val SIDE_DP = 32
-    const val STOP_DP = 20
+    const val SIDE_DP = 28
+    const val STOP_DP = 18
 
     /** One glass layer of the mark, in the mark's own gold. Frosted, never saturated. */
     fun glassLayer(activity: Activity, density: Float): FrostSurface {
+        // THICK, not REGULAR: at the card's size the lighter frost read as grey glass rather than
+        // gold, because a 42-alpha tint over a black field is barely gold at all.
         val surface = Glass.surface(
             activity,
-            FrostLevel.REGULAR,
+            FrostLevel.THICK,
             RADIUS_DP * density,
-            activity.getColor(dev.glasskit.R.color.gold_light)
+            activity.getColor(dev.glasskit.R.color.gold_icon)
         )
-        Glass.applyFrost(surface, FrostLevel.REGULAR, 1.0f)
+        Glass.applyFrost(surface, FrostLevel.THICK, 1.0f)
         return surface
     }
 

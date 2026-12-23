@@ -36,6 +36,9 @@ import com.iosfeel.IosTypography.Style
 /** One height for the three figures and for the bar under them, so the row reads as one rhythm. */
 private const val KPI_HEIGHT_DP = Rows.HEIGHT_DP
 
+/** How much gold the 303 card's glass carries: 24 read as grey over the black field. */
+private const val GOLD_GLASS_TINT = 130
+
 class HomeActivity : Activity() {
 
     private lateinit var root: LinearLayout
@@ -348,10 +351,10 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(4))
         }
-        // The one gold control on the page, in the gold his icon is made of. Same fill in both
-        // states: the label says what pressing it does, and gold carries the press, not the state.
+        // One of the cards, not a special one: the same dark glass, the same width, the same
+        // height and the same gap as everything under it. Gold belongs to the 303 and nowhere else.
         box.addView(
-            Rows.gold(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
+            Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
                 com.fishbot.capture.CaptureService.setAutopilot(true)
                 Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
             }
@@ -383,14 +386,18 @@ class HomeActivity : Activity() {
         // He pointed at this card and said he wants everything like it, so the glass stack is the
         // default. The flat card of build 175 is kept behind Chrome.cardMaterial: both compile and
         // both render, and switching is that one constant.
-        if (Chrome.heroGlass) {
+        // The card's own material builder, tinted gold: the same vertical gradient, the same light
+        // rim on top and dark rim below, the same specular band as every other card - so the 303 is
+        // gold glass in the same family, not paint, and the digits stay the only saturated thing.
+        badge.background = Surface.goldButton(this)
+        if (false) {
             val glassLp = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
             // The same 5-layer glass the bubble wears: body tint, refraction rim, specular light
             // from the upper left. Two layers so the state colour can cross-fade between them.
-            badgeGlassA = GlassView(this, Mark303.RADIUS_DP).apply { layoutParams = glassLp }
-            badgeGlassB = GlassView(this, Mark303.RADIUS_DP).apply {
+            badgeGlassA = GlassView(this, Mark303.RADIUS_DP, GOLD_GLASS_TINT).apply { layoutParams = glassLp }
+            badgeGlassB = GlassView(this, Mark303.RADIUS_DP, GOLD_GLASS_TINT).apply {
                 layoutParams = glassLp
                 alpha = 0f
             }
@@ -398,13 +405,15 @@ class HomeActivity : Activity() {
             badge.addView(badgeGlassB)
             badgeRes = 0
         } else {
-            badge.background = Surface.card(this)
+            // The gold card material stays: the flat dark card here is what made the 303 look
+            // like a plain card with gold digits.
+            badge.background = Surface.goldButton(this)
         }
         wordmark = TextView(this).apply {
             text = "303"
             if (Chrome.heroGlass) {
                 setTextColor(getColor(dev.glasskit.R.color.gold_light))
-                textSize = Mark303.WORD_SP
+                textSize = Mark303.CARD_WORD_SP
                 letterSpacing = 0.02f
             } else {
                 setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
@@ -423,10 +432,17 @@ class HomeActivity : Activity() {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
+        // The mark is a card on the page's own grid now: the full width every other card takes, the
+        // same height, the same gap under it. It keeps the gold glass and its state cross-fade, and
+        // elevation lifts it off the page so it reads as floating rather than as one more row.
         badge.layoutParams = LinearLayout.LayoutParams(
-            wordmark.measuredWidth + dp(Mark303.SIDE_DP) + dp(Mark303.STOP_DP),
-            dp(Mark303.HEIGHT_DP)
-        ).apply { gravity = Gravity.CENTER_HORIZONTAL }
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(Rows.HEIGHT_DP)
+        ).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            bottomMargin = dp(Rows.GAP_DP)
+        }
+        badge.elevation = 9f * resources.displayMetrics.density
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
         // tap while it runs ends it. The stop mark is the affordance; the edge colour is the state.
