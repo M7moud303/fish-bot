@@ -33,6 +33,18 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
      */
     var contentSource: View? = null
 
+    /**
+     * How heavy this band's blur is. 1 is the band as it is; higher is the heavier variant, kept
+     * for comparison until he picks which reads as fog.
+     */
+    var radiusScale: Int = defaultRadiusScale
+
+    /** Takes a capture now, ignoring the throttle. For the comparison renders, not for the app. */
+    fun forceRefresh(activity: Activity) {
+        lastCaptureAt = 0L
+        refresh(activity)
+    }
+
     /** True when there is a capture to draw. The harness asserts this rather than eyeballing it. */
     val hasCapture: Boolean get() = bitmap != null
 
@@ -76,7 +88,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         }
         lastCaptureAt = now
         val source = contentSource
-        val fresh = if (source != null) CardBlur.captureView(source, this)
+        val fresh = if (source != null) CardBlur.captureView(source, this, BASE_BLUR * radiusScale)
                     else CardBlur.capturePage(activity, this)
         previous?.recycle()
         previous = bitmap
@@ -89,12 +101,19 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         invalidate()
     }
 
-    private companion object {
+    companion object {
+        /** Every band's radius multiplier. 1 is the band as shipped; the comparison sets it higher. */
+        @JvmStatic
+        var defaultRadiusScale: Int = 1
+
         /** Four captures a second at most, however often the page asks. */
-        const val MIN_GAP_MS = 250L
+        private const val MIN_GAP_MS = 250L
 
         /** Short enough to feel instant, long enough that the change is a dissolve. */
-        const val FADE_MS = 140f
+        private const val FADE_MS = 140f
+
+        /** The band's own blur radius, in the capture's pixels. */
+        private const val BASE_BLUR = 6
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
