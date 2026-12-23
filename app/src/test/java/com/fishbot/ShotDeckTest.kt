@@ -19,7 +19,7 @@ import java.io.FileOutputStream
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+@Config(sdk = [34], qualifiers = "w411dp-h560dp-xxhdpi")
 class ShotDeckTest {
 
     private fun findScroll(v: View): android.widget.ScrollView? {

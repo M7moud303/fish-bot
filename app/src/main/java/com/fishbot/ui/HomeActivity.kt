@@ -675,6 +675,14 @@ class HomeActivity : Activity() {
         overlay.addView(fog, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()
         ).apply { topMargin = (card.height + (14 * resources.displayMetrics.density)).toInt() })
+        // Every ancestor between the card and the scroller must let it draw where it is held,
+        // or the translation is clipped at the header's own bounds and the card simply scrolls.
+        var v: android.view.View? = card.parent as? android.view.View
+        while (v != null && v !== scroll) {
+            (v as? android.view.ViewGroup)?.clipChildren = false
+            v = v.parent as? android.view.View
+        }
+        scroll.clipChildren = false
         scroll.setOnScrollChangeListener { _, _, scrollY, _, _ ->
             card.translationY = scrollY.toFloat()
             fog.translationY = 0f
