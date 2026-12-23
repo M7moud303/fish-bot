@@ -21,12 +21,15 @@ import dev.glasskit.GlassSwitch
  */
 object Rows {
 
+    /** The one gap between two cards, on every screen: 12dp, no exceptions. */
+    const val GAP_DP = 12
+
     /** One height for every card in the app: rows, the KPI tiles and the events bar. */
     const val HEIGHT_DP = 84
     const val ICON_DP = 26
 
     /** The card every row sits on. */
-    fun shell(context: Context, topMarginDp: Int = 10): LinearLayout = LinearLayout(context).apply {
+    fun shell(context: Context, topMarginDp: Int = GAP_DP): LinearLayout = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
@@ -67,7 +70,7 @@ object Rows {
         }
 
     /** A row that does something: icon, label, and nothing else - the whole row is the control. */
-    fun action(context: Context, label: String, subtitle: String? = null, topMarginDp: Int = 10, onClick: () -> Unit): LinearLayout =
+    fun action(context: Context, label: String, subtitle: String? = null, topMarginDp: Int = GAP_DP, onClick: () -> Unit): LinearLayout =
         shell(context, topMarginDp).apply {
             addView(Icon(context))
             addView(labels(context, label, subtitle))
@@ -88,7 +91,7 @@ object Rows {
         context: Context,
         label: String,
         subtitle: String? = null,
-        topMarginDp: Int = 10,
+        topMarginDp: Int = GAP_DP,
         onClick: () -> Unit
     ): LinearLayout = shell(context, topMarginDp).apply {
         background = Surface.goldButton(context)
@@ -114,7 +117,7 @@ object Rows {
         title: String,
         subtitle: String? = null,
         checked: Boolean,
-        topMarginDp: Int = 10,
+        topMarginDp: Int = GAP_DP,
         onChange: (Boolean) -> Unit
     ): LinearLayout = shell(context, topMarginDp).apply {
         addView(Icon(context))

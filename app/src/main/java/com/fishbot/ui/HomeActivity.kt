@@ -302,7 +302,7 @@ class HomeActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+            ).apply { topMargin = dp(Rows.GAP_DP) }
         }
         box.addView(
             switchRow(
@@ -318,7 +318,7 @@ class HomeActivity : Activity() {
                 title = "مراقبة فقط",
                 subtitle = "بيسجل اللي كان هيعمله من غير ما يدوس",
                 checked = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true),
-                topMarginDp = 10
+                topMarginDp = Rows.GAP_DP
             ) { on -> FlowPrefs.setMonitorOnly(this, GameProfiles.current().id, on) }
         )
         return box
@@ -362,7 +362,7 @@ class HomeActivity : Activity() {
     private fun headerBlock(): LinearLayout {
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(10))
+            setPadding(dp(16), dp(14), dp(16), dp(Rows.GAP_DP))
             clipChildren = true
             clipToPadding = true
         }
@@ -505,7 +505,7 @@ class HomeActivity : Activity() {
         }
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(20) }
+        ).apply { topMargin = dp(Rows.GAP_DP) }
 
         val steps = rows.sumOf { it.path.size }
         row.addView(metric("${rows.size}", "الأحداث"), weight())
@@ -883,7 +883,7 @@ class HomeActivity : Activity() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12) }
+        ).apply { topMargin = dp(Rows.GAP_DP) }
         box.addView(
             selectorRow(
                 title = "الأحداث",
