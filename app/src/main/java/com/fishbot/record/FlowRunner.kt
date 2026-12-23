@@ -177,7 +177,9 @@ class FlowRunner(
         stepIndex = 0
         stepStartedAt = 0L
         repeatsThisStep = 0
-        if (current == null) {
+        // Bound once: the event is read three times below, and the !! pair used to re-read a field
+        // another thread can clear between the null check and the read.
+        val ev = current ?: run {
             phase = Phase.RESCAN
             lastScanAt = System.currentTimeMillis()
             status = "خلصت اللي موجود — بعمل سكان"
@@ -185,8 +187,8 @@ class FlowRunner(
             return
         }
         phase = Phase.PLAY
-        status = "${current!!.name} • بداية"
-        log("ببدأ ${current!!.name}")
+        status = "${ev.name} • بداية"
+        log("ببدأ ${ev.name}")
     }
 
     private fun finishEvent(event: FlowEvent) {
