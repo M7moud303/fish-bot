@@ -382,6 +382,14 @@ object EventRecorder {
         // One file per event, so an event can never overwrite another one's steps.
         val eventsDir = AccountStore.eventsDir(context)
         File(eventsDir, "$eventId.json").writeJsonAtomic(entry.toString(2))
+        // And into the shared set, so a recorded event belongs to every account rather than being
+        // trapped inside the one it was taught on. The account file stays the source of truth until
+        // the read paths move; this is the write path moving first.
+        runCatching {
+            com.fishbot.store.GlobalEvents.put(
+                context, eventName, entry, com.fishbot.store.AccountStore.active(context)
+            )
+        }
         return true
     }
 }

@@ -64,8 +64,11 @@ object GlobalEvents {
         var kept = 0
 
         for (account in accounts) {
-            val events = File(account, "events").listFiles()
-                ?.filter { it.isFile && it.name.endsWith(".json") }.orEmpty()
+            // Taught rows live in window/, the run stats in events/: both are his events, so both
+            // are migrated. Reading only one of them would lose half of what he has taught.
+            val events = listOf("window", "events").flatMap { sub ->
+                File(account, sub).listFiles()?.filter { it.isFile && it.name.endsWith(".json") }.orEmpty()
+            }
             for (file in events) {
                 val json = try { JSONObject(file.readText()) } catch (e: Exception) { continue }
                 val name = json.optString("name").ifBlank { json.optString("title") }
@@ -105,6 +108,36 @@ object GlobalEvents {
             .put("at", System.currentTimeMillis())
         writeAtomic(marker, report)
         return Report(migrated, kept, collisions, alreadyDone = false)
+    }
+
+    /**
+     * Write an event into the shared set. A recording lands here as well as in the account folder,
+     * so it is visible to every account from the moment it is taught.
+     *
+     * The same name from the same account updates the same file; the same name from a different
+     * account becomes its own file, because two accounts' versions of one name are two things and
+     * merging them would silently pick one.
+     */
+    fun put(context: Context, name: String, json: JSONObject, account: String): File? {
+        val key = ScreenFingerprint.normalise(name)
+        if (key.isBlank()) return null
+        val base = idFor(key)
+        var target = File(dir(context), "$base.json")
+        var n = 2
+        while (target.exists()) {
+            val existing = read(context, target.nameWithoutExtension)
+            val accounts = existing?.optJSONArray("accounts")
+            val mine = accounts != null && (0 until accounts.length()).any { accounts.optString(it) == account }
+            if (existing == null || mine) break
+            target = File(dir(context), "$base-$n.json")
+            n++
+        }
+        val copy = JSONObject(json.toString())
+        copy.put("key", key)
+        val from = copy.optJSONArray("accounts") ?: JSONArray()
+        if ((0 until from.length()).none { from.optString(it) == account }) from.put(account)
+        copy.put("accounts", from)
+        return if (writeAtomic(target, copy) && readBack(target, key)) target else null
     }
 
     /** A file name from a normalised key: readable enough to debug, safe on any filesystem. */

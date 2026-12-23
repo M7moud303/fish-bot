@@ -31,7 +31,7 @@ class GlobalEventsMigrationTest {
     }
 
     private fun legacy(account: String, id: String, name: String, steps: Int) {
-        val dir = File(context.filesDir, "accounts/$account/events").apply { mkdirs() }
+        val dir = File(context.filesDir, "accounts/$account/window").apply { mkdirs() }
         File(dir, "$id.json").writeText(
             JSONObject()
                 .put("id", id)
@@ -64,7 +64,7 @@ class GlobalEventsMigrationTest {
     fun theOldFilesAreLeftExactlyWhereTheyWere() {
         legacy("acc1", "e1", "الصيد العادي", 2)
         GlobalEvents.migrate(context)
-        assertTrue(File(context.filesDir, "accounts/acc1/events/e1.json").isFile)
+        assertTrue(File(context.filesDir, "accounts/acc1/window/e1.json").isFile)
     }
 
     @Test

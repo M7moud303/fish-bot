@@ -64,11 +64,23 @@ object EventRows {
         val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return emptyList()
         // The bench flag comes with the row, read here on the caller's background thread, so the
         // screen never opens a second file per row to find out.
-        return files.sortedBy { it.name }.mapNotNull { file ->
+        val own = files.sortedBy { it.name }.mapNotNull { file ->
             read(file, file.nameWithoutExtension)?.let { row ->
                 row.copy(benched = EventStore.isBenched(context, row.id))
             }
         }
+        // The shared catalogue is a superset: an event taught on another account is still an event
+        // here. Anything the account already shows is not repeated, so this is a union and never a
+        // duplicate list.
+        val seen = own.map { com.fishbot.record.ScreenFingerprint.normalise(it.name) }.toSet()
+        val fromCatalogue = GlobalEvents.files(context).mapNotNull { file ->
+            val json = GlobalEvents.read(context, file.nameWithoutExtension) ?: return@mapNotNull null
+            val name = json.optString("name")
+            val key = com.fishbot.record.ScreenFingerprint.normalise(name)
+            if (name.isBlank() || key in seen) null
+            else EventRow(id = file.nameWithoutExtension, name = name)
+        }
+        return own + fromCatalogue
     }
 
     fun get(context: Context, id: String, accountId: String = AccountStore.active(context)): EventRow? =
