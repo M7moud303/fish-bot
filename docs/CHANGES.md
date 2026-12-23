@@ -5,6 +5,17 @@ the last section is what was not.
 
 ## Fixed
 
+- **The fog under the card can be seen at all now.** It was a dark wash over a near-black page, so
+  the blur was invisible however good the blur was. The band is lifted instead: a faint light that is
+  strongest at the card's bottom edge and gone at the far end, and its mask starts and ends at zero,
+  so it never draws a straight line across the page.
+- **The band under the card peaked at the wrong end.** It was strongest at its far edge, 96dp below
+  the card, and transparent at the card itself. It is strongest at the card now, which is what
+  "the fog hugs it" means.
+- **Home is on the same background as every other page.** Home painted its own opaque grey-blue
+  gradient over the app's field, so it was the one screen whose background differed from settings,
+  browse and gallery. That gradient is gone and the shared field shows through.
+
 - **The move between home and settings follows the finger.** It was subtracting the finger's travel,
   so a leftward drag carried both pages rightward - the content moved against the hand. Settings now
   comes in from the left exactly as far as the finger pulls it, and goes back the same way.

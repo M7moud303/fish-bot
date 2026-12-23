@@ -146,12 +146,11 @@ class HomeActivity : Activity(), PageHost {
         EdgeToEdge.setup(this, scroll)
         // The two edges fade, so cards slide under the bars instead of being cut at them.
         Surface.applyTo(this, scroll)
-        // The page field is not pure black any more: a quiet vertical gradient, a few points lighter
-        // at the top, so a floating card's shadow has something to fall on. Depth, not a glow.
-        scroll.background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFF15151A.toInt(), 0xFF0B0B0E.toInt(), 0xFF050506.toInt())
-        )
+        // One field for the whole app: the backdrop installed on the window is what shows here too.
+        // This page used to paint its own opaque gradient over it, which made home the one page with
+        // a different background from settings, browse and gallery. It is transparent now, so the
+        // same colour carries from page to page instead of changing when he moves.
+        scroll.background = null
         // The settings page is one swipe away, in either direction, and an open panel or a running
         // capture never takes the gesture away from him.
         swipe = SwipeBetween.detector(
