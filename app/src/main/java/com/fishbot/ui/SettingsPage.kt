@@ -40,7 +40,11 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executors
 
-class SettingsPage(private val activity: MainActivity) : android.content.ContextWrapper(activity) {
+class SettingsPage(
+    private val activity: Activity,
+    /** What leaving this page means to whoever hosts it: a window closes, or a deck slides back. */
+    private val onClose: () -> Unit = { activity.finish() }
+) : android.content.ContextWrapper(activity) {
 
     // The page is a view, not a window: it asks its host for everything a window used to give it.
     private fun <T : View> findViewById(id: Int): T = pageRoot.findViewById(id)
@@ -404,8 +408,6 @@ class SettingsPage(private val activity: MainActivity) : android.content.Context
 
         refresh()
         NavTrace.pageMark("التوصيل")
-        // The slide happens here, inside the window, with the page already built.
-        PageTransition.enterPage(activity)
 
         // The last slice: from here to the frame that actually reaches the glass.
         mainScrollView.viewTreeObserver.addOnPreDrawListener(
@@ -1118,6 +1120,11 @@ class SettingsPage(private val activity: MainActivity) : android.content.Context
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
 
+    /** The deck brought this page back into view: it is no longer on its way out. */
+    fun reopened() {
+        closing = false
+    }
+
     fun touch(ev: android.view.MotionEvent): Boolean {
         // One gesture, one system. The interactive back claims a gesture that starts inside the
         // page; while it is tracking, the swipe detector is not fed at all, so the two can never
@@ -1135,12 +1142,9 @@ class SettingsPage(private val activity: MainActivity) : android.content.Context
     ) {
         if (closing || isFinishing) return
         closing = true
-        NavTrace.begin("الرئيسية", source, 280, "nav_pop 280")
-        // The window's own 180ms move takes the whole page out, header and list together.
-        finish()
-        @Suppress("DEPRECATION")
-        if (alreadyMoved) overridePendingTransition(0, 0)
-        else overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
+        NavTrace.begin("الرئيسية", source, 280, "deck back")
+        // The host owns the move: a window finishes, a deck slides its pages back.
+        onClose()
     }
 
     /** The hardware back is the same move as the swipe, so a page never leaves without it. */

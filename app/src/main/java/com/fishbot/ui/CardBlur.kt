@@ -29,6 +29,10 @@ import java.lang.ref.WeakReference
  */
 object CardBlur {
 
+    /** Off in the render harness, which draws a page without a window to photograph. */
+    @JvmField
+    var enabled: Boolean = true
+
     /** How long after the last scroll event the page counts as at rest. */
     private const val SETTLE_MS = 120L
 
@@ -60,6 +64,11 @@ object CardBlur {
      * moves under it, so the capture is refreshed when it stops.
      */
     fun install(activity: Activity, card: FrameLayout, scrollHost: View?, bodyAlpha: Float = 0.5f) {
+        if (!enabled) {
+            // No capture path: the card is plain metal, which is the same fallback the phone uses.
+            card.background = GoldPlate(Mark303.RADIUS_DP * activity.resources.displayMetrics.density)
+            return
+        }
         val density = activity.resources.displayMetrics.density
         val radius = Mark303.RADIUS_DP * density
 
