@@ -39,6 +39,15 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
      */
     var radiusScale: Int = defaultRadiusScale
 
+    /**
+     * How strong the band's haze is, and how tall it is, as multipliers on the shipped values.
+     * 1 is what ships; the comparison raises them so he is choosing between two things he can
+     * actually see. Alpha is the lever that works: the radius only re-blurs a capture that is
+     * already blurred, which is why the radius pair came out as the same picture.
+     */
+    var alphaScale: Float = defaultAlphaScale
+    var heightScale: Float = defaultHeightScale
+
     /** Takes a capture now, ignoring the throttle. For the comparison renders, not for the app. */
     fun forceRefresh(activity: Activity) {
         lastCaptureAt = 0L
@@ -106,6 +115,16 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         @JvmStatic
         var defaultRadiusScale: Int = 1
 
+        /** The band's haze strength and height as shipped. The comparison raises them. */
+        @JvmStatic
+        var defaultAlphaScale: Float = 1f
+        @JvmStatic
+        var defaultHeightScale: Float = 1f
+
+        /** The height every band asks the page for, already scaled. */
+        @JvmStatic
+        fun bandHeightPx(density: Float): Int = (96 * defaultHeightScale * density).toInt()
+
         /** Four captures a second at most, however often the page asks. */
         private const val MIN_GAP_MS = 250L
 
@@ -128,9 +147,9 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             // Full at the edge, gone before the inner end, and eased on the way: two stops left a
             // visible place where the blur ran out and the page began again, which is the seam he
             // circled. Four stops fade in a curve instead of a ramp, so there is no line to see.
-            val full = 0xB3
-            val half = 0x5C
-            val faint = 0x1A
+            val full = (0xB3 * alphaScale).toInt().coerceIn(0, 0xFF)
+            val half = (0x5C * alphaScale).toInt().coerceIn(0, 0xFF)
+            val faint = (0x1A * alphaScale).toInt().coerceIn(0, 0xFF)
             mask.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 if (topEdge) intArrayOf(
@@ -191,8 +210,13 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val lift = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                if (topEdge) intArrayOf(0x00FFFFFF, 0x2AFFFFFF, 0x18FFFFFF, 0x00FFFFFF)
-                else intArrayOf(0x00FFFFFF, 0x18FFFFFF, 0x2AFFFFFF, 0x00FFFFFF),
+                if (topEdge) intArrayOf(
+                    0x00FFFFFF, (0x2A * alphaScale).toInt().coerceIn(0, 0xFF) shl 24 or 0xFFFFFF,
+                    (0x18 * alphaScale).toInt().coerceIn(0, 0xFF) shl 24 or 0xFFFFFF, 0x00FFFFFF
+                ) else intArrayOf(
+                    0x00FFFFFF, (0x18 * alphaScale).toInt().coerceIn(0, 0xFF) shl 24 or 0xFFFFFF,
+                    (0x2A * alphaScale).toInt().coerceIn(0, 0xFF) shl 24 or 0xFFFFFF, 0x00FFFFFF
+                ),
                 if (topEdge) floatArrayOf(0f, 0.12f, 0.55f, 1f) else floatArrayOf(0f, 0.45f, 0.88f, 1f),
                 Shader.TileMode.CLAMP
             )

@@ -706,7 +706,7 @@ class HomeActivity : Activity(), PageHost {
             ))
             underCardFog = EdgeFogView(this, topEdge = true).apply { contentSource = pageScroll }
             cardOverlay.addView(underCardFog, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, (96 * density).toInt()
+                FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.bandHeightPx(density)
             ))
         }
         hoistCard(card, density)
@@ -733,7 +733,7 @@ class HomeActivity : Activity(), PageHost {
         )
         cardOverlay.addView(card)
         underCardFog.layoutParams = (underCardFog.layoutParams as FrameLayout.LayoutParams).apply {
-            height = (96 * density).toInt()
+            height = EdgeFogView.bandHeightPx(density)
         }
         // The card sits where it sat before it was hoisted: at the top of the page's content, which
         // starts below the status bar. A flat 14dp put its rim against the window edge and cut it.

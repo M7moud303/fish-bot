@@ -87,4 +87,38 @@ class SettingsPinTest {
             com.fishbot.ui.EdgeFogView.defaultRadiusScale = 1
         }
     }
+
+    /**
+     * The same frame with a heavier band: stronger haze and a taller band. This is the pair he
+     * chooses from - the radius pair was the same picture, because the band shows an already
+     * blurred capture and re-blurring it changes almost nothing.
+     */
+    @Test
+    fun pinnedWhileScrollingFogHeavy() {
+        try {
+            com.fishbot.ui.EdgeFogView.defaultAlphaScale = 1.3f
+            com.fishbot.ui.EdgeFogView.defaultHeightScale = 1.15f
+            com.fishbot.ui.AppBackdrop.hue = 226f
+            com.fishbot.ui.PageTransition.enabled = false
+            val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val dm = a.resources.displayMetrics
+            val root = a.window.decorView
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            fog(root, a)
+            val sv = a.findViewById<android.widget.ScrollView>(com.fishbot.R.id.mainScrollView)
+            sv?.scrollTo(0, 520)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            fog(root, a)
+            shot(root, "/tmp/render/settings-pin-fogheavy.png")
+        } finally {
+            com.fishbot.ui.EdgeFogView.defaultAlphaScale = 1f
+            com.fishbot.ui.EdgeFogView.defaultHeightScale = 1f
+        }
+    }
 }

@@ -190,7 +190,7 @@ class SettingsPage(
             underCardFog = EdgeFogView(activity, topEdge = true).also { fog ->
                 fog.contentSource = mainScrollView
                 it.addView(fog, android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT, (96 * density).toInt()
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.bandHeightPx(density)
                 ))
             }
         }
