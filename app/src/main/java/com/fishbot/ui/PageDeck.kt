@@ -516,7 +516,11 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
             val last = slots.removeAt(slots.size - 1)
             removeView(last)
         }
-        setPos(index.toFloat())
+        // The deck does not move. It is standing on the page he is looking at, and the pages that
+        // were above it are the ones that go. Snapping to [index] used to move it: trimming the
+        // levels above home set the position to 1, so coming back to home landed on settings.
+        val top = (slots.size - 1).toFloat()
+        if (pos > top) setPos(top) else apply()
     }
 
     /** Called when the deck comes to rest on settings, and when it comes back to home. */
