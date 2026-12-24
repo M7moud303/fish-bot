@@ -165,7 +165,7 @@ class EventsSection(private val activity: Activity) {
         swap.text = "بدّل"
         IosTypography.apply(swap, Style.CAPTION)
         swap.setTextColor(activity.getColor(dev.glasskit.R.color.label))
-        swap.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        swap.background = com.fishbot.ui.Surface.button(activity)
         swap.minWidth = 0
         swap.minHeight = 0
         swap.layoutParams = LinearLayout.LayoutParams(dp(58), dp(34)).apply { marginStart = dp(6) }
@@ -181,7 +181,7 @@ class EventsSection(private val activity: Activity) {
             confirm.text = "أكّد"
             IosTypography.apply(confirm, Style.CAPTION)
             confirm.setTextColor(activity.getColor(dev.glasskit.R.color.label))
-            confirm.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+            confirm.background = com.fishbot.ui.Surface.button(activity)
             confirm.minWidth = 0
             confirm.minHeight = 0
             confirm.layoutParams = LinearLayout.LayoutParams(dp(52), dp(34)).apply { marginStart = dp(6) }
@@ -196,7 +196,7 @@ class EventsSection(private val activity: Activity) {
         add.text = "+"
         IosTypography.apply(add, Style.BODY)
         add.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
-        add.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        add.background = com.fishbot.ui.Surface.button(activity)
         add.minWidth = 0
         add.minHeight = 0
         add.layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginStart = dp(6) }
@@ -241,7 +241,7 @@ class EventsSection(private val activity: Activity) {
             done.text = "تم"
             IosTypography.apply(done, Style.CAPTION)
             done.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
-            done.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+            done.background = com.fishbot.ui.Surface.button(activity)
             done.minWidth = 0
             done.minHeight = 0
             done.layoutParams = LinearLayout.LayoutParams(dp(46), dp(32)).apply { marginStart = dp(6) }
@@ -268,7 +268,7 @@ class EventsSection(private val activity: Activity) {
         button.text = glyph
         IosTypography.apply(button, Style.CAPTION)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
-        button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        button.background = com.fishbot.ui.Surface.button(activity)
         button.minWidth = 0
         button.minHeight = 0
         button.setPadding(0, 0, 0, 0)
@@ -317,7 +317,7 @@ class EventsSection(private val activity: Activity) {
         button.text = "شغّل الأوتوبايلوت"
         IosTypography.apply(button, Style.BODY)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.label))
-        button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        button.background = com.fishbot.ui.Surface.button(activity)
         button.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(48)
@@ -340,7 +340,7 @@ class EventsSection(private val activity: Activity) {
         button.text = if (EventRecorder.active) "اقفل التسجيل" else "سجّل حدث"
         IosTypography.apply(button, Style.BODY)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
-        button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        button.background = com.fishbot.ui.Surface.button(activity)
         button.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(48)
@@ -358,7 +358,7 @@ class EventsSection(private val activity: Activity) {
         button.text = "الأحداث"
         IosTypography.apply(button, Style.CAPTION)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
-        button.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+        button.background = com.fishbot.ui.Surface.button(activity)
         button.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(44)
@@ -461,7 +461,7 @@ class EventsSection(private val activity: Activity) {
                 remove.text = "حذف"
                 IosTypography.apply(remove, Style.CAPTION)
                 remove.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
-                remove.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+                remove.background = com.fishbot.ui.Surface.button(activity)
                 remove.minWidth = 0
                 remove.minHeight = 0
                 remove.layoutParams = LinearLayout.LayoutParams(dp(64), dp(36))
@@ -476,7 +476,7 @@ class EventsSection(private val activity: Activity) {
                 pick.text = "صورة الحدث"
                 IosTypography.apply(pick, Style.CAPTION)
                 pick.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
-                pick.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
+                pick.background = com.fishbot.ui.Surface.button(activity)
                 pick.minWidth = 0
                 pick.minHeight = 0
                 pick.layoutParams = LinearLayout.LayoutParams(dp(74), dp(34)).apply { marginStart = dp(6) }

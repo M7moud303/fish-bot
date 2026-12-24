@@ -106,6 +106,18 @@ class GlassCircle(context: Context) : View(context) {
         }
     }
 
+    /**
+     * Only the circle is the control. The box is bigger than it so the shadow has room, and that
+     * margin is page, not button: a tap out there must not leave the page.
+     */
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        val r = minOf(width, height) / 2f - inset
+        val dx = event.x - width / 2f
+        val dy = event.y - height / 2f
+        if (r > 0f && dx * dx + dy * dy > r * r) return false
+        return super.onTouchEvent(event)
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()
