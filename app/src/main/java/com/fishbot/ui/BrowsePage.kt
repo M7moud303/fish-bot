@@ -46,6 +46,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             surface?.post { surface?.refresh(host.activity) }
         }
     private var surface: com.fishbot.ui.BlurPageSurface? = null
+    private var contentScroll: android.view.View? = null
     private var pendingIdentityAccount: String? = null
     private var pendingIdentityTeach: String? = null
     private var pendingMode: String? = null
@@ -83,6 +84,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // The page's own surface: a real blur of the page behind it, under everything else.
         val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
         this.surface = surface
+        contentScroll = scroll
         addView(surface, 0, LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
         ))
@@ -510,13 +512,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     // ---------------------------------------------------------------- what the bot can see
 
     private fun renderTree() {
-        root.addView(title("اللي البوت شايفه"))
-        root.addView(
-            sub(
-                "دي قراءة بس. مفيش تسجيل ولا لمس. افتح اللعبة، افتح المركز الشخصي، " +
-                    "وارجع هنا وشوف النص ظاهر ولا لأ"
-            )
-        )
+        // The heading and its line float as one unit over a light haze, the way the gallery's title
+        // and its count do. The column keeps a spacer of the same height so nothing below moves.
+        val heading = title("ما يراه البوت").apply { gravity = android.view.Gravity.CENTER }
+        val line = sub(
+            "هذه قراءة فقط: لا تسجيل ولا لمس. افتح اللعبة، ثم المركز الشخصي، " +
+                "ثم ارجع إلى هنا وتحقق من ظهور النص"
+        ).apply { gravity = android.view.Gravity.CENTER }
+        root.addView(android.view.View(context), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
+        ))
+        installFloatingHeading(heading, line)
         val snap = TreeSnapshot
         val age = if (snap.takenAt == 0L) "لسه مفيش قراءة" else {
             val seconds = ((System.currentTimeMillis() - snap.takenAt) / 1000).coerceAtLeast(0)
@@ -1128,6 +1134,34 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     /** The way back, in the app's own row material: a chevron and a word, on every level. */
     /** The one shared back control, on this page's own scroller. */
+    /**
+     * A heading and its line, floating as one unit over a light haze - the gallery's treatment,
+     * on this page's own words.
+     */
+    private fun installFloatingHeading(heading: android.view.View, line: android.view.View) {
+        val d = resources.displayMetrics.density
+        val haze = com.fishbot.ui.HazePatch(context).apply { source = contentScroll }
+        val unit = android.widget.FrameLayout(context)
+        unit.addView(haze, LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        val column = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(heading)
+            addView(line)
+        }
+        unit.addView(column, LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { gravity = android.view.Gravity.CENTER })
+        addView(unit, LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
+        ).apply {
+            gravity = android.view.Gravity.TOP
+            topMargin = (14 * d).toInt()
+        })
+        unit.post { haze.refresh(host.activity) }
+    }
+
     private fun installBackCircle(scroll: android.widget.ScrollView) {
         if (backCircle != null) return
         backCircle = com.fishbot.ui.GlassCircle.install(this, scroll, host.activity) {
