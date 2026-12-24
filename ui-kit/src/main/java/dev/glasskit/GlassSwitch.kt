@@ -118,11 +118,13 @@ class GlassSwitch @JvmOverloads constructor(
     private fun buildTrackShaders(h: Float) {
         builtForH = height
         builtForState = checkedState
-        // White frosted glass in both states. Off is a light frost, on is a hard one: the hue never
-        // changes, only how much frost sits on the track - so on and off read as the same switch.
+        // Off is a light white frost; on is the app's own gold, lit at the top and turning away at
+        // the bottom like every other solid in the material. It used to be a harder white frost, and
+        // near-white on a near-black page is the one thing on the screen that belonged to no other
+        // material - the switch is the mark, so it wears the mark's gold when it is on.
         val on = checkedState
-        val top: Int = if (on) 0xB8FFFFFF.toInt() else 0x2EFFFFFF
-        val bottom: Int = if (on) 0x99FFFFFF.toInt() else 0x14FFFFFF
+        val top: Int = if (on) 0xE6E4C86B.toInt() else 0x2EFFFFFF
+        val bottom: Int = if (on) 0xCC9C7A2A.toInt() else 0x14FFFFFF
         trackPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(top, bottom),
@@ -131,12 +133,12 @@ class GlassSwitch @JvmOverloads constructor(
         )
         rimPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
-            if (checkedState) intArrayOf(0xF2FFFFFF.toInt(), 0x99FFFFFF.toInt(), 0xC4FFFFFF.toInt())
+            if (checkedState) intArrayOf(0xF2F5D77A.toInt(), 0x998A6A1E.toInt(), 0xC4D4AF37.toInt())
             else intArrayOf(0xAFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF),
             floatArrayOf(0f, 0.5f, 1f),
             android.graphics.Shader.TileMode.CLAMP
         )
-        trackWash.color = if (checkedState) 0xFFFFFFFF.toInt() else Color.TRANSPARENT
+        trackWash.color = if (checkedState) 0x66D4AF37 else Color.TRANSPARENT
     }
 
     override fun onDraw(canvas: Canvas) {
