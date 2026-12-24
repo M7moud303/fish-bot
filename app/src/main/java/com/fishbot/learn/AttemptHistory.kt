@@ -20,6 +20,21 @@ package com.fishbot.learn
 object AttemptHistory {
 
     /** One attempt, as the ledger wrote it. */
+    /**
+     * Outcomes the runner writes. A hit is a hit and a miss is a miss; anything else is a word this
+     * reader has not been taught yet, and an unread word must never become a miss - a miss raises a
+     * threshold, and a threshold raised on evidence nobody understood is exactly the kind of quiet
+     * change this track exists to avoid.
+     */
+    private val HIT = "found"
+    private val MISSES = setOf("timeout", "miss", "skipped", "skipped-late")
+
+    /**
+     * One `key=value` field. The value runs to the next field, because a step id may hold a space:
+     * splitting on spaces would cut it in half and silently rename the step.
+     */
+    private val FIELD = Regex("([a-z]+)=([^=]*?)(?=\\s[a-z]+=|$)")
+
     data class Attempt(
         val stepId: String,
         /** The best score on the frame, or null when the attempt recorded none (a timeout). */
@@ -32,7 +47,10 @@ object AttemptHistory {
         val outcome: String,
         val waitedMs: Long = 0L
     ) {
-        val found: Boolean get() = outcome == "found"
+        val found: Boolean get() = outcome == HIT
+
+        /** A word this reader knows to be a failure, as opposed to one it has never seen. */
+        val missed: Boolean get() = outcome in MISSES
     }
 
     /**
@@ -69,29 +87,20 @@ object AttemptHistory {
      */
     fun parse(line: String): Attempt? {
         if (line.isBlank()) return null
-        var step: String? = null
-        var score: Double? = null
-        var second: Double? = null
-        var threshold = 0.0
-        var outcome = ""
-        var waited = 0L
-        for (field in line.trim().split(' ')) {
-            val cut = field.indexOf('=')
-            if (cut <= 0) continue
-            val key = field.substring(0, cut)
-            val value = field.substring(cut + 1)
-            when (key) {
-                "step" -> step = value.takeIf { it.isNotBlank() }
-                "score" -> score = value.toDoubleOrNull()
-                "second" -> second = value.toDoubleOrNull()
-                "threshold" -> threshold = value.toDoubleOrNull() ?: 0.0
-                "waited" -> waited = value.toLongOrNull() ?: 0L
-                "outcome" -> outcome = value
-            }
+        val fields = LinkedHashMap<String, String>()
+        for (match in FIELD.findAll(line.trim())) {
+            fields[match.groupValues[1]] = match.groupValues[2].trim()
         }
-        val id = step ?: return null
-        if (outcome.isBlank()) return null
-        return Attempt(id, score, second, threshold, outcome, waited)
+        val id = fields["step"]?.takeIf { it.isNotBlank() } ?: return null
+        val outcome = fields["outcome"]?.takeIf { it.isNotBlank() } ?: return null
+        return Attempt(
+            stepId = id,
+            score = fields["score"]?.toDoubleOrNull(),
+            second = fields["second"]?.toDoubleOrNull(),
+            threshold = fields["threshold"]?.toDoubleOrNull() ?: 0.0,
+            outcome = outcome,
+            waitedMs = fields["waited"]?.toLongOrNull() ?: 0L
+        )
     }
 
     /** Every readable attempt in a ledger file's text. */
@@ -102,12 +111,15 @@ object AttemptHistory {
     fun health(stepId: String, attempts: List<Attempt>): Health? {
         if (attempts.isEmpty()) return null
         val hits = attempts.filter { it.found && it.score != null }.map { it.score!! }.sorted()
-        val misses = attempts.filter { !it.found && it.score != null }.map { it.score!! }
+        val misses = attempts.filter { it.missed && it.score != null }.map { it.score!! }
         return Health(
             stepId = stepId,
             hits = hits.size,
             misses = misses.size,
-            unscored = attempts.count { !it.found && it.score == null },
+            // Everything that was not a hit and cannot be read as a failure, scored or not: it is
+            // counted so the step's history is honest about how much was looked at, and it is kept
+            // out of every judgement below.
+            unscored = attempts.count { !it.found && (!it.missed || it.score == null) },
             // With no hit there is no floor to stay under, and a 0.0 would read as "any threshold
             // is safe". Zero is the honest answer and every rule below refuses to use it anyway.
             worstHit = hits.firstOrNull() ?: 0.0,
