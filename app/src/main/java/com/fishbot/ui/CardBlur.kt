@@ -411,6 +411,9 @@ object CardBlur {
             sheen.opaque = true
             return
         }
+        // Instrumentation, always on but harmless: one line of state per capture, so the harness can
+        // say which bitmap the card is actually showing instead of dumping the page's and assuming.
+        lastCaptureInfo = describe("card", bitmap) + " crop=" + lastCrop
         blur.setImageBitmap(bitmap)
         blur.visibility = View.VISIBLE
         sheen.opaque = false
@@ -448,6 +451,40 @@ object CardBlur {
      */
     @JvmField
     val captureLock = Any()
+
+    /** The last capture the card took: size and structure, for the render harness. */
+    @JvmField
+    var lastCaptureInfo: String = "none"
+
+    /** Size and standard deviation of a bitmap's luminance, sampled on a grid. */
+    fun describe(tag: String, b: Bitmap?): String {
+        if (b == null) return tag + "=null"
+        if (b.isRecycled) return tag + "=recycled"
+        var sum = 0.0
+        var sum2 = 0.0
+        var n = 0
+        val stepX = (b.width / 24).coerceAtLeast(1)
+        val stepY = (b.height / 24).coerceAtLeast(1)
+        var y = 0
+        while (y < b.height) {
+            var x = 0
+            while (x < b.width) {
+                val p = b.getPixel(x, y)
+                val l = (android.graphics.Color.red(p) * 0.299 +
+                    android.graphics.Color.green(p) * 0.587 +
+                    android.graphics.Color.blue(p) * 0.114)
+                sum += l
+                sum2 += l * l
+                n++
+                x += stepX
+            }
+            y += stepY
+        }
+        if (n == 0) return tag + "=empty"
+        val mean = sum / n
+        val sd = Math.sqrt((sum2 / n - mean * mean).coerceAtLeast(0.0))
+        return String.format("%s=%dx%d mean=%.1f std=%.2f", tag, b.width, b.height, mean, sd)
+    }
 
     fun captureSource(source: View, radius: Int = BLUR_RADIUS): Bitmap? = runCatching {
         captures++

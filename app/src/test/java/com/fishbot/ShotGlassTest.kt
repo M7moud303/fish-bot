@@ -207,6 +207,64 @@ class ShotGlassTest {
      * His test: one card, alpha 255, on a black canvas. If the pale glow in the bottom-left corner
      * survives, it was the card's own paint; if it goes, it was the field behind the card.
      */
+    /**
+     * Which bitmap is the card actually showing? The card's own capture and the page's shared one
+     * are two different images; the render agent dumped the page's and it looked fine, while the
+     * card's face had no structure at all. This prints both, and the card's child order, so the
+     * answer comes from the harness rather than from an assumption.
+     */
+    @Test
+    fun whichCapture() {
+        com.fishbot.ui.CardBlur.enabled = true
+        seedEvents(6)
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        val decor = a.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val list = findScroll(decor)
+        list?.let { lv ->
+            com.fishbot.ui.PageGlass.hostFor(lv)?.captureNow(true)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
+        decor.draw(Canvas(bmp))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        val page = list?.let { com.fishbot.ui.PageGlass.hostFor(it)?.bitmap }
+        println("CAP page " + com.fishbot.ui.CardBlur.describe("page", page))
+        println("CAP card " + com.fishbot.ui.CardBlur.lastCaptureInfo)
+
+        // The card's child order, and what each child is.
+        var badge: ViewGroup? = null
+        fun walk(v: View) {
+            if (v is ViewGroup && v.childCount >= 2) {
+                var hasPlate = false
+                for (i in 0 until v.childCount) {
+                    if (v.getChildAt(i).javaClass.name.contains("Sheen")) hasPlate = true
+                }
+                if (hasPlate) badge = v
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(decor)
+        val card = badge
+        if (card == null) {
+            println("CAP card children NOT FOUND")
+        } else {
+            val names = StringBuilder()
+            for (i in 0 until card.childCount) {
+                names.append(i).append("=").append(card.getChildAt(i).javaClass.simpleName).append(" ")
+            }
+            println("CAP card ${card.width}x${card.height} children: $names")
+        }
+    }
+
     @Test
     fun cardOnBlack() {
         com.fishbot.ui.NavTrace.enabled = false
