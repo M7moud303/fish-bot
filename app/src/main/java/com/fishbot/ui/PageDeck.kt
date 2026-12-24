@@ -226,10 +226,19 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
      * position the page has reached, so nothing jumps when the handover happens.
      */
     private fun beginDrag(x: Float, y: Float) {
+        // Only a move that was running needs the origin moved: the page has travelled since the
+        // finger landed, so the drag has to continue from where the page is. With nothing running
+        // the deck is still exactly where the finger landed, and the finger's whole travel counts -
+        // including the slop it took to tell a drag from a tap, which is the finger's distance, not
+        // the deck's. Rebasing always would throw that away, and a fast flick delivered as one big
+        // move event would move the page by nothing at all.
+        val wasSettling = settling != null
         stopSettle()
-        downX = x
-        downY = y
-        startPos = pos
+        if (wasSettling) {
+            downX = x
+            downY = y
+            startPos = pos
+        }
         dragging = true
         parent?.requestDisallowInterceptTouchEvent(true)
     }

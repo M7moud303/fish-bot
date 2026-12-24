@@ -55,28 +55,32 @@ class DeckDoubleStartTest {
         }
     }
 
-    private fun down(d: com.fishbot.ui.PageDeck, x: Float, y: Float) {
-        val t = android.os.SystemClock.uptimeMillis()
-        val e = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
-        d.onInterceptTouchEvent(e)
+    /**
+     * Events are dispatched the way the framework dispatches them: while the deck has not claimed
+     * the gesture, onInterceptTouchEvent is consulted for every event; once it returns true it has
+     * the finger, the framework stops asking it, and everything goes to onTouchEvent. Calling both
+     * for every event is not what a device does, and it hides the handover.
+     */
+    private var claimed = false
+
+    private fun send(d: com.fishbot.ui.PageDeck, action: Int, x: Float, y: Float, at: Long) {
+        val e = MotionEvent.obtain(at, at, action, x, y, 0)
+        if (!claimed) claimed = d.onInterceptTouchEvent(e)
         d.onTouchEvent(e)
         e.recycle()
+    }
+
+    private fun down(d: com.fishbot.ui.PageDeck, x: Float, y: Float) {
+        claimed = false
+        send(d, MotionEvent.ACTION_DOWN, x, y, android.os.SystemClock.uptimeMillis())
     }
 
     private fun move(d: com.fishbot.ui.PageDeck, x: Float, y: Float) {
-        val t = android.os.SystemClock.uptimeMillis()
-        val e = MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, x, y, 0)
-        d.onInterceptTouchEvent(e)
-        d.onTouchEvent(e)
-        e.recycle()
+        send(d, MotionEvent.ACTION_MOVE, x, y, android.os.SystemClock.uptimeMillis() + 20)
     }
 
     private fun up(d: com.fishbot.ui.PageDeck, x: Float, y: Float) {
-        val t = android.os.SystemClock.uptimeMillis()
-        val e = MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0)
-        d.onInterceptTouchEvent(e)
-        d.onTouchEvent(e)
-        e.recycle()
+        send(d, MotionEvent.ACTION_UP, x, y, android.os.SystemClock.uptimeMillis() + 40)
     }
 
     /**
@@ -131,8 +135,9 @@ class DeckDoubleStartTest {
         d.setProgressForTest(2f)
         assertEquals("the deck is on the page above settings", 2, d.currentPage)
         down(d, 800f, 900f)
-        // 500px to the left is 46% of a page: past the 35% threshold, so it commits.
-        move(d, 300f, 900f)
+        // A finger arrives as a stream of moves, not as one jump: measured the same way. 500px to
+        // the left is 46% of a page - past the 35% threshold, so it commits.
+        for (x in listOf(700f, 600f, 500f, 400f, 300f)) move(d, x, 900f)
         up(d, 300f, 900f)
         settleToRest(d)
         assertEquals("the drag goes back, not deeper", 1f, d.pos, 0.001f)
@@ -167,7 +172,8 @@ class DeckDoubleStartTest {
         // before it takes the finger, so this stays with the list.
         move(d, 540f, 870f)
         assertEquals("a diagonal drag is not a page move", 0f, d.progress, 0.001f)
-        move(d, 600f, 840f)
+        // 60px across and 70px down is the other way round: the list's, not the deck's.
+        move(d, 560f, 830f)
         assertEquals("and it is still the list's", 0f, d.progress, 0.001f)
         // A drag that is genuinely sideways still moves the page, from the next frame on.
         down(d, 500f, 900f)
