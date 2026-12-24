@@ -395,8 +395,6 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        loadCatchLimit(this)
-
         forMode = intent?.getBooleanExtra("forMode", false) ?: false
         val code = intent?.getIntExtra("code", 0) ?: 0
         val data = intent?.getParcelableExtra<Intent>("data")
