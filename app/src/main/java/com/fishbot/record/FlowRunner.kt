@@ -209,7 +209,7 @@ class FlowRunner(
             log("صورة الحدث مش موجودة: $entry")
             return false
         }
-        return find(screen, reference, 0.86) != null
+        return find(screen, reference, MatchThreshold.STEP) != null
     }
 
     private fun nextEvent() {
@@ -329,7 +329,7 @@ class FlowRunner(
         if (awaitingSelection) {
             val stillThere = event.confirmGoneAfter?.let { index ->
                 event.steps.getOrNull(index)?.image?.let { path ->
-                    template(path)?.let { reference -> find(screen, reference, 0.86) != null }
+                    template(path)?.let { reference -> find(screen, reference, MatchThreshold.STEP) != null }
                 }
             }
             if (stillThere == true) {

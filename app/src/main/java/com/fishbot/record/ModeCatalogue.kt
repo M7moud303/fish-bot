@@ -270,7 +270,7 @@ object ModeCatalogue {
                         else -> StepFallback.RETRY
                     },
                     repeat = o.optBoolean("repeat", false),
-                    threshold = o.optDouble("threshold", 0.86).coerceIn(0.5, 0.99)
+                    threshold = o.optDouble("threshold", MatchThreshold.STEP).coerceIn(0.5, 0.99)
                 )
             )
         }

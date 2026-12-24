@@ -25,7 +25,7 @@ data class FlowStep(
     val timeoutMs: Long,
     val fallback: StepFallback,
     val repeat: Boolean = false,
-    val threshold: Double = 0.86,
+    val threshold: Double = MatchThreshold.STEP,
     /**
      * The shared step this one is, when it is one. The picture and the timing above are the
      * library's, not the row's own copy; the ref says which entry it came from so the log can name
@@ -235,7 +235,7 @@ object FlowLoader {
             timeoutMs = step.optLong("timeoutMs", 12000L).coerceIn(1000L, 120000L),
             fallback = fallback,
             repeat = step.optBoolean("repeat", false),
-            threshold = step.optDouble("threshold", 0.86).coerceIn(0.5, 0.99),
+            threshold = step.optDouble("threshold", MatchThreshold.STEP).coerceIn(0.5, 0.99),
             ref = ref
         )
     }
