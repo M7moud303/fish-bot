@@ -221,21 +221,15 @@ class SettingsPage(
                 topMargin = 0
                 this.height = EdgeFogView.regionHeightPx(density, top, height)
             }
-        // The card's REAL height, measured after layout, not the height its layout params asked
-        // for. This page was laying the card out taller than the params said, so the list started
-        // inside the card and the first row showed through it.
-        val realHeight = if (banner.height > 0) banner.height else height
-        underCardFog?.cardBottomPx = (top + realHeight).toFloat()
-        // The list is clipped to the card's bottom edge: nothing can draw above the card. The
-        // column's own top padding is subtracted for the same reason as on home - it is space the
-        // page already had, and with the column starting at the card's bottom it is a dead band.
-        val contentTop = (mainScrollView.getChildAt(0) as? android.view.View)?.paddingTop ?: 0
+        // Unchanged from 240 on purpose. The card here is 40% opaque over the fog's blurred capture
+        // of the page, so a row behind it shows through; the placement was never what he saw. Moving
+        // this margin was a change in the wrong direction and it is reverted until he picks what the
+        // pinned card should be - glass, opaque, or a solid core with a glass rim.
+        underCardFog?.cardBottomPx = (top + height).toFloat()
+        // The list is clipped to the card's bottom edge: nothing can draw above the card.
         (mainScrollView.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
-            val columnTop = top + realHeight - contentTop
-            if (lp.topMargin != columnTop) {
-                lp.topMargin = columnTop
-                mainScrollView.layoutParams = lp
-            }
+            lp.topMargin = top + height
+            mainScrollView.layoutParams = lp
         }
         if (!pinWired) {
             pinWired = true
@@ -252,20 +246,14 @@ class SettingsPage(
             (banner.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
                 if (it.topMargin != settled) { it.topMargin = settled; banner.layoutParams = it }
             }
-            val realNow = if (banner.height > 0) banner.height else height
             (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
-                val wanted = EdgeFogView.regionHeightPx(density, settled, realNow)
+                val wanted = EdgeFogView.regionHeightPx(density, settled, height)
                 if (it.topMargin != 0 || it.height != wanted) {
                     it.topMargin = 0
                     it.height = wanted
                     underCardFog?.layoutParams = it
                 }
-                underCardFog?.cardBottomPx = (settled + realNow).toFloat()
-            }
-            (mainScrollView.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
-                val contentPad = (mainScrollView.getChildAt(0) as? android.view.View)?.paddingTop ?: 0
-                val wanted = settled + realNow - contentPad
-                if (lp.topMargin != wanted) { lp.topMargin = wanted; mainScrollView.layoutParams = lp }
+                underCardFog?.cardBottomPx = (settled + height).toFloat()
             }
             underCardFog?.refresh(activity)
         }
