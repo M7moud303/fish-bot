@@ -160,7 +160,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
          */
         @JvmStatic
         fun regionHeightPx(density: Float, cardTopPx: Int, cardHeightPx: Int): Int =
-            cardTopPx + cardHeightPx + (12 * density).toInt()
+            cardTopPx + cardHeightPx + (20 * density).toInt()
 
         /** Four captures a second at most, however often the page asks. */
         private const val MIN_GAP_MS = 250L
