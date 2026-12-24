@@ -220,6 +220,21 @@ class GoldPlate(
         val n = 16
         val stops = IntArray(n + 1)
         val pos = FloatArray(n + 1)
+        // The colour is smoothed; the ALPHA is the original curve. Smoothing the alpha along with
+        // the colour turned the middle of the card from 38% opaque into 80% opaque and lost the
+        // glass - the page stopped showing through, which is the whole point of the plate. So the
+        // four original alphas are interpolated across the sixteen stops and nothing else changes:
+        // 204 at the top, 126 at 22%, 98 at 58%, 159 at the bottom.
+        val anchorT = floatArrayOf(0f, 0.22f, 0.58f, 1f)
+        val anchorA = floatArrayOf(1f, 0.62f, 0.48f, 0.78f)
+        fun alphaAt(t: Float): Int {
+            var k = 0
+            while (k < anchorT.size - 2 && t > anchorT[k + 1]) k++
+            val span = anchorT[k + 1] - anchorT[k]
+            val u = if (span <= 0f) 0f else ((t - anchorT[k]) / span).coerceIn(0f, 1f)
+            val a = anchorA[k] + (anchorA[k + 1] - anchorA[k]) * u
+            return (bodyA * a).toInt().coerceIn(0, 255)
+        }
         for (i in 0..n) {
             val t = i.toFloat() / n
             pos[i] = t
@@ -233,7 +248,7 @@ class GoldPlate(
             }
             u = u * u * (3f - 2f * u)
             stops[i] = android.graphics.Color.argb(
-                bodyA,
+                alphaAt(t),
                 (from[0] + (to[0] - from[0]) * u).toInt(),
                 (from[1] + (to[1] - from[1]) * u).toInt(),
                 (from[2] + (to[2] - from[2]) * u).toInt()
