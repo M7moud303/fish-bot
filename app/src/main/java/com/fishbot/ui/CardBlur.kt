@@ -61,6 +61,22 @@ object CardBlur {
      * The opaque base the glass is laid on: the page's own floor colour. The rows are translucent, so
      * without it the capture is translucent too and the page shows through the card sharp.
      */
+    /**
+     * Draws a page capture at full strength over the floor.
+     *
+     * The capture is only as opaque as what it photographed, and a row's fill is 0x9E181A1F, so a
+     * blurred row arrives at 62% and composites over the floor at 62% - the blur is there and mostly
+     * replaced by the floor colour, which is why the card read as a flat block with glass under it.
+     * Scaling the alpha back to full keeps the colour the row has and makes it opaque, so what shows
+     * through the card is entirely blurred page, at its own strength, with nothing sharp in it: the
+     * floor is what stops the sharp page, not a dimmer.
+     */
+    private val solidPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        val cm = android.graphics.ColorMatrix()
+        cm.setScale(1f, 1f, 1f, 255f / 0x9E.toFloat())
+        colorFilter = android.graphics.ColorMatrixColorFilter(cm)
+    }
+
     private val GLASS_FLOOR: Int = 0xFF14171C.toInt()
 
     /**
@@ -315,7 +331,28 @@ object CardBlur {
         // glass shows the pixels that are actually behind the card and nothing else.
         val cardLeft = loc[0] - sourceLoc[0]
         val cardTop = loc[1] - sourceLoc[1]
-        val bitmap = runCatching {
+        // The page's own capture, when this card's page has one: the card is a subscriber like every
+        // other surface, so it never draws the page a second time for itself.
+        val sharedPage = host?.let { PageGlass.of(it) }?.bitmap
+        val bitmap = if (sharedPage != null && !sharedPage.isRecycled) runCatching {
+            val hLoc = IntArray(2)
+            host!!.getLocationInWindow(hLoc)
+            val x = ((loc[0] - hLoc[0]) * PageGlass.SCALE).toInt()
+                .coerceIn(0, (sharedPage.width - 1).coerceAtLeast(0))
+            val y = ((loc[1] - hLoc[1]) * PageGlass.SCALE).toInt()
+                .coerceIn(0, (sharedPage.height - 1).coerceAtLeast(0))
+            val w = (card.width * PageGlass.SCALE).toInt()
+                .coerceIn(1, (sharedPage.width - x).coerceAtLeast(1))
+            val h = (card.height * PageGlass.SCALE).toInt()
+                .coerceIn(1, (sharedPage.height - y).coerceAtLeast(1))
+            val crop = Bitmap.createBitmap(sharedPage, x, y, w, h)
+            val glassBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val glassCanvas = Canvas(glassBmp)
+            glassCanvas.drawColor(GLASS_FLOOR)
+            glassCanvas.drawBitmap(crop, 0f, 0f, solidPaint)
+            if (crop !== sharedPage) crop.recycle()
+            glassBmp
+        }.getOrNull() else runCatching {
             val page = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(page)
             canvas.scale(CARD_SCALE, CARD_SCALE)
@@ -341,7 +378,7 @@ object CardBlur {
             val glass = Bitmap.createBitmap(cropped.width, cropped.height, Bitmap.Config.ARGB_8888)
             val glassCanvas = Canvas(glass)
             glassCanvas.drawColor(GLASS_FLOOR)
-            glassCanvas.drawBitmap(cropped, 0f, 0f, null)
+            glassCanvas.drawBitmap(cropped, 0f, 0f, solidPaint)
             cropped.recycle()
             boxBlur(glass, CARD_BLUR)
             glass
@@ -362,7 +399,20 @@ object CardBlur {
      * both come through here, so there is one capture path in the app, not two.
      */
     /** Captures one view, not the whole window: the page's content, never the band itself. */
-    fun captureView(source: View, skip: View, radius: Int = BLUR_RADIUS): Bitmap? = runCatching {
+    fun captureView(source: View, skip: View, radius: Int = BLUR_RADIUS): Bitmap? {
+        val alpha = skip.alpha
+        skip.alpha = 0f
+        val bmp = captureSource(source, radius)
+        skip.alpha = alpha
+        return bmp
+    }
+
+    /**
+     * One view drawn small and blurred, with nothing skipped. The page glass calls this: the caller
+     * has already arranged for every surface on the page to stand aside, so there is no single view
+     * to hide.
+     */
+    fun captureSource(source: View, radius: Int = BLUR_RADIUS): Bitmap? = runCatching {
         captures++
         val smallW = (source.width * SCALE).toInt().coerceAtLeast(1)
         val smallH = (source.height * SCALE).toInt().coerceAtLeast(1)
@@ -370,10 +420,7 @@ object CardBlur {
         val bmp = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.scale(SCALE, SCALE)
-        val alpha = skip.alpha
-        skip.alpha = 0f
         runCatching { source.draw(canvas) }
-        skip.alpha = alpha
         boxBlur(bmp, radius)
         bmp
     }.getOrNull()

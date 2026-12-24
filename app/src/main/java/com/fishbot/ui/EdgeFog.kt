@@ -124,10 +124,13 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         // detail out of a row going under the card, so its letterforms stay as shapes and stop
         // being a word.
         val heavy = if (topEdge && cardBottomPx > 0f) 3 else 1
-        val fresh = if (source != null)
+        // A page that has a glass has already photographed itself once. The band is a subscriber like
+        // every surface, so it reads that one capture instead of drawing the page again for a strip.
+        val shared = source?.let { PageGlass.of(it)?.bitmap }
+        val fresh = shared ?: if (source != null)
             CardBlur.captureView(source, this, BASE_BLUR * radiusScale * heavy)
         else CardBlur.capturePage(activity, this)
-        previous?.recycle()
+        recycleIfOurs(previous)
         previous = bitmap
         bitmap = fresh
         if (fresh == null) {
@@ -244,6 +247,14 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         }
     }
 
+    /** Frees a capture this band took itself. A page's shared capture is not ours to recycle. */
+    private fun recycleIfOurs(b: Bitmap?) {
+        if (b == null || b.isRecycled) return
+        val shared = contentSource?.let { PageGlass.of(it)?.bitmap }
+        if (b === shared) return
+        b.recycle()
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width
         val h = height
@@ -332,7 +343,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                 postInvalidateOnAnimation()
             } else {
                 previous = null
-                old.recycle()
+                recycleIfOurs(old)
             }
             // Restore the slice for the next draw.
             src.set(0, topInBitmap, bmp.width, bottomInBitmap)

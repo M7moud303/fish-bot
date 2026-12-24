@@ -121,6 +121,9 @@ class HomeActivity : Activity(), PageHost {
         Crash.install(this)
         val scroll = ScrollView(this)
         pageScroll = scroll
+        // This page's surfaces share one blurred capture of this scroll: the glass is installed here,
+        // per page, which is also the switch that keeps it off every page that has not asked for it.
+        PageGlass.install(scroll)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(24), dp(16), dp(96))

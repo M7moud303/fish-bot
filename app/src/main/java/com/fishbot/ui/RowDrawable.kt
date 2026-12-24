@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.util.LruCache
+import android.view.View
 
 /**
  * Cost switches for the card material. Each one is a layer of the same look, so the bench can draw
@@ -33,6 +34,8 @@ object DrawCost {
      */
     @JvmField var grain: Boolean = false
     @JvmField var glass: Boolean = true
+    /** The piece's thickness under every surface: a few dp of the body's own colour. */
+    @JvmField var depth: Boolean = true
 
     private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -94,6 +97,22 @@ class RowDrawable(
     private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bendPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val path = Path()
+
+    /**
+     * The live blurred backdrop. One capture is shared by every surface on the page, and this
+     * surface draws its own rectangle of it under the material, so the fill lets it through. It
+     * never captures anything itself: that is what keeps twenty rows from being twenty page draws.
+     */
+    private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassMatrix = android.graphics.Matrix()
+    private var glassShader: android.graphics.BitmapShader? = null
+    private var glassShaderFor: Bitmap? = null
+    private var glassResolved = false
+    private var glassPage: PageGlass.Glass? = null
+
+    /** The card's own thickness: how far the face sits above the piece's bottom edge. */
+    private val depthPx = 2.5f * density
+    private val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private var rim: LinearGradient? = null
     private var body: LinearGradient? = null
@@ -256,6 +275,59 @@ class RowDrawable(
      * The outline. A disc stays a disc; everything else is a superellipse corner of the spec's
      * curvature, sampled only when the size or the radius changed.
      */
+    /**
+     * This surface's own rectangle of the page's one capture, under the material.
+     *
+     * The page is photographed at [PageGlass.SCALE], so a bitmap pixel is 1/SCALE of a page pixel;
+     * the shader is mapped from the bitmap onto this drawable by that scale and by where the view
+     * sits inside the page. Nothing is allocated per frame except the matrix write.
+     */
+    private fun drawGlass(canvas: Canvas) {
+        if (PageGlass.capturing) return
+        val page = glassPage ?: resolveGlass() ?: return
+        val bmp = page.bitmap ?: return
+        if (bmp.isRecycled) return
+        val host = page.host ?: return
+        val view = callback as? View ?: return
+        val vLoc = IntArray(2)
+        val hLoc = IntArray(2)
+        view.getLocationInWindow(vLoc)
+        host.getLocationInWindow(hLoc)
+        val shader = glassShaderFor?.let { if (it === bmp) glassShader else null }
+            ?: android.graphics.BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                .also {
+                    glassShader = it
+                    glassShaderFor = bmp
+                }
+        val scale = 1f / PageGlass.SCALE
+        glassMatrix.reset()
+        glassMatrix.setScale(scale, scale)
+        glassMatrix.postTranslate(
+            (hLoc[0] - vLoc[0]).toFloat(), (hLoc[1] - vLoc[1]).toFloat()
+        )
+        shader.setLocalMatrix(glassMatrix)
+        glassPaint.shader = shader
+        canvas.drawPath(shape(), glassPaint)
+        glassPaint.shader = null
+    }
+
+    private fun resolveGlass(): PageGlass.Glass? {
+        if (glassResolved) return glassPage
+        glassResolved = true
+        val view = callback as? View ?: return null
+        glassPage = PageGlass.hostFor(view)
+        return glassPage
+    }
+
+    /** The same colour, darker, for the piece's side face. */
+    private fun darkenedFor(color: Int, factor: Float): Int {
+        val a = Color.alpha(color)
+        val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        return Color.argb(a, r, g, b)
+    }
+
     private fun shape(): Path {
         val w = rect.width()
         val h = rect.height()
@@ -285,6 +357,7 @@ class RowDrawable(
 
     override fun draw(canvas: Canvas) {
         if (rect.width() <= 0f || rect.height() <= 0f) return
+        drawGlass(canvas)
         if (DrawCost.bake) {
             // One blit per card per frame. The layers below are drawn once into a bitmap that every
             // card of the same size and colour shares, so a scrolling list tessellates nothing.
@@ -318,6 +391,16 @@ class RowDrawable(
 
     private fun drawLayers(canvas: Canvas) {
         val outline = shape()
+        // The thickness, on every surface and not only on the gold card: a few dp of the piece's own
+        // colour below the face, so it reads as solid instead of as a drawn rectangle. It bakes with
+        // the rest of the material, so it costs nothing per frame.
+        if (DrawCost.depth && fill != 0 && Color.alpha(fill) >= 0x40) {
+            canvas.save()
+            canvas.translate(0f, depthPx)
+            sidePaint.color = darkenedFor(fill, 0.55f)
+            canvas.drawPath(outline, sidePaint)
+            canvas.restore()
+        }
         // Floating, not printed on the field: a soft halo just outside the edge, so the surface
         // separates from the black instead of sitting in it. A dark drop shadow is invisible on a
         // #000000 field - this is what reads as depth there, and it is drawn from this one place.
@@ -371,6 +454,7 @@ class RowDrawable(
 
     override fun setAlpha(alpha: Int) {
         alphaValue = alpha
+        glassPaint.alpha = alpha
         fillPaint.alpha = alpha
         tintPaint.alpha = alpha
         lightPaint.alpha = alpha
