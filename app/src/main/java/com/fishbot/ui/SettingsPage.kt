@@ -536,6 +536,20 @@ class SettingsPage(
         // page, edge to edge, with the card on top of it.
         EdgeToEdge.setup(activity, findViewById(R.id.mainScrollView), topBand = true)
         UiFrames.attach()
+        // The screen's bottom edge, on the page's own root and brought to the front: the shared
+        // setup puts its band inside the frame around the scroll, and this page rebuilds its tree
+        // afterwards, which is why home kept its band and settings lost it.
+        val density = activity.resources.displayMetrics.density
+        val bottom = EdgeFogView(activity, topEdge = false).apply {
+            contentSource = findViewById(R.id.mainScrollView)
+        }
+        pageRoot.addView(
+            bottom,
+            android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT, (44 * density).toInt()
+            ).apply { gravity = android.view.Gravity.BOTTOM }
+        )
+        bottom.post { bottom.bringToFront() }
         // The two edges fade, so cards slide under the bars instead of being cut at them.
     }
 
