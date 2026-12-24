@@ -260,6 +260,10 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (!ready) return false
+        // One owner for the finger. While the platform is running its own back gesture the deck
+        // does not claim anything: two systems that both believe they own the drag is how a page
+        // ends up moving twice, once under the finger and once when the gesture commits.
+        if (backPreviewing) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 // The move is not stopped here any more: it keeps running under the finger until
@@ -506,6 +510,39 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     /** Told which page the deck came to rest on, whatever the depth. */
     var onSettled: ((Int) -> Unit)? = null
 
+    /** True while the platform's own back gesture has the finger and this deck is following it. */
+    private var backPreviewing = false
+
+    /** The page the back gesture began on, or -1 when no gesture is running. */
+    private var previewFrom = -1
+
+    /**
+     * The back gesture's position, before the finger commits.
+     *
+     * The platform reports a predictive back as a progress from 0 to 1 and never says where the
+     * finger is in pixels, so this is the same number the platform is drawing its own preview with.
+     * The deck shows the page travelling that far and no clock runs: the finger is the clock. A
+     * commit then finishes from the page the gesture began on and a cancel puts it back there.
+     */
+    fun previewBack(progress: Float) {
+        if (!ready) return
+        if (!backPreviewing) {
+            stopSettle()
+            backPreviewing = true
+            previewFrom = currentPage
+        }
+        setPos(previewPos(previewFrom, progress))
+    }
+
+    /** The gesture went back without committing: the page returns to where the finger found it. */
+    fun previewCancel() {
+        if (!backPreviewing) return
+        val from = previewFrom
+        backPreviewing = false
+        previewFrom = -1
+        if (from >= 0) settle(from.toFloat())
+    }
+
     /**
      * Drops every page above [index] and puts the deck back on it.
      *
@@ -572,7 +609,19 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     /** Travels one page back down the stack. */
     fun close() {
-        if (!ready || pos <= 0f) return
+        if (!ready) return
+        // A committed back gesture starts from the page it began on, not from where the finger left
+        // the page: at half way through a preview currentPage reads as the page underneath, and
+        // settling from there would land on the wrong one - or, at a full preview, not settle at all
+        // and leave the deck sitting on home with the host never told it arrived.
+        if (backPreviewing) {
+            val from = previewFrom
+            backPreviewing = false
+            previewFrom = -1
+            settle((from - 1).coerceAtLeast(0).toFloat())
+            return
+        }
+        if (pos <= 0f) return
         // Mid-move back means returning to the page it started from; at rest it means the one below.
         val target = if (progress > 0f) currentPage else currentPage - 1
         settle(target.coerceAtLeast(0).toFloat())
@@ -646,6 +695,15 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
          * function so the cap above can be tested for what it claims - that the curve stops at the
          * page instead of passing it - rather than only asserted in a comment.
          */
+        /**
+         * Where a back gesture's [progress] puts the deck, from the page it began on [from].
+         *
+         * A gesture is a page's worth of travel at most: at 1 the page it began on has left and the
+         * one below is in its place, and nothing past 1 moves it further.
+         */
+        fun previewPos(from: Int, progress: Float): Float =
+            (from - progress.coerceIn(0f, 1f)).coerceAtLeast(0f)
+
         fun curveAt(from: Float, to: Float, slope: Double, ms: Long, u: Double): Double {
             val h00 = 2.0 * u * u * u - 3.0 * u * u + 1.0
             val h10 = u * u * u - 2.0 * u * u + u

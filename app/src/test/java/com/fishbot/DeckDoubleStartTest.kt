@@ -186,6 +186,21 @@ class DeckDoubleStartTest {
     }
 
     /**
+     * The back gesture's own position: a page's worth of travel, and nothing past the bottom page.
+     *
+     * This is what the platform's predictive back feeds the deck frame by frame. It never says how
+     * far the finger is in pixels, so the deck's position is the progress itself.
+     */
+    @Test
+    fun aBackGestureMovesTheDeckByItsOwnProgress() {
+        assertEquals("half way from the tree page", 1.5f, com.fishbot.ui.PageDeck.previewPos(2, 0.5f), 0.001f)
+        assertEquals("a committed gesture leaves the page it began on", 1f, com.fishbot.ui.PageDeck.previewPos(2, 1f), 0.001f)
+        assertEquals("nothing past the commit moves it further", 1f, com.fishbot.ui.PageDeck.previewPos(2, 1.7f), 0.001f)
+        assertEquals("a gesture from home has nowhere to go", 0f, com.fishbot.ui.PageDeck.previewPos(0, 0.5f), 0.001f)
+        assertEquals("a negative progress is no progress", 2f, com.fishbot.ui.PageDeck.previewPos(2, -0.2f), 0.001f)
+    }
+
+    /**
      * The landing decision as a function of the drag alone - the specification, without a gesture.
      *
      * This is the case that took three wrong explanations to find: a back drag was measured in the
