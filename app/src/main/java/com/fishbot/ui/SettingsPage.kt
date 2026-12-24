@@ -428,7 +428,6 @@ class SettingsPage(
         btnCatchPlus.setOnClickListener { changeCatchLimit(1) }
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
-        btnPrimary.setOnClickListener { performPrimaryAction() }
         // Capture now lives on the 303 rectangle on the home page, so the button that only started
         // it is gone from this page. The rest of this page - the permission rows, the account and
         // the advanced section - stays exactly as it was.
@@ -581,37 +580,6 @@ class SettingsPage(
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
     }
-
-    private fun performPrimaryAction() {
-        if (SafetyGuard.safeMode(this)) {
-            // Safe mode is cleared only by a check that actually passes, never by a tap alone.
-            val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
-            if (result.passed) {
-                SafetyGuard.exitSafeMode(this)
-                com.iosfeel.IosHaptics.confirm(btnPrimary)
-                showNote("الوضع الآمن اتشال — الفحص عدّى. جرّب تبدأ تاني")
-            } else {
-                com.iosfeel.IosHaptics.reject(btnPrimary)
-                showNote("مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
-            }
-            refresh()
-            return
-        }
-        when {
-            !CaptureService.running -> requestProjection()
-            CaptureService.paused -> {
-                CaptureService.resume()
-                showNote(getString(R.string.msg_resumed))
-            }
-            else -> {
-                CaptureService.pause()
-                showNote(getString(R.string.msg_paused))
-            }
-        }
-        refresh()
-    }
-
-
     /** The bubble asked for capture; open the system consent dialog straight away. */
     private fun startCaptureIfIdle() {
         if (CaptureService.running) return
