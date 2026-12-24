@@ -38,7 +38,11 @@ class PageMotionTest {
 
     @Test
     fun progressIsClampedSoADragPastTheEndCannotOvershoot() {
+        // Past 1 the page cannot travel further than in place; below 0 it cannot travel further
+        // than a full width away. Both ends stop at the same place they start from.
         assertEquals(0f, PageMotion.incomingTranslation(1.7f, width), 0.01f)
-        assertEquals(0f, PageMotion.incomingTranslation(-0.4f, width), 0.01f)
+        assertEquals(width, PageMotion.incomingTranslation(-0.4f, width), 0.01f)
+        assertEquals(0f, PageMotion.scrimAlpha(-0.4f), 0.001f)
+        assertEquals(PageMotion.SCRIM_ALPHA, PageMotion.scrimAlpha(1.7f), 0.001f)
     }
 }
