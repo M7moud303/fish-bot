@@ -535,6 +535,17 @@ object CardBlur {
 
     /** The gold light, drawn over the blurred glass instead of over a flat fill. */
     private class Sheen(context: android.content.Context, density: Float, bodyAlpha: Float) : View(context) {
+        // PROBE, throwaway: does this plate draw at all, and are its bounds real?
+        private val d = density
+        private val probe = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val probeEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = Color.GREEN
+            strokeWidth = 2f * d
+        }
+        private val probePath = android.graphics.Path()
+        private val probeBox = android.graphics.RectF()
+
         /** The page's own colour, the same floor the rows lay under their glass. */
         private val FLOOR = 0xFF14171C.toInt()
         private val plate = GoldPlate(density, bodyAlpha)
@@ -573,7 +584,19 @@ object CardBlur {
             if (opaque) {
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), floor)
             }
-            plate.draw(canvas)
+            // PROBE: flat magenta inside the plate's own bounds, clipped to the same round corner
+            // the plate uses, and a green outline on those bounds. No plate is drawn at all.
+            val b = plate.bounds
+            probeBox.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+            val r = Surface.ROW_RADIUS_DP * d
+            probePath.reset()
+            probePath.addRoundRect(probeBox, r, r, android.graphics.Path.Direction.CW)
+            val save = canvas.save()
+            canvas.clipPath(probePath)
+            probe.color = Color.MAGENTA
+            canvas.drawRect(probeBox, probe)
+            canvas.restoreToCount(save)
+            canvas.drawRect(probeBox, probeEdge)
         }
     }
 }
