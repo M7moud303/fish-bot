@@ -278,8 +278,29 @@ class GalleryPage(private val host: PageHost) :
         unit.post { haze.refresh(host.activity) }
     }
 
+    /**
+     * Runs [work] on the loader, unless the page has already been shut down.
+     *
+     * detach() calls shutdownNow() when the page goes away, and a shut-down pool rejects new work:
+     * execute throws RejectedExecutionException on the caller's thread, which here is the main
+     * thread. So a delete or a decode that was still finishing when the page was dropped would
+     * crash the app on the next load instead of only leaking the page. Every submission goes
+     * through here; the check is repeated in the catch because isShutdown can flip between the two.
+     */
+    private fun submit(work: () -> Unit) {
+        if (loader.isShutdown) return
+        try {
+            loader.execute { work() }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // The page went away between the check and the submit. There is nothing left to fill.
+        }
+    }
+
     private fun load() {
-        loader.execute {
+        // The page is gone: detach() has shut the loader down, and a load that arrives afterwards
+        // - a delete finishing, a result coming back, a resume - has no page left to fill in.
+        if (loader.isShutdown) return
+        submit {
             // Clear-all must include every saved image, not only the display-page limit.
             // Harness hook: a render run can show the grid without a real MediaStore behind it.
             val found = previewFrames ?: FrameStore.list(context, Int.MAX_VALUE)
@@ -344,7 +365,7 @@ class GalleryPage(private val host: PageHost) :
         if (chosen.isEmpty()) return
         if (!preserveCount) countBeforeDelete = FrameStore.count(context)
         pendingDeleteFrames = chosen
-        loader.execute {
+        submit {
             val result = FrameStore.delete(context, chosen)
             post {
                 when (result) {
@@ -406,7 +427,7 @@ class GalleryPage(private val host: PageHost) :
         }
         dialog.setContentView(view)
         dialog.show()
-        loader.execute {
+        submit {
             val bmp = FrameStore.decode(context, frame, 1600)
             post { if (bmp != null && dialog.isShowing) view.setImageBitmap(bmp) }
         }
@@ -444,7 +465,7 @@ class GalleryPage(private val host: PageHost) :
                 thumb.setImageBitmap(cachedThumb)
             } else {
                 thumb.setImageDrawable(null)
-                loader.execute {
+                submit {
                     val bmp: Bitmap? = thumbCache.get(key)
                         ?: FrameStore.decode(context, frame, 320)?.also {
                             thumbCache.put(key, it)
