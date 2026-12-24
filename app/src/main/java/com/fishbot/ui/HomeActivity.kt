@@ -922,12 +922,14 @@ class HomeActivity : Activity(), PageHost {
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
             movingToPage = -1
+            syncBackCallback()
             refresh()
             handler.removeCallbacks(ticker)
             handler.post(ticker)
         }
         d.onOpened = {
             movingToPage = -1
+            syncBackCallback()
             handler.removeCallbacks(ticker)
             // After the move is over, so the build never lands on a moving frame.
             handler.postDelayed({ prepareDeeperPages() }, 600)
@@ -944,6 +946,10 @@ class HomeActivity : Activity(), PageHost {
      * the page you can read again.
      */
     private fun onDeckProgress(p: Float) {
+        // The back callback follows the deck, and nothing else told it to. syncBackCallback used to
+        // run only at the end of a rebuild, so opening a sub-page registered no callback at all and
+        // on Android 13+ the system handled back itself: you could go somewhere and not come back.
+        syncBackCallback()
         if (deck?.settlingNow != true) movingToPage = -1
         if (p >= 1f) {
             handler.removeCallbacks(ticker)
