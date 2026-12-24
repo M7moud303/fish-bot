@@ -56,3 +56,19 @@ So this is a rule every page has to satisfy, not a one-off fix, and it is checke
 
 Pages checked so far: browse and gallery, both by render. Any page added later starts at "not yet
 checked" until a render shows the page underneath through it.
+
+### The numbers, fixed by the owner
+
+These are not per-page choices any more. A new sub-page takes them from `BlurPageSurface`; it does
+not pick its own.
+
+- Tint over the blur: **45%** of the page colour (`#7314171C`).
+- Blur radius: **5**, in the same capture-and-blur units the 303 card uses.
+
+Where the dial landed, and why: the tint went 85 -> 65 -> 54 -> 45%, and the blur went 6 -> 3 -> 6
+-> 5. The blur came back up because he needs the page's text behind to stay unreadable; the tint
+came down because he needs the page's own shapes to read. At 45% and 5 both hold on the settings
+page behind: the gold card's glow and the row blocks read, no word does.
+
+Pages checked against it: browse and gallery, both through the one `BlurPageSurface` class, so the
+numbers cannot drift between them.
