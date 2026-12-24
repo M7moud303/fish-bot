@@ -295,6 +295,13 @@ class RowDrawable(
      * sits inside the page. Nothing is allocated per frame except the matrix write.
      */
     private fun drawGlass(canvas: Canvas) {
+        // The floor, always and before anything can return: a glass surface is opaque to the field.
+        // It used to be drawn after the capture had been found, so during a capture - and on every
+        // frame before the first one - the card had no floor and its translucent fill let the page's
+        // own warm radial through. That is the pale bottom-left corner: the field, seen through the
+        // card, not painted by it. Now no state of the capture can make a card a window.
+        glassFloor.color = GLASS_FLOOR
+        canvas.drawPath(shape(), glassFloor)
         if (PageGlass.capturing) return
         val page = glassPage ?: resolveGlass() ?: return
         val bmp = page.bitmap ?: return
@@ -322,12 +329,6 @@ class RowDrawable(
             (hLoc[1] - vLoc[1] + host.scrollY).toFloat()
         )
         shader.setLocalMatrix(glassMatrix)
-        // The floor first, opaque, in the page's own colour: the surface is translucent, and without
-        // it the field behind the card shows through - AppBackdrop's warm radial at (0.12w, 0.92h)
-        // is exactly what put a pale glow in the bottom-left corner of every card low on the page.
-        // Nothing on the field moves; the card simply stops being a window onto it.
-        glassFloor.color = GLASS_FLOOR
-        canvas.drawPath(shape(), glassFloor)
         glassPaint.shader = shader
         canvas.drawPath(shape(), glassPaint)
         glassPaint.shader = null

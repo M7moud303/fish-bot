@@ -445,7 +445,15 @@ object CardBlur {
         val bmp = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.scale(SCALE, SCALE)
+        // The field is not part of the page. AppBackdrop is the content view's background, so any
+        // path that draws an ancestor of it photographs the field along with the content - and a
+        // blurred gold radial inside the glass is a smudge, not glass. It comes out for the draw
+        // and goes straight back; the field on screen is never touched.
+        val field = (source.rootView?.findViewById<View>(android.R.id.content))?.background
+        val keep = (field as? android.graphics.drawable.Drawable)?.alpha ?: 255
+        (field as? android.graphics.drawable.Drawable)?.alpha = 0
         runCatching { source.draw(canvas) }
+        (field as? android.graphics.drawable.Drawable)?.alpha = keep
         boxBlur(bmp, radius)
         bmp
     }.getOrNull()

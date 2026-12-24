@@ -196,14 +196,33 @@ class ShotGlassTest {
         decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
 
-        val list = findScroll(decor) ?: error("no scroll view in the page")
-        val column = list.getChildAt(0) as? android.view.ViewGroup ?: error("no column")
-        var row: View? = null
-        for (i in 0 until column.childCount) {
-            val c = column.getChildAt(i)
-            if (c.background is com.fishbot.ui.RowDrawable) { row = c; break }
+        // Any view in the tree whose background is the card material: the rows are not always
+        // direct children of the column, and a row is a container with the drawable on it, not a
+        // TextView with one. Walk the whole tree rather than guess a depth.
+        val found = ArrayList<View>()
+        fun walk(v: View) {
+            if (v.background is com.fishbot.ui.RowDrawable) found.add(v)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
-        val v = row ?: error("no row view carrying a RowDrawable")
+        walk(decor)
+        if (found.isEmpty()) {
+            val seen = ArrayList<String>()
+            fun dump(v: View, depth: Int) {
+                if (seen.size < 40) {
+                    seen.add(
+                        " ".repeat(depth) + v.javaClass.simpleName + " bg=" +
+                            (v.background?.javaClass?.simpleName ?: "none") +
+                            " " + v.width + "x" + v.height
+                    )
+                }
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) dump(v.getChildAt(i), depth + 1)
+            }
+            dump(decor, 0)
+            println("BLACKTEST tree " + seen.joinToString(" | "))
+            error("no view in the page carries a RowDrawable")
+        }
+        println("BLACKTEST rows=" + found.size)
+        val v = found.first { it.width > 0 && it.height > 0 }
         val w = v.width.coerceAtLeast(1)
         val h = v.height.coerceAtLeast(1)
 
