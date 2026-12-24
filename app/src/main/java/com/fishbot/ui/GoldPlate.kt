@@ -18,6 +18,9 @@ import android.graphics.drawable.Drawable
  * Body: #CC14110A with a warm translucent gold laid over it, #26D4AF37, and a soft inner gradient
  * at the edges that reads as the thickness of the glass.
  * Rim: 1dp of metal, #B3F5D77A at the top fading to #338A6A1E at the bottom.
+ * Side: the card is a slab, not a plate. The face is lifted by 5dp and the band left showing below
+ * it is the card's own thickness in a darker gold of the same family, so the card sits on the page
+ * instead of being cut out of it. One light direction: lit at the top, turning away at the bottom.
  * Sheen: one horizontal band of #26FFF3C4 at the top, gone by 35% of the height.
  * Nothing else: no glitter, no spots in the corners, no shine past that.
  */
@@ -31,7 +34,16 @@ class GoldPlate(
     companion object {
         /** His curvature, as the superellipse exponent the squircle is drawn from. */
         const val CURVATURE = 4.6f
+        /**
+         * The card's thickness, in dp: how far the face sits above the slab's bottom edge. Five dp
+         * is the point where the side reads as a side at 1x without the face looking shrunken.
+         */
+        @JvmStatic
+        var thicknessDp: Float = 5f
     }
+
+    /** The thickness in pixels, at least 2px so it survives a low-density screen. */
+    private val thicknessPx: Float get() = Math.max(2f, thicknessDp * density)
 
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -43,11 +55,21 @@ class GoldPlate(
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     /** The top chamfer: the metal catching light along its top edge. */
     private val topBevel = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    /** The side face: the card's own thickness, seen as a darker gold along the bottom edge. */
-    private val sideFace = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    /**
+     * The card's thickness, seen as a body: the slab is painted first in this, then the face sits on
+     * top of it and the band left showing below the face is the side turning away from the light.
+     * It used to be a 4dp stroke along the bottom edge, which is a line, not a side - a line cannot
+     * be the face of a solid.
+     */
+    private val slab = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The metal line the side face ends in, at the slab's bottom edge. */
+    private val slabEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private val rect = RectF()
     private val shape = Path()
+    /** The face: the slab's shape lifted by the card's thickness, which is what leaves the side. */
+    private val faceRect = RectF()
+    private val faceShape = Path()
     private var builtW = -1f
     private var builtH = -1f
 
@@ -75,6 +97,31 @@ class GoldPlate(
         shape.addRoundRect(rect, r, r, Path.Direction.CW)
         shape.close()
 
+        // The side face. The face is the slab's shape lifted by the card's own thickness, so the
+        // band left showing at the bottom is the card seen from the side rather than a line drawn
+        // along its edge. The radius is computed from the face the same way, so the two curves stay
+        // concentric and no square corner can appear between them.
+        val thick = thicknessPx
+        faceRect.set(rect.left, rect.top, rect.right, rect.bottom - thick)
+        faceShape.reset()
+        if (faceRect.height() > thick && thick > 0f) {
+            val fh0 = faceRect.height()
+            val fShorter = Math.min(faceRect.width(), fh0)
+            val fR = Math.min(Math.min(fShorter * 0.24f, 34f * density), fShorter / 2f)
+            faceShape.addRoundRect(faceRect, fR, fR, Path.Direction.CW)
+            faceShape.close()
+        } else {
+            faceShape.set(shape)
+            faceRect.set(rect)
+        }
+        // The side is a metal, not a shadow: the gold's own family, darker than the face, deepest
+        // where it turns away at the bottom.
+        slab.shader = LinearGradient(
+            rect.left, faceRect.bottom, rect.left, rect.bottom,
+            intArrayOf(0xE68A6A1E.toInt(), 0xE64A3814.toInt(), 0xE6241A08.toInt()),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+        )
+
         // The body: near-black with a brown undertone, at the alpha his spec gives it.
         body.color = 0x14110A or (((0xCC * bodyAlpha).toInt().coerceIn(0, 255)) shl 24)
 
@@ -84,8 +131,9 @@ class GoldPlate(
         // One soft band of light across the top, gone by 35% of the height.
         // Tighter and a step brighter than the first pass: the light sits on the surface instead
         // of washing over it, which is what gloss is.
+        val fh = faceRect.height()
         sheen.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.top + h * 0.45f,
+            rect.left, faceRect.top, rect.left, faceRect.top + fh * 0.45f,
             intArrayOf(0x1CFFF3C4, 0x08FFF3C4, 0x00FFF3C4),
             floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP
         )
@@ -112,7 +160,7 @@ class GoldPlate(
         // bottom inside the rim, and nothing across the middle of the face.
         edge.strokeWidth = Math.max(6f, h * 0.14f)
         edge.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
+            rect.left, faceRect.top, rect.left, faceRect.bottom,
             intArrayOf(0x400F0B04, 0x000F0B04, 0x000F0B04, 0x400F0B04),
             floatArrayOf(0f, 0.18f, 0.82f, 1f), Shader.TileMode.CLAMP
         )
@@ -128,21 +176,14 @@ class GoldPlate(
         // edge shows the card's side face - its thickness - in a darker gold of the same family.
         topBevel.strokeWidth = Math.max(2f, 2.5f * density)
         topBevel.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.top + h * 0.16f,
+            rect.left, faceRect.top, rect.left, faceRect.top + faceRect.height() * 0.16f,
             intArrayOf(0x8CF7E3AE.toInt(), 0x00F7E3AE),
             null, Shader.TileMode.CLAMP
         )
-        sideFace.strokeWidth = Math.max(3f, 4f * density)
-        sideFace.shader = LinearGradient(
-            rect.left, rect.bottom - h * 0.14f, rect.left, rect.bottom,
-            intArrayOf(0x008A6A1E, 0xB38A6A1E.toInt()),
-            null, Shader.TileMode.CLAMP
-        )
-
         // The rim: 1dp of metal, bright at the top, matte gold at the bottom.
         rim.strokeWidth = Math.max(1f, density)
         rim.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
+            rect.left, faceRect.top, rect.left, faceRect.bottom,
             intArrayOf(0xCCF5D77A.toInt(), 0x338A6A1E),
             null, Shader.TileMode.CLAMP
         )
@@ -155,21 +196,39 @@ class GoldPlate(
     override fun draw(canvas: Canvas) {
         build()
         if (shape.isEmpty) return
-        canvas.drawPath(shape, body)
-        canvas.drawPath(shape, tint)
-        canvas.drawPath(shape, sheen)
-        canvas.drawPath(shape, shade)
-        // The inner edge is drawn inside the shape, then the rim on top of it. These two are what
-        // make the card read as a solid pane rather than a flat fill: a darker band just inside the
-        // metal, deepest at the bottom, and a second one that gives the glass thickness at its ends.
-        val save = canvas.save()
+        // The slab first, in the side's own metal, and only the band the face does not cover: the
+        // face is translucent glass, so a slab painted under all of it would show through the face
+        // and lighten the whole card. The band below the face is the card's thickness - the thing
+        // that was missing, and the reason it read as a plate with a shadow rather than a solid.
+        slabEdge.strokeWidth = Math.max(1f, density)
+        slabEdge.shader = LinearGradient(
+            rect.left, faceRect.bottom, rect.left, rect.bottom,
+            intArrayOf(0x1FF5D77A, 0x59F5D77A),
+            null, Shader.TileMode.CLAMP
+        )
+        val slabSave = canvas.save()
         canvas.clipPath(shape)
-        canvas.drawPath(shape, topBevel)
-        canvas.drawPath(shape, sideFace)
-        canvas.drawPath(shape, depth)
-        canvas.drawPath(shape, edge)
+        canvas.clipRect(rect.left, faceRect.bottom, rect.right, rect.bottom)
+        canvas.drawPath(shape, slab)
+        // The slab's own edge, so the side face ends in metal instead of in nothing. The stroke
+        // follows the shape, so the band gets its bottom edge and its two corners, and nothing is
+        // painted across the face.
+        canvas.drawPath(shape, slabEdge)
+        canvas.restoreToCount(slabSave)
+
+        // The face on top, clipped to its own shape. One light direction: the face is lit from
+        // above, so its top edge catches the metal and its side turns away below it.
+        val save = canvas.save()
+        canvas.clipPath(faceShape)
+        canvas.drawPath(faceShape, body)
+        canvas.drawPath(faceShape, tint)
+        canvas.drawPath(faceShape, sheen)
+        canvas.drawPath(faceShape, shade)
+        canvas.drawPath(faceShape, topBevel)
+        canvas.drawPath(faceShape, depth)
+        canvas.drawPath(faceShape, edge)
+        canvas.drawPath(faceShape, rim)
         canvas.restoreToCount(save)
-        canvas.drawPath(shape, rim)
     }
 
     override fun setAlpha(alpha: Int) {
@@ -178,6 +237,8 @@ class GoldPlate(
         sheen.alpha = alpha
         rim.alpha = alpha
         depth.alpha = alpha
+        slab.alpha = alpha
+        slabEdge.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
@@ -186,6 +247,8 @@ class GoldPlate(
         sheen.colorFilter = colorFilter
         rim.colorFilter = colorFilter
         depth.colorFilter = colorFilter
+        slab.colorFilter = colorFilter
+        slabEdge.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")
