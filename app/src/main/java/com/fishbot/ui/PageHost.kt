@@ -21,4 +21,10 @@ interface PageHost {
 
     /** Leaves this page: the deck slides back, an activity finishes. */
     fun closePage()
+
+    /**
+     * True when this host is the deck: the page travels inside the window instead of a window
+     * starting or finishing. The move is the deck's, so nothing here may add a window animation.
+     */
+    val inDeck: Boolean get() = false
 }

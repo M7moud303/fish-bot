@@ -53,6 +53,9 @@ class HomeActivity : Activity(), PageHost {
         deck?.close()
     }
 
+    /** The deck is the transition: no window starts or finishes on a page move. */
+    override val inDeck: Boolean get() = true
+
 
     private lateinit var root: LinearLayout
     /** The page's own scroller: the blur behind the card is refreshed when it stops. */

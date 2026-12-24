@@ -34,6 +34,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     private var interactiveBack: InteractiveBack? = null
 
     private lateinit var root: LinearLayout
+    private var backCircle: com.fishbot.ui.GlassCircle? = null
     private var pendingIdentityAccount: String? = null
     private var pendingIdentityTeach: String? = null
     private var pendingMode: String? = null
@@ -68,6 +69,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         AppBackdrop.install(host.activity)
         EdgeToEdge.setup(host.activity, scroll)
         Surface.applyTo(context, root)
+        installBackCircle(scroll)
         // The way back is the swipe, as on every other page, whether a panel is open or not.
         swipe = SwipeBetween.detector(
             context,
@@ -84,17 +86,15 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val level = if (requested == LEVEL_ACCOUNTS) LEVEL_TREE else requested
         // One way back per page: the top level goes home, every deeper page names the level above it.
         // The bubble floats over the bottom of the screen, so a page never ends under it.
-        root.setPadding(dp(16), dp(28), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
+        // The column starts below the floating back circle, so the first line of the page is
+        // never under it.
+        root.setPadding(dp(16), dp(86), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
         // A visible way back on the page itself. The swipe still works, but a gesture is never the
         // only route out of a page.
         // A small pill at the top, the same shape and size as the one on settings - not a bar
         // across the page.
-        // Always on this page: every level of it is a deck page with a level above it, and a
-        // gesture must never be the only route out. Chrome's flag stays as it is for the pages
-        // that already carry their own control.
-        root.addView(backRow(), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(10) })
+        // The way back floats over the page in its own glass circle (see installBackCircle), so
+        // nothing is added to the column here.
         when (level) {
             LEVEL_ACCOUNT -> renderAccount(args?.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(context))
             LEVEL_TREE -> renderTree()
@@ -1107,29 +1107,28 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     /** The way back, in the app's own row material: a chevron and a word, on every level. */
-    private fun backRow(): LinearLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
-        background = Surface.row(context)
-        setPadding(dp(16), dp(14), dp(16), dp(14))
-        isClickable = true
-        isFocusable = true
-        setOnClickListener { closePage() }
-        addView(TextView(context).apply {
-            text = context.getString(com.fishbot.R.string.back_home)
-            setTextColor(context.getColor(dev.glasskit.R.color.label))
-            IosTypography.apply(this, Style.BODY)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { marginStart = dp(8) }
+    /**
+     * The way back: a chevron inside a floating circle that blurs the page under it for real. It
+     * sits at the reading edge of a right-to-left page, over the content, and travels with the page
+     * in the deck because it belongs to the page, not to the window.
+     */
+    private fun installBackCircle(scroll: android.widget.ScrollView) {
+        if (backCircle != null) return
+        val d = resources.displayMetrics.density
+        val circle = com.fishbot.ui.GlassCircle(context).apply {
+            contentSource = scroll
+            isClickable = true
+            isFocusable = true
+            contentDescription = context.getString(com.fishbot.R.string.back_home)
+            setOnClickListener { closePage() }
+        }
+        addView(circle, LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.END
+            topMargin = (14 * d).toInt()
+            marginEnd = (16 * d).toInt()
         })
-        addView(ImageView(context).apply {
-            setImageResource(dev.glasskit.R.drawable.ic_chevron)
-            setColorFilter(context.getColor(dev.glasskit.R.color.muted))
-            layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
-        })
-        com.iosfeel.IosMotion.applyPressEffect(this, pressedScale = 0.985f)
+        backCircle = circle
+        circle.post { circle.refresh(host.activity) }
     }
 
     /** Every live number on this page sits in tabular figures, as it does on every other page. */
@@ -1147,12 +1146,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     ) {
         if (closing || host.activity.isFinishing) return
         closing = true
-        NavTrace.begin("رجوع", source, 280, "nav_pop 280")
-        // The window's own 180ms move takes the page out; nothing slides inside it.
+        // One move only. In the deck this is the deck's own settle - the same call the swipe makes,
+        // with the same spring and the same timing - so no window animation is attached to it.
+        if (!host.inDeck) {
+            NavTrace.begin("رجوع", source, 280, "nav_pop 280")
+            host.closePage()
+            @Suppress("DEPRECATION")
+            if (alreadyMoved) host.activity.overridePendingTransition(0, 0)
+            else host.activity.overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
+            return
+        }
         host.closePage()
-        @Suppress("DEPRECATION")
-        if (alreadyMoved) host.activity.overridePendingTransition(0, 0)
-        else host.activity.overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
     }
 
     @Suppress("DEPRECATION")

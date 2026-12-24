@@ -1,0 +1,94 @@
+package com.fishbot.ui
+
+import android.app.Activity
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.view.View
+
+/**
+ * A round control that floats over a page with a real blur of what is under it.
+ *
+ * Not a translucent fill: the page underneath is captured, blurred and drawn inside the circle, so
+ * a row passing beneath it reads as soft shapes rather than as itself. The arrow sits on top.
+ */
+class GlassCircle(context: Context) : View(context) {
+
+    /** The view the circle photographs. Its own pixels are left out of the capture. */
+    var contentSource: View? = null
+
+    private var bitmap: Bitmap? = null
+    private var lastCaptureAt = 0L
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = resources.displayMetrics.density * 1f
+        color = 0x33FFFFFF
+    }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1FFFFFFF }
+    private val clip = Path()
+    private val src = Rect()
+    private val dst = RectF()
+
+    /** How strong the blur behind the circle is. */
+    var blurRadius: Int = 4
+
+    /** Takes a fresh capture. Called when the page settles, not on every frame. */
+    fun refresh(activity: Activity) {
+        val source = contentSource ?: return
+        if (!isShown) return
+        val now = System.currentTimeMillis()
+        if (now - lastCaptureAt < 120L) return
+        lastCaptureAt = now
+        val fresh = CardBlur.captureView(source, this, blurRadius)
+        if (fresh != null) {
+            bitmap?.recycle()
+            bitmap = fresh
+        }
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val r = minOf(w, h) / 2f
+        clip.reset()
+        clip.addCircle(w / 2f, h / 2f, r, Path.Direction.CW)
+        canvas.save()
+        canvas.clipPath(clip)
+        val bmp = bitmap
+        val source = contentSource
+        if (bmp != null && source != null && bmp.width > 1 && bmp.height > 1) {
+            val here = IntArray(2)
+            getLocationInWindow(here)
+            val there = IntArray(2)
+            source.getLocationInWindow(there)
+            val scale = CardBlur.CAPTURE_SCALE
+            val left = ((here[0] - there[0]) * scale).toInt().coerceIn(0, (bmp.width - 2).coerceAtLeast(0))
+            val top = ((here[1] - there[1]) * scale).toInt().coerceIn(0, (bmp.height - 2).coerceAtLeast(0))
+            val right = (left + (w * scale).toInt()).coerceIn(left + 1, bmp.width)
+            val bottom = (top + (h * scale).toInt()).coerceIn(top + 1, bmp.height)
+            src.set(left, top, right, bottom)
+            dst.set(0f, 0f, w, h)
+            canvas.drawBitmap(bmp, src, dst, paint)
+        } else {
+            canvas.drawRect(0f, 0f, w, h, fill)
+        }
+        canvas.restore()
+        canvas.drawCircle(w / 2f, h / 2f, r - rim.strokeWidth / 2f, rim)
+        val arrow = context.getDrawable(dev.glasskit.R.drawable.ic_chevron)
+        if (arrow != null) {
+            val size = (16 * resources.displayMetrics.density).toInt()
+            val cx = (w / 2f).toInt()
+            val cy = (h / 2f).toInt()
+            arrow.setBounds(cx - size / 2, cy - size / 2, cx + size / 2, cy + size / 2)
+            arrow.setTint(context.getColor(dev.glasskit.R.color.label))
+            arrow.draw(canvas)
+        }
+    }
+}
