@@ -69,7 +69,7 @@ class FlowRunnerTest {
         onDirectFinished = { finished.add(event.id) },
         loadTemplate = { template },
         log = {},
-        find = { _, _, _ -> if (found) Match(10, 10, 40, 40, 0.95) else null }
+        find = { _, _, _, _ -> if (found) Match(10, 10, 40, 40, 0.95) else null }
     )
 
     @Test
@@ -119,7 +119,7 @@ class FlowRunnerTest {
             onDirectFinished = {},
             loadTemplate = { Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888) },
             log = {},
-            find = { _, _, _ -> Match(10, 10, 40, 40, 0.95) }
+            find = { _, _, _, _ -> Match(10, 10, 40, 40, 0.95) }
         )
         var now = 1_000_000L
         repeat(14) {
@@ -168,7 +168,7 @@ class FlowRunnerTest {
             onlyEventId = null,
             loadTemplate = { template },
             log = { logs.add(it) },
-            find = { _, _, _ -> Match(10, 10, 40, 40, 0.95) }
+            find = { _, _, _, _ -> Match(10, 10, 40, 40, 0.95) }
         )
         run.onFrame(screen, 1_000_000L, { _, _ -> true }, {})
         assertFalse("a benched row is skipped, not acted on", run.isAborted)

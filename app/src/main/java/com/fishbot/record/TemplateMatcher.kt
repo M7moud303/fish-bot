@@ -45,8 +45,8 @@ object TemplateMatcher {
      * A badge or a counter sitting on a corner of what he pressed changes between sessions; the
      * centre of the same press does not, so a corner that changed cannot lose the step.
      */
-    fun findTolerant(screen: Bitmap, template: Bitmap, threshold: Double): Match? {
-        find(screen, template, threshold)?.let { return it }
+    fun findTolerant(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
+        find(screen, template, threshold, mask)?.let { return it }
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
         val left = (template.width - side) / 2
@@ -71,16 +71,16 @@ object TemplateMatcher {
      * matched, every tap step timed out, and the event was benched after three runs. The reason it
      * stayed invisible is that no test ever ran the matcher - every runner test injects a match.
      */
-    fun find(screen: Bitmap, template: Bitmap, threshold: Double): Match? {
+    fun find(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
         // A picture and a capture are not always the same size. The capture is half the screen
         // (CaptureService asks for size / 2), so a picture cut from a full-resolution screenshot -
         // every picture that ships with the app - is twice the size of the same thing in the
         // capture, and a search at one size can never find it. The picture is tried at the sizes it
         // is likely to appear at; the first that reaches the threshold wins, so the usual case
         // costs one search and the others cost nothing.
-        findAt(screen, template, threshold, 1f)?.let { return it }
+        findAt(screen, template, threshold, 1f, mask)?.let { return it }
         for (tryScale in TEMPLATE_SCALES) {
-            findAt(screen, template, threshold, tryScale)?.let { return it }
+            findAt(screen, template, threshold, tryScale, mask)?.let { return it }
         }
         return null
     }
@@ -93,7 +93,13 @@ object TemplateMatcher {
     private val TEMPLATE_SCALES = floatArrayOf(0.5f, 2f, 0.75f, 1.5f, 0.34f, 3f)
 
     /** [find] at one size for the picture: [templateScale] is how much to shrink or grow it first. */
-    private fun findAt(screen: Bitmap, template: Bitmap, threshold: Double, templateScale: Float): Match? {
+    private fun findAt(
+        screen: Bitmap,
+        template: Bitmap,
+        threshold: Double,
+        templateScale: Float,
+        mask: Bitmap?
+    ): Match? {
         val scale = WORK_WIDTH.toFloat() / screen.width
         val sw = WORK_WIDTH
         val sh = (screen.height * scale).toInt().coerceAtLeast(1)
@@ -108,12 +114,32 @@ object TemplateMatcher {
         // dot product and the normaliser are about the same pixels.
         val sampled = sample(t, tw, th)
         if (sampled.isEmpty()) return null
+        // What the mask says to ignore is left out of the mean, the energy and the dot product
+        // alike, so the score is about the pixels that stayed still and nothing else. A mask of
+        // another size belongs to another picture and is not used at all.
+        val keep = if (mask != null && mask.width == template.width && mask.height == template.height) {
+            sampleMask(mask, tw, th)
+        } else {
+            null
+        }
+        if (keep != null) {
+            var kept = 0
+            for (k in keep.indices) if (keep[k]) kept++
+            // A mask that ignores nearly everything would match anything: it is not used.
+            if (kept < MIN_KEPT_SAMPLES) return findAt(screen, template, threshold, templateScale, null)
+        }
         var tMean = 0.0
-        for (v in sampled) tMean += v
-        tMean /= sampled.size
+        var tCount = 0
+        for (k in sampled.indices) {
+            if (keep != null && !keep[k]) continue
+            tMean += sampled[k]
+            tCount++
+        }
+        tMean /= tCount
         var tEnergy = 0.0
-        for (v in sampled) {
-            val d = v - tMean
+        for (k in sampled.indices) {
+            if (keep != null && !keep[k]) continue
+            val d = sampled[k] - tMean
             tEnergy += d * d
         }
         // A template with no contrast cannot be found: every placement would score the same.
@@ -129,7 +155,7 @@ object TemplateMatcher {
         var bestY = 0
         for (y in 0..(sh - th) step SAMPLE_STEP) {
             for (x in 0..(sw - tw) step SAMPLE_STEP) {
-                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y)
+                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y, keep)
                 if (score > best) {
                     best = score
                     bestX = x
@@ -192,6 +218,31 @@ object TemplateMatcher {
     }
 
     /**
+     * The mask on the same grid as the picture: true where the pixel is kept.
+     *
+     * The mask is shrunk the same way the picture is, so a kept pixel here covers the same screen
+     * area as the picture pixel it sits beside. A picture taught on a button that carries a count
+     * gets a hole where the count was, and the count can be any number on a run.
+     */
+    private fun sampleMask(mask: Bitmap, tw: Int, th: Int): BooleanArray {
+        val small = shrink(mask, tw, th)
+        val out = ArrayList<Boolean>((tw / SAMPLE_STEP + 1) * (th / SAMPLE_STEP + 1))
+        var y = 0
+        while (y < th) {
+            var x = 0
+            while (x < tw) {
+                out.add(small[y * tw + x] >= 128)
+                x += SAMPLE_STEP
+            }
+            y += SAMPLE_STEP
+        }
+        return out.toBooleanArray()
+    }
+
+    /** Below this many kept samples a mask is too holey to be believed, and is not used. */
+    private const val MIN_KEPT_SAMPLES = 24
+
+    /**
      * Normalised cross-correlation of one placement, 1.0 when the window is the template.
      *
      * Pure, and taking plain brightness arrays, so the arithmetic can be tested without a bitmap -
@@ -206,9 +257,11 @@ object TemplateMatcher {
         tw: Int,
         th: Int,
         x: Int,
-        y: Int
+        y: Int,
+        keep: BooleanArray? = null
     ): Double {
         if (sampled.isEmpty() || templateEnergy <= 0.0) return -1.0
+        val wanted = if (keep == null) sampled.size else keep.count { it }
         var sum = 0.0
         var sumSq = 0.0
         var count = 0
@@ -217,24 +270,30 @@ object TemplateMatcher {
         while (y2 < th) {
             var x2 = 0
             while (x2 < tw) {
-                val v = screen[(y + y2) * screenWidth + (x + x2)].toDouble()
-                sum += v
-                sumSq += v * v
-                count++
+                if (keep == null || keep[ti]) {
+                    val v = screen[(y + y2) * screenWidth + (x + x2)].toDouble()
+                    sum += v
+                    sumSq += v * v
+                    count++
+                }
+                ti++
                 x2 += SAMPLE_STEP
             }
             y2 += SAMPLE_STEP
         }
-        if (count == 0 || count != sampled.size) return -1.0
+        if (count == 0 || count != wanted) return -1.0
         val mean = sum / count
         val variance = sumSq / count - mean * mean
         if (variance <= 1.0) return -1.0
         var dot = 0.0
+        ti = 0
         y2 = 0
         while (y2 < th) {
             var x2 = 0
             while (x2 < tw) {
-                dot += (screen[(y + y2) * screenWidth + (x + x2)] - mean) * (sampled[ti] - templateMean)
+                if (keep == null || keep[ti]) {
+                    dot += (screen[(y + y2) * screenWidth + (x + x2)] - mean) * (sampled[ti] - templateMean)
+                }
                 ti++
                 x2 += SAMPLE_STEP
             }

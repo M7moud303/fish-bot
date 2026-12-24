@@ -23,6 +23,12 @@ object EventRecorder {
 
     data class Tap(val ts: Long, val x: Float, val y: Float)
 
+    /**
+     * What one press gives a step: the picture, the share of it that stayed still, and the mask of
+     * the pixels that did not.
+     */
+    data class Anchor(val picture: Bitmap, val stable: Float, val mask: Bitmap?)
+
     data class Step(
         val id: String,
         /** The screen around the tap, or null when capture was refused and only the tap is known. */
@@ -45,7 +51,13 @@ object EventRecorder {
          */
         val proofScore: Double = -1.0,
         val proofX: Int = -1,
-        val proofY: Int = -1
+        val proofY: Int = -1,
+        /**
+         * The pixels of [crop] that stayed still before he pressed, white kept and black ignored,
+         * or null when nothing moved or there was only one frame to judge by. The matcher leaves
+         * the black ones out, so a count or a timer on the button cannot fail the step.
+         */
+        val mask: Bitmap? = null
     )
 
     /** How many presses were merged into the step before it, for the anchor note. */
@@ -242,29 +254,30 @@ object EventRecorder {
                 // find itself now would never match later, and it is better to know at teach time
                 // than to blame the screen afterwards.
                 val proof = if (frame != null && anchor != null) {
-                    runCatching { TemplateMatcher.find(frame.second, anchor.first, 0.0) }.getOrNull()
+                    runCatching { TemplateMatcher.find(frame.second, anchor.picture, 0.0, anchor.mask) }.getOrNull()
                 } else {
                     null
                 }
                 steps.add(
                     Step(
                         id = "step-${index++}",
-                        crop = anchor?.first,
+                        crop = anchor?.picture,
                         taps = 1,
                         pressX = tap.x,
                         pressY = tap.y,
                         proofScore = proof?.score ?: -1.0,
                         proofX = proof?.x ?: -1,
                         proofY = proof?.y ?: -1,
-                        stable = anchor?.second ?: 0f,
-                        fragile = anchor == null || anchor.second < STABLE_MIN,
+                        stable = anchor?.stable ?: 0f,
+                        mask = anchor?.mask,
+                        fragile = anchor == null || anchor.stable < STABLE_MIN,
                         anchorNote = when {
                             anchor == null -> "مفيش صورة للخطوة"
-                            anchor.second < STABLE_MIN -> "الجزء اللي دُس عليه بيتغير — خطوة هشة"
-                            anchor.second >= 0.85f -> "الجزء الثابت: الصورة كلها تقريبًا"
+                            anchor.stable < STABLE_MIN -> "الجزء اللي دُس عليه بيتغير — خطوة هشة"
+                            anchor.stable >= 0.85f -> "الجزء الثابت: الصورة كلها تقريبًا"
                             mergedPresses > 0 ->
-                                "الجزء الثابت: ${(anchor.second * 100).toInt()}% — اتدمجت $mergedPresses ضغطة"
-                            else -> "الجزء الثابت: ${(anchor.second * 100).toInt()}% من الصورة"
+                                "الجزء الثابت: ${(anchor.stable * 100).toInt()}% — اتدمجت $mergedPresses ضغطة"
+                            else -> "الجزء الثابت: ${(anchor.stable * 100).toInt()}% من الصورة"
                         }
                     )
                 )
@@ -290,12 +303,14 @@ object EventRecorder {
         ring: List<Pair<Long, Bitmap>>,
         frame: Pair<Long, Bitmap>,
         tap: Tap
-    ): Pair<Bitmap, Float>? {
+    ): Anchor? {
         val crop = cropAround(frame.second, tap.x / frameScale, tap.y / frameScale) ?: return null
         // Compare against the frame before it, when there is one: the area that changed between the
         // two is the area that moves, and it is exactly what an anchor must not rely on.
         val previous = ring.lastOrNull { it.first < frame.first }
-        if (previous == null || previous.second.width != frame.second.width) return crop to 1f
+        if (previous == null || previous.second.width != frame.second.width) {
+            return Anchor(crop, 1f, maskFor(ring, frame, tap, null))
+        }
         val half = (CROP_PX / 2f / frameScale).toInt().coerceAtLeast(24)
         val left = (tap.x / frameScale - half).toInt().coerceIn(0, (frame.second.width - 1).coerceAtLeast(0))
         val top = (tap.y / frameScale - half).toInt().coerceIn(0, (frame.second.height - 1).coerceAtLeast(0))
@@ -340,7 +355,7 @@ object EventRecorder {
             }
         }
         val fraction = stableCells.toFloat() / (cells * cells)
-        if (maxX < minX || maxY < minY) return crop to 0f
+        if (maxX < minX || maxY < minY) return Anchor(crop, 0f, maskFor(ring, frame, tap, null))
         val boxLeft = (minX * cellW).coerceIn(0, crop.width - 1)
         val boxTop = (minY * cellH).coerceIn(0, crop.height - 1)
         val boxRight = (((maxX + 1) * cellW).coerceAtMost(crop.width))
@@ -348,8 +363,55 @@ object EventRecorder {
         val boxW = boxRight - boxLeft
         val boxH = boxBottom - boxTop
         // A box too small to recognise is worse than the whole crop, so it is not used.
-        if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) return crop to fraction
-        return Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH) to fraction
+        val box = intArrayOf(boxLeft, boxTop, boxW, boxH)
+        if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) {
+            return Anchor(crop, fraction, maskFor(ring, frame, tap, null))
+        }
+        return Anchor(
+            Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH),
+            fraction,
+            maskFor(ring, frame, tap, box)
+        )
+    }
+
+    /**
+     * The mask for the picture the step will carry: white where the pixels stayed still in the
+     * frames before he pressed, black where they moved.
+     *
+     * [box] is the part of the crop the anchor kept, or null when the whole crop is the picture. The
+     * frames are the ones already in the ring, so this costs a read of two small regions per step
+     * and no extra capture. No mask is stored when the frames disagree about the size, when there is
+     * only the one frame, or when too little of the picture stayed still for the mask to mean
+     * anything.
+     */
+    private fun maskFor(
+        ring: List<Pair<Long, Bitmap>>,
+        frame: Pair<Long, Bitmap>,
+        tap: Tap,
+        box: IntArray?
+    ): Bitmap? {
+        val half = (CROP_PX / 2f / frameScale).toInt().coerceAtLeast(24)
+        val cropLeft = (tap.x / frameScale - half).toInt().coerceIn(0, (frame.second.width - 1).coerceAtLeast(0))
+        val cropTop = (tap.y / frameScale - half).toInt().coerceIn(0, (frame.second.height - 1).coerceAtLeast(0))
+        val left = cropLeft + (box?.get(0) ?: 0)
+        val top = cropTop + (box?.get(1) ?: 0)
+        val w = box?.get(2) ?: (half * 2).coerceAtMost(frame.second.width - cropLeft)
+        val h = box?.get(3) ?: (half * 2).coerceAtMost(frame.second.height - cropTop)
+        if (w < 8 || h < 8) return null
+        val before = ring
+            .filter { it.first < frame.first && it.second.width == frame.second.width && it.second.height == frame.second.height }
+            .takeLast(2)
+        if (before.isEmpty()) return null
+        val frames = ArrayList<IntArray>(before.size + 1)
+        for (f in listOf(frame) + before) {
+            if (left + w > f.second.width || top + h > f.second.height) return null
+            val px = IntArray(w * h)
+            f.second.getPixels(px, 0, w, left, top, w, h)
+            frames.add(px)
+        }
+        val keep = TeachMask.keep(frames, w, h)
+        if (TeachMask.keptShare(keep) < TeachMask.MIN_KEPT) return null
+        return TeachMask.bitmap(keep, w, h)
     }
 
     private fun cropAround(frame: Bitmap, cx: Float, cy: Float): Bitmap? {
@@ -402,6 +464,13 @@ object EventRecorder {
             } else {
                 missing++
             }
+            // Beside the picture, never inside it: the mask is what the matcher must ignore, and a
+            // picture with holes painted into it would also be a picture of the holes.
+            val maskFile = File(images, "$eventId-$i.mask.png")
+            val mask = step.mask
+            if (crop != null && mask != null) {
+                runCatching { FileOutputStream(maskFile).use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            }
             eventSteps.put(
                 JSONObject()
                     .put("id", step.id)
@@ -417,6 +486,7 @@ object EventRecorder {
                     .put("x", step.pressX.toDouble())
                     .put("y", step.pressY.toDouble())
                     .put("proof", step.proofScore)
+                    .put("mask", if (crop != null && step.mask != null) maskFile.absolutePath else "")
                     .put("timeoutMs", 15000)
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
             )

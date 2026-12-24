@@ -179,6 +179,12 @@ object EventRows {
             } catch (e: Exception) {
                 continue
             }
+            // The mask the matcher must ignore, beside the picture and never inside it.
+            val maskFile = File(images, "row-$rowId-$kind-$i.mask.png")
+            val mask = step.mask
+            if (mask != null) {
+                runCatching { FileOutputStream(maskFile).use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+            }
             written++
             array.put(
                 JSONObject()
@@ -197,6 +203,7 @@ object EventRows {
                     .put("x", step.pressX.toDouble())
                     .put("y", step.pressY.toDouble())
                     .put("proof", step.proofScore)
+                    .put("mask", if (mask != null) maskFile.absolutePath else "")
             )
         }
         if (written == 0) return false
@@ -488,7 +495,8 @@ object EventRows {
         matchX = o.optDouble("matchX", 0.0).toFloat(),
         matchY = o.optDouble("matchY", 0.0).toFloat(),
         pressX = o.optDouble("x", 0.0).toFloat(),
-        pressY = o.optDouble("y", 0.0).toFloat()
+        pressY = o.optDouble("y", 0.0).toFloat(),
+        mask = o.optString("mask").takeIf { it.isNotBlank() }
     )
 
     private fun steps(context: Context, array: JSONArray?): List<FlowStep> {

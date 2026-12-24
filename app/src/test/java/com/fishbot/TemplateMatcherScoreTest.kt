@@ -205,6 +205,90 @@ class TemplateMatcherScoreTest {
         assertTrue("found at ($bestX,$bestY), cut from ($wantX,$wantY)", kotlin.math.abs(bestY - wantY) <= 4)
     }
 
+
+    /**
+     * A picture taught on a button that carries a count, found on a frame where the count differs.
+     *
+     * The number is different on every run, so a picture of the whole button is a picture of that
+     * second. With the number's pixels excluded the button is the same button; without them the
+     * score falls away and the step times out, which is the second reason a teach "stops working".
+     */
+    @Test
+    fun aCountThatChangedDoesNotLoseTheButton() {
+        val w = 120
+        val h = 80
+        val pw = 60
+        val ph = 40
+        val atX = 20
+        val atY = 10
+        val taught = IntArray(pw * ph) { grey(90) }
+        val onScreen = IntArray(pw * ph) { grey(90) }
+        // The button's own shape, which does not change: an edge and a label bar.
+        for (y in 0 until ph) for (x in 0 until pw) {
+            if (x < 2 || y < 2 || x >= pw - 2 || y >= ph - 2) {
+                taught[y * pw + x] = grey(205)
+                onScreen[y * pw + x] = grey(205)
+            }
+        }
+        for (y in 30 until 36) for (x in 6 until 54) {
+            taught[y * pw + x] = grey(160)
+            onScreen[y * pw + x] = grey(160)
+        }
+        for (y in 12 until 28) {
+            for (x in 16 until 44) {
+                taught[y * pw + x] = grey(210)     // the count as it was taught: 4
+                onScreen[y * pw + x] = grey(50)    // the count on the run: 5
+            }
+        }
+        val screen = IntArray(w * h) { grey(90) }
+        for (y in 0 until ph) for (x in 0 until pw) screen[(atY + y) * w + atX + x] = onScreen[y * pw + x]
+
+        fun score(keep: BooleanArray?): Double {
+            val sampled = TemplateMatcher.sample(taught, pw, ph)
+            val wanted = if (keep == null) sampled.size else keep.count { it }
+            var mean = 0.0
+            for (k in sampled.indices) if (keep == null || keep[k]) mean += sampled[k]
+            mean /= wanted
+            var e = 0.0
+            for (k in sampled.indices) if (keep == null || keep[k]) e += (sampled[k] - mean) * (sampled[k] - mean)
+            return TemplateMatcher.scoreAt(screen, w, sampled, mean, e, pw, ph, atX, atY, keep)
+        }
+
+        val whole = score(null)
+        // The count is masked out, and the plate around it is not.
+        val keep = BooleanArray(sampled2Size(pw, ph)) { true }
+        var i = 0
+        var y = 0
+        while (y < ph) {
+            var x = 0
+            while (x < pw) {
+                if (x >= 16 && x < 44 && y >= 12 && y < 28) keep[i] = false
+                i++
+                x += 2
+            }
+            y += 2
+        }
+        val masked = score(keep)
+        assertTrue("a whole-button picture of a count it no longer shows has to fall away: $whole", whole < MatchThreshold.STEP)
+        assertTrue("with the count excluded the button is still the button: $masked", masked > 0.99)
+    }
+
+    private fun sampled2Size(tw: Int, th: Int): Int {
+        var n = 0
+        var y = 0
+        while (y < th) {
+            var x = 0
+            while (x < tw) {
+                n++
+                x += step
+            }
+            y += step
+        }
+        return n
+    }
+
+    private fun grey(v: Int): Int = (v shl 16) or (v shl 8) or v
+
     @Test
     fun aFlatTemplateIsNeverFound() {
         val flat = IntArray(30 * 30) { 128 }

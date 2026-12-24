@@ -94,7 +94,7 @@ class SafetyTest {
         loadTemplate = { control },
         log = { line -> logs.add(line) },
         // A guaranteed hit: the tests are about the gates, not about image matching.
-        find = { _, _, _ -> Match(100, 300, 60, 60, 0.99) }
+        find = { _, _, _, _ -> Match(100, 300, 60, 60, 0.99) }
     )
 
     @Test

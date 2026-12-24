@@ -44,11 +44,14 @@ class FlowRunner(
     private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String) -> Unit)? = null,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit,
-    /** Where a template was found; injectable so tests can drive the tap branch for certain. */
-    private val find: (Bitmap, Bitmap, Double) -> Match? = { screen, template, threshold ->
+    /**
+     * Where a template was found; injectable so tests can drive the tap branch for certain. The
+     * mask is the step's own, and is what keeps a count or a timer from failing the step.
+     */
+    private val find: (Bitmap, Bitmap, Bitmap?, Double) -> Match? = { screen, template, mask, threshold ->
         // The tolerant match tries the anchor and then its centre, so a badge that changed on a
         // corner of what he pressed cannot lose the step.
-        TemplateMatcher.findTolerant(screen, template, threshold)
+        TemplateMatcher.findTolerant(screen, template, threshold, mask)
     }
 ) {
     private enum class Phase { DISCOVER, PLAY, RESCAN }
@@ -216,7 +219,7 @@ class FlowRunner(
             log("صورة الحدث مش موجودة: $entry")
             return false
         }
-        return find(screen, reference, MatchThreshold.STEP) != null
+        return find(screen, reference, null, MatchThreshold.STEP) != null
     }
 
     private fun nextEvent() {
@@ -345,7 +348,7 @@ class FlowRunner(
         if (awaitingSelection) {
             val stillThere = event.confirmGoneAfter?.let { index ->
                 event.steps.getOrNull(index)?.image?.let { path ->
-                    template(path)?.let { reference -> find(screen, reference, MatchThreshold.STEP) != null }
+                    template(path)?.let { reference -> find(screen, reference, null, MatchThreshold.STEP) != null }
                 }
             }
             if (stillThere == true) {
@@ -370,7 +373,8 @@ class FlowRunner(
             abort("صورة الخطوة مش موجودة: $image")
             return
         }
-        val match = find(screen, reference, step.threshold)
+        val mask = step.mask?.let { template(it) }
+        val match = find(screen, reference, mask, step.threshold)
         if (match != null) {
             onStepScore?.invoke(event.id, step.id, match.score)
             onAttempt?.invoke(event.id, step.id, stepRetries + 1, match, step.threshold, nowMs - stepStartedAt, "found")
@@ -509,7 +513,7 @@ class FlowRunner(
                     // step that has started failing. The threshold is zero because the question is
                     // what the best placement scored, not whether it was good enough.
                     val near = try {
-                        find(screen, reference, 0.0)
+                        find(screen, reference, mask, 0.0)
                     } catch (e: Throwable) {
                         null
                     }

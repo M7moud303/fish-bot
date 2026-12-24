@@ -40,7 +40,13 @@ data class FlowStep(
     val matchX: Float = 0f,
     val matchY: Float = 0f,
     val pressX: Float = 0f,
-    val pressY: Float = 0f
+    val pressY: Float = 0f,
+    /**
+     * The pixels of [image] the matcher must ignore, white kept and black ignored, or null when the
+     * whole picture is worth looking at. It is what lets a step be taught on a button that carries a
+     * count or a timer: the number is different on every run, the button is not.
+     */
+    val mask: String? = null
 )
 
 /**
@@ -170,14 +176,16 @@ object FlowLoader {
                         // step - the one that says the stage finished - into a tap whenever the
                         // library's entry was a tap, and a stage that never finishes stops the
                         // next one from starting.
-                        val ownStep = own?.takeIf { exists(context, it) }?.let { stepOf(step, j, it, ref) }
+                        val ownStep = own?.takeIf { exists(context, it) }?.let {
+                            stepOf(step, j, it, ref, maskOf(context, step))
+                        }
                         steps.add(
                             (ownStep?.withSharedPicture(shared) ?: shared).copy(id = step.optString("id", shared.id))
                         )
                         continue
                     }
                     if (own != null && exists(context, own)) {
-                        steps.add(stepOf(step, j, own, ref))
+                        steps.add(stepOf(step, j, own, ref, maskOf(context, step)))
                         continue
                     }
                     broken = "الخطوة المشتركة $ref مش موجودة"
@@ -195,7 +203,7 @@ object FlowLoader {
                     }
                     continue
                 }
-                steps.add(stepOf(step, j, image, null))
+                steps.add(stepOf(step, j, image, null, maskOf(context, step)))
             }
             // An event whose every step was a broken reference still comes through, so the queue
             // can name it instead of it disappearing from the list without a word.
@@ -217,7 +225,7 @@ object FlowLoader {
     }
 
     /** One step as it was stored, with the picture that was chosen for it. */
-    private fun stepOf(step: JSONObject, index: Int, image: String, ref: String?): FlowStep {
+    private fun stepOf(step: JSONObject, index: Int, image: String, ref: String?, mask: String? = null): FlowStep {
         val action = when (step.optString("action", "tap").lowercase()) {
             "wait" -> StepAction.WAIT
             "finished" -> StepAction.FINISHED
@@ -236,11 +244,17 @@ object FlowLoader {
             fallback = fallback,
             repeat = step.optBoolean("repeat", false),
             threshold = step.optDouble("threshold", MatchThreshold.STEP).coerceIn(0.5, 0.99),
-            ref = ref
+            ref = ref,
+            // A mask whose file is gone is no mask: the picture is searched whole, as before.
+            mask = mask
         )
     }
 
     /** An image is either a recorded file in app storage or a file inside the APK. */
+    /** The step's mask, when it names a file that is really there. */
+    private fun maskOf(context: Context, step: JSONObject): String? =
+        step.optString("mask").takeIf { it.isNotBlank() && exists(context, it) }
+
     fun exists(context: Context, path: String): Boolean = try {
         if (path.startsWith("/")) java.io.File(path).isFile else context.assets.open(path).close().let { true }
     } catch (e: Exception) {
@@ -270,5 +284,8 @@ fun FlowStep.withSharedPicture(shared: FlowStep): FlowStep = copy(
     image = shared.image ?: image,
     ref = shared.ref ?: ref,
     threshold = shared.threshold,
-    timeoutMs = maxOf(timeoutMs, shared.timeoutMs)
+    timeoutMs = maxOf(timeoutMs, shared.timeoutMs),
+    // The mask belongs to the picture it was taught on, so it goes with it: the row's mask over the
+    // library's picture would blank out pixels that have nothing to do with each other.
+    mask = if (shared.image != null) shared.mask else mask
 )
