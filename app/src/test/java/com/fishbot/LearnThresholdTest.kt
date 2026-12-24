@@ -111,4 +111,18 @@ class LearnThresholdTest {
         assertNull(verdict.proposal)
         assertFalse(verdict.needsRecut)
     }
+
+    @Test
+    fun aNewPictureTakesTheLineBackToWhatHeTaught() {
+        // Raised to 0.92 by drift, then re-cut: the evidence behind the raise was about the old
+        // picture, so the line goes back to the taught 0.86 and the new picture starts clean.
+        val proposal = ThresholdPolicy.afterNewPicture(from = 0.92, taught = 0.86)!!
+        assertEquals(0.86, proposal.to, 1e-9)
+        assertEquals(0.92, proposal.from, 1e-9)
+    }
+
+    @Test
+    fun aStepStillOnItsTaughtNumberIsNotTouchedByANewPicture() {
+        assertNull(ThresholdPolicy.afterNewPicture(from = 0.86, taught = 0.86))
+    }
 }

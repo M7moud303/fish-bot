@@ -118,6 +118,30 @@ object ThresholdPolicy {
         )
     }
 
+    /**
+     * What a step's threshold should be when it has just been given a new picture.
+     *
+     * A policy that only ever raises has one way to go wrong: every drifting miss raises the line a
+     * little, nothing ever lowers it, and after a season the step sits at the ceiling and starts
+     * missing the matches it used to make. The evidence that justified each raise was evidence about
+     * the OLD picture, and a re-cut throws it away - the new picture has never been looked for.
+     *
+     * So the line goes back to what he taught. That is not the loosening this policy refuses: the
+     * refusal is a lower number used to keep a stale picture alive. This is the taught number used
+     * because the stale picture is gone, and it is the same rule in the same direction - what is
+     * learned may only ever subtract from what he taught, and here nothing has been learned yet.
+     */
+    fun afterNewPicture(from: Double, taught: Double): Proposal? {
+        if (taught <= 0.0) return null
+        if (from <= taught + MIN_CHANGE - 1e-9) return null
+        return Proposal(
+            stepId = "",
+            from = from,
+            to = round(taught),
+            because = "صورة جديدة — الحد يرجع للي انت علمته"
+        )
+    }
+
     /** Two decimals, because a threshold is read by a person and stored as a number. */
     fun round(v: Double): Double = kotlin.math.round(v * 100.0) / 100.0
 
