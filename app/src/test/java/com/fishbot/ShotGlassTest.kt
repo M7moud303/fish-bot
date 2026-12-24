@@ -341,6 +341,89 @@ class ShotGlassTest {
         println("BISECT shots " + Render.path("bisect-all.png"))
     }
 
+
+    /**
+     * The 303 card, twice: once with nothing behind it and once with the list scrolled under it.
+     * The second is the one that proves the glass - the face has to stay his olive-gold while the
+     * rows show through it blurred.
+     *
+     * It also sweeps the gold: four alphas, each printing the face at five points across the card,
+     * against the pre-glass frame's own measurement of (50, 46, 26). The number is then picked from
+     * the table rather than from an eye.
+     */
+    @Test
+    fun bannerMatch() {
+        com.fishbot.ui.NavTrace.enabled = false
+        com.fishbot.ui.PageTransition.enabled = false
+        com.fishbot.ui.CardBlur.enabled = true
+        seedEvents(8)
+
+        val target = intArrayOf(50, 46, 26)
+        println("BANNER target=(50,46,26) from the pre-glass frame")
+
+        fun faceMean(bmp: Bitmap, box: android.graphics.Rect): String {
+            val xs = doubleArrayOf(0.15, 0.35, 0.5, 0.65, 0.85)
+            val out = StringBuilder()
+            var tr = 0.0; var tg = 0.0; var tb = 0.0; var n = 0
+            for (f in xs) {
+                val x = box.left + (box.width() * f).toInt()
+                val y = box.centerY()
+                val p = bmp.getPixel(x.coerceIn(0, bmp.width - 1), y.coerceIn(0, bmp.height - 1))
+                val r = android.graphics.Color.red(p)
+                val g = android.graphics.Color.green(p)
+                val b = android.graphics.Color.blue(p)
+                out.append(String.format(" %d,%d,%d", r, g, b))
+                tr += r; tg += g; tb += b; n++
+            }
+            val mr = tr / n; val mg = tg / n; val mb = tb / n
+            val delta = ((mr - target[0]) + (mg - target[1]) + (mb - target[2])) / 3.0
+            return out.toString() + String.format(
+                "  mean=(%.1f,%.1f,%.1f) delta=%+.1f", mr, mg, mb, delta
+            )
+        }
+
+        for (alpha in intArrayOf(0x26, 0x33, 0x3A, 0x46)) {
+            com.fishbot.ui.GoldPlate.goldAlpha = alpha
+            for (scrolled in booleanArrayOf(false, true)) {
+                val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                val dm = a.resources.displayMetrics
+                val decor = a.window.decorView
+                decor.measure(
+                    View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+                )
+                decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                val list = findScroll(decor)
+                if (scrolled && list != null) {
+                    list.scrollTo(0, (list.getChildAt(0)?.height ?: 0) / 3)
+                    org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                    decor.measure(
+                        View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+                    )
+                    decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+                    org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                }
+                val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
+                decor.draw(Canvas(bmp))
+                val name = "banner-" + Integer.toHexString(alpha) + if (scrolled) "-scrolled" else "-empty"
+                FileOutputStream(File(Render.path(name + ".png"))).use {
+                    bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+                // The banner's own rectangle: full width, inset, at the card's place on the page.
+                val box = android.graphics.Rect(
+                    (dm.widthPixels * 0.10f).toInt(), (dm.heightPixels * 0.06f).toInt(),
+                    (dm.widthPixels * 0.90f).toInt(), (dm.heightPixels * 0.14f).toInt()
+                )
+                println("BANNER aa=0x" + Integer.toHexString(alpha) + (if (scrolled) " scrolled" else " empty   ") + faceMean(bmp, box))
+                a.finish()
+            }
+        }
+        com.fishbot.ui.GoldPlate.goldAlpha = 0x3A
+    }
+
     @Test
     fun goldSteps() {
         com.fishbot.ui.NavTrace.enabled = false

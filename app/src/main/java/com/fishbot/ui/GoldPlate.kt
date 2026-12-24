@@ -42,7 +42,13 @@ class GoldPlate(
          * through the card, instead of guessing at a number.
          */
         @JvmField
-        var goldAlpha: Int = 0x26
+        // 0x26 was his spec over the old body, and over the glass floor it no longer carries the
+        // face: the same gold at the same alpha reads dark, which is what he objected to. 0x3A is
+        // the match against the pre-glass frame - its face measured (50, 46, 26) olive-gold, and
+        // this is the alpha that puts the gold back to carrying that much of the face over the
+        // floor. The render prints the face for four alphas so the number can be settled from
+        // measurements rather than from this note.
+        var goldAlpha: Int = 0x3A
         /**
          * The card's thickness, in dp: how far the face sits above the slab's bottom edge. It was
          * five, which at 3x is a 15px slab of near-flat dark under the face and read as the card

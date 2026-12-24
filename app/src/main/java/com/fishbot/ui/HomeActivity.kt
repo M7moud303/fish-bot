@@ -560,11 +560,10 @@ class HomeActivity : Activity(), PageHost {
         // read as glass instead of as a flat panel. At 0.5 the body transmitted 0.60 of the blur and
         // the interior measured flat; at 0.15 it transmits 0.88, so the rows behind arrive as shapes
         // at nearly their own strength while the gold still carries the card's colour.
-        // His colour, at the value he approved: the body alpha stays at CardBlur's own 0.5. The
-        // glass work dropped it to 0.15 to let the rows behind show through, and that turned his
-        // olive-gold pill into a near-black card with gold text. He has said twice that no card
-        // changes colour - "سيب لون كارت ٣٠٣ و خليه زي ما هو" - so it goes back, and if the glass
-        // reads worse through his gold, that is his trade to make.
+        // The glass stays on the 303 card - "لااااا" when it was about to be taken off. What was
+        // wrong is the colour: his gold over the new glass floor reads dark where it used to read
+        // olive. The floor and the glass under it stay; the gold is the knob, and it is set in
+        // GoldPlate.goldAlpha to match the pre-glass frame.
         CardBlur.install(this, badge, if (::pageScroll.isInitialized) pageScroll else null)
         floatAbovePage(badge)
 
