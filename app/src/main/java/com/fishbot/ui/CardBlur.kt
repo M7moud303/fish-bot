@@ -554,7 +554,12 @@ object CardBlur {
         }
 
         override fun onDraw(canvas: Canvas) {
-            if (opaque) solid.draw(canvas) else plate.draw(canvas)
+            // One plate, always. `solid` was the opaque body drawn when there was no capture, and it
+            // is why the card could be two different objects: a brass slab with nothing behind it
+            // and a glass with gold in it over the page. He asked for gold, not for the banner to
+            // become a block, so the face is always the translucent plate and the gold is always a
+            // tint over what is behind it - the same card in the harness as on the phone.
+            plate.draw(canvas)
         }
     }
 }

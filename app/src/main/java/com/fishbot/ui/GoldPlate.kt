@@ -46,7 +46,7 @@ class GoldPlate(
         // instead of tinting it - the same family as the numeral (#F7E3AE) and the rim (#F5D77A)
         // that are already on the card, so it reads as one object. The glass and the blur stay
         // underneath: this is the tint under the glass, not a change to the surface.
-        var goldAlpha: Int = 0x8C
+        var goldAlpha: Int = 0x66
         /**
          * The card's thickness, in dp: how far the face sits above the slab's bottom edge. It was
          * five, which at 3x is a 15px slab of near-flat dark under the face and read as the card

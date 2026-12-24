@@ -384,7 +384,7 @@ class ShotGlassTest {
             )
         }
 
-        for (alpha in intArrayOf(0x66, 0x8C, 0xB4)) {
+        for (alpha in intArrayOf(0x4D, 0x66, 0x80)) {
             com.fishbot.ui.GoldPlate.goldAlpha = alpha
             for (scrolled in booleanArrayOf(false, true)) {
                 val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
@@ -423,7 +423,7 @@ class ShotGlassTest {
                 a.finish()
             }
         }
-        com.fishbot.ui.GoldPlate.goldAlpha = 0x8C
+        com.fishbot.ui.GoldPlate.goldAlpha = 0x66
     }
 
     @Test
