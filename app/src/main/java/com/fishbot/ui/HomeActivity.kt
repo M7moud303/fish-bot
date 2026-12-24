@@ -211,20 +211,27 @@ class HomeActivity : Activity(), PageHost {
      * panel. With nothing open it claims nothing, so the system plays its predictive back animation
      * and leaves the app.
      */
+    /**
+     * One back callback, always registered on Android 13+.
+     *
+     * It used to be registered only while a panel or a sub-page was open. With nothing registered
+     * the platform finishes the activity itself, so a single back on home left the app and the
+     * "press again" guard in pressBack() never ran - it only ever worked below 13. A stray back
+     * during a running session costs him the session; the predictive preview it gives up on home
+     * only ever previews the launcher, which is the least informative preview in the app.
+     *
+     * Below 13 Back.install is a no-op and onBackPressed() -> pressBack() does the same job.
+     */
     private fun syncBackCallback() {
-        val deckOpen = deck?.progress?.let { it > 0f } == true
-        // The deck is off home: at rest on a sub-page, or on its way to one. It owns back there,
-        // which is what makes a level opened from the deck closable by the gesture he already uses.
-        val deckAway = (deck?.currentPage ?: 0) > 0
-        val panelOpen = eventsOpen || runOpen || accountsOpen || deckOpen || deckAway
-        if (panelOpen && backUnregister == null) {
-            backUnregister = Back.install(this) {
-                val d = deck
-                if (d != null && (d.currentPage > 0 || d.progress > 0f)) d.close() else closeTopPanel()
+        if (backUnregister != null) return
+        backUnregister = Back.install(this) {
+            val d = deck
+            if (d != null && (d.currentPage > 0 || d.progress > 0f)) {
+                d.close()
+            } else {
+                // The panel first, then the exit that asks for a second press.
+                pressBack()
             }
-        } else if (!panelOpen && backUnregister != null) {
-            backUnregister?.invoke()
-            backUnregister = null
         }
     }
 
