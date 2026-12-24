@@ -2056,9 +2056,14 @@ class TopScrim(context: android.content.Context) : View(context) {
                 h.getLocationInWindow(hLoc)
                 frostMatrix.reset()
                 frostMatrix.setScale(1f / PageGlass.SCALE, 1f / PageGlass.SCALE)
+                // The sign, checked against the algebra rather than a frame: the matrix maps
+                // bitmap -> canvas, so a canvas point p samples bitmap (p - t) * SCALE. To sample
+                // the document point under the strip, t must be -(vLoc - hLoc + scroll), which is
+                // hLoc - vLoc - scroll. At rest the scroll term vanishes, which is why every frame
+                // looked right until the page moved.
                 frostMatrix.postTranslate(
-                    (hLoc[0] - vLoc[0] + h.scrollX).toFloat(),
-                    (hLoc[1] - vLoc[1] + h.scrollY).toFloat()
+                    (hLoc[0] - vLoc[0] - h.scrollX).toFloat(),
+                    (hLoc[1] - vLoc[1] - h.scrollY).toFloat()
                 )
                 frostShader?.setLocalMatrix(frostMatrix)
                 frost.shader = frostShader

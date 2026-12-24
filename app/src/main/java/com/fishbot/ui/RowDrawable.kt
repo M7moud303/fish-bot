@@ -358,9 +358,12 @@ class RowDrawable(
         // The capture is the whole document, because draw() on a scrolling view does not apply its
         // own scroll - the parent does that when it draws the child. So the offset is the difference
         // in window positions plus how far the page has scrolled.
+        // Same sign rule as the strip: the matrix maps bitmap -> canvas, so the translate is
+        // hLoc - vLoc - scroll. This path is off (DrawCost.rowSlice is false, a row has nothing
+        // behind it), but it carries the same error it used to and would come back with it.
         glassMatrix.postTranslate(
-            (hLoc[0] - vLoc[0] + host.scrollX).toFloat(),
-            (hLoc[1] - vLoc[1] + host.scrollY).toFloat()
+            (hLoc[0] - vLoc[0] - host.scrollX).toFloat(),
+            (hLoc[1] - vLoc[1] - host.scrollY).toFloat()
         )
         shader.setLocalMatrix(glassMatrix)
         glassPaint.shader = shader
