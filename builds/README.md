@@ -7,8 +7,6 @@ Every APK this project has produced, newest first, under the exact file name eac
 | version code | version name | file | md5 | date | size | signed |
 | --- | --- | --- | --- | --- | --- | --- |
 | 238 | 1.8.15 | fishbot-303-238.apk | f4a6734f990859ac893131f5981698b4 | 2026-12-24 | 2,273,175 | yes |
-
-Supersedes 237, which was cut before the tap-judgement fix and stopped a run after three taps. 238 carries that fix, the autopilot reading the rows he taught, a switched-off row no longer being opened, benched rows kept out, the ledger off the frame thread, back working on Android 13+, and the row he picks being written before a session starts.
 | 237 | 1.8.14 | fishbot-303-237.apk | 08c1c16e62a2a9ed34359475fabc739b | 2026-12-24 | 2,273,175 | yes |
 | 236 | 1.8.13 | fishbot-303-236.apk | 170508b5a9a64cab7423d768b1a8f3d6 | 2026-12-24 | 2,269,079 | yes |
 | 235 | 1.8.12 | fishbot-303-235.apk | 32a5f22a32f9022770005fbeeac3fbec | 2026-12-24 | 2,244,444 | yes |
@@ -177,3 +175,5 @@ Supersedes 237, which was cut before the tap-judgement fix and stopped a run aft
 - `fishbot-303-229.apk` reports 223 and must not be installed over a newer build.
 - 230 carries the old navigation rule; 231, 232 and 233 supersede it.
 - 233 is built and verified but NOT handed over: the card offset, the fog ramp and the gesture change are in it, the sub-page deck is not.
+
+238 supersedes 237, which was cut before the tap-judgement fix and stopped a run after three taps. 238 carries that fix, the autopilot reading the rows he taught, a switched-off row no longer being opened, benched rows kept out, the ledger off the frame thread, back working on Android 13+, and the row he picks being written before a session starts.
