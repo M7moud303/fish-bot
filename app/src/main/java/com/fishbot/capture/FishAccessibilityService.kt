@@ -61,6 +61,19 @@ class FishAccessibilityService : AccessibilityService() {
         Log.i(TAG, "FishAccessibilityService connected")
     }
 
+    /**
+     * Test seam: takes the connection the framework gives this service.
+     *
+     * onServiceConnected is protected, so a unit test cannot reach the code that needs a connected
+     * service without a way in - and a pick made with no service connected is refused and cleared,
+     * which is correct and cannot be asserted from outside. This does exactly what the framework
+     * does and nothing else. Internal, like TreeSnapshot.seedForTest, so it is not part of the
+     * app's own surface.
+     */
+    internal fun connectForTest() {
+        onServiceConnected()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // A configuration change can turn touch exploration on under us; check again immediately.
@@ -570,6 +583,19 @@ class FishAccessibilityService : AccessibilityService() {
             private set
 
         val isConnected: Boolean get() = instance != null
+
+        /**
+         * Test seam: drops the connection that [connectForTest] took.
+         *
+         * [instance] is a static, so a test that connects a service hands every later test in the
+         * run a live one - and a live service is what the guard, the recorder and the mode runner
+         * check before they act. Without this a suite passes in one order and fails in another.
+         * Same seam and same reason as connectForTest; it lives here rather than on the instance
+         * because what it clears is the static.
+         */
+        internal fun disconnectForTest() {
+            instance = null
+        }
     }
 
 }

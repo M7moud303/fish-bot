@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.fishbot.capture.BubbleService
 import com.fishbot.capture.FishAccessibilityService
 import com.fishbot.record.EventRecorder
+import com.fishbot.safety.TapGate
 import com.fishbot.store.AccountStore
 import com.fishbot.store.BotConfig
 import com.fishbot.store.BotConfigLoader
@@ -16,6 +17,7 @@ import com.fishbot.store.EventRow
 import com.fishbot.store.EventRows
 import com.fishbot.store.GameProfiles
 import dev.glasskit.GlassSwitch
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -64,6 +66,20 @@ class PressWritesTest {
         AccountStore.dir(context).deleteRecursively()
         BotConfigLoader.setRunEvent(context, "")
         com.fishbot.ui.PageTransition.enabled = false
+    }
+
+    /**
+     * Puts the process back the way it was found.
+     *
+     * The service connection is a static, and the gate is a static: a live service plus a stale
+     * clearance is exactly the pair this file is about, so leaving either behind would hand the
+     * next test in the run a state that only exists after a press.
+     */
+    @After
+    fun tearDown() {
+        FishAccessibilityService.disconnectForTest()
+        TapGate.clearGuardForTest()
+        TapGate.close("test done")
     }
 
     // ---- helpers ---------------------------------------------------------------------------------
@@ -120,14 +136,15 @@ class PressWritesTest {
      * test; the write happens before that, so the prompt's failure is caught and named rather than
      * allowed to hide the assertion. The press is refused outright when no accessibility service is
      * connected, which is the correct behaviour and not something to fake - so this test asks for
-     * the real service connection and skips, saying why, if the environment cannot make one.
+     * the connection through the service's own test seam and skips, saying why, if the environment
+     * cannot make one.
      */
     @Test
     fun thePlayMarkWritesThePick() {
         val row = taughtRow("press-writes-pick", "صف بيتكتب اختياره")
         val connected = runCatching {
             Robolectric.buildService(FishAccessibilityService::class.java).create().get()
-                .onServiceConnected()
+                .connectForTest()
             FishAccessibilityService.isConnected
         }.getOrDefault(false)
         assumeTrue(

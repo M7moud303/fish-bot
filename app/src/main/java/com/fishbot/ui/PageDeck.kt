@@ -149,12 +149,25 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         clipChildren = false
     }
 
+    /**
+     * What a page asked to be run when the deck drops it: shut its threads down, take its back
+     * callback out of the dispatcher.
+     *
+     * A dropped page used to be only removed from the window. A gallery page kept its two loader
+     * threads and its back callback for the life of the process, and he left one more of each
+     * behind every time he opened the gallery and came back out of it. A fixed pool keeps its
+     * threads, the threads keep the page, and the page keeps the activity it was built with - so
+     * what leaked was the whole page and the window behind it, not two idle threads.
+     */
+    private val dropHooks = HashMap<View, () -> Unit>()
+
     /** Adds a page on top of the stack and returns its slot. Hidden until the deck travels to it. */
-    fun addPage(): FrameLayout {
+    fun addPage(onDrop: (() -> Unit)? = null): FrameLayout {
         val slot = FrameLayout(context)
         slot.visibility = View.INVISIBLE
         addView(slot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         slots.add(slot)
+        if (onDrop != null) dropHooks[slot] = onDrop
         apply()
         return slot
     }
@@ -515,12 +528,40 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         while (slots.size > index + 1) {
             val last = slots.removeAt(slots.size - 1)
             removeView(last)
+            drop(last)
         }
         // The deck does not move. It is standing on the page he is looking at, and the pages that
         // were above it are the ones that go. Snapping to [index] used to move it: trimming the
         // levels above home set the position to 1, so coming back to home landed on settings.
         val top = (slots.size - 1).toFloat()
         if (pos > top) setPos(top) else apply()
+    }
+
+    /**
+     * Takes a dropped page out of the window and lets it shut itself down, once.
+     *
+     * The hook is taken out of the map before it runs, so a slot that is dropped twice is detached
+     * once: a page can be trimmed while it is also being closed, and the two paths must not both
+     * shut the same loader down.
+     */
+    private fun drop(slot: View) {
+        dropHooks.remove(slot)?.invoke()
+    }
+
+    /**
+     * Drops every page above the settings slot, whatever a running move was doing.
+     *
+     * removePagesAbove refuses while a move is heading above the trim point, which is right under a
+     * finger and wrong here: this runs when the window goes away, where nothing will finish the
+     * move and the page it was heading for would be left attached to nothing.
+     */
+    fun releasePages() {
+        stopSettle()
+        while (slots.size > 2) {
+            val last = slots.removeAt(slots.size - 1)
+            removeView(last)
+            drop(last)
+        }
     }
 
     /** Called when the deck comes to rest on settings, and when it comes back to home. */

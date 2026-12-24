@@ -200,6 +200,12 @@ class HomeActivity : Activity(), PageHost {
         super.onDestroy()
         backUnregister?.invoke()
         backUnregister = null
+        // Every page still in the deck goes with the window, and each one shuts itself down.
+        deck?.releasePages()
+        dropPage(preparedTree)
+        dropPage(preparedGallery)
+        preparedTree = null
+        preparedGallery = null
         handler.removeCallbacksAndMessages(null)
         io.shutdownNow()
     }
@@ -720,8 +726,8 @@ class HomeActivity : Activity(), PageHost {
      *
      * A translation against the scroll was not enough: the card is rebuilt with the page, and the
      * instance being moved was not the one on screen. So the card is lifted out of the scrolling
-     * column into a fixed overlay at the top of the page, and a spacer of its own height is left in
-     * the column where it was - the list keeps its spacing, and the rows pass under the card.
+     * column into a fixed overlay at the top of the page, and the column itself is pushed down to
+     * the card's bottom edge - the list starts under the card, and the rows pass under it.
      */
     private lateinit var cardOverlay: FrameLayout
     private lateinit var underCardFog: EdgeFogView
@@ -750,7 +756,7 @@ class HomeActivity : Activity(), PageHost {
         pageScroll.post { underCardFog.refresh(this) }
     }
 
-    /** Moves the card out of the column, leaving a spacer of the same size behind it. */
+    /** Moves the card out of the column. The column's top margin is what stands in for it. */
     private fun hoistCard(card: View, density: Float) {
         // One card in the overlay, ever. A rebuild makes a new card, and the old one used to stay
         // where it was, so copies stacked on top of each other over time.
@@ -759,10 +765,13 @@ class HomeActivity : Activity(), PageHost {
             if (child !== underCardFog && child !== card) cardOverlay.removeViewAt(i)
         }
         val parent = card.parent as? ViewGroup ?: return
-        val index = parent.indexOfChild(card)
         val lp = card.layoutParams
         parent.removeView(card)
-        parent.addView(View(this).apply { layoutParams = lp }, index, lp)
+        // Nothing is left in the column where the card was. placeCard already moves the whole column
+        // down by the card's own bottom (top + height), so the column's top edge IS the card's bottom
+        // edge; a spacer of the card's height here would reserve that space a second time and open
+        // home with a dead band the height of the card. The hole is the column's top margin now.
+
         val cardHeight = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
         card.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, cardHeight
@@ -828,7 +837,7 @@ class HomeActivity : Activity(), PageHost {
             made
         } ?: return
         preparedTree = null
-        val slot = d.addPage()
+        val slot = d.addPage { dropPage(holder) }
         slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -885,7 +894,7 @@ class HomeActivity : Activity(), PageHost {
         // Anything above the current page is a level he has already come back out of.
         d.removePagesAbove(d.currentPage)
         val holder = buildBrowsePage(level, accountId, id) ?: return
-        val slot = d.addPage()
+        val slot = d.addPage { dropPage(holder) }
         slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -893,6 +902,28 @@ class HomeActivity : Activity(), PageHost {
         d.pageUnder()?.let { under -> browsePage?.blurSource = under }
         movingToPage = d.currentPage + 1
         d.open()
+    }
+
+    /**
+     * Shuts a page down when the deck drops it.
+     *
+     * The deck hands back the slot it was given, so the page is the slot's only child. The page's
+     * own detach takes its back callback out and stops its threads; the field that pointed at it is
+     * cleared here too, because a dropped page left in browsePage or galleryPage is the page the
+     * next blur source, the next onResult and the next debugPageCount reach for.
+     */
+    private fun dropPage(holder: android.view.View?) {
+        val page = (holder as? android.view.ViewGroup)?.getChildAt(0)
+        when (page) {
+            is BrowsePage -> {
+                if (browsePage === page) browsePage = null
+                page.detach()
+            }
+            is GalleryPage -> {
+                if (galleryPage === page) galleryPage = null
+                page.detach()
+            }
+        }
     }
 
     private fun buildGalleryPage(): android.widget.FrameLayout? {
@@ -942,7 +973,7 @@ class HomeActivity : Activity(), PageHost {
             made
         } ?: return
         preparedGallery = null
-        val slot = d.addPage()
+        val slot = d.addPage { dropPage(holder) }
         slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -1005,6 +1036,11 @@ class HomeActivity : Activity(), PageHost {
         d.removePagesAbove(page.coerceAtLeast(1))
         if (page < 2) {
             // Nothing deeper than settings is left in the window, so nothing points at it either.
+            // The two prepared pages were never on the deck, so the trim above could not drop them:
+            // they are shut down here rather than only forgotten. prepareDeeperPages builds them
+            // attached, and a gallery page builds its loader threads before it shows anything.
+            dropPage(preparedTree)
+            dropPage(preparedGallery)
             browsePage = null
             galleryPage = null
             preparedTree = null
