@@ -63,11 +63,9 @@ object EventRows {
     private val NOTE_KEYS = listOf("stable", "fragile", "anchor", "seen")
 
     fun list(context: Context, accountId: String = AccountStore.active(context)): List<EventRow> {
-        // The steps every row shares are learned from what he already taught, once per process and
-        // never on the thread that is drawing: this is file and picture work.
-        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
-            runCatching { StepLibrary.migrateOnce(context) }
-        }
+        // The steps every row shares are learned from what he already taught, on a worker: this is
+        // file and picture work and it must never be in the way of a draw or of a run.
+        runCatching { StepLibrary.ensureMigrated(context) }
         val dir = dir(context, accountId)
         val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return emptyList()
         // The bench flag comes with the row, read here on the caller's background thread, so the

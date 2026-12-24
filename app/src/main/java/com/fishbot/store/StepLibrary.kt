@@ -78,19 +78,24 @@ object StepLibrary {
         val shared: Int,
         val placed: Int,
         val rowsRewritten: Int,
-        val skipped: Int
+        val skipped: Int,
+        /** Steps that looked alike and were deliberately left with their own pictures. */
+        val leftAlone: Int = 0
     ) {
         val didNothing: Boolean get() = shared == 0 && rowsRewritten == 0
         fun line(): String = when {
-            shared == 0 -> "مفيش خطوات مشتركة جديدة"
-            else -> "خطوات مشتركة: $shared خطوة، اتحطت في $placed مكان، واتعدّل $rowsRewritten ملف"
+            shared == 0 && leftAlone == 0 -> "مفيش خطوات مشتركة جديدة"
+            shared == 0 -> "مفيش خطوات اتشاركت — $leftAlone خطوة شكلها متشابه واتسابت زي ما هي"
+            else -> "خطوات مشتركة: $shared خطوة، اتحطت في $placed مكان، واتعدّل $rowsRewritten ملف" +
+                if (leftAlone > 0) " — و$leftAlone خطوة اتسابت زي ما هي" else ""
         }
     }
 
     private val cache = java.util.concurrent.ConcurrentHashMap<String, List<LibraryStep>>()
 
-    /** Which install has already had its pass this process, so a redraw never walks the pictures. */
-    private val passed = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    /** The data the last completed pass ran against, and whether a pass is running right now. */
+    @Volatile private var passedStamp: String? = null
+    @Volatile private var passRunning: Boolean = false
 
     fun file(context: Context): File = File(context.filesDir, FILE)
 
@@ -220,13 +225,39 @@ object StepLibrary {
         return if (set == 0 || set == 64) 0L else hash
     }
 
-    fun hashOf(path: String?): Long {
-        if (path.isNullOrBlank()) return 0L
+    fun hashOf(path: String?): Long = print(path)?.hash ?: 0L
+
+    /**
+     * What a step's picture is, measured once: the 64-bit hash that decides whether two steps are
+     * worth comparing, and the 64x64 grey copy that decides whether they really are the same.
+     */
+    class Print(val hash: Long, val grey: IntArray)
+
+    fun print(path: String?): Print? {
+        if (path.isNullOrBlank()) return null
         return try {
-            hash(BitmapFactory.decodeFile(path))
+            printOf(BitmapFactory.decodeFile(path))
         } catch (e: Exception) {
-            0L
+            null
         }
+    }
+
+    fun printOf(bitmap: Bitmap?): Print? {
+        if (bitmap == null) return null
+        val size = StepVerify.SIZE
+        val small = try {
+            Bitmap.createScaledBitmap(bitmap, size, size, true)
+        } catch (e: Exception) {
+            return null
+        }
+        val pixels = IntArray(size * size)
+        small.getPixels(pixels, 0, size, 0, 0, size, size)
+        val grey = IntArray(size * size)
+        for (i in grey.indices) {
+            val p = pixels[i]
+            grey[i] = (((p shr 16) and 0xFF) * 299 + ((p shr 8) and 0xFF) * 587 + (p and 0xFF) * 114) / 1000
+        }
+        return Print(StepMerge.hashOfGrey(grey), grey)
     }
 
     // ---- one entry -------------------------------------------------------------------------
@@ -350,8 +381,10 @@ object StepLibrary {
         }
         if (docs.isEmpty()) return Report(0, 0, 0, 0)
 
-        // Every step that could be shared, measured from the picture it already has.
+        // Every step that could be shared, measured from the picture it already has: the hash that
+        // groups it with its lookalikes, and the 32x32 copy that has to agree before it is merged.
         val candidates = ArrayList<StepCandidate>()
+        val prints = HashMap<String, IntArray>()
         for (parsed in docs) {
             for (side in parsed.doc.sides) {
                 val array = parsed.json.optJSONArray(side) ?: continue
@@ -359,8 +392,10 @@ object StepLibrary {
                     val step = array.optJSONObject(i) ?: continue
                     if (step.optString("ref").isNotBlank()) continue
                     val image = step.optString("image").takeIf { it.isNotBlank() } ?: continue
-                    val hash = hashOf(image)
+                    val print = print(image) ?: continue
+                    val hash = print.hash
                     if (hash == 0L) continue
+                    prints[placeOf(parsed.doc.owner, side, i)] = print.grey
                     candidates.add(
                         StepCandidate(
                             owner = parsed.doc.owner,
@@ -376,8 +411,30 @@ object StepLibrary {
                 }
             }
         }
-        val clusters = StepMerge.clusters(candidates)
-        if (clusters.isEmpty()) return Report(0, 0, 0, 0)
+        // A hash groups lookalikes; the pictures then decide. A member whose picture does not match
+        // the seed's within the tight bound keeps its own picture, and a group that falls below two
+        // rows is not a shared step at all: it is left alone and counted, because one wrong merge
+        // would leave a row playing a picture it never taught.
+        var leftAlone = 0
+        val clusters = ArrayList<SharedCluster>()
+        for (cluster in StepMerge.clusters(candidates)) {
+            val seedGrey = prints[placeOf(cluster.seed.owner, cluster.seed.side, cluster.seed.index)]
+            if (seedGrey == null) {
+                leftAlone += cluster.members.size
+                continue
+            }
+            val kept = ArrayList<StepCandidate>()
+            for (member in cluster.members) {
+                val grey = prints[placeOf(member.owner, member.side, member.index)]
+                if (grey != null && StepVerify.samePicture(seedGrey, grey)) kept.add(member) else leftAlone++
+            }
+            if (kept.map { it.owner }.distinct().size < 2) {
+                leftAlone += kept.size
+                continue
+            }
+            clusters.add(SharedCluster(cluster.ref, cluster.seed, kept))
+        }
+        if (clusters.isEmpty()) return Report(0, 0, 0, 0, leftAlone)
 
         // The library entries first: each one keeps one picture, copied out of the row that taught it.
         var learned = 0
@@ -399,7 +456,7 @@ object StepLibrary {
             )
             if (saved != null) learned++
         }
-        if (learned == 0) return Report(0, 0, 0, 0)
+        if (learned == 0) return Report(0, 0, 0, 0, leftAlone)
 
         // Then the references, one document at a time, verified before the write is kept.
         var rewritten = 0
@@ -430,7 +487,7 @@ object StepLibrary {
             }
         }
         updateUses(context)
-        return Report(learned, placed, rewritten, skipped)
+        return Report(learned, placed, rewritten, skipped, leftAlone)
     }
 
     /** How many steps of one document a pass would have rewritten, for the report after a rollback. */
@@ -438,32 +495,50 @@ object StepLibrary {
         clusters.sumOf { cluster -> cluster.members.count { it.owner == owner } }
 
     /**
-     * The same pass, at most once per process: the events list is drawn often, and walking every
-     * row's pictures is not a draw's work. A teach and the start of a run ask for a real pass.
+     * Makes sure the shared steps have been learned from the rows as they are now, on a worker.
+     *
+     * It never blocks and never decodes a picture on the caller's thread: a run that starts before
+     * the pass has finished plays the rows as they are, each step with its own picture, which is
+     * exactly what they were before the pass. A pass that already covers the current data does
+     * nothing at all, so asking often costs a file listing and no more.
      */
-    fun migrateOnce(context: Context): Report {
-        if (passed[key(context)] == true) return Report(0, 0, 0, 0)
-        val report = try {
-            migrate(context)
-        } catch (e: Exception) {
-            SafetyLog.write(context, "step library pass failed: ${e.message}")
-            return Report(0, 0, 0, 0)
+    fun ensureMigrated(context: Context) {
+        if (passRunning) return
+        val app = context.applicationContext
+        passRunning = true
+        Thread {
+            try {
+                val current = stamp(app)
+                if (current != passedStamp) {
+                    val report = migrate(app)
+                    passedStamp = current
+                    if (!report.didNothing) SafetyLog.write(app, "steps: ${report.line()}")
+                }
+            } catch (e: Throwable) {
+                // A failed pass leaves every row as it was; the next one tries again.
+                SafetyLog.write(app, "step library pass failed: ${e.message}")
+            } finally {
+                passRunning = false
+            }
+        }.start()
+    }
+
+    /** A cheap fingerprint of the taught data: every document's name, size and time. */
+    private fun stamp(context: Context): String {
+        val parts = ArrayList<String>()
+        for (doc in documents(context)) {
+            val file = doc.file
+            parts.add("${file.name}:${file.length()}:${file.lastModified()}")
         }
-        passed[key(context)] = true
-        return report
+        return parts.sorted().joinToString("|")
     }
 
     /**
      * A row that was just taught takes the shared steps it already has, so teaching an event does
-     * not store a second copy of the way in. Best effort: a failure here leaves the row exactly as
-     * it was saved, and the next pass picks it up.
+     * not store a second copy of the way in. It goes through the same worker as everything else: a
+     * teach is not the moment to walk every row's pictures.
      */
-    fun adopt(context: Context): Boolean = try {
-        !migrate(context).didNothing
-    } catch (e: Exception) {
-        SafetyLog.write(context, "step library adopt failed: ${e.message}")
-        false
-    }
+    fun adopt(context: Context) = ensureMigrated(context)
 
     private fun updateUses(context: Context) {
         val counts = HashMap<String, MutableSet<String>>()
@@ -504,6 +579,8 @@ object StepLibrary {
         return "$place $which"
     }
 
+    private fun placeOf(owner: String, side: String, index: Int): String = "$owner|$side|$index"
+
     private fun seedStepOf(docs: List<Parsed>, seed: StepCandidate): JSONObject? {
         val parsed = docs.firstOrNull { it.doc.owner == seed.owner } ?: return null
         return parsed.json.optJSONArray(seed.side)?.optJSONObject(seed.index)
@@ -533,7 +610,7 @@ object StepLibrary {
      * The same row can sit in the shared folder and in an account folder; the shared folder is read
      * first and is the one rewritten, because that is the copy the app actually reads.
      */
-    private class Doc(val file: File, val sides: List<String>, val owner: String) {
+    class Doc(val file: File, val sides: List<String>, val owner: String) {
         fun text(): String? = try {
             if (file.isFile) file.readText() else null
         } catch (e: Exception) {

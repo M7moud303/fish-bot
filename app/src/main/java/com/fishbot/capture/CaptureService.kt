@@ -362,14 +362,6 @@ class CaptureService : Service() {
             abortRun("إيقاف من الإشعار")
             return START_NOT_STICKY
         }
-        // A start that arrives while this service is already capturing is not a second capture.
-        // Without this, the row-run path (which does not check `running` the way the badge does)
-        // built a second MediaProjection and a second ImageReader on top of the first, and two
-        // capture threads wrote the same scratch bitmap at the same time.
-        if (running || projection != null) {
-            log("start: already capturing — the second start is ignored")
-            return START_NOT_STICKY
-        }
         // Nothing runs until the safety check passes for this build, and a service that keeps
         // coming back after an abnormal stop is not allowed to come back at all.
         val check = SafetyCheck.ensure(this)
@@ -429,6 +421,21 @@ class CaptureService : Service() {
         }
 
         log("start: foreground ok")
+
+        // A start that arrives while this service is already capturing is not a second capture.
+        // Without this, the row-run path (which does not check `running` the way the badge does)
+        // built a second MediaProjection and a second ImageReader on top of the first, and two
+        // capture threads wrote the same scratch bitmap at the same time.
+        //
+        // It sits here, below startForeground, and not at the top: a start that arrives through
+        // startForegroundService owes the system a startForeground within five seconds, and a
+        // refusal that returns before it would trade a second capture for a "did not then call
+        // Service.startForeground" crash. The notification above is the live one, so the contract
+        // is satisfied and the second start is refused without touching the capture that is running.
+        if (running || projection != null) {
+            log("start: already capturing — the second start is ignored")
+            return START_NOT_STICKY
+        }
 
         loadCatchLimit(this)
 
@@ -785,10 +792,10 @@ class CaptureService : Service() {
             // What day it is, read once at the start of the run: some of what the game does depends
             // on the date, and the whole run should agree on which day it is playing.
             log("flow: ${TodaySource.refresh(this).today.line}")
-            // The steps every event shares are learned from what he already taught, before the flow
-            // is read, so an event's path is the references it should be playing.
-            val shared = runCatching { StepLibrary.migrate(this) }.getOrNull()
-            if (shared != null && !shared.didNothing) log("flow: ${shared.line()}")
+            // The steps every event shares are learned from what he already taught, on a worker:
+            // never on this thread, which is the one taking frames. A row whose refs are not written
+            // yet plays its own pictures, so a run that starts first loses nothing.
+            runCatching { StepLibrary.ensureMigrated(this) }
             val flow = FlowPrefs.apply(this, profile, FlowLoader.load(this, profile))
             if (flow.isEmpty) {
                 log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
@@ -822,7 +829,14 @@ class CaptureService : Service() {
         // clock here while the service stamped uptime millis, so the rate limit never fired.
         runner.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
-            if (service == null) {
+            // The gold-ticket guard sits in front of the touch itself, not in the flow: a run is
+            // never the thing that decides whether a ticket may be spent.
+            val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale)
+            if (verdict.refused) {
+                log("حماية التذاكر: ${verdict.reason}")
+                LiveStatus.onRefusal(verdict.reason)
+                false
+            } else if (service == null) {
                 if (!flowTapRefused) {
                     flowTapRefused = true
                     log("صلاحية Accessibility مش مفعّلة — الأوتوبايلوت مش هيدوس")
@@ -881,7 +895,15 @@ class CaptureService : Service() {
         live.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
         live.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
-            service != null && service.tap(x, y, respectCatchLimit = false)
+            // He started this run by hand, and that changes nothing: a ticket is still not spent.
+            val verdict = TicketGuard.check(this, bmp, x, y, live.screenScale)
+            if (verdict.refused) {
+                log("حماية التذاكر: ${verdict.reason}")
+                LiveStatus.onRefusal(verdict.reason)
+                false
+            } else {
+                service != null && service.tap(x, y, respectCatchLimit = false)
+            }
         }, {})
         flowStatus = live.status
         ModeRun.report(live.status)

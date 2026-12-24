@@ -61,6 +61,53 @@ data class SharedCluster(
     val uses: Int get() = members.map { it.owner }.distinct().size
 }
 
+/**
+ * The second look at a merge: the pictures themselves, not their fingerprints.
+ *
+ * A 64-bit hash is a filter, not a proof. Two different buttons of the same colour, in the same
+ * place in two paths, can land within a few bits of each other - and a merge that passes on the
+ * hash alone would leave a row playing a picture it never taught, which is the one failure worse
+ * than not merging at all.
+ *
+ * So a merge is decided twice: the hash says "these two are worth comparing", and this says "these
+ * two really are the same picture". Both crops are compared cell by cell on a 32x32 grey copy, and
+ * a pair has to be nearly identical on both counts: a small mean difference and no single cell far
+ * off. Anything less is not merged, and the row keeps its own picture.
+ */
+object StepVerify {
+
+    /** The comparison is a [SIZE] x [SIZE] grey copy: small enough to hold, fine enough to see an icon. */
+    const val SIZE = 64
+
+    /**
+     * The mean difference per channel that still counts as the same picture, out of 255.
+     *
+     * The comparison runs on a 64x64 copy, so one cell is about three screen pixels: a changed icon
+     * moves many cells, and a re-render of the same button moves almost none.
+     */
+    const val TIGHT = 4
+
+    /** No single cell of the comparison may differ by more than this, out of 255. */
+    const val MAX_CELL = 24
+
+    /**
+     * True only when the two 32x32 grey copies are the same picture within [TIGHT] on average and
+     * [MAX_CELL] at their worst cell. A wrong length is never the same picture.
+     */
+    fun samePicture(a: IntArray, b: IntArray): Boolean {
+        if (a.size != b.size || a.isEmpty() || a.size != b.size) return false
+        var total = 0L
+        var worst = 0
+        for (i in a.indices) {
+            val diff = kotlin.math.abs(a[i] - b[i])
+            total += diff
+            if (diff > worst) worst = diff
+        }
+        val mean = total.toDouble() / a.size
+        return mean <= TIGHT && worst <= MAX_CELL
+    }
+}
+
 object StepMerge {
 
     /**
@@ -116,4 +163,40 @@ object StepMerge {
 
     /** The stable id of a shared step: the same picture always earns the same ref. */
     fun ref(hash: Long): String = "lib-" + java.lang.Long.toHexString(hash)
+
+    /**
+     * The 64-bit average hash of a 32x32 grey picture: one bit per 4x4 block, set when that block is
+     * brighter than the picture's own average.
+     *
+     * A flat picture, every block on one side of the average, gives a hash that cannot tell anything
+     * from anything, so it is reported as zero and never grouped.
+     */
+    fun hashOfGrey(grey: IntArray): Long {
+        val size = StepVerify.SIZE
+        if (grey.size != size * size) return 0L
+        val cells = IntArray(64)
+        var sum = 0L
+        for (cy in 0 until 8) {
+            for (cx in 0 until 8) {
+                var block = 0
+                for (y in 0 until 8) {
+                    for (x in 0 until 8) {
+                        block += grey[(cy * 8 + y) * size + (cx * 8 + x)]
+                    }
+                }
+                cells[cy * 8 + cx] = block / 64
+                sum += block / 64
+            }
+        }
+        val average = sum / 64
+        var hash = 0L
+        var set = 0
+        for (i in 0 until 64) {
+            if (cells[i] >= average) {
+                hash = hash or (1L shl i)
+                set++
+            }
+        }
+        return if (set == 0 || set == 64) 0L else hash
+    }
 }

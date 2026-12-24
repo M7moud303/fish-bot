@@ -307,11 +307,12 @@ object AutoRecord {
         // through to the generic path and invent "حدث N" out of whatever he pressed on the way into
         // the game, so a recording nobody asked for appeared in the list as a taught event. It now
         // says so, and saves nothing.
+        // Said in the log, not on the screen: automatic recording is on by default, so this runs
+        // every time he leaves the game, and a toast on every exit is a change he would feel.
         SafetyLog.write(
             context,
             "recording stopped: no event was chosen — nothing saved (${steps.size} steps) — ${RecordDiag.summary()}"
         )
-        Toast.makeText(context, "مفيش حدث مستهدف — مفيش حاجة اتحفظت", Toast.LENGTH_SHORT).show()
     }
 
     /** Capture was started for the game, so it is let go when the game is closed. */
