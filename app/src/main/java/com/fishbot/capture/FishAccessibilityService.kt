@@ -61,6 +61,19 @@ class FishAccessibilityService : AccessibilityService() {
         Log.i(TAG, "FishAccessibilityService connected")
     }
 
+    /**
+     * Test seam: takes the connection the framework gives this service.
+     *
+     * onServiceConnected is protected, so a unit test cannot reach the code that needs a connected
+     * service without a way in - and a pick made with no service connected is refused and cleared,
+     * which is correct and cannot be asserted from outside. This does exactly what the framework
+     * does and nothing else. Internal, like TreeSnapshot.seedForTest, so it is not part of the
+     * app's own surface.
+     */
+    internal fun connectForTest() {
+        onServiceConnected()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         // A configuration change can turn touch exploration on under us; check again immediately.
