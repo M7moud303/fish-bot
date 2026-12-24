@@ -25,6 +25,9 @@ object RunLedger {
     /** Lines kept before the file is halved. A ledger nobody prunes becomes a second bug. */
     private const val KEEP = 1500
 
+    /** A queue this deep means the disk cannot keep up; dropping a line is the cheaper failure. */
+    private const val MAX_QUEUED = 500
+
     private val lock = Any()
 
     fun file(context: Context): File =
@@ -66,20 +69,72 @@ object RunLedger {
         ).joinToString(" ")
     }
 
-    /** Appends one line, and halves the file when it has grown past [KEEP]. */
-    fun append(context: Context, text: String): Boolean = synchronized(lock) {
-        val target = file(context)
-        return try {
-            FileOutputStream(target, true).use { out ->
-                out.write((text.replace('\n', ' ') + "\n").toByteArray(Charsets.UTF_8))
-                out.flush()
+    /** One thread for the file work, so the capture thread never waits on a disk. */
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "run-ledger").apply { isDaemon = true }
+    }
+
+    /** Lines written since the last trim, and how many are queued: both cheap, both atomic. */
+    private val written = java.util.concurrent.atomic.AtomicInteger(-1)
+    private val queued = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /**
+     * Queues one line. Returns immediately: the write happens on the ledger's own thread.
+     *
+     * It used to write on the caller's thread and read the whole file back on every append to
+     * decide whether to trim - on the thread taking frames, once per attempt. The line count is
+     * remembered now and the file is only read when that count says the limit was crossed. A full
+     * queue drops the line rather than growing without bound; a diagnostic ledger is worth less
+     * than a frame.
+     */
+    fun append(context: Context, text: String): Boolean {
+        if (queued.get() > MAX_QUEUED) return false
+        val app = context.applicationContext
+        val line = text.replace('\n', ' ') + "\n"
+        queued.incrementAndGet()
+        try {
+            worker.execute {
+                try {
+                    write(app, line)
+                } finally {
+                    queued.decrementAndGet()
+                }
             }
-            trim(target)
-            true
+            return true
         } catch (e: Exception) {
-            false
+            queued.decrementAndGet()
+            return false
         }
     }
+
+    private fun write(context: Context, line: String) {
+        val target = file(context)
+        try {
+            synchronized(lock) {
+                FileOutputStream(target, true).use { out ->
+                    out.write(line.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+                if (written.get() < 0) written.set(countLines(target))
+                val now = written.incrementAndGet()
+                if (now > KEEP) {
+                    trim(target)
+                    written.set(KEEP / 2)
+                }
+            }
+        } catch (e: Exception) {
+            // A ledger that cannot be written is a missing diagnostic, not a failed run.
+        }
+    }
+
+    private fun countLines(target: File): Int = try {
+        if (!target.isFile) 0 else target.readLines().size
+    } catch (e: Exception) {
+        0
+    }
+
+    /** How many lines are waiting to be written, for tests and for the status page. */
+    fun pending(): Int = queued.get()
 
     /** The last [limit] lines, oldest first. For reading back what happened, never for a decision. */
     fun read(context: Context, limit: Int = 200): List<String> = try {
