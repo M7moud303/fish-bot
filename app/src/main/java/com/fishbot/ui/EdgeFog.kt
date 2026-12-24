@@ -235,35 +235,23 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
-        // The card's region is haze, not glass: a soft veil that carries the card, not a lens blur
-        // of whatever is behind it. Nothing of the capture is drawn here - only light, shaped so it
-        // is gone at the page's top and gone again below the card.
+        // The card's region is haze, and the haze is the page's own colour - one value, the same
+        // one under the card, around it, below it and at the screen's bottom edge. It is a dimming
+        // ratio, not a light: a row scrolling under the card goes toward the page's colour and
+        // disappears into it, and a row coming out from under it comes back out of that colour.
         if (topEdge && cardBottomPx > 0f) {
             val t = (cardBottomPx / h.toFloat()).coerceIn(0.15f, 0.9f)
-            val peak = (0x12 * alphaScale).toInt().coerceIn(0, 0xFF)
             val veil = Paint(Paint.ANTI_ALIAS_FLAG)
             veil.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 intArrayOf(
-                    0x00FFFFFF, (peak shl 24) or 0xFFFFFF, (peak shl 24) or 0xFFFFFF, 0x00FFFFFF
+                    0x0014171C, 0x8014171C.toInt(), 0xFF14171C.toInt(),
+                    0xFF14171C.toInt(), 0x0014171C
                 ),
-                floatArrayOf(0f, 0.10f, t, 1f),
+                floatArrayOf(0f, 0.10f, t, t + (1f - t) * 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), veil)
-            // And the page's own colour over whatever is emerging from under the card, so a row's
-            // top edge dissolves into the haze instead of cutting through it: nearly solid at the
-            // card's bottom edge, gone by the end of the 5mm.
-            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-            scrimPaint.shader = LinearGradient(
-                0f, 0f, 0f, h.toFloat(),
-                intArrayOf(
-                    0x0014171C, 0x0014171C, 0xFF14171C.toInt(), 0xFF14171C.toInt(), 0x0014171C
-                ),
-                floatArrayOf(0f, t, t, t + (1f - t) * 0.45f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
             return
         }
         val bmp = bitmap ?: return
