@@ -137,7 +137,7 @@ class FishAccessibilityService : AccessibilityService() {
             if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
                 type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
             ) {
-                readAccount()
+                readAccount(event)
             }
         }
         if (event == null || !EventRecorder.active) return
@@ -212,8 +212,28 @@ class FishAccessibilityService : AccessibilityService() {
     /**
      * Reads the account the screen shows, from the text the tree offers. One decision per screen:
      * the same texts seen again decide nothing.
+     *
+     * Our own screens are skipped. This app prints the active account's label, and every row's
+     * name, as ordinary text - so its settings page read as if it were the game's screen, and an
+     * unconfirmed account could be switched, or a new one created and switched to, while he was
+     * looking at our own list. A teach then landed in the wrong account's folder.
+     *
+     * The check is on the package of the window that changed, not of whatever is on top: the
+     * bubble is ours and is always on top during a run, so asking the top window would stop the
+     * reading altogether while the game is behind it.
      */
-    private fun readAccount() {
+    private fun readAccount(event: AccessibilityEvent?) {
+        val fromEvent = try {
+            event?.packageName?.toString()
+        } catch (t: Throwable) {
+            null
+        }
+        val changed = fromEvent ?: try {
+            rootInActiveWindow?.packageName?.toString()
+        } catch (t: Throwable) {
+            null
+        }
+        if (changed != null && changed == packageName) return
         val now = SystemClock.uptimeMillis()
         if (now - lastScreenReadAt < SCREEN_READ_MS) return
         lastScreenReadAt = now
