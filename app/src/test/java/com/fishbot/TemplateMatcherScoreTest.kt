@@ -1,5 +1,6 @@
 package com.fishbot
 
+import com.fishbot.record.MatchThreshold
 import com.fishbot.record.TemplateMatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -115,6 +116,93 @@ class TemplateMatcherScoreTest {
         val sampled = TemplateMatcher.sample(t, tw, th)
         // Rows 0 and 2, columns 0 and 2: values 0, 2, 8, 10.
         assertEquals(listOf(0, 2, 8, 10), sampled.toList())
+    }
+
+
+    /**
+     * Each output pixel is the mean of the source pixels it covers.
+     *
+     * The search used to shrink with Bitmap.createScaledBitmap(..., false), which keeps one pixel
+     * out of every block: at 3.5 x 3.5 per output pixel that is a different pixel in the screen than
+     * in the picture cut from it, and the two then disagree about a screen they share.
+     */
+    @Test
+    fun theShrinkAveragesThePixelsEachOutputPixelCovers() {
+        val w = 4
+        val h = 4
+        val px = IntArray(w * h) { i -> i * 0x010101 } // grey i, so brightness(i) == i
+        val out = TemplateMatcher.shrinkBright(px, w, h, 2, 2)
+        // (0+1+4+5)/4, (2+3+6+7)/4, (8+9+12+13)/4, (10+11+14+15)/4
+        assertEquals(listOf(2, 4, 10, 12), out.toList())
+    }
+
+    @Test
+    fun theShrinkLeavesNoSourcePixelOut() {
+        // 7 pixels to 2: the cells are 3 and 4 wide, so every pixel is counted once and none is
+        // dropped - a shrink that keeps one pixel per cell would see 2 of the 7.
+        val px = IntArray(7) { i -> if (i < 3) 0 else 200 * 0x010101 }
+        val out = TemplateMatcher.shrinkBright(px, 7, 1, 2, 1)
+        assertEquals(0, out[0])
+        assertEquals(200, out[1])
+    }
+
+    /**
+     * A picture cut out of a frame, shrunk the way the search shrinks the frame, is still the best
+     * thing on that frame.
+     *
+     * This is the test the resampling would have failed. The button carries one-pixel hatching, and
+     * keeping one pixel in 3.5 threw away a different pixel in the screen than in the picture: the
+     * picture of its own frame scored 0.68 against a 0.86 threshold, so every step on a textured
+     * button timed out and the event was benched. On his own frame the same measurement was 0.859
+     * before the shrink and 0.979 after.
+     */
+    @Test
+    fun aPictureCutFromAFrameIsFoundOnThatFrame() {
+        val w = 640
+        val h = 288
+        val frame = IntArray(w * h) { 30 }
+        val bx = 400
+        val by = 220
+        val bw = 76
+        val bh = 34
+        for (y in by until by + bh) for (x in bx until bx + bw) frame[y * w + x] = 70
+        for (y in by + 4 until by + 14) for (x in bx + 4 until bx + 72) if (x % 2 == 0) frame[y * w + x] = 205
+        for (y in by + 18 until by + 26) for (x in bx + 6 until bx + 70) frame[y * w + x] = 150
+
+        val crop = IntArray(bw * bh) { i -> frame[(by + i / bw) * w + bx + i % bw] }
+
+        // The sizes the search uses: the frame to its working width, the picture to its share of it.
+        val scale = 180f / w
+        val dw = 180
+        val dh = (h * scale).toInt()
+        val tw = (bw * scale).toInt()
+        val th = (bh * scale).toInt()
+        val shrunkFrame = TemplateMatcher.shrinkBright(frame, w, h, dw, dh)
+        val shrunkCrop = TemplateMatcher.shrinkBright(crop, bw, bh, tw, th)
+        val sampled = TemplateMatcher.sample(shrunkCrop, tw, th)
+        var mean = 0.0
+        for (v in sampled) mean += v
+        mean /= sampled.size
+        val e = energy(sampled, mean)
+
+        val wantX = (bx * scale).toInt()
+        val wantY = (by * scale).toInt()
+        var best = -1.0
+        var bestX = -1
+        var bestY = -1
+        for (y in (wantY - 4)..(wantY + 4)) {
+            for (x in (wantX - 4)..(wantX + 4)) {
+                val score = TemplateMatcher.scoreAt(shrunkFrame, dw, sampled, mean, e, tw, th, x, y)
+                if (score > best) {
+                    best = score
+                    bestX = x
+                    bestY = y
+                }
+            }
+        }
+        assertTrue("a picture of its own frame has to clear the step threshold: $best", best > MatchThreshold.STEP + 0.05)
+        assertTrue("found at ($bestX,$bestY), cut from ($wantX,$wantY)", kotlin.math.abs(bestX - wantX) <= 4)
+        assertTrue("found at ($bestX,$bestY), cut from ($wantX,$wantY)", kotlin.math.abs(bestY - wantY) <= 4)
     }
 
     @Test

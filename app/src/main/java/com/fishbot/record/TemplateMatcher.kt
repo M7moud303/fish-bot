@@ -31,8 +31,8 @@ data class Match(
 }
 
 /**
- * Finds a small reference image inside a screenshot without any library: both are scaled down to a
- * small working width, turned into brightness, and compared with a normalised difference score on
+ * Finds a small reference image inside a screenshot without any library: both are averaged down to
+ * a small working width, turned into brightness, and compared with a normalised difference score on
  * a subsampled grid. It runs at most once per processed frame on the capture thread.
  */
 object TemplateMatcher {
@@ -101,12 +101,8 @@ object TemplateMatcher {
         val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
 
-        val smallScreen = Bitmap.createScaledBitmap(screen, sw, sh, false)
-        val smallTemplate = Bitmap.createScaledBitmap(template, tw, th, false)
-        val s = brightness(smallScreen, sw, sh)
-        val t = brightness(smallTemplate, tw, th)
-        if (smallScreen !== screen) smallScreen.recycle()
-        smallTemplate.recycle()
+        val s = shrink(screen, sw, sh)
+        val t = shrink(template, tw, th)
 
         // The template as the window walk will see it: one array, sampled on the same grid, so the
         // dot product and the normaliser are about the same pixels.
@@ -247,17 +243,56 @@ object TemplateMatcher {
         return dot / kotlin.math.sqrt(variance * count * templateEnergy)
     }
 
-    private fun brightness(bitmap: Bitmap, w: Int, h: Int): IntArray {
+    /** [shrinkBright] of a whole bitmap: one read, then the same averaging pass. */
+    private fun shrink(bitmap: Bitmap, dw: Int, dh: Int): IntArray {
+        val w = bitmap.width
+        val h = bitmap.height
         val pixels = IntArray(w * h)
         bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
-        val out = IntArray(w * h)
-        for (i in pixels.indices) {
-            val c = pixels[i]
-            val r = (c shr 16) and 0xFF
-            val g = (c shr 8) and 0xFF
-            val b = c and 0xFF
-            out[i] = (r * 77 + g * 151 + b * 28) shr 8
+        return shrinkBright(pixels, w, h, dw, dh)
+    }
+
+    /**
+     * The bitmap's brightness averaged down to [dw] x [dh]: each output pixel is the mean of the
+     * source pixels it covers.
+     *
+     * It used to go through Bitmap.createScaledBitmap(..., false), which keeps one pixel out of
+     * every block and throws the rest away. At this ratio - a 640-wide capture to 180, and a 76-wide
+     * picture to 21 - that is a 3.5 x 3.5 block per output pixel, and the pixel kept is a different
+     * one in the screen than in the picture cut out of the same screen. Measured on his own frame,
+     * an exact crop of the gold button scored 0.859 against a 0.86 threshold, so the step would have
+     * failed on the frame it was taught on; averaging both sides scores 0.979. A picture of its own
+     * screen has to score like one, whatever the ratio.
+     *
+     * Pure and taking plain pixels, so the resampling can be tested without a bitmap.
+     */
+    fun shrinkBright(pixels: IntArray, w: Int, h: Int, dw: Int, dh: Int): IntArray {
+        val out = IntArray(dw * dh)
+        if (w <= 0 || h <= 0 || dw <= 0 || dh <= 0) return out
+        val xs = IntArray(dw + 1) { i -> (i.toLong() * w / dw).toInt() }
+        val ys = IntArray(dh + 1) { j -> (j.toLong() * h / dh).toInt() }
+        val sum = LongArray(dw * dh)
+        val count = LongArray(dw * dh)
+        for (j in 0 until dh) {
+            val y0 = ys[j]
+            val y1 = maxOf(ys[j + 1], y0 + 1).coerceAtMost(h)
+            for (y in y0 until y1) {
+                val row = y * w
+                for (i in 0 until dw) {
+                    val x0 = xs[i]
+                    val x1 = maxOf(xs[i + 1], x0 + 1).coerceAtMost(w)
+                    var add = 0
+                    for (x in x0 until x1) {
+                        val c = pixels[row + x]
+                        add += (((c shr 16) and 0xFF) * 77 + ((c shr 8) and 0xFF) * 151 + (c and 0xFF) * 28) shr 8
+                    }
+                    val k = j * dw + i
+                    sum[k] += add.toLong()
+                    count[k] += (x1 - x0).toLong()
+                }
+            }
         }
+        for (k in out.indices) out[k] = (sum[k] / maxOf(count[k], 1L)).toInt()
         return out
     }
 }
