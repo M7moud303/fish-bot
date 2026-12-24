@@ -584,19 +584,9 @@ object CardBlur {
             if (opaque) {
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), floor)
             }
-            // PROBE: flat magenta inside the plate's own bounds, clipped to the same round corner
-            // the plate uses, and a green outline on those bounds. No plate is drawn at all.
-            val b = plate.bounds
-            probeBox.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
-            val r = Surface.ROW_RADIUS_DP * d
-            probePath.reset()
-            probePath.addRoundRect(probeBox, r, r, android.graphics.Path.Direction.CW)
-            val save = canvas.save()
-            canvas.clipPath(probePath)
-            probe.color = Color.MAGENTA
-            canvas.drawRect(probeBox, probe)
-            canvas.restoreToCount(save)
-            canvas.drawRect(probeBox, probeEdge)
+            // The magenta probe served its purpose: the plate draws, at the right bounds, with
+            // nothing over it. The stage probe is inside GoldPlate.draw now.
+            plate.draw(canvas)
         }
     }
 }

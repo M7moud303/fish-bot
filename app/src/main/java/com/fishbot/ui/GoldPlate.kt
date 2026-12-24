@@ -373,19 +373,36 @@ class GoldPlate(
 
         // The face on top, clipped to its own shape. One light direction: the face is lit from
         // above, so its top edge catches the metal and its side turns away below it.
-        val save = canvas.save()
-        canvas.clipPath(faceShape)
-        canvas.drawPath(faceShape, body)
-        // The gradient carries the gold's alphas; the paint's own alpha only carries the view's.
-        tint.alpha = alphaValue.coerceIn(0, 255)
-        canvas.drawPath(faceShape, tint)
-        canvas.drawPath(faceShape, sheen)
-        canvas.drawPath(faceShape, shade)
-        canvas.drawPath(faceShape, topBevel)
-        canvas.drawPath(faceShape, depth)
-        canvas.drawPath(faceShape, edge)
-        canvas.drawPath(faceShape, rim)
-        canvas.restoreToCount(save)
+        // STAGE PROBE, throwaway. The face is cut into eight horizontal slices; slice i draws the
+        // first i+1 stages of the stack in order, so the line where gold becomes charcoal names the
+        // stage that darkens it. A white index digit sits in each slice.
+        val stages = 8
+        val sliceH = faceRect.height() / stages
+        val index = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = Math.max(10f, Math.min(sliceH * 0.6f, 22f * density))
+            textAlign = Paint.Align.LEFT
+        }
+        for (i in 0 until stages) {
+            val top = faceRect.top + i * sliceH
+            val save = canvas.save()
+            canvas.clipRect(faceRect.left, top, faceRect.right, top + sliceH)
+            canvas.clipPath(faceShape)
+            canvas.drawPath(faceShape, body)
+            if (i >= 1) {
+                // The gradient carries the gold's alphas; the paint's alpha carries the view's.
+                tint.alpha = alphaValue.coerceIn(0, 255)
+                canvas.drawPath(faceShape, tint)
+            }
+            if (i >= 2) canvas.drawPath(faceShape, sheen)
+            if (i >= 3) canvas.drawPath(faceShape, shade)
+            if (i >= 4) canvas.drawPath(faceShape, topBevel)
+            if (i >= 5) canvas.drawPath(faceShape, depth)
+            if (i >= 6) canvas.drawPath(faceShape, edge)
+            if (i >= 7) canvas.drawPath(faceShape, rim)
+            canvas.restoreToCount(save)
+            canvas.drawText(i.toString(), faceRect.left + 6f * density, top + sliceH * 0.8f, index)
+        }
     }
 
     private var alphaValue = 255
