@@ -3,6 +3,7 @@ package com.fishbot
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -21,6 +22,10 @@ import com.fishbot.render.Render
  * blurred behind it. That cannot be argued: the picture has to show the card's interior carrying the
  * shape of the rows instead of a flat field. This draws home at rest and then scrolled so two rows
  * sit behind the card, from the same code the phone runs.
+ *
+ * The two pictures are only worth looking at if the list really holds rows and really scrolled, so
+ * both are asserted: a seed in the wrong directory used to produce two identical pictures and no way
+ * to tell why.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -46,10 +51,20 @@ class ShotGlassTest {
     }
 
     private fun seedEvents(count: Int) {
-        val dir = File(RuntimeEnvironment.getApplication().filesDir, "window").apply { mkdirs() }
+        val app = RuntimeEnvironment.getApplication()
+        // An account has to exist before there is an active one to seed under.
+        if (com.fishbot.store.AccountStore.count(app) == 0) com.fishbot.store.AccountStore.add(app)
+        // The rows go where EventRows reads them - the active account's own window directory
+        // (EventRows.dir, EventRows.kt:466) - and not into the app's files directory, where nothing
+        // reads them and the list comes out empty.
+        val dir = File(
+            com.fishbot.store.AccountStore.dir(app, com.fishbot.store.AccountStore.active(app)),
+            "window"
+        ).apply { mkdirs() }
         for (i in 1..count) {
             File(dir, "ev$i.json").writeText("""{"name":"حدث $i"}""")
         }
+        println("GLASS seeded $count rows in " + dir.absolutePath)
     }
 
     @Test
@@ -72,22 +87,31 @@ class ShotGlassTest {
         decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
 
-        val sv = findScroll(decor)
-        // Where the card's bottom edge is, in the list's own coordinates.
         val d = dm.density
         val cardBottomDp = 24 + 12 + 28 + 84
-        println("GLASS scroll=${sv?.let { it.scrollY }} cardBottom=${cardBottomDp}dp rows=${sv?.childCount}")
+        val list = findScroll(decor) ?: error("no scroll view in the page")
+        val columnHeight = list.getChildAt(0)?.height ?: 0
+        println(
+            "GLASS column=$columnHeight height=${list.height} scrollY=${list.scrollY} " +
+                "canScroll=${list.canScrollVertically(1)} cardBottom=${cardBottomDp}dp rows=" +
+                ((list.getChildAt(0) as? android.view.ViewGroup)?.childCount)
+        )
+        assertTrue(
+            "the list cannot scroll: the seeded rows are not in the directory EventRows reads",
+            list.canScrollVertically(1)
+        )
 
         com.fishbot.ui.CardBlur.forceCapture(a)
         shot(decor, "glass-rest.png")
 
         // Two rows behind the card: a row is 84dp with a 12dp gap, so 240dp of scroll puts one row
         // across the card's upper half and the next across its lower half.
-        sv?.scrollTo(0, (240 * d).toInt())
+        list.scrollTo(0, (240 * d).toInt())
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        println("GLASS scrolled to=${sv?.scrollY}")
+        println("GLASS scrolled to=" + list.scrollY)
+        assertTrue("the list did not scroll, so no row can be behind the card", list.scrollY > 0)
         com.fishbot.ui.CardBlur.forceCapture(a)
         shot(decor, "glass-rows-behind-card.png")
     }
