@@ -223,10 +223,15 @@ object EventRows {
 
     fun setAutoPlay(context: Context, rowId: String, on: Boolean, accountId: String = AccountStore.active(context)): Boolean {
         val current = get(context, rowId, accountId) ?: return false
-        val allowed = on && current.playTaught
+        // Turning it on before the row has steps inside would not play anything, so the request is
+        // refused here and nothing is written - not the value and not the marker. The screen says
+        // the same thing and leaves the switch alone. Writing it anyway recorded a tap that never
+        // took effect as a decision he made, and because a decision survives a teach, the row then
+        // stayed off for ever: he would go and teach the play side and it would still never play.
+        if (on && !current.playTaught) return false
         return change(context, rowId, accountId, create = false) { json ->
-            json.put("autoPlay", allowed)
-            // A decision he made, so a later teach does not quietly switch it back on.
+            json.put("autoPlay", on)
+            // A decision he made and the app honoured, so a later teach does not switch it back on.
             json.put("autoPlayChosen", true)
         }
     }
