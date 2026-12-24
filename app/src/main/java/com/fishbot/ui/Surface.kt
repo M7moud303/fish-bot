@@ -261,7 +261,11 @@ object Surface {
         radiusDp: Float,
         rimTop: Int = RIM_TOP,
         rimBottom: Int = RIM_BOTTOM,
-        fillBottom: Int = fill,
+        // The face is lit from above: the body is the fill at the top and the same fill darker at
+        // the bottom. Left equal, the surface is a flat fill with a rim around it - which is exactly
+        // what the crops show: an outline with no face. The bottom edge added earlier only reads as
+        // an edge if there is a face for it to be the edge of.
+        fillBottom: Int = darkened(fill, 0.86f),
         specular: Int = 0,
         radiusFraction: Float = 0f
     ): Drawable {
