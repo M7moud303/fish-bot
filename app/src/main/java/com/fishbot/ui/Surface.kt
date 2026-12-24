@@ -158,10 +158,12 @@ object Surface {
         // Thickness, on the shared style so every button inherits it: the body turns from a lit
         // top to a darker bottom, the top rim catches the light and the bottom rim goes dark. That
         // is what makes a capsule read as a solid piece rather than a drawn outline.
-        val lit = if (fill == SECONDARY_FILL) 0x40FFFFFF else 0x66FFFFFF
-        val bodyBottom = if (fill == SECONDARY_FILL) 0x5E14171C else fill
+        // It has to read at arm's length, not by comparing two frames: the top is lit hard, the
+        // body falls away to nearly black at the bottom, and the bottom rim is a dark line.
+        val lit = if (fill == SECONDARY_FILL) 0x8CFFFFFF.toInt() else 0xB3FFFFFF.toInt()
+        val bodyBottom = if (fill == SECONDARY_FILL) 0x3D14171C else fill
         return RowDrawable(
-            fill, bodyBottom, 0f, lit, 0x1A000000, d * 1.0f, 0x1FFFFFFF, false, d,
+            fill, bodyBottom, 0f, lit, 0x4D000000, d * 1.5f, 0x2EFFFFFF, false, d,
             radiusFraction = 0.5f, maxRadiusPx = MAX_ROUNDING_DP * d
         )
     }
