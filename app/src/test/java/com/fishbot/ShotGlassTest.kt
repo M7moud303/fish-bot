@@ -115,4 +115,56 @@ class ShotGlassTest {
         com.fishbot.ui.CardBlur.forceCapture(a)
         shot(decor, "glass-rows-behind-card.png")
     }
+
+    /**
+     * The gold, stepped down. At 0x26 the gold is 85% of what the eye sees over the capture, so the
+     * rows cannot read through it however strong the capture is. This draws the same scrolled frame
+     * at five gold alphas so the frame where the rows first read through the card can be picked by
+     * looking, not by arithmetic.
+     *
+     * If all five frames come out identical the card is not showing a capture at all - it is the
+     * solid plate, which is what a capture that returned null falls back to, and the number printed
+     * below says how many captures happened.
+     */
+    @Test
+    fun goldSteps() {
+        com.fishbot.ui.NavTrace.enabled = false
+        com.fishbot.ui.PageTransition.enabled = false
+        com.fishbot.ui.CardBlur.enabled = true
+        seedEvents(6)
+
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        val decor = a.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        val list = findScroll(decor) ?: error("no scroll view in the page")
+        list.scrollTo(0, (240 * dm.density).toInt())
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue("the list did not scroll, so no row is behind the card", list.scrollY > 0)
+
+        com.fishbot.ui.PageGlass.of(list)?.captureNow()
+        val page = com.fishbot.ui.PageGlass.of(list)?.bitmap
+        println(
+            "GOLD pageGlass=" + (page?.let { it.width.toString() + "x" + it.height } ?: "null") +
+                " pageCaptures=" + com.fishbot.ui.PageGlass.captures +
+                " cardCaptures=" + com.fishbot.ui.CardBlur.captures +
+                " scrollY=" + list.scrollY
+        )
+        for (gold in intArrayOf(0x26, 0x1C, 0x14, 0x0C, 0x00)) {
+            com.fishbot.ui.GoldPlate.goldAlpha = gold
+            com.fishbot.ui.CardBlur.forceCapture(a)
+            decor.invalidate()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            shot(decor, "glass-gold-%02x.png".format(gold))
+        }
+    }
 }

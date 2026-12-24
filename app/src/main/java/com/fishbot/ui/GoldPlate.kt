@@ -34,6 +34,15 @@ class GoldPlate(
     companion object {
         /** His curvature, as the superellipse exponent the squircle is drawn from. */
         const val CURVATURE = 4.6f
+
+        /**
+         * The warm gold over the glass, as an alpha. His spec has it at 0x26, and at 0x26 it is what
+         * covers the blurred rows: 15% of the card's colour over the capture is 85% of what the eye
+         * sees. The knob is here so a render can step it down and show where the rows first read
+         * through the card, instead of guessing at a number.
+         */
+        @JvmField
+        var goldAlpha: Int = 0x26
         /**
          * The card's thickness, in dp: how far the face sits above the slab's bottom edge. It was
          * five, which at 3x is a 15px slab of near-flat dark under the face and read as the card
@@ -162,8 +171,10 @@ class GoldPlate(
         // The body: near-black with a brown undertone, at the alpha his spec gives it.
         body.color = 0x14110A or (((0xCC * bodyAlpha).toInt().coerceIn(0, 255)) shl 24)
 
-        // The warm gold in the glass: #26D4AF37, a tint rather than a colour.
-        tint.color = 0x26D4AF37
+        // The warm gold in the glass: #D4AF37 at whatever alpha the gold is set to. The colour is
+        // opaque here and the alpha is applied at draw time, so stepping the gold down is a redraw
+        // and not a rebuild of every paint in the card.
+        tint.color = 0xFFD4AF37.toInt()
 
         // One soft band of light across the top, gone by 35% of the height.
         // Tighter and a step brighter than the first pass: the light sits on the surface instead
@@ -324,6 +335,7 @@ class GoldPlate(
         val save = canvas.save()
         canvas.clipPath(faceShape)
         canvas.drawPath(faceShape, body)
+        tint.alpha = (goldAlpha * (alphaValue / 255f)).toInt().coerceIn(0, 255)
         canvas.drawPath(faceShape, tint)
         canvas.drawPath(faceShape, sheen)
         canvas.drawPath(faceShape, shade)
@@ -334,7 +346,10 @@ class GoldPlate(
         canvas.restoreToCount(save)
     }
 
+    private var alphaValue = 255
+
     override fun setAlpha(alpha: Int) {
+        alphaValue = alpha
         body.alpha = alpha
         tint.alpha = alpha
         sheen.alpha = alpha
