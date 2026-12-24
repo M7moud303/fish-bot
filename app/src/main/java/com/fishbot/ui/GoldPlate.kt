@@ -177,7 +177,11 @@ class GoldPlate(
         // rebuilt in one place and read in another - and it went dark twice tonight without anyone
         // touching it. A gold body is one object with one owner: lit at the top edge, thinner
         // through the middle so the page still reads through the glass, deeper at the bottom.
-        val bodyA = ((0xE6 * bodyAlpha).toInt()).coerceIn(0, 255)
+        // 80%: the gold has to carry the face. It was being multiplied by bodyAlpha - 0.5 for the
+        // glass plate - so the gold arrived at 45% over the page's floor and read as charcoal, which
+        // is what he saw. The capture still shows through the remaining 20%, and the middle stop is
+        // thinner still, so it is gold in glass rather than paint.
+        val bodyA = 0xCC
         body.color = 0
         body.shader = LinearGradient(
             rect.left, faceRect.top, rect.left, faceRect.bottom,
