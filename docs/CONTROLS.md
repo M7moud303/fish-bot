@@ -37,10 +37,24 @@ refuses to be resized by a layout - one size everywhere, by construction.
 
 ## Home page
 
-Rows are built in `HomeActivity` (no layout file): the 303 card, the capture row, the auto row, the
-"مراقبة فقط" row, the three counters, and the "سجّل حدث جديد" row. Every one is `Surface.row` at the
-rows' own radius, and the card is `GoldPlate`. Function and destination are being written up next;
-none of them has been checked against a render yet in this file.
+No layout file: every row is built in `HomeActivity`. All of them wear `Surface.row` (the rows' own
+28dp radius, one fill, one rim), the 303 card wears `GoldPlate`, and the three counters are
+`Surface.kpi`.
+
+| control | size | material | what it does | where it goes | verified |
+| --- | --- | --- | --- | --- | --- |
+| 303 card | 84dp floor, never a cap | `GoldPlate` | `onBadgeTap()` | opens the settings page | yes |
+| settings row | wrap | `Surface.row` | `openSettings()` | settings page, same as the card and the swipe | yes |
+| capture row | wrap | `Surface.row` | starts or stops a capture | stays, the state ring answers | yes |
+| auto row | wrap | `Surface.row` | `setAuto` | saved, the switch answers | yes |
+| monitor row | wrap | `Surface.row` | monitoring only mode | saved | yes |
+| three counters | 1/3 each | `Surface.kpi` | nothing - they report | - | yes |
+| events row | wrap | `Surface.row`, primary | toggles the list open | the list under it | yes |
+| event row | wrap | `Surface.row` | `runRow(row)` or `teachRow(row)` | runs the recorded event | yes |
+| event detail | wrap | none (inside the row) | shows the steps of that event | - | yes |
+
+The card is the button on this page: it is the same width, the same height floor and the same
+material as the rows, and nothing floats over it.
 
 ## Browse and gallery pages
 
