@@ -976,7 +976,8 @@ class IosLiquidGlassCard(
          */
         fun applyBackdropBlur(backdropView: View, blurRadiusPx: Float = 28f, saturation: Float = 1.4f) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val blur = RenderEffect.createBlurEffect(blurRadiusPx, blurRadiusPx, Shader.TileMode.MIRROR)
+                val r = renderBlurRadius(blurRadiusPx)
+                val blur = RenderEffect.createBlurEffect(r, r, Shader.TileMode.MIRROR)
                 val sat = ColorMatrix().apply { setSaturation(saturation) }
                 val vibrancy = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(sat))
                 backdropView.setRenderEffect(RenderEffect.createChainEffect(blur, vibrancy))
@@ -1248,9 +1249,8 @@ object ProBlurGlass {
         level: FrostLevel = FrostLevel.REGULAR
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val blur = RenderEffect.createBlurEffect(
-                level.blurPx, level.blurPx, Shader.TileMode.MIRROR
-            )
+            val r = renderBlurRadius(level.blurPx)
+            val blur = RenderEffect.createBlurEffect(r, r, Shader.TileMode.MIRROR)
             val satMatrix = ColorMatrix().apply { setSaturation(level.saturation) }
             val sat = RenderEffect.createColorFilterEffect(ColorMatrixColorFilter(satMatrix))
             targetBackdropView.setRenderEffect(RenderEffect.createChainEffect(blur, sat))
@@ -1845,3 +1845,15 @@ class GestureRecorderView(context: Context) : View(context) {
         }
     }
 }
+
+/**
+ * The radius RenderEffect actually needs for a design radius.
+ *
+ * Android's blur radius is not a Gaussian sigma: AOSP converts every RenderEffect blur with
+ * sigma = 0.57735 * radius + 0.5 (frameworks/base/libs/hwui/utils/Blur.cpp), so a radius of 24
+ * renders as sigma 14.4 - about 1.7x weaker than the number says. A design value of 24 means
+ * sigma 24, so what the API wants is (24 - 0.5) / 0.57735. One conversion, in one place, so the
+ * radii in the kit keep meaning what they were designed to mean.
+ */
+private fun renderBlurRadius(designPx: Float): Float =
+    ((designPx - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
