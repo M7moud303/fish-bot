@@ -263,7 +263,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                 // The layer starts below the card and fades to nothing: nothing at the page's top,
                 // nothing at the card's own bottom edge, its full 35% just under the card, then a
                 // gradient down to zero. It reads as the card's cast shadow on the page.
-                intArrayOf(0x00000000, 0x00000000, 0x4D14171C, 0x00000000),
+                intArrayOf(0x00000000, 0x00000000, 0xE612151B.toInt(), 0x00000000),
                 floatArrayOf(0f, t, t + (1f - t) * 0.12f, 1f),
                 Shader.TileMode.CLAMP
             )
