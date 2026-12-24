@@ -1972,6 +1972,13 @@ private class TopScrim(context: android.content.Context) : View(context) {
 
     private val paint = android.graphics.Paint().apply { color = BAND }
 
+    init {
+        // A plain View is WILL_NOT_DRAW, so onDraw is never called and the band never appears -
+        // which is why the layer he asked for was missing from the render while every number in it
+        // was right.
+        setWillNotDraw(false)
+    }
+
     override fun onDraw(canvas: android.graphics.Canvas) {
         val end = bottomPx.coerceIn(1f, height.toFloat())
         if (end <= 1f || width <= 0) return

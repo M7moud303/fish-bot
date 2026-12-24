@@ -179,7 +179,23 @@ class GoldPlate(
         // opaque here and the alpha is applied at draw time, so stepping the gold down is a redraw
         // and not a rebuild of every paint in the card.
         // The rim's gold, not the darker #D4AF37: one family with the numeral and the edge.
-        tint.color = 0xFFF5D77A.toInt()
+        // A gradient, not a flat field: the top edge catches the light and the face falls away
+        // below it, which is what makes it read as a surface instead of painted metal. The middle
+        // is the thinnest part of the gold on purpose - that is where the page shows through the
+        // glass - and the bottom picks up again so the card has a floor.
+        val g0 = goldAlpha
+        fun g(a: Int): Int = (g0 * a / 100).coerceIn(0, 255)
+        tint.shader = LinearGradient(
+            rect.left, faceRect.top, rect.left, faceRect.bottom,
+            intArrayOf(
+                android.graphics.Color.argb(g(110), 0xF5, 0xD7, 0x7A),
+                android.graphics.Color.argb(g(55), 0xF5, 0xD7, 0x7A),
+                android.graphics.Color.argb(g(35), 0xF5, 0xD7, 0x7A),
+                android.graphics.Color.argb(g(62), 0xF5, 0xD7, 0x7A)
+            ),
+            floatArrayOf(0f, 0.18f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
 
         // One soft band of light across the top, gone by 35% of the height.
         // Tighter and a step brighter than the first pass: the light sits on the surface instead
@@ -340,7 +356,8 @@ class GoldPlate(
         val save = canvas.save()
         canvas.clipPath(faceShape)
         canvas.drawPath(faceShape, body)
-        tint.alpha = (goldAlpha * (alphaValue / 255f)).toInt().coerceIn(0, 255)
+        // The gradient carries the gold's alphas; the paint's own alpha only carries the view's.
+        tint.alpha = alphaValue.coerceIn(0, 255)
         canvas.drawPath(faceShape, tint)
         canvas.drawPath(faceShape, sheen)
         canvas.drawPath(faceShape, shade)
