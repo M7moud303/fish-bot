@@ -59,6 +59,15 @@ data class FlowEvent(
      */
     val confirmGoneAfter: Int? = null,
     /**
+     * True when this event is a stage being played, not the doorway that opens it.
+     *
+     * A stage has to be seen to its end screen before the next one may start - that is the game's
+     * rule, not a preference - so an event that teaches no end screen is one that can never finish.
+     * A path event is a doorway: it ends where the stage begins, and it is not expected to finish
+     * anything.
+     */
+    val mustFinish: Boolean = false,
+    /**
      * Why this event cannot be played as it stands, or null when it can. A shared step it references
      * that is neither in the library nor beside the ref leaves a hole in the path, and a path with a
      * hole in it is never played: the event is named in the log instead of tapping on a guess.
