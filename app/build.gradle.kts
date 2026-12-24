@@ -87,6 +87,11 @@ android {
         // filesystem, and on a CI runner they fail for those reasons rather than for the app's.
         // Excluded by name so `gradle test` is a real signal on CI, and run locally when a render
         // is what is wanted.
+        // Conditional on -PwithRenders: Gradle combines a build-script filter with a --tests
+        // argument and the exclude wins, so a plain --tests 'com.fishbot.Shot*' would select
+        // nothing. One build file, two modes: `gradle testDebugUnitTest` gates, and
+        // `gradle testDebugUnitTest -PwithRenders` produces the pictures.
+        if (!project.hasProperty("withRenders")) {
         unitTests.all {
             it.filter {
                 excludeTestsMatching("com.fishbot.ShotTest")
@@ -101,6 +106,7 @@ android {
                 excludeTestsMatching("com.fishbot.DialogShotsTest")
                 excludeTestsMatching("com.fishbot.GalleryShotTest")
             }
+        }
         }
         // Robolectric reads the real manifest, resources and assets, which is what makes the
         // accessibility config and the game profile testable.
