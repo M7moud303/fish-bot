@@ -85,7 +85,12 @@ class FlowRunner(
     private var runStartedAt = 0L
     private var lastTapAt = 0L
     private var repeatsThisStep = 0
-    private var lastSignature = 0L
+    /**
+     * The screen as it was when the last touch left, small, so the next frame can be asked whether
+     * that touch changed anything. It is a scaled copy because the capture bitmap is reused: keeping
+     * a reference to it would compare a frame with itself.
+     */
+    private var beforeTouch: Bitmap? = null
     private var unchangedTaps = 0
     private val actionTimes = ArrayDeque<Long>()
     private var aborted = false
@@ -117,23 +122,6 @@ class FlowRunner(
         },
         onlyId = onlyEventId
     )
-
-    /** Coarse fingerprint of the screen: cheap, and enough to tell "nothing happened" apart. */
-    private fun signature(screen: Bitmap): Long {
-        var hash = 17L
-        val stepX = (screen.width / 8).coerceAtLeast(1)
-        val stepY = (screen.height / 8).coerceAtLeast(1)
-        var x = stepX / 2
-        while (x < screen.width) {
-            var y = stepY / 2
-            while (y < screen.height) {
-                hash = hash * 31 + screen.getPixel(x, y)
-                y += stepY
-            }
-            x += stepX
-        }
-        return hash
-    }
 
     /**
      * Ends the run and leaves the screen to him. The event is marked محل نظر with the reason, and
@@ -189,6 +177,22 @@ class FlowRunner(
         nextEvent()
     }
 
+    /**
+     * Keeps a small copy of the screen the touch was made on. Small on purpose: the comparison only
+     * needs to know which part of the screen moved, and a full-resolution copy per touch is 4 MB the
+     * capture thread cannot spare.
+     */
+    private fun rememberTouch(screen: Bitmap) {
+        beforeTouch?.recycle()
+        beforeTouch = try {
+            val w = 180
+            val h = (screen.height.toFloat() * w / screen.width).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(screen, w, h, false)
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
     /** Is this event's own picture on the screen right now? */
     private fun onScreen(screen: Bitmap, member: QueueMember): Boolean {
         val entry = member.entry ?: return false
@@ -211,7 +215,8 @@ class FlowRunner(
         // first one's last screen signature and its tap count, so it could abort on its first tap
         // for "the screen has not changed" when the screen had changed all along.
         unchangedTaps = 0
-        lastSignature = 0L
+        beforeTouch?.recycle()
+        beforeTouch = null
         lastTapAt = 0L
         actionTimes.clear()
         // Bound once: the event is read three times below, and the !! pair used to re-read a field
@@ -370,26 +375,35 @@ class FlowRunner(
                         abort("عدد الدوسات في الدقيقة عدّى $maxActionsPerMinute")
                         return
                     }
-                    // Nothing changed after the last touches: stop instead of repeating.
-                    val sig = signature(screen)
-                    if (lastTapAt != 0L) {
-                        if (sig == lastSignature) {
-                            unchangedTaps++
-                            if (unchangedTaps >= unchangedTapsToAbort) {
-                                abort("الشاشة مش بتتغير بعد الدوس — وقفت بدل ما أعيد")
-                                return
+                    // Did the last touch change anything? Judged on where the screen changed, not
+                    // on a hash of sixty-four pixels spread over the whole screen: a game that
+                    // redraws its background moved the hash with nothing happening, and a small
+                    // button changing under a busy screen left the hash alone. Both readings were
+                    // wrong in opposite directions, and neither said where.
+                    val before = beforeTouch
+                    if (lastTapAt != 0L && before != null) {
+                        val diff = ScreenDiff.changedCentre(before, screen)
+                        when {
+                            diff.ok -> unchangedTaps = 0
+                            diff.changed == 0 -> {
+                                unchangedTaps++
+                                if (unchangedTaps >= unchangedTapsToAbort) {
+                                    abort("الشاشة مش بتتغير بعد الدوس — وقفت بدل ما أعيد")
+                                    return
+                                }
                             }
-                        } else {
-                            unchangedTaps = 0
+                            // It changed, but not in one place: a screen transition is a change,
+                            // and stopping there would end a run on a page that did move.
+                            else -> unchangedTaps = 0
                         }
                     }
-                    lastSignature = sig
                     if (!TapGate.allow(nowMs, repeatStep = step.repeat)) {
                         status = "${event.name} • ${step.id} (مستني)"
                         return
                     }
                     if (tap(x, y)) {
                         lastTapAt = nowMs
+                        rememberTouch(screen)
                         actionTimes.addLast(nowMs)
                         log("دوس ${step.id} (${match.score.toString().take(4)})")
                         if (!step.repeat) advanceStep()

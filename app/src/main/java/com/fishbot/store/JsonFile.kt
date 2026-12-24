@@ -30,6 +30,33 @@ fun File.writeJsonAtomic(text: String) = writeAtomic { out -> out.write(text.toB
 /** Same contract for a binary file such as the account identity image. */
 fun File.writeBytesAtomic(bytes: ByteArray) = writeAtomic { out -> out.write(bytes) }
 
+/**
+ * Read, change and write one JSON file as one step, under that file's lock.
+ *
+ * Two writers that each read the document, change their own part and write the whole thing back lose
+ * each other's changes: the one that writes last puts back everything it read, including the part
+ * the other had just changed. That is how a run aborting while a teach was landing could put the old
+ * steps back over a fresh teach. Here the read and the write happen under the same lock, so the only
+ * change that lands is the one made against the file as it is at that moment.
+ *
+ * A missing or unreadable file is left alone and reported as false.
+ */
+fun File.updateJsonAtomic(change: (org.json.JSONObject) -> Unit): Boolean = synchronized(lockFor(absoluteFile.path)) {
+    val current = try {
+        if (!isFile) return@synchronized false
+        org.json.JSONObject(readText())
+    } catch (e: Exception) {
+        return@synchronized false
+    }
+    change(current)
+    try {
+        writeJsonAtomic(current.toString(2))
+        true
+    } catch (e: Exception) {
+        false
+    }
+}
+
 private inline fun File.writeAtomic(write: (FileOutputStream) -> Unit) {
     val target = absoluteFile
     val parent = target.parentFile
