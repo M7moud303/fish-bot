@@ -172,6 +172,39 @@ class DeckDoubleStartTest {
         assertEquals(2f, com.fishbot.ui.PageDeck.releaseTarget(2f, 2.2f, 6000f, 2, min), 0.001f)
     }
 
+    /**
+     * The wiring, end to end: a real event stream, the platform's own velocity tracker, the release
+     * function, the settle. This is the part that broke once and the part the pure-function test
+     * cannot cover - it starts at MotionEvent and ends at the page the deck came to rest on.
+     *
+     * 260px of a 1080px page is 24%: not past the 35% threshold, so distance alone would spring
+     * back. The events are 20ms apart, so the tracker reports about 13,000px/s and the throw
+     * commits it. Robolectric's VelocityTracker is a real estimate (LegacyVelocityTrackerStrategy,
+     * 200ms horizon, 10ms minimum), not a constant zero.
+     */
+    @Test
+    fun aBackFlickCommitsOnItsSpeedAlone() {
+        val d = deck()
+        d.setProgressForTest(1f)
+        assertEquals("the deck is on settings", 1, d.currentPage)
+        down(d, 800f, 900f)
+        move(d, 540f, 900f)
+        up(d, 540f, 900f)
+        settleToRest(d)
+        assertEquals("the throw carried it back, not the distance", 0f, d.pos, 0.001f)
+    }
+
+    /** The same wiring the other way: a short throw forward opens the page above. */
+    @Test
+    fun aForwardFlickCommitsOnItsSpeedAlone() {
+        val d = deck()
+        down(d, 200f, 900f)
+        move(d, 460f, 900f)
+        up(d, 460f, 900f)
+        settleToRest(d)
+        assertEquals("the throw carried it in", 1f, d.pos, 0.001f)
+    }
+
     /** The page a running move is travelling to was torn out of the window, mid-move. */
     @Test
     fun aPageTheMoveIsHeadingForIsNotTornDown() {

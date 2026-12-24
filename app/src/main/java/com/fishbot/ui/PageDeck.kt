@@ -56,13 +56,24 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     var ready = false
         private set
 
-    private val slop = ViewConfiguration.get(activity).scaledTouchSlop
+    /**
+     * How far a finger must travel before this deck takes it.
+     *
+     * The platform's own paging slop (16dp), not the 8dp of a tap: this is the number Android uses
+     * for exactly this decision, and it is overlaid per device, so reading it is also the only way
+     * to be right on a phone that is not the one this was written on.
+     */
+    private val slop = ViewConfiguration.get(activity).scaledPagingTouchSlop
     private val minVelocity = ViewConfiguration.get(activity).scaledMinimumFlingVelocity.toFloat()
+    /** The platform's ceiling on a throw, so a wild release cannot ask for a speed no finger has. */
+    private val maxVelocity = ViewConfiguration.get(activity).scaledMaximumFlingVelocity.toFloat()
     private var tracking = false
     private var dragging = false
     private var downX = 0f
     private var downY = 0f
     private var startPos = 0f
+    /** The finger the drag belongs to. A second finger landing or leaving must not move the deck. */
+    private var activePointer = -1
     private var width = 1
     private var velocity: VelocityTracker? = null
 
@@ -241,6 +252,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 // The move is not stopped here any more: it keeps running under the finger until
                 // the finger actually drags (see beginDrag), so a tap during a move never leaves
                 // the deck frozen between two pages.
+                activePointer = ev.getPointerId(0)
                 downX = ev.x
                 downY = ev.y
                 startPos = pos
@@ -257,10 +269,15 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 if (!tracking) return false
                 velocity?.addMovement(ev)
                 if (dragging) return true
-                if (claimsTheFinger(ev.x - downX, ev.y - downY)) {
-                    beginDrag(ev.x, ev.y)
+                val x = xOf(ev)
+                if (claimsTheFinger(x - downX, yOf(ev) - downY)) {
+                    beginDrag(x, yOf(ev))
                     return true
                 }
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // A second finger is not part of this drag: the one that landed first owns it.
+                return dragging
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 // A tap that never became a drag still ends here: the tracker and the tracking
@@ -289,40 +306,69 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
+                val x = xOf(ev)
                 if (!dragging) {
-                    if (!claimsTheFinger(ev.x - downX, ev.y - downY)) return true
-                    beginDrag(ev.x, ev.y)
+                    if (!claimsTheFinger(x - downX, yOf(ev) - downY)) return true
+                    beginDrag(x, yOf(ev))
                 }
                 // 1:1, and with the finger: settings sits off the LEFT edge, so a rightward drag is
                 // what pulls it in, and the pages travel the way the finger does. This was the
                 // subtraction - a leftward drag moved everything rightward, against the finger.
-                setPos(startPos + (ev.x - downX) / width.toFloat())
+                setPos(startPos + (x - downX) / width.toFloat())
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (!dragging) {
-                    tracking = false
-                    velocity?.recycle()
-                    velocity = null
-                    return false
-                }
-                val tracker = velocity
-                tracker?.computeCurrentVelocity(1000)
-                val vx = tracker?.xVelocity ?: 0f
-                // One decision, in one function, so it can be tested without a gesture: see
-                // releaseTarget.
-                val target = releaseTarget(startPos, pos, vx, slots.size - 1, minVelocity)
-                tracking = false
-                dragging = false
-                tracker?.recycle()
-                velocity = null
-                if (kotlin.math.abs(target - pos) > 0.0001f) {
-                    settle(target, NavTrace.Source.SWIPE, releaseVelocity = vx)
-                }
+                release()
+                return true
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                // The finger the drag belongs to left, even though another one is still down. The
+                // drag ends here with the speed of the finger that was actually moving the page;
+                // following the remaining finger would jump the page to wherever it happens to be.
+                if (ev.getPointerId(ev.actionIndex) == activePointer) release()
                 return true
             }
         }
         return false
+    }
+
+    /** The active finger's position, whatever other fingers are on the screen. */
+    private fun xOf(ev: MotionEvent): Float {
+        val i = ev.findPointerIndex(activePointer)
+        return if (i >= 0) ev.getX(i) else ev.x
+    }
+
+    private fun yOf(ev: MotionEvent): Float {
+        val i = ev.findPointerIndex(activePointer)
+        return if (i >= 0) ev.getY(i) else ev.y
+    }
+
+    /**
+     * The finger let go: decide where the drag lands and finish the move there.
+     *
+     * One place, used by a lift and by the active finger leaving a multi-touch gesture, so the two
+     * cannot decide differently.
+     */
+    private fun release() {
+        if (!dragging) {
+            tracking = false
+            velocity?.recycle()
+            velocity = null
+            return
+        }
+        val tracker = velocity
+        tracker?.computeCurrentVelocity(1000)
+        // A throw faster than the platform's ceiling is not a throw, it is a misread.
+        val vx = (tracker?.xVelocity ?: 0f).coerceIn(-maxVelocity, maxVelocity)
+        // One decision, in one function, so it can be tested without a gesture: see releaseTarget.
+        val target = releaseTarget(startPos, pos, vx, slots.size - 1, minVelocity)
+        tracking = false
+        dragging = false
+        tracker?.recycle()
+        velocity = null
+        if (kotlin.math.abs(target - pos) > 0.0001f) {
+            settle(target, NavTrace.Source.SWIPE, releaseVelocity = vx)
+        }
     }
 
     /**
