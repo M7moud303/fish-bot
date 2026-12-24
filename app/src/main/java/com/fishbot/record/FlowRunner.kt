@@ -399,8 +399,24 @@ class FlowRunner(
                     // button changing under a busy screen left the hash alone. Both readings were
                     // wrong in opposite directions, and neither said where.
                     val before = beforeTouch
-                    if (lastTapAt != 0L && before != null) {
-                        val diff = ScreenDiff.changedCentre(before, screen)
+                    // The copy kept for the comparison is 180 pixels wide; the frame it is compared
+                    // with is the full capture. Comparing them directly answers "different
+                    // dimensions" every time, and the code below reads that as "nothing changed" -
+                    // so every tap counted as dead and a run stopped itself after three of them.
+                    // The frame is brought down to the copy's size first.
+                    val after = if (before == null) {
+                        null
+                    } else if (before.width == screen.width && before.height == screen.height) {
+                        screen
+                    } else {
+                        try {
+                            Bitmap.createScaledBitmap(screen, before.width, before.height, false)
+                        } catch (e: Throwable) {
+                            null
+                        }
+                    }
+                    if (lastTapAt != 0L && before != null && after != null) {
+                        val diff = ScreenDiff.changedCentre(before, after)
                         // Where the change was, as well as whether there was one. A change that
                         // happened somewhere other than the thing this step tapped is not proof the
                         // tap landed, and it is not proof it did not either: a page that opens
@@ -410,11 +426,14 @@ class FlowRunner(
                         // needs nothing new stored with the step. A step taught before any of this
                         // existed has a picture, so it has a region too - which is why there is no
                         // exemption path and no step that silently skips the reading.
+                        // The box the matcher reports is in the capture's own pixels; the copy the
+                        // comparison runs on is smaller by a known factor.
+                        val k = after.width.toFloat() / screen.width
                         val atTap = ScreenDiff.changedIn(
-                            before, screen,
-                            (match.x - tapRegionPad).toInt(), (match.y - tapRegionPad).toInt(),
-                            (match.x + match.width + tapRegionPad).toInt(),
-                            (match.y + match.height + tapRegionPad).toInt()
+                            before, after,
+                            ((match.x - tapRegionPad) * k).toInt(), ((match.y - tapRegionPad) * k).toInt(),
+                            ((match.x + match.width + tapRegionPad) * k).toInt(),
+                            ((match.y + match.height + tapRegionPad) * k).toInt()
                         )
                         onAttempt?.invoke(
                             event.id, step.id, stepRetries + 1, null, step.threshold,
@@ -438,6 +457,7 @@ class FlowRunner(
                             // and stopping there would end a run on a page that did move.
                             else -> unchangedTaps = 0
                         }
+                        if (after !== screen) after.recycle()
                     }
                     if (!TapGate.allow(nowMs, repeatStep = step.repeat)) {
                         status = "${event.name} • ${step.id} (مستني)"
