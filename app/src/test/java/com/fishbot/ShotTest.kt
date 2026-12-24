@@ -1010,7 +1010,7 @@ class ShotTest {
         behind.window.decorView.layout(0, 0, w, h)
         settle()
         draw(behind.window.decorView, w, h, Render.path("shot-glass-source.png"))
-        val page = android.graphics.BitmapFactory.decodeRender.file("shot-glass-source.png")
+        val page = android.graphics.BitmapFactory.decodeFile(Render.path("shot-glass-source.png"))
         println("glass backdrop adopted: " + PageBackdrop.adopt(page, w))
 
         for (variant in 0..2) {
