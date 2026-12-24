@@ -123,8 +123,13 @@ class GlassSwitch @JvmOverloads constructor(
         // near-white on a near-black page is the one thing on the screen that belonged to no other
         // material - the switch is the mark, so it wears the mark's gold when it is on.
         val on = checkedState
-        val top: Int = if (on) 0xE6E4C86B.toInt() else 0x2EFFFFFF
-        val bottom: Int = if (on) 0xCC9C7A2A.toInt() else 0x14FFFFFF
+        // The on-state is the card's gold, not a brighter one: measured against the card beside it,
+        // the first gold came out at (183,158,82) against the card's brightest edge line at
+        // (111,88,29) - nearly three times it, which reads as plastic next to metal. It is now built
+        // around (120,100,45) at the seam and darker at the bottom, so it is brighter than the
+        // card's face and never brighter than the card's own metal.
+        val top: Int = if (on) 0xF278642D.toInt() else 0x2EFFFFFF
+        val bottom: Int = if (on) 0xF23E3214.toInt() else 0x14FFFFFF
         trackPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(top, bottom),
@@ -133,7 +138,7 @@ class GlassSwitch @JvmOverloads constructor(
         )
         rimPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
-            if (checkedState) intArrayOf(0xF2F5D77A.toInt(), 0x998A6A1E.toInt(), 0xC4D4AF37.toInt())
+            if (checkedState) intArrayOf(0xCC9C8446.toInt(), 0x66503C12.toInt(), 0x999C8446.toInt())
             else intArrayOf(0xAFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF),
             floatArrayOf(0f, 0.5f, 1f),
             android.graphics.Shader.TileMode.CLAMP

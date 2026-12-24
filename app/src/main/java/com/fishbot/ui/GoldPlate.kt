@@ -52,6 +52,19 @@ class GoldPlate(
          */
         @JvmStatic
         fun faceCentreShiftPx(density: Float): Float = thicknessPx(density) / 2f
+
+        /**
+         * Extra lift on top of the geometric one, in dp. Measured against the render: centring on
+         * the face still left the digits 3.2dp low, because the eye reads the lit top of the face
+         * as the top of the object. Three dp is what the measurement asked for.
+         */
+        @JvmStatic
+        var contentLiftDp: Float = 3f
+
+        /** The total shift a gold card's content takes, geometry plus the measured lift. */
+        @JvmStatic
+        fun contentShiftPx(density: Float): Float =
+            faceCentreShiftPx(density) + contentLiftDp * density
     }
 
     /** The thickness in pixels, at least 2px so it survives a low-density screen. */
@@ -128,16 +141,12 @@ class GoldPlate(
         }
         // The side is a metal, not a shadow: the gold's own family, darker than the face, deepest
         // where it turns away at the bottom.
-        // Two stops with a real distance between them, anchored to the band's own top and bottom.
-        // Three stops over a 5dp band gave the shader almost no room to interpolate and the band
-        // measured flat, which reads as a border rather than as a side. The colour is set as well as
-        // the shader, so a shader that fails still paints bronze instead of black.
-        slab.color = 0xFF6B4E12.toInt()
-        slab.shader = LinearGradient(
-            rect.left, faceRect.bottom, rect.left, rect.bottom,
-            intArrayOf(0xF2B08C2E.toInt(), 0xF2241A08.toInt()),
-            floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
-        )
+        // No shader for the side: the band is painted as a stack of thin slices whose colour is
+        // mixed by hand from the seam colour down to the bottom one. Two shaders in a row measured
+        // flat on the device across a 5dp band, and a side that does not darken downward is a
+        // border. Slices cannot fail: every pixel is a colour this code computed.
+        slab.shader = null
+        slab.color = 0xFF8A6A1E.toInt()
 
         // The body: near-black with a brown undertone, at the alpha his spec gives it.
         body.color = 0x14110A or (((0xCC * bodyAlpha).toInt().coerceIn(0, 255)) shl 24)
@@ -210,6 +219,40 @@ class GoldPlate(
     private val densityPx: Float
         get() = density.coerceAtLeast(1f)
 
+    /**
+     * The card's side, from the seam under the face down to the slab's bottom edge, as a stack of
+     * slices. The seam is the brightest part of the side - it is where the light that lit the face
+     * leaves it - and the bottom is the darkest.
+     */
+    private fun drawSide(canvas: Canvas) {
+        val top = faceRect.bottom
+        val h = rect.bottom - top
+        if (h <= 0f) return
+        val slices = 8
+        for (i in 0 until slices) {
+            val t = i / (slices - 1).toFloat()
+            // The seam is the card's own edge-line gold (111,88,29), the brightest metal the card
+            // has; the bottom is almost black. A side brighter than the face's own edge would read
+            // as a border, which is the thing this whole change is meant to stop looking like.
+            slab.color = mix(0xFF6F581D.toInt(), 0xFF1E1808.toInt(), t)
+            val y0 = top + h * i / slices
+            val y1 = top + h * (i + 1) / slices
+            canvas.drawRect(rect.left, y0, rect.right, y1 + 1f, slab)
+        }
+    }
+
+    /** A straight mix of two colours, used for the side so nothing depends on a shader. */
+    private fun mix(from: Int, to: Int, t: Float): Int {
+        val u = t.coerceIn(0f, 1f)
+        fun c(a: Int, b: Int) = (a + (b - a) * u).toInt().coerceIn(0, 255)
+        return android.graphics.Color.argb(
+            c(android.graphics.Color.alpha(from), android.graphics.Color.alpha(to)),
+            c(android.graphics.Color.red(from), android.graphics.Color.red(to)),
+            c(android.graphics.Color.green(from), android.graphics.Color.green(to)),
+            c(android.graphics.Color.blue(from), android.graphics.Color.blue(to))
+        )
+    }
+
     override fun draw(canvas: Canvas) {
         build()
         if (shape.isEmpty) return
@@ -228,7 +271,7 @@ class GoldPlate(
         val slabSave = canvas.save()
         canvas.clipPath(shape)
         canvas.clipRect(rect.left, faceRect.bottom, rect.right, rect.bottom)
-        canvas.drawPath(shape, slab)
+        drawSide(canvas)
         // The slab's own edge, so the side face ends in metal instead of in nothing.
         canvas.drawLine(
             rect.left + cornerR, rect.bottom - sw / 2f,

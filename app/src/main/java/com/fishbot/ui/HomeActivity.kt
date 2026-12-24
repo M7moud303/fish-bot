@@ -459,7 +459,7 @@ class HomeActivity : Activity(), PageHost {
         row.background = GoldPlate(density)
         // The autopilot card is a slab too, so its content moves up to the face by the same half
         // thickness the 303 card's does - one rule, every gold card.
-        val faceShift = GoldPlate.faceCentreShiftPx(density)
+        val faceShift = GoldPlate.contentShiftPx(density)
         (row as? ViewGroup)?.let { group ->
             for (i in 0 until group.childCount) group.getChildAt(i).translationY = -faceShift
         }
@@ -587,7 +587,7 @@ class HomeActivity : Activity(), PageHost {
         // The card is a slab: its face is half a thickness above the view's centre, so content
         // centred in the view sits low on the face. The digits and the stop mark move up by that
         // half thickness and land on the face, which is the surface they are drawn on.
-        badgeRow.translationY = -GoldPlate.faceCentreShiftPx(resources.displayMetrics.density)
+        badgeRow.translationY = -GoldPlate.contentShiftPx(resources.displayMetrics.density)
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true
