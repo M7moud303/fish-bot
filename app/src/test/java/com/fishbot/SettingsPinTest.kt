@@ -121,4 +121,40 @@ class SettingsPinTest {
             com.fishbot.ui.EdgeFogView.defaultHeightScale = 1f
         }
     }
+
+    /**
+     * The state before the corner work, from the same head and the same scroll: the band with no
+     * corner cut and the haze at its old strength. Test-only - it flips the two fields on the live
+     * views, so the picture is the old shape without touching what ships.
+     */
+    @Test
+    fun pinnedWhileScrollingOldCorner() {
+        com.fishbot.ui.AppBackdrop.hue = 226f
+        com.fishbot.ui.PageTransition.enabled = false
+        val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        val root = a.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        fog(root, a)
+        val sv = a.findViewById<android.widget.ScrollView>(com.fishbot.R.id.mainScrollView)
+        sv?.scrollTo(0, 520)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        fog(root, a)
+        val bands = ArrayList<com.fishbot.ui.EdgeFogView>()
+        fun walk(v: View) {
+            if (v is com.fishbot.ui.EdgeFogView) bands.add(v)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        bands.forEach { it.cornerRadiusPx = 0f; it.alphaScale = 1f; it.forceRefresh(a) }
+        root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        shot(root, "/tmp/render/settings-pin-oldcorner.png")
+    }
 }

@@ -4,7 +4,7 @@
     android:layout_height="match_parent"
     android:background="@android:color/transparent">
 
-    <ScrollView
+    <com.fishbot.ui.RoundedTopScrollView
         android:id="@+id/mainScrollView"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
@@ -1307,7 +1307,7 @@
                 android:orientation="vertical" />
 
         </LinearLayout>
-    </ScrollView>
+    </com.fishbot.ui.RoundedTopScrollView>
 
 
     <!-- 303 and the capture pill float on pure black. No bar, no strip, no scrim: scrolling

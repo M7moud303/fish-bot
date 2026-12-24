@@ -273,6 +273,13 @@ class SettingsPage(
         tvTagline = findViewById(R.id.tvTagline)
         pageHeader = findViewById(R.id.pageHeader)
         mainScrollView = findViewById(R.id.mainScrollView)
+        // The list starts at the card's bottom edge: cut that edge with the card's own curve, so the
+        // first row's corners are not squared off by a rectangular boundary - and so the same holds
+        // for every row that scrolls up under it.
+        (mainScrollView as? com.fishbot.ui.RoundedTopScrollView)?.let { list ->
+            list.topRadiusPx = Surface.ROW_RADIUS_DP * resources.displayMetrics.density
+            list.topInsetPx = 16 * resources.displayMetrics.density
+        }
         AppBackdrop.install(activity)
         // The way back is on the page, not behind a gesture: the same row material as everything
         // else, first in the column, so a swipe is never the only way off this screen.
