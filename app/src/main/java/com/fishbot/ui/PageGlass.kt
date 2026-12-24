@@ -72,8 +72,12 @@ object PageGlass {
             val now = System.currentTimeMillis()
             if (!force && bitmap != null && now - takenAt < MIN_GAP_MS) return
             capturing = true
+            // The capture and the publish happen under the same lock the recycles take, so a bitmap
+            // cannot be freed between being filled and being handed to the views that draw it.
             val fresh = try {
-                CardBlur.captureSource(view, BLUR)
+                synchronized(CardBlur.captureLock) {
+                    CardBlur.captureSource(view, BLUR)
+                }
             } finally {
                 capturing = false
             }

@@ -424,7 +424,11 @@ object CardBlur {
      * both come through here, so there is one capture path in the app, not two.
      */
     /** Captures one view, not the whole window: the page's content, never the band itself. */
-    fun captureView(source: View, skip: View, radius: Int = BLUR_RADIUS): Bitmap? {
+    fun captureView(source: View, skip: View, radius: Int = BLUR_RADIUS): Bitmap? = synchronized(captureLock) {
+        captureViewLocked(source, skip, radius)
+    }
+
+    private fun captureViewLocked(source: View, skip: View, radius: Int): Bitmap? {
         val alpha = skip.alpha
         skip.alpha = 0f
         val bmp = captureSource(source, radius)

@@ -110,6 +110,35 @@ class ShotGlassTest {
         println("GLASS seeded $count rows in " + dir.absolutePath)
     }
 
+    /**
+     * The recycled-bitmap race, made deterministic: capture, draw, capture again, draw again. A
+     * bitmap freed while a Canvas still holds it shows up on the second draw, and the two forced
+     * captures guarantee a recycle happens between them instead of waiting for a settle that a
+     * single-threaded harness may never schedule.
+     */
+    @Test
+    fun captureThenDrawTwice() {
+        com.fishbot.ui.CardBlur.enabled = true
+        seedEvents(6)
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        val decor = a.window.decorView
+        val list = findScroll(decor) ?: error("no scroll view in the page")
+        for (pass in 0 until 3) {
+            com.fishbot.ui.PageGlass.hostFor(list)?.captureNow(true)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            decor.measure(
+                View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+            )
+            decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+            val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
+            decor.draw(Canvas(bmp))
+            println("TWICE pass=" + pass + " ok")
+        }
+    }
+
     @Test
     fun rowsBehindTheCard() {
         com.fishbot.ui.NavTrace.enabled = false
