@@ -171,6 +171,7 @@ class HomeActivity : Activity(), PageHost {
             onForward = { openSettings(NavTrace.Source.SWIPE) },
             onBack = { closeTopPanel() }
         )
+        handleStartIntent(intent)
         val t0 = System.nanoTime()
         build()
         refresh()
@@ -1780,6 +1781,53 @@ class HomeActivity : Activity(), PageHost {
         @JvmField
         var forceList = -1
 
+        /**
+         * The bubble asked for the settings page. It used to open MainActivity - a second settings
+         * screen, the same settings reached a different way - so the app had two of them.
+         */
+        const val EXTRA_OPEN_SETTINGS = "open_settings"
+
+        /**
+         * Auto-record asked for a session: the same start the 303 card does, consent and all.
+         *
+         * Deliberately not MainActivity's "start_capture": SettingsPage reads that key from its
+         * host's intent and would ask for a second consent behind this one.
+         */
+        const val EXTRA_START_CAPTURE = "home_start_capture"
+
         private const val REQUEST_PROJECTION = 51
+    }
+
+    /**
+     * A start from outside this screen: the bubble asking for settings, or auto-record asking for a
+     * session. One app, one settings screen - these are the two intents that used to go to
+     * MainActivity instead.
+     */
+    private fun handleStartIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
+            intent.removeExtra(EXTRA_OPEN_SETTINGS)
+            openSettings(NavTrace.Source.SYSTEM)
+        }
+        if (intent.getBooleanExtra(EXTRA_START_CAPTURE, false)) {
+            intent.removeExtra(EXTRA_START_CAPTURE)
+            // The badge's own start: accessibility, safe mode, then the consent the system asks
+            // for. AutoRecord takes over on the answer, exactly as it does for a tap on the badge.
+            //
+            // Only if nothing is running: this lands a frame after the request, and a session that
+            // came up in between - his own tap on the badge, an earlier start - must not be
+            // stopped by a request that only ever meant "start one". onBadgeTap's first branch is
+            // the stop branch.
+            window.decorView.post {
+                if (!CaptureService.running) onBadgeTap()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleStartIntent(intent)
+        refresh()
     }
 }

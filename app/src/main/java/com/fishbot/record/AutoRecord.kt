@@ -158,10 +158,12 @@ object AutoRecord {
             // The system asks for capture once per session. Nothing else in the session needs a tap.
             awaitingConsent = true
             NavTrace.begin("الإعدادات", NavTrace.Source.AUTO, 0, "0,0")
-            val i = Intent(context, MainActivity::class.java)
+            // The home screen starts a session the same way its badge does - accessibility, safe
+            // mode, then the system consent - and answers AutoRecord from that result. It used to
+            // go to MainActivity, which is the app's second settings screen.
+            val i = Intent(context, HomeActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .putExtra(MainActivity.EXTRA_START_CAPTURE, true)
-                .putExtra(MainActivity.EXTRA_AUTO_CONSENT, true)
+                .putExtra(HomeActivity.EXTRA_START_CAPTURE, true)
             val opened = runCatching { context.startActivity(i) }.isSuccess
             if (!opened) {
                 awaitingConsent = false

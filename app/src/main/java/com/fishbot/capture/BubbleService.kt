@@ -728,7 +728,10 @@ class BubbleService : Service() {
 
     private fun openApp() {
         NavTrace.begin("الإعدادات", NavTrace.Source.BUBBLE, 0, "0,0")
-        val i = Intent(this, MainActivity::class.java)
+        // The app's own settings page, inside the deck: the same screen he reaches by swiping,
+        // instead of MainActivity's second copy of it.
+        val i = Intent(this, HomeActivity::class.java)
+            .putExtra(HomeActivity.EXTRA_OPEN_SETTINGS, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         try {
             startActivity(i)
