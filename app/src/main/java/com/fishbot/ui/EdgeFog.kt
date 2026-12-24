@@ -120,8 +120,13 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         }
         lastCaptureAt = now
         val source = contentSource
-        val fresh = if (source != null) CardBlur.captureView(source, this, BASE_BLUR * radiusScale)
-                    else CardBlur.capturePage(activity, this)
+        // The card's region carries a heavier frost than a strip: the job there is to take the
+        // detail out of a row going under the card, so its letterforms stay as shapes and stop
+        // being a word.
+        val heavy = if (topEdge && cardBottomPx > 0f) 3 else 1
+        val fresh = if (source != null)
+            CardBlur.captureView(source, this, BASE_BLUR * radiusScale * heavy)
+        else CardBlur.capturePage(activity, this)
         previous?.recycle()
         previous = bitmap
         bitmap = fresh
@@ -175,7 +180,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
 
         @JvmStatic
         fun regionHeightPx(density: Float, cardTopPx: Int, cardHeightPx: Int): Int =
-            cardTopPx + cardHeightPx + (regionFrostDp * density).toInt()
+            cardTopPx + cardHeightPx + (regionTailDp * density).toInt()
 
         /** Four captures a second at most, however often the page asks. */
         private const val MIN_GAP_MS = 250L
@@ -243,59 +248,22 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
-        // The card's region is haze, and the haze is the page's own colour - one value, the same
-        // one under the card, around it, below it and at the screen's bottom edge. It is a dimming
-        // ratio, not a light: a row scrolling under the card goes toward the page's colour and
-        // disappears into it, and a row coming out from under it comes back out of that colour.
+        // Below the card: a transparent black layer at 45%, carried by a gradient that fades out
+        // until it is gone. Nothing here is blurred - the blur lives inside the card, which is the
+        // frosted glass. This is the scrim the card sits in, and it is black at 45%, not the page
+        // colour.
         if (topEdge && cardBottomPx > 0f) {
             val t = (cardBottomPx / h.toFloat()).coerceIn(0.15f, 0.9f)
-            // First the frost: the page's own capture, blurred, laid over the content and faded in
-            // and out by the same gradient, so a row going under the card is still there as
-            // letterforms with no detail, and there is no edge where the blur starts.
-            val bmp = bitmap
-            if (bmp != null && !bmp.isRecycled) {
-                val loc = IntArray(2)
-                getLocationInWindow(loc)
-                // The capture is of the scrolling content, so the slice is measured from that
-                // view's own top - not from the window's, which is what put the frost over an
-                // empty part of the capture and erased the row instead of blurring it.
-                val originLoc = IntArray(2)
-                contentSource?.getLocationInWindow(originLoc)
-                val originY = if (contentSource != null) originLoc[1] else loc[1]
-                val scale = CardBlur.CAPTURE_SCALE
-                val topInBitmap = ((loc[1] - originY) * scale).toInt()
-                    .coerceIn(0, (bmp.height - 1).coerceAtLeast(0))
-                val bottomInBitmap = ((loc[1] - originY + h) * scale).toInt()
-                    .coerceIn(topInBitmap + 1, bmp.height)
-                src.set(0, topInBitmap, bmp.width, bottomInBitmap)
-                dst.set(0, 0, w, h)
-                val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
-                canvas.drawBitmap(bmp, src, dst, capture)
-                mask.shader = LinearGradient(
-                    0f, 0f, 0f, h.toFloat(),
-                    intArrayOf(
-                        Color.TRANSPARENT, Color.argb(0xFF, 0, 0, 0), Color.argb(0xFF, 0, 0, 0),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0f, 0.10f, t, 1f),
-                    Shader.TileMode.CLAMP
-                )
-                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask)
-                canvas.restoreToCount(layer)
-            }
-            val veil = Paint(Paint.ANTI_ALIAS_FLAG)
-            veil.shader = LinearGradient(
+            val scrim = Paint(Paint.ANTI_ALIAS_FLAG)
+            scrim.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 intArrayOf(
-                    0x0014171C, 0x5014171C, 0x7014171C.toInt(),
-                    0x7014171C.toInt(), 0x0014171C
+                    0x00000000, 0x73000000, 0x73000000, 0x00000000
                 ),
-                floatArrayOf(
-                    0f, 0.10f, t, t + (1f - t) * (regionTailDp / regionFrostDp).coerceIn(0.1f, 1f), 1f
-                ),
+                floatArrayOf(0f, 0.10f, t, 1f),
                 Shader.TileMode.CLAMP
             )
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), veil)
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrim)
             return
         }
         val bmp = bitmap ?: return
