@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /**
  * The field, on every page, at two launches' worth of hue, so the randomised colour can be seen
@@ -33,13 +34,13 @@ class Shot147Test {
     private fun home(tag: String) {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
-        shot(a.window.decorView, "/tmp/render/$tag-home.png")
+        shot(a.window.decorView, Render.path("$tag-home.png"))
     }
 
     private fun settings(tag: String) {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
-        shot(a.window.decorView, "/tmp/render/$tag-settings.png")
+        shot(a.window.decorView, Render.path("$tag-settings.png"))
     }
 
     /** The state he actually screenshotted: settings with متقدم expanded. */
@@ -51,13 +52,13 @@ class Shot147Test {
             .getSharedPreferences("settings_page", android.content.Context.MODE_PRIVATE)
             .edit().putBoolean("advanced_open", true).commit()
         val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
-        shot(a.window.decorView, "/tmp/render/v149-settings-advanced.png")
+        shot(a.window.decorView, Render.path("v149-settings-advanced.png"))
     }
 
     private fun gallery(tag: String) {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).setup().get()
-        shot(a.window.decorView, "/tmp/render/$tag-gallery.png")
+        shot(a.window.decorView, Render.path("$tag-gallery.png"))
     }
 
     private fun browse(tag: String) {
@@ -65,7 +66,7 @@ class Shot147Test {
         val i = Intent(RuntimeEnvironment.getApplication(), com.fishbot.ui.BrowseActivity::class.java)
             .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowseActivity.LEVEL_TREE)
         val a = Robolectric.buildActivity(com.fishbot.ui.BrowseActivity::class.java, i).setup().get()
-        shot(a.window.decorView, "/tmp/render/$tag-browse.png")
+        shot(a.window.decorView, Render.path("$tag-browse.png"))
     }
 
     @Test
@@ -87,6 +88,6 @@ class Shot147Test {
         val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
         val page = a.findViewById<View>(com.fishbot.R.id.mainScrollView)
         page.translationX = -page.width * 0.55f
-        shot(a.window.decorView, "/tmp/render/v147-midslide.png")
+        shot(a.window.decorView, Render.path("v147-midslide.png"))
     }
 }

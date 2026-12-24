@@ -11,6 +11,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The browse page: accounts, then a deeper level, in the same material as every other page. */
 @RunWith(RobolectricTestRunner::class)
@@ -22,7 +23,7 @@ class BrowseTest {
         val dm = a.resources.displayMetrics
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         a.window.decorView.draw(Canvas(bmp))
-        FileOutputStream(File("/tmp/render/$name.png")).use {
+        FileOutputStream(Render.file("$name.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
@@ -44,7 +45,7 @@ class BrowseTest {
                 val cc = Canvas(bb)
                 cc.drawColor(android.graphics.Color.BLACK)
                 c.draw(cc)
-                FileOutputStream(File("/tmp/render/bubbles-only.png")).use { bb.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                FileOutputStream(Render.file("bubbles-only.png")).use { bb.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
         }
         shot(a, "v161-browse-accounts")

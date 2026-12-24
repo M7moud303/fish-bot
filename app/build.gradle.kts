@@ -38,8 +38,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 233
-        versionName = "1.8.10"
+        versionCode = 234
+        versionName = "1.8.11"
     }
 
     // The release key never lives here: it comes from the build machine through the environment
@@ -82,6 +82,10 @@ android {
         // pages build real views and draw them, and the harness was being killed mid-draw. Home
         // fitted in 420m, which is why only home ever rendered.
         unitTests.all { it.maxHeapSize = "1g" }
+        // The render tests write into /tmp/render. Four of them create the folder and the rest
+        // assumed it was there, so the suite's result depended on which class ran first. It is made
+        // once here, before any test, so a clean machine and CI get the same run as his machine.
+        unitTests.all { it.doFirst { java.io.File("/tmp/render").mkdirs() } }
         // Robolectric reads the real manifest, resources and assets, which is what makes the
         // accessibility config and the game profile testable.
         unitTests.isIncludeAndroidResources = true

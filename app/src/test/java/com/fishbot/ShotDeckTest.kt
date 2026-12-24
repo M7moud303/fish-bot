@@ -11,6 +11,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /**
  * The deck at rest and mid-drag, drawn as the phone would draw it: both pages in one window, both
@@ -38,7 +39,7 @@ class ShotDeckTest {
     }
 
     private fun mark(m: String) {
-        File("/tmp/render/deck-trace.txt").appendText(m + "\n")
+        Render.file("deck-trace.txt").appendText(m + "\n")
     }
 
     @Test
@@ -61,12 +62,12 @@ class ShotDeckTest {
             walk(a.window.decorView)
         }
         fog()
-        shot(a.window.decorView, "/tmp/render/pin-before.png")
+        shot(a.window.decorView, Render.path("pin-before.png"))
         findScroll(a.window.decorView)?.scrollTo(0, 520)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
         fog()
-        shot(a.window.decorView, "/tmp/render/pin-after.png")
+        shot(a.window.decorView, Render.path("pin-after.png"))
     }
 
     @Test
@@ -89,7 +90,7 @@ class ShotDeckTest {
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
         }
         a.window.decorView.let { walk(it) }
-        shot(a.window.decorView, "/tmp/render/home-scrolled.png")
+        shot(a.window.decorView, Render.path("home-scrolled.png"))
     }
 
     @Test
@@ -108,7 +109,7 @@ class ShotDeckTest {
         val deck = a.window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)
             ?.getChildAt(0) as? com.fishbot.ui.PageDeck
         if (deck == null) {
-            File("/tmp/render/deck-missing.txt").writeText("no deck in the content view")
+            Render.file("deck-missing.txt").writeText("no deck in the content view")
             return
         }
         mark("deck found children=" + deck.settingsSlot.childCount)
@@ -122,7 +123,7 @@ class ShotDeckTest {
             mark("frame ${p}")
             deck.setProgressForTest(p)
             deck.invalidate()
-            shot(a.window.decorView, "/tmp/render/deck-${(p * 100).toInt()}.png")
+            shot(a.window.decorView, Render.path("deck-${(p * 100).toInt()}.png"))
         }
     }
 }

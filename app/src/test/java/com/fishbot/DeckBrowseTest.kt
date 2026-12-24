@@ -12,6 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import com.fishbot.render.Render
 
 /** The tree page as a deck page, photographed mid-drag between settings and itself. */
 @RunWith(RobolectricTestRunner::class)
@@ -51,9 +52,9 @@ class DeckBrowseTest {
         deck.setProgressForTest(1.5f)
         assertEquals("half way between settings and the tree page", 1, deck.currentPage)
         layout()
-        shot(a.window.decorView, "/tmp/render/deck-browse-half.png")
+        shot(a.window.decorView, Render.path("deck-browse-half.png"))
         deck.setProgressForTest(2f)
         layout()
-        shot(a.window.decorView, "/tmp/render/deck-browse-full.png")
+        shot(a.window.decorView, Render.path("deck-browse-full.png"))
     }
 }

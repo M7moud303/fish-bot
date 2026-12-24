@@ -7,12 +7,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import com.fishbot.render.Render
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class DeckHangTest {
-    private fun mark(m: String) = File("/tmp/render/hang.txt").appendText(m + "\n")
+    private fun mark(m: String) = Render.file("hang.txt").appendText(m + "\n")
 
     @Test
     fun where() {
@@ -26,7 +27,7 @@ class DeckHangTest {
                 sb.append("== ").append(t.name).append("\n")
                 st.take(14).forEach { sb.append("   ").append(it.toString()).append("\n") }
             }
-            File("/tmp/render/hang-stacks.txt").writeText(sb.toString())
+            Render.file("hang-stacks.txt").writeText(sb.toString())
         }
         watchdog.isDaemon = true
         watchdog.start()

@@ -13,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import com.fishbot.render.Render
 
 /**
  * A third page in the stack, rendered mid-drag. The deck's whole point is that any page can be the
@@ -60,10 +61,10 @@ class DeckStackTest {
         assertEquals("half way between settings and the third page", 1, deck.currentPage)
         assertEquals(0.5f, deck.progress, 0.001f)
         a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
-        shot(a.window.decorView, "/tmp/render/deck-stack-half.png")
+        shot(a.window.decorView, Render.path("deck-stack-half.png"))
         deck.setProgressForTest(2f)
         assertEquals("the third page is the top", 2, deck.currentPage)
         a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
-        shot(a.window.decorView, "/tmp/render/deck-stack-third.png")
+        shot(a.window.decorView, Render.path("deck-stack-third.png"))
     }
 }

@@ -10,6 +10,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The bubble on the kit's disc, in each of its four states, over the app's field. */
 @RunWith(RobolectricTestRunner::class)
@@ -38,7 +39,7 @@ class BubbleTest {
             v.draw(canvas)
             canvas.restore()
         }
-        FileOutputStream(File("/tmp/render/v157-bubble.png")).use {
+        FileOutputStream(Render.file("v157-bubble.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }

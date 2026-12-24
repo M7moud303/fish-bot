@@ -11,6 +11,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /**
  * The settings card on a screen too short to show the whole page: before and after a scroll, in
@@ -62,10 +63,10 @@ class SettingsPinTest {
             }
             com.fishbot.ui.EdgeFogView.regionTailDp = 31.5f
             lay()
-            shot(root, "/tmp/render/tail-5mm.png")
+            shot(root, Render.path("tail-5mm.png"))
             com.fishbot.ui.EdgeFogView.regionTailDp = 44.1f
             lay()
-            shot(root, "/tmp/render/tail-7mm.png")
+            shot(root, Render.path("tail-7mm.png"))
         } finally {
             com.fishbot.ui.EdgeFogView.regionTailDp = saved
         }
@@ -90,10 +91,10 @@ class SettingsPinTest {
             }
             com.fishbot.ui.AppBackdrop.forceBlackBase = true
             lay()
-            shot(root, "/tmp/render/base-before.png")
+            shot(root, Render.path("base-before.png"))
             com.fishbot.ui.AppBackdrop.forceBlackBase = false
             lay()
-            shot(root, "/tmp/render/base-after.png")
+            shot(root, Render.path("base-after.png"))
         } finally {
             com.fishbot.ui.AppBackdrop.forceBlackBase = false
         }
@@ -113,13 +114,13 @@ class SettingsPinTest {
         )
         root.layout(0, 0, dm.widthPixels, dm.heightPixels)
         fog(root, a)
-        shot(root, "/tmp/render/settings-pin-before.png")
+        shot(root, Render.path("settings-pin-before.png"))
         val sv = a.findViewById<android.widget.ScrollView>(com.fishbot.R.id.mainScrollView)
         sv?.scrollTo(0, 520)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         root.layout(0, 0, dm.widthPixels, dm.heightPixels)
         fog(root, a)
-        shot(root, "/tmp/render/settings-pin-after.png")
+        shot(root, Render.path("settings-pin-after.png"))
     }
 
     /**
@@ -148,7 +149,7 @@ class SettingsPinTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
             root.layout(0, 0, dm.widthPixels, dm.heightPixels)
             fog(root, a)
-            shot(root, "/tmp/render/settings-pin-heavy.png")
+            shot(root, Render.path("settings-pin-heavy.png"))
         } finally {
             com.fishbot.ui.EdgeFogView.defaultRadiusScale = 1
         }
@@ -181,7 +182,7 @@ class SettingsPinTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
             root.layout(0, 0, dm.widthPixels, dm.heightPixels)
             fog(root, a)
-            shot(root, "/tmp/render/settings-pin-fogheavy.png")
+            shot(root, Render.path("settings-pin-fogheavy.png"))
         } finally {
             com.fishbot.ui.EdgeFogView.defaultAlphaScale = 1f
             com.fishbot.ui.EdgeFogView.defaultHeightScale = 1f
@@ -221,6 +222,6 @@ class SettingsPinTest {
         bands.forEach { it.cornerRadiusPx = 0f; it.alphaScale = 1f; it.forceRefresh(a) }
         root.layout(0, 0, dm.widthPixels, dm.heightPixels)
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        shot(root, "/tmp/render/settings-pin-oldcorner.png")
+        shot(root, Render.path("settings-pin-oldcorner.png"))
     }
 }

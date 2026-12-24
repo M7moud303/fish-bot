@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The gallery page with frames in it, in the same material as every other page. */
 @RunWith(RobolectricTestRunner::class)
@@ -24,7 +25,7 @@ class GalleryTest {
     fun gallery() {
         com.fishbot.ui.PageTransition.enabled = false
         com.fishbot.ui.AppBackdrop.hue = 206f
-        val dir = File("/tmp/render/frames").apply { mkdirs() }
+        val dir = Render.file("frames").apply { mkdirs() }
         val tones = intArrayOf(0xFF2C3E50.toInt(), 0xFF4A3B52.toInt(), 0xFF23303A.toInt(),
             0xFF3A2E2A.toInt(), 0xFF243447.toInt(), 0xFF2E3B33.toInt())
         val frames = ArrayList<com.fishbot.capture.Frame>()
@@ -49,7 +50,7 @@ class GalleryTest {
         val dm = a.resources.displayMetrics
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         a.window.decorView.draw(Canvas(bmp))
-        FileOutputStream(File("/tmp/render/v161-gallery.png")).use {
+        FileOutputStream(Render.file("v161-gallery.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }

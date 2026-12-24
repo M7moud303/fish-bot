@@ -11,6 +11,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** Home alone, with a stopwatch at each stage so a slow stage is named instead of guessed. */
 @RunWith(RobolectricTestRunner::class)
@@ -45,7 +46,7 @@ class ShotHomeTest {
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
         t = mark("draw", t)
-        FileOutputStream(File("/tmp/render/v208-home.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        FileOutputStream(Render.file("v208-home.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         mark("write", t)
     }
 }

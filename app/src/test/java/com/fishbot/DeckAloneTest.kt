@@ -8,13 +8,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import com.fishbot.render.Render
 
 /** The deck on its own, with two plain children: if this hangs, the deck is the cause. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class DeckAloneTest {
-    private fun mark(m: String) = File("/tmp/render/deck-alone.txt").appendText(m + "\n")
+    private fun mark(m: String) = Render.file("deck-alone.txt").appendText(m + "\n")
 
     @Test
     fun alone() {

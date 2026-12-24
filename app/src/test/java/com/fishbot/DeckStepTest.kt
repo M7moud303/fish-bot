@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import com.fishbot.render.Render
 
 /** The move, stepped: at rest, just past the threshold, and fully open. */
 @RunWith(RobolectricTestRunner::class)
@@ -45,7 +46,7 @@ class DeckStepTest {
             deck.setProgressForTest(p)
             ShadowLooper.idleMainLooper()
             a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
-            shot(a.window.decorView, "/tmp/render/deck-step-$tag.png")
+            shot(a.window.decorView, Render.path("deck-step-$tag.png"))
         }
     }
 }

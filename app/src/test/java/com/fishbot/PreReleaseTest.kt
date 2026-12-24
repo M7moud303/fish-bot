@@ -13,6 +13,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import com.fishbot.render.Render
 
 /**
  * The pre-release list, as far as it can be answered without a phone.
@@ -67,7 +68,7 @@ class PreReleaseTest {
             (0 until d.homeSlot.childCount).joinToString { d.homeSlot.getChildAt(it).javaClass.simpleName })
         assertEquals("one settings page, however many times it is asked for", 1, d.settingsSlot.childCount)
         assertEquals("the deck is back at home", 0f, d.pos, 0.001f)
-        shot(a.window.decorView, "/tmp/render/prerelease-after20.png")
+        shot(a.window.decorView, Render.path("prerelease-after20.png"))
     }
 
     @Test
@@ -100,6 +101,6 @@ class PreReleaseTest {
         val c = org.robolectric.android.controller.ActivityController.of(a)
         c.recreate()
         ShadowLooper.idleMainLooper()
-        shot(a.window.decorView, "/tmp/render/prerelease-recreated.png")
+        shot(a.window.decorView, Render.path("prerelease-recreated.png"))
     }
 }

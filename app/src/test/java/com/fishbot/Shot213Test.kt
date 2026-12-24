@@ -14,6 +14,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.roundToInt
+import com.fishbot.render.Render
 
 /** Build 213: the four screens, and the navigation readout as it will look on the phone. */
 @RunWith(RobolectricTestRunner::class)
@@ -58,17 +59,17 @@ class Shot213Test {
         com.fishbot.ui.PageTransition.enabled = false
 
         val home = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
-        shot(home.window.decorView, "/tmp/render/v213-home.png")
+        shot(home.window.decorView, Render.path("v213-home.png"))
         measure("home", home.findViewById<ViewGroup>(android.R.id.content))
 
         val settings = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
-        shot(settings.window.decorView, "/tmp/render/v213-settings.png")
+        shot(settings.window.decorView, Render.path("v213-settings.png"))
         val content = settings.findViewById<android.widget.ScrollView>(R.id.mainScrollView)
             ?.getChildAt(0) as? ViewGroup
         if (content != null) measure("settings", content)
 
         val gallery = Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).setup().get()
-        shot(gallery.window.decorView, "/tmp/render/v213-gallery.png")
+        shot(gallery.window.decorView, Render.path("v213-gallery.png"))
 
         val i = android.content.Intent(
             RuntimeEnvironment.getApplication(), com.fishbot.ui.BrowseActivity::class.java
@@ -76,7 +77,7 @@ class Shot213Test {
             com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowseActivity.LEVEL_TREE
         )
         val browse = Robolectric.buildActivity(com.fishbot.ui.BrowseActivity::class.java, i).setup().get()
-        shot(browse.window.decorView, "/tmp/render/v213-browse.png")
+        shot(browse.window.decorView, Render.path("v213-browse.png"))
     }
 
     @Test
@@ -85,7 +86,7 @@ class Shot213Test {
         com.fishbot.ui.PageTransition.enabled = false
         seedEvents(6)
         val home = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
-        shot(home.window.decorView, "/tmp/render/v213-home-events.png")
+        shot(home.window.decorView, Render.path("v213-home-events.png"))
         val root = home.findViewById<ViewGroup>(android.R.id.content)
         measure("home-events", (root.getChildAt(0) as? ViewGroup) ?: root)
     }
@@ -103,9 +104,9 @@ class Shot213Test {
         com.fishbot.ui.NavTrace.onResumed(a)
         com.fishbot.ui.NavReadout.attach(a)
         // Hidden state: only the handle is on the page.
-        shot(a.window.decorView, "/tmp/render/v214-readout-hidden.png")
+        shot(a.window.decorView, Render.path("v214-readout-hidden.png"))
         // Visible state: a move just finished, so the readout is up.
         com.fishbot.ui.NavReadout.refresh()
-        shot(a.window.decorView, "/tmp/render/v214-readout-shown.png")
+        shot(a.window.decorView, Render.path("v214-readout-shown.png"))
     }
 }
