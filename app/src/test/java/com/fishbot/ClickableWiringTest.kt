@@ -135,7 +135,7 @@ class ClickableWiringTest {
         if (visible && v.isClickable) {
             // A tile inside a GridView is clicked through the grid's item listener, which is the
             // adapter's contract; the tile itself is not expected to carry one.
-            if (!insideAdapter && !v.hasOnClickListener() && !handlesItsOwnPress(v)) {
+            if (!insideAdapter && !v.hasOnClickListeners() && !handlesItsOwnPress(v)) {
                 out.add("$here is clickable and nothing happens when it is pressed")
             }
             if (sized && !isSized) {

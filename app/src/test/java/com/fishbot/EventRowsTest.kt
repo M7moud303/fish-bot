@@ -57,7 +57,7 @@ class EventRowsTest {
         assertEquals(3, afterPath.path.size)
         assertFalse(afterPath.playTaught)
         // The step before متابعة is the row itself: its picture must be gone before متابعة runs.
-        assertEquals(1, afterPath.pathEvent?.confirmGoneAfter)
+        assertEquals(1, afterPath.autoPathEvent?.confirmGoneAfter)
 
         assertTrue(EventRows.saveSteps(context, id, "", EventRows.KIND_PLAY, steps(2)))
         val both = EventRows.get(context, id)!!
@@ -66,7 +66,7 @@ class EventRowsTest {
         // The name survives a save that was given no name.
         assertEquals("الصيد بالرمح تحت الماء", both.name)
         // Inside steps never run from the path alone.
-        assertNull(both.playEvent)
+        assertNull(both.autoPlayEvent)
     }
 
     @Test
