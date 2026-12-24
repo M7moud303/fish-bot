@@ -78,9 +78,18 @@ object TemplateMatcher {
         // capture, and a search at one size can never find it. The picture is tried at the sizes it
         // is likely to appear at; the first that reaches the threshold wins, so the usual case
         // costs one search and the others cost nothing.
-        findAt(screen, template, threshold, 1f, mask)?.let { return it }
+        // One read of the screen for the whole search. Each size used to take its own copy of it,
+        // and a miss tries seven of them: on a 640-wide capture that is seven 700 KB arrays and
+        // seven brightness passes per frame, thrown away, on the thread that is also feeding the
+        // bot its next picture.
+        val w = screen.width
+        val h = screen.height
+        val pixels = IntArray(w * h)
+        screen.getPixels(pixels, 0, w, 0, 0, w, h)
+        val grey = brightness(pixels)
+        findAt(grey, w, h, template, threshold, 1f, mask)?.let { return it }
         for (tryScale in TEMPLATE_SCALES) {
-            findAt(screen, template, threshold, tryScale, mask)?.let { return it }
+            findAt(grey, w, h, template, threshold, tryScale, mask)?.let { return it }
         }
         return null
     }
@@ -94,20 +103,22 @@ object TemplateMatcher {
 
     /** [find] at one size for the picture: [templateScale] is how much to shrink or grow it first. */
     private fun findAt(
-        screen: Bitmap,
+        screen: IntArray,
+        screenWidth: Int,
+        screenHeight: Int,
         template: Bitmap,
         threshold: Double,
         templateScale: Float,
         mask: Bitmap?
     ): Match? {
-        val scale = WORK_WIDTH.toFloat() / screen.width
+        val scale = WORK_WIDTH.toFloat() / screenWidth
         val sw = WORK_WIDTH
-        val sh = (screen.height * scale).toInt().coerceAtLeast(1)
+        val sh = (screenHeight * scale).toInt().coerceAtLeast(1)
         val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
         val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
 
-        val s = shrink(screen, sw, sh)
+        val s = average(screen, screenWidth, screenHeight, sw, sh)
         val t = shrink(template, tw, th)
 
         // The template as the window walk will see it: one array, sampled on the same grid, so the
@@ -126,7 +137,9 @@ object TemplateMatcher {
             var kept = 0
             for (k in keep.indices) if (keep[k]) kept++
             // A mask that ignores nearly everything would match anything: it is not used.
-            if (kept < MIN_KEPT_SAMPLES) return findAt(screen, template, threshold, templateScale, null)
+            if (kept < MIN_KEPT_SAMPLES) {
+                return findAt(screen, screenWidth, screenHeight, template, threshold, templateScale, null)
+            }
         }
         var tMean = 0.0
         var tCount = 0
@@ -325,7 +338,28 @@ object TemplateMatcher {
      *
      * Pure and taking plain pixels, so the resampling can be tested without a bitmap.
      */
-    fun shrinkBright(pixels: IntArray, w: Int, h: Int, dw: Int, dh: Int): IntArray {
+    fun shrinkBright(pixels: IntArray, w: Int, h: Int, dw: Int, dh: Int): IntArray =
+        reduce(pixels, w, h, dw, dh) { c -> greyOf(c) }
+
+    /** [reduce] over values that are already brightness, which is how the screen is read once. */
+    private fun average(grey: IntArray, w: Int, h: Int, dw: Int, dh: Int): IntArray =
+        reduce(grey, w, h, dw, dh) { v -> v }
+
+    /** A bitmap's pixels as brightness, one pass, so a search reads the screen once. */
+    private fun brightness(pixels: IntArray): IntArray = IntArray(pixels.size) { i -> greyOf(pixels[i]) }
+
+    private fun greyOf(c: Int): Int =
+        (((c shr 16) and 0xFF) * 77 + ((c shr 8) and 0xFF) * 151 + (c and 0xFF) * 28) shr 8
+
+    /** Each output value is the mean of the source values it covers, through [map]. */
+    private inline fun reduce(
+        pixels: IntArray,
+        w: Int,
+        h: Int,
+        dw: Int,
+        dh: Int,
+        map: (Int) -> Int
+    ): IntArray {
         val out = IntArray(dw * dh)
         if (w <= 0 || h <= 0 || dw <= 0 || dh <= 0) return out
         val xs = IntArray(dw + 1) { i -> (i.toLong() * w / dw).toInt() }
@@ -341,10 +375,7 @@ object TemplateMatcher {
                     val x0 = xs[i]
                     val x1 = maxOf(xs[i + 1], x0 + 1).coerceAtMost(w)
                     var add = 0
-                    for (x in x0 until x1) {
-                        val c = pixels[row + x]
-                        add += (((c shr 16) and 0xFF) * 77 + ((c shr 8) and 0xFF) * 151 + (c and 0xFF) * 28) shr 8
-                    }
+                    for (x in x0 until x1) add += map(pixels[row + x])
                     val k = j * dw + i
                     sum[k] += add.toLong()
                     count[k] += (x1 - x0).toLong()
