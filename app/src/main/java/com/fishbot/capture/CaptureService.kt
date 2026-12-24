@@ -810,7 +810,18 @@ class CaptureService : Service() {
             // never on this thread, which is the one taking frames. A row whose refs are not written
             // yet plays its own pictures, so a run that starts first loses nothing.
             runCatching { StepLibrary.ensureMigrated(this) }
-            val flow = FlowPrefs.apply(this, profile, FlowLoader.load(this, profile))
+            // What he taught lives in window/ and in the account folders; FlowLoader reads the
+            // profile's assets and events/ only. Without this the autopilot played the shipped
+            // flow and none of his own rows - it looked like it worked and never played a thing he
+            // taught.
+            val taught = try {
+                EventRows.list(this).flatMap { row -> listOfNotNull(row.pathEvent, row.playEvent) }
+            } catch (e: Throwable) {
+                log("مش قادر أقرأ المسارات المتعلمة: ${e.message}")
+                emptyList()
+            }
+            val loaded = FlowLoader.load(this, profile)
+            val flow = FlowPrefs.apply(this, profile, Flow(loaded.events + taught))
             if (flow.isEmpty) {
                 log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
                 return
