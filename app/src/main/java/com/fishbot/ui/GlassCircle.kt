@@ -4,7 +4,9 @@ import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Shader
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
@@ -97,6 +99,12 @@ class GlassCircle(context: Context) : View(context) {
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val r = minOf(w, h) / 2f
+        // The cast shadow, offset down and spread wide: a floating control has to sit on the page.
+        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xB3000000.toInt()
+            maskFilter = android.graphics.BlurMaskFilter(r * 0.55f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        }
+        canvas.drawCircle(w / 2f, h / 2f + r * 0.22f, r * 0.98f, shadow)
         clip.reset()
         clip.addCircle(w / 2f, h / 2f, r, Path.Direction.CW)
         canvas.save()
@@ -120,6 +128,17 @@ class GlassCircle(context: Context) : View(context) {
             canvas.drawRect(0f, 0f, w, h, fill)
         }
         canvas.restore()
+        // Thickness: a lit arc on top, a dark arc at the bottom, then a cast shadow under it.
+        val litArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = rim.strokeWidth * 1.6f
+            shader = LinearGradient(0f, 0f, 0f, h, 0x99FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
+        }
+        canvas.drawCircle(w / 2f, h / 2f, r - litArc.strokeWidth / 2f, litArc)
+        val darkArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE; strokeWidth = rim.strokeWidth * 1.6f
+            shader = LinearGradient(0f, h * 0.45f, 0f, h, 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP)
+        }
+        canvas.drawCircle(w / 2f, h / 2f, r - darkArc.strokeWidth / 2f, darkArc)
         canvas.drawCircle(w / 2f, h / 2f, r - rim.strokeWidth / 2f, rim)
         val arrow = context.getDrawable(dev.glasskit.R.drawable.ic_chevron)
         if (arrow != null) {
