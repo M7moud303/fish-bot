@@ -66,9 +66,6 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     private var width = 1
     private var velocity: VelocityTracker? = null
 
-    /** How far it must be carried before letting go completes the move. */
-    private val threshold = 0.35f
-
     /**
      * Where a released drag lands. One threshold, used once.
      *
@@ -80,13 +77,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
      * A fast flick can still decide a drag that stopped short, but only near the boundary - a throw
      * across a quarter of the screen should not undo a drag that was almost home.
      */
-    fun targetFor(progress: Float, vx: Float): Float = when {
-        // Positive velocity is the finger moving right, which is the way settings is pulled in.
-        vx > minVelocity && progress > 0.15f -> 1f
-        vx < -minVelocity && progress < 0.85f -> 0f
-        progress > threshold -> 1f
-        else -> 0f
-    }
+    fun targetFor(progress: Float, vx: Float): Float = landing(progress, vx, minVelocity)
 
     /**
      * The settle that is running, if one is.
@@ -256,7 +247,11 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 tracking = true
                 dragging = false
                 velocity?.recycle()
-                velocity = VelocityTracker.obtain()
+                // The down sample goes in here: on a real page the child (the scroll view) takes
+                // the DOWN, so this method never sees it, and a tracker without a down sample
+                // reports no velocity - which kills every flick, because a flick is decided by
+                // speed before the drag is long enough to decide it by distance.
+                velocity = VelocityTracker.obtain().also { it.addMovement(ev) }
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!tracking) return false
@@ -281,7 +276,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (!ready) return false
-        velocity?.addMovement(ev)
+        // The DOWN is already in the tracker (see onInterceptTouchEvent); adding it twice skews
+        // the speed it reports.
+        if (ev.actionMasked != MotionEvent.ACTION_DOWN) velocity?.addMovement(ev)
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
@@ -312,26 +309,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 val tracker = velocity
                 tracker?.computeCurrentVelocity(1000)
                 val vx = tracker?.xVelocity ?: 0f
-                // Decided between the page the drag began on and the one next to it, in the
-                // direction the finger went. One rule for each direction, so a drag back can only
-                // ever land on the page below: the old arithmetic added one page whatever the
-                // direction, so a back drag carried far enough went to the page above instead -
-                // and on the tree page it did not go back at all.
-                val travelled = pos - startPos
-                val target = when {
-                    travelled > 0f -> {
-                        val from = kotlin.math.floor(startPos + 0.0001f)
-                        // The throw only counts the way the finger is already going.
-                        val commit = targetFor(pos - from, vx.coerceAtLeast(0f)) == 1f
-                        if (commit) from + 1f else from
-                    }
-                    travelled < 0f -> {
-                        val from = kotlin.math.ceil(startPos - 0.0001f)
-                        val commit = targetFor(from - pos, vx.coerceAtMost(0f)) == 1f
-                        if (commit) from - 1f else from
-                    }
-                    else -> startPos
-                }
+                // One decision, in one function, so it can be tested without a gesture: see
+                // releaseTarget.
+                val target = releaseTarget(startPos, pos, vx, slots.size - 1, minVelocity)
                 tracking = false
                 dragging = false
                 tracker?.recycle()
@@ -520,4 +500,66 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     /** True while the deck is showing settings or on its way there. */
     val showingSettings: Boolean get() = pos > 0f
+
+    companion object {
+
+        /** How far a drag must be carried before letting go completes the move. */
+        const val THRESHOLD = 0.35f
+
+        /** How far a flick must have carried the page before its speed is allowed to decide. */
+        private const val FLICK_MIN_PROGRESS = 0.15f
+
+        /**
+         * Where a released drag lands, as a function of the drag and nothing else.
+         *
+         * [progress] is how far the drag has got towards the next page (0 at the page it started
+         * on, 1 at the one it is heading for) and [vx] is the finger's speed at the moment it
+         * lifted, positive being the way deeper. Returns 1 to complete the move and 0 to go back.
+         */
+        fun landing(progress: Float, vx: Float, minVelocity: Float): Float = when {
+            // Positive velocity is the finger moving right, which is the way deeper.
+            vx > minVelocity && progress > FLICK_MIN_PROGRESS -> 1f
+            vx < -minVelocity && progress < 1f - FLICK_MIN_PROGRESS -> 0f
+            progress > THRESHOLD -> 1f
+            else -> 0f
+        }
+
+        /**
+         * The page a released drag lands on: the one it began on, or the one next to it in the
+         * direction the finger went.
+         *
+         * Each direction is decided in its own frame, and that is the whole point of this being a
+         * function. A back drag used to be measured with the forward frame's velocity rule, whose
+         * "the hand is pulling back" branch means "do not commit" - so a leftward flick, the one
+         * gesture that asks to go back, cancelled itself and the page sprang forward again. A back
+         * swipe only worked if the finger dragged slowly and stopped dead before lifting.
+         */
+        fun releaseTarget(
+            startPos: Float,
+            pos: Float,
+            vx: Float,
+            lastPage: Int,
+            minVelocity: Float
+        ): Float {
+            val travelled = pos - startPos
+            val target = when {
+                travelled > 0f -> {
+                    // Deeper: from the page the drag began on towards the one above it. The throw
+                    // only counts the way the finger is already going.
+                    val from = kotlin.math.floor(startPos + 0.0001f)
+                    val commit = landing(pos - from, vx.coerceAtLeast(0f), minVelocity) == 1f
+                    if (commit) from + 1f else from
+                }
+                travelled < 0f -> {
+                    // Back: from the page the drag began on towards the one below it, with the
+                    // velocity turned into the back drag's own frame, where leftward is a commit.
+                    val from = kotlin.math.ceil(startPos - 0.0001f)
+                    val commit = landing(from - pos, -vx, minVelocity) == 1f
+                    if (commit) from - 1f else from
+                }
+                else -> startPos
+            }
+            return target.coerceIn(0f, lastPage.coerceAtLeast(0).toFloat())
+        }
+    }
 }

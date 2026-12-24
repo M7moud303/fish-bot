@@ -143,6 +143,35 @@ class DeckDoubleStartTest {
         assertEquals("the drag goes back, not deeper", 1f, d.pos, 0.001f)
     }
 
+    /**
+     * The landing decision as a function of the drag alone - the specification, without a gesture.
+     *
+     * This is the case that took three wrong explanations to find: a back drag was measured in the
+     * forward frame, where a negative velocity means "the hand is pulling back, do not commit", so
+     * a leftward flick - the one gesture that asks to go back - cancelled itself and the page
+     * sprang forward. A back swipe only worked if the finger dragged slowly and stopped dead.
+     */
+    @Test
+    fun aReleaseIsDecidedByDirectionDistanceAndThrow() {
+        // The platform's minimum fling velocity at this density, passed in so the function is pure.
+        val min = 150f
+        val short = 0.185f // under the 35% threshold, over the 15% a flick needs
+        // A back flick: committed by the throw alone.
+        assertEquals(0f, com.fishbot.ui.PageDeck.releaseTarget(1f, 1f - short, -6000f, 2, min), 0.001f)
+        // The same drag with the hand flicking the other way: cancelled.
+        assertEquals(1f, com.fishbot.ui.PageDeck.releaseTarget(1f, 1f - short, 6000f, 2, min), 0.001f)
+        // No throw at all: the threshold decides, and 18.5% is not past it.
+        assertEquals(1f, com.fishbot.ui.PageDeck.releaseTarget(1f, 1f - short, 0f, 2, min), 0.001f)
+        // A slow drag carried past the threshold goes back.
+        assertEquals(0f, com.fishbot.ui.PageDeck.releaseTarget(1f, 1f - 0.46f, 0f, 2, min), 0.001f)
+        // The forward direction, the same three ways.
+        assertEquals(1f, com.fishbot.ui.PageDeck.releaseTarget(0f, short, 6000f, 2, min), 0.001f)
+        assertEquals(0f, com.fishbot.ui.PageDeck.releaseTarget(0f, short, 0f, 2, min), 0.001f)
+        // And it can never land outside the stack.
+        assertEquals(0f, com.fishbot.ui.PageDeck.releaseTarget(0f, -0.2f, -6000f, 2, min), 0.001f)
+        assertEquals(2f, com.fishbot.ui.PageDeck.releaseTarget(2f, 2.2f, 6000f, 2, min), 0.001f)
+    }
+
     /** The page a running move is travelling to was torn out of the window, mid-move. */
     @Test
     fun aPageTheMoveIsHeadingForIsNotTornDown() {
