@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import com.fishbot.render.Render
 
 /** The gallery as a deck page, photographed mid-drag between settings and itself. */
 @RunWith(RobolectricTestRunner::class)
@@ -49,9 +50,9 @@ class DeckGalleryTest {
         ShadowLooper.idleMainLooper()
         deck.setProgressForTest(1.5f)
         layout()
-        shot(a.window.decorView, "/tmp/render/deck-gallery-half.png")
+        shot(a.window.decorView, Render.path("deck-gallery-half.png"))
         deck.setProgressForTest(2f)
         layout()
-        shot(a.window.decorView, "/tmp/render/deck-gallery-full.png")
+        shot(a.window.decorView, Render.path("deck-gallery-full.png"))
     }
 }

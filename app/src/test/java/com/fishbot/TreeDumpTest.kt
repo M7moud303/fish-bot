@@ -9,6 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import com.fishbot.render.Render
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -37,6 +38,6 @@ class TreeDumpTest {
         a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
         val content = a.findViewById<ViewGroup>(android.R.id.content)
         walk(content, 0)
-        File("/tmp/render/tree.txt").writeText(sb.toString())
+        Render.file("tree.txt").writeText(sb.toString())
     }
 }

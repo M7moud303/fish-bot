@@ -10,6 +10,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The settings page with the way back on it. */
 @RunWith(RobolectricTestRunner::class)
@@ -34,7 +35,7 @@ class SettingsTest {
         val dm = a.resources.displayMetrics
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         a.window.decorView.draw(Canvas(bmp))
-        FileOutputStream(File("/tmp/render/v158-settings-open.png")).use {
+        FileOutputStream(Render.file("v158-settings-open.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }

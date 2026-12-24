@@ -9,6 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import com.fishbot.render.Render
 
 /**
  * What a scroll costs in captures. A capture is the whole page drawn small and blurred, so the
@@ -38,7 +39,7 @@ class CaptureCostTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
         }
         val during = com.fishbot.ui.CardBlur.captures - before
-        File("/tmp/render/capture-cost.txt").writeText(
+        Render.file("capture-cost.txt").writeText(
             "captures during 40 scroll events: $during\n"
         )
         assertTrue("captures followed the scroll: $during", during <= 8)

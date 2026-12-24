@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /**
  * The other three pages, drawn off-device the same way home is: created, not started, so nothing
@@ -39,7 +40,7 @@ class ShotPagesTest {
     fun settings() {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).create().get()
-        shot(a.window.decorView, "/tmp/render/v212-settings.png")
+        shot(a.window.decorView, Render.path("v212-settings.png"))
     }
 
     @Test
@@ -48,13 +49,13 @@ class ShotPagesTest {
         val i = Intent(RuntimeEnvironment.getApplication(), com.fishbot.ui.BrowseActivity::class.java)
             .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowseActivity.LEVEL_TREE)
         val a = Robolectric.buildActivity(com.fishbot.ui.BrowseActivity::class.java, i).create().get()
-        shot(a.window.decorView, "/tmp/render/v212-browse.png")
+        shot(a.window.decorView, Render.path("v212-browse.png"))
     }
 
     @Test
     fun gallery() {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).create().get()
-        shot(a.window.decorView, "/tmp/render/v212-gallery.png")
+        shot(a.window.decorView, Render.path("v212-gallery.png"))
     }
 }

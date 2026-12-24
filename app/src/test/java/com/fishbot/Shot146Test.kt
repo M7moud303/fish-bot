@@ -13,6 +13,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /**
  * Off-device renders of the pages this build changes: home, settings, the gallery and the browse
@@ -34,21 +35,21 @@ class Shot146Test {
     fun home() {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
-        shot(a.window.decorView, "/tmp/render/v146-home.png")
+        shot(a.window.decorView, Render.path("v146-home.png"))
     }
 
     @Test
     fun settings() {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
-        shot(a.window.decorView, "/tmp/render/v146-settings.png")
+        shot(a.window.decorView, Render.path("v146-settings.png"))
     }
 
     @Test
     fun gallery() {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).setup().get()
-        shot(a.window.decorView, "/tmp/render/v146-gallery.png")
+        shot(a.window.decorView, Render.path("v146-gallery.png"))
     }
 
     @Test
@@ -57,7 +58,7 @@ class Shot146Test {
         val i = Intent(RuntimeEnvironment.getApplication(), com.fishbot.ui.BrowseActivity::class.java)
             .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowseActivity.LEVEL_TREE)
         val a = Robolectric.buildActivity(com.fishbot.ui.BrowseActivity::class.java, i).setup().get()
-        shot(a.window.decorView, "/tmp/render/v146-browse.png")
+        shot(a.window.decorView, Render.path("v146-browse.png"))
     }
 
     /** Proof of the move itself: the settings page caught half way in from the left. */
@@ -67,6 +68,6 @@ class Shot146Test {
         val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
         val page = a.findViewById<View>(com.fishbot.R.id.mainScrollView)
         page.translationX = -page.width * 0.55f
-        shot(a.window.decorView, "/tmp/render/v146-midslide.png")
+        shot(a.window.decorView, Render.path("v146-midslide.png"))
     }
 }

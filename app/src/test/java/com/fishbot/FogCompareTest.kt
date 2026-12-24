@@ -11,6 +11,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import com.fishbot.render.Render
 
 /** The band as it is, and the heavier variant, side by side for him to choose from. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,7 +47,7 @@ class FogCompareTest {
         a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
         ShadowLooper.idleMainLooper()
         found.forEach { it.forceRefresh(a) }
-        shot(a.window.decorView, "/tmp/render/fog-$tag.png")
+        shot(a.window.decorView, Render.path("fog-$tag.png"))
     }
 
     @Test

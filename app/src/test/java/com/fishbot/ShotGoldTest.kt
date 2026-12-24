@@ -11,6 +11,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The 303 plate in place on the dark page, both variants, at 1x. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,7 +61,7 @@ class ShotGoldTest {
                 }
                 walk(root)
             }
-        shot(a.window.decorView, "/tmp/render/gold-a.png")
+        shot(a.window.decorView, Render.path("gold-a.png"))
 
         val b = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create().get()
         b.window.decorView.measure(
@@ -68,6 +69,6 @@ class ShotGoldTest {
             View.MeasureSpec.makeMeasureSpec(b.resources.displayMetrics.heightPixels, View.MeasureSpec.EXACTLY)
         )
         b.window.decorView.layout(0, 0, b.resources.displayMetrics.widthPixels, b.resources.displayMetrics.heightPixels)
-        shot(b.window.decorView, "/tmp/render/gold-b.png")
+        shot(b.window.decorView, Render.path("gold-b.png"))
     }
 }

@@ -14,6 +14,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The one switch, both states, side by side: the check that they are identical and not similar. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,6 +54,6 @@ class ShotSwitchTest {
         root.layout(0, 0, w, root.measuredHeight)
         val bmp = Bitmap.createBitmap(w, root.measuredHeight, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(bmp))
-        FileOutputStream(File("/tmp/render/v208-switch.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        FileOutputStream(Render.file("v208-switch.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 }

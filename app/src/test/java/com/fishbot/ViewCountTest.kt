@@ -14,6 +14,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.fishbot.render.Render
 
 /**
  * Counts what the page and the window manager hold. A tap must not leave anything behind: if the
@@ -57,7 +58,7 @@ class ViewCountTest {
         val after = countViews(decor)
         report.append(" after $round clicks: views=$after")
 
-        java.io.File("/tmp/render/viewcount.txt").writeText(report.toString())
+        Render.file("viewcount.txt").writeText(report.toString())
         assertEquals("views grew with interaction: $report", before, after)
     }
 }

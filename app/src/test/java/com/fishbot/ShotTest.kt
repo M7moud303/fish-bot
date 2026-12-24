@@ -22,6 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Duration
+import com.fishbot.render.Render
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,7 +55,7 @@ class ShotTest {
         canvas.drawColor(0xFF1A1A1A.toInt())
         canvas.translate(pad.toFloat(), pad.toFloat())
         panel.draw(canvas)
-        FileOutputStream(File("/tmp/render/shot-panel.png")).use {
+        FileOutputStream(Render.file("shot-panel.png")).use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
@@ -86,7 +87,7 @@ class ShotTest {
         canvas.drawColor(0xFF1A1A1A.toInt())
         canvas.translate(pad.toFloat(), pad.toFloat())
         panel.draw(canvas)
-        FileOutputStream(File("/tmp/render/shot-panel-bar.png")).use {
+        FileOutputStream(Render.file("shot-panel-bar.png")).use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
@@ -119,7 +120,7 @@ class ShotTest {
         canvas.translate((w - size - 14 * density), (h * 0.62f))
         bubble.draw(canvas)
         canvas.restore()
-        FileOutputStream(File("/tmp/render/shot-floating.png")).use {
+        FileOutputStream(Render.file("shot-floating.png")).use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
@@ -137,28 +138,28 @@ class ShotTest {
         )
         decor.layout(0, 0, w, h)
         shadowOf(Looper.getMainLooper()).idle()
-        draw(decor, w, h, "/tmp/render/shot-top.png")
+        draw(decor, w, h, Render.path("shot-top.png"))
 
         val scroll = activity.findViewById<android.widget.ScrollView>(R.id.mainScrollView)
         scroll.scrollTo(0, 1500)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
 
-        draw(decor, w, h, "/tmp/render/shot-scrolled.png")
+        draw(decor, w, h, Render.path("shot-scrolled.png"))
 
         // A card sitting directly under the pill, to judge the fade's tail.
         scroll.scrollTo(0, 1150)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
-        draw(decor, w, h, "/tmp/render/shot-under-pill.png")
+        draw(decor, w, h, Render.path("shot-under-pill.png"))
 
         // Mid collapse: 303 part-way down its shrink, the pill part-way up.
         scroll.scrollTo(0, 130)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
-        draw(decor, w, h, "/tmp/render/shot-mid.png")
+        draw(decor, w, h, Render.path("shot-mid.png"))
 
         // Bottom of the page: the bubble activation row lives here now.
         scroll.fullScroll(android.view.View.FOCUS_DOWN)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
-        draw(decor, w, h, "/tmp/render/shot-bottom.png")
+        draw(decor, w, h, Render.path("shot-bottom.png"))
     }
 
     /** The bubble exactly as the service draws it over the game, at the bottom of the screen. */
@@ -185,7 +186,7 @@ class ShotTest {
         )
         container.layout(0, 0, w, h)
         shadowOf(Looper.getMainLooper()).idle()
-        draw(container, w, h, "/tmp/render/shot-bubble.png")
+        draw(container, w, h, Render.path("shot-bubble.png"))
     }
 
 
@@ -228,7 +229,7 @@ class ShotTest {
         )
         decor.layout(0, 0, w, h)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-        draw(decor, w, h, "/tmp/render/shot-account.png")
+        draw(decor, w, h, Render.path("shot-account.png"))
     }
 
     /**
@@ -264,7 +265,7 @@ class ShotTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
         org.robolectric.shadows.ShadowDialog.getLatestDialog()?.let { dialog ->
             cardOf(dialog)?.let {
-                drawDialogOver(decor, it, w, h, "/tmp/render/shot-name-picker.png")
+                drawDialogOver(decor, it, w, h, Render.path("shot-name-picker.png"))
             }
         }
     }
@@ -307,7 +308,7 @@ class ShotTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
         org.robolectric.shadows.ShadowDialog.getLatestDialog()?.let { dialog ->
             cardOf(dialog)?.let {
-                drawDialogOver(activity.window.decorView, it, w, h, "/tmp/render/shot-dialog-confirm.png")
+                drawDialogOver(activity.window.decorView, it, w, h, Render.path("shot-dialog-confirm.png"))
             }
             dialog.dismiss()
         }
@@ -316,7 +317,7 @@ class ShotTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
         org.robolectric.shadows.ShadowDialog.getLatestDialog()?.let { dialog ->
             cardOf(dialog)?.let {
-                drawDialogOver(activity.window.decorView, it, w, h, "/tmp/render/shot-dialog-rename.png")
+                drawDialogOver(activity.window.decorView, it, w, h, Render.path("shot-dialog-rename.png"))
             }
             dialog.dismiss()
         }
@@ -462,12 +463,12 @@ class ShotTest {
             draw(activity.window.decorView, w, h, path)
         }
 
-        shoot(BrowseActivity.LEVEL_ACCOUNTS, null, null, "/tmp/render/shot-accounts.png")
-        shoot(BrowseActivity.LEVEL_ACCOUNTS, null, null, "/tmp/render/shot-accounts-end.png", scrollToEnd = true)
-        shoot(BrowseActivity.LEVEL_ACCOUNT, "acc1", null, "/tmp/render/shot-account.png")
-        shoot(BrowseActivity.LEVEL_EVENT, "acc1", "event-1", "/tmp/render/shot-event.png")
-        shoot(BrowseActivity.LEVEL_MODES, "acc1", null, "/tmp/render/shot-modes.png")
-        shoot(BrowseActivity.LEVEL_MODE, "acc1", null, "/tmp/render/shot-mode.png", mode = "raid")
+        shoot(BrowseActivity.LEVEL_ACCOUNTS, null, null, Render.path("shot-accounts.png"))
+        shoot(BrowseActivity.LEVEL_ACCOUNTS, null, null, Render.path("shot-accounts-end.png"), scrollToEnd = true)
+        shoot(BrowseActivity.LEVEL_ACCOUNT, "acc1", null, Render.path("shot-account.png"))
+        shoot(BrowseActivity.LEVEL_EVENT, "acc1", "event-1", Render.path("shot-event.png"))
+        shoot(BrowseActivity.LEVEL_MODES, "acc1", null, Render.path("shot-modes.png"))
+        shoot(BrowseActivity.LEVEL_MODE, "acc1", null, Render.path("shot-mode.png"), mode = "raid")
     }
 
     /** Draws [base] dimmed, with the dialog card centred over it, the way the window shows it. */
@@ -555,7 +556,7 @@ class ShotTest {
         val scroll = activity.findViewById<android.widget.ScrollView>(R.id.mainScrollView)
         scrollToStatus(activity, scroll)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1400))
-        draw(decor, w, h, "/tmp/render/shot-recording.png")
+        draw(decor, w, h, Render.path("shot-recording.png"))
 
         // The same line when he refuses the capture dialog: taps and timing, no pictures. A fresh
         // page, because the line is written when the section binds.
@@ -574,7 +575,7 @@ class ShotTest {
         val bscroll = blind.findViewById<android.widget.ScrollView>(R.id.mainScrollView)
         scrollToStatus(blind, bscroll)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-        draw(bdecor, w, h, "/tmp/render/shot-recording-blind.png")
+        draw(bdecor, w, h, Render.path("shot-recording-blind.png"))
     }
 
     /** Scrolls the page so a given line sits at [offsetDp] from the top, and returns it. */
@@ -650,7 +651,7 @@ class ShotTest {
         val scroll = activity.findViewById<android.widget.ScrollView>(R.id.mainScrollView)
         scrollToStatus(activity, scroll)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1400))
-        draw(decor, w, h, "/tmp/render/shot-recording-unknown.png")
+        draw(decor, w, h, Render.path("shot-recording-unknown.png"))
     }
 
     /** The switch row that shows automatic recording is on. */
@@ -675,10 +676,10 @@ class ShotTest {
         val scroll = activity.findViewById<android.widget.ScrollView>(R.id.mainScrollView)
         scrollToText(activity, scroll, "التسجيل التلقائي", 165)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-        draw(decor, w, h, "/tmp/render/shot-auto-on.png")
+        draw(decor, w, h, Render.path("shot-auto-on.png"))
         scrollToText(activity, scroll, "بتسجل لوحدها", 165)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-        draw(decor, w, h, "/tmp/render/shot-auto-on-2.png")
+        draw(decor, w, h, Render.path("shot-auto-on-2.png"))
     }
 
     /** The one screen: the live line, then the events list. */
@@ -704,7 +705,7 @@ class ShotTest {
         )
         decor.layout(0, 0, w, h)
         settle()
-        draw(decor, w, h, "/tmp/render/shot-home.png")
+        draw(decor, w, h, Render.path("shot-home.png"))
     }
 
     /** The same screen while it records, with one failure line under the status. */
@@ -732,7 +733,7 @@ class ShotTest {
         )
         decor.layout(0, 0, w, h)
         settle()
-        draw(decor, w, h, "/tmp/render/shot-home-recording.png")
+        draw(decor, w, h, Render.path("shot-home-recording.png"))
     }
 
     /** Two window rows for the home screen: one taught, one not. */
@@ -818,7 +819,7 @@ class ShotTest {
         )
         decor.layout(0, 0, w, h)
         settle()
-        draw(decor, w, h, "/tmp/render/shot-home-benched.png")
+        draw(decor, w, h, Render.path("shot-home-benched.png"))
     }
 
     /** The home with a warning line under the state: what a failed teach looks like. */
@@ -845,7 +846,7 @@ class ShotTest {
         )
         decor.layout(0, 0, w, h)
         settle()
-        draw(decor, w, h, "/tmp/render/shot-home-warning.png")
+        draw(decor, w, h, Render.path("shot-home-warning.png"))
     }
 
     @Test
@@ -868,7 +869,7 @@ class ShotTest {
         )
         decor.layout(0, 0, w, h)
         settle()
-        draw(decor, w, h, "/tmp/render/shot-home-empty.png")
+        draw(decor, w, h, Render.path("shot-home-empty.png"))
     }
 
     /**
@@ -895,17 +896,17 @@ class ShotTest {
         val inset = (24 * home.resources.displayMetrics.density).toInt()
         home.findViewById<android.view.ViewGroup>(android.R.id.content)
             .getChildAt(0).setPadding(0, inset, 0, 0)
-        draw(home.window.decorView, w, h, "/tmp/render/shot-edge-home.png")
+        draw(home.window.decorView, w, h, Render.path("shot-edge-home.png"))
 
         val settings = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         settings.findViewById<android.view.ViewGroup>(android.R.id.content)
             .getChildAt(0).setPadding(0, inset, 0, 0)
-        draw(settings.window.decorView, w, h, "/tmp/render/shot-edge-settings.png")
+        draw(settings.window.decorView, w, h, Render.path("shot-edge-settings.png"))
 
         val browse = Robolectric.buildActivity(BrowseActivity::class.java).setup().get()
         browse.findViewById<android.view.ViewGroup>(android.R.id.content)
             .getChildAt(0).setPadding(0, inset, 0, 0)
-        draw(browse.window.decorView, w, h, "/tmp/render/shot-edge-account.png")
+        draw(browse.window.decorView, w, h, Render.path("shot-edge-account.png"))
     }
 
     /**
@@ -928,7 +929,7 @@ class ShotTest {
         val home = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val w = home.resources.displayMetrics.widthPixels
         val h = home.resources.displayMetrics.heightPixels
-        draw(home.window.decorView, w, h, "/tmp/render/shot-over-home.png")
+        draw(home.window.decorView, w, h, Render.path("shot-over-home.png"))
 
         val started = System.nanoTime()
         val captured = PageBackdrop.capture(home)
@@ -936,14 +937,14 @@ class ShotTest {
         println("backdrop captured: " + captured + " in " + elapsedMs + " ms, blur " + PageBackdrop.lastBlurMs + " ms")
 
         val settings = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        draw(settings.window.decorView, w, h, "/tmp/render/shot-over-settings.png")
+        draw(settings.window.decorView, w, h, Render.path("shot-over-settings.png"))
 
         PageBackdrop.capture(settings)
         val browse = Robolectric.buildActivity(BrowseActivity::class.java).setup().get()
-        draw(browse.window.decorView, w, h, "/tmp/render/shot-over-accounts.png")
+        draw(browse.window.decorView, w, h, Render.path("shot-over-accounts.png"))
 
         val gallery = Robolectric.buildActivity(GalleryActivity::class.java).setup().get()
-        draw(gallery.window.decorView, w, h, "/tmp/render/shot-gallery.png")
+        draw(gallery.window.decorView, w, h, Render.path("shot-gallery.png"))
     }
 
     /** The events key open: every event inside one key, with its state and its teach action. */
@@ -977,7 +978,7 @@ class ShotTest {
         build.isAccessible = true
         build.invoke(activity)
         settle()
-        draw(decor, w, h, "/tmp/render/shot-home-events-open.png")
+        draw(decor, w, h, Render.path("shot-home-events-open.png"))
     }
 
     /**
@@ -1008,8 +1009,8 @@ class ShotTest {
         )
         behind.window.decorView.layout(0, 0, w, h)
         settle()
-        draw(behind.window.decorView, w, h, "/tmp/render/shot-glass-source.png")
-        val page = android.graphics.BitmapFactory.decodeFile("/tmp/render/shot-glass-source.png")
+        draw(behind.window.decorView, w, h, Render.path("shot-glass-source.png"))
+        val page = android.graphics.BitmapFactory.decodeFile(Render.path("shot-glass-source.png"))
         println("glass backdrop adopted: " + PageBackdrop.adopt(page, w))
 
         for (variant in 0..2) {
@@ -1021,7 +1022,7 @@ class ShotTest {
             )
             activity.window.decorView.layout(0, 0, w, h)
             settle()
-            draw(activity.window.decorView, w, h, "/tmp/render/shot-glass-" + variant + ".png")
+            draw(activity.window.decorView, w, h, Render.path("shot-glass-") + variant + ".png")
         }
         SoftGlass.variantNow = 1
     }
@@ -1049,6 +1050,6 @@ class ShotTest {
         )
         activity.window.decorView.layout(0, 0, w, h)
         settle()
-        draw(activity.window.decorView, w, h, "/tmp/render/shot-glass-field.png")
+        draw(activity.window.decorView, w, h, Render.path("shot-glass-field.png"))
     }
 }

@@ -15,6 +15,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /**
  * The bubble in the 5-layer glass, at its real 56dp, over two different busy screens, in every state,
@@ -126,7 +127,7 @@ class BubblePreviewTest {
         c.save(); c.translate(w - big - 40f, top + 90f); lit.draw(c); c.restore()
         c.drawText("enlarged 3x - finger lower right", w - big / 2f - 40f, top + 90f + big + 44f, small)
 
-        FileOutputStream(File("/tmp/render/bubble-glass-sheet.png")).use {
+        FileOutputStream(Render.file("bubble-glass-sheet.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }

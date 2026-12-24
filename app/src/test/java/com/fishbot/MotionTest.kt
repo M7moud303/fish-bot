@@ -14,6 +14,7 @@ import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Duration
+import com.fishbot.render.Render
 
 /** Frames of the entry motion, one per step of the clock, as proof it moves. */
 @RunWith(RobolectricTestRunner::class)
@@ -53,7 +54,7 @@ class MotionTest {
             val c = Canvas(bmp)
             c.drawColor(android.graphics.Color.BLACK)
             root.draw(c)
-            FileOutputStream(File("/tmp/render/accordion-$i.png")).use {
+            FileOutputStream(Render.file("accordion-$i.png")).use {
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
             println("accordion frame $i at ${t}ms height=${row.height}")
@@ -92,7 +93,7 @@ class MotionTest {
             val c = Canvas(bmp)
             c.drawColor(android.graphics.Color.BLACK)
             root.draw(c)
-            FileOutputStream(File("/tmp/render/motion-$i.png")).use {
+            FileOutputStream(Render.file("motion-$i.png")).use {
                 bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
             println("frame $i at ${t}ms")

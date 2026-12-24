@@ -18,6 +18,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.fishbot.render.Render
 
 /**
  * The account card is rebuilt on every press. It must rebuild the section, never itself: rebuilding
@@ -89,7 +90,7 @@ class AccountRowTest {
 
         val depthAtEnd = maxDepth(section)
         report.append(" depth=$depthAtStart->$depthAtEnd")
-        java.io.File("/tmp/render/accountrow.txt").writeText(report.toString())
+        Render.file("accountrow.txt").writeText(report.toString())
 
         assertEquals("the section grew on the switch button: $report", viewsAtStart, viewsAfterSwitch)
         // Confirming removes the أكّد button itself, so the count may drop by one; it must never grow.

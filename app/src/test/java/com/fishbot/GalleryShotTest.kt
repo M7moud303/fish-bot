@@ -12,6 +12,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The gallery page with pictures in it, so its controls can be checked against pixels. */
 @RunWith(RobolectricTestRunner::class)
@@ -19,7 +20,7 @@ import java.io.FileOutputStream
 class GalleryShotTest {
 
     private fun frames(): ArrayList<com.fishbot.capture.Frame> {
-        val dir = File("/tmp/render/frames").apply { mkdirs() }
+        val dir = Render.file("frames").apply { mkdirs() }
         val tones = intArrayOf(0xFF2C3E50.toInt(), 0xFF4A3B52.toInt(), 0xFF23303A.toInt(),
             0xFF3A2E2A.toInt(), 0xFF243447.toInt(), 0xFF2E3B33.toInt())
         val out = ArrayList<com.fishbot.capture.Frame>()
@@ -82,7 +83,7 @@ class GalleryShotTest {
         layout()
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         a.window.decorView.draw(Canvas(bmp))
-        FileOutputStream(File("/tmp/render/deck-gallery-pictures.png")).use {
+        FileOutputStream(Render.file("deck-gallery-pictures.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         println("GALLERYSHOT done")

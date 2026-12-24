@@ -10,6 +10,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The events list with one row open: the accordion detail he asked for. */
 @RunWith(RobolectricTestRunner::class)
@@ -41,7 +42,7 @@ class EventsListTest {
         val dm = a.resources.displayMetrics
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         a.window.decorView.draw(Canvas(bmp))
-        FileOutputStream(File("/tmp/render/v155-events.png")).use {
+        FileOutputStream(Render.file("v155-events.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         com.fishbot.ui.HomeActivity.forceList = -1
@@ -70,7 +71,7 @@ class EventsListTest {
         val bmp = Bitmap.createBitmap(dm.widthPixels, (dm.heightPixels * 0.30f).toInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         a.window.decorView.draw(canvas)
-        FileOutputStream(File("/tmp/render/v159-island.png")).use {
+        FileOutputStream(Render.file("v159-island.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         com.fishbot.capture.CaptureService.running = false
@@ -95,7 +96,7 @@ class EventsListTest {
         val dm = a.resources.displayMetrics
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         a.window.decorView.draw(Canvas(bmp))
-        FileOutputStream(File("/tmp/render/v157-home-folded.png")).use {
+        FileOutputStream(Render.file("v157-home-folded.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         com.fishbot.ui.HomeActivity.forceList = -1

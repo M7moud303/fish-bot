@@ -15,6 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
 import java.time.Duration
+import com.fishbot.render.Render
 
 /**
  * The back move, photographed frame by frame through the app's own transition code.
@@ -29,7 +30,7 @@ import java.time.Duration
 class BackFramesTest {
 
     private fun save(bmp: Bitmap, name: String) {
-        FileOutputStream(File("/tmp/render/$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        FileOutputStream(Render.file("$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test

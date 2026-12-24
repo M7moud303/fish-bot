@@ -15,6 +15,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /**
  * The six converted dialogs, drawn where they actually appear: over the app's own page - the black
@@ -29,7 +30,7 @@ class DialogShotsTest {
     private val app: Context = org.robolectric.RuntimeEnvironment.getApplication()
 
     private fun save(bmp: Bitmap, name: String) {
-        FileOutputStream(File("/tmp/render/$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        FileOutputStream(Render.file("$name.png")).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /**

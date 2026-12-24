@@ -11,6 +11,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
+import com.fishbot.render.Render
 
 /** The bubble's panel on the kit's squircle, over the same field the app wears. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,7 +47,7 @@ class BubblePanelTest {
         canvas.drawBitmap(page, 0f, -(pageH - h) / 2f + 40f, null)
         canvas.translate(((pageW - w) / 2).toFloat(), 40f)
         panel.draw(canvas)
-        FileOutputStream(File("/tmp/render/v157-panel.png")).use {
+        FileOutputStream(Render.file("v157-panel.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
