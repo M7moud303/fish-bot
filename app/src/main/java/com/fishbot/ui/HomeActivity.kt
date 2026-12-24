@@ -231,15 +231,23 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun syncBackCallback() {
         if (backUnregister != null) return
-        backUnregister = Back.install(this) {
-            val d = deck
-            if (d != null && (d.currentPage > 0 || d.progress > 0f)) {
-                d.close()
-            } else {
-                // The panel first, then the exit that asks for a second press.
-                pressBack()
+        // The deck follows the platform's gesture frame by frame on Android 14, so a back swipe
+        // tracks his finger instead of jumping after he lets go. On 13 the platform only commits,
+        // and below 13 this registers nothing at all - the old path is unchanged there.
+        backUnregister = Back.install(
+            this,
+            onProgress = { p -> deck?.previewBack(p) },
+            onCancel = { deck?.previewCancel() },
+            onBack = {
+                val d = deck
+                if (d != null && (d.currentPage > 0 || d.progress > 0f)) {
+                    d.close()
+                } else {
+                    // The panel first, then the exit that asks for a second press.
+                    pressBack()
+                }
             }
-        }
+        )
     }
 
     /**
