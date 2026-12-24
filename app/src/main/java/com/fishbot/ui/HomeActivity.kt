@@ -797,9 +797,13 @@ class HomeActivity : Activity(), PageHost {
         // The column has to start where the card actually ends. The spacer used to keep the card's
         // own height while the card was placed 28dp lower, so home opened with a dead band the
         // height of that offset plus whatever the run block added - a hole above the first row.
+        // The spacer lives in the column, whose own top is pageScroll's paddingTop; the card is
+        // drawn in the deck slot, whose top is the screen. So the card's bottom measured from the
+        // column's top is (top - paddingTop) + height, not top + height - the difference is the
+        // padding itself, which is exactly the extra band the last attempt added.
         cardSpacer?.let { sp ->
             (sp.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                lp.height = top + height
+                lp.height = (top - pageScroll.paddingTop) + height
                 sp.layoutParams = lp
             }
         }
