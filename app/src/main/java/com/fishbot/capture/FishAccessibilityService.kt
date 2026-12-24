@@ -515,6 +515,13 @@ class FishAccessibilityService : AccessibilityService() {
         // The last gate before a finger moves on his screen. Monitor mode and a stopped run both
         // refuse here even if a caller upstream made a mistake.
         if (TapGate.monitorOnly || !TapGate.runActive) return false
+        // And the gold-ticket guard: a press it did not clear does not leave. The check lives in
+        // front of the two callers that tap today, and this is what keeps a third caller from
+        // skipping it by accident - it stops tapping and says so instead.
+        if (!TapGate.guardCovers(x, y)) {
+            SafetyLog.write(this, "tap refused: the ticket guard did not clear this press")
+            return false
+        }
         if (!CaptureService.isAutopilotOn()) return false
         if (respectCatchLimit && !CaptureService.fishingAllowed()) return false
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs

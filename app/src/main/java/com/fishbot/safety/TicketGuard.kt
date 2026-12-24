@@ -104,7 +104,11 @@ object TicketGuard {
         if (held.isEmpty()) return TicketRule.decide(held, TicketRule.Look.NOT_SEEN)
         // The element slots are read whether or not the exception is on, so the day it is turned on
         // there is already a reading behind it rather than a new code path nobody has seen.
-        return TicketRule.decide(held, look(context, screen, x, y, scale), ElementSlots.read(context, screen))
+        val verdict = TicketRule.decide(held, look(context, screen, x, y, scale), ElementSlots.read(context, screen))
+        // A cleared press is what the tap itself will look for. A refusal records nothing, so the
+        // tap cannot leave on a verdict that said no.
+        if (!verdict.refused) TapGate.guardCleared(x, y)
+        return verdict
     }
 
     /**
@@ -127,8 +131,19 @@ object TicketGuard {
         val py = y / s
         val pad = PAD_PX / s
         for (picture in bitmaps(context)) {
+            // Two looks, both of them refusing. The strict one is the button as it was when the
+            // picture was taken. The loose one exists because of the count: the number drawn on
+            // that button is the thing most likely to change, and a changed number only weakens the
+            // match - which would read as "not the button" and allow the tap. So a picture that
+            // looks like the button without being identical, under the press, is refused too. A
+            // false refusal costs him one tap he can do himself; the other direction costs a
+            // gold ticket.
             val match = try {
                 TemplateMatcher.findTolerant(screen, picture, MATCH)
+            } catch (e: Throwable) {
+                null
+            } ?: try {
+                TemplateMatcher.findTolerant(screen, picture, LOOSE)
             } catch (e: Throwable) {
                 null
             } ?: continue
@@ -144,6 +159,14 @@ object TicketGuard {
 
     /** The score a picture has to reach to count as the button. A false refusal is cheap. */
     private const val MATCH = 0.80
+
+    /**
+     * The score at which a picture counts as "this is the button, but something on it changed".
+     *
+     * The count is drawn on the button and changes; the shape of the button does not. Set low enough
+     * to survive a redrawn number, high enough that ordinary screen furniture does not reach it.
+     */
+    private const val LOOSE = 0.62
 
     /** The button's pictures, decoded once per process, beside the prints used to hold and count them. */
     private val bitmapsCache = java.util.concurrent.ConcurrentHashMap<String, List<Bitmap>>()
