@@ -151,7 +151,12 @@ class GalleryPage(private val host: PageHost) :
         EdgeToEdge.setup(host.activity, findViewById(R.id.galleryRoot))
         // The deck owns the horizontal gesture on this page.
         kitMaterials()
-        btnBack.setOnClickListener { closePage(source = NavTrace.Source.TAP) }
+        // The one back control every sub-page wears: a chevron in a floating circle that blurs the
+        // page under it. The old labelled chip is gone rather than left beside it.
+        btnBack.visibility = android.view.View.GONE
+        com.fishbot.ui.GlassCircle.install(
+            this, findViewById(R.id.galleryRoot), host.activity
+        ) { closePage(source = NavTrace.Source.TAP) }
         findViewById<TextView>(R.id.btnSystemGallery).setOnClickListener {
             FrameStore.openInSystemGallery(host.activity)
         }

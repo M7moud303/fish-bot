@@ -1107,28 +1107,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     /** The way back, in the app's own row material: a chevron and a word, on every level. */
-    /**
-     * The way back: a chevron inside a floating circle that blurs the page under it for real. It
-     * sits at the reading edge of a right-to-left page, over the content, and travels with the page
-     * in the deck because it belongs to the page, not to the window.
-     */
+    /** The one shared back control, on this page's own scroller. */
     private fun installBackCircle(scroll: android.widget.ScrollView) {
         if (backCircle != null) return
-        val d = resources.displayMetrics.density
-        val circle = com.fishbot.ui.GlassCircle(context).apply {
-            contentSource = scroll
-            isClickable = true
-            isFocusable = true
-            contentDescription = context.getString(com.fishbot.R.string.back_home)
-            setOnClickListener { closePage() }
+        backCircle = com.fishbot.ui.GlassCircle.install(this, scroll, host.activity) {
+            closePage()
         }
-        addView(circle, LayoutParams((48 * d).toInt(), (48 * d).toInt()).apply {
-            gravity = android.view.Gravity.TOP or android.view.Gravity.END
-            topMargin = (14 * d).toInt()
-            marginEnd = (16 * d).toInt()
-        })
-        backCircle = circle
-        circle.post { circle.refresh(host.activity) }
     }
 
     /** Every live number on this page sits in tabular figures, as it does on every other page. */

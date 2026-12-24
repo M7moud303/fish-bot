@@ -52,6 +52,46 @@ class GlassCircle(context: Context) : View(context) {
         invalidate()
     }
 
+    companion object {
+        /** The control's own size, and how far it floats from the edges. */
+        const val SIZE_DP = 48
+        const val TOP_DP = 24
+        const val SIDE_DP = 16
+
+        /**
+         * Puts the one back control on a page. Every sub-page uses this, so the shape, the blur,
+         * the arrow and its place are the same everywhere and there is a single copy of the code.
+         */
+        fun install(
+            page: android.widget.FrameLayout,
+            source: View,
+            activity: Activity,
+            topDp: Int = TOP_DP,
+            action: () -> Unit
+        ): GlassCircle {
+            val d = page.resources.displayMetrics.density
+            val circle = GlassCircle(page.context).apply {
+                contentSource = source
+                isClickable = true
+                isFocusable = true
+                contentDescription = page.context.getString(com.fishbot.R.string.back_home)
+                setOnClickListener { action() }
+            }
+            page.addView(circle, android.widget.FrameLayout.LayoutParams(
+                (SIZE_DP * d).toInt(), (SIZE_DP * d).toInt()
+            ).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.END
+                topMargin = (topDp * d).toInt()
+                marginEnd = (SIDE_DP * d).toInt()
+            })
+            circle.post { circle.refresh(activity) }
+            // The page under it moves; the glass has to show what is there now.
+            source.viewTreeObserver.addOnScrollChangedListener { circle.refresh(activity) }
+            source.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> circle.refresh(activity) }
+            return circle
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
         val h = height.toFloat()

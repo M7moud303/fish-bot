@@ -557,6 +557,12 @@ class SettingsPage(
         // Only the bottom band: the top of this page is the card, and a top strip would dim the
         // area above it that he approved.
         EdgeToEdge.setup(activity, findViewById(R.id.mainScrollView), topBand = false)
+        // The same back control as every other sub-page, one shared implementation. On this page
+        // the top corner belongs to the 303 card, so the circle floats just under it at the same
+        // reading edge - the card keeps the top edge it was approved with.
+        com.fishbot.ui.GlassCircle.install(
+            pageRoot, findViewById(R.id.mainScrollView), activity, topDp = 140
+        ) { onClose() }
         UiFrames.attach()
         // The screen's bottom edge, on the page's own root and brought to the front: the shared
         // setup puts its band inside the frame around the scroll, and this page rebuilds its tree
