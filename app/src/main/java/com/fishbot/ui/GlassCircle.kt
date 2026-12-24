@@ -39,6 +39,18 @@ class GlassCircle(context: Context) : View(context) {
     /** How strong the blur behind the circle is. */
     var blurRadius: Int = 4
 
+    /**
+     * The box is bigger than the circle so the cast shadow has somewhere to fall: without this the
+     * canvas is clipped at the circle's own edge and the shadow is a smudge in the corners.
+     */
+    private val inset: Float get() = resources.displayMetrics.density * 12f
+
+    // Allocated once. They used to be built inside onDraw, which is every scroll frame.
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val litArc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val darkArc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private var shadersFor = -1
+
     /** Takes a fresh capture. Called when the page settles, not on every frame. */
     fun refresh(activity: Activity) {
         val source = contentSource ?: return
@@ -79,12 +91,12 @@ class GlassCircle(context: Context) : View(context) {
                 contentDescription = page.context.getString(com.fishbot.R.string.back_home)
                 setOnClickListener { action() }
             }
-            page.addView(circle, android.widget.FrameLayout.LayoutParams(
-                (SIZE_DP * d).toInt(), (SIZE_DP * d).toInt()
-            ).apply {
+            // The box is the circle plus a margin all round for the shadow to fall into.
+            val box = ((SIZE_DP + 24) * d).toInt()
+            page.addView(circle, android.widget.FrameLayout.LayoutParams(box, box).apply {
                 gravity = android.view.Gravity.TOP or android.view.Gravity.END
-                topMargin = (topDp * d).toInt()
-                marginEnd = (SIDE_DP * d).toInt()
+                topMargin = ((topDp - 12) * d).toInt()
+                marginEnd = ((SIDE_DP - 12) * d).toInt()
             })
             circle.post { circle.refresh(activity) }
             // The page under it moves; the glass has to show what is there now.
@@ -98,15 +110,20 @@ class GlassCircle(context: Context) : View(context) {
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val r = minOf(w, h) / 2f
-        // The cast shadow, offset down and spread wide: a floating control has to sit on the page.
-        val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xB3000000.toInt()
-            maskFilter = android.graphics.BlurMaskFilter(r * 0.55f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+        val r = minOf(w, h) / 2f - inset
+        if (r <= 0f) return
+        val cx = w / 2f
+        val cy = h / 2f
+        // The cast shadow, offset down and spread wide, drawn in the margin the inset leaves.
+        if (shadersFor != height) {
+            shadowPaint.color = 0xB3000000.toInt()
+            shadowPaint.maskFilter =
+                android.graphics.BlurMaskFilter(r * 0.5f, android.graphics.BlurMaskFilter.Blur.NORMAL)
+            shadersFor = height
         }
-        canvas.drawCircle(w / 2f, h / 2f + r * 0.22f, r * 0.98f, shadow)
+        canvas.drawCircle(cx, cy + r * 0.22f, r * 0.92f, shadowPaint)
         clip.reset()
-        clip.addCircle(w / 2f, h / 2f, r, Path.Direction.CW)
+        clip.addCircle(cx, cy, r, Path.Direction.CW)
         canvas.save()
         canvas.clipPath(clip)
         val bmp = bitmap
@@ -129,17 +146,17 @@ class GlassCircle(context: Context) : View(context) {
         }
         canvas.restore()
         // Thickness: a lit arc on top, a dark arc at the bottom, then a cast shadow under it.
-        val litArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = rim.strokeWidth * 1.6f
-            shader = LinearGradient(0f, 0f, 0f, h, 0x99FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
-        }
-        canvas.drawCircle(w / 2f, h / 2f, r - litArc.strokeWidth / 2f, litArc)
-        val darkArc = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = rim.strokeWidth * 1.6f
-            shader = LinearGradient(0f, h * 0.45f, 0f, h, 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP)
-        }
-        canvas.drawCircle(w / 2f, h / 2f, r - darkArc.strokeWidth / 2f, darkArc)
-        canvas.drawCircle(w / 2f, h / 2f, r - rim.strokeWidth / 2f, rim)
+        litArc.strokeWidth = rim.strokeWidth * 1.6f
+        litArc.shader = LinearGradient(
+            cx, cy - r, cx, cy + r, 0x99FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r - litArc.strokeWidth / 2f, litArc)
+        darkArc.strokeWidth = rim.strokeWidth * 1.6f
+        darkArc.shader = LinearGradient(
+            cx, cy - r * 0.1f, cx, cy + r, 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r - darkArc.strokeWidth / 2f, darkArc)
+        canvas.drawCircle(cx, cy, r - rim.strokeWidth / 2f, rim)
         val arrow = context.getDrawable(dev.glasskit.R.drawable.ic_chevron)
         if (arrow != null) {
             val size = (16 * resources.displayMetrics.density).toInt()
