@@ -44,7 +44,16 @@ object TemplateMatcher {
         return match
     }
 
-    /** Best match of [template] inside [screen], or null when nothing scores above [threshold]. */
+    /**
+     * Best match of [template] inside [screen], or null when nothing scores above [threshold].
+     *
+     * The template is sampled once, into the array the window is compared against, and that array's
+     * own mean and energy are what normalise the score. It used to normalise by the energy of the
+     * whole template while the comparison walked only a quarter of it in a straight line, so a
+     * perfect match could not score above about 0.5 against a threshold of 0.86: nothing ever
+     * matched, every tap step timed out, and the event was benched after three runs. The reason it
+     * stayed invisible is that no test ever ran the matcher - every runner test injects a match.
+     */
     fun find(screen: Bitmap, template: Bitmap, threshold: Double): Match? {
         val scale = WORK_WIDTH.toFloat() / screen.width
         val sw = WORK_WIDTH
@@ -60,15 +69,19 @@ object TemplateMatcher {
         if (smallScreen !== screen) smallScreen.recycle()
         smallTemplate.recycle()
 
-        // Normalise the template so a dark or bright screen cannot inflate the score.
+        // The template as the window walk will see it: one array, sampled on the same grid, so the
+        // dot product and the normaliser are about the same pixels.
+        val sampled = sample(t, tw, th)
+        if (sampled.isEmpty()) return null
         var tMean = 0.0
-        for (v in t) tMean += v
-        tMean /= t.size
+        for (v in sampled) tMean += v
+        tMean /= sampled.size
         var tEnergy = 0.0
-        for (v in t) {
+        for (v in sampled) {
             val d = v - tMean
             tEnergy += d * d
         }
+        // A template with no contrast cannot be found: every placement would score the same.
         if (tEnergy <= 0.0) return null
 
         var best = -1.0
@@ -76,41 +89,7 @@ object TemplateMatcher {
         var bestY = 0
         for (y in 0..(sh - th) step SAMPLE_STEP) {
             for (x in 0..(sw - tw) step SAMPLE_STEP) {
-                var sum = 0.0
-                var sumSq = 0.0
-                var count = 0
-                var ti = 0
-                var y2 = 0
-                while (y2 < th) {
-                    var x2 = 0
-                    while (x2 < tw) {
-                        val v = s[(y + y2) * sw + (x + x2)].toDouble()
-                        sum += v
-                        sumSq += v * v
-                        count++
-                        ti++
-                        x2 += SAMPLE_STEP
-                    }
-                    y2 += SAMPLE_STEP
-                }
-                if (count == 0) continue
-                val mean = sum / count
-                val variance = sumSq / count - mean * mean
-                if (variance <= 1.0) continue
-
-                var dot = 0.0
-                ti = 0
-                y2 = 0
-                while (y2 < th) {
-                    var x2 = 0
-                    while (x2 < tw) {
-                        dot += (s[(y + y2) * sw + (x + x2)] - mean) * (t[ti] - tMean)
-                        ti++
-                        x2 += SAMPLE_STEP
-                    }
-                    y2 += SAMPLE_STEP
-                }
-                val score = dot / kotlin.math.sqrt(variance * count * tEnergy)
+                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y)
                 if (score > best) {
                     best = score
                     bestX = x
@@ -127,6 +106,73 @@ object TemplateMatcher {
             height = (th * inverse).toInt(),
             score = best
         )
+    }
+
+    /** The template's pixels on the sampling grid, in the order the window walk visits them. */
+    fun sample(template: IntArray, tw: Int, th: Int): IntArray {
+        val out = ArrayList<Int>((tw / SAMPLE_STEP + 1) * (th / SAMPLE_STEP + 1))
+        var y = 0
+        while (y < th) {
+            var x = 0
+            while (x < tw) {
+                out.add(template[y * tw + x])
+                x += SAMPLE_STEP
+            }
+            y += SAMPLE_STEP
+        }
+        return out.toIntArray()
+    }
+
+    /**
+     * Normalised cross-correlation of one placement, 1.0 when the window is the template.
+     *
+     * Pure, and taking plain brightness arrays, so the arithmetic can be tested without a bitmap -
+     * which is exactly what was missing when the normaliser was wrong.
+     */
+    fun scoreAt(
+        screen: IntArray,
+        screenWidth: Int,
+        sampled: IntArray,
+        templateMean: Double,
+        templateEnergy: Double,
+        tw: Int,
+        th: Int,
+        x: Int,
+        y: Int
+    ): Double {
+        if (sampled.isEmpty() || templateEnergy <= 0.0) return -1.0
+        var sum = 0.0
+        var sumSq = 0.0
+        var count = 0
+        var ti = 0
+        var y2 = 0
+        while (y2 < th) {
+            var x2 = 0
+            while (x2 < tw) {
+                val v = screen[(y + y2) * screenWidth + (x + x2)].toDouble()
+                sum += v
+                sumSq += v * v
+                count++
+                x2 += SAMPLE_STEP
+            }
+            y2 += SAMPLE_STEP
+        }
+        if (count == 0 || count != sampled.size) return -1.0
+        val mean = sum / count
+        val variance = sumSq / count - mean * mean
+        if (variance <= 1.0) return -1.0
+        var dot = 0.0
+        y2 = 0
+        while (y2 < th) {
+            var x2 = 0
+            while (x2 < tw) {
+                dot += (screen[(y + y2) * screenWidth + (x + x2)] - mean) * (sampled[ti] - templateMean)
+                ti++
+                x2 += SAMPLE_STEP
+            }
+            y2 += SAMPLE_STEP
+        }
+        return dot / kotlin.math.sqrt(variance * count * templateEnergy)
     }
 
     private fun brightness(bitmap: Bitmap, w: Int, h: Int): IntArray {
