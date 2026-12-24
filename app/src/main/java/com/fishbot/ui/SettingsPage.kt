@@ -192,7 +192,12 @@ class SettingsPage(
                 fog.contentSource = mainScrollView
                 it.addView(fog, android.widget.FrameLayout.LayoutParams(
                     android.widget.FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.bandHeightPx(density)
-                ))
+                ).apply {
+                    // The same inset as the card above it: the band has to start at the card's own
+                    // left and right edges, or its corner cannot follow the card's curve.
+                    marginStart = (16 * density).toInt()
+                    marginEnd = (16 * density).toInt()
+                })
             }
         }
         // Lifted out of the column, with a spacer left where it was: the rows pass underneath.

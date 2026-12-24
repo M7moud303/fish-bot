@@ -710,7 +710,10 @@ class HomeActivity : Activity(), PageHost {
             }
             cardOverlay.addView(underCardFog, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.bandHeightPx(density)
-            ))
+            ).apply {
+                marginStart = (16 * density).toInt()
+                marginEnd = (16 * density).toInt()
+            })
         }
         hoistCard(card, density)
         pageScroll.viewTreeObserver.addOnScrollChangedListener { underCardFog.refresh(this) }
