@@ -691,7 +691,15 @@ class HomeActivity : Activity(), PageHost {
     // forward, and on a tap it lands on the frame that has to move.
     private var preparedTree: android.widget.FrameLayout? = null
     private var preparedGallery: android.widget.FrameLayout? = null
-    private var refreshKicked = false
+    /**
+     * The page a move is already heading to.
+     *
+     * A tap that lands while the deck is still travelling forward finds the deck one step from the
+     * page it asked for, and the old code built a second copy of that page and stacked it. The deck
+     * can only refuse the second move; the second page being built is here, so the refusal has to
+     * be here too. Cleared when the move lands, so the page can be opened again later.
+     */
+    private var movingToPage = -1
 
     /**
      * The 303 card stays where it is while the page moves under it.
@@ -788,11 +796,15 @@ class HomeActivity : Activity(), PageHost {
     fun openTreePage() {
         val d = deck ?: return
         if (!d.ready) return
+        // A second tap while the first move is still heading here: the page exists and the deck is
+        // on its way, so building another one would stack two pages and blur the wrong surface.
+        if (d.settlingNow && movingToPage == d.currentPage + 1) return
         // Nothing may stay above the page you are on: every open used to append another slot and
         // the deck grew by one page per tap, which made the move slower the longer the app ran.
         d.removePagesAbove(d.currentPage)
         // Already there: nothing to add, just travel to it.
         if (d.currentPage > 1) {
+            movingToPage = d.currentPage + 1
             d.open()
             return
         }
@@ -811,6 +823,7 @@ class HomeActivity : Activity(), PageHost {
             browsePage?.blurSource = under
             galleryPage?.blurSource = under
         }
+        movingToPage = d.currentPage + 1
         d.open()
     }
 
@@ -865,8 +878,10 @@ class HomeActivity : Activity(), PageHost {
     fun openGalleryPage() {
         val d = deck ?: return
         if (!d.ready) return
+        // Same guard as the tree page: one move, one page, however fast the taps come.
+        if (d.settlingNow && movingToPage == d.currentPage + 1) return
         d.removePagesAbove(d.currentPage)
-        if (d.currentPage > 1) { d.open(); return }
+        if (d.currentPage > 1) { movingToPage = d.currentPage + 1; d.open(); return }
         val holder = preparedGallery ?: run {
             val made = buildGalleryPage()
             preparedGallery = made
@@ -882,6 +897,7 @@ class HomeActivity : Activity(), PageHost {
             browsePage?.blurSource = under
             galleryPage?.blurSource = under
         }
+        movingToPage = d.currentPage + 1
         d.open()
     }
 
@@ -905,33 +921,35 @@ class HomeActivity : Activity(), PageHost {
         d.markReady()
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
-            refreshKicked = false
+            movingToPage = -1
             refresh()
             handler.removeCallbacks(ticker)
             handler.post(ticker)
         }
         d.onOpened = {
+            movingToPage = -1
             handler.removeCallbacks(ticker)
             // After the move is over, so the build never lands on a moving frame.
             handler.postDelayed({ prepareDeeperPages() }, 600)
         }
     }
 
-    /** The ticker follows the deck: it stops on settings and refreshes on the way back. */
+    /**
+     * The ticker follows the deck. The page is not rebuilt here any more.
+     *
+     * refresh() tears down and rebuilds the whole home page, and it used to run on the first frame
+     * of every move - off the frame, but inside the move: every card was re-staggered while the
+     * page slid, which is the most expensive thing the app did while the finger was moving. The
+     * rebuild now happens when the move lands (onClosed), which is also when the home page becomes
+     * the page you can read again.
+     */
     private fun onDeckProgress(p: Float) {
+        if (deck?.settlingNow != true) movingToPage = -1
         if (p >= 1f) {
             handler.removeCallbacks(ticker)
             return
         }
-        if (p > 0f) {
-            handler.removeCallbacks(ticker)
-            if (!refreshKicked) {
-                refreshKicked = true
-                // Off this frame: a rebuild here runs inside the deck's own step, on the frame the
-                // move is drawing, which is the frame that has to stay cheap.
-                handler.post { if (!isFinishing) refresh() }
-            }
-        }
+        if (p > 0f) handler.removeCallbacks(ticker)
     }
 
     /** The swipe and the tap both ask the deck for the same move; no window is started. */
