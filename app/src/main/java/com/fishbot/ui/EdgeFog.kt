@@ -165,9 +165,17 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         @JvmStatic
         var regionTailDp: Float = 31.5f
 
+        /**
+         * How far the frost reaches below the card, in dp. Separate from the visible haze tail: the
+         * haze below the card is 5mm, but the frost has to reach far enough to make the text of a
+         * row going under the card unreadable, and it fades out rather than ending on a line.
+         */
+        @JvmStatic
+        var regionFrostDp: Float = 44f
+
         @JvmStatic
         fun regionHeightPx(density: Float, cardTopPx: Int, cardHeightPx: Int): Int =
-            cardTopPx + cardHeightPx + (regionTailDp * density).toInt()
+            cardTopPx + cardHeightPx + (regionFrostDp * density).toInt()
 
         /** Four captures a second at most, however often the page asks. */
         private const val MIN_GAP_MS = 250L
@@ -275,7 +283,9 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                     0x0014171C, 0x8014171C.toInt(), 0xFF14171C.toInt(),
                     0xFF14171C.toInt(), 0x0014171C
                 ),
-                floatArrayOf(0f, 0.10f, t, t + (1f - t) * 0.45f, 1f),
+                floatArrayOf(
+                    0f, 0.10f, t, t + (1f - t) * (regionTailDp / regionFrostDp).coerceIn(0.1f, 1f), 1f
+                ),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), veil)
