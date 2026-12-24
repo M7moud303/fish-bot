@@ -241,6 +241,33 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         // disappears into it, and a row coming out from under it comes back out of that colour.
         if (topEdge && cardBottomPx > 0f) {
             val t = (cardBottomPx / h.toFloat()).coerceIn(0.15f, 0.9f)
+            // First the frost: the page's own capture, blurred, laid over the content and faded in
+            // and out by the same gradient, so a row going under the card is still there as
+            // letterforms with no detail, and there is no edge where the blur starts.
+            val bmp = bitmap
+            if (bmp != null && !bmp.isRecycled) {
+                val loc = IntArray(2)
+                getLocationInWindow(loc)
+                val scale = CardBlur.CAPTURE_SCALE
+                val topInBitmap = (loc[1] * scale).toInt().coerceIn(0, (bmp.height - 1).coerceAtLeast(0))
+                val bottomInBitmap = ((loc[1] + h) * scale).toInt()
+                    .coerceIn(topInBitmap + 1, bmp.height)
+                src.set(0, topInBitmap, bmp.width, bottomInBitmap)
+                dst.set(0, 0, w, h)
+                val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
+                canvas.drawBitmap(bmp, src, dst, capture)
+                mask.shader = LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    intArrayOf(
+                        Color.TRANSPARENT, Color.argb(0xD0, 0, 0, 0), Color.argb(0xD0, 0, 0, 0),
+                        Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.10f, t, 1f),
+                    Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask)
+                canvas.restoreToCount(layer)
+            }
             val veil = Paint(Paint.ANTI_ALIAS_FLAG)
             veil.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
