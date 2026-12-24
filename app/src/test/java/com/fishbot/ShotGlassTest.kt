@@ -241,19 +241,20 @@ class ShotGlassTest {
         println("CAP card " + com.fishbot.ui.CardBlur.lastCaptureInfo)
 
         // The card's child order, and what each child is.
-        var badge: ViewGroup? = null
+        var badge: View? = null
         fun walk(v: View) {
-            if (v is ViewGroup && v.childCount >= 2) {
+            val g = v as? android.view.ViewGroup
+            if (g != null && g.childCount >= 2) {
                 var hasPlate = false
-                for (i in 0 until v.childCount) {
-                    if (v.getChildAt(i).javaClass.name.contains("Sheen")) hasPlate = true
+                for (i in 0 until g.childCount) {
+                    if (g.getChildAt(i).javaClass.name.contains("Sheen")) hasPlate = true
                 }
-                if (hasPlate) badge = v
+                if (hasPlate) badge = g
             }
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            if (g != null) for (i in 0 until g.childCount) walk(g.getChildAt(i))
         }
         walk(decor)
-        val card = badge
+        val card = badge as? android.view.ViewGroup
         if (card == null) {
             println("CAP card children NOT FOUND")
         } else {
