@@ -155,8 +155,13 @@ object Surface {
         val d = context.resources.displayMetrics.density
         // Radius 0 with a half-the-short-side fraction: the same circle-ended shape at 36dp and at
         // 48dp, which a fixed radius cannot do.
+        // Thickness, on the shared style so every button inherits it: the body turns from a lit
+        // top to a darker bottom, the top rim catches the light and the bottom rim goes dark. That
+        // is what makes a capsule read as a solid piece rather than a drawn outline.
+        val lit = if (fill == SECONDARY_FILL) 0x40FFFFFF else 0x66FFFFFF
+        val bodyBottom = if (fill == SECONDARY_FILL) 0x5E14171C else fill
         return RowDrawable(
-            fill, fill, 0f, RIM_TOP, RIM_BOTTOM, d * 1.0f, 0, false, d,
+            fill, bodyBottom, 0f, lit, 0x1A000000, d * 1.0f, 0x1FFFFFFF, false, d,
             radiusFraction = 0.5f, maxRadiusPx = MAX_ROUNDING_DP * d
         )
     }
