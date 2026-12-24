@@ -55,11 +55,31 @@ object ElementSlots {
         val found = ArrayList<String>()
         var looked = 0
         for (name in SLOTS) {
-            val template = FlowLoader.openImage(context, "elements/$name.png") ?: continue
+            val template = templateOf(context, name) ?: continue
             looked++
             if (TemplateMatcher.findTolerant(screen, template, MATCH) != null) found.add(name)
         }
         return Seen(found, looked)
+    }
+
+    /**
+     * The four pictures, decoded once per process.
+     *
+     * They used to be decoded on every call, and nothing recycled them: four 128 by 128 bitmaps per
+     * tap, sixty-four kilobytes each, thrown away every time the guard was asked - which is every
+     * tap of a run.
+     */
+    private val templates = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+
+    private fun templateOf(context: Context, name: String): Bitmap? {
+        templates[name]?.let { return it }
+        val bitmap = try {
+            FlowLoader.openImage(context, "elements/$name.png")
+        } catch (e: Throwable) {
+            null
+        } ?: return null
+        templates[name] = bitmap
+        return bitmap
     }
 
     /**
@@ -68,7 +88,10 @@ object ElementSlots {
      */
     fun read(context: Context, screen: Bitmap?): TicketRule.Slots {
         // The seam: when this can answer confidently, turning the exception on is one constant in
-        // TicketRule and nothing else changes.
+        // TicketRule and nothing else changes. Until then the reading is not taken at all - it
+        // returned UNKNOWN either way, so every tap was paying four decodes and four full-screen
+        // searches for a value nobody read.
+        if (!TicketRule.ELEMENT_EXCEPTION_ENABLED) return TicketRule.Slots.UNKNOWN
         seen(context, screen)
         return TicketRule.Slots.UNKNOWN
     }

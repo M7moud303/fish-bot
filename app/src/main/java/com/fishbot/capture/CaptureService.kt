@@ -849,6 +849,7 @@ class CaptureService : Service() {
             if (verdict.refused) {
                 log("حماية التذاكر: ${verdict.reason}")
                 LiveStatus.onRefusal(verdict.reason)
+                TapGate.lastTapRefusal = "ticket"
                 false
             } else if (service == null) {
                 if (!flowTapRefused) {
@@ -917,6 +918,7 @@ class CaptureService : Service() {
             if (verdict.refused) {
                 log("حماية التذاكر: ${verdict.reason}")
                 LiveStatus.onRefusal(verdict.reason)
+                TapGate.lastTapRefusal = "ticket"
                 false
             } else {
                 // Same gate as the autopilot's: a mode run does not get to skip it.

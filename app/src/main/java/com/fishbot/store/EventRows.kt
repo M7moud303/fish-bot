@@ -415,6 +415,32 @@ object EventRows {
 
     private fun dir(context: Context, accountId: String) = File(AccountStore.dir(context, accountId), "window")
 
+    /** One step out of a row file, with the point it was taught and pressed at. */
+    private fun readStep(o: JSONObject, i: Int, image: String, ref: String?): FlowStep = FlowStep(
+        id = o.optString("id", "step-$i"),
+        image = image,
+        action = when (o.optString("action", "tap").lowercase()) {
+            "wait" -> StepAction.WAIT
+            "finished" -> StepAction.FINISHED
+            else -> StepAction.TAP
+        },
+        timeoutMs = o.optLong("timeoutMs", 15000L).coerceIn(1000L, 120000L),
+        fallback = when (o.optString("fallback", "retry").lowercase()) {
+            "skip" -> StepFallback.SKIP
+            "stop" -> StepFallback.STOP
+            else -> StepFallback.RETRY
+        },
+        repeat = o.optBoolean("repeat", false),
+        threshold = o.optDouble("threshold", MatchThreshold.STEP).coerceIn(0.5, 0.99),
+        ref = ref,
+        // Written since the proof work landed, and dropped on read until now: a row lost the point
+        // it was pressed at every time it was loaded again.
+        matchX = o.optDouble("matchX", 0.0).toFloat(),
+        matchY = o.optDouble("matchY", 0.0).toFloat(),
+        pressX = o.optDouble("x", 0.0).toFloat(),
+        pressY = o.optDouble("y", 0.0).toFloat()
+    )
+
     private fun steps(context: Context, array: JSONArray?): List<FlowStep> {
         if (array == null) return emptyList()
         val out = ArrayList<FlowStep>()
@@ -426,36 +452,15 @@ object EventRows {
             // still there to fall back on if the entry is gone.
             val shared = ref?.let { StepLibrary.resolve(context, it) }
             if (shared != null) {
-                out.add(shared.copy(id = o.optString("id", shared.id)))
+                // The library's picture, the row's meaning: see withSharedPicture.
+                val own = o.optString("image").takeIf { it.isNotBlank() }?.let { image ->
+                    readStep(o, i, image, ref)
+                }
+                out.add((own?.withSharedPicture(shared) ?: shared).copy(id = o.optString("id", shared.id)))
                 continue
             }
             val image = o.optString("image").takeIf { it.isNotBlank() } ?: continue
-            out.add(
-                FlowStep(
-                    id = o.optString("id", "step-$i"),
-                    image = image,
-                    action = when (o.optString("action", "tap").lowercase()) {
-                        "wait" -> StepAction.WAIT
-                        "finished" -> StepAction.FINISHED
-                        else -> StepAction.TAP
-                    },
-                    timeoutMs = o.optLong("timeoutMs", 15000L).coerceIn(1000L, 120000L),
-                    fallback = when (o.optString("fallback", "retry").lowercase()) {
-                        "skip" -> StepFallback.SKIP
-                        "stop" -> StepFallback.STOP
-                        else -> StepFallback.RETRY
-                    },
-                    repeat = o.optBoolean("repeat", false),
-                    threshold = o.optDouble("threshold", 0.86).coerceIn(0.5, 0.99),
-                    ref = ref,
-                    // Written since the proof work landed, and dropped here until now: a row read
-                    // back lost the point it was pressed at.
-                    matchX = o.optDouble("matchX", 0.0).toFloat(),
-                    matchY = o.optDouble("matchY", 0.0).toFloat(),
-                    pressX = o.optDouble("x", 0.0).toFloat(),
-                    pressY = o.optDouble("y", 0.0).toFloat()
-                )
-            )
+            out.add(readStep(o, i, image, ref))
         }
         return out
     }

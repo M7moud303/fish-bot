@@ -138,7 +138,7 @@ object StepLibrary {
                         repeat = o.optBoolean("repeat", false),
                         timeoutMs = o.optLong("timeoutMs", 15000L),
                         fallback = o.optString("fallback", "retry"),
-                        threshold = o.optDouble("threshold", 0.86),
+                        threshold = o.optDouble("threshold", MatchThreshold.STEP),
                         stable = o.optDouble("stable", 0.0),
                         fragile = o.optBoolean("fragile", false),
                         anchor = o.optString("anchor", ""),
@@ -274,7 +274,7 @@ object StepLibrary {
         repeat: Boolean = false,
         timeoutMs: Long = 15000L,
         fallback: String = "retry",
-        threshold: Double = 0.86,
+        threshold: Double = MatchThreshold.STEP,
         stable: Double = 0.0,
         fragile: Boolean = false,
         anchor: String = ""
@@ -449,7 +449,7 @@ object StepLibrary {
                 repeat = seed?.optBoolean("repeat", cluster.seed.repeat) ?: cluster.seed.repeat,
                 timeoutMs = seed?.optLong("timeoutMs", 15000L) ?: 15000L,
                 fallback = seed?.optString("fallback", "retry") ?: "retry",
-                threshold = seed?.optDouble("threshold", 0.86) ?: 0.86,
+                threshold = seed?.optDouble("threshold", MatchThreshold.STEP) ?: MatchThreshold.STEP,
                 stable = seed?.optDouble("stable", 0.0) ?: 0.0,
                 fragile = seed?.optBoolean("fragile", false) ?: false,
                 anchor = seed?.optString("anchor", "") ?: ""

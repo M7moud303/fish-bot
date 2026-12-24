@@ -25,7 +25,7 @@ data class FlowStep(
     val timeoutMs: Long,
     val fallback: StepFallback,
     val repeat: Boolean = false,
-    val threshold: Double = 0.86,
+    val threshold: Double = MatchThreshold.STEP,
     /**
      * The shared step this one is, when it is one. The picture and the timing above are the
      * library's, not the row's own copy; the ref says which entry it came from so the log can name
@@ -165,7 +165,15 @@ object FlowLoader {
                     val shared = StepLibrary.resolve(context, ref)
                     val own = step.optString("image").takeIf { it.isNotBlank() }
                     if (shared != null) {
-                        steps.add(shared.copy(id = step.optString("id", shared.id)))
+                        // The library owns the picture and how well it has to score; the row owns
+                        // what the step DOES. Taking the whole shared step turned a row's last
+                        // step - the one that says the stage finished - into a tap whenever the
+                        // library's entry was a tap, and a stage that never finishes stops the
+                        // next one from starting.
+                        val ownStep = own?.takeIf { exists(context, it) }?.let { stepOf(step, j, it, ref) }
+                        steps.add(
+                            (ownStep?.withSharedPicture(shared) ?: shared).copy(id = step.optString("id", shared.id))
+                        )
                         continue
                     }
                     if (own != null && exists(context, own)) {
@@ -176,9 +184,17 @@ object FlowLoader {
                     continue
                 }
                 val image = step.optString("image").takeIf { it.isNotBlank() }
-                // A step with no image, or one whose image is not in the APK, is dropped: never
-                // guess and never tap blind.
-                if (image == null || !exists(context, image)) continue
+                // A step with no image, or one whose image is not in the APK, cannot be played: it
+                // is dropped, and the event is named as broken rather than played without it.
+                // Dropping it quietly left the rest of the steps to run in a different order than
+                // he taught - and if the dropped one was the step that finishes the stage, the
+                // event could never finish and nothing said why.
+                if (image == null || !exists(context, image)) {
+                    if (broken == null) {
+                        broken = "صورة الخطوة ${step.optString("id", "step-$j")} مش موجودة"
+                    }
+                    continue
+                }
                 steps.add(stepOf(step, j, image, null))
             }
             // An event whose every step was a broken reference still comes through, so the queue
@@ -219,7 +235,7 @@ object FlowLoader {
             timeoutMs = step.optLong("timeoutMs", 12000L).coerceIn(1000L, 120000L),
             fallback = fallback,
             repeat = step.optBoolean("repeat", false),
-            threshold = step.optDouble("threshold", 0.86).coerceIn(0.5, 0.99),
+            threshold = step.optDouble("threshold", MatchThreshold.STEP).coerceIn(0.5, 0.99),
             ref = ref
         )
     }
@@ -241,3 +257,18 @@ object FlowLoader {
         null
     }
 }
+
+/**
+ * The same step, with the picture and the scoring the shared library holds for it.
+ *
+ * Sharing exists so that fixing one entry fixes every event that uses it. It is not permission to
+ * change what a step does: the row still decides whether this step taps, waits or finishes the
+ * stage, how it falls back, whether it repeats, and where he pressed. Only the picture, the
+ * threshold that picture was measured at, and a longer timeout come from the library.
+ */
+fun FlowStep.withSharedPicture(shared: FlowStep): FlowStep = copy(
+    image = shared.image ?: image,
+    ref = shared.ref ?: ref,
+    threshold = shared.threshold,
+    timeoutMs = maxOf(timeoutMs, shared.timeoutMs)
+)
