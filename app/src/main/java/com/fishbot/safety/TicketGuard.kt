@@ -101,10 +101,27 @@ object TicketGuard {
         scale: Float
     ): TicketRule.Verdict {
         val held = pictures(context)
-        if (held.isEmpty()) return TicketRule.decide(held, TicketRule.Look.NOT_SEEN)
-        // The element slots are read whether or not the exception is on, so the day it is turned on
-        // there is already a reading behind it rather than a new code path nobody has seen.
-        return TicketRule.decide(held, look(context, screen, x, y, scale), ElementSlots.read(context, screen))
+        // One exit, so no allowed verdict can leave without its clearance. The empty case used to
+        // return straight from here: decide() allows it - refusing everything would take the app
+        // away from him - but the clearance was never written, so the tap refused the press anyway
+        // and an unseeded guard stopped the bot dead. Both halves have to hold at once: a refused
+        // verdict means no gesture, and an empty guard allows one.
+        val verdict = if (held.isEmpty()) {
+            TicketRule.decide(held, TicketRule.Look.NOT_SEEN)
+        } else {
+            // The element slots are read whether or not the exception is on, so the day it is
+            // turned on there is already a reading behind it rather than a new code path nobody
+            // has seen.
+            TicketRule.decide(held, look(context, screen, x, y, scale), ElementSlots.read(context, screen))
+        }
+        if (verdict.refused) {
+            // Which of the two thresholds said no, and at which size: a false refusal from the
+            // loose pass and a real one look identical in the log without this.
+            SafetyLog.write(context, "ticket guard refused: ${lastRefusalDetail()}")
+        } else {
+            TapGate.guardCleared(x, y)
+        }
+        return verdict
     }
 
     /**
@@ -122,28 +139,64 @@ object TicketGuard {
      */
     fun look(context: Context, screen: Bitmap?, x: Float, y: Float, scale: Float): TicketRule.Look {
         if (screen == null || screen.width < 16 || screen.height < 16) return TicketRule.Look.NOT_SEEN
+        refusal = ""
         val s = if (scale > 0f) scale else 1f
         val px = x / s
         val py = y / s
         val pad = PAD_PX / s
         for (picture in bitmaps(context)) {
-            val match = try {
+            // Two looks, both of them refusing. The strict one is the button as it was when the
+            // picture was taken. The loose one exists because of the count: the number drawn on
+            // that button is the thing most likely to change, and a changed number only weakens the
+            // match - which would read as "not the button" and allow the tap. So a picture that
+            // looks like the button without being identical, under the press, is refused too. A
+            // false refusal costs him one tap he can do himself; the other direction costs a
+            // gold ticket.
+            var how = "strict"
+            var match = try {
                 TemplateMatcher.findTolerant(screen, picture, MATCH)
             } catch (e: Throwable) {
                 null
-            } ?: continue
+            }
+            if (match == null) {
+                how = "loose"
+                match = try {
+                    TemplateMatcher.findTolerant(screen, picture, LOOSE)
+                } catch (e: Throwable) {
+                    null
+                }
+            }
+            if (match == null) continue
             val insideX = px >= match.x - pad && px <= match.x + match.width + pad
             val insideY = py >= match.y - pad && py <= match.y + match.height + pad
-            if (insideX && insideY) return TicketRule.Look.BUTTON
+            if (insideX && insideY) {
+                refusal = "the button was found under the press ($how match, score " +
+                    "${String.format(java.util.Locale.US, "%.2f", match.score)}, size ${match.templateScale})"
+                return TicketRule.Look.BUTTON
+            }
         }
         return TicketRule.Look.NOT_BUTTON
     }
+
+    /** Why the last refusal happened, for the log: which pass, what score, at what size. */
+    @Volatile
+    private var refusal = ""
+
+    private fun lastRefusalDetail(): String = refusal.ifBlank { "the screen could not be read at the press" }
 
     /** How far outside the button's box a press still counts as being on it, in screen pixels. */
     private const val PAD_PX = 10f
 
     /** The score a picture has to reach to count as the button. A false refusal is cheap. */
     private const val MATCH = 0.80
+
+    /**
+     * The score at which a picture counts as "this is the button, but something on it changed".
+     *
+     * The count is drawn on the button and changes; the shape of the button does not. Set low enough
+     * to survive a redrawn number, high enough that ordinary screen furniture does not reach it.
+     */
+    private const val LOOSE = 0.62
 
     /** The button's pictures, decoded once per process, beside the prints used to hold and count them. */
     private val bitmapsCache = java.util.concurrent.ConcurrentHashMap<String, List<Bitmap>>()

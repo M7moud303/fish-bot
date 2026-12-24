@@ -36,6 +36,50 @@ object TapGate {
     @Volatile
     var lastDispatchAt: Long = 0L
 
+    /**
+     * When the ticket guard last cleared a press, and where it was.
+     *
+     * The guard sits in front of the two callers that tap, which keeps the app safe today and leaves
+     * a third caller free to bypass it tomorrow with nothing failing. So the clearance is recorded
+     * here and the tap itself refuses without one: a new call site does not silently skip the
+     * guard, it stops tapping and says why.
+     */
+    @Volatile
+    private var guardClearedAt: Long = 0L
+
+    @Volatile
+    private var guardClearedX: Float = 0f
+
+    @Volatile
+    private var guardClearedY: Float = 0f
+
+    /** How long a clearance is good for: one press, not a run. */
+    private const val CLEARANCE_MS = 3000L
+
+    /** How far from the cleared point a press may be and still be the one that was cleared. */
+    private const val CLEARANCE_PX = 140f
+
+    /** Called by the guard when it allows a press. */
+    fun guardCleared(x: Float, y: Float, now: Long = System.currentTimeMillis()) {
+        guardClearedAt = now
+        guardClearedX = x
+        guardClearedY = y
+    }
+
+    /** True only for the press the guard just allowed. Everything else does not leave. */
+    fun guardCovers(x: Float, y: Float, now: Long = System.currentTimeMillis()): Boolean {
+        if (guardClearedAt == 0L) return false
+        if (now - guardClearedAt > CLEARANCE_MS) return false
+        val dx = x - guardClearedX
+        val dy = y - guardClearedY
+        return dx * dx + dy * dy <= CLEARANCE_PX * CLEARANCE_PX
+    }
+
+    /** Test seam: no clearance is inherited from anything that ran before. */
+    fun clearGuardForTest() {
+        guardClearedAt = 0L
+    }
+
     @Volatile
     var dispatched: Int = 0
         private set
