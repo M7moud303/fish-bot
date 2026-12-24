@@ -43,6 +43,18 @@ object DrawCost {
     @JvmField var glass: Boolean = true
     /** The piece's thickness under every surface: a few dp of the body's own colour. */
     @JvmField var depth: Boolean = true
+    /** The face's fill. A bisection switch, on by default. */
+    @JvmField var fill: Boolean = true
+    /** The rim hairline. A bisection switch, on by default. */
+    @JvmField var rim: Boolean = true
+    /**
+     * Off. The specular wash - a soft radial anchored at the card's top-left corner, reaching 46% of
+     * the width and 42% of the height. On a wide row it is a bright gradient across the left of the
+     * card, brightest at the corner, and it is the pale patch he keeps pointing at: it is drawn on
+     * every surface that is not glass, which is every home row, and no amount of turning off the
+     * glass layers touched it. Nothing soft stays inside the outline - "لا فرق بين اللمعه و البقعه".
+     */
+    @JvmField var shine: Boolean = false
 
     private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -432,7 +444,7 @@ class RowDrawable(
         }
         // A fill is drawn first when the surface carries a colour of its own (the gold card, the
         // pressed state, a dot). The glass then sits on top of it.
-        if (fill != 0) {
+        if (fill != 0 && DrawCost.fill) {
             val gradient = body
             if (gradient != null) fillPaint.shader = gradient else fillPaint.color = fill
             canvas.drawPath(outline, fillPaint)
@@ -447,14 +459,14 @@ class RowDrawable(
             // the blurred page, and the rim and the depth strip at the edges. The shaders are still
             // built above and kept: they are the material, and a future pass can put them back with
             // one line each rather than re-deriving them.
-        } else {
+        } else if (DrawCost.shine) {
             shine?.let {
                 shinePaint.shader = it
                 canvas.drawPath(outline, shinePaint)
                 shinePaint.shader = null
             }
         }
-        rim?.let {
+        if (DrawCost.rim) rim?.let {
             strokePaint.shader = it
             canvas.drawPath(outline, strokePaint)
             strokePaint.shader = null

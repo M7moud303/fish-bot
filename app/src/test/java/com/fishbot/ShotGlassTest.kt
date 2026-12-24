@@ -261,6 +261,86 @@ class ShotGlassTest {
             Render.path("glass-card-in-page.png"))
     }
 
+
+    /**
+     * His bisection: one card, on black, with each layer of the draw order switched off in turn.
+     * Six frames and a number per frame, so the layer that draws the bright left end is named
+     * rather than argued about. Left is the left fifth of the card, middle the middle fifth.
+     */
+    @Test
+    fun cardBisect() {
+        com.fishbot.ui.NavTrace.enabled = false
+        com.fishbot.ui.PageTransition.enabled = false
+        com.fishbot.ui.CardBlur.enabled = true
+        seedEvents(6)
+
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        val decor = a.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        val found = ArrayList<View>()
+        fun walk(v: View) {
+            if (v.background is com.fishbot.ui.RowDrawable) found.add(v)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(decor)
+        val v = found.firstOrNull { it.width > 0 && it.height > 0 }
+            ?: error("no view in the page carries a RowDrawable")
+        val w = v.width
+        val h = v.height
+
+        fun frame(name: String) {
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.drawColor(android.graphics.Color.BLACK)
+            v.draw(c)
+            FileOutputStream(File(Render.path("bisect-$name.png"))).use {
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            fun mean(x0: Int, x1: Int): Double {
+                var sum = 0.0
+                var n = 0
+                for (y in (h * 0.2f).toInt() until (h * 0.8f).toInt()) {
+                    for (x in x0 until x1) {
+                        val p = bmp.getPixel(x, y)
+                        sum += (android.graphics.Color.red(p) + android.graphics.Color.green(p) +
+                            android.graphics.Color.blue(p)) / 3.0
+                        n++
+                    }
+                }
+                return if (n == 0) 0.0 else sum / n
+            }
+            val left = mean((w * 0.05f).toInt(), (w * 0.25f).toInt())
+            val mid = mean((w * 0.40f).toInt(), (w * 0.60f).toInt())
+            println(
+                "BISECT " + name.padEnd(10) + " left=" + String.format("%.1f", left) +
+                    " middle=" + String.format("%.1f", mid) +
+                    " delta=" + String.format("%+.1f", left - mid)
+            )
+        }
+
+        val dc = com.fishbot.ui.DrawCost
+        val keep = booleanArrayOf(dc.bake, dc.fill, dc.rim, dc.shine, dc.depth, dc.glass)
+        // The baked bitmap is shared per size and colour, so every frame after the first would be
+        // the first frame again. The bisection draws the layers live.
+        dc.bake = false
+        frame("all")
+        dc.fill = false; frame("no-fill"); dc.fill = keep[1]
+        dc.rim = false; frame("no-rim"); dc.rim = keep[2]
+        dc.shine = true; frame("shine-on"); dc.shine = keep[3]
+        dc.depth = false; frame("no-depth"); dc.depth = keep[4]
+        dc.glass = false; frame("no-glass"); dc.glass = keep[5]
+        dc.bake = keep[0]
+        println("BISECT shots " + Render.path("bisect-all.png"))
+    }
+
     @Test
     fun goldSteps() {
         com.fishbot.ui.NavTrace.enabled = false
