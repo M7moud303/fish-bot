@@ -53,6 +53,8 @@ class GoldPlate(
     private val shape = Path()
     /** The face: the card's top surface, inset at the bottom by the body's thickness. */
     private val face = Path()
+    /** How thick the body is, in pixels: set with the shape, used by draw for the side band. */
+    private var thick = 0f
     private var builtW = -1f
     private var builtH = -1f
 
@@ -80,7 +82,7 @@ class GoldPlate(
         shape.addRoundRect(rect, r, r, Path.Direction.CW)
         // The face stops short of the bottom edge by the card's thickness, so what is left below it
         // is the body's side - a real band of material rather than a line drawn on a flat plate.
-        val thick = Math.max(2f, 2.5f * density)
+        thick = Math.max(2f, 2.5f * density)
         face.reset()
         face.addRoundRect(rect.left, rect.top, rect.right, rect.bottom - thick, r, r, Path.Direction.CW)
         shape.close()
@@ -174,7 +176,14 @@ class GoldPlate(
         // The body first: a solid slab, then the face on top of it, inset at the bottom so the
         // slab's band shows as the card's side. One light from above for both - the top of the slab
         // catches it, the bottom of the slab is the part turning away.
+        // The slab is drawn ONLY in the band the face leaves below itself. The face is not opaque -
+        // body alpha is 0xCC at most - so a slab under the whole card would show through the face at
+        // about 20% and tint the entire card, which is not thickness, it is a colour change.
+        val slabSave = canvas.save()
+        canvas.clipPath(shape)
+        canvas.clipRect(rect.left, rect.bottom - thick - 1f, rect.right, rect.bottom)
         canvas.drawPath(shape, slab)
+        canvas.restoreToCount(slabSave)
         val faceSave = canvas.save()
         canvas.clipPath(face)
         canvas.drawPath(shape, body)
