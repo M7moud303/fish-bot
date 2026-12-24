@@ -684,6 +684,10 @@ class HomeActivity : Activity(), PageHost {
     private var settingsPage: SettingsPage? = null
     private var browsePage: BrowsePage? = null
     private var galleryPage: GalleryPage? = null
+    // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
+    // forward, and on a tap it lands on the frame that has to move.
+    private var preparedTree: android.widget.FrameLayout? = null
+    private var preparedGallery: android.widget.FrameLayout? = null
     private var refreshKicked = false
 
     /**
@@ -786,16 +790,51 @@ class HomeActivity : Activity(), PageHost {
             d.open()
             return
         }
+        val holder = preparedTree ?: run {
+            val made = buildTreePage()
+            preparedTree = made
+            made
+        } ?: return
+        preparedTree = null
         val slot = d.addPage()
+        slot.addView(holder, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        d.open()
+    }
+
+    /** The tree page built and attached, held outside the deck until the tap asks for it. */
+    private fun buildTreePage(): android.widget.FrameLayout? {
+        val holder = android.widget.FrameLayout(this)
         val intent = android.content.Intent(this, BrowseActivity::class.java)
             .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_TREE)
         val page = BrowsePage(this, intent)
-        slot.addView(page, FrameLayout.LayoutParams(
+        holder.addView(page, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         page.attach()
         browsePage = page
-        d.open()
+        return holder
+    }
+
+    private fun buildGalleryPage(): android.widget.FrameLayout? {
+        val holder = android.widget.FrameLayout(this)
+        val page = GalleryPage(this)
+        holder.addView(page, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        page.attach()
+        page.resume()
+        galleryPage = page
+        return holder
+    }
+
+    /** Once the deck is at rest on settings, the two pages it can go deeper to are built here. */
+    private fun prepareDeeperPages() {
+        val d = deck ?: return
+        if (!d.ready || d.currentPage < 1 || isFinishing) return
+        if (preparedTree == null && browsePage == null) preparedTree = buildTreePage()
+        if (preparedGallery == null && galleryPage == null) preparedGallery = buildGalleryPage()
     }
 
     /** The gallery, as a deck page: the same move as everything else. */
@@ -803,19 +842,24 @@ class HomeActivity : Activity(), PageHost {
         val d = deck ?: return
         if (!d.ready) return
         if (d.currentPage > 1) { d.open(); return }
+        val holder = preparedGallery ?: run {
+            val made = buildGalleryPage()
+            preparedGallery = made
+            made
+        } ?: return
+        preparedGallery = null
         val slot = d.addPage()
-        val page = GalleryPage(this)
-        slot.addView(page, FrameLayout.LayoutParams(
+        slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        page.attach()
-        page.resume()
-        galleryPage = page
         d.open()
     }
 
     /** The render harness asks for the second page directly, without a finger. */
     fun buildSettingsForTest() = buildSettingsPage()
+
+    /** The harness runs the step the deck's own settle would run 600ms after it rests. */
+    fun prepareDeeperPagesForTest() = prepareDeeperPages()
 
     /** Builds the settings page into the deck's second slot, once, after home's first frame. */
     private fun buildSettingsPage() {
@@ -833,7 +877,11 @@ class HomeActivity : Activity(), PageHost {
             handler.removeCallbacks(ticker)
             handler.post(ticker)
         }
-        d.onOpened = { handler.removeCallbacks(ticker) }
+        d.onOpened = {
+            handler.removeCallbacks(ticker)
+            // After the move is over, so the build never lands on a moving frame.
+            handler.postDelayed({ prepareDeeperPages() }, 600)
+        }
     }
 
     /** The ticker follows the deck: it stops on settings and refreshes on the way back. */
