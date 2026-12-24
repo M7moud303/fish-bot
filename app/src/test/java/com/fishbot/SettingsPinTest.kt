@@ -38,6 +38,39 @@ class SettingsPinTest {
      * the app's one background colour. Same scroll, same page, so the gutter and the wedge the
      * list's clip opens can be compared pixel for pixel.
      */
+    /**
+     * The blur below the card at two lengths he asked to choose between, same page, same scroll.
+     * 1dp is 1/160 inch, so 5mm is 31.5dp and 7mm is 44.1dp whatever the screen's density is.
+     */
+    @Test
+    fun tailPair() {
+        val saved = com.fishbot.ui.EdgeFogView.regionTailDp
+        try {
+            com.fishbot.ui.AppBackdrop.hue = 226f
+            com.fishbot.ui.PageTransition.enabled = false
+            val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val dm = a.resources.displayMetrics
+            val root = a.window.decorView
+            fun lay() {
+                root.measure(
+                    View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+                )
+                root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+                fog(root, a)
+            }
+            com.fishbot.ui.EdgeFogView.regionTailDp = 31.5f
+            lay()
+            shot(root, "/tmp/render/tail-5mm.png")
+            com.fishbot.ui.EdgeFogView.regionTailDp = 44.1f
+            lay()
+            shot(root, "/tmp/render/tail-7mm.png")
+        } finally {
+            com.fishbot.ui.EdgeFogView.regionTailDp = saved
+        }
+    }
+
     @Test
     fun basePair() {
         try {

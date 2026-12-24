@@ -158,9 +158,16 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
          * short tail below it. The haze surrounds the card, and below its bottom edge the fade is
          * a tight band of a few millimetres rather than a long run down the page.
          */
+        /**
+         * How far the fade runs below the card's bottom edge, in dp. 1dp is 1/160 inch, so
+         * 31.5dp is 5mm and 44.1dp is 7mm on any screen whose density is honest.
+         */
+        @JvmStatic
+        var regionTailDp: Float = 31.5f
+
         @JvmStatic
         fun regionHeightPx(density: Float, cardTopPx: Int, cardHeightPx: Int): Int =
-            cardTopPx + cardHeightPx + (20 * density).toInt()
+            cardTopPx + cardHeightPx + (regionTailDp * density).toInt()
 
         /** Four captures a second at most, however often the page asks. */
         private const val MIN_GAP_MS = 250L
@@ -225,10 +232,28 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     }
 
     override fun onDraw(canvas: Canvas) {
-        val bmp = bitmap ?: return
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
+        // The card's region is haze, not glass: a soft veil that carries the card, not a lens blur
+        // of whatever is behind it. Nothing of the capture is drawn here - only light, shaped so it
+        // is gone at the page's top and gone again below the card.
+        if (topEdge && cardBottomPx > 0f) {
+            val t = (cardBottomPx / h.toFloat()).coerceIn(0.15f, 0.9f)
+            val peak = (0x12 * alphaScale).toInt().coerceIn(0, 0xFF)
+            val veil = Paint(Paint.ANTI_ALIAS_FLAG)
+            veil.shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(
+                    0x00FFFFFF, (peak shl 24) or 0xFFFFFF, (peak shl 24) or 0xFFFFFF, 0x00FFFFFF
+                ),
+                floatArrayOf(0f, 0.10f, t, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), veil)
+            return
+        }
+        val bmp = bitmap ?: return
         val loc = IntArray(2)
         getLocationInWindow(loc)
         val scale = CardBlur.CAPTURE_SCALE
