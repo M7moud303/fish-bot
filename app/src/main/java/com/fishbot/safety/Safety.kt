@@ -75,9 +75,23 @@ object TapGate {
         return dx * dx + dy * dy <= CLEARANCE_PX * CLEARANCE_PX
     }
 
+    /**
+     * Why the last press was refused, when the refusal was not the event's fault.
+     *
+     * A gold-ticket refusal stops the run, but it is not the event failing: counting it would bench
+     * a row that is perfectly good after three runs, for the one reason the app is proudest of. Set
+     * by the guard and by the tap that refused, read once by the runner.
+     */
+    @Volatile
+    var lastTapRefusal: String = ""
+
+    /** True when the last refused press was the ticket guard's doing. */
+    fun refusedForTicket(): Boolean = lastTapRefusal == "ticket"
+
     /** Test seam: no clearance is inherited from anything that ran before. */
     fun clearGuardForTest() {
         guardClearedAt = 0L
+        lastTapRefusal = ""
     }
 
     @Volatile

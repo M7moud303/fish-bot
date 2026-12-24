@@ -135,13 +135,15 @@ class FlowRunner(
      * Ends the run and leaves the screen to him. The event is marked محل نظر with the reason, and
      * nothing resumes on its own: a new run has to be started by hand.
      */
-    private fun abort(reason: String) {
+    private fun abort(reason: String, blamesTheEvent: Boolean = true) {
         if (aborted) return
         aborted = true
         isAborted = true
         TapGate.close(reason)
         current?.let { event ->
-            EventStore.noteFailure(context, event.id, reason, stepIndex + 1, event.steps.size)
+            if (blamesTheEvent) {
+                EventStore.noteFailure(context, event.id, reason, stepIndex + 1, event.steps.size)
+            }
             log("وقف آمن: $reason — ${event.name} اتحول لـ«محل نظر»")
         } ?: log("وقف آمن: $reason")
         status = "وقفت: $reason"
@@ -470,7 +472,13 @@ class FlowRunner(
                         log("دوس ${step.id} (${match.score.toString().take(4)})")
                         if (!step.repeat) advanceStep()
                     } else {
-                        abort("الدوسة اترفضت — الصلاحية أو بوابة اللمس")
+                        // A gold-ticket refusal is not this event failing: it stops the run and
+                        // says so, and the row is not counted towards being benched.
+                        if (TapGate.refusedForTicket()) {
+                            abort("وقفت: زرار التذاكر — مش هدوس عليه", blamesTheEvent = false)
+                        } else {
+                            abort("الدوسة اترفضت — الصلاحية أو بوابة اللمس")
+                        }
                     }
                 }
             }

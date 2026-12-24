@@ -520,8 +520,10 @@ class FishAccessibilityService : AccessibilityService() {
         // skipping it by accident - it stops tapping and says so instead.
         if (!TapGate.guardCovers(x, y)) {
             SafetyLog.write(this, "tap refused: the ticket guard did not clear this press")
+            TapGate.lastTapRefusal = "ticket"
             return false
         }
+        TapGate.lastTapRefusal = ""
         if (!CaptureService.isAutopilotOn()) return false
         if (respectCatchLimit && !CaptureService.fishingAllowed()) return false
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
