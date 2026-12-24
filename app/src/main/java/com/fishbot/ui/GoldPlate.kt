@@ -172,8 +172,24 @@ class GoldPlate(
         slab.shader = null
         slab.color = 0xFF8A6A1E.toInt()
 
-        // The body: near-black with a brown undertone, at the alpha his spec gives it.
-        body.color = 0x14110A or (((0xCC * bodyAlpha).toInt().coerceIn(0, 255)) shl 24)
+        // The body: GOLD, as a gradient, so the face cannot be charcoal whatever the tint does.
+        // The dark body with a gold tint over it was a chain - body alpha, tint alpha, a shader
+        // rebuilt in one place and read in another - and it went dark twice tonight without anyone
+        // touching it. A gold body is one object with one owner: lit at the top edge, thinner
+        // through the middle so the page still reads through the glass, deeper at the bottom.
+        val bodyA = ((0xE6 * bodyAlpha).toInt()).coerceIn(0, 255)
+        body.color = 0
+        body.shader = LinearGradient(
+            rect.left, faceRect.top, rect.left, faceRect.bottom,
+            intArrayOf(
+                android.graphics.Color.argb(bodyA, 0xC9, 0xA4, 0x4B),
+                android.graphics.Color.argb((bodyA * 0.62f).toInt(), 0x8A, 0x6A, 0x1E),
+                android.graphics.Color.argb((bodyA * 0.48f).toInt(), 0x6E, 0x5A, 0x25),
+                android.graphics.Color.argb((bodyA * 0.78f).toInt(), 0x9A, 0x77, 0x28)
+            ),
+            floatArrayOf(0f, 0.22f, 0.58f, 1f),
+            Shader.TileMode.CLAMP
+        )
 
         // The warm gold in the glass: #D4AF37 at whatever alpha the gold is set to. The colour is
         // opaque here and the alpha is applied at draw time, so stepping the gold down is a redraw

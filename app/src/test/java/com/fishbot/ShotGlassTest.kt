@@ -455,7 +455,18 @@ class ShotGlassTest {
                     (dm.widthPixels * 0.10f).toInt(), (dm.heightPixels * 0.06f).toInt(),
                     (dm.widthPixels * 0.90f).toInt(), (dm.heightPixels * 0.14f).toInt()
                 )
-                println("BANNER aa=0x" + Integer.toHexString(alpha) + (if (scrolled) " scrolled" else " empty   ") + faceMean(bmp, box))
+                val line = faceMean(bmp, box)
+                println("BANNER aa=0x" + Integer.toHexString(alpha) + (if (scrolled) " scrolled" else " empty   ") + line)
+                // The check that would have caught the gold going dark in the same pass: a gold face
+                // reads around 110,99,62 and a charcoal one around 22-30. Anything under 60 is not
+                // gold, and the render fails rather than handing back a frame that looks wrong.
+                val lum = line.substringAfter("mean=(").substringBefore(")").split(",")
+                    .map { it.trim().toDouble() }.let { (it[0] * 0.299 + it[1] * 0.587 + it[2] * 0.114) }
+                println(String.format("GOLDCHECK aa=0x%02X %s lum=%.1f", alpha, if (scrolled) "scrolled" else "empty", lum))
+                assertTrue(
+                    String.format("the banner's face is not gold: lum=%.1f at aa=0x%02X", lum, alpha),
+                    lum > 60.0
+                )
                 // The strip he keeps circling, on its own: a full frame hides it.
                 val stripH = (dm.heightPixels * 0.16f).toInt()
                 if (stripH > 8) {
