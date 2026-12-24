@@ -87,14 +87,15 @@ class GoldPlate(
      * be the face of a solid.
      */
     private val slab = Paint(Paint.ANTI_ALIAS_FLAG)
-    /** The metal line the side face ends in, at the slab's bottom edge. */
-    private val slabEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private val rect = RectF()
     private val shape = Path()
     /** The face: the slab's shape lifted by the card's thickness, which is what leaves the side. */
     private val faceRect = RectF()
     private val faceShape = Path()
+    /** The band the side occupies, and the slab clipped to it. */
+    private val bandRect = RectF()
+    private val bandPath = Path()
     private var builtW = -1f
     private var builtH = -1f
 
@@ -260,23 +261,18 @@ class GoldPlate(
         // face is translucent glass, so a slab painted under all of it would show through the face
         // and lighten the whole card. The band below the face is the card's thickness - the thing
         // that was missing, and the reason it read as a plate with a shadow rather than a solid.
-        // A straight line inset by the corner radius at both ends, not a stroke around the whole
-        // shape: a stroke is centred on the path, so half of it fell outside the slab and showed as
-        // a bracket with a flare at each corner. Nothing here can reach past the card.
-        val sw = Math.max(1f, density)
-        slabEdge.strokeWidth = sw
-        slabEdge.shader = null
-        slabEdge.color = 0x59F5D77A
-        val cornerR = Math.min(Math.min(rect.width(), rect.height()) * 0.24f, 34f * density)
         val slabSave = canvas.save()
-        canvas.clipPath(shape)
-        canvas.clipRect(rect.left, faceRect.bottom, rect.right, rect.bottom)
+        // The strip is the slab's own shape intersected with the band, so it ends exactly on the
+        // card's curve and cannot pass the corners: a rect drawn inside a path clip bled at the
+        // bottom corners, which is what flared there at 2x.
+        bandRect.set(rect.left, faceRect.bottom, rect.right, rect.bottom)
+        bandPath.reset()
+        bandPath.op(shape, bandRect, Path.Op.INTERSECT)
+        canvas.clipPath(bandPath)
         drawSide(canvas)
-        // The slab's own edge, so the side face ends in metal instead of in nothing.
-        canvas.drawLine(
-            rect.left + cornerR, rect.bottom - sw / 2f,
-            rect.right - cornerR, rect.bottom - sw / 2f, slabEdge
-        )
+        // No metal line along the bottom. There was one, and it read as a second bright rule with a
+        // gradient between it and the face's own edge - a bevel, not a side. The strip's own
+        // gradient is the last thing before the page now.
         canvas.restoreToCount(slabSave)
 
         // The face on top, clipped to its own shape. One light direction: the face is lit from
@@ -301,7 +297,6 @@ class GoldPlate(
         rim.alpha = alpha
         depth.alpha = alpha
         slab.alpha = alpha
-        slabEdge.alpha = alpha
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
@@ -311,7 +306,6 @@ class GoldPlate(
         rim.colorFilter = colorFilter
         depth.colorFilter = colorFilter
         slab.colorFilter = colorFilter
-        slabEdge.colorFilter = colorFilter
     }
 
     @Deprecated("Deprecated in Java")
