@@ -69,23 +69,35 @@ class EventsSection(private val activity: Activity) {
         container.addView(label("الأحداث"))
         container.addView(hint("علّم على اللي تحبه، وارتّبه بالسهمين. البوت بيلاقي اللي موجود النهارده لوحده."))
 
+        // The event rows and the row that adds one share one list, and the adding row is appended to
+        // it after the loop: its place is the last child of the list the event rows are built into,
+        // so it is last whatever the count, instead of last because of the order these lines run in.
+        val eventList = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
         if (flow.isEmpty) {
-            container.addView(hint("مفيش أحداث معروفة لسه — ضيف صورها في البروفايل."))
+            eventList.addView(hint("مفيش أحداث معروفة لسه — ضيف صورها في البروفايل."))
         } else {
             for (id in FlowPrefs.orderedIds(activity, profile.id, flow.events)) {
                 val event = flow.events.firstOrNull { it.id == id } ?: continue
-                container.addView(row(event))
+                eventList.addView(row(event))
             }
         }
+        container.addView(eventList)
 
         val note = TextView(activity)
         note.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
         IosTypography.apply(note, Style.CAPTION)
         note.visibility = android.view.View.GONE
         note.setPadding(0, dp(8), 0, 0)
-        // Teaching is the last row of the list, where the events are: "سجّل حدث جديد".
-        container.addView(android.widget.TextView(activity).apply {
-            text = "سجّل حدث جديد"
+        // The last row of the events list, and the only way an event is created: "إضافة حدث". Same
+        // surface, colours, type and padding as every row above it - only the string is his.
+        eventList.addView(android.widget.TextView(activity).apply {
+            text = "إضافة حدث"
             setTextColor(activity.getColor(dev.glasskit.R.color.gold))
             IosTypography.apply(this, Style.BODY)
             gravity = Gravity.CENTER
