@@ -95,6 +95,7 @@ class GoldPlate(
     private val faceShape = Path()
     /** The band the side occupies, and the slab clipped to it. */
     private val bandRect = RectF()
+    private val bandShape = Path()
     private val bandPath = Path()
     private var builtW = -1f
     private var builtH = -1f
@@ -267,7 +268,9 @@ class GoldPlate(
         // bottom corners, which is what flared there at 2x.
         bandRect.set(rect.left, faceRect.bottom, rect.right, rect.bottom)
         bandPath.reset()
-        bandPath.op(shape, bandRect, Path.Op.INTERSECT)
+        bandShape.reset()
+        bandShape.addRect(bandRect, Path.Direction.CW)
+        bandPath.op(shape, bandShape, Path.Op.INTERSECT)
         canvas.clipPath(bandPath)
         drawSide(canvas)
         // No metal line along the bottom. There was one, and it read as a second bright rule with a
