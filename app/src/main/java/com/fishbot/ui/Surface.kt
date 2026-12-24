@@ -55,7 +55,9 @@ object Surface {
     // the soft corner light, not from the fill being lighter than the field.
     @JvmField
     var ROW_FILL = 0x9E181A1F.toInt()
-    private val ROW_FILL_BOTTOM get() = ROW_FILL
+    // Not ROW_FILL itself: the body has to darken away from the light or the face is flat. This was
+    // literally the same colour, which is why every row was an outline with no face.
+    private val ROW_FILL_BOTTOM get() = darkened(ROW_FILL, 0.86f)
     @JvmField
     var SECONDARY_FILL = 0x7A1C1E24.toInt()
     private val PRESSED_FILL = 0xD924272F.toInt()
@@ -125,7 +127,7 @@ object Surface {
 
     /** A KPI card: 68% fill, 18dp. */
     fun kpi(context: Context): Drawable =
-        material(context, SECONDARY_FILL, KPI_RADIUS_DP, fillBottom = SECONDARY_FILL, specular = SPECULAR)
+        material(context, SECONDARY_FILL, KPI_RADIUS_DP, fillBottom = darkened(SECONDARY_FILL, 0.86f), specular = SPECULAR)
 
     /** The background behind a row icon: 10dp. */
     fun iconBg(context: Context): Drawable = material(context, 0x1FFFFFFF, ICON_RADIUS_DP)
