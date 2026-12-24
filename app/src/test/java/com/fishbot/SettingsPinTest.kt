@@ -33,6 +33,39 @@ class SettingsPinTest {
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) fog(v.getChildAt(i), a)
     }
 
+    /**
+     * The same frame twice: once with the base the field shipped with (pure black) and once with
+     * the app's one background colour. Same scroll, same page, so the gutter and the wedge the
+     * list's clip opens can be compared pixel for pixel.
+     */
+    @Test
+    fun basePair() {
+        try {
+            com.fishbot.ui.AppBackdrop.hue = 226f
+            com.fishbot.ui.PageTransition.enabled = false
+            val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            val dm = a.resources.displayMetrics
+            val root = a.window.decorView
+            fun lay() {
+                root.measure(
+                    View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+                )
+                root.layout(0, 0, dm.widthPixels, dm.heightPixels)
+                fog(root, a)
+            }
+            com.fishbot.ui.AppBackdrop.forceBlackBase = true
+            lay()
+            shot(root, "/tmp/render/base-before.png")
+            com.fishbot.ui.AppBackdrop.forceBlackBase = false
+            lay()
+            shot(root, "/tmp/render/base-after.png")
+        } finally {
+            com.fishbot.ui.AppBackdrop.forceBlackBase = false
+        }
+    }
+
     @Test
     fun pinnedWhileScrolling() {
         com.fishbot.ui.AppBackdrop.hue = 226f

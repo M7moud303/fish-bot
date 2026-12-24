@@ -67,7 +67,10 @@ class AppBackdrop : Drawable() {
         if (w != builtW || h != builtH) build(w.toFloat(), h.toFloat())
 
         paint.shader = null
-        paint.color = Color.BLACK
+        // The field's base is the app's one background colour, never pure black: a black base left
+        // the gutters beside the card and the wedge the list's clip opens reading as a second,
+        // darker colour at the screen's edge. Same value as @color/bg and the system bars.
+        paint.color = if (forceBlackBase) Color.BLACK else BASE
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         for (shader in arrayOf(warm, cool)) {
             if (shader == null) continue
@@ -127,6 +130,22 @@ class AppBackdrop : Drawable() {
     override fun getOpacity(): Int = PixelFormat.OPAQUE
 
     companion object {
+        /**
+         * The app's one background colour. Every full-bleed surface uses it - the field here, the
+         * window background and both system bars - so no edge of the screen can show a different
+         * colour from the page it sits beside.
+         */
+        @JvmField
+        val BASE: Int = 0xFF14171C.toInt()
+
+        /**
+         * Test-only: paints the base the way it shipped before the one-colour change, so a render
+         * pair can put the old edge beside the new one at the same scroll position. Nothing in the
+         * app sets this.
+         */
+        @JvmField
+        var forceBlackBase: Boolean = false
+
         private const val WORDMARK = "303"
 
         /** Bright gold: the brightest thing on the field, still behind everything on it. */

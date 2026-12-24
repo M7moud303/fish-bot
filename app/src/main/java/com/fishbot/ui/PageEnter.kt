@@ -34,7 +34,7 @@ object PageEnter {
         // The scrim sits behind the page and in front of whatever is under the window: it is what
         // dims the old page as the new one arrives.
         val scrim = View(activity).apply {
-            setBackgroundColor(Color.BLACK)
+            setBackgroundColor(AppBackdrop.BASE)
             alpha = 0f
             isClickable = false
         }

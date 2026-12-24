@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Deep navy glass: near-black field, cool translucent surfaces, cyan accent, muted semantics. -->
-    <color name="bg">#04060A</color>
+    <!-- The app's one background colour: the field the cards sit on. Never pure black -
+         a black edge beside a grey row reads as a second colour on the screen. -->
+    <color name="bg">#14171C</color>
     <color name="bg_deep">#020306</color>
     <color name="bg_top">#080C14</color>
 
