@@ -134,6 +134,7 @@
     <string name="section_catch">حد الصيد</string>
     <string name="catch_limit_title">حد الصيد في الجلسة</string>
     <string name="catch_limit_sub">من ١٠ لـ٢٠، حسب مستوى أدوات الصيد</string>
+    <string name="catch_limit_note">الحد لسه مش متفعّل — البوت مش بيعرف يعد الصيد، فمش هيوقف لوحده عند رقم</string>
     <string name="catch_limit_decrease">قلل حد الصيد</string>
     <string name="catch_limit_increase">زوّد حد الصيد</string>
     <string name="catch_minus">−</string>
