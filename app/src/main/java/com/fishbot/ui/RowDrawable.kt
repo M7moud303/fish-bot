@@ -226,13 +226,17 @@ class RowDrawable(
             // Bigger card, softer light: the peak stays near the corner and the average never
             // climbs far above the hero's own.
             val strength = (64f / heightDp).coerceIn(0.45f, 1f)
-            val radius = minOf(w, h) * 0.5f
+            // It dies by 45% of the shorter side. At half the shorter side on a wide row the disc
+            // covered the whole left third of the card, which is the pale patch that read as a
+            // highlight at the card's left end on pure black.
+            val radius = minOf(w, h) * 0.45f
             val peak = (86f * strength).toInt()
             // The centre hugs the top-left corner, measured in the card's own height, so a wide row
             // gets a corner glow rather than a bright disc floating in the middle of it.
             light = RadialGradient(
-                rect.left + minOf(w * 0.28f, h * 0.55f),
-                rect.top + h * 0.22f,
+                // The corner, not the left half: 28% across and 14% down, where his light belongs.
+                rect.left + w * 0.28f,
+                rect.top + h * 0.14f,
                 radius,
                 Color.argb(peak, 255, 255, 255),
                 Color.TRANSPARENT,
@@ -435,21 +439,14 @@ class RowDrawable(
             fillPaint.shader = null
         }
         if (glass && DrawCost.glass) {
-            tint?.let {
-                tintPaint.shader = it
-                canvas.drawPath(outline, tintPaint)
-                tintPaint.shader = null
-            }
-            light?.let {
-                lightPaint.shader = it
-                canvas.drawPath(outline, lightPaint)
-                lightPaint.shader = null
-            }
-            bend?.let {
-                bendPaint.shader = it
-                canvas.drawPath(outline, bendPaint)
-                bendPaint.shader = null
-            }
+            // Nothing soft inside the outline. His words: "لا فرق بين اللمعه و البقعه" - there is no
+            // difference between the glow and the stain - and "شيل اي بقع ف الكروت". So the body
+            // tint, the corner light and the aqua refraction are all off: each of them laid a soft
+            // wash across the face, and on a wide row the light's disc covered the left third and
+            // read as a pale patch on pure black. What is left inside a card is the flat floor and
+            // the blurred page, and the rim and the depth strip at the edges. The shaders are still
+            // built above and kept: they are the material, and a future pass can put them back with
+            // one line each rather than re-deriving them.
         } else {
             shine?.let {
                 shinePaint.shader = it

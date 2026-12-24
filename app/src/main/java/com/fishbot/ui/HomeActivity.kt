@@ -560,9 +560,12 @@ class HomeActivity : Activity(), PageHost {
         // read as glass instead of as a flat panel. At 0.5 the body transmitted 0.60 of the blur and
         // the interior measured flat; at 0.15 it transmits 0.88, so the rows behind arrive as shapes
         // at nearly their own strength while the gold still carries the card's colour.
-        CardBlur.install(
-            this, badge, if (::pageScroll.isInitialized) pageScroll else null, bodyAlpha = 0.15f
-        )
+        // His colour, at the value he approved: the body alpha stays at CardBlur's own 0.5. The
+        // glass work dropped it to 0.15 to let the rows behind show through, and that turned his
+        // olive-gold pill into a near-black card with gold text. He has said twice that no card
+        // changes colour - "سيب لون كارت ٣٠٣ و خليه زي ما هو" - so it goes back, and if the glass
+        // reads worse through his gold, that is his trade to make.
+        CardBlur.install(this, badge, if (::pageScroll.isInitialized) pageScroll else null)
         floatAbovePage(badge)
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
@@ -764,6 +767,17 @@ class HomeActivity : Activity(), PageHost {
      * nullable so the placement code that still asks about it can answer "nothing there".
      */
     private var underCardFog: EdgeFogView? = null
+    /**
+     * The band above and around the banner, dimmed into the page's own colour.
+     *
+     * He marked six points along the top of the screen and said "مكان ما انا حاطط نقط اعملها ضبابيه
+     * و تعتيم بنفس الخلفيه": the row behind the banner was peeking out there as pale patches of
+     * letters and edges. It is not a glow and it is not a stain - it is the page showing - and the
+     * answer is the same as for the cards: nothing pale above the card, the row dissolves into the
+     * page. The band is the page's own colour, #14171C, at full strength down to the card's bottom
+     * edge and fading out just below it, so there is no line where it stops.
+     */
+    private var topScrim: View? = null
 
     fun pinCard() {
         val d = deck ?: return
@@ -774,6 +788,13 @@ class HomeActivity : Activity(), PageHost {
             d.homeSlot.addView(cardOverlay, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
+            // Under the card, over the page: the card is added after it, so the band can never
+            // dim the card itself.
+            val scrim = TopScrim(this)
+            cardOverlay.addView(scrim, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+            topScrim = scrim
         }
         hoistCard(card, density)
 
@@ -785,7 +806,7 @@ class HomeActivity : Activity(), PageHost {
         // where it was, so copies stacked on top of each other over time.
         for (i in cardOverlay.childCount - 1 downTo 0) {
             val child = cardOverlay.getChildAt(i)
-            if (child !== underCardFog && child !== card) cardOverlay.removeViewAt(i)
+            if (child !== underCardFog && child !== card && child !== topScrim) cardOverlay.removeViewAt(i)
         }
         val parent = card.parent as? ViewGroup ?: return
         val lp = card.layoutParams
@@ -827,6 +848,15 @@ class HomeActivity : Activity(), PageHost {
         // should never have been.
         val card = cardOverlay.getChildAt(cardOverlay.childCount - 1)
         val realHeight = if (card.height > 0) card.height else height
+
+        // The band ends just below the card's bottom edge, so the dimming has no visible stop.
+        (topScrim as? TopScrim)?.let {
+            val end = top + realHeight + (12 * density).toInt()
+            if (it.bottomPx != end.toFloat()) {
+                it.bottomPx = end.toFloat()
+                it.invalidate()
+            }
+        }
 
         // The list runs under the card now instead of stopping at its bottom edge. It used to start
         // at the card's bottom, which is why the glass could only ever photograph an empty page: no
@@ -1908,4 +1938,37 @@ class HomeActivity : Activity(), PageHost {
         handleStartIntent(intent)
         refresh()
     }
+
+/**
+ * The page's own colour over the top of the screen, fading out below the card.
+ *
+ * Not a glow and not a shadow: the same colour the page already is, so whatever is behind the card
+ * at the top - a row scrolled up, the letters of the autopilot row - stops being visible without
+ * anything being painted on top of it.
+ */
+private class TopScrim(context: android.content.Context) : View(context) {
+    /** How far down the band is solid, in pixels from this view's top. */
+    var bottomPx: Float = 0f
+
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+
+    override fun onDraw(canvas: android.graphics.Canvas) {
+        val end = bottomPx.coerceIn(1f, height.toFloat())
+        if (end <= 1f || width <= 0) return
+        paint.shader = android.graphics.LinearGradient(
+            0f, 0f, 0f, end,
+            intArrayOf(BAND, BAND, android.graphics.Color.TRANSPARENT),
+            // Solid to the card's bottom edge, then gone within the fade.
+            floatArrayOf(0f, 0.86f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(0f, 0f, width.toFloat(), end, paint)
+    }
+
+    private companion object {
+        /** AppBackdrop's own base: the page's colour, not a tint of it. */
+        const val BAND = 0xFF14171C.toInt()
+    }
+}
+
 }
