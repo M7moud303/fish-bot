@@ -52,6 +52,9 @@ class GalleryShotTest {
         ShadowLooper.idleMainLooper()
         val dm = a.resources.displayMetrics
         fun layout() {
+            // measure() is a no-op when the specs have not changed, which is exactly the case on
+            // the second pass, so the tree is forced first or nothing is ever measured again.
+            a.window.decorView.forceLayout()
             a.window.decorView.measure(
                 android.view.View.MeasureSpec.makeMeasureSpec(dm.widthPixels, android.view.View.MeasureSpec.EXACTLY),
                 android.view.View.MeasureSpec.makeMeasureSpec(dm.heightPixels, android.view.View.MeasureSpec.EXACTLY)
@@ -70,6 +73,13 @@ class GalleryShotTest {
         ShadowLooper.idleMainLooper()
         Thread.sleep(400)
         ShadowLooper.idleMainLooper()
+        // The page was added to the deck after the window's own layout pass, and nothing in the
+        // harness runs another one on its own: without this the slot is never measured and the
+        // grid paints from the corner over the page. Lay the window out again, twice, because the
+        // first pass is what gives the grid its size and the second is what places its tiles.
+        layout()
+        ShadowLooper.idleMainLooper()
+        layout()
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         a.window.decorView.draw(Canvas(bmp))
         FileOutputStream(File("/tmp/render/deck-gallery-pictures.png")).use {

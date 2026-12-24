@@ -788,6 +788,9 @@ class HomeActivity : Activity(), PageHost {
     fun openTreePage() {
         val d = deck ?: return
         if (!d.ready) return
+        // Nothing may stay above the page you are on: every open used to append another slot and
+        // the deck grew by one page per tap, which made the move slower the longer the app ran.
+        d.removePagesAbove(d.currentPage)
         // Already there: nothing to add, just travel to it.
         if (d.currentPage > 1) {
             d.open()
@@ -857,6 +860,7 @@ class HomeActivity : Activity(), PageHost {
     fun openGalleryPage() {
         val d = deck ?: return
         if (!d.ready) return
+        d.removePagesAbove(d.currentPage)
         if (d.currentPage > 1) { d.open(); return }
         val holder = preparedGallery ?: run {
             val made = buildGalleryPage()
@@ -876,6 +880,9 @@ class HomeActivity : Activity(), PageHost {
 
     /** The harness runs the step the deck's own settle would run 600ms after it rests. */
     fun prepareDeeperPagesForTest() = prepareDeeperPages()
+
+    /** How many pages the activity is holding, so a drift test can see one being kept. */
+    fun debugPageCount(): Int = listOf(settingsPage, browsePage, galleryPage).count { it != null }
 
     /** Builds the settings page into the deck's second slot, once, after home's first frame. */
     private fun buildSettingsPage() {
