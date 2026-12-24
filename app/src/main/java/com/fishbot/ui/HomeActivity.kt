@@ -2011,6 +2011,7 @@ class TopScrim(context: android.content.Context) : View(context) {
     @JvmField
     var lastFrosted: Boolean = false
 
+    private val floorPaint = android.graphics.Paint()
     private val frost = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     private var frostShader: android.graphics.BitmapShader? = null
     /** The capture the frost is drawn from, so the band can redraw when a new one lands. */
@@ -2035,6 +2036,14 @@ class TopScrim(context: android.content.Context) : View(context) {
         // the 30% black landed. That is the strip he says is dimmed and still legible.
         val h = host
         lastFrosted = false
+
+        // The floor first, opaque. The page capture is transparent wherever the page has no content
+        // of its own - the scroll's background is null - so drawing it alone leaves the sharp row
+        // showing through every gap between the blurred glyphs. That is the "dimmed but crisp" the
+        // strip has shown on every frame: a 30% black over sharp text with a blurred ghost on top.
+        // Floor, then the frost, then the black - the same order the cards use.
+        floorPaint.color = FLOOR
+        canvas.drawRect(0f, start, width.toFloat(), end, floorPaint)
         if (h != null) {
             val bmp = PageGlass.hostFor(h)?.bitmap
             if (bmp != null && !bmp.isRecycled) {
@@ -2081,6 +2090,8 @@ class TopScrim(context: android.content.Context) : View(context) {
     private companion object {
         /** Black at 30%, as he named it. */
         const val BAND = 0x4D000000
+        /** The page's own colour, the same floor the cards and the rows lay under their glass. */
+        const val FLOOR = 0xFF14171C.toInt()
     }
 }
 
