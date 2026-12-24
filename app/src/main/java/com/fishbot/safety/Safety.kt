@@ -10,11 +10,15 @@ import com.fishbot.ui.*
  * live. Every touch the bot makes leaves through FishAccessibilityService.tap or .swipe, and both
  * ask here first, so a mistake upstream cannot turn into a finger on his screen.
  *
- * The gold-ticket guard is not here and tap() does not ask it. It sits in CaptureService, in front
- * of the two callbacks that hand a tap to the runner: the frame callback of a normal run and the one
- * of a mode run. Those two are the only places in the app that call tap(), so every touch does pass
- * the guard - but it is those two call sites that keep it true, and a third one added elsewhere
- * would not be guarded. TicketGuard.check is what to call from any new tap site.
+ * The gold-ticket guard judges at the two places that hand a press to the runner - the frame
+ * callback of a normal run and the one of a mode run - and then tap() asks here whether that press
+ * was cleared. So a caller added later does not tap blind and does not tap at all: tap() refuses
+ * anything the guard did not clear for that point and time, writes why, and the run stops. The two
+ * call sites still matter - they are what runs the guard - but a third one cannot get round it.
+ *
+ * What is not proven: no test asserts that a refused verdict means no gesture end to end. The pieces
+ * are tested - the decision, and the clearance the tap demands - but the wire between the guard's
+ * verdict and the tap has no test of its own. Do not assume it is covered.
  *
  * Defaults are the safe side: monitor only, no run, nothing leaves the app.
  */
