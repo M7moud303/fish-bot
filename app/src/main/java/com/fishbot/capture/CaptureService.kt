@@ -73,12 +73,6 @@ class CaptureService : Service() {
 
         @Volatile var running: Boolean = false
 
-        /**
-         * How many times a start has asked the system for a projection. One per real capture, so a
-         * test can prove that a second start does not make a second one (PromisesTest).
-         */
-        @Volatile var projectionRequests: Int = 0
-
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
         @Volatile var recording: Boolean = false
 
@@ -422,9 +416,6 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
 
-        // Counted before the system call, so a test can see that a second start got this far
-        // without needing a MediaProjectionManager in the test environment.
-        projectionRequests++
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         // جزء 2 من 3
         val p = try {
