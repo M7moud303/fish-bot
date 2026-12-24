@@ -35,7 +35,7 @@ class EventsSection(private val activity: Activity) {
         // the app can answer "is anything arriving?" without him running a test.
         val status = TextView(activity).apply {
             IosTypography.apply(this, Style.CAPTION)
-            setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+            setTextColor(activity.getColor(dev.glasskit.R.color.label))
             setPadding(dp(16), dp(4), dp(16), dp(6))
             text = LiveStatus.lines()
             visibility = if (text.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
@@ -164,7 +164,7 @@ class EventsSection(private val activity: Activity) {
         val swap = Button(activity)
         swap.text = "بدّل"
         IosTypography.apply(swap, Style.CAPTION)
-        swap.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+        swap.setTextColor(activity.getColor(dev.glasskit.R.color.label))
         swap.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
         swap.minWidth = 0
         swap.minHeight = 0
@@ -180,7 +180,7 @@ class EventsSection(private val activity: Activity) {
             val confirm = Button(activity)
             confirm.text = "أكّد"
             IosTypography.apply(confirm, Style.CAPTION)
-            confirm.setTextColor(activity.getColor(dev.glasskit.R.color.accent_light))
+            confirm.setTextColor(activity.getColor(dev.glasskit.R.color.label))
             confirm.setBackgroundResource(dev.glasskit.R.drawable.bg_chip)
             confirm.minWidth = 0
             confirm.minHeight = 0

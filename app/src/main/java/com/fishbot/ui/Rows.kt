@@ -97,7 +97,7 @@ object Rows {
         topMarginDp: Int = GAP_DP,
         onClick: () -> Unit
     ): LinearLayout = shell(context, topMarginDp).apply {
-        background = Surface.goldButton(context)
+        background = Surface.button(context)
         addView(Icon(context, dark = true))
         val column = labels(context, label, subtitle)
         // The label column is built for a dark card; on gold it is inverted here, in one place.

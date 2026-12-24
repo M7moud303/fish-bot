@@ -65,14 +65,10 @@ object GlassDialog {
         this.text = text
         IosTypography.apply(this, Style.BODY)
         isAllCaps = false
-        setTextColor(
-            context.getColor(
-                if (primary) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary
-            )
-        )
-        // The action that does the thing carries the reference gold on its edge; the other one is
-        // the plain card material, never a grey slab.
-        background = if (primary) Surface.gold(context) else Surface.row(context)
+        // One button system: the same text colour on every button. The primary action is told
+        // apart by its weight in the dialog, not by a second material.
+        setTextColor(context.getColor(dev.glasskit.R.color.label))
+        background = Surface.button(context)
         minWidth = 0
         minHeight = 0
         stateListAnimator = null

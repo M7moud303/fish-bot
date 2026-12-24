@@ -128,16 +128,38 @@ object Surface {
     fun divider(context: Context): Drawable = material(context, DIVIDER, 0f, rimTop = 0, rimBottom = 0)
 
     /** A control: the same material one step lighter, so "this opens something" reads at a glance. */
-    fun control(context: Context): Drawable =
-        material(context, SECONDARY_FILL, BUTTON_RADIUS_DP, fillBottom = SECONDARY_FILL, specular = SPECULAR)
+    fun control(context: Context): Drawable = button(context)
 
     /**
      * A pill, from the spec's section 4: Dynamic Island, chips and short controls are 999dp - full
      * round on the short side - not the card's proportion. A short chip with a card radius reads
      * almost square, which is exactly what he caught.
      */
-    fun pill(context: Context, fill: Int = SECONDARY_FILL): Drawable =
-        material(context, fill, ROW_RADIUS_DP, fillBottom = fill, specular = SPECULAR, radiusFraction = 0.5f)
+    fun pill(context: Context, fill: Int = SECONDARY_FILL): Drawable = button(context)
+
+    /**
+     * THE button. One shape for every button in the app: full round on the short side, the
+     * control's fill, one rim, and the pressed fill the chips already had - a button answers a
+     * finger, which is the one thing the old control did not do.
+     *
+     * Cards are not buttons: the 303 card and the row cards keep their own material and corners.
+     * The floating back circle is not a button either - it is a circle by his word.
+     */
+    fun button(context: Context): Drawable = stateful(
+        context,
+        buttonShape(context, SECONDARY_FILL),
+        buttonShape(context, PRESSED_FILL)
+    )
+
+    private fun buttonShape(context: Context, fill: Int): Drawable {
+        val d = context.resources.displayMetrics.density
+        // Radius 0 with a half-the-short-side fraction: the same circle-ended shape at 36dp and at
+        // 48dp, which a fixed radius cannot do.
+        return RowDrawable(
+            fill, fill, 0f, RIM_TOP, RIM_BOTTOM, d * 1.0f, 0, false, d,
+            radiusFraction = 0.5f, maxRadiusPx = MAX_ROUNDING_DP * d
+        )
+    }
 
     /**
      * Gold as an accent, not as a surface: the card stays dark and the gold is a thin edge. A gold

@@ -1083,8 +1083,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     private fun button(text: String, action: () -> Unit): Button = Button(context).apply {
         this.text = text
         IosTypography.apply(this, Style.CAPTION)
-        setTextColor(context.getColor(dev.glasskit.R.color.accent_light))
-        background = Surface.control(context)
+        // One button system: the text is the label colour, not an accent of its own.
+        setTextColor(context.getColor(dev.glasskit.R.color.label))
+        background = Surface.button(context)
         minWidth = 0
         minHeight = 0
         layoutParams = LinearLayout.LayoutParams(
