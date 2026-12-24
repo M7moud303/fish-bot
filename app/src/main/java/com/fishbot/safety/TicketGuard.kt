@@ -73,6 +73,7 @@ object TicketGuard {
                 write(context, entries, name)
             }
             cache.remove(key(context))
+            bitmapsCache.remove(key(context))
             return true
         } catch (e: Exception) {
             SafetyLog.write(context, "ticket guard add failed: ${e.message}")
@@ -81,10 +82,16 @@ object TicketGuard {
     }
 
     /**
-     * Looks at the screen under one tap and says whether the touch may leave.
+     * Looks at the screen around one tap and says whether the touch may leave.
      *
-     * [x] and [y] are in the screen's own pixels; [scale] is what the capture shrank the screen by,
-     * so the crop lands on the same place the touch would.
+     * [x] and [y] are in the screen's own pixels; [scale] is what the capture shrank the screen by.
+     *
+     * The question is "is the ticket button here, near this press", and it is answered by looking
+     * for the button's picture and measuring how far the press is from it. The first version
+     * compared one fixed crop taken at the press point against the picture cell by cell, which only
+     * ever recognised a press within a few pixels of the point the picture was cut at: a press on
+     * the edge of the same button was allowed, and so was a step whose crop had the button off
+     * centre. That is the whole hole the guard was meant to close.
      */
     fun check(
         context: Context,
@@ -94,24 +101,83 @@ object TicketGuard {
         scale: Float
     ): TicketRule.Verdict {
         val held = pictures(context)
-        if (held.isEmpty()) return TicketRule.decide(held, null)
-        val tap = cropPrint(screen, x, y, scale)
+        if (held.isEmpty()) return TicketRule.decide(held, TicketRule.Look.NOT_SEEN)
         // The element slots are read whether or not the exception is on, so the day it is turned on
         // there is already a reading behind it rather than a new code path nobody has seen.
-        return TicketRule.decide(held, tap, ElementSlots.read(context, screen))
+        return TicketRule.decide(held, look(context, screen, x, y, scale), ElementSlots.read(context, screen))
     }
 
-    /** The picture under the tap point, as the guard compares it, or null when there is none. */
+    /**
+     * Whether the button is on this screen within [REACH_PX] of the press, or null when the screen
+     * could not be read at all.
+     *
+     * The button can sit on the screen while the bot presses something else, so a picture found
+     * anywhere is not a refusal: only one found beside the press is.
+     */
+    fun look(context: Context, screen: Bitmap?, x: Float, y: Float, scale: Float): TicketRule.Look {
+        if (screen == null || screen.width < 16 || screen.height < 16) return TicketRule.Look.NOT_SEEN
+        val s = if (scale > 0f) scale else 1f
+        val px = x / s
+        val py = y / s
+        for (picture in bitmaps(context)) {
+            val match = try {
+                TemplateMatcher.findTolerant(screen, picture, MATCH)
+            } catch (e: Throwable) {
+                null
+            } ?: continue
+            val dx = match.centerX - px
+            val dy = match.centerY - py
+            if (dx * dx + dy * dy <= REACH_PX * REACH_PX) return TicketRule.Look.BUTTON
+        }
+        return TicketRule.Look.NOT_BUTTON
+    }
+
+    /**
+     * How far from the press the button still counts as being pressed, in the screen's own pixels.
+     *
+     * Half the button is about 70 across, and a taught crop puts the press within a finger of the
+     * middle of what he tapped, so this covers the button and the space beside it without reaching
+     * the row above it.
+     */
+    private const val REACH_PX = 90f
+
+    /** The score a picture has to reach to count as the button. A false refusal is cheap. */
+    private const val MATCH = 0.80
+
+    /** The button's pictures, decoded once per process, beside the prints used to hold and count them. */
+    private val bitmapsCache = java.util.concurrent.ConcurrentHashMap<String, List<Bitmap>>()
+
+    private fun bitmaps(context: Context): List<Bitmap> = bitmapsCache.getOrPut(key(context)) {
+        val out = ArrayList<Bitmap>()
+        for (path in read(context)) {
+            val bitmap = try {
+                BitmapFactory.decodeFile(path)
+            } catch (e: Throwable) {
+                null
+            } ?: continue
+            out.add(bitmap)
+        }
+        out
+    }
+
+    /**
+     * The picture under the tap point, as a 64x64 grey copy, or null when there is none.
+     *
+     * Kept for the one thing it is still right for: a picture of a button is cut from a screenshot
+     * with this same window at the point the bot presses, so a later press in the same place lines
+     * up. It is not what decides a refusal any more - [look] does.
+     */
     fun cropPrint(screen: Bitmap?, x: Float, y: Float, scale: Float): IntArray? {
         if (screen == null || screen.width < 16 || screen.height < 16) return null
         val s = if (scale > 0f) scale else 1f
         val half = (CROP_PX / 2f / s).toInt().coerceAtLeast(24)
+        val size = half * 2
         val cx = x / s
         val cy = y / s
-        val left = (cx - half).toInt().coerceIn(0, (screen.width - 1).coerceAtLeast(0))
-        val top = (cy - half).toInt().coerceIn(0, (screen.height - 1).coerceAtLeast(0))
-        val width = (half * 2).coerceAtMost(screen.width - left)
-        val height = (half * 2).coerceAtMost(screen.height - top)
+        val left = (cx - half).toInt().coerceIn(0, (screen.width - size).coerceAtLeast(0))
+        val top = (cy - half).toInt().coerceIn(0, (screen.height - size).coerceAtLeast(0))
+        val width = size.coerceAtMost(screen.width)
+        val height = size.coerceAtMost(screen.height)
         if (width < 16 || height < 16) return null
         return try {
             StepLibrary.printOf(Bitmap.createBitmap(screen, left, top, width, height))?.grey
@@ -121,10 +187,15 @@ object TicketGuard {
     }
 
     /**
-     * The pictures that ship with the app: the gold ticket cluster from his own screenshot, and the
-     * orange advanced-stage button, which spends the same ticket. Copied into the guard's own folder
-     * the first time the guard is asked, so a later picture he adds sits beside them instead of
-     * replacing them.
+     * The pictures that ship with the app: the orange advanced-stage button, which spends a ticket.
+     * Copied into the guard's own folder the first time the guard is asked, so a later picture he
+     * adds sits beside them instead of replacing them.
+     *
+     * Every picture in that folder is refused on sight, so the folder holds ticket buttons and
+     * nothing else. The four element-slot pictures used to sit here too and would have been copied
+     * into the refuse list with them; they are in assets/elements now, which this never reads. A
+     * slot picture that ever matched would have refused a tap the bot is allowed to make, with the
+     * message for a ticket button.
      */
     private fun seed(context: Context) {
         val assets = try {
@@ -137,10 +208,11 @@ object TicketGuard {
             if (!name.endsWith(".png")) continue
             val target = File(imagesDir(context), name)
             try {
-                if (!target.isFile) {
-                    context.assets.open("ticketguard/$name").use { input ->
-                        target.outputStream().use { output -> input.copyTo(output) }
-                    }
+                val bytes = context.assets.open("ticketguard/$name").use { it.readBytes() }
+                // Replaced when it differs, not only when it is missing: a picture that ships
+                // corrected has to reach the phone the guard is already running on.
+                if (!target.isFile || !target.readBytes().contentEquals(bytes)) {
+                    target.outputStream().use { output -> output.write(bytes) }
                 }
                 if (target.isFile && StepLibrary.print(target.absolutePath) != null &&
                     stored.none { it == target.absolutePath }
@@ -152,6 +224,8 @@ object TicketGuard {
             }
         }
         if (stored.isNotEmpty()) write(context, stored, "seed")
+        cache.remove(key(context))
+        bitmapsCache.remove(key(context))
     }
 
     private fun read(context: Context): MutableList<String> {

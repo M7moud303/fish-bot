@@ -1,7 +1,5 @@
 package com.fishbot.safety
 
-import com.fishbot.record.StepVerify
-
 /**
  * The gold-ticket rule, as a decision.
  *
@@ -40,6 +38,29 @@ object TicketRule {
         }
     }
 
+    /**
+     * What the guard could see where the tap is about to land.
+     *
+     * It used to be a picture of that exact spot, compared cell by cell with the button's picture.
+     * That only ever recognised a press within a few pixels of the point the picture was cut at: a
+     * press on the edge of the same button, or a step whose crop had the button off-centre, scored
+     * nowhere near it and was allowed. The question the guard asks is "is the ticket button here,
+     * near this press", and the answer is found by looking for the picture, not by comparing one
+     * fixed crop.
+     */
+    data class Look(val seen: Boolean, val button: Boolean) {
+        companion object {
+            /** The screen could not be read at the press point. */
+            val NOT_SEEN = Look(seen = false, button = false)
+
+            /** The screen was read and the button is not near the press. */
+            val NOT_BUTTON = Look(seen = true, button = false)
+
+            /** The button is at or beside the press. */
+            val BUTTON = Look(seen = true, button = true)
+        }
+    }
+
     data class Verdict(val refused: Boolean, val reason: String = "") {
         companion object {
             val ALLOW = Verdict(false)
@@ -64,12 +85,12 @@ object TicketRule {
      */
     fun decide(
         pictures: List<IntArray>,
-        tap: IntArray?,
+        look: Look,
         slots: Slots = Slots.UNKNOWN
     ): Verdict {
         if (pictures.isEmpty()) return Verdict(false, "مفيش صورة محفوظة لزرار التذاكر")
-        if (tap == null) return Verdict(true, "مش قادر أشوف الشاشة عند نقطة الدوس — مش هدوس")
-        if (!pictures.any { StepVerify.samePicture(it, tap) }) return Verdict.ALLOW
+        if (!look.seen) return Verdict(true, "مش قادر أشوف الشاشة عند نقطة الدوس — مش هدوس")
+        if (!look.button) return Verdict.ALLOW
         if (ELEMENT_EXCEPTION_ENABLED && slots.confident && (slots.used ?: 0) >= ELEMENTS_REQUIRED) {
             return Verdict(false, "التلات عناصر مستخدمة — مسموح")
         }

@@ -15,6 +15,10 @@ import android.graphics.Bitmap
  * slots: a conch, a lantern, a purple device and a harpoon, each with its own count. The four
  * pictures ship with the app, cropped out of his own screenshot.
  *
+ * They live in their own asset folder, not beside the gold-ticket pictures: the guard turns every
+ * picture it is given into something that refuses a tap, and a slot picture is the opposite - it is
+ * how the row is found, and the tap on it is one the bot is allowed to make.
+ *
  * What is built here is the finding: which of the four are on the screen at all. What is not built,
  * and must not be guessed, is which of them are in play: the row shows a count per slot (his
  * screenshot reads 0/1 in red on the conch and 5/1, 5/1, 6/1 on the others), and reading those
@@ -51,7 +55,7 @@ object ElementSlots {
         val found = ArrayList<String>()
         var looked = 0
         for (name in SLOTS) {
-            val template = FlowLoader.openImage(context, "ticketguard/$name.png") ?: continue
+            val template = FlowLoader.openImage(context, "elements/$name.png") ?: continue
             looked++
             if (TemplateMatcher.findTolerant(screen, template, MATCH) != null) found.add(name)
         }

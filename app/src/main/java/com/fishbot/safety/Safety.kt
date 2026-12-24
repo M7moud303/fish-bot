@@ -7,9 +7,14 @@ import com.fishbot.ui.*
 
 /**
  * The one gate every dispatched touch passes through, and the one place that knows whether a run is
- * live. Every touch the bot makes leaves through FishAccessibilityService.tap, which asks here
- * first and then asks the gold-ticket guard, so a mistake upstream
- * cannot turn into a finger on his screen.
+ * live. Every touch the bot makes leaves through FishAccessibilityService.tap or .swipe, and both
+ * ask here first, so a mistake upstream cannot turn into a finger on his screen.
+ *
+ * The gold-ticket guard is not here and tap() does not ask it. It sits in CaptureService, in front
+ * of the two callbacks that hand a tap to the runner: the frame callback of a normal run and the one
+ * of a mode run. Those two are the only places in the app that call tap(), so every touch does pass
+ * the guard - but it is those two call sites that keep it true, and a third one added elsewhere
+ * would not be guarded. TicketGuard.check is what to call from any new tap site.
  *
  * Defaults are the safe side: monitor only, no run, nothing leaves the app.
  */
