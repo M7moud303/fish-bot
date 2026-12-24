@@ -556,7 +556,13 @@ class HomeActivity : Activity(), PageHost {
         badge.elevation = 9f * resources.displayMetrics.density
         // Glass, not a flat fill: the card shows a real blur of whatever is behind it, with the
         // gold light laid over that blur instead of over a solid colour.
-        CardBlur.install(this, badge, if (::pageScroll.isInitialized) pageScroll else null)
+        // The body is a tint, not a fill: over an opaque blurred capture it is what makes the card
+        // read as glass instead of as a flat panel. At 0.5 the body transmitted 0.60 of the blur and
+        // the interior measured flat; at 0.15 it transmits 0.88, so the rows behind arrive as shapes
+        // at nearly their own strength while the gold still carries the card's colour.
+        CardBlur.install(
+            this, badge, if (::pageScroll.isInitialized) pageScroll else null, bodyAlpha = 0.15f
+        )
         floatAbovePage(badge)
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
