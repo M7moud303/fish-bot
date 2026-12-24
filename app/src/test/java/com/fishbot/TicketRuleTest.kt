@@ -21,9 +21,12 @@ class TicketRuleTest {
 
     private fun other(): IntArray = IntArray(size * size) { i -> 200 - (i % size) * 2 }
 
+    private val atTheButton = TicketRule.Look.BUTTON
+    private val somewhereElse = TicketRule.Look.NOT_BUTTON
+
     @Test
     fun aTapOnTheTicketButtonIsRefused() {
-        val verdict = TicketRule.decide(listOf(button()), button())
+        val verdict = TicketRule.decide(listOf(button()), atTheButton)
         assertTrue(verdict.refused)
         assertEquals(TicketRule.REASON, verdict.reason)
     }
@@ -34,22 +37,29 @@ class TicketRuleTest {
         // a confident reading of three slots is not enough while the constant is off.
         assertFalse(TicketRule.ELEMENT_EXCEPTION_ENABLED)
         val threeInUse = TicketRule.Slots(used = 3, confident = true)
-        assertTrue(TicketRule.decide(listOf(button()), button(), threeInUse).refused)
+        assertTrue(TicketRule.decide(listOf(button()), atTheButton, threeInUse).refused)
     }
 
     @Test
     fun anUnknownReadingRefuses() {
-        assertTrue(TicketRule.decide(listOf(button()), button(), TicketRule.Slots.UNKNOWN).refused)
+        assertTrue(TicketRule.decide(listOf(button()), atTheButton, TicketRule.Slots.UNKNOWN).refused)
+    }
+
+    @Test
+    fun aButtonOnScreenBesideAPressSomewhereElseIsAllowed() {
+        // The button can be on the screen while the bot presses something else. The guard refuses
+        // the press, not the screen.
+        assertFalse(TicketRule.decide(listOf(button()), somewhereElse).refused)
     }
 
     @Test
     fun aTapSomewhereElseIsAllowed() {
-        assertFalse(TicketRule.decide(listOf(button()), other()).refused)
+        assertFalse(TicketRule.decide(listOf(button()), somewhereElse).refused)
     }
 
     @Test
     fun aGuardWithNoPictureCannotJudgeAndSaysSo() {
-        val verdict = TicketRule.decide(emptyList(), button())
+        val verdict = TicketRule.decide(emptyList(), atTheButton)
         assertFalse(verdict.refused)
         assertTrue(verdict.reason.contains("مفيش صورة"))
     }
@@ -57,7 +67,7 @@ class TicketRuleTest {
     @Test
     fun aGuardThatCannotReadTheScreenDoesNotTap() {
         // Fail closed: once the button is known, a tap the guard cannot judge does not happen.
-        val verdict = TicketRule.decide(listOf(button()), null)
+        val verdict = TicketRule.decide(listOf(button()), TicketRule.Look.NOT_SEEN)
         assertTrue(verdict.refused)
     }
 
@@ -65,8 +75,7 @@ class TicketRuleTest {
     fun onePictureOfTheButtonIsEnough() {
         // The button appears in more than one place and the guard holds one picture of it: the
         // comparison is of the picture, not of where it sits.
-        val second = IntArray(size * size) { 60 }
-        assertTrue(TicketRule.decide(listOf(other(), button()), button()).refused)
-        assertFalse(TicketRule.decide(listOf(other(), button()), second).refused)
+        assertTrue(TicketRule.decide(listOf(other(), button()), atTheButton).refused)
+        assertFalse(TicketRule.decide(listOf(other(), button()), somewhereElse).refused)
     }
 }
