@@ -8,23 +8,27 @@ import android.view.View
  * The page move, drawn by the app itself.
  *
  * A page is a view over the field, so the app slides that view and nothing else: the field stays
- * still, the page travels in from the left on the way in and back out to the left on the way out,
- * and the platform's own window animation is switched off so the two never fight. That is why the
- * move is visible on a phone where the system window transition was being skipped.
+ * still, the page travels in from the left and comes to rest, and the platform's own window
+ * animation is switched off so the two never fight. That is why the move is visible on a phone
+ * where the system window transition was being skipped.
+ *
+ * This file is the move in. There is no move out here: a page that leaves is a page of the deck, and
+ * the deck slides it, so an exit animation underneath it was the same page going out twice. The
+ * leave() that did that had no callers and is gone; so did its OUT_MS, which the header claimed was
+ * 200ms and was 240.
  *
  * The frame clock is the display's own, driven here rather than through a system animator, so a
  * "no animation" system setting cannot turn the page move into a jump: the page always moves, over
- * a fixed 240ms in and 200ms out, and it is one translation on a view the GPU already has.
+ * a fixed 240ms, and it is one translation on a view the GPU already has.
  */
 object PageTransition {
 
-    // Calm: one beat in and the same beat out, no overshoot, and the content settles just after the
-    // page itself so the change reads as navigation rather than a redraw.
+    // Calm: one beat in, no overshoot, and the content settles just after the page itself so the
+    // change reads as navigation rather than a redraw.
     /** The window's own enter time. The entry stagger waits for it so the two never overlap. */
     const val ENTER_MS: Long = 280L
 
     private const val IN_MS = 240f
-    private const val OUT_MS = 240f
 
     /** Off in the render harness, where a page is drawn the moment it is built. */
     @JvmField
@@ -81,7 +85,7 @@ object PageTransition {
                 v.translationX = -width
                 v.scaleX = 0.985f
                 v.scaleY = 0.985f
-                drive(v, -width, 0f, IN_MS, accelerate = false, fade = false, end = null)
+                drive(v, -width, 0f, IN_MS)
             }
         }
         page.addOnLayoutChangeListener(start)
@@ -91,47 +95,11 @@ object PageTransition {
             page.translationX = -page.width.toFloat()
             page.scaleX = 0.985f
             page.scaleY = 0.985f
-            drive(page, -page.width.toFloat(), 0f, IN_MS, accelerate = false, fade = false, end = null)
+            drive(page, -page.width.toFloat(), 0f, IN_MS)
         }
     }
 
-    /**
-     * The page leaves to the right, back the way it came in, and only then is the activity
-     * finished. Entry from the left, exit to the right: the move mirrors itself, so a page always
-     * appears to come from the same side it returns to.
-     */
-    fun leave(activity: Activity, page: View, then: () -> Unit) {
-        if (!enabled || !slide) {
-            then()
-            return
-        }
-        val width = page.width.toFloat().takeIf { it > 0f }
-            ?: activity.window?.decorView?.width?.toFloat()?.takeIf { it > 0f }
-            ?: 0f
-        if (width <= 0f) {
-            then()
-            return
-        }
-        PageTrace.add("leave tx=${page.translationX.toInt()} rot=${page.rotation} sx=${page.scaleX} sy=${page.scaleY}")
-        // Leaving is the one move with no window animation under it, so here the fade is this
-        // loop's own: the page goes out the way it came in.
-        drive(page, page.translationX, width, OUT_MS, accelerate = true, fade = true, end = then)
-    }
-
-    /** Stops a running move and puts the page where it belongs. Used by the render harness. */
-    fun settle(page: View) {
-        page.translationX = 0f
-    }
-
-    private fun drive(
-        view: View,
-        from: Float,
-        to: Float,
-        durationMs: Float,
-        accelerate: Boolean,
-        fade: Boolean,
-        end: (() -> Unit)?
-    ) {
+    private fun drive(view: View, from: Float, to: Float, durationMs: Float) {
         // The move's zero is the first frame the Choreographer hands us, not a clock read taken
         // before it: the two can be on different bases, and a mismatch made the page jump straight
         // to its end position instead of travelling there.
@@ -142,31 +110,22 @@ object PageTransition {
                 if (begin < 0L) begin = frameTimeNanos
                 val elapsed = (frameTimeNanos - begin) / 1_000_000f
                 val t = (elapsed / durationMs).coerceIn(0f, 1f)
-                // In: fast away, settling at rest. Out: starting at rest, gathering as it leaves.
-                val eased = if (accelerate) t * t else 1f - (1f - t) * (1f - t) * (1f - t)
+                // In: fast away, settling at rest.
+                val eased = 1f - (1f - t) * (1f - t) * (1f - t)
                 view.translationX = from + (to - from) * eased
                 // The same move, on the other channel: a window settling, not a card sliding.
-                // Alpha is written here only when this loop owns it (see enter).
-                if (accelerate) {
-                    if (fade) view.alpha = 1f - eased
-                    view.scaleX = 1f - 0.04f * eased
-                    view.scaleY = 1f - 0.04f * eased
-                } else {
-                    view.scaleX = 0.985f + 0.015f * eased
-                    view.scaleY = 0.985f + 0.015f * eased
-                }
+                view.scaleX = 0.985f + 0.015f * eased
+                view.scaleY = 0.985f + 0.015f * eased
                 if (t < 1f) {
                     choreographer.postFrameCallback(this)
                 } else {
                     view.translationX = to
-                    if (fade) view.alpha = if (accelerate) 0f else 1f
                     view.scaleX = 1f
                     view.scaleY = 1f
                     PageTrace.add(
                         "end tx=${view.translationX.toInt()} rot=${view.rotation} " +
                             "sx=${view.scaleX} sy=${view.scaleY} a=${view.alpha}"
                     )
-                    end?.invoke()
                 }
             }
         }
