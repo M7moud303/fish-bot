@@ -43,7 +43,7 @@ object GlobalEvents {
         val alreadyDone: Boolean
     ) {
         fun line(): String = when {
-            alreadyDone -> "الاحداث المشتركه متظبطه خلاص"
+            alreadyDone -> "الأحداث المشتركة متظبطة خلاص"
             collisions.isEmpty() -> "نقلت $migrated حدث للمخزن المشترك"
             else -> "نقلت $migrated حدث، و$kept اتسجلوا مرتين: ${collisions.joinToString(" • ")}"
         }

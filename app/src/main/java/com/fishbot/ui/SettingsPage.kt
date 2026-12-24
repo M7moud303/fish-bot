@@ -61,6 +61,11 @@ class SettingsPage(
     private fun finish() = activity.finish()
     private fun overridePendingTransition(a: Int, b: Int) = activity.overridePendingTransition(a, b)
     private fun runOnUiThread(r: Runnable) = activity.runOnUiThread(r)
+
+    // A page that is built again runs start() again; each run used to add another copy of these
+    // listeners to the same views. One set, once.
+    private var pinWired = false
+    private var scrollWired = false
     private fun startActivityForResult(i: Intent, c: Int) = activity.startActivityForResult(i, c)
     private fun requestPermissions(p: Array<String>, code: Int) = activity.requestPermissions(p, code)
 
@@ -232,7 +237,9 @@ class SettingsPage(
             lp.topMargin = top + height
             mainScrollView.layoutParams = lp
         }
-        mainScrollView.viewTreeObserver.addOnScrollChangedListener { underCardFog?.refresh(activity) }
+        if (!pinWired) {
+            pinWired = true
+            mainScrollView.viewTreeObserver.addOnScrollChangedListener { underCardFog?.refresh(activity) }
         // The first capture, once the page has a size: without it the band has nothing to draw and
         // the row under the card shows through sharp.
         underCardFog?.post { underCardFog?.refresh(activity) }
@@ -255,6 +262,7 @@ class SettingsPage(
                 underCardFog?.cardBottomPx = (settled + height).toFloat()
             }
             underCardFog?.refresh(activity)
+        }
         }
     }
 
@@ -444,8 +452,11 @@ class SettingsPage(
         // Pure black, no bar and no strip: scrolling only shrinks 303 and tightens the pill under
         // it, the way Settings collapses its title. The page keeps clear of the header by padding
         // its content by the header's own height.
-        mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
-        mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
+        if (!scrollWired) {
+            scrollWired = true
+            mainScrollView.setOnScrollChangeListener { _, _, _, _, _ -> onPageScroll() }
+            mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onPageScroll() }
+        }
         pageHeader.post { onPageScroll() }
 
         tvStopFinal.setOnClickListener {
@@ -717,6 +728,9 @@ class SettingsPage(
                     val bitmap = BitmapFactory.decodeFile(file.absolutePath)
                     runOnUiThread {
                         previewLoading = false
+                        // The page can close while the decode runs; the post must not touch a
+                        // view that is no longer on screen.
+                        if (!ivPreview.isAttachedToWindow) return@runOnUiThread
                         if (bitmap != null) {
                             ivPreview.setImageBitmap(bitmap)
                             tvPreviewHint.visibility = View.GONE
@@ -836,7 +850,9 @@ class SettingsPage(
         countedFor = CaptureService.savedFrames
         counter.execute {
             val n = FrameStore.count(this)
-            runOnUiThread { tvGalleryValue.text = n.toString() }
+            runOnUiThread {
+                if (tvGalleryValue.isAttachedToWindow) tvGalleryValue.text = n.toString()
+            }
         }
     }
 

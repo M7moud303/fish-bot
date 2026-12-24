@@ -84,10 +84,10 @@ class EventLoop(
             if (o.ok) "${o.event}: تمام" else "${o.event}: وقف — ${o.reason}"
         }
         val stop = when (end) {
-            is LoopEnd.NothingAvailable -> "مفيش احداث متاحه"
+            is LoopEnd.NothingAvailable -> "مفيش أحداث متاحة"
             is LoopEnd.LimitReached -> end.reason
             is LoopEnd.ConditionNeverTrue -> "الشرط «${end.condition}» محصلش في ${end.event}"
-            is LoopEnd.NothingToTake -> "مفيش ناقص في المجره لـ${end.event}"
+            is LoopEnd.NothingToTake -> "مفيش ناقص في المجرة لـ${end.event}"
         }
         return listOf(each, stop).filter { it.isNotEmpty() }.joinToString("\n")
     }

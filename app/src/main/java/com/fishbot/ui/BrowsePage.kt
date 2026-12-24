@@ -503,11 +503,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sectionHeader("الحالة"))
         val frames = UiFrames.summary()
         if (frames.isNotEmpty()) root.addView(sub(frames))
-        if (PageTrace.lastBuildMs > 0) root.addView(sub("بناء الصفحه: ${PageTrace.lastBuildMs} مللي"))
+        if (PageTrace.lastBuildMs > 0) root.addView(sub("بناء الصفحة: ${PageTrace.lastBuildMs} مللي"))
         root.addView(sub(age))
         root.addView(
             sub(
-                "العُقد: ${snap.visited} • فيها نص: ${snap.nodes.size} • " +
+                "العقد: ${snap.visited} • فيها نص: ${snap.nodes.size} • " +
                     "قابلة للدوس: ${snap.clickableCount}"
             )
         )
