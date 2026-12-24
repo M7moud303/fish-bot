@@ -393,7 +393,7 @@ object CardBlur {
             val w = (card.width * CARD_SCALE).toInt().coerceIn(1, (smallW - x).coerceAtLeast(1))
             val h = (card.height * CARD_SCALE).toInt().coerceIn(1, (smallH - y).coerceAtLeast(1))
             val cropped = Bitmap.createBitmap(page, x, y, w, h)
-            if (cropped !== page) page.recycle()
+            if (cropped !== page) synchronized(captureLock) { page.recycle() }
             // The rows are 62% opaque (Surface.ROW_FILL, 0x9E181A1F), so a capture of them carries 62%
             // alpha - and a 62% layer cannot hide the page behind it. The sharp row text he could read
             // inside the card was never the blur: it was the page's own rows bleeding past a
@@ -404,7 +404,7 @@ object CardBlur {
             val glassCanvas = Canvas(glass)
             glassCanvas.drawColor(GLASS_FLOOR)
             glassCanvas.drawBitmap(cropped, 0f, 0f, solidPaint)
-            cropped.recycle()
+            synchronized(captureLock) { cropped.recycle() }
             boxBlur(glass, CARD_BLUR)
             glass
         }.getOrNull() ?: run {
@@ -437,6 +437,14 @@ object CardBlur {
      * has already arranged for every surface on the page to stand aside, so there is no single view
      * to hide.
      */
+    /**
+     * One lock around every capture and every recycle. A capture allocates a full-screen bitmap,
+     * draws into it and hands it to a shader; a recycle frees one that a Canvas may still be drawing.
+     * Those two must never overlap, and they were not mutually exclusive.
+     */
+    @JvmField
+    val captureLock = Any()
+
     fun captureSource(source: View, radius: Int = BLUR_RADIUS): Bitmap? = runCatching {
         captures++
         val smallW = (source.width * SCALE).toInt().coerceAtLeast(1)

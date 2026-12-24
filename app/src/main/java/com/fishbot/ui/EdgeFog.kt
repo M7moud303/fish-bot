@@ -81,6 +81,8 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     val hasCapture: Boolean get() = bitmap != null
 
     private var bitmap: Bitmap? = null
+    /** The bitmap one generation behind, kept until the next refresh so nothing in flight is freed. */
+    private var retired: Bitmap? = null
 
     /**
      * The capture that was showing when the new one arrived. It is drawn over the new one for a
@@ -130,7 +132,13 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val fresh = shared ?: if (source != null)
             CardBlur.captureView(source, this, BASE_BLUR * radiusScale * heavy)
         else CardBlur.capturePage(activity, this)
-        recycleIfOurs(previous)
+        // Retire by a generation rather than recycling on the spot. The bitmap that was current two
+        // refreshes ago may still be inside a Canvas on the frame that is being drawn right now -
+        // "Canvas: trying to use a recycled bitmap" is exactly that, and it is a crash on a phone,
+        // not a failed test. One generation of delay is enough for any in-flight draw to finish and
+        // still keeps at most two full-screen bitmaps alive.
+        recycleIfOurs(retired)
+        retired = previous
         previous = bitmap
         bitmap = fresh
         if (fresh == null) {
