@@ -40,6 +40,49 @@ class ShotGlassTest {
         return null
     }
 
+
+    /**
+     * The page capture's own row profile: mean, min and max luminance every 16 bitmap rows.
+     *
+     * A flat card interior can come from a crop in the wrong place or from a capture with nothing in
+     * it, and the two look identical in the finished frame. This prints where the structure actually
+     * is inside the bitmap, so the crop rect can be checked against the data instead of against a
+     * theory about which space the capture is in.
+     */
+    private fun dumpPage(page: android.graphics.Bitmap?, tag: String) {
+        if (page == null || page.isRecycled) {
+            println("PAGE $tag null")
+            return
+        }
+        val w = page.width
+        val h = page.height
+        val px = IntArray(w * h)
+        page.getPixels(px, 0, w, 0, 0, w, h)
+        val sb = StringBuilder()
+        var y = 0
+        while (y < h) {
+            var sum = 0
+            var min = 255
+            var max = 0
+            var n = 0
+            var x = 0
+            while (x < w) {
+                val c = px[y * w + x]
+                val v = (android.graphics.Color.red(c) + android.graphics.Color.green(c) +
+                    android.graphics.Color.blue(c)) / 3
+                sum += v
+                if (v < min) min = v
+                if (v > max) max = v
+                n++
+                x += 4
+            }
+            sb.append("y").append(y).append("=").append(sum / n).append("[").append(min)
+                .append("-").append(max).append("] ")
+            y += 16
+        }
+        println("PAGE $tag ${w}x${h} $sb")
+    }
+
     private fun shot(v: View, name: String) {
         val dm = v.resources.displayMetrics
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
@@ -157,6 +200,7 @@ class ShotGlassTest {
 
         com.fishbot.ui.PageGlass.of(list)?.captureNow(force = true)
         val page = com.fishbot.ui.PageGlass.of(list)?.bitmap
+        dumpPage(page, "scrolled")
         println(
             "GOLD pageGlass=" + (page?.let { it.width.toString() + "x" + it.height } ?: "null") +
                 " pageCaptures=" + com.fishbot.ui.PageGlass.captures +
