@@ -99,8 +99,13 @@ class GlassCircle(context: Context) : View(context) {
                 marginEnd = ((SIDE_DP - 12) * d).toInt()
             })
             circle.post { circle.refresh(activity) }
-            // The page under it moves; the glass has to show what is there now.
-            source.viewTreeObserver.addOnScrollChangedListener { circle.refresh(activity) }
+            // The page under it moves, but the glass only has to catch up when the finger stops:
+            // refreshing on every scroll event made this a fifth full-page capture per gesture.
+            val settle = Runnable { circle.refresh(activity) }
+            source.viewTreeObserver.addOnScrollChangedListener {
+                circle.removeCallbacks(settle)
+                circle.postDelayed(settle, 180L)
+            }
             source.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> circle.refresh(activity) }
             return circle
         }
