@@ -748,7 +748,13 @@ class HomeActivity : Activity(), PageHost {
      * the card's bottom edge - the list starts under the card, and the rows pass under it.
      */
     private lateinit var cardOverlay: FrameLayout
-    private lateinit var underCardFog: EdgeFogView
+    /**
+     * The fog band that used to sit behind the card. It is gone: he asked for the layers behind the
+     * card to be removed, and it was also what darkened everything around the card to fake
+     * separation. The card now sits on the page by its own edge and its own light. The field stays
+     * nullable so the placement code that still asks about it can answer "nothing there".
+     */
+    private var underCardFog: EdgeFogView? = null
 
     fun pinCard() {
         val d = deck ?: return
@@ -759,19 +765,9 @@ class HomeActivity : Activity(), PageHost {
             d.homeSlot.addView(cardOverlay, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
-            underCardFog = EdgeFogView(this, topEdge = true).apply {
-                contentSource = pageScroll
-                cornerRadiusPx = Surface.ROW_RADIUS_DP * density
-            }
-            // The haze is the card's whole region, edge to edge: the card sits inside it instead
-            // of above a strip of it, so the corners of the card are in haze too.
-            cardOverlay.addView(underCardFog, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.regionHeightPx(density, 0, 0)
-            ))
         }
         hoistCard(card, density)
-        pageScroll.viewTreeObserver.addOnScrollChangedListener { underCardFog.refresh(this) }
-        pageScroll.post { underCardFog.refresh(this) }
+
     }
 
     /** Moves the card out of the column. The column's top margin is what stands in for it. */
@@ -795,19 +791,17 @@ class HomeActivity : Activity(), PageHost {
             FrameLayout.LayoutParams.MATCH_PARENT, cardHeight
         )
         cardOverlay.addView(card)
-        underCardFog.layoutParams = (underCardFog.layoutParams as FrameLayout.LayoutParams).apply {
-            height = EdgeFogView.bandHeightPx(density)
-        }
+
         // The card sits where it sat before it was hoisted: at the top of the page's content, which
         // starts below the status bar. A flat 14dp put its rim against the window edge and cut it.
         placeCard(cardHeight)
         pageScroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeCard(cardHeight) }
-        cardOverlay.post { underCardFog.refresh(this) }
+
     }
 
     /** Puts the pinned card and its fog at the page's own top offset, whatever the insets are. */
     private fun placeCard(height: Int) {
-        if (!::cardOverlay.isInitialized || !::underCardFog.isInitialized) return
+        if (!::cardOverlay.isInitialized) return
         val density = resources.displayMetrics.density
         // The scroll's padding already carries the status bar plus the page's own 12dp, which is
         // exactly where the card lived before it was lifted out.
@@ -817,18 +811,14 @@ class HomeActivity : Activity(), PageHost {
             (28 * density).toInt()
         (cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams as? FrameLayout.LayoutParams)
             ?.let { lp -> lp.topMargin = top; cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams = lp }
-        (underCardFog.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.topMargin = 0
-            lp.height = EdgeFogView.regionHeightPx(density, top, height)
-            underCardFog.layoutParams = lp
-        }
+
         // The card's REAL height, measured after layout, not the height its layout params asked
         // for: a card that lays out taller than its params leaves the column starting inside it, and
         // the first row then shows through the card. This is the number that was a constant and
         // should never have been.
         val card = cardOverlay.getChildAt(cardOverlay.childCount - 1)
         val realHeight = if (card.height > 0) card.height else height
-        underCardFog.cardBottomPx = (top + realHeight).toFloat()
+
         // The list starts at the card's bottom edge, so a scrolled row can never appear above the
         // card. The rows still pass under it - the band below the card is where they go.
         // The column's own top padding is subtracted because it is space the page already had: with

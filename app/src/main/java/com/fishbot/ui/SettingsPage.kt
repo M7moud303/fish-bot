@@ -181,16 +181,8 @@ class SettingsPage(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             ))
-            underCardFog = EdgeFogView(activity, topEdge = true).also { fog ->
-                fog.cornerRadiusPx = Surface.ROW_RADIUS_DP * density
-                fog.contentSource = mainScrollView
-                // The haze is the card's whole region, edge to edge: the card sits inside it
-                // instead of above a strip of it, so the corners of the card are in haze too.
-                it.addView(fog, android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-                    EdgeFogView.regionHeightPx(density, 0, 0)
-                ))
-            }
+            // No fog band behind the card: he asked for the layers behind the cards to go, and this
+            // one was also what darkened everything around the card to fake separation.
         }
         // Lifted out of the column. Nothing is left behind in its place: the scroll's own top margin
         // below already ends at the card's bottom edge, so a spacer of the card's height here would
