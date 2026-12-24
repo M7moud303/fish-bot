@@ -56,7 +56,14 @@ data class EventRow(
         }
     val playEvent: FlowEvent?
         get() = if (!autoPlay) null else play.firstOrNull()?.image?.let { entry ->
-            FlowEvent(id = "rowplay:$id", name = "جوه $name", entry = entry, steps = play)
+            FlowEvent(
+                id = "rowplay:$id",
+                name = "جوه $name",
+                entry = entry,
+                steps = play,
+                // A stage he plays has to be seen to its end screen; the doorway that opens it does not.
+                mustFinish = true
+            )
         }
 }
 

@@ -85,6 +85,10 @@ object TemplateMatcher {
         return null
     }
 
+    /** The grid the runner-up is read from: fine enough to separate, coarse enough to be free. */
+    private const val COARSE_COLS = 24
+    private const val COARSE_ROWS = 48
+
     /** The sizes a picture is tried at, as a multiple of its own pixels. */
     private val TEMPLATE_SCALES = floatArrayOf(0.5f, 2f, 0.75f, 1.5f, 0.34f, 3f)
 
@@ -119,6 +123,11 @@ object TemplateMatcher {
         // A template with no contrast cannot be found: every placement would score the same.
         if (tEnergy <= 0.0) return null
 
+        // The best score per coarse cell, written during the one walk. The runner-up is then the
+        // best cell that is not the winner's own neighbourhood, read out of this array instead of
+        // walking the grid a second time: a second walk cost most of another scan on the capture
+        // thread for a number nothing reads yet.
+        val coarse = DoubleArray(COARSE_COLS * COARSE_ROWS) { -1.0 }
         var best = -1.0
         var bestX = 0
         var bestY = 0
@@ -130,20 +139,32 @@ object TemplateMatcher {
                     bestX = x
                     bestY = y
                 }
+                val cell = (y * COARSE_ROWS / sh) * COARSE_COLS + (x * COARSE_COLS / sw)
+                if (score > coarse[cell]) coarse[cell] = score
             }
         }
         if (best < threshold) return null
-        // Where else did it look good? Placements that overlap the winner are the same thing seen
-        // one pixel over, so they are skipped: the number that matters is the best score that is
-        // somewhere else.
+        // Where else did it look good? The winner's own neighbourhood is skipped - those are the
+        // same thing seen a few pixels over - and what is left is read from the coarse array. It is
+        // coarser than a second walk would be, by about one cell, which is the price of not paying
+        // for a second scan on every frame.
         val clearX = tw / 2
         val clearY = th / 2
+        val cellW = sw.toFloat() / COARSE_COLS
+        val cellH = sh.toFloat() / COARSE_ROWS
         var second = -1.0
-        for (y in 0..(sh - th) step SAMPLE_STEP) {
-            if (kotlin.math.abs(y - bestY) < clearY) continue
-            for (x in 0..(sw - tw) step SAMPLE_STEP) {
-                if (kotlin.math.abs(x - bestX) < clearX) continue
-                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y)
+        for (cy in 0 until COARSE_ROWS) {
+            for (cx in 0 until COARSE_COLS) {
+                val x0 = (cx * cellW).toInt()
+                val y0 = (cy * cellH).toInt()
+                val x1 = x0 + cellW.toInt()
+                val y1 = y0 + cellH.toInt()
+                val overlaps = kotlin.math.abs(x0 - bestX) < clearX + cellW.toInt() &&
+                    kotlin.math.abs(y0 - bestY) < clearY + cellH.toInt() &&
+                    kotlin.math.abs(x1 - bestX) < clearX + cellW.toInt() &&
+                    kotlin.math.abs(y1 - bestY) < clearY + cellH.toInt()
+                if (overlaps) continue
+                val score = coarse[cy * COARSE_COLS + cx]
                 if (score > second) second = score
             }
         }

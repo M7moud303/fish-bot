@@ -262,7 +262,18 @@ object AutoRecord {
             )
             if (saved) {
                 TeachDiag.clear()
-                Toast.makeText(context, "اتحفظ: ${steps.size} خطوة", Toast.LENGTH_SHORT).show()
+                // Said at the moment he stops, not three runs later: a stage recording that never
+                // reaches the end screen cannot finish, and no run will ever complete it.
+                val endsTheStage = steps.any { it.action == com.fishbot.record.StepAction.FINISHED }
+                if (target.isRow && target.side == EventRows.KIND_PLAY && !endsTheStage) {
+                    Toast.makeText(
+                        context,
+                        "اتحفظ: ${steps.size} خطوة — بس التسجيل بيقف قبل نهاية المرحلة، ضيف شاشة النهاية",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    Toast.makeText(context, "اتحفظ: ${steps.size} خطوة", Toast.LENGTH_SHORT).show()
+                }
             } else {
                 // A teach that saved nothing says which cause it had: the row he pressed is the
                 // place he will look, so the sentence stays on the screen after the toast is gone.

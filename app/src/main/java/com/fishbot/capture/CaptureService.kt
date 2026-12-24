@@ -651,6 +651,12 @@ class CaptureService : Service() {
         return m.widthPixels to m.heightPixels
     }
 
+    /** The last frame seen while nothing was being tapped, sampled, for the noise floor. */
+    private var lastIdleFrame: IntArray? = null
+
+    /** Long enough after a touch that the screen is settled and a change would be the game's own. */
+    private val IDLE_GAP_MS = 1500L
+
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
         LiveStatus.onFrameSeen()
         // Both capture paths feed the recorder, so both must count. Counting only the accessibility
@@ -669,6 +675,14 @@ class CaptureService : Service() {
             val plane = img.planes[0]
             val rowWidth = plane.rowStride / plane.pixelStride
             val bmp = frameBitmap(plane.buffer, rowWidth, chh, cw)
+            // While no touch is in flight, this frame and the one before it are what "nothing
+            // happened" looks like on this screen. It is only ever used to raise the change
+            // threshold, so a wrong reading here cannot let a tap through.
+            if (!shot && SystemClock.elapsedRealtime() - TapGate.lastDispatchAt > IDLE_GAP_MS) {
+                val now = ScreenDiff.sampleFrame(bmp)
+                lastIdleFrame?.let { before -> NoiseFloor.observe(ScreenDiff.maxCellDiff(before, now)) }
+                lastIdleFrame = now
+            }
             // The preview file is for the settings page and nothing else. It is written while that
             // page is on screen, and on a snapshot request, and not the rest of the time: the
             // encode and the write were happening every second for a file nobody read.

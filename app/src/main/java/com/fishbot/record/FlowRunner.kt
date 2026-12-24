@@ -105,6 +105,9 @@ class FlowRunner(
     private val repeatGapMs = 250L
     private val maxRepeatsPerStep = 12
     private val unchangedTapsToAbort = 3
+
+    /** How far outside the step's own picture a change still counts as that step's change. */
+    private val tapRegionPad = 8f
     private val MAX_STEP_RETRIES = 3
 
     private fun template(path: String): Bitmap? = templates.getOrPut(path) { loadTemplate(path) }
@@ -231,6 +234,15 @@ class FlowRunner(
             lastScanAt = System.currentTimeMillis()
             status = "خلصت اللي موجود — بعمل سكان"
             log("خلصت الأحداث الموجودة — بستنى سكان جديد")
+            return
+        }
+        // A stage that teaches no end screen can never finish, so starting it would leave the game
+        // holding an unfinished stage and the next entry refused. That is not a failure and it is
+        // not benched: it is a recording that stops early, and it is said plainly instead.
+        if (ev.mustFinish && ev.steps.isNotEmpty() && ev.steps.none { it.action == StepAction.FINISHED }) {
+            status = "${ev.name} • التسجيل بيقف قبل نهاية المرحلة"
+            log("${ev.name}: التسجيل مافيهوش شاشة النهاية — مش هشغله، ضيف شاشة النهاية للتسجيل")
+            nextEvent()
             return
         }
         phase = Phase.PLAY
@@ -389,6 +401,30 @@ class FlowRunner(
                     val before = beforeTouch
                     if (lastTapAt != 0L && before != null) {
                         val diff = ScreenDiff.changedCentre(before, screen)
+                        // Where the change was, as well as whether there was one. A change that
+                        // happened somewhere other than the thing this step tapped is not proof the
+                        // tap landed, and it is not proof it did not either: a page that opens
+                        // changes everywhere. It is written down and nothing acts on it yet.
+                        // The region is the step's own picture, as it was found on this frame:
+                        // the box the matcher reported, which is in the capture's own pixels and
+                        // needs nothing new stored with the step. A step taught before any of this
+                        // existed has a picture, so it has a region too - which is why there is no
+                        // exemption path and no step that silently skips the reading.
+                        val atTap = ScreenDiff.changedIn(
+                            before, screen,
+                            (match.x - tapRegionPad).toInt(), (match.y - tapRegionPad).toInt(),
+                            (match.x + match.width + tapRegionPad).toInt(),
+                            (match.y + match.height + tapRegionPad).toInt()
+                        )
+                        onAttempt?.invoke(
+                            event.id, step.id, stepRetries + 1, null, step.threshold,
+                            nowMs - stepStartedAt,
+                            when {
+                                diff.changed == 0 -> "tap-no-change"
+                                atTap -> "tap-changed-where-tapped"
+                                else -> "tap-changed-elsewhere"
+                            }
+                        )
                         when {
                             diff.ok -> unchangedTaps = 0
                             diff.changed == 0 -> {
@@ -426,7 +462,16 @@ class FlowRunner(
             // Skipping or retrying for ever would mean acting on a screen nobody verified.
             when (step.fallback) {
                 StepFallback.RETRY -> {
-                    onAttempt?.invoke(event.id, step.id, stepRetries + 1, null, step.threshold, nowMs - stepStartedAt, "timeout")
+                    // One scan at the timeout, never per frame: without a score the line written
+                    // here would be the one line that cannot calibrate the case it exists for - a
+                    // step that has started failing. The threshold is zero because the question is
+                    // what the best placement scored, not whether it was good enough.
+                    val near = try {
+                        find(screen, reference, 0.0)
+                    } catch (e: Throwable) {
+                        null
+                    }
+                    onAttempt?.invoke(event.id, step.id, stepRetries + 1, near, step.threshold, nowMs - stepStartedAt, "timeout")
                     stepRetries++
                     if (stepRetries > MAX_STEP_RETRIES) {
                         abort("الخطوة ${step.id} مش اتطابقت — وقفت بدل ما أخمّن")

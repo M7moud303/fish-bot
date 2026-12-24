@@ -101,4 +101,94 @@ object ScreenDiff {
         }
         return false
     }
+
+    /**
+     * One frame reduced to the pixels the comparison actually looks at.
+     *
+     * Kept so an idle frame can be remembered cheaply and compared with the next one: the whole
+     * point of the measured noise floor is that it is measured on this phone's own screen, and
+     * holding a bitmap for it would be holding a megabyte to answer a question about 24 by 48
+     * cells.
+     */
+    fun sampleFrame(bitmap: Bitmap): IntArray {
+        val w = bitmap.width
+        val h = bitmap.height
+        val cw = (w / COLS).coerceAtLeast(1)
+        val ch = (h / ROWS).coerceAtLeast(1)
+        val out = IntArray(COLS * ROWS * SAMPLES_PER_CELL)
+        var at = 0
+        for (row in 0 until ROWS) {
+            for (col in 0 until COLS) {
+                val x0 = col * cw
+                val y0 = row * ch
+                val x1 = (x0 + cw).coerceAtMost(w)
+                val y1 = (y0 + ch).coerceAtMost(h)
+                for (i in 0 until SAMPLES_PER_CELL) {
+                    val x = (x0 + (x1 - x0) * ((i % 3) + 1) / 4).coerceIn(0, w - 1)
+                    val y = (y0 + (y1 - y0) * ((i / 3) + 1) / 4).coerceIn(0, h - 1)
+                    out[at++] = bitmap.getPixel(x, y)
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * The largest change between two sampled frames in one cell, in the same units the comparison
+     * uses: the sum of the three channel differences, out of 765. Pure, so the measurement can be
+     * tested without a screen.
+     */
+    fun maxCellDiff(before: IntArray, after: IntArray): Int {
+        if (before.size != after.size || before.isEmpty()) return -1
+        var worst = 0
+        var at = 0
+        while (at + SAMPLES_PER_CELL <= before.size) {
+            var cell = 0
+            for (i in 0 until SAMPLES_PER_CELL) {
+                val p = before[at + i]
+                val q = after[at + i]
+                val dr = kotlin.math.abs((p shr 16 and 0xFF) - (q shr 16 and 0xFF))
+                val dg = kotlin.math.abs((p shr 8 and 0xFF) - (q shr 8 and 0xFF))
+                val db = kotlin.math.abs((p and 0xFF) - (q and 0xFF))
+                if (dr + dg + db > cell) cell = dr + dg + db
+            }
+            if (cell > worst) worst = cell
+            at += SAMPLES_PER_CELL
+        }
+        return worst
+    }
+
+    /** Three by three pixels inside every cell, the same grid the comparison walks. */
+    private const val SAMPLES_PER_CELL = 9
+
+    /**
+     * Did anything change inside one rectangle, in the frame's own pixels?
+     *
+     * The tap judgement asks "did the screen change at all", which is the right question for a run
+     * that must not repeat a dead tap. It is not the right question for a step that taps something
+     * with a visible result - a marked element, a selected row - because a change somewhere else is
+     * not that result. This answers the narrower question, and it is deliberately a separate
+     * question rather than a change to [changedCentre]: what a run does about it is a decision, and
+     * the reading is not.
+     */
+    fun changedIn(before: Bitmap, after: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
+        if (before.width != after.width || before.height != after.height) return false
+        val w = before.width
+        val h = before.height
+        if (w <= 0 || h <= 0) return false
+        val cw = (w / COLS).coerceAtLeast(1)
+        val ch = (h / ROWS).coerceAtLeast(1)
+        val limit = NoiseFloor.threshold()
+        for (row in 0 until ROWS) {
+            for (col in 0 until COLS) {
+                val cx = col * cw
+                val cy = row * ch
+                if (cx + cw < x0 || cx > x1 || cy + ch < y0 || cy > y1) continue
+                val ex = (cx + cw).coerceAtMost(w)
+                val ey = (cy + ch).coerceAtMost(h)
+                if (differs(before, after, cx, cy, ex, ey, limit)) return true
+            }
+        }
+        return false
+    }
 }
