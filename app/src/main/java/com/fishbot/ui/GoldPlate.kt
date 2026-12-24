@@ -88,6 +88,14 @@ class GoldPlate(
      */
     private val slab = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    init {
+        // A ramp this shallow is about thirteen levels over 255, which bands in a dark room on an
+        // OLED panel. Dithering scatters the boundary instead of leaving a visible step.
+        for (p in arrayOf(body, tint, sheen, shade, depth, rim, edge, topBevel, slab)) {
+            p.isDither = true
+        }
+    }
+
     private val rect = RectF()
     private val shape = Path()
     /** The face: the slab's shape lifted by the card's thickness, which is what leaves the side. */
@@ -160,10 +168,16 @@ class GoldPlate(
         // Tighter and a step brighter than the first pass: the light sits on the surface instead
         // of washing over it, which is what gloss is.
         val fh = faceRect.height()
+        // The light is an EDGE, not a face. It peaks in the first pixels inside the rim and is gone
+        // within about 14px - a compressed catch light. It used to run over 45% of the card, which
+        // spreads the light across the face and reads as a wash rather than as a lit edge. Four
+        // stops with an ease-out, and every stop is the same colour at a different alpha: ramping to
+        // Color.TRANSPARENT would be transparent BLACK and greys the fall-off.
+        val lit = 14f * density
         sheen.shader = LinearGradient(
-            rect.left, faceRect.top, rect.left, faceRect.top + fh * 0.45f,
-            intArrayOf(0x1CFFF3C4, 0x08FFF3C4, 0x00FFF3C4),
-            floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP
+            rect.left, faceRect.top, rect.left, faceRect.top + lit,
+            intArrayOf(0x3CFFF3C4, 0x26FFF3C4, 0x12FFF3C4, 0x05FFF3C4, 0x00FFF3C4),
+            floatArrayOf(0f, 0.18f, 0.42f, 0.72f, 1f), Shader.TileMode.CLAMP
         )
 
         // The bottom third goes deeper, so the lit top has something to be lit against. Gloss is a
@@ -186,11 +200,14 @@ class GoldPlate(
         // a still image, not only while it moves.
         // The glass's thickness at the two ends: a narrow darkening at the very top and very
         // bottom inside the rim, and nothing across the middle of the face.
-        edge.strokeWidth = Math.max(6f, h * 0.14f)
+        // Darkening over the last quarter of the face and nowhere else: the card sits on the page
+        // instead of glowing at its base. The old version darkened the top AND the bottom, which is
+        // what made the middle look hollow.
+        edge.strokeWidth = Math.max(4f, fh * 0.25f)
         edge.shader = LinearGradient(
-            rect.left, faceRect.top, rect.left, faceRect.bottom,
-            intArrayOf(0x400F0B04, 0x000F0B04, 0x000F0B04, 0x400F0B04),
-            floatArrayOf(0f, 0.18f, 0.82f, 1f), Shader.TileMode.CLAMP
+            rect.left, faceRect.bottom - fh * 0.25f, rect.left, faceRect.bottom,
+            intArrayOf(0x000F0B04, 0x0A0F0B04, 0x1C0F0B04),
+            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
         )
 
 
