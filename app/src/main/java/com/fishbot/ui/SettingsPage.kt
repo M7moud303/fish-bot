@@ -207,8 +207,10 @@ class SettingsPage(
         val height = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
         // The card sits where it sat before it was hoisted: at the top of the page's content, below
         // the status bar. A flat 14dp put its rim against the window edge and cut it.
-        val top = (mainScrollView.paddingTop.takeIf { it > 0 } ?: (14 * density).toInt()) +
-            (28 * density).toInt()
+        // The gap above the card is part of the approved page: the card's top edge lands 42dp
+        // below the window's top edge whether or not the page carries an inset, so the edge-to-edge
+        // setup cannot move it.
+        val top = maxOf(mainScrollView.paddingTop, (14 * density).toInt()) + (28 * density).toInt()
         banner.layoutParams = android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT, height
         ).apply {
@@ -236,7 +238,10 @@ class SettingsPage(
         underCardFog?.post { underCardFog?.refresh(activity) }
         // Insets arrive after the page is built: re-place the card when the page's padding settles.
         mainScrollView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val settled = mainScrollView.paddingTop.takeIf { it > 0 } ?: top
+            // Same rule as the first placement: the page's top padding plus the gap above the
+            // card. Reading the padding alone put the card straight against the screen edge.
+            val settled = maxOf(mainScrollView.paddingTop, (14 * density).toInt()) +
+                (28 * density).toInt()
             (banner.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
                 if (it.topMargin != settled) { it.topMargin = settled; banner.layoutParams = it }
             }
@@ -538,7 +543,9 @@ class SettingsPage(
         // The top band is on here too. The 303 card is pinned in an overlay above this frame, so
         // the band sits behind the card exactly as it does on home: fog at the top edge on every
         // page, edge to edge, with the card on top of it.
-        EdgeToEdge.setup(activity, findViewById(R.id.mainScrollView), topBand = true)
+        // Only the bottom band: the top of this page is the card, and a top strip would dim the
+        // area above it that he approved.
+        EdgeToEdge.setup(activity, findViewById(R.id.mainScrollView), topBand = false)
         UiFrames.attach()
         // The screen's bottom edge, on the page's own root and brought to the front: the shared
         // setup puts its band inside the frame around the scroll, and this page rebuilds its tree
