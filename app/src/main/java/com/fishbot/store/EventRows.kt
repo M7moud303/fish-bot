@@ -42,8 +42,19 @@ data class EventRow(
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
     val fragileCount: Int get() = pathNotes.count { it.fragile } + playNotes.count { it.fragile }
+    /**
+     * The way in to this row, or null when he has not switched the row on.
+     *
+     * The switch used to govern only the steps inside the event, so a row that was switched off
+     * still had its door opened: the bot tapped through the list, pressed متابعة, and stopped -
+     * leaving the game sitting inside an event it was never going to play. That is what "the bot
+     * does nothing" looks like from his side, and it is worse than not touching the row at all.
+     *
+     * So both halves now respect the one switch he has: off means the bot does not touch this row.
+     * Running it by hand is a different path and is not affected.
+     */
     val pathEvent: FlowEvent?
-        get() = path.firstOrNull()?.image?.let { entry ->
+        get() = if (!autoPlay) null else path.firstOrNull()?.image?.let { entry ->
             FlowEvent(
                 id = "rowpath:$id",
                 name = "المسار إلى $name",
