@@ -270,6 +270,21 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrim)
             return
         }
+        // The screen's bottom edge: the same colour treatment as the layer under the card - the
+        // page's own colour with a little black - full at the very bottom of the screen and gone
+        // over a short band above it, so content running off the bottom dissolves instead of being
+        // cut.
+        if (!topEdge) {
+            val veil = Paint(Paint.ANTI_ALIAS_FLAG)
+            veil.shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(0x00000000, 0x00000000, 0xFF000000.toInt()),
+                floatArrayOf(0f, 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), veil)
+            return
+        }
         val bmp = bitmap ?: return
         val loc = IntArray(2)
         getLocationInWindow(loc)
