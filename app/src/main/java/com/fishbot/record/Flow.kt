@@ -184,9 +184,17 @@ object FlowLoader {
                     continue
                 }
                 val image = step.optString("image").takeIf { it.isNotBlank() }
-                // A step with no image, or one whose image is not in the APK, is dropped: never
-                // guess and never tap blind.
-                if (image == null || !exists(context, image)) continue
+                // A step with no image, or one whose image is not in the APK, cannot be played: it
+                // is dropped, and the event is named as broken rather than played without it.
+                // Dropping it quietly left the rest of the steps to run in a different order than
+                // he taught - and if the dropped one was the step that finishes the stage, the
+                // event could never finish and nothing said why.
+                if (image == null || !exists(context, image)) {
+                    if (broken == null) {
+                        broken = "صورة الخطوة ${step.optString("id", "step-$j")} مش موجودة"
+                    }
+                    continue
+                }
                 steps.add(stepOf(step, j, image, null))
             }
             // An event whose every step was a broken reference still comes through, so the queue
