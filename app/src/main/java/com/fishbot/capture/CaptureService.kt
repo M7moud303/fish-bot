@@ -825,8 +825,31 @@ class CaptureService : Service() {
                 log("مش قادر أقرأ المسارات المتعلمة: ${e.message}")
                 emptyList()
             }
+            // One row he picked by hand, or the whole flow. A picked row is a single run: it plays
+            // its way in and its steps, and then the run stops instead of scanning for the next
+            // thing on the screen. The choice is cleared as soon as that run ends, so an unattended
+            // run after it is the ordinary one again.
+            val picked = config.runEvent.trim()
+            val pickedRow = if (picked.isBlank()) null else EventRows.list(this).firstOrNull { it.id == picked }
+            if (picked.isNotBlank() && pickedRow == null) {
+                log("الحدث المختار مش موجود — رجعت للمسارات كلها")
+                BotConfigLoader.setRunEvent(this, "")
+            } else if (pickedRow != null && !pickedRow.pathTaught) {
+                log("«${pickedRow.name}» لسه ماتعلمش مسار — مفيش حاجة تتشغل")
+                BotConfigLoader.setRunEvent(this, "")
+                return
+            } else if (pickedRow != null && pickedRow.benched) {
+                log("«${pickedRow.name}» موقوف لحد ما تعلّمه من جديد")
+                BotConfigLoader.setRunEvent(this, "")
+                return
+            }
+            val oneRow = pickedRow?.let { row -> listOfNotNull(row.forcedPathEvent, row.forcedPlayEvent) }
             val loaded = FlowLoader.load(this, profile)
-            val flow = FlowPrefs.apply(this, profile, Flow(loaded.events + taught))
+            val flow = if (oneRow != null) {
+                Flow(oneRow)
+            } else {
+                FlowPrefs.apply(this, profile, Flow(loaded.events + taught))
+            }
             if (flow.isEmpty) {
                 log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
                 return
@@ -837,7 +860,13 @@ class CaptureService : Service() {
                 state = FlowState(this),
                 monitorOnly = monitor,
                 accountConfirmed = AccountStore.isConfirmed(this),
-                onlyEventId = config.runEvent.ifBlank { null },
+                onlyEventId = null,
+                stopWhenQueueEmpty = oneRow != null,
+                onDirectFinished = {
+                    // The picked row has had its run; the next unattended one is the normal flow.
+                    BotConfigLoader.setRunEvent(this, "")
+                    log("خلصت الجولة المختارة — رجعت للمسارات كلها")
+                },
                 // The ledger was wired only on the mode runner, so the loop that actually runs -
                 // the autopilot - wrote nothing. It is the one place the numbers are worth having.
                 onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome ->

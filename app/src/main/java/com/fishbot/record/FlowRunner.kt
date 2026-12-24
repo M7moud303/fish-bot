@@ -30,6 +30,11 @@ class FlowRunner(
     private val directEvent: FlowEvent? = null,
     /** Called once the direct event finished cleanly; the caller decides what comes next. */
     private val onDirectFinished: (() -> Unit)? = null,
+    /**
+     * True for a run he picked by hand: when the queue is empty the run is over, instead of
+     * scanning for whatever else is on the screen.
+     */
+    private val stopWhenQueueEmpty: Boolean = false,
     /** Told the score of every match, so a step that weakens can be marked fragile. */
     private val onStepScore: ((eventId: String, stepId: String, score: Double) -> Unit)? = null,
     /**
@@ -232,6 +237,15 @@ class FlowRunner(
         // Bound once: the event is read three times below, and the !! pair used to re-read a field
         // another thread can clear between the null check and the read.
         val ev = current ?: run {
+            if (stopWhenQueueEmpty) {
+                // He asked for this one row: when it is done the run is done. Scanning again would
+                // start playing whatever else the screen offers.
+                finished = true
+                status = "خلص اللي اخترته"
+                log("خلص اللي اخترته — الوقفة هنا")
+                onDirectFinished?.invoke()
+                return
+            }
             phase = Phase.RESCAN
             lastScanAt = System.currentTimeMillis()
             status = "خلصت اللي موجود — بعمل سكان"

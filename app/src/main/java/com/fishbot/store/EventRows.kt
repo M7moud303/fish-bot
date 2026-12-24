@@ -54,7 +54,11 @@ data class EventRow(
      * Running it by hand is a different path and is not affected.
      */
     val pathEvent: FlowEvent?
-        get() = if (!autoPlay) null else path.firstOrNull()?.image?.let { entry ->
+        get() = if (!autoPlay) null else forcedPathEvent
+
+    /** The way in, whether or not the row is switched on: used when he picks the row himself. */
+    val forcedPathEvent: FlowEvent?
+        get() = path.firstOrNull()?.image?.let { entry ->
             FlowEvent(
                 id = "rowpath:$id",
                 name = "المسار إلى $name",
@@ -66,7 +70,11 @@ data class EventRow(
             )
         }
     val playEvent: FlowEvent?
-        get() = if (!autoPlay) null else play.firstOrNull()?.image?.let { entry ->
+        get() = if (!autoPlay) null else forcedPlayEvent
+
+    /** The steps inside, whether or not the row is switched on. */
+    val forcedPlayEvent: FlowEvent?
+        get() = play.firstOrNull()?.image?.let { entry ->
             FlowEvent(
                 id = "rowplay:$id",
                 name = "جوه $name",

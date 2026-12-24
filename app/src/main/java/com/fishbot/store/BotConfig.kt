@@ -109,6 +109,16 @@ object BotConfigLoader {
         return writeConfigValue(context, "catchLimit", value)
     }
 
+    /**
+     * The one row he picked to run on its own, or blank for the normal flow.
+     *
+     * It is a row id, and it survives the app being closed: picking a row and then opening the
+     * game is how he will use it. It is cleared the moment that run ends, so the next unattended
+     * run is the ordinary one again.
+     */
+    fun setRunEvent(context: Context, rowId: String): Boolean =
+        writeConfigValue(context, "runEvent", rowId)
+
     /** True until the user has changed this value through the app. */
     fun isSettingDefault(context: Context, key: String): Boolean {
         return try {
