@@ -833,6 +833,17 @@ class CaptureService : Service() {
                 monitorOnly = monitor,
                 accountConfirmed = AccountStore.isConfirmed(this),
                 onlyEventId = config.runEvent.ifBlank { null },
+                // The ledger was wired only on the mode runner, so the loop that actually runs -
+                // the autopilot - wrote nothing. It is the one place the numbers are worth having.
+                onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome ->
+                    RunLedger.append(
+                        this,
+                        RunLedger.line(
+                            System.currentTimeMillis(), eventId, stepId, attempt,
+                            match, threshold, waitedMs, outcome
+                        )
+                    )
+                },
                 loadTemplate = ::loadStepTemplate,
                 log = { line -> log("flow: $line") }
             )
