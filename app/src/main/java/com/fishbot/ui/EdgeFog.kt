@@ -154,12 +154,13 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         fun bandHeightPx(density: Float): Int = (96 * defaultHeightScale * density).toInt()
 
         /**
-         * The height of the card's whole region: the page down to the card's top, the card, and
-         * the fade below it. The band covers all of it, so the haze surrounds the card.
+         * The height of the card's whole region: the page down to the card's top, the card, and a
+         * short tail below it. The haze surrounds the card, and below its bottom edge the fade is
+         * a tight band of a few millimetres rather than a long run down the page.
          */
         @JvmStatic
         fun regionHeightPx(density: Float, cardTopPx: Int, cardHeightPx: Int): Int =
-            cardTopPx + cardHeightPx + (56 * density).toInt()
+            cardTopPx + cardHeightPx + (12 * density).toInt()
 
         /** Four captures a second at most, however often the page asks. */
         private const val MIN_GAP_MS = 250L
