@@ -168,7 +168,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
          * 31.5dp is 5mm and 44.1dp is 7mm on any screen whose density is honest.
          */
         @JvmStatic
-        var regionTailDp: Float = 31.5f
+        var regionTailDp: Float = 48f
 
         /**
          * How far the frost reaches below the card, in dp. Separate from the visible haze tail: the
@@ -257,10 +257,11 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             val scrim = Paint(Paint.ANTI_ALIAS_FLAG)
             scrim.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                intArrayOf(
-                    0x00000000, 0x73000000, 0x73000000, 0x00000000
-                ),
-                floatArrayOf(0f, 0.10f, t, 1f),
+                // One continuous gradient: nothing at the top of the page, the full 35% at the
+                // card's bottom edge, and gone again by the end of the tail. No flat stretch
+                // anywhere in it.
+                intArrayOf(0x00000000, 0x59000000, 0x00000000),
+                floatArrayOf(0f, t, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrim)

@@ -41,6 +41,8 @@ class GoldPlate(
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     /** Glass seen edge-on: the inner shadow that gives the pane thickness at its edges. */
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    /** The lit corner: one soft specular spot, so the surface has a direction. */
+    private val gloss = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val rect = RectF()
     private val shape = Path()
@@ -140,9 +142,22 @@ class GoldPlate(
         canvas.drawPath(shape, tint)
         canvas.drawPath(shape, sheen)
         canvas.drawPath(shape, shade)
-        // The inner edge is drawn inside the shape, then the rim on top of it.
+        // The inner edge is drawn inside the shape, then the rim on top of it. These two are what
+        // make the card read as a solid pane rather than a flat fill: a darker band just inside the
+        // metal, deepest at the bottom, and a second one that gives the glass thickness at its ends.
         val save = canvas.save()
         canvas.clipPath(shape)
+        canvas.drawPath(shape, depth)
+        canvas.drawPath(shape, edge)
+        // A lit corner: one soft specular spot near the top-left, so the surface has a direction
+        // instead of being evenly lit. This is the difference between a plate and a slab.
+        gloss.shader = android.graphics.RadialGradient(
+            rect.left + rect.width() * 0.26f, rect.top + rect.height() * 0.06f,
+            Math.max(rect.width() * 0.55f, rect.height() * 1.6f),
+            intArrayOf(0x33FFF6DC, 0x14FFF6DC, 0x00FFF6DC),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(rect, gloss)
         canvas.restoreToCount(save)
         canvas.drawPath(shape, rim)
     }
