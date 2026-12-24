@@ -29,7 +29,7 @@ class SettingsPinTest {
     }
 
     private fun fog(v: View, a: android.app.Activity) {
-        if (v is com.fishbot.ui.EdgeFogView) v.refresh(a)
+        if (v is com.fishbot.ui.EdgeFogView) v.forceRefresh(a)
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) fog(v.getChildAt(i), a)
     }
 

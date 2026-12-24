@@ -256,9 +256,16 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             if (bmp != null && !bmp.isRecycled) {
                 val loc = IntArray(2)
                 getLocationInWindow(loc)
+                // The capture is of the scrolling content, so the slice is measured from that
+                // view's own top - not from the window's, which is what put the frost over an
+                // empty part of the capture and erased the row instead of blurring it.
+                val originLoc = IntArray(2)
+                contentSource?.getLocationInWindow(originLoc)
+                val originY = if (contentSource != null) originLoc[1] else loc[1]
                 val scale = CardBlur.CAPTURE_SCALE
-                val topInBitmap = (loc[1] * scale).toInt().coerceIn(0, (bmp.height - 1).coerceAtLeast(0))
-                val bottomInBitmap = ((loc[1] + h) * scale).toInt()
+                val topInBitmap = ((loc[1] - originY) * scale).toInt()
+                    .coerceIn(0, (bmp.height - 1).coerceAtLeast(0))
+                val bottomInBitmap = ((loc[1] - originY + h) * scale).toInt()
                     .coerceIn(topInBitmap + 1, bmp.height)
                 src.set(0, topInBitmap, bmp.width, bottomInBitmap)
                 dst.set(0, 0, w, h)
@@ -267,7 +274,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                 mask.shader = LinearGradient(
                     0f, 0f, 0f, h.toFloat(),
                     intArrayOf(
-                        Color.TRANSPARENT, Color.argb(0xD0, 0, 0, 0), Color.argb(0xD0, 0, 0, 0),
+                        Color.TRANSPARENT, Color.argb(0xFF, 0, 0, 0), Color.argb(0xFF, 0, 0, 0),
                         Color.TRANSPARENT
                     ),
                     floatArrayOf(0f, 0.10f, t, 1f),
@@ -280,8 +287,8 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             veil.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 intArrayOf(
-                    0x0014171C, 0x8014171C.toInt(), 0xFF14171C.toInt(),
-                    0xFF14171C.toInt(), 0x0014171C
+                    0x0014171C, 0x5014171C, 0x7014171C.toInt(),
+                    0x7014171C.toInt(), 0x0014171C
                 ),
                 floatArrayOf(
                     0f, 0.10f, t, t + (1f - t) * (regionTailDp / regionFrostDp).coerceIn(0.1f, 1f), 1f
@@ -294,9 +301,14 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val bmp = bitmap ?: return
         val loc = IntArray(2)
         getLocationInWindow(loc)
+        val originLoc = IntArray(2)
+        contentSource?.getLocationInWindow(originLoc)
+        val originY = if (contentSource != null) originLoc[1] else loc[1]
         val scale = CardBlur.CAPTURE_SCALE
-        val topInBitmap = (loc[1] * scale).toInt().coerceIn(0, (bmp.height - 1).coerceAtLeast(0))
-        val bottomInBitmap = ((loc[1] + h) * scale).toInt().coerceIn(topInBitmap + 1, bmp.height)
+        val topInBitmap = ((loc[1] - originY) * scale).toInt()
+            .coerceIn(0, (bmp.height - 1).coerceAtLeast(0))
+        val bottomInBitmap = ((loc[1] - originY + h) * scale).toInt()
+            .coerceIn(topInBitmap + 1, bmp.height)
         src.set(0, topInBitmap, bmp.width, bottomInBitmap)
         dst.set(0, 0, w, h)
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
