@@ -56,6 +56,21 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     var cornerRadiusPx: Float = 0f
     private val clipPath = android.graphics.Path()
 
+    /**
+     * The card's bottom edge, in pixels from this band's own top. Above zero the band is the card's
+     * whole region: the haze is full from the page's top edge down to this line, so the card sits
+     * inside it rather than above a strip of it, and it fades out below. Zero keeps the band as a
+     * strip under the card.
+     */
+    var cardBottomPx: Float = 0f
+        set(value) {
+            if (field != value) {
+                field = value
+                builtForH = -1
+                invalidate()
+            }
+        }
+
     /** Takes a capture now, ignoring the throttle. For the comparison renders, not for the app. */
     fun forceRefresh(activity: Activity) {
         lastCaptureAt = 0L
@@ -126,12 +141,25 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         /** The band's haze strength and height as shipped. The comparison raises them. */
         @JvmStatic
         var defaultAlphaScale: Float = 1.3f
+        /**
+         * The band's height as a multiplier on the shipped 96dp. He said the fog was too big: the
+         * band now hugs the card's bottom edge over half that height and is gone before it reads
+         * as a panel.
+         */
         @JvmStatic
-        var defaultHeightScale: Float = 1f
+        var defaultHeightScale: Float = 0.5f
 
         /** The height every band asks the page for, already scaled. */
         @JvmStatic
         fun bandHeightPx(density: Float): Int = (96 * defaultHeightScale * density).toInt()
+
+        /**
+         * The height of the card's whole region: the page down to the card's top, the card, and
+         * the fade below it. The band covers all of it, so the haze surrounds the card.
+         */
+        @JvmStatic
+        fun regionHeightPx(density: Float, cardTopPx: Int, cardHeightPx: Int): Int =
+            cardTopPx + cardHeightPx + (56 * density).toInt()
 
         /** Four captures a second at most, however often the page asks. */
         private const val MIN_GAP_MS = 250L
@@ -158,21 +186,38 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             val full = (0xB3 * alphaScale).toInt().coerceIn(0, 0xFF)
             val half = (0x5C * alphaScale).toInt().coerceIn(0, 0xFF)
             val faint = (0x1A * alphaScale).toInt().coerceIn(0, 0xFF)
-            mask.shader = LinearGradient(
+            mask.shader = if (topEdge && cardBottomPx > 0f) {
+                // The card's region: haze from the top of the page, through the card, and gone
+                // below it. No stop where the card's bottom edge is, so the card has no band under
+                // it and no line anywhere across the page.
+                val t = (cardBottomPx / h.toFloat()).coerceIn(0.15f, 0.9f)
+                LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
+                    intArrayOf(
+                        Color.TRANSPARENT, Color.argb(full, 0, 0, 0), Color.argb(full, 0, 0, 0),
+                        Color.argb(half, 0, 0, 0), Color.TRANSPARENT
+                    ),
+                    floatArrayOf(0f, 0.10f, t, t + (1f - t) * 0.5f, 1f),
+                    Shader.TileMode.CLAMP
+                )
+            } else LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
                 if (topEdge) intArrayOf(
                     Color.TRANSPARENT, Color.argb(full, 0, 0, 0),
                     Color.argb(half, 0, 0, 0), Color.argb(faint, 0, 0, 0), Color.TRANSPARENT
                 ) else intArrayOf(
+                    // The screen's bottom edge: strongest at the edge itself, gone at the inner
+                    // end. A band that faded out at the edge left the content cut sharp exactly
+                    // where it runs off the screen, which is the hard edge he asked to remove.
                     Color.TRANSPARENT, Color.argb(faint, 0, 0, 0), Color.argb(half, 0, 0, 0),
-                    Color.argb(full, 0, 0, 0), Color.TRANSPARENT
+                    Color.argb(full, 0, 0, 0), Color.argb(full, 0, 0, 0)
                 ),
                 // Never full at the band's own edge: a band whose first pixel is already at full
                 // strength draws a straight line across the page, which is the seam he circled.
                 // It rises within the first tenth and is gone at the far end, so the fog sits under
                 // the card and dissolves into the content below it.
                 if (topEdge) floatArrayOf(0f, 0.1f, 0.45f, 0.75f, 1f)
-                else floatArrayOf(0f, 0.25f, 0.55f, 0.9f, 1f),
+                else floatArrayOf(0f, 0.2f, 0.55f, 0.85f, 1f),
                 Shader.TileMode.CLAMP
             )
         }
@@ -193,7 +238,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         // Cut the band's top corners at the card's radius before anything is drawn, so the blur, the
         // lift and the mask are all shaped by the same curve and no square corner can show.
-        if (topEdge && cornerRadiusPx > 0f) {
+        if (topEdge && cornerRadiusPx > 0f && cardBottomPx <= 0f) {
             val r = cornerRadiusPx.coerceAtMost(h / 2f)
             clipPath.reset()
             clipPath.addRoundRect(
@@ -223,25 +268,47 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             // Restore the slice for the next draw.
             src.set(0, topInBitmap, bmp.width, bottomInBitmap)
         }
-        // The page is near-black, so a blurred copy of it is near-black too and the band would be
-        // invisible however good the blur is. The band is lifted instead of tinted: a faint light
-        // that is strongest at the screen edge and gone at the inner end, so the haze reads against
-        // black without turning into a grey strip.
-        val lift = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
+        // No lift. The band used to add a faint white gradient on top of the blur because a
+        // blurred copy of a pure-black page is black too, and the haze would not read. That lift
+        // was a rectangle of light: on the one background colour it is what turned the band into a
+        // grey slab across the top of the page. With nothing added, the band is only the blurred
+        // page - invisible where the page under it is empty, and haze where rows are moving under
+        // the card, which is what fog is. The mask still shapes it, so it fades out with no edge.
+        // The card's region carries a little light of its own, so the haze is visible where the
+        // page under it is empty: strongest around the card, gone by the bottom of the region and
+        // never full at the very top, so no edge shows at the page's own top.
+        if (topEdge && cardBottomPx > 0f) {
+            val t = (cardBottomPx / h.toFloat()).coerceIn(0.15f, 0.9f)
+            val peak = (0x12 * alphaScale).toInt().coerceIn(0, 0xFF)
+            val liftPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            liftPaint.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                if (topEdge) intArrayOf(
-                    0x00FFFFFF, (0x2A * alphaScale).toInt().coerceIn(0, 0xFF) shl 24 or 0xFFFFFF,
-                    (0x18 * alphaScale).toInt().coerceIn(0, 0xFF) shl 24 or 0xFFFFFF, 0x00FFFFFF
-                ) else intArrayOf(
-                    0x00FFFFFF, (0x18 * alphaScale).toInt().coerceIn(0, 0xFF) shl 24 or 0xFFFFFF,
-                    (0x2A * alphaScale).toInt().coerceIn(0, 0xFF) shl 24 or 0xFFFFFF, 0x00FFFFFF
+                intArrayOf(
+                    0x00FFFFFF, (peak shl 24) or 0xFFFFFF, (peak shl 24) or 0xFFFFFF, 0x00FFFFFF
                 ),
-                if (topEdge) floatArrayOf(0f, 0.12f, 0.55f, 1f) else floatArrayOf(0f, 0.45f, 0.88f, 1f),
+                floatArrayOf(0f, 0.10f, t, 1f),
                 Shader.TileMode.CLAMP
             )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), liftPaint)
         }
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), lift)
+        // A strip band carries a little light of its own too, so the haze reads on the one
+        // background colour: on the bottom edge it is strongest at the screen's edge.
+        if (!(topEdge && cardBottomPx > 0f)) {
+            val peak = (0x12 * alphaScale).toInt().coerceIn(0, 0xFF)
+            val stripLift = Paint(Paint.ANTI_ALIAS_FLAG)
+            stripLift.shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                if (topEdge) intArrayOf(
+                    0x00FFFFFF, (peak shl 24) or 0xFFFFFF, (peak shl 24) or 0xFFFFFF, 0x00FFFFFF
+                ) else intArrayOf(
+                    0x00FFFFFF, (peak shl 24) or 0xFFFFFF, (peak shl 24) or 0xFFFFFF,
+                    (peak shl 24) or 0xFFFFFF
+                ),
+                if (topEdge) floatArrayOf(0f, 0.12f, 0.55f, 1f) else floatArrayOf(0f, 0.3f, 0.7f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), stripLift)
+        }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), mask)
         canvas.restoreToCount(layer)
     }

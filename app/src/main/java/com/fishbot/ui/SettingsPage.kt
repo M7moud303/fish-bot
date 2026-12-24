@@ -190,14 +190,12 @@ class SettingsPage(
             underCardFog = EdgeFogView(activity, topEdge = true).also { fog ->
                 fog.cornerRadiusPx = Surface.ROW_RADIUS_DP * density
                 fog.contentSource = mainScrollView
+                // The haze is the card's whole region, edge to edge: the card sits inside it
+                // instead of above a strip of it, so the corners of the card are in haze too.
                 it.addView(fog, android.widget.FrameLayout.LayoutParams(
-                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.bandHeightPx(density)
-                ).apply {
-                    // The same inset as the card above it: the band has to start at the card's own
-                    // left and right edges, or its corner cannot follow the card's curve.
-                    marginStart = (16 * density).toInt()
-                    marginEnd = (16 * density).toInt()
-                })
+                    android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                    EdgeFogView.regionHeightPx(density, 0, 0)
+                ))
             }
         }
         // Lifted out of the column, with a spacer left where it was: the rows pass underneath.
@@ -222,7 +220,11 @@ class SettingsPage(
         }
         overlay.addView(banner)
         underCardFog?.layoutParams = (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)
-            ?.apply { topMargin = top + height }
+            ?.apply {
+                topMargin = 0
+                this.height = EdgeFogView.regionHeightPx(density, top, height)
+            }
+        underCardFog?.cardBottomPx = (top + height).toFloat()
         // The list is clipped to the card's bottom edge: nothing can draw above the card.
         (mainScrollView.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
             lp.topMargin = top + height
@@ -239,7 +241,13 @@ class SettingsPage(
                 if (it.topMargin != settled) { it.topMargin = settled; banner.layoutParams = it }
             }
             (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
-                if (it.topMargin != settled + height) { it.topMargin = settled + height; underCardFog?.layoutParams = it }
+                val wanted = EdgeFogView.regionHeightPx(density, settled, height)
+                if (it.topMargin != 0 || it.height != wanted) {
+                    it.topMargin = 0
+                    it.height = wanted
+                    underCardFog?.layoutParams = it
+                }
+                underCardFog?.cardBottomPx = (settled + height).toFloat()
             }
             underCardFog?.refresh(activity)
         }

@@ -424,7 +424,9 @@ class HomeActivity : Activity(), PageHost {
         card.clipToOutline = false
         // Elevation is the one thing that is expensive to draw in software; the render harness has
         // no GPU, so it is switched off there and left on for the phone.
-        card.elevation = if (PageTransition.enabled) 18f * density else 0f
+        // No elevation shadow: black, and it showed outside the card's curve at the four corners.
+        // The haze around the card carries the depth instead.
+        card.elevation = 0f
         card.invalidateOutline()
     }
 
@@ -708,12 +710,11 @@ class HomeActivity : Activity(), PageHost {
                 contentSource = pageScroll
                 cornerRadiusPx = Surface.ROW_RADIUS_DP * density
             }
+            // The haze is the card's whole region, edge to edge: the card sits inside it instead
+            // of above a strip of it, so the corners of the card are in haze too.
             cardOverlay.addView(underCardFog, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.bandHeightPx(density)
-            ).apply {
-                marginStart = (16 * density).toInt()
-                marginEnd = (16 * density).toInt()
-            })
+                FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.regionHeightPx(density, 0, 0)
+            ))
         }
         hoistCard(card, density)
         pageScroll.viewTreeObserver.addOnScrollChangedListener { underCardFog.refresh(this) }
@@ -761,9 +762,11 @@ class HomeActivity : Activity(), PageHost {
         (cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams as? FrameLayout.LayoutParams)
             ?.let { lp -> lp.topMargin = top; cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams = lp }
         (underCardFog.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            lp.topMargin = top + height
+            lp.topMargin = 0
+            lp.height = EdgeFogView.regionHeightPx(density, top, height)
             underCardFog.layoutParams = lp
         }
+        underCardFog.cardBottomPx = (top + height).toFloat()
         // The list starts at the card's bottom edge, so a scrolled row can never appear above the
         // card. The rows still pass under it - the band below the card is where they go.
         (pageScroll.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->

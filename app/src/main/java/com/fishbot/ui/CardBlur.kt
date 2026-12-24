@@ -49,6 +49,30 @@ object CardBlur {
     /** Two box passes at this radius, upscaled by four, is a heavy, soft blur. */
     private const val BLUR_RADIUS = 6
 
+    /**
+     * The blurred body, clipped to the card's own corner in its own draw pass. The card's
+     * clipToOutline is not enough on every renderer, and an unclipped rectangle of blur fills the
+     * corner the plate's curve cuts away - a dark wedge at each of the four corners.
+     */
+    private class RoundBlur(context: android.content.Context, private val density: Float) : ImageView(context) {
+        private val clipPath = android.graphics.Path()
+        private val box = android.graphics.RectF()
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val r = Math.min(
+                Surface.ROW_RADIUS_DP * density,
+                Math.min(width, height) / 2f
+            )
+            clipPath.reset()
+            box.set(0f, 0f, width.toFloat(), height.toFloat())
+            clipPath.addRoundRect(box, r, r, android.graphics.Path.Direction.CW)
+            val save = canvas.save()
+            canvas.clipPath(clipPath)
+            super.onDraw(canvas)
+            canvas.restoreToCount(save)
+        }
+    }
+
     private class Holder(
         val card: WeakReference<ViewGroup>,
         val blur: WeakReference<ImageView>,
@@ -76,7 +100,7 @@ object CardBlur {
         val density = activity.resources.displayMetrics.density
         val radius = Mark303.RADIUS_DP * density
 
-        val blur = ImageView(activity).apply {
+        val blur = RoundBlur(activity, density).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
@@ -93,15 +117,20 @@ object CardBlur {
         card.clipToOutline = true
         card.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {
+                // The outline is what the elevation shadow is cast from. It has to be the same
+                // radius the plate itself is drawn at, or the shadow's corners sit outside the
+                // card's curve and read as a black wedge at each of the four corners.
                 val shorter = Math.min(v.width, v.height).toFloat()
-                val r = Math.min(Math.min(shorter * 0.24f, 34f * density), shorter / 2f)
+                val r = Math.min(Surface.ROW_RADIUS_DP * density, shorter / 2f)
                 outline.setRoundRect(0, 0, v.width, v.height, r)
             }
         }
         card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> card.invalidateOutline() }
 
-        // The fog around the card lives outside it, in a view behind it.
-        CardHalo.install(card)
+        // No dark halo behind the card: it is a blurred near-black ring, and at the card's four
+        // corners it showed outside the card's curve as a black wedge on the one background
+        // colour. The card floats on its own elevation shadow, which follows its radius, and the
+        // page's haze carries the depth around it.
 
         val holder = Holder(WeakReference(card), WeakReference(blur), WeakReference(sheen), WeakReference(scrollHost))
         holders.add(holder)

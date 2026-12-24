@@ -69,8 +69,10 @@ object CardHalo {
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             // The shape is exactly the card: the ring is what the blur leaves outside it.
             rect.set(reach, reach, w - reach, h - reach)
+            // The halo has to be the card's own shape. At a smaller radius its corners sat
+            // outside the card's curve and read as a dark wedge at each of the four corners.
             val shorter = Math.min(rect.width(), rect.height())
-            val r = Math.min(Math.min(shorter * 0.24f, 34f * density), shorter / 2f)
+            val r = Math.min(Surface.ROW_RADIUS_DP * density, shorter / 2f)
             path.reset()
             path.addRoundRect(rect, r, r, Path.Direction.CW)
         }

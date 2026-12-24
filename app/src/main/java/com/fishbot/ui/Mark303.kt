@@ -63,8 +63,14 @@ object Mark303 {
         CardBlur.install(activity, box, scrollHost)
         // The same float as home's card: the shadow is drawn outside the card, so the blur clip is
         // released and the outline is the card's own corner.
-        box.clipToOutline = false
-        box.elevation = 18f * density
+        // Clip to the card's own corner: the blurred body is a rectangle, and with the clip
+        // released it filled the corner the plate's curve cuts away - a dark wedge at each of the
+        // four corners on the one background colour.
+        box.clipToOutline = true
+        // No elevation: its shadow is black, and on the one background colour it showed outside
+        // the card's curve as a dark wedge at each of the four corners. The page's haze is what
+        // gives the card its depth now.
+        box.elevation = 0f
         box.addView(
             TextView(activity).apply {
                 text = "303"
@@ -91,7 +97,6 @@ object Mark303 {
             marginStart = (16 * density).toInt()
             marginEnd = (16 * density).toInt()
         }
-        box.elevation = 9f * density
         return box
     }
 
