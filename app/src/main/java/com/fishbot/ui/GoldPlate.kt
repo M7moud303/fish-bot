@@ -40,10 +40,22 @@ class GoldPlate(
          */
         @JvmStatic
         var thicknessDp: Float = 5f
+
+        /** The thickness in pixels for a density, at least 2px so it survives a low-density screen. */
+        @JvmStatic
+        fun thicknessPx(density: Float): Float = Math.max(2f, thicknessDp * density)
+
+        /**
+         * How far a view wearing this plate moves its content up to sit on the FACE rather than on
+         * the slab. The face is half a thickness above the view's centre, so content centred in the
+         * view looks low by exactly this much - on the 303 card that was the digits.
+         */
+        @JvmStatic
+        fun faceCentreShiftPx(density: Float): Float = thicknessPx(density) / 2f
     }
 
     /** The thickness in pixels, at least 2px so it survives a low-density screen. */
-    private val thicknessPx: Float get() = Math.max(2f, thicknessDp * density)
+    private val thicknessPx: Float get() = thicknessPx(density)
 
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -116,10 +128,15 @@ class GoldPlate(
         }
         // The side is a metal, not a shadow: the gold's own family, darker than the face, deepest
         // where it turns away at the bottom.
+        // Two stops with a real distance between them, anchored to the band's own top and bottom.
+        // Three stops over a 5dp band gave the shader almost no room to interpolate and the band
+        // measured flat, which reads as a border rather than as a side. The colour is set as well as
+        // the shader, so a shader that fails still paints bronze instead of black.
+        slab.color = 0xFF6B4E12.toInt()
         slab.shader = LinearGradient(
             rect.left, faceRect.bottom, rect.left, rect.bottom,
-            intArrayOf(0xE68A6A1E.toInt(), 0xE64A3814.toInt(), 0xE6241A08.toInt()),
-            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(0xF2B08C2E.toInt(), 0xF2241A08.toInt()),
+            floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
         )
 
         // The body: near-black with a brown undertone, at the alpha his spec gives it.
@@ -200,20 +217,23 @@ class GoldPlate(
         // face is translucent glass, so a slab painted under all of it would show through the face
         // and lighten the whole card. The band below the face is the card's thickness - the thing
         // that was missing, and the reason it read as a plate with a shadow rather than a solid.
-        slabEdge.strokeWidth = Math.max(1f, density)
-        slabEdge.shader = LinearGradient(
-            rect.left, faceRect.bottom, rect.left, rect.bottom,
-            intArrayOf(0x1FF5D77A, 0x59F5D77A),
-            null, Shader.TileMode.CLAMP
-        )
+        // A straight line inset by the corner radius at both ends, not a stroke around the whole
+        // shape: a stroke is centred on the path, so half of it fell outside the slab and showed as
+        // a bracket with a flare at each corner. Nothing here can reach past the card.
+        val sw = Math.max(1f, density)
+        slabEdge.strokeWidth = sw
+        slabEdge.shader = null
+        slabEdge.color = 0x59F5D77A
+        val cornerR = Math.min(Math.min(rect.width(), rect.height()) * 0.24f, 34f * density)
         val slabSave = canvas.save()
         canvas.clipPath(shape)
         canvas.clipRect(rect.left, faceRect.bottom, rect.right, rect.bottom)
         canvas.drawPath(shape, slab)
-        // The slab's own edge, so the side face ends in metal instead of in nothing. The stroke
-        // follows the shape, so the band gets its bottom edge and its two corners, and nothing is
-        // painted across the face.
-        canvas.drawPath(shape, slabEdge)
+        // The slab's own edge, so the side face ends in metal instead of in nothing.
+        canvas.drawLine(
+            rect.left + cornerR, rect.bottom - sw / 2f,
+            rect.right - cornerR, rect.bottom - sw / 2f, slabEdge
+        )
         canvas.restoreToCount(slabSave)
 
         // The face on top, clipped to its own shape. One light direction: the face is lit from

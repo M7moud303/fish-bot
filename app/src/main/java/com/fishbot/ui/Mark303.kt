@@ -89,6 +89,10 @@ object Mark303 {
                 )
             }
         )
+        // The card is a slab: its face is half a thickness above the view's centre, so the digits
+        // move up by that half thickness and sit on the face instead of on the slab.
+        (box.getChildAt(box.childCount - 1) as? TextView)
+            ?.translationY = -GoldPlate.faceCentreShiftPx(density)
         box.layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT,
             (Rows.HEIGHT_DP * density).toInt()
