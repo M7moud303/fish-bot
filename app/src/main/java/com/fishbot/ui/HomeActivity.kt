@@ -726,8 +726,8 @@ class HomeActivity : Activity(), PageHost {
      *
      * A translation against the scroll was not enough: the card is rebuilt with the page, and the
      * instance being moved was not the one on screen. So the card is lifted out of the scrolling
-     * column into a fixed overlay at the top of the page, and a spacer of its own height is left in
-     * the column where it was - the list keeps its spacing, and the rows pass under the card.
+     * column into a fixed overlay at the top of the page, and the column itself is pushed down to
+     * the card's bottom edge - the list starts under the card, and the rows pass under it.
      */
     private lateinit var cardOverlay: FrameLayout
     private lateinit var underCardFog: EdgeFogView
@@ -756,7 +756,7 @@ class HomeActivity : Activity(), PageHost {
         pageScroll.post { underCardFog.refresh(this) }
     }
 
-    /** Moves the card out of the column, leaving a spacer of the same size behind it. */
+    /** Moves the card out of the column. The column's top margin is what stands in for it. */
     private fun hoistCard(card: View, density: Float) {
         // One card in the overlay, ever. A rebuild makes a new card, and the old one used to stay
         // where it was, so copies stacked on top of each other over time.
@@ -765,10 +765,13 @@ class HomeActivity : Activity(), PageHost {
             if (child !== underCardFog && child !== card) cardOverlay.removeViewAt(i)
         }
         val parent = card.parent as? ViewGroup ?: return
-        val index = parent.indexOfChild(card)
         val lp = card.layoutParams
         parent.removeView(card)
-        parent.addView(View(this).apply { layoutParams = lp }, index, lp)
+        // Nothing is left in the column where the card was. placeCard already moves the whole column
+        // down by the card's own bottom (top + height), so the column's top edge IS the card's bottom
+        // edge; a spacer of the card's height here would reserve that space a second time and open
+        // home with a dead band the height of the card. The hole is the column's top margin now.
+
         val cardHeight = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
         card.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, cardHeight
