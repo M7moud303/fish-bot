@@ -94,6 +94,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // The way back is the swipe, as on every other page, whether a panel is open or not.
         swipe = SwipeBetween.detector(
             context,
+            // Inside the deck the deck owns the horizontal gesture: one finger, one move. The
+            // page's own detector is only for a window of its own.
+            canGo = { !host.inDeck },
             onBack = { closePage(source = NavTrace.Source.SWIPE) }
         )
         render()
@@ -682,12 +685,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     private fun openRow(accountId: String, rowId: String) {
-        val next = Intent(context, BrowseActivity::class.java)
-            .putExtra(EXTRA_LEVEL, LEVEL_ROW)
-            .putExtra(EXTRA_ACCOUNT, accountId)
-            .putExtra(EXTRA_MODE, rowId)
+        // The host decides where a level opens: a deck page inside the deck, a window on its own.
         NavTrace.begin("تصفح/$LEVEL_ROW", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
-        context.startActivity(next)
+        host.openLevel(LEVEL_ROW, accountId, rowId)
     }
 
     private fun renderRow(accountId: String, rowId: String) {
@@ -1097,12 +1097,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     /** Every event file this account has, read straight from its own folder. */
     private fun openMode(accountId: String, modeId: String) {
-        val next = Intent(context, BrowseActivity::class.java)
-            .putExtra(EXTRA_LEVEL, LEVEL_MODE)
-            .putExtra(EXTRA_ACCOUNT, accountId)
-            .putExtra(EXTRA_MODE, modeId)
         NavTrace.begin("تصفح/$LEVEL_MODE", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
-        context.startActivity(next)
+        host.openLevel(LEVEL_MODE, accountId, modeId)
     }
 
     private fun button(text: String, action: () -> Unit): Button = Button(context).apply {
@@ -1207,12 +1203,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     private fun open(level: String, accountId: String?, eventId: String?) {
-        val next = Intent(context, BrowseActivity::class.java)
-            .putExtra(EXTRA_LEVEL, level)
-        if (accountId != null) next.putExtra(EXTRA_ACCOUNT, accountId)
-        if (eventId != null) next.putExtra(EXTRA_EVENT, eventId)
         NavTrace.begin("تصفح/$level", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
-        context.startActivity(next)
+        host.openLevel(level, accountId, eventId)
     }
 
     private fun title(text: String): TextView = TextView(context).apply {

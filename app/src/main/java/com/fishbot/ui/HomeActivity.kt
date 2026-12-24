@@ -213,11 +213,14 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun syncBackCallback() {
         val deckOpen = deck?.progress?.let { it > 0f } == true
-        val panelOpen = eventsOpen || runOpen || accountsOpen || deckOpen
+        // The deck is off home: at rest on a sub-page, or on its way to one. It owns back there,
+        // which is what makes a level opened from the deck closable by the gesture he already uses.
+        val deckAway = (deck?.currentPage ?: 0) > 0
+        val panelOpen = eventsOpen || runOpen || accountsOpen || deckOpen || deckAway
         if (panelOpen && backUnregister == null) {
             backUnregister = Back.install(this) {
                 val d = deck
-                if (d != null && d.progress > 0f) d.close() else closeTopPanel()
+                if (d != null && (d.currentPage > 0 || d.progress > 0f)) d.close() else closeTopPanel()
             }
         } else if (!panelOpen && backUnregister != null) {
             backUnregister?.invoke()
@@ -831,10 +834,25 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** The tree page built and attached, held outside the deck until the tap asks for it. */
-    private fun buildTreePage(): android.widget.FrameLayout? {
+    private fun buildTreePage(): android.widget.FrameLayout? =
+        buildBrowsePage(BrowseActivity.LEVEL_TREE, null, null)
+
+    /**
+     * One level of the tree, built as a deck page.
+     *
+     * The browse page asks the host for this (PageHost.openLevel) instead of starting a window, so
+     * a level opened from the deck is a deck page: the finger that opened it is the finger that
+     * closes it, and back walks out one level at a time instead of leaving the deck behind.
+     */
+    private fun buildBrowsePage(level: String, accountId: String?, id: String?): android.widget.FrameLayout? {
         val holder = android.widget.FrameLayout(this)
         val intent = android.content.Intent(this, BrowseActivity::class.java)
-            .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_TREE)
+            .putExtra(BrowseActivity.EXTRA_LEVEL, level)
+        if (accountId != null) intent.putExtra(BrowseActivity.EXTRA_ACCOUNT, accountId)
+        if (id != null) {
+            if (level == BrowseActivity.LEVEL_EVENT) intent.putExtra(BrowseActivity.EXTRA_EVENT, id)
+            else intent.putExtra(BrowseActivity.EXTRA_MODE, id)
+        }
         val page = BrowsePage(this, intent)
         holder.addView(page, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
@@ -842,6 +860,31 @@ class HomeActivity : Activity(), PageHost {
         page.attach()
         browsePage = page
         return holder
+    }
+
+    /**
+     * A level asked for by a page that is already in the deck.
+     *
+     * The deck's stack is the path he walked: the level he is leaving goes, the new one is pushed,
+     * and the move is the deck's own settle - the same finger, the same timing, no window.
+     */
+    override fun openLevel(level: String, accountId: String?, id: String?) {
+        val d = deck ?: return
+        if (!d.ready || isFinishing) return
+        // The same guard as the tree row: a second tap while the deck is already on its way to the
+        // next page is the same move, and building another page would stack two.
+        if (d.settlingNow && movingToPage == d.currentPage + 1) return
+        // Anything above the current page is a level he has already come back out of.
+        d.removePagesAbove(d.currentPage)
+        val holder = buildBrowsePage(level, accountId, id) ?: return
+        val slot = d.addPage()
+        slot.addView(holder, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        // The surface of the new page blurs the one it is covering.
+        d.pageUnder()?.let { under -> browsePage?.blurSource = under }
+        movingToPage = d.currentPage + 1
+        d.open()
     }
 
     private fun buildGalleryPage(): android.widget.FrameLayout? {
@@ -930,6 +973,7 @@ class HomeActivity : Activity(), PageHost {
             handler.removeCallbacks(ticker)
             handler.post(ticker)
         }
+        d.onSettled = { page -> onDeckSettled(page) }
         d.onOpened = {
             movingToPage = -1
             syncBackCallback()
@@ -937,6 +981,33 @@ class HomeActivity : Activity(), PageHost {
             // After the move is over, so the build never lands on a moving frame.
             handler.postDelayed({ prepareDeeperPages() }, 600)
         }
+    }
+
+    /**
+     * The deck came to rest on [page].
+     *
+     * Every page above it is dropped, so the stack is exactly the path he walked: back walks out
+     * level by level, and a level he came out of is not left behind for the next forward tap to
+     * re-enter with its old content still in it.
+     */
+    private fun onDeckSettled(page: Int) {
+        val d = deck ?: return
+        // Never below the settings slot: page 0 is home and settings lives beside it in the deck,
+        // so trimming to 0 would remove the page the deck needs to move at all.
+        d.removePagesAbove(page.coerceAtLeast(1))
+        if (page < 2) {
+            // Nothing deeper than settings is left in the window, so nothing points at it either.
+            browsePage = null
+            galleryPage = null
+            preparedTree = null
+            preparedGallery = null
+        }
+        // The page that just left registered a back callback of its own while it was on top. The
+        // deck registers again now, so back on the page underneath is the deck's move and not a
+        // call into a page that is no longer in the window.
+        backUnregister?.invoke()
+        backUnregister = null
+        syncBackCallback()
     }
 
     /**
