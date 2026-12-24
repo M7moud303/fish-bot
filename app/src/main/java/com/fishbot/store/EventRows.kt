@@ -22,6 +22,12 @@ import java.io.FileOutputStream
 data class EventRow(
     val id: String,
     val name: String,
+    /**
+     * Every name this event has been taught under, newest first. The same event comes back each
+     * season under a new name; the newest label is [name], and the older ones stay here so he can
+     * still recognise the row he taught before.
+     */
+    val names: List<String> = emptyList(),
     val path: List<FlowStep> = emptyList(),
     val play: List<FlowStep> = emptyList(),
     val autoPlay: Boolean = false,
@@ -190,6 +196,60 @@ object EventRows {
         }
     }
 
+    /**
+     * Puts a new name at the front of a row's names and makes it the one the list shows.
+     *
+     * The same event comes back under a new seasonal name with the same steps. He said the newest
+     * name shows first and the old one stays, so this adds a label and changes nothing else: the
+     * steps, the stats and the file stay exactly where they are.
+     */
+    fun addName(context: Context, rowId: String, name: String, accountId: String = AccountStore.active(context)): Boolean {
+        val clean = name.trim()
+        if (clean.isBlank()) return false
+        val now = System.currentTimeMillis()
+        return change(context, rowId, accountId, create = false) { json ->
+            val kept = ArrayList<String>()
+            kept.add(clean)
+            for (existing in names(json.optJSONArray("names"))) {
+                if (existing != clean) kept.add(existing)
+            }
+            val current = json.optString("name").trim()
+            if (current.isNotBlank() && kept.none { it == current }) kept.add(current)
+            val array = JSONArray()
+            kept.forEach { array.put(it) }
+            json.put("names", array)
+            json.put("name", clean)
+            json.put("updatedAt", now)
+        }
+    }
+
+    /**
+     * The row this side is the same event as, or null when it is not the same as anything.
+     *
+     * Exact on purpose: the signature has to match whole, the row has to have steps on that side,
+     * and a row already marked as the same event as another is not offered again. Two rows that
+     * match means the comparison is not telling them apart, so nothing is returned at all.
+     */
+    fun findByShape(
+        context: Context,
+        rowId: String,
+        side: String,
+        steps: List<FlowStep>,
+        accountId: String = AccountStore.active(context)
+    ): String? {
+        val shape = EventShape.of(steps) ?: return null
+        val matches = ArrayList<String>(1)
+        for (row in list(context, accountId)) {
+            if (row.id == rowId) continue
+            val other = if (side == KIND_PATH) row.path else row.play
+            if (other.isEmpty()) continue
+            if (EventShape.of(other) != shape) continue
+            matches.add(row.id)
+            if (matches.size > 1) return null
+        }
+        return matches.firstOrNull()
+    }
+
     /** Removes one taught side of a row, leaving the other as it was. */
     fun clear(context: Context, rowId: String, side: String, accountId: String = AccountStore.active(context)): Boolean {
         val now = System.currentTimeMillis()
@@ -281,6 +341,7 @@ object EventRows {
         return EventRow(
             id = json.optString("id", id),
             name = json.optString("name", id),
+            names = names(json.optJSONArray("names")),
             path = steps(context, json.optJSONArray("path")),
             play = steps(context, json.optJSONArray("play")),
             autoPlay = json.optBoolean("autoPlay", false),
@@ -388,6 +449,16 @@ object EventRows {
                     pressY = o.optDouble("y", 0.0).toFloat()
                 )
             )
+        }
+        return out
+    }
+
+    private fun names(array: JSONArray?): List<String> {
+        if (array == null) return emptyList()
+        val out = ArrayList<String>(array.length())
+        for (i in 0 until array.length()) {
+            val name = array.optString(i).trim()
+            if (name.isNotBlank() && out.none { it == name }) out.add(name)
         }
         return out
     }
