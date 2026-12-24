@@ -177,9 +177,13 @@ class GalleryPage(private val host: PageHost) :
         com.fishbot.ui.GlassCircle.install(
             this, findViewById(R.id.galleryRoot), host.activity
         ) { closePage(source = NavTrace.Source.TAP) }
-        findViewById<TextView>(R.id.btnSystemGallery).setOnClickListener {
-            FrameStore.openInSystemGallery(host.activity)
-        }
+        val systemChip = findViewById<TextView>(R.id.btnSystemGallery)
+        systemChip.setOnClickListener { FrameStore.openInSystemGallery(host.activity) }
+        // It floats now, as he asked: out of the header's flow and over the page, in the same
+        // corner it sat in. The chip stays in the layout, invisible, so the title does not move.
+        systemChip.visibility = android.view.View.INVISIBLE
+        installFloatingPill(systemChip.text.toString()) { FrameStore.openInSystemGallery(host.activity) }
+        installFloatingTitle()
         btnClearAll.setOnClickListener { confirmClearAll() }
         btnDeleteSelected.setOnClickListener { deleteSelected() }
         btnCancelSelection.setOnClickListener { leaveSelectionMode() }
@@ -202,6 +206,71 @@ class GalleryPage(private val host: PageHost) :
     fun resume() {
         
         load()
+    }
+
+    /**
+     * A control that floats over the page: the same button material as everything else, lifted off
+     * the surface with a real cast shadow, in the corner the header chip used to occupy.
+     */
+    private fun installFloatingPill(label: String, action: () -> Unit) {
+        val d = resources.displayMetrics.density
+        val pill = TextView(context).apply {
+            text = label
+            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
+            setTextColor(context.getColor(dev.glasskit.R.color.label))
+            background = Surface.button(context)
+            gravity = android.view.Gravity.CENTER
+            setPadding((18 * d).toInt(), 0, (18 * d).toInt(), 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+            // The lift is real: an outline at the capsule's own radius, so the system's shadow
+            // follows the shape instead of a rectangle behind it.
+            elevation = 6 * d
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, v.width, v.height, v.height / 2f)
+                }
+            }
+            com.iosfeel.IosMotion.applyPressEffect(this, pressedScale = 0.96f)
+        }
+        addView(pill, LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (40 * d).toInt()
+        ).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            topMargin = (14 * d).toInt()
+            marginStart = (16 * d).toInt()
+        })
+    }
+
+    /**
+     * The title and its count, floating as one unit over a light haze. They leave the header's
+     * column but the column keeps its height, so the grid below does not move.
+     */
+    private fun installFloatingTitle() {
+        val d = resources.displayMetrics.density
+        val count = findViewById<TextView>(R.id.tvCount)
+        val block = count.parent as? android.view.ViewGroup ?: return
+        val header = block.parent as? android.view.ViewGroup ?: return
+        header.visibility = android.view.View.INVISIBLE
+        header.removeView(block)
+        val haze = com.fishbot.ui.HazePatch(context).apply { source = findViewById(R.id.galleryRoot) }
+        val unit = android.widget.FrameLayout(context)
+        unit.addView(haze, LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        unit.addView(block, LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { gravity = android.view.Gravity.CENTER })
+        addView(unit, LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, (76 * d).toInt()
+        ).apply {
+            gravity = android.view.Gravity.TOP
+            topMargin = (6 * d).toInt()
+        })
+        unit.post { haze.refresh(host.activity) }
     }
 
     private fun load() {

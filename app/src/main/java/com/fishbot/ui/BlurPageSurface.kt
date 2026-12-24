@@ -24,9 +24,10 @@ class BlurPageSurface(context: Context) : View(context) {
     private var bitmap: Bitmap? = null
     private var lastCaptureAt = 0L
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    // Light enough that the page underneath reads through it: a heavy tint would be the flat fill
-    // he is complaining about, wearing a blur it hides.
-    private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xA614171C.toInt() }
+    // His rule, in his words: the page behind must read as a page, and its text must not be
+    // readable. The blur stays strong - that is what makes the words unreadable - and the tint is
+    // light enough for the page's own shapes to show through it.
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x8A14171C.toInt() }
     private val src = Rect()
     private val dst = RectF()
 
