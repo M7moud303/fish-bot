@@ -58,13 +58,13 @@ object PageGlass {
 
         private val settle = Runnable { captureNow() }
 
-        /** Takes a capture now, unless the one on hand is still fresh. */
-        fun captureNow() {
+        /** Takes a capture now, unless the one on hand is still fresh. [force] ignores the throttle. */
+        fun captureNow(force: Boolean = false) {
             if (!enabled) return
             val view = ref.get() ?: return
             if (view.width <= 0 || view.height <= 0) return
             val now = System.currentTimeMillis()
-            if (bitmap != null && now - takenAt < MIN_GAP_MS) return
+            if (!force && bitmap != null && now - takenAt < MIN_GAP_MS) return
             capturing = true
             val fresh = try {
                 CardBlur.captureSource(view, BLUR)
@@ -73,7 +73,8 @@ object PageGlass {
             }
             if (fresh != null) {
                 captures++
-                bitmap?.recycle()
+                // The old bitmap is not recycled: every surface holds it through a shader or an
+                // ImageView until it redraws, and recycling it under them is a crash, not a saving.
                 bitmap = fresh
                 takenAt = now
                 view.invalidate()

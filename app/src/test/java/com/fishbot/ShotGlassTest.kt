@@ -101,7 +101,9 @@ class ShotGlassTest {
             list.canScrollVertically(1)
         )
 
+        com.fishbot.ui.PageGlass.of(list)?.captureNow(force = true)
         com.fishbot.ui.CardBlur.forceCapture(a)
+        println("REST crop=" + com.fishbot.ui.CardBlur.lastCrop)
         shot(decor, "glass-rest.png")
 
         // Two rows behind the card: a row is 84dp with a 12dp gap, so 240dp of scroll puts one row
@@ -112,7 +114,9 @@ class ShotGlassTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         println("GLASS scrolled to=" + list.scrollY)
         assertTrue("the list did not scroll, so no row can be behind the card", list.scrollY > 0)
+        com.fishbot.ui.PageGlass.of(list)?.captureNow(force = true)
         com.fishbot.ui.CardBlur.forceCapture(a)
+        println("SCROLLED crop=" + com.fishbot.ui.CardBlur.lastCrop)
         shot(decor, "glass-rows-behind-card.png")
     }
 
@@ -151,16 +155,17 @@ class ShotGlassTest {
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
         assertTrue("the list did not scroll, so no row is behind the card", list.scrollY > 0)
 
-        com.fishbot.ui.PageGlass.of(list)?.captureNow()
+        com.fishbot.ui.PageGlass.of(list)?.captureNow(force = true)
         val page = com.fishbot.ui.PageGlass.of(list)?.bitmap
         println(
             "GOLD pageGlass=" + (page?.let { it.width.toString() + "x" + it.height } ?: "null") +
                 " pageCaptures=" + com.fishbot.ui.PageGlass.captures +
                 " cardCaptures=" + com.fishbot.ui.CardBlur.captures +
-                " scrollY=" + list.scrollY
+                " scrollY=" + list.scrollY + " crop=" + com.fishbot.ui.CardBlur.lastCrop
         )
         for (gold in intArrayOf(0x26, 0x1C, 0x14, 0x0C, 0x00)) {
             com.fishbot.ui.GoldPlate.goldAlpha = gold
+            com.fishbot.ui.PageGlass.of(list)?.captureNow(force = true)
             com.fishbot.ui.CardBlur.forceCapture(a)
             decor.invalidate()
             org.robolectric.shadows.ShadowLooper.idleMainLooper()

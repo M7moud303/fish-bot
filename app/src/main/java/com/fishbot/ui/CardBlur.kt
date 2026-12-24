@@ -33,6 +33,10 @@ object CardBlur {
     @JvmField
     var captures: Int = 0
 
+    /** The last crop rect and the space it was taken in, for the render harness. */
+    @JvmField
+    var lastCrop: String = "" 
+
     /** Off in the render harness, which draws a page without a window to photograph. */
     @JvmField
     var enabled: Boolean = true
@@ -334,23 +338,39 @@ object CardBlur {
         // The page's own capture, when this card's page has one: the card is a subscriber like every
         // other surface, so it never draws the page a second time for itself.
         val sharedPage = host?.let { PageGlass.of(it) }?.bitmap
-        val bitmap = if (sharedPage != null && !sharedPage.isRecycled) runCatching {
+        // The crop is only taken when it lands inside the bitmap. A rect that runs past an edge does
+        // not fail, it clamps to the last row of pixels and returns one colour - a perfectly flat
+        // interior, unaffected by anything, which is exactly what a wrong coordinate space looks
+        // like. Out of bounds falls back to this card's own capture instead.
+        val cropOk = sharedPage != null && !sharedPage.isRecycled && run {
+            val hl = IntArray(2)
+            host!!.getLocationInWindow(hl)
+            val cx = ((loc[0] - hl[0]) * PageGlass.SCALE).toInt()
+            val cy = ((loc[1] - hl[1]) * PageGlass.SCALE).toInt()
+            val cw = (card.width * PageGlass.SCALE).toInt()
+            val ch = (card.height * PageGlass.SCALE).toInt()
+            lastCrop = "card=${loc[0]},${loc[1]} host=${hl[0]},${hl[1]} " +
+                "rect=$cx,$cy,${cx + cw},${cy + ch} page=${sharedPage.width}x${sharedPage.height}"
+            cx >= 0 && cy >= 0 && cw > 0 && ch > 0 &&
+                cx + cw <= sharedPage.width && cy + ch <= sharedPage.height
+        }
+        val bitmap = if (cropOk) runCatching {
+            val page = sharedPage!!
             val hLoc = IntArray(2)
             host!!.getLocationInWindow(hLoc)
             val x = ((loc[0] - hLoc[0]) * PageGlass.SCALE).toInt()
-                .coerceIn(0, (sharedPage.width - 1).coerceAtLeast(0))
+                .coerceIn(0, (page.width - 1).coerceAtLeast(0))
             val y = ((loc[1] - hLoc[1]) * PageGlass.SCALE).toInt()
-                .coerceIn(0, (sharedPage.height - 1).coerceAtLeast(0))
+                .coerceIn(0, (page.height - 1).coerceAtLeast(0))
             val w = (card.width * PageGlass.SCALE).toInt()
-                .coerceIn(1, (sharedPage.width - x).coerceAtLeast(1))
+                .coerceIn(1, (page.width - x).coerceAtLeast(1))
             val h = (card.height * PageGlass.SCALE).toInt()
-                .coerceIn(1, (sharedPage.height - y).coerceAtLeast(1))
-            val crop = Bitmap.createBitmap(sharedPage, x, y, w, h)
+                .coerceIn(1, (page.height - y).coerceAtLeast(1))
+            val crop = Bitmap.createBitmap(page, x, y, w, h)
             val glassBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val glassCanvas = Canvas(glassBmp)
             glassCanvas.drawColor(GLASS_FLOOR)
             glassCanvas.drawBitmap(crop, 0f, 0f, solidPaint)
-            if (crop !== sharedPage) crop.recycle()
             glassBmp
         }.getOrNull() else runCatching {
             val page = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
