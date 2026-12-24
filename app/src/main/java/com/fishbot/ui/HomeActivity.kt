@@ -1178,9 +1178,7 @@ class HomeActivity : Activity(), PageHost {
         action("شغّل", row.pathTaught && !row.benched) {
             openEventId = null
             eventsOpen = false
-            chosenRowId = row.id
-            build()
-            runRow(row)
+            pickRow(row)
         }
         action(if (row.pathTaught) "إعادة تعليم" else "علّم", false) {
             openEventId = null
@@ -1261,9 +1259,7 @@ class HomeActivity : Activity(), PageHost {
                 setOnClickListener {
                     openEventId = null
                     eventsOpen = false
-                    chosenRowId = row.id
-                    build()
-                    runRow(row)
+                    pickRow(row)
                 }
             }
             mark.addView(
@@ -1512,10 +1508,43 @@ class HomeActivity : Activity(), PageHost {
         Say.show(this, getString(R.string.home_teach_hint))
     }
 
+    /**
+     * He picked this row to run.
+     *
+     * The pick is written to the config the moment it is made, not when a session happens to start:
+     * it has to survive the app being closed between picking a row and opening the game, and the
+     * run itself reads it there and clears it when the row's run ends. chosenRowId stays in memory
+     * for the circle on the row.
+     */
+    private fun pickRow(row: EventRow) {
+        chosenRowId = row.id
+        com.fishbot.store.BotConfigLoader.setRunEvent(this, row.id)
+        build()
+        runRow(row)
+    }
+
     private fun runRow(row: EventRow) {
+        // A row that cannot run says which, and clears the pick: starting a session with a row
+        // selected that has nothing to play is a scan with nothing picked, which is the dead end
+        // this whole path was.
+        if (!row.pathTaught || row.benched) {
+            com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
+            Say.show(
+                this,
+                if (row.benched) "«${row.name}» موقوف — علّمه من جديد الأول"
+                else "«${row.name}» لسه ماتعلمش مسار — مفيش حاجة تتشغل"
+            )
+            return
+        }
         if (CaptureService.running) {
             ModeRun.requestRow(row.id)
             Say.show(this, "رايح ${row.name}")
+            return
+        }
+        // The same gates the badge goes through. This path used to jump straight to the consent
+        // prompt, so a row could be started with accessibility off - a session with no hands.
+        if (!startAllowed()) {
+            com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
             return
         }
         pendingRow = row.id
@@ -1564,6 +1593,9 @@ class HomeActivity : Activity(), PageHost {
         pendingRow = null
         if (resultCode != RESULT_OK || data == null || row == null) {
             TeachDiag.report(this, TeachDiag.Cause.CAPTURE_REFUSED)
+            // No session, so no run: the pick goes with it, or the next unattended run would start
+            // narrowed to a row he never actually ran.
+            com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
             return
         }
         val i = Intent(this, CaptureService::class.java)
@@ -1629,6 +1661,18 @@ class HomeActivity : Activity(), PageHost {
             return false
         }
         if (consentPending) return false
+        if (!startAllowed()) return false
+        pendingBadgeStart = true
+        requestProjection()
+        return true
+    }
+
+    /**
+     * What every start has to pass first, whichever control asked for it: the accessibility service
+     * the bot acts through, and safe mode, which only a check that actually passes can clear.
+     * Every refusal says why, so no caller can claim a start that did not happen.
+     */
+    private fun startAllowed(): Boolean {
         if (FishAccessibilityService.instance == null) {
             Say.show(this, getString(R.string.msg_a11y_off))
             return false
@@ -1643,8 +1687,6 @@ class HomeActivity : Activity(), PageHost {
             }
             SafetyGuard.exitSafeMode(this)
         }
-        pendingBadgeStart = true
-        requestProjection()
         return true
     }
 
