@@ -32,6 +32,11 @@ class FlowRunner(
     private val onDirectFinished: (() -> Unit)? = null,
     /** Told the score of every match, so a step that weakens can be marked fragile. */
     private val onStepScore: ((eventId: String, stepId: String, score: Double) -> Unit)? = null,
+    /**
+     * Told about every attempt at a step, found or not: the score, the best score elsewhere, the
+     * size that found it, the wait and what came of it. Nothing in the run reads the answer.
+     */
+    private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String) -> Unit)? = null,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit,
     /** Where a template was found; injectable so tests can drive the tap branch for certain. */
@@ -340,6 +345,7 @@ class FlowRunner(
         val match = find(screen, reference, step.threshold)
         if (match != null) {
             onStepScore?.invoke(event.id, step.id, match.score)
+            onAttempt?.invoke(event.id, step.id, stepRetries + 1, match, step.threshold, nowMs - stepStartedAt, "found")
             val x = match.centerX * screenScale
             val y = match.centerY * screenScale
             status = "${event.name} • ${step.id}"
@@ -420,6 +426,7 @@ class FlowRunner(
             // Skipping or retrying for ever would mean acting on a screen nobody verified.
             when (step.fallback) {
                 StepFallback.RETRY -> {
+                    onAttempt?.invoke(event.id, step.id, stepRetries + 1, null, step.threshold, nowMs - stepStartedAt, "timeout")
                     stepRetries++
                     if (stepRetries > MAX_STEP_RETRIES) {
                         abort("الخطوة ${step.id} مش اتطابقت — وقفت بدل ما أخمّن")
