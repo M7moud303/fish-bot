@@ -41,8 +41,10 @@ class GoldPlate(
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     /** Glass seen edge-on: the inner shadow that gives the pane thickness at its edges. */
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    /** The lit corner: one soft specular spot, so the surface has a direction. */
-    private val gloss = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The top chamfer: the metal catching light along its top edge. */
+    private val topBevel = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    /** The side face: the card's own thickness, seen as a darker gold along the bottom edge. */
+    private val sideFace = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     private val rect = RectF()
     private val shape = Path()
@@ -83,36 +85,36 @@ class GoldPlate(
         // Tighter and a step brighter than the first pass: the light sits on the surface instead
         // of washing over it, which is what gloss is.
         sheen.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.top + h * 0.35f,
-            intArrayOf(0x40FFF3C4, 0x0FFFF3C4, 0x00FFF3C4),
-            floatArrayOf(0f, 0.35f, 1f), Shader.TileMode.CLAMP
+            rect.left, rect.top, rect.left, rect.top + h * 0.45f,
+            intArrayOf(0x1CFFF3C4, 0x08FFF3C4, 0x00FFF3C4),
+            floatArrayOf(0f, 0.4f, 1f), Shader.TileMode.CLAMP
         )
 
         // The bottom third goes deeper, so the lit top has something to be lit against. Gloss is a
         // gradient, not a highlight.
-        shade.shader = LinearGradient(
-            rect.left, rect.top + h * 0.55f, rect.left, rect.bottom,
-            intArrayOf(0x00000000, 0x3D000000),
-            null, Shader.TileMode.CLAMP
-        )
+        // No black shade at the bottom: over gold it read as grime rather than as depth. The body
+        // stays one clean gold; the depth is the rim and the inner shadow alone.
+        shade.shader = null
+        shade.color = 0x00000000
 
         // Glass thickness: a soft inner edge, darker than the body, just inside the rim.
-        depth.strokeWidth = Math.max(2f, h * 0.05f)
-        depth.shader = LinearGradient(
-            rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(0x00000000, 0x33000000, 0x55000000),
-            floatArrayOf(0f, 0.6f, 1f), Shader.TileMode.CLAMP
-        )
+        // A thin inner shadow that hugs the rim evenly on all four sides, in the gold's own hue
+        // family at low opacity. Not a dark band that pools at the bottom - that read as grime.
+        depth.strokeWidth = Math.max(1.5f, 1.5f * density)
+        depth.shader = null
+        depth.color = 0x407A5C18
 
         // Nothing is painted inside the card's face. The fog he asked for is around the card and
         // at the screen's own edges, not on the glass.
         // Tall bands now, not a hint: the face has to be seen fading into the page at both ends in
         // a still image, not only while it moves.
-        edge.strokeWidth = Math.max(8f, h * 0.22f)
+        // The glass's thickness at the two ends: a narrow darkening at the very top and very
+        // bottom inside the rim, and nothing across the middle of the face.
+        edge.strokeWidth = Math.max(6f, h * 0.14f)
         edge.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.bottom,
-            intArrayOf(0xA6120C05.toInt(), 0x33120C05, 0x00120C05, 0x00120C05, 0x33120C05, 0xCC120C05.toInt()),
-            floatArrayOf(0f, 0.22f, 0.38f, 0.62f, 0.78f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(0x400F0B04, 0x000F0B04, 0x000F0B04, 0x400F0B04),
+            floatArrayOf(0f, 0.18f, 0.82f, 1f), Shader.TileMode.CLAMP
         )
 
 
@@ -121,6 +123,21 @@ class GoldPlate(
         // paint outside its bounds, so a ring drawn here would show only its inner half - which is
         // what put two dark smudges inside the card's ends. The shadow is outside the view by
         // definition, so that is where the fog lives.
+
+        // A shaped metal edge, not a drawn line: the top chamfer catches light, and the bottom
+        // edge shows the card's side face - its thickness - in a darker gold of the same family.
+        topBevel.strokeWidth = Math.max(2f, 2.5f * density)
+        topBevel.shader = LinearGradient(
+            rect.left, rect.top, rect.left, rect.top + h * 0.16f,
+            intArrayOf(0x8CF7E3AE.toInt(), 0x00F7E3AE),
+            null, Shader.TileMode.CLAMP
+        )
+        sideFace.strokeWidth = Math.max(3f, 4f * density)
+        sideFace.shader = LinearGradient(
+            rect.left, rect.bottom - h * 0.14f, rect.left, rect.bottom,
+            intArrayOf(0x008A6A1E, 0xB38A6A1E.toInt()),
+            null, Shader.TileMode.CLAMP
+        )
 
         // The rim: 1dp of metal, bright at the top, matte gold at the bottom.
         rim.strokeWidth = Math.max(1f, density)
@@ -147,17 +164,10 @@ class GoldPlate(
         // metal, deepest at the bottom, and a second one that gives the glass thickness at its ends.
         val save = canvas.save()
         canvas.clipPath(shape)
+        canvas.drawPath(shape, topBevel)
+        canvas.drawPath(shape, sideFace)
         canvas.drawPath(shape, depth)
         canvas.drawPath(shape, edge)
-        // A lit corner: one soft specular spot near the top-left, so the surface has a direction
-        // instead of being evenly lit. This is the difference between a plate and a slab.
-        gloss.shader = android.graphics.RadialGradient(
-            rect.left + rect.width() * 0.26f, rect.top + rect.height() * 0.06f,
-            Math.max(rect.width() * 0.55f, rect.height() * 1.6f),
-            intArrayOf(0x33FFF6DC, 0x14FFF6DC, 0x00FFF6DC),
-            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(rect, gloss)
         canvas.restoreToCount(save)
         canvas.drawPath(shape, rim)
     }
