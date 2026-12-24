@@ -46,7 +46,12 @@ object TemplateMatcher {
      * centre of the same press does not, so a corner that changed cannot lose the step.
      */
     fun findTolerant(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
-        find(screen, template, threshold, mask)?.let { return it }
+        val w = screen.width
+        val h = screen.height
+        val pixels = IntArray(w * h)
+        screen.getPixels(pixels, 0, w, 0, 0, w, h)
+        val grey = brightness(pixels)
+        findIn(grey, w, h, template, threshold, mask)?.let { return it }
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
         val left = (template.width - side) / 2
@@ -56,7 +61,9 @@ object TemplateMatcher {
         } catch (e: Throwable) {
             return null
         }
-        val match = find(screen, centre, threshold)
+        // The centre is a different picture, so it has no mask: the step's mask belongs to the whole
+        // picture and its size would not match this one anyway.
+        val match = findIn(grey, w, h, centre, threshold, null)
         centre.recycle()
         return match
     }
@@ -86,7 +93,23 @@ object TemplateMatcher {
         val h = screen.height
         val pixels = IntArray(w * h)
         screen.getPixels(pixels, 0, w, 0, 0, w, h)
-        val grey = brightness(pixels)
+        return findIn(brightness(pixels), w, h, template, threshold, mask)
+    }
+
+    /**
+     * [find] over a screen that has already been read as brightness.
+     *
+     * The tolerant search looks twice - the whole picture and then its centre - and it used to read
+     * the screen from scratch for each look, which is two full reads of a screen it is holding.
+     */
+    private fun findIn(
+        grey: IntArray,
+        w: Int,
+        h: Int,
+        template: Bitmap,
+        threshold: Double,
+        mask: Bitmap?
+    ): Match? {
         findAt(grey, w, h, template, threshold, 1f, mask)?.let { return it }
         for (tryScale in TEMPLATE_SCALES) {
             findAt(grey, w, h, template, threshold, tryScale, mask)?.let { return it }
