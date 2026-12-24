@@ -42,13 +42,11 @@ class GoldPlate(
          * through the card, instead of guessing at a number.
          */
         @JvmField
-        // 0x26 was his spec over the old body, and over the glass floor it no longer carries the
-        // face: the same gold at the same alpha reads dark, which is what he objected to. 0x3A is
-        // the match against the pre-glass frame - its face measured (50, 46, 26) olive-gold, and
-        // this is the alpha that puts the gold back to carrying that much of the face over the
-        // floor. The render prints the face for four alphas so the number can be settled from
-        // measurements rather than from this note.
-        var goldAlpha: Int = 0x3A
+        // He wants the card gold, not olive: "يسطا خلي لونه دهبي". So the gold carries the face
+        // instead of tinting it - the same family as the numeral (#F7E3AE) and the rim (#F5D77A)
+        // that are already on the card, so it reads as one object. The glass and the blur stay
+        // underneath: this is the tint under the glass, not a change to the surface.
+        var goldAlpha: Int = 0x8C
         /**
          * The card's thickness, in dp: how far the face sits above the slab's bottom edge. It was
          * five, which at 3x is a 15px slab of near-flat dark under the face and read as the card
@@ -180,7 +178,8 @@ class GoldPlate(
         // The warm gold in the glass: #D4AF37 at whatever alpha the gold is set to. The colour is
         // opaque here and the alpha is applied at draw time, so stepping the gold down is a redraw
         // and not a rebuild of every paint in the card.
-        tint.color = 0xFFD4AF37.toInt()
+        // The rim's gold, not the darker #D4AF37: one family with the numeral and the edge.
+        tint.color = 0xFFF5D77A.toInt()
 
         // One soft band of light across the top, gone by 35% of the height.
         // Tighter and a step brighter than the first pass: the light sits on the surface instead

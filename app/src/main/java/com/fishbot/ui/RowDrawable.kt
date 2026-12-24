@@ -41,6 +41,17 @@ object DrawCost {
      */
     @JvmField var grain: Boolean = false
     @JvmField var glass: Boolean = true
+    /**
+     * Off. Whether a row shows the page's capture inside itself.
+     *
+     * A row sits at the top of the page: at its own position in the capture it finds its own
+     * pixels, so its slice is a blurred picture of itself painted back inside itself - the soft blob
+     * at the bottom-left of every row below the fold, which no offset fixes because the offset is
+     * not the bug. The card above the list is the only surface with something genuinely behind it;
+     * the rows have the page's flat colour and nothing else, so they wear the floor, the rim and the
+     * depth and no slice. One flag to put it back if he ever wants the rows to sample a page.
+     */
+    @JvmField var rowSlice: Boolean = false
     /** The piece's thickness under every surface: a few dp of the body's own colour. */
     @JvmField var depth: Boolean = true
     /** The face's fill. A bisection switch, on by default. */
@@ -311,14 +322,21 @@ class RowDrawable(
      * sits inside the page. Nothing is allocated per frame except the matrix write.
      */
     private fun drawGlass(canvas: Canvas) {
-        // The floor, always and before anything can return: a glass surface is opaque to the field.
+        // During the page capture the surface draws as a plain plate: no slice, no shader, and no
+        // floor either. His diagnosis - a row samples its own pixels out of the capture, blurred,
+        // and paints them back inside itself, which is the soft blob at the bottom-left of every row
+        // below the fold. The floor went in before this early return in 45a4615 and was being baked
+        // into the capture; it comes out of it here.
+        if (PageGlass.capturing) return
+        // The floor, always and before anything else can return: a glass surface is opaque to the
+        // field.
         // It used to be drawn after the capture had been found, so during a capture - and on every
         // frame before the first one - the card had no floor and its translucent fill let the page's
         // own warm radial through. That is the pale bottom-left corner: the field, seen through the
         // card, not painted by it. Now no state of the capture can make a card a window.
         glassFloor.color = GLASS_FLOOR
         canvas.drawPath(shape(), glassFloor)
-        if (PageGlass.capturing) return
+        if (!DrawCost.rowSlice) return
         val page = glassPage ?: resolveGlass() ?: return
         val bmp = page.bitmap ?: return
         if (bmp.isRecycled) return

@@ -358,8 +358,10 @@ class ShotGlassTest {
         com.fishbot.ui.CardBlur.enabled = true
         seedEvents(8)
 
-        val target = intArrayOf(50, 46, 26)
-        println("BANNER target=(50,46,26) from the pre-glass frame")
+        // He wants gold now, not the pre-glass olive, so there is no target to match: the frames
+        // are for him to judge and the numbers are so the sweep is comparable between renders.
+        val target = intArrayOf(0, 0, 0)
+        println("BANNER gold sweep - numeral #F7E3AE, rim #F5D77A, tint #F5D77A")
 
         fun faceMean(bmp: Bitmap, box: android.graphics.Rect): String {
             val xs = doubleArrayOf(0.15, 0.35, 0.5, 0.65, 0.85)
@@ -382,7 +384,7 @@ class ShotGlassTest {
             )
         }
 
-        for (alpha in intArrayOf(0x26, 0x33, 0x3A, 0x46)) {
+        for (alpha in intArrayOf(0x66, 0x8C, 0xB4)) {
             com.fishbot.ui.GoldPlate.goldAlpha = alpha
             for (scrolled in booleanArrayOf(false, true)) {
                 val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
@@ -421,7 +423,7 @@ class ShotGlassTest {
                 a.finish()
             }
         }
-        com.fishbot.ui.GoldPlate.goldAlpha = 0x3A
+        com.fishbot.ui.GoldPlate.goldAlpha = 0x8C
     }
 
     @Test
