@@ -327,15 +327,28 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 dragging = false
                 tracker?.recycle()
                 velocity = null
-                if (kotlin.math.abs(target - pos) > 0.0001f) settle(target, NavTrace.Source.SWIPE)
+                if (kotlin.math.abs(target - pos) > 0.0001f) {
+                    settle(target, NavTrace.Source.SWIPE, releaseVelocity = vx)
+                }
                 return true
             }
         }
         return false
     }
 
-    /** Lets go: the rest of the distance is finished from where the finger left it. */
-    private fun settle(target: Float, source: NavTrace.Source = NavTrace.Source.TAP) {
+    /**
+     * Lets go: the rest of the distance is finished from where the finger left it.
+     *
+     * [releaseVelocity] is the finger's own speed at the moment it lifted, in pixels per second.
+     * The curve starts with that speed and ends at rest, so a careful release does not kick away
+     * from under the thumb: the old curve started at a fixed three times the average speed whatever
+     * the hand had done, which is a kick on a slow release and a brake on a fast flick.
+     */
+    private fun settle(
+        target: Float,
+        source: NavTrace.Source = NavTrace.Source.TAP,
+        releaseVelocity: Float = 0f
+    ) {
         val to = target.coerceIn(0f, (slots.size - 1).toFloat())
         val toPage = to.toInt()
         // The move that is already running to this page is this move. A second tap does not
@@ -358,10 +371,18 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         val distance = kotlin.math.abs(to - from)
         // Time is proportional to what is left, so a short flick settles quickly.
         val ms = (60 + 200 * distance).toLong()
+        // Pages per millisecond, capped at 2.2x the average speed of this move: a release can
+        // carry the page out at the speed of the hand, but it cannot throw it past where it is
+        // going and then hold it there waiting for the clock.
+        val maxSlope: Double = if (ms > 0) 2.2 * distance.toDouble() / ms.toDouble() else 0.0
+        val slope: Double = if (width > 0) {
+            (releaseVelocity / 1000.0 / width.toDouble()).coerceIn(-maxSlope, maxSlope)
+        } else 0.0
         val start = System.nanoTime()
         var frames = 0
         var lastFrame = 0L
         var worstGap = 0L
+        val gaps = ArrayList<NavTrace.Gap>(5)
         val step = object : Runnable {
             override fun run() {
                 if (settling !== this) return
@@ -369,12 +390,36 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 if (lastFrame != 0L) {
                     val gap = (now - lastFrame) / 1_000_000L
                     if (gap > worstGap) worstGap = gap
+                    // The worst frames of the move, with the frame they landed on and where the
+                    // page was: "a 40ms frame" says nothing about what he saw.
+                    if (gap > 0L) {
+                        val at = NavTrace.Gap(frames, gap, pos)
+                        if (gaps.size < 5) {
+                            gaps.add(at)
+                        } else {
+                            val smallest = gaps.minByOrNull { it.ms }
+                            if (smallest != null && gap > smallest.ms) {
+                                gaps.remove(smallest)
+                                gaps.add(at)
+                            }
+                        }
+                    }
                 }
                 lastFrame = now
                 frames++
                 val t = ((now - start) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
-                val eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)
-                setPos((from + (to - from) * eased).toFloat())
+                // Cubic from the release speed to rest: h00*from + h10*(slope*T) + h01*to. With no
+                // release speed it opens at zero and closes at zero - no kick either end.
+                val u = t
+                val h00 = 2.0 * u * u * u - 3.0 * u * u + 1.0
+                val h10 = u * u * u - 2.0 * u * u + u
+                val h01 = -2.0 * u * u * u + 3.0 * u * u
+                val curved = from * h00 + slope * ms * h10 + to * h01
+                // The curve cannot leave the two pages it is travelling between, whatever the hand
+                // was doing when it let go.
+                val lo = kotlin.math.min(from, to).toDouble()
+                val hi = kotlin.math.max(from, to).toDouble()
+                setPos(curved.coerceIn(lo, hi).toFloat())
                 if (t < 1.0) {
                     postOnAnimation(this)
                 } else {
@@ -396,7 +441,8 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                         actualMs = lastSettleMs,
                         frames = frames,
                         worstGapMs = worstGap,
-                        restarts = restarts
+                        restarts = restarts,
+                        gaps = gaps
                     )
                     if (to > 0f) onOpened?.invoke() else onClosed?.invoke()
                     onSettled?.invoke(currentPage)

@@ -96,14 +96,28 @@ object NavTrace {
     ) {
         val atNs: Long = System.nanoTime()
 
-        /** Frames the move should have taken at 60Hz, for the ratio in the report. */
-        val plannedFrames: Int get() = if (plannedMs <= 0L) 0 else (plannedMs / 16L).toInt()
+        /** Frames the move should have taken on this display, for the ratio in the report. */
+        val plannedFrames: Int get() = if (plannedMs <= 0L) 0 else (plannedMs / frameMs.toLong()).toInt()
+
+        /** The worst gaps of the move, longest first, with the frame and the position they hit. */
+        var worst: List<Gap> = emptyList()
     }
+
+    /** One long frame: which frame of the move it was, how long, and where the page was. */
+    class Gap(val frame: Int, val ms: Long, val progress: Float)
 
     private const val KEEP_DECK = 40
     private val deckMoves = ArrayDeque<DeckMove>()
 
-    /** Called by the deck when a settle comes to rest. Cheap: a few longs, once per move. */
+    /**
+     * Called by the deck when a settle comes to rest. Cheap: a few longs, once per move.
+     *
+     * It also closes the activity-based [Step] a call site may have opened for this same move
+     * (openSettings calls begin() before asking the deck to move). That step waited for an activity
+     * to resume, which a deck move never does, so it used to sit until the 1500ms hard limit and
+     * close stamped "the page did not appear in time" with an open time of zero - the trace saying
+     * the move had failed when it had done nothing of the kind.
+     */
     fun deckSettled(
         fromPage: Int,
         toPage: Int,
@@ -112,13 +126,23 @@ object NavTrace {
         actualMs: Long,
         frames: Int,
         worstGapMs: Long,
-        restarts: Int
+        restarts: Int,
+        gaps: List<Gap> = emptyList()
     ) {
         if (!enabled) return
+        val step = live
+        if (step != null && step.resumeNs == 0L) {
+            step.resumeNs = System.nanoTime()
+            step.entered = step.target
+            step.note = "دكة"
+            finish(step)
+        }
         synchronized(deckMoves) {
-            deckMoves.addLast(
-                DeckMove(fromPage, toPage, source, plannedMs, actualMs, frames, worstGapMs, restarts)
+            val move = DeckMove(
+                fromPage, toPage, source, plannedMs, actualMs, frames, worstGapMs, restarts
             )
+            move.worst = gaps.sortedByDescending { it.ms }.take(5)
+            deckMoves.addLast(move)
             while (deckMoves.size > KEEP_DECK) deckMoves.removeFirst()
         }
     }
@@ -135,8 +159,17 @@ object NavTrace {
     @JvmField
     var enabled: Boolean = true
 
-    /** A dropped frame is a gap this long: past one 60Hz beat plus the frame's own budget. */
-    private const val DROP_MS = 25L
+    /**
+     * A dropped frame is a gap past this much. It is worked out from the display's own refresh
+     * rate (1.6 frames of it), not from a 60Hz constant: on a 120Hz phone the old 25ms called two
+     * whole missed frames a clean run, and on a 90Hz one it called a single long frame a drop.
+     */
+    @Volatile
+    private var dropMs: Long = 27L
+
+    /** The display's own frame interval, for the report and for the ratio below. */
+    @Volatile
+    private var frameMs: Float = 16.7f
 
     /** If no page resumes (a move that goes nowhere), the record still closes at this point. */
     private const val HARD_LIMIT_MS = 1_500L
@@ -167,6 +200,14 @@ object NavTrace {
     /** Called once from the application, so settings can be read without a context at every move. */
     fun install(context: Context) {
         app = context.applicationContext
+        runCatching {
+            val mgr = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            val hz = mgr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
+            if (hz > 1f) {
+                frameMs = 1000f / hz
+                dropMs = (frameMs * 1.6f).toLong()
+            }
+        }
     }
 
     // ------------------------------------------------------------------ routes and windows
@@ -289,7 +330,7 @@ object NavTrace {
             if (lastFrameNs != 0L) {
                 val gapMs = (frameTimeNanos - lastFrameNs) / 1_000_000L
                 step.frames++
-                if (gapMs > DROP_MS) step.drops++
+                if (gapMs > dropMs) step.drops++
                 if (gapMs > step.worstGapMs) step.worstGapMs = gapMs
             }
             lastFrameNs = frameTimeNanos
@@ -442,7 +483,10 @@ object NavTrace {
         sb.appendLine("- الحركة بتتسجل من لحظة القرار: ضغط الزر لحظة رفع الصباع، والسحب لحظة ما الإصبع")
         sb.appendLine("  يعدي مسافة القرار (قبل ما يترفع، لأن الصفحة بتتحرك تحت الصباع).")
         sb.appendLine("- الفريمات متعددة من ساعة العرض نفسها (Choreographer) من أول فريم بعد ظهور")
-        sb.appendLine("  الصفحة لحد آخر فريم في الحركة. الفريم الضايع = فجوة أكبر من ${DROP_MS}مللي.")
+        sb.appendLine(
+            "  الصفحة لحد آخر فريم في الحركة. الفريم الضايع = فجوة أكبر من ${dropMs}مللي " +
+                "(1.6 فريم من ${"%.1f".format(Locale.US, frameMs)}مللي)."
+        )
         sb.appendLine("- عدد النوافذ = الأنشطة الحية وقت القرار، مش الأنشطة اللي في الـback stack بس.")
         sb.appendLine("")
         val all = history()
@@ -476,7 +520,10 @@ object NavTrace {
         val restarts = if (m.restarts > 0) " · اتعادت ${m.restarts}" else ""
         return "$index) $time  صفحة ${m.fromPage} → ${m.toPage}  [${m.source.label}]  " +
             "${m.actualMs} مللي (مخطط ${m.plannedMs}) · فريمات ${m.frames}/${m.plannedFrames} " +
-            "(${"%.2f".format(Locale.US, ratio)}×) · أسوأ فجوة ${m.worstGapMs} مللي" + restarts
+            "(${"%.2f".format(Locale.US, ratio)}×) · أسوأ فجوة ${m.worstGapMs} مللي" + restarts +
+            if (m.worst.isEmpty()) "" else "\n     " + m.worst.joinToString(" · ") {
+                "فريم ${it.frame} ${it.ms}مللي عند ${"%.2f".format(Locale.US, it.progress)}"
+            }
     }
 
     private fun format(index: Int, s: Step): String {
