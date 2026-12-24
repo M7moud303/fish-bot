@@ -31,7 +31,16 @@ data class FlowStep(
      * library's, not the row's own copy; the ref says which entry it came from so the log can name
      * it and so the library can be updated in one place. Null on a step only this event has.
      */
-    val ref: String? = null
+    val ref: String? = null,
+    /**
+     * Where on the screen the step's picture was found, and where he pressed inside it, both in the
+     * screen's own pixels at teach time. They are what tells one event's shape from another's when
+     * the pictures have been reskinned: the geometry stays, the art does not.
+     */
+    val matchX: Float = 0f,
+    val matchY: Float = 0f,
+    val pressX: Float = 0f,
+    val pressY: Float = 0f
 )
 
 /**

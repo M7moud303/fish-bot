@@ -307,31 +307,42 @@ object EventRows {
      * A row carries more than its steps: how it has run, whether it is under review, why it last
      * stopped. Those are written by EventStore, not here, and rebuilding the object from a fixed
      * set of fields quietly deleted them every time a name, a switch or one side was saved.
+     *
+     * The read that keeps them happens inside the same lock as the write. It used to read the file,
+     * merge in memory, and then write the result: anything EventStore wrote between those two steps
+     * - a success note, a failure count, a bench decision - was read before it landed and written
+     * away after it. Losing a note is smaller than losing a step, but the bench circuit breaker
+     * counts those notes, so an under-count puts a failing row back in the queue.
      */
     private fun write(context: Context, rowId: String, json: JSONObject, accountId: String): Boolean = try {
         val file = rowFile(context, rowId, accountId)
-        file.parentFile?.mkdirs()
-        file.writeJsonAtomic(merge(file, json).toString(2))
+        val ok = writeOne(file, json)
         // And the one shared folder, so a row taught now is already where every account reads it.
-        runCatching {
-            val shared = File(SharedStore.windowDir(context), "$rowId.json")
-            shared.writeJsonAtomic(merge(shared, json).toString(2))
-        }
-        true
+        runCatching { writeOne(File(SharedStore.windowDir(context), "$rowId.json"), json) }
+        ok
     } catch (e: Exception) {
         false
     }
 
-    /** [fresh] wins on every key it names; every other key already in [file] is kept as it was. */
-    private fun merge(file: File, fresh: JSONObject): JSONObject {
-        val kept = try {
-            if (file.isFile) JSONObject(file.readText()) else null
+    /**
+     * One file, changed in place when it exists and written whole when it does not. Both halves
+     * happen under that file's lock.
+     */
+    private fun writeOne(file: File, fresh: JSONObject): Boolean {
+        file.parentFile?.mkdirs()
+        if (file.updateJsonAtomic { current -> keepUnnamed(current, fresh) }) return true
+        // Missing, or a file that cannot be parsed: there is nothing to keep, so it is written whole.
+        return try {
+            file.writeJsonAtomic(fresh.toString(2))
+            true
         } catch (e: Exception) {
-            null
-        } ?: return JSONObject(fresh.toString())
-        val out = JSONObject(kept.toString())
-        for (key in fresh.keys()) out.put(key, fresh.get(key))
-        return out
+            false
+        }
+    }
+
+    /** [fresh] wins on every key it names; every other key already in the document is kept. */
+    private fun keepUnnamed(current: JSONObject, fresh: JSONObject) {
+        for (key in fresh.keys()) current.put(key, fresh.get(key))
     }
 
     private fun dir(context: Context, accountId: String) = File(AccountStore.dir(context, accountId), "window")
@@ -368,7 +379,13 @@ object EventRows {
                     },
                     repeat = o.optBoolean("repeat", false),
                     threshold = o.optDouble("threshold", 0.86).coerceIn(0.5, 0.99),
-                    ref = ref
+                    ref = ref,
+                    // Written since the proof work landed, and dropped here until now: a row read
+                    // back lost the point it was pressed at.
+                    matchX = o.optDouble("matchX", 0.0).toFloat(),
+                    matchY = o.optDouble("matchY", 0.0).toFloat(),
+                    pressX = o.optDouble("x", 0.0).toFloat(),
+                    pressY = o.optDouble("y", 0.0).toFloat()
                 )
             )
         }
