@@ -27,7 +27,7 @@ class BlurPageSurface(context: Context) : View(context) {
     // His rule, in his words: the page behind must read as a page, and its text must not be
     // readable. The blur stays strong - that is what makes the words unreadable - and the tint is
     // light enough for the page's own shapes to show through it.
-    private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x8A14171C.toInt() }
+    private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x7314171C.toInt() }
     private val src = Rect()
     private val dst = RectF()
 
@@ -37,7 +37,7 @@ class BlurPageSurface(context: Context) : View(context) {
         val now = System.currentTimeMillis()
         if (now - lastCaptureAt < 120L) return
         lastCaptureAt = now
-        val fresh = CardBlur.captureView(under, this, 6)
+        val fresh = CardBlur.captureView(under, this, 5)
         if (fresh != null) {
             bitmap?.recycle()
             bitmap = fresh
