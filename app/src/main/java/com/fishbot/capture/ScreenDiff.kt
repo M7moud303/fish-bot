@@ -24,7 +24,6 @@ object ScreenDiff {
 
     private const val COLS = 24
     private const val ROWS = 48
-    private const val CELL_THRESHOLD = 26
     private const val MIN_CHANGED_FRACTION = 0.002f
     private const val MAX_CHANGED_FRACTION = 0.30f
     private const val MAX_BOX_FRACTION = 0.45f
@@ -40,6 +39,8 @@ object ScreenDiff {
         val cw = (w / COLS).coerceAtLeast(1)
         val ch = (h / ROWS).coerceAtLeast(1)
         val cells = COLS * ROWS
+        // Never lower than the fixed floor, never lower than what this screen does on its own.
+        val limit = NoiseFloor.threshold()
         var changed = 0
         var minX = COLS
         var minY = ROWS
@@ -53,7 +54,7 @@ object ScreenDiff {
                 if (x0 >= w || y0 >= h) continue
                 val x1 = (x0 + cw).coerceAtMost(w)
                 val y1 = (y0 + ch).coerceAtMost(h)
-                if (differs(before, after, x0, y0, x1, y1)) {
+                if (differs(before, after, x0, y0, x1, y1, limit)) {
                     changed++
                     if (col < minX) minX = col
                     if (col > maxX) maxX = col
@@ -81,7 +82,7 @@ object ScreenDiff {
         return Result(cx, cy, changed, cells, "")
     }
 
-    private fun differs(a: Bitmap, b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
+    private fun differs(a: Bitmap, b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, limit: Int): Boolean {
         val stepX = ((x1 - x0) / 3).coerceAtLeast(1)
         val stepY = ((y1 - y0) / 3).coerceAtLeast(1)
         var x = x0
@@ -93,7 +94,7 @@ object ScreenDiff {
                 val dr = kotlin.math.abs((p shr 16 and 0xFF) - (q shr 16 and 0xFF))
                 val dg = kotlin.math.abs((p shr 8 and 0xFF) - (q shr 8 and 0xFF))
                 val db = kotlin.math.abs((p and 0xFF) - (q and 0xFF))
-                if (dr + dg + db > CELL_THRESHOLD) return true
+                if (dr + dg + db > limit) return true
                 y += stepY
             }
             x += stepX
