@@ -417,14 +417,13 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
             return
         }
         val distance = kotlin.math.abs(to - from)
-        // Time is proportional to what is left, so a short flick settles quickly.
-        val ms = (60 + 200 * distance).toLong()
-        // Pages per millisecond, capped at 2.2x the average speed of this move: a release can
-        // carry the page out at the speed of the hand, but it cannot throw it past where it is
-        // going and then hold it there waiting for the clock.
-        val maxSlope: Double = if (ms > 0) 2.2 * distance.toDouble() / ms.toDouble() else 0.0
+        // Time is the distance, less whatever the hand was already doing when it let go.
+        val ms = settleMs(distance, releaseVelocity, width.toFloat())
+        // Pages per millisecond, capped where the curve would otherwise reach the page it is going
+        // to before the clock does and then hold it there waiting - the stop-then-wait he feels.
+        val cap: Double = maxSlope(distance, ms)
         val slope: Double = if (width > 0) {
-            (releaseVelocity / 1000.0 / width.toDouble()).coerceIn(-maxSlope, maxSlope)
+            (releaseVelocity / 1000.0 / width.toDouble()).coerceIn(-cap, cap)
         } else 0.0
         val start = System.nanoTime()
         var frames = 0
@@ -456,13 +455,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 lastFrame = now
                 frames++
                 val t = ((now - start) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
-                // Cubic from the release speed to rest: h00*from + h10*(slope*T) + h01*to. With no
-                // release speed it opens at zero and closes at zero - no kick either end.
-                val u = t
-                val h00 = 2.0 * u * u * u - 3.0 * u * u + 1.0
-                val h10 = u * u * u - 2.0 * u * u + u
-                val h01 = -2.0 * u * u * u + 3.0 * u * u
-                val curved = from * h00 + slope * ms * h10 + to * h01
+                // Cubic from the release speed to rest. With no release speed it opens at zero and
+                // closes at zero - no kick either end.
+                val curved = curveAt(from, to, slope, ms, t)
                 // The curve cannot leave the two pages it is travelling between, whatever the hand
                 // was doing when it let go.
                 val lo = kotlin.math.min(from, to).toDouble()
@@ -599,6 +594,64 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
         /** How far a flick must have carried the page before its speed is allowed to decide. */
         private const val FLICK_MIN_PROGRESS = 0.15f
+
+        /**
+         * The fastest the release curve may start, in multiples of the move's own average speed.
+         *
+         * Three is where the cubic reaches the page it is going to at the same moment the clock
+         * does: at 3.0 the last frame and the landing are the same instant, and the curve never
+         * passes the page. Past three it arrives early and has to be held there, which is a visible
+         * stop before the landing. It used to be 2.2 - a third below the boundary - so a hard flick
+         * was braked at the start for nothing.
+         */
+        private const val MAX_SLOPE = 3.0
+
+        /** How much of a settle's time a flick at full speed is allowed to take away. */
+        private const val FLICK_TIME_CUT = 0.45
+
+        /** The hand speed a flick is measured against: twelve pages a second. */
+        private const val FLICK_REF_PAGES = 12.0
+
+        /** The shortest settle, so even a violent flick is a move rather than a jump. */
+        private const val MIN_SETTLE_MS = 60.0
+
+        /**
+         * How long a settle takes: the distance sets it, the hand takes some of it away.
+         *
+         * It used to be distance alone - 60ms plus 200ms a page, so 260ms for a full page however
+         * hard he threw it, with the release speed changing only the shape of the curve inside that
+         * fixed window. A flick and a careful drag took the same time, which is the half of "the
+         * deck does not take my flick" that a curve alone cannot fix.
+         */
+        fun settleMs(distance: Float, releaseVelocity: Float, width: Float): Long {
+            val base = 60.0 + 200.0 * distance
+            if (width <= 0f) return base.toLong()
+            val pagesPerSecond = kotlin.math.abs(releaseVelocity) / width.toDouble()
+            val cut = (pagesPerSecond / FLICK_REF_PAGES).coerceIn(0.0, 1.0) * FLICK_TIME_CUT
+            return (base * (1.0 - cut)).toLong().coerceAtLeast(MIN_SETTLE_MS.toLong())
+        }
+
+        /**
+         * The fastest the curve may start for a move of [distance] over [ms], in pages per
+         * millisecond: the overshoot boundary, expressed in the units the curve is drawn in.
+         */
+        fun maxSlope(distance: Float, ms: Long): Double =
+            if (ms > 0) MAX_SLOPE * distance.toDouble() / ms.toDouble() else 0.0
+
+        /**
+         * The release curve: where the page is [u] of the way through a move of [ms], from [from]
+         * to [to], leaving at [slope] pages per millisecond.
+         *
+         * A cubic Hermite, so the start has the hand's speed and the end has none. Pulled out as a
+         * function so the cap above can be tested for what it claims - that the curve stops at the
+         * page instead of passing it - rather than only asserted in a comment.
+         */
+        fun curveAt(from: Float, to: Float, slope: Double, ms: Long, u: Double): Double {
+            val h00 = 2.0 * u * u * u - 3.0 * u * u + 1.0
+            val h10 = u * u * u - 2.0 * u * u + u
+            val h01 = -2.0 * u * u * u + 3.0 * u * u
+            return from * h00 + slope * ms * h10 + to * h01
+        }
 
         /**
          * Where a released drag lands, as a function of the drag and nothing else.

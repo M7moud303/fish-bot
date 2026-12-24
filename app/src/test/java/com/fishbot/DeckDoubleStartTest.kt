@@ -144,6 +144,48 @@ class DeckDoubleStartTest {
     }
 
     /**
+     * A flick has to take less time than a careful drag, or the deck ignores the hand.
+     *
+     * The settle used to be distance alone: 60ms plus 200ms a page, so a full page took 260ms
+     * however hard he threw it, and the release speed only changed the shape of the curve inside
+     * that fixed window.
+     */
+    @Test
+    fun aFlickSettlesFasterThanACarefulDrag() {
+        val careful = com.fishbot.ui.PageDeck.settleMs(1f, 0f, 1080f)
+        val flick = com.fishbot.ui.PageDeck.settleMs(1f, 12000f, 1080f)
+        val violent = com.fishbot.ui.PageDeck.settleMs(1f, 99000f, 1080f)
+        assertEquals("a careful release takes the whole beat", 260L, careful)
+        assertTrue("a hard flick takes less: " + flick, flick < careful)
+        assertEquals("and a violent one still moves rather than jumps", 143L, violent)
+        assertEquals("a quarter page is quicker than a whole one", true,
+            com.fishbot.ui.PageDeck.settleMs(0.25f, 0f, 1080f) < careful)
+    }
+
+    /**
+     * The cap on the release curve is the curve's own boundary, not a round number.
+     *
+     * At the cap the page lands at the same moment the curve reaches it, so nothing is held; a
+     * faster start would pass the page and wait for the clock. The cap was 2.2, a third below that
+     * boundary, so a hard flick was braked at the start and then took the same 260ms anyway.
+     */
+    @Test
+    fun theFastestReleaseCurveNeverPassesThePageItIsGoingTo() {
+        val ms = com.fishbot.ui.PageDeck.settleMs(1f, 0f, 1080f)
+        val cap = com.fishbot.ui.PageDeck.maxSlope(1f, ms)
+        var atCap = 0.0
+        var pastCap = 0.0
+        var u = 0.0
+        while (u <= 1.0) {
+            atCap = Math.max(atCap, com.fishbot.ui.PageDeck.curveAt(0f, 1f, cap, ms, u))
+            pastCap = Math.max(pastCap, com.fishbot.ui.PageDeck.curveAt(0f, 1f, cap * 1.5, ms, u))
+            u += 0.01
+        }
+        assertTrue("at the cap the page is never passed: " + atCap, atCap <= 1.0001)
+        assertTrue("past the cap it would be: " + pastCap, pastCap > 1.0)
+    }
+
+    /**
      * The landing decision as a function of the drag alone - the specification, without a gesture.
      *
      * This is the case that took three wrong explanations to find: a back drag was measured in the
