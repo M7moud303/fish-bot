@@ -308,12 +308,21 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val originLoc = IntArray(2)
         contentSource?.getLocationInWindow(originLoc)
         val originY = if (contentSource != null) originLoc[1] else loc[1]
+        val originX = if (contentSource != null) originLoc[0] else loc[0]
+        // The capture is the whole document: draw() on a scrolling view does not apply its own
+        // scroll, the parent does. Without this the band showed the page's top on every scrolled
+        // frame - the same 720px error the card had, invisible only because a band at rest sits
+        // where scrollY is zero.
+        val scrolled = contentSource
+        val scrollY = (scrolled as? android.widget.ScrollView)?.scrollY ?: 0
+        val scrollX = (scrolled as? android.widget.ScrollView)?.scrollX ?: 0
         val scale = CardBlur.CAPTURE_SCALE
-        val topInBitmap = ((loc[1] - originY) * scale).toInt()
+        val topInBitmap = ((loc[1] - originY + scrollY) * scale).toInt()
             .coerceIn(0, (bmp.height - 1).coerceAtLeast(0))
         val bottomInBitmap = ((loc[1] - originY + h) * scale).toInt()
             .coerceIn(topInBitmap + 1, bmp.height)
-        src.set(0, topInBitmap, bmp.width, bottomInBitmap)
+        src.set(((loc[0] - originX + scrollX) * scale).toInt().coerceIn(0, bmp.width - 1),
+            topInBitmap, bmp.width, bottomInBitmap)
         dst.set(0, 0, w, h)
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         // Cut the band's top corners at the card's radius before anything is drawn, so the blur, the

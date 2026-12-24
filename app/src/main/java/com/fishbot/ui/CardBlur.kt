@@ -345,11 +345,16 @@ object CardBlur {
         val cropOk = sharedPage != null && !sharedPage.isRecycled && run {
             val hl = IntArray(2)
             host!!.getLocationInWindow(hl)
-            val cx = ((loc[0] - hl[0]) * PageGlass.SCALE).toInt()
-            val cy = ((loc[1] - hl[1]) * PageGlass.SCALE).toInt()
+            // draw() on a scrolling view does not apply its own scroll: the offset is applied by
+            // the parent when it draws the child, and here the child is drawn directly. So the
+            // capture is the whole document, not the visible strip, and the card's place in it is
+            // its window position plus how far the page has scrolled.
+            val cx = ((loc[0] - hl[0] + host!!.scrollX) * PageGlass.SCALE).toInt()
+            val cy = ((loc[1] - hl[1] + host!!.scrollY) * PageGlass.SCALE).toInt()
             val cw = (card.width * PageGlass.SCALE).toInt()
             val ch = (card.height * PageGlass.SCALE).toInt()
             lastCrop = "card=${loc[0]},${loc[1]} host=${hl[0]},${hl[1]} " +
+                "scroll=${host!!.scrollX},${host!!.scrollY} " +
                 "rect=$cx,$cy,${cx + cw},${cy + ch} page=${sharedPage.width}x${sharedPage.height}"
             cx >= 0 && cy >= 0 && cw > 0 && ch > 0 &&
                 cx + cw <= sharedPage.width && cy + ch <= sharedPage.height
@@ -358,9 +363,9 @@ object CardBlur {
             val page = sharedPage!!
             val hLoc = IntArray(2)
             host!!.getLocationInWindow(hLoc)
-            val x = ((loc[0] - hLoc[0]) * PageGlass.SCALE).toInt()
+            val x = ((loc[0] - hLoc[0] + host!!.scrollX) * PageGlass.SCALE).toInt()
                 .coerceIn(0, (page.width - 1).coerceAtLeast(0))
-            val y = ((loc[1] - hLoc[1]) * PageGlass.SCALE).toInt()
+            val y = ((loc[1] - hLoc[1] + host!!.scrollY) * PageGlass.SCALE).toInt()
                 .coerceIn(0, (page.height - 1).coerceAtLeast(0))
             val w = (card.width * PageGlass.SCALE).toInt()
                 .coerceIn(1, (page.width - x).coerceAtLeast(1))

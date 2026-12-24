@@ -302,8 +302,12 @@ class RowDrawable(
         val scale = 1f / PageGlass.SCALE
         glassMatrix.reset()
         glassMatrix.setScale(scale, scale)
+        // The capture is the whole document, because draw() on a scrolling view does not apply its
+        // own scroll - the parent does that when it draws the child. So the offset is the difference
+        // in window positions plus how far the page has scrolled.
         glassMatrix.postTranslate(
-            (hLoc[0] - vLoc[0]).toFloat(), (hLoc[1] - vLoc[1]).toFloat()
+            (hLoc[0] - vLoc[0] + host.scrollX).toFloat(),
+            (hLoc[1] - vLoc[1] + host.scrollY).toFloat()
         )
         shader.setLocalMatrix(glassMatrix)
         glassPaint.shader = shader
