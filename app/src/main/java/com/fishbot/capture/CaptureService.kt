@@ -205,48 +205,6 @@ class CaptureService : Service() {
         @Volatile var frameHeight: Int = 0
         @Volatile var costMs: Long = 0L
 
-        /** Fish the bot is allowed to catch this session, from config.json (10 to 20). */
-        @Volatile var catchLimit: Int = BotConfig.MIN_CATCH_LIMIT
-            private set
-
-        /** Reads the saved catch limit; called when capture starts so the gate is never stale. */
-        @JvmStatic
-        fun loadCatchLimit(context: Context) {
-            catchLimit = BotConfigLoader.load(context).catchLimit
-                .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
-        }
-
-        /** Stores a new catch limit and applies it to the running service immediately. */
-        @JvmStatic
-        fun setCatchLimit(context: Context, limit: Int): Boolean {
-            val value = limit.coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
-            if (!BotConfigLoader.setCatchLimit(context, value)) return false
-            catchLimit = value
-            activeService?.let { service -> service.config = service.config.copy(catchLimit = value) }
-            return true
-        }
-
-        /** Fish counted by the bot in the session running right now. */
-        @JvmStatic
-        fun catchesThisSession(): Int = SessionStats.liveCatches()
-
-        /**
-         * What the decision layer sees right now. The stored limit is only the fallback: the moment
-         * the screen reader publishes a catch limit, this returns that value instead, and nothing
-         * else has to change.
-         */
-        @JvmStatic
-        fun decisionInputs(): DecisionInputs = Decision.inputs(BotConfig(catchLimit = catchLimit))
-
-        /** True once the session has caught as many fish as the limit allows. */
-        @JvmStatic
-        fun limitReached(): Boolean =
-            !Decision.catchAllowed(decisionInputs(), SessionStats.liveCatches())
-
-        /** Every fishing tap asks this first, so the bot stops by itself at the limit. */
-        @JvmStatic
-        fun fishingAllowed(): Boolean = !limitReached()
-
         /** Turns recording mode on and resets the saved-frame counter. */
         @JvmStatic
         fun startRecording() {
@@ -914,10 +872,7 @@ class CaptureService : Service() {
                 }
                 false
             } else {
-                // Every tap asks the catch gate. Nothing counts catches yet, so it answers yes for
-                // now; the day the count exists, this is where the limit takes effect, and a tap
-                // path that skipped the gate would be the one hole in it.
-                service.tap(x, y, respectCatchLimit = true)
+                service.tap(x, y)
             }
         }, { stopSelf() })
         flowStatus = runner.status
@@ -978,8 +933,7 @@ class CaptureService : Service() {
                 TapGate.lastTapRefusal = "ticket"
                 false
             } else {
-                // Same gate as the autopilot's: a mode run does not get to skip it.
-                service != null && service.tap(x, y, respectCatchLimit = true)
+                service != null && service.tap(x, y)
             }
         }, {})
         flowStatus = live.status

@@ -538,13 +538,15 @@ class FishAccessibilityService : AccessibilityService() {
     // stop, all through CaptureService.abortRun / abortFromUserTouch.
 
 
-    /** A tap is a fishing action, so it is refused once the session has reached the catch limit. */
     /**
-     * Taps the screen. [respectCatchLimit] keeps the fishing catch-limit gate for the legacy fishing
-     * path; a profile flow passes false, because what it is allowed to touch is decided by the
-     * profile's own steps, not by a fishing number.
+     * Taps the screen.
+     *
+     * A profile flow decides what it is allowed to touch by its own steps; there is no fishing
+     * number in front of this any more. The catch-limit gate that used to sit here could never
+     * close - nothing in the app ever counted a catch - so it was removed rather than left looking
+     * like a promise.
      */
-    fun tap(x: Float, y: Float, durationMs: Long? = null, respectCatchLimit: Boolean = true): Boolean {
+    fun tap(x: Float, y: Float, durationMs: Long? = null): Boolean {
         // The last gate before a finger moves on his screen. Monitor mode and a stopped run both
         // refuse here even if a caller upstream made a mistake.
         if (TapGate.monitorOnly || !TapGate.runActive) return false
@@ -558,7 +560,6 @@ class FishAccessibilityService : AccessibilityService() {
         }
         TapGate.lastTapRefusal = ""
         if (!CaptureService.isAutopilotOn()) return false
-        if (respectCatchLimit && !CaptureService.fishingAllowed()) return false
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
         return swipe(x, y, x, y, duration)
     }

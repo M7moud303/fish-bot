@@ -44,7 +44,6 @@ import org.robolectric.annotation.GraphicsMode
  *
  *   - the play mark on a home row writes the pick (BotConfig.runEvent) that the autopilot reads;
  *   - the auto-play switch on a row's page writes the switch's own state (EventRows autoPlay);
- *   - the catch-limit plus/minus writes the limit (BotConfig catchLimit) the run obeys;
  *   - the bubble row writes the overlay preference (BubbleService bubble_on) it turns on.
  *
  * Nothing here is drawn and nothing is written outside the app's own folders, so it belongs in the
@@ -197,25 +196,11 @@ class PressWritesTest {
         )
     }
 
-    /** The catch-limit buttons: pressing one must store the limit, not only redraw it. */
-    @Test
-    fun theCatchLimitButtonWritesTheLimit() {
-        val root = laid(Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).create().get())
-        val before = BotConfigLoader.load(context).catchLimit
-        // The limit is clamped, so press towards the room that is left rather than into the wall.
-        val step = if (before >= BotConfig.MAX_CATCH_LIMIT) -1 else 1
-        val button = if (step > 0) R.id.btnCatchPlus else R.id.btnCatchMinus
-        val view = root.findViewById<View>(button)
-        assertNotNull("the catch-limit button is not on the settings page", view)
-
-        view.performClick()
-
-        assertEquals(
-            "the catch limit must be stored, not just shown",
-            before + step,
-            BotConfigLoader.load(context).catchLimit
-        )
-    }
+    /**
+     * The catch-limit plus/minus used to stand here: pressing one had to store the limit the run
+     * obeys. The buttons are gone, and so is the limit - nothing in the app counted a catch, so the
+     * number they stored could never stop a run. The case comes back with the reader.
+     */
 
     /**
      * The bubble row: pressing it must write the overlay preference it turns on.

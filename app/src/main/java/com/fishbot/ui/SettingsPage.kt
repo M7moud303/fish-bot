@@ -75,7 +75,6 @@ class SettingsPage(
     private lateinit var tvLargeTitle: TextView
     private lateinit var tvTagline: TextView
     private lateinit var configRows: LinearLayout
-    private lateinit var tvCatchLimitTitle: TextView
     private lateinit var tvSaveRateTitle: TextView
     private lateinit var swRecord: GlassSwitch
     private lateinit var swBubble: GlassSwitch
@@ -121,21 +120,11 @@ class SettingsPage(
     private lateinit var tvStatSessionsBest: TextView
 
     private lateinit var tvBubbleRemove: TextView
-    private lateinit var tvCatchLimit: TextView
-    private lateinit var btnCatchMinus: TextView
-    private lateinit var btnCatchPlus: TextView
-    private lateinit var tvCatchProgress: TextView
-    private lateinit var catchTableRows: LinearLayout
     private lateinit var tvLiveFps: TextView
     private lateinit var tvLiveSize: TextView
     private lateinit var tvLiveCost: TextView
     private lateinit var tvLiveSaved: TextView
     private lateinit var tvLiveSaveRate: TextView
-
-    /** Fish the bot may catch this session; 10 at the start, 20 fully upgraded. */
-    private var catchLimit = BotConfig.MIN_CATCH_LIMIT
-    private var catchLimitIsDefault = true
-    private var limitNoted = false
 
     private var seenErrorAt = 0L
     private var seenFrameAt = 0L
@@ -343,7 +332,6 @@ class SettingsPage(
             }
         }
         configRows = findViewById(R.id.configRows)
-        tvCatchLimitTitle = findViewById(R.id.tvCatchLimitTitle)
         tvSaveRateTitle = findViewById(R.id.tvSaveRateTitle)
         // Toggles take the water-glass track and thumb from his pack.
         for (sw in listOf(R.id.swRecord, R.id.swBubble, R.id.swAuto)) {
@@ -405,28 +393,15 @@ class SettingsPage(
         tvStatSessionsBest = findViewById(R.id.tvStatSessionsBest)
 
         tvBubbleRemove = findViewById(R.id.tvBubbleRemove)
-        tvCatchLimit = findViewById(R.id.tvCatchLimit)
-        btnCatchMinus = findViewById(R.id.btnCatchMinus)
-        btnCatchPlus = findViewById(R.id.btnCatchPlus)
-        tvCatchProgress = findViewById(R.id.tvCatchProgress)
-        catchTableRows = findViewById(R.id.catchTableRows)
         tvLiveFps = findViewById(R.id.tvLiveFps)
         tvLiveSize = findViewById(R.id.tvLiveSize)
         tvLiveCost = findViewById(R.id.tvLiveCost)
         tvLiveSaved = findViewById(R.id.tvLiveSaved)
         tvLiveSaveRate = findViewById(R.id.tvLiveSaveRate)
 
-        catchLimit = BotConfigLoader.load(this).catchLimit
-            .coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
-        catchLimitIsDefault = BotConfigLoader.isSettingDefault(this, "catchLimit")
         // The active game profile is what every other part of the page reads.
         GameProfiles.load(this)
-        CaptureService.loadCatchLimit(this)
-        renderCatchLimit()
-        renderCatchTable()
         renderConfigSettings()
-        btnCatchMinus.setOnClickListener { changeCatchLimit(-1) }
-        btnCatchPlus.setOnClickListener { changeCatchLimit(1) }
         tvBubbleRemove.setOnClickListener { removeBubbleFromScreen() }
 
         // Capture now lives on the 303 rectangle on the home page, so the button that only started
@@ -515,7 +490,7 @@ class SettingsPage(
         // something answers with the tick instead, so a toggle is felt as a toggle.
         listOf(
             btnPrimary, btnRate5s, btnRate3s, btnRate2s, btnRate1s, btnRateHalf,
-            btnCatchMinus, btnCatchPlus, tvBubbleRemove, tvStopFinal,
+            tvBubbleRemove, tvStopFinal,
             rowGallery, findViewById<View>(R.id.rowTree), rowA11y, rowOverlay, rowNotif
         ).forEach { com.iosfeel.IosMotion.applyPressEffect(it) }
         listOf(rowBubble, rowAuto, rowRecord).forEach {
@@ -641,7 +616,6 @@ class SettingsPage(
         tvLiveSaved.text = savedText
 
         updateSaveRateButtons()
-        refreshCatchLimit(running)
 
         val actionText = when {
             !running -> R.string.start_capture
@@ -844,127 +818,6 @@ class SettingsPage(
         showNote(getString(R.string.msg_bubble_removed))
     }
 
-    /** Steps the catch limit by [delta], saves it, and applies it to the running capture at once. */
-    private fun changeCatchLimit(delta: Int) {
-        val next = (catchLimit + delta).coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
-        if (next == catchLimit) return
-        if (!CaptureService.setCatchLimit(this, next)) {
-            Toast.makeText(this, R.string.catch_limit_failed, Toast.LENGTH_LONG).show()
-            return
-        }
-        catchLimit = next
-        catchLimitIsDefault = false
-        limitNoted = false
-        renderCatchLimit()
-        renderCatchTable()
-        showNote(getString(R.string.catch_limit_saved, next))
-        refresh()
-    }
-
-    private fun renderCatchLimit() {
-        if (!::tvCatchLimit.isInitialized) return
-        val isDefault = catchLimitIsDefault
-        tvCatchLimitTitle.text = if (isDefault) {
-            getString(R.string.setting_preliminary, getString(R.string.catch_limit_title))
-        } else {
-            getString(R.string.catch_limit_title)
-        }
-        tvCatchLimit.text = catchLimit.toString()
-        btnCatchMinus.alpha = if (catchLimit > BotConfig.MIN_CATCH_LIMIT) 1f else 0.3f
-        btnCatchPlus.alpha = if (catchLimit < BotConfig.MAX_CATCH_LIMIT) 1f else 0.3f
-    }
-
-    /** The default upgrade map is a visible estimate; each row can be edited in-app. */
-    private fun renderCatchTable() {
-        if (!::catchTableRows.isInitialized) return
-        catchTableRows.removeAllViews()
-        for (row in BotConfigLoader.loadCatchLimits(this)) {
-            val current = row.limit == catchLimit
-            val line = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
-                setPadding(dp(18), 0, dp(18), 0)
-                minimumHeight = dp(40)
-                isClickable = true
-                isFocusable = true
-                background = Surface.control(activity)
-                setOnClickListener { editCatchLimitRow(row) }
-            }
-            val upgrades = TextView(this).apply {
-                text = getString(R.string.setting_preliminary, row.upgrades.toString())
-                IosTypography.apply(this, Style.CAPTION)
-                setTextColor(getColor(if (current) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary))
-                layoutParams =
-                    LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            }
-            val limit = TextView(this).apply {
-                text = if (row.edited) row.limit.toString()
-                else getString(R.string.setting_preliminary, row.limit.toString())
-                IosTypography.apply(this, Style.CAPTION)
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(getColor(if (current) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary))
-                gravity = Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(
-                    dp(110), LinearLayout.LayoutParams.WRAP_CONTENT
-                )
-            }
-            line.addView(upgrades)
-            line.addView(limit)
-            catchTableRows.addView(line)
-        }
-    }
-
-    private fun editCatchLimitRow(row: CatchLimitRow) {
-        val levelInput = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(row.upgrades.toString())
-            setSingleLine(true)
-        }
-        val limitInput = EditText(this).apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
-            setText(row.limit.toString())
-            setSingleLine(true)
-        }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(24), dp(8), dp(24), 0)
-            addView(TextView(activity).apply {
-                text = getString(R.string.setting_upgrade_count)
-                setTextColor(getColor(dev.glasskit.R.color.secondary))
-            })
-            addView(levelInput)
-            addView(TextView(activity).apply {
-                text = getString(R.string.setting_catch_limit_value)
-                setTextColor(getColor(dev.glasskit.R.color.secondary))
-            })
-            addView(limitInput)
-        }
-        val dialogTitle = getString(R.string.setting_catch_limit_dialog)
-        val labeledTitle = if (row.edited) dialogTitle
-        else getString(R.string.setting_preliminary, dialogTitle)
-        // The app's own card, with the same validation and the same save call as before.
-        GlassDialog.custom(
-            this,
-            labeledTitle,
-            content = content,
-            positiveLabel = getString(R.string.setting_dialog_save)
-        ) {
-            val upgrades = levelInput.text.toString().trim().toIntOrNull()
-            val limit = limitInput.text.toString().trim().toIntOrNull()
-            if (upgrades == null || limit == null ||
-                !BotConfigLoader.setCatchLimitRow(this, row.upgrades, upgrades, limit)
-            ) {
-                Toast.makeText(this, R.string.settings_invalid, Toast.LENGTH_LONG).show()
-                false
-            } else {
-                renderCatchTable()
-                showNote(getString(R.string.settings_saved))
-                true
-            }
-        }
-    }
-
     private fun renderConfigSettings() {
         if (!::configRows.isInitialized) return
         configRows.removeAllViews()
@@ -1056,26 +909,6 @@ class SettingsPage(
                 showNote(getString(R.string.settings_saved))
                 true
             }
-        }
-    }
-
-    /** Session progress against the limit, and one note the first time the limit is reached. */
-    private fun refreshCatchLimit(running: Boolean) {
-        if (!::tvCatchProgress.isInitialized) return
-        val caught = CaptureService.catchesThisSession()
-        val limitLabel = if (catchLimitIsDefault) {
-            getString(R.string.setting_preliminary, catchLimit.toString())
-        } else {
-            catchLimit.toString()
-        }
-        tvCatchProgress.text = getString(R.string.catch_limit_progress, caught, limitLabel)
-        val full = running && CaptureService.limitReached()
-        tvCatchProgress.setTextColor(getColor(if (full) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary))
-        if (full && !limitNoted) {
-            limitNoted = true
-            showNote(getString(R.string.catch_limit_reached, limitLabel))
-        } else if (!full) {
-            limitNoted = false
         }
     }
 

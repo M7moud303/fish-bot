@@ -100,66 +100,22 @@ class PromisesTest {
         )
     }
 
-    // ---- 2. the catch limit he set ------------------------------------------------------------
+    // ---- 2. the catch limit he set: withdrawn -------------------------------------------------
 
     /**
-     * The gate's arithmetic: given a count, at the limit it closes (capture/CaptureService.kt:225).
+     * Ledger: S14. The row is gone from the app, not fixed.
      *
-     * Ledger: S14, arithmetic half only. Expected today: GREEN. This is not the promise and does
-     * not pretend to be: it manufactures the count by calling recordCatch itself, which nothing in
-     * the app does. What it protects is the meaning of "at the limit", so a fix for the real row
-     * cannot move it. The test below is the one that speaks for the promise.
+     * Two tests stood here. `theCatchLimitGateClosesAtTheLimit` manufactured a count by calling
+     * recordCatch itself, which nothing in the app did, and asserted that the gate closed at the
+     * limit. `theCatchLimitIsOnThePathAndSomethingCounts` scanned the sources to assert that
+     * something called recordCatch and that no tap opted out of the gate.
+     *
+     * Both described a promise the app could not keep: the reader that would have counted a catch
+     * had no callers, so the count was always zero and the gate was always open. The limit row, the
+     * gate on the tap path and the dead counter have been removed tonight, so there is no promise
+     * left to assert. The tests go with it, and they should come back with the reader - the reader
+     * that publishes the game's own catch count is what makes a limit mean anything.
      */
-    @Test
-    fun theCatchLimitGateClosesAtTheLimit() {
-        assertTrue(CaptureService.setCatchLimit(ctx, BotConfig.MIN_CATCH_LIMIT))
-        SessionStats.beginSession(ctx)
-        repeat(BotConfig.MIN_CATCH_LIMIT - 1) { SessionStats.recordCatch(0, 0) }
-        assertTrue("below the limit the bot may fish", CaptureService.fishingAllowed())
-        SessionStats.recordCatch(0, 0)
-        assertFalse("at the limit the gate must close", CaptureService.fishingAllowed())
-        SessionStats.endSession(ctx)
-    }
-
-    /**
-     * Promise: the limit he set is on the path that taps, and something counts what is caught.
-     *
-     * Ledger: S14, the whole row. Expected today: RED, on two independent counts.
-     *
-     * Both halves are needed or the feature is dead either way. `recordCatch` has no caller in
-     * app/src/main, so the count never moves and the gate can never close. And both tap call sites
-     * pass `respectCatchLimit = false`, so a count would not be consulted even if it moved. A test
-     * that only read the call sites would go green the moment someone flipped that flag, with the
-     * limit still decorative, which is the trap this test exists to avoid.
-     *
-     * A wiring test, and it says so. The end-to-end version needs a seam that does not exist yet:
-     * one function on the frame path that takes what the screen says a catch was and updates
-     * SessionStats, so a test can feed two frames and watch the gate close. That seam belongs to the
-     * bot track, in its file. When it lands, this test is replaced by that one, not deleted.
-     */
-    @Test
-    fun theCatchLimitIsOnThePathAndSomethingCounts() {
-        val sources = sourceFiles()
-        val counters = sources
-            .filter { it.name != "SessionStats.kt" }
-            .filter { f ->
-                f.readLines().any { l ->
-                    val t = l.trimStart()
-                    l.contains("recordCatch(") && !t.startsWith("*") && !t.startsWith("//")
-                }
-            }.map { it.name }
-        val optOuts = sources.flatMap { f ->
-            f.readLines().withIndex()
-                .filter { (_, l) -> l.contains(".tap(") && l.contains("respectCatchLimit = false") }
-                .map { (i, l) -> "${f.name}:${i + 1} ${l.trim()}" }
-        }
-        assertTrue(
-            "The limit cannot close if nothing counts, and it cannot bite if the taps opt out. " +
-                "Files in app/src/main that call recordCatch: $counters. " +
-                "Taps that pass respectCatchLimit = false: $optOuts",
-            counters.isNotEmpty() && optOuts.isEmpty()
-        )
-    }
 
     // ---- 3. the delete button ------------------------------------------------------------------
 
