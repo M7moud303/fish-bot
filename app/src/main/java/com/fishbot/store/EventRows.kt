@@ -30,10 +30,20 @@ data class EventRow(
     val names: List<String> = emptyList(),
     val path: List<FlowStep> = emptyList(),
     val play: List<FlowStep> = emptyList(),
-    val autoPlay: Boolean = false,
+    /**
+     * Whether the bot may run this row on its own. On unless he turned it off.
+     *
+     * His words were «و اربطهم كلهم بالبوت الاوتو عشان مش كل حدث يقف لوحده» - connect them all to
+     * the auto bot so each event does not sit on its own - so teaching a row switches it on. The
+     * switch is still there for him to turn one off, and [autoPlayChosen] is what tells a deliberate
+     * off apart from a value nobody ever set.
+     */
+    val autoPlay: Boolean = true,
     val pathNotes: List<StepNote> = emptyList(),
     val playNotes: List<StepNote> = emptyList(),
     val updatedAt: Long = 0L,
+    /** True once he has set the switch himself; until then the switch follows the default. */
+    val autoPlayChosen: Boolean = false,
     /** Failed the last three runs in a row: it needs a fresh teach before it runs again. */
     val benched: Boolean = false,
     /** What the last run stopped on, in his words, or empty when the last run was fine. */
@@ -198,7 +208,9 @@ object EventRows {
             .put("id", rowId)
             .put("name", name.ifBlank { current?.name ?: rowId })
             .put("updatedAt", System.currentTimeMillis())
-            .put("autoPlay", current?.autoPlay ?: false)
+            // Teaching switches the row on - he asked for every event to be connected to the auto
+            // bot - unless he turned this one off himself, which is the one case worth keeping.
+            .put("autoPlay", if (current?.autoPlayChosen == true) current.autoPlay else true)
             .put(if (kind == KIND_PATH) "path" else "play", array)
         val saved = write(context, rowId, json, accountId)
         // A fresh teach is the fix for a benched row, so it clears the streak and puts it back in play.
@@ -214,6 +226,8 @@ object EventRows {
         val allowed = on && current.playTaught
         return change(context, rowId, accountId, create = false) { json ->
             json.put("autoPlay", allowed)
+            // A decision he made, so a later teach does not quietly switch it back on.
+            json.put("autoPlayChosen", true)
         }
     }
 
@@ -224,7 +238,7 @@ object EventRows {
             json.put("id", rowId)
             json.put("name", name)
             json.put("updatedAt", now)
-            if (!json.has("autoPlay")) json.put("autoPlay", false)
+            if (!json.has("autoPlay")) json.put("autoPlay", true)
             if (!json.has("path")) json.put("path", JSONArray())
             if (!json.has("play")) json.put("play", JSONArray())
         }
@@ -290,7 +304,8 @@ object EventRows {
         return change(context, rowId, accountId, create = false) { json ->
             json.put("updatedAt", now)
             if (side == KIND_PATH) json.put("path", JSONArray()) else json.put("play", JSONArray())
-            if (side == KIND_PLAY) json.put("autoPlay", false)
+            // Nothing is written about the switch here any more: with no steps inside there is
+            // nothing to play either way, and writing "off" would read as a decision he made.
         }
     }
 
@@ -378,7 +393,10 @@ object EventRows {
             names = names(json.optJSONArray("names")),
             path = steps(context, json.optJSONArray("path")),
             play = steps(context, json.optJSONArray("play")),
-            autoPlay = json.optBoolean("autoPlay", false),
+            autoPlayChosen = json.optBoolean("autoPlayChosen", false),
+            // A value nobody chose is not a decision: rows taught before this existed carry
+            // autoPlay=false because the old code wrote the default, and they are on now.
+            autoPlay = if (json.optBoolean("autoPlayChosen", false)) json.optBoolean("autoPlay", true) else true,
             pathNotes = notes(json.optJSONArray("path")),
             playNotes = notes(json.optJSONArray("play")),
             updatedAt = json.optLong("updatedAt", 0L),
