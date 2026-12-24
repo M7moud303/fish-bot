@@ -56,8 +56,39 @@ No layout file: every row is built in `HomeActivity`. All of them wear `Surface.
 The card is the button on this page: it is the same width, the same height floor and the same
 material as the rows, and nothing floats over it.
 
-## Browse and gallery pages
+## Browse page
 
-Built in `BrowsePage` and `GalleryPage`. Every row is `Surface.row`; chips and the top pill are
-`Surface.pill` (999dp, full round on the short side); number tiles are `Surface.disc`. The gallery
-thumbnails carry no background of their own - the image is the control.
+Built in `BrowsePage`, one render method per level, and the level decides what is on the page:
+`LEVEL_TREE` (the tree), `LEVEL_ACCOUNT` (one account), `LEVEL_MODES` (the game modes for that
+account), `LEVEL_MODE` (one mode), `LEVEL_ROW` (one recorded event). Every row is `Surface.row`;
+chips and the add-account control are `Surface.pill`; the number tiles and the overflow control are
+`Surface.disc`; the teach control is `Surface.gold`.
+
+| control | level | material | what it does | where it goes | verified |
+| --- | --- | --- | --- | --- | --- |
+| add account (`+ إضافة حساب`) | tree | `Surface.pill` | adds an account | the account level for it | |
+| account tile | tree | `Surface.row` | `open(LEVEL_ACCOUNT, accountId)` | that account | |
+| overflow (`⋯`) | tree | `Surface.disc` | `accountMenu(accountId)` | a menu | |
+| teach control | account | `Surface.gold` | `startIdentityTeach(accountId)` | the on-screen teaching flow | |
+| game modes row | account | `Surface.row` | `open(LEVEL_MODES, accountId)` | the modes list | |
+| node row | tree | `Surface.row` | opens the node | the row level | |
+| event card | tree/account | `Surface.row` | `openRow(accountId, row.id)` | that event | |
+| run inside the event | row | `Surface.row` | `runRow(rowId)` | runs it; warns if the steps were never taught | |
+| mode row | modes | `Surface.row` | `openMode(accountId, mode.id)` | that mode | |
+| run inside the mode | mode | `Surface.row` | runs it; warns if not taught | - | |
+
+## Gallery page
+
+Built in `GalleryPage`, with its own layout (`galleryRoot`) rather than the shared one.
+
+| control | material | what it does | where it goes | verified |
+| --- | --- | --- | --- | --- |
+| back | layout chip | `closePage(source = TAP)` | the page under it | |
+| system gallery | layout chip | `btnSystemGallery` | the phone's own gallery app | |
+| clear all | layout chip | `confirmClearAll()` | a confirmation first | |
+| delete selected | layout chip | `deleteSelected()` | deletes the chosen pictures | |
+| cancel selection | layout chip | `leaveSelectionMode()` | back to browsing | |
+| filter chip | `Surface.pill` | filters by event | - | |
+| thumbnail | none - the image is the control | selects it, or opens it | the viewer | |
+
+Nothing on either page was checked against a render for this file yet; that is the next pass.
