@@ -100,6 +100,7 @@ android {
                 excludeTestsMatching("com.fishbot.Shot213Test")
                 excludeTestsMatching("com.fishbot.ShotDeckTest")
                 excludeTestsMatching("com.fishbot.ShotGoldTest")
+                excludeTestsMatching("com.fishbot.ShotGlassTest")
                 excludeTestsMatching("com.fishbot.ShotHomeTest")
                 excludeTestsMatching("com.fishbot.ShotPagesTest")
                 excludeTestsMatching("com.fishbot.ShotSwitchTest")

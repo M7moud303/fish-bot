@@ -819,16 +819,32 @@ class HomeActivity : Activity(), PageHost {
         val card = cardOverlay.getChildAt(cardOverlay.childCount - 1)
         val realHeight = if (card.height > 0) card.height else height
 
-        // The list starts at the card's bottom edge, so a scrolled row can never appear above the
-        // card. The rows still pass under it - the band below the card is where they go.
-        // The column's own top padding is subtracted because it is space the page already had: with
-        // the column starting at the card's bottom, that padding became a dead band of its own.
-        val columnTop = top + realHeight - root.paddingTop
+        // The list runs under the card now instead of stopping at its bottom edge. It used to start
+        // at the card's bottom, which is why the glass could only ever photograph an empty page: no
+        // row was behind it, at rest or while scrolling. The scroll begins at the page's top and the
+        // column's own top padding is what puts the first row below the card at rest, so a row
+        // scrolled up travels behind the glass and the blur has something to show.
         (pageScroll.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            if (lp.topMargin != columnTop) {
-                lp.topMargin = columnTop
+            if (lp.topMargin != 0) {
+                lp.topMargin = 0
                 pageScroll.layoutParams = lp
             }
+        }
+        // The column's top padding is the card's bottom edge, measured from the scroll's own content
+        // top: the scroll's padding already moves the column down, so it comes off this number.
+        val columnTop = (top + realHeight - pageScroll.paddingTop).coerceAtLeast(0)
+        (pageScroll.getChildAt(0) as? View)?.let { column ->
+            if (column.paddingTop != columnTop) {
+                column.setPadding(
+                    column.paddingLeft, columnTop, column.paddingRight, column.paddingBottom
+                )
+            }
+        }
+        // The rounded cut belonged to the list's old top edge, which was the card's bottom. The list
+        // starts at the page's top now and that edge is behind the card, so the cut is off: it would
+        // only shave the corners of rows nobody can see.
+        (pageScroll as? com.fishbot.ui.RoundedTopScrollView)?.let {
+            if (it.topRadiusPx != 0f) it.topRadiusPx = 0f
         }
     }
 

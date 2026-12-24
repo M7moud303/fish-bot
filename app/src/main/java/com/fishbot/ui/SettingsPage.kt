@@ -218,10 +218,22 @@ class SettingsPage(
         // this margin was a change in the wrong direction and it is reverted until he picks what the
         // pinned card should be - glass, opaque, or a solid core with a glass rim.
         underCardFog?.cardBottomPx = (top + height).toFloat()
-        // The list is clipped to the card's bottom edge: nothing can draw above the card.
+        // The list runs under the card instead of stopping at its bottom edge: a row scrolled up
+        // passes behind the glass, which is the only way the card's blur has anything to show. The
+        // column's own top padding is what puts the first row below the card at rest.
         (mainScrollView.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
-            lp.topMargin = top + height
-            mainScrollView.layoutParams = lp
+            if (lp.topMargin != 0) {
+                lp.topMargin = 0
+                mainScrollView.layoutParams = lp
+            }
+        }
+        val columnTop = (top + height - mainScrollView.paddingTop).coerceAtLeast(0)
+        (mainScrollView.getChildAt(0) as? android.view.View)?.let { column ->
+            if (column.paddingTop != columnTop) {
+                column.setPadding(
+                    column.paddingLeft, columnTop, column.paddingRight, column.paddingBottom
+                )
+            }
         }
         if (!pinWired) {
             pinWired = true
@@ -237,6 +249,14 @@ class SettingsPage(
                 (28 * density).toInt()
             (banner.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
                 if (it.topMargin != settled) { it.topMargin = settled; banner.layoutParams = it }
+            }
+            (mainScrollView.getChildAt(0) as? android.view.View)?.let { column ->
+                val want = (settled + height - mainScrollView.paddingTop).coerceAtLeast(0)
+                if (column.paddingTop != want) {
+                    column.setPadding(
+                        column.paddingLeft, want, column.paddingRight, column.paddingBottom
+                    )
+                }
             }
             (underCardFog?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let {
                 val wanted = EdgeFogView.regionHeightPx(density, settled, height)

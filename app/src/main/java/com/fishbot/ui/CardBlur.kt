@@ -176,6 +176,18 @@ object CardBlur {
         }
         // First frame: the page is laid out, so the capture is worth taking.
         card.post { capture(holder, force = true) }
+        // The first capture can land on a frame the page has not finished painting: the list is laid
+        // out but its rows are not drawn yet, and the card would carry that half-drawn frame for as
+        // long as nothing else moves. One frame later it is the real page.
+        card.postDelayed({ capture(holder, force = true) }, 64L)
+    }
+
+    /** Takes a capture now for every card on this activity. For the render harness, not the app. */
+    @JvmStatic
+    fun forceCapture(activity: Activity) {
+        holders.toList().forEach { h ->
+            if (h.card.get()?.context === activity) capture(h, force = true)
+        }
     }
 
     /** A scroll is under way: the card holds what it has until the page stops. */
@@ -208,19 +220,35 @@ object CardBlur {
         val sheen = holder.sheen.get() ?: return
         if (card.width <= 0 || card.height <= 0) return
         val activity = card.context as? Activity ?: return
-        val root = activity.window?.decorView ?: return
+        val root = activity.window?.decorView
+        val host = holder.host.get()?.takeIf { it.width > 0 && it.height > 0 }
+        // A host is enough on its own: the list draws without a window, which is what lets a render
+        // show the glass instead of a flat plate.
+        if (root == null && host == null) return
         val loc = IntArray(2)
-        val rootLoc = IntArray(2)
         card.getLocationInWindow(loc)
-        root.getLocationInWindow(rootLoc)
-        if (loc[0] - rootLoc[0] < 0 || loc[1] - rootLoc[1] < 0) return
+        if (root != null) {
+            val rootLoc = IntArray(2)
+            root.getLocationInWindow(rootLoc)
+            if (loc[0] - rootLoc[0] < 0 || loc[1] - rootLoc[1] < 0) return
+        }
 
-        val smallW = (root.width * CARD_SCALE).toInt().coerceAtLeast(1)
-        val smallH = (root.height * CARD_SCALE).toInt().coerceAtLeast(1)
-        // The card's own rectangle, in the root's coordinates. The capture is cropped to it, so the
+        // The list is what shows through the card, so the list is what gets photographed. The whole
+        // window used to be, and everything else in the window came with it: the page's top fog band
+        // is drawn over the card's own rectangle, so whatever that band draws lands inside the card's
+        // glass - which is a band of light across the card's top that no render reproduces, because
+        // the harness has views but no window. The list is also the only thing that can be behind the
+        // card, so the card's rectangle of the list is exactly the glass.
+        val host = holder.host.get()?.takeIf { it.width > 0 && it.height > 0 }
+        val source: View = host ?: root ?: return
+        val sourceLoc = IntArray(2)
+        source.getLocationInWindow(sourceLoc)
+        val smallW = (source.width * CARD_SCALE).toInt().coerceAtLeast(1)
+        val smallH = (source.height * CARD_SCALE).toInt().coerceAtLeast(1)
+        // The card's own rectangle, in the source's coordinates. The capture is cropped to it, so the
         // glass shows the pixels that are actually behind the card and nothing else.
-        val cardLeft = loc[0] - rootLoc[0]
-        val cardTop = loc[1] - rootLoc[1]
+        val cardLeft = loc[0] - sourceLoc[0]
+        val cardTop = loc[1] - sourceLoc[1]
         val bitmap = runCatching {
             val page = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(page)
@@ -228,7 +256,7 @@ object CardBlur {
             // The card must not photograph itself: for the length of this draw it is invisible.
             val alpha = card.alpha
             card.alpha = 0f
-            runCatching { root.draw(canvas) }
+            runCatching { source.draw(canvas) }
             card.alpha = alpha
             // No scrim: the blur is the whole treatment. A 90-alpha black wash over the capture
             // was there to make the gold light read on a bright page, and it dulled the glass.
