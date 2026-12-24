@@ -1,0 +1,149 @@
+package com.fishbot.learn
+
+import com.fishbot.learn.AttemptHistory.Health
+
+/**
+ * The one thing the app is allowed to suggest about a threshold: make it stricter.
+ *
+ * A stale template does not need a lower threshold, it needs a new picture. The measurement that
+ * settled this: after a reskin, a shipped template scored 0.53 to 0.59 against the new art. At 0.5
+ * it found three hits and also matched a different item and clicked it; at 0.6 it found nothing. Six
+ * hundredths separate "finds nothing" from "finds the wrong thing". A threshold lowered to keep an
+ * old picture alive is a threshold lowered into that band, so this policy never lowers one, however
+ * much evidence says a step is missing.
+ *
+ * What it does instead is the other direction. A miss that came close to the line is the step
+ * drifting - a small change in the game, a phone rendering it slightly differently - and the answer
+ * is to raise the line above where the misses now reach, as long as every real hit still clears it
+ * with room to spare. When no number can separate the misses from the hits, it says so and asks for
+ * a new picture instead of inventing a number.
+ *
+ * A proposal is never applied here. It is shown to him with the evidence, and the value he accepts
+ * is what a run reads. The numbers below are limits on what may be proposed, not what may happen.
+ */
+object ThresholdPolicy {
+
+    /** A threshold under this is not a match any more, whatever the history says. */
+    const val FLOOR = 0.80
+
+    /** And over this, a real match on a real phone would start missing for no reason. */
+    const val CEILING = 0.95
+
+    /** How far above the highest miss a raised threshold has to sit to be worth anything. */
+    const val MARGIN = 0.03
+
+    /** A miss closer than this to the threshold is the step drifting, not the step being absent. */
+    const val NEAR = 0.05
+
+    /** Below this many real hits there is no "normal" to protect, only noise. */
+    const val MIN_HITS = 5
+
+    /** And below this many misses there is nothing to separate. */
+    const val MIN_MISSES = 2
+
+    /** One proposal moves a threshold by at most this much: a step, not a jump. */
+    const val MAX_STEP = 0.04
+
+    /** A change smaller than this is not worth his attention. */
+    const val MIN_CHANGE = 0.01
+
+    /** One suggested number, with the sentence he will read beside it. */
+    data class Proposal(val stepId: String, val from: Double, val to: Double, val because: String)
+
+    /**
+     * What the history supports: a stricter threshold, or nothing to change, or a new picture.
+     *
+     * [current] is the threshold the step runs with today. [needsRecut] is set only when the evidence
+     * says no number can help - never as a general "this step looks bad".
+     */
+    data class Verdict(val proposal: Proposal?, val needsRecut: Boolean, val because: String)
+
+    fun judge(health: Health, current: Double): Verdict {
+        if (health.total == 0) return Verdict(null, false, "مفيش قياسات لسه")
+        if (health.neverFound) {
+            return if (health.misses + health.unscored >= MIN_MISSES) {
+                Verdict(
+                    null,
+                    needsRecut = true,
+                    because = "الخطوة ما اتلاقتش ولا مرة في ${health.misses + health.unscored} محاولة — المشكلة في الصورة مش في الرقم"
+                )
+            } else {
+                Verdict(null, false, "لسه ما اتنفذتش على شاشة فيها الخطوة")
+            }
+        }
+        if (health.hits < MIN_HITS) {
+            return Verdict(null, false, "محتاج ${MIN_HITS} مرة اتلاقت على الأقل، عندنا ${health.hits}")
+        }
+        if (health.misses < MIN_MISSES) {
+            // Timeouts without a score cannot say where the misses reach, and guessing they were far
+            // away would be inventing the very number this is meant to read.
+            return Verdict(null, false, "مفيش ولا miss مسجّل بدرجة يتكلم عنه")
+        }
+        // Misses far below the line are the step simply not being on that screen, which is normal:
+        // every event has steps that only appear on some screens. Only a miss that came near the
+        // line says the line itself is in the wrong place.
+        if (health.bestMiss < current - NEAR) {
+            return Verdict(null, false, "أعلى miss عند ${fmt(health.bestMiss)} — بعيد عن الحد، مفيش حاجة تتغير")
+        }
+        val wanted = health.bestMiss + MARGIN
+        val allowed = health.worstHit - MARGIN
+        if (wanted > allowed) {
+            // The six-hundredths band, in this step's own numbers: the misses reach as high as the
+            // hits go. No threshold separates them, and the picture is what has to change.
+            return Verdict(
+                null,
+                needsRecut = true,
+                because = "أعلى miss ${fmt(health.bestMiss)} وأقل hit ${fmt(health.worstHit)} — مفيش رقم يفصلهم"
+            )
+        }
+        val to = round(minOf(wanted, current + MAX_STEP, CEILING))
+        if (to <= current + MIN_CHANGE - 1e-9) {
+            // The misses demand a line this app does not allow, and today's line is already as high
+            // as a single move may take it: the step is at the limit of what a number can do.
+            return if (wanted > CEILING) {
+                Verdict(null, true, "وصلنا آخر رقم مسموح والـmisses لسه قريبة — محتاج صورة جديدة")
+            } else {
+                Verdict(null, false, "الحد الحالي ${fmt(current)} كفاية على اللي شفناه")
+            }
+        }
+        return Verdict(
+            Proposal(
+                stepId = health.stepId,
+                from = current,
+                to = to,
+                because = "أعلى miss ${fmt(health.bestMiss)}، أقل hit ${fmt(health.worstHit)} — ارفع الحد"
+            ),
+            needsRecut = false,
+            because = ""
+        )
+    }
+
+    /**
+     * What a step's threshold should be when it has just been given a new picture.
+     *
+     * A policy that only ever raises has one way to go wrong: every drifting miss raises the line a
+     * little, nothing ever lowers it, and after a season the step sits at the ceiling and starts
+     * missing the matches it used to make. The evidence that justified each raise was evidence about
+     * the OLD picture, and a re-cut throws it away - the new picture has never been looked for.
+     *
+     * So the line goes back to what he taught. That is not the loosening this policy refuses: the
+     * refusal is a lower number used to keep a stale picture alive. This is the taught number used
+     * because the stale picture is gone, and it is the same rule in the same direction - what is
+     * learned may only ever subtract from what he taught, and here nothing has been learned yet.
+     */
+    fun afterNewPicture(from: Double, taught: Double): Proposal? {
+        if (taught <= 0.0) return null
+        if (from <= taught + MIN_CHANGE - 1e-9) return null
+        return Proposal(
+            stepId = "",
+            from = from,
+            to = round(taught),
+            because = "صورة جديدة — الحد يرجع للي انت علمته"
+        )
+    }
+
+    /** Two decimals, because a threshold is read by a person and stored as a number. */
+    fun round(v: Double): Double = kotlin.math.round(v * 100.0) / 100.0
+
+    private fun fmt(v: Double): String = (round(v) * 100).toInt().let { "$it%" }
+}
