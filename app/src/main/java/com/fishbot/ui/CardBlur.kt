@@ -64,16 +64,18 @@ object CardBlur {
     private val GLASS_FLOOR: Int = 0xFF14171C.toInt()
 
     /**
-     * How dark the dimming sheet inside the card is: 0x80 of black, 50%.
+     * How dark the dimming sheet inside the card is. Off.
      *
-     * His number, after 0x99 (60%) read as a dead block. The sheet is a plain multiply, so it scales
-     * whatever is under it and cannot by itself separate a row's mass from its letters - that
-     * separation has to come from the blur radius, which takes the letter's own frequency out and
-     * leaves the row's. What the sheet decides is how much of the whole thing survives: on the
-     * toolchain's numbers a row title carries 220.3 of amplitude outside the card, 35.8 inside it
-     * before the sheet, and 14.3 at 60%. At 50% it is 17.8.
+     * The letters he could read inside the card were never the blur: they were the page's own sharp
+     * rows bleeding through a capture that is only 62% opaque (a row's fill is 0x9E181A1F) under a
+     * body that is 40% opaque. The opaque floor in capture() closed that at the source, so the sheet
+     * has nothing left to kill and everything to cost: on the toolchain's numbers it took the card's
+     * interior from 20.37 of structure to 11.14 at 60% and 10.22 at 50%, which is a dead block.
+     *
+     * It stays as a switch rather than being deleted, because the one thing that would bring the
+     * letters back is the floor not being opaque, and this is the number to reach for if it does.
      */
-    private const val SCRIM_ALPHA = 0x80
+    private const val SCRIM_ALPHA = 0x00
 
     /**
      * The blurred body, clipped to the card's own corner in its own draw pass. The card's
