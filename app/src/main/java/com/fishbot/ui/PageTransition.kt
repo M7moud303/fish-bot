@@ -25,7 +25,6 @@ object PageTransition {
 
     private const val IN_MS = 240f
     private const val OUT_MS = 240f
-    private const val CONTENT_DELAY_MS = 40L
 
     /** Off in the render harness, where a page is drawn the moment it is built. */
     @JvmField
@@ -60,19 +59,17 @@ object PageTransition {
         enter(activity, page)
     }
 
-    /** The page arrives: it starts one page-width to the left and comes to rest. */
+    /**
+     * The page arrives: it starts one page-width to the left and comes to rest.
+     *
+     * The slide only. Alpha belongs to the window's own enter animation (nav_enter, a 160ms fade),
+     * and this used to fight it: a ViewPropertyAnimator faded the page in while the frame loop wrote
+     * alpha itself, so the two overwrote each other every frame and the fade jittered instead of
+     * reading as one move. One owner per property - the window fades, this slides.
+     */
     fun enter(activity: Activity, page: View) {
         PageTrace.add("enter ${activity.javaClass.simpleName}/${page.javaClass.simpleName}")
         if (!enabled || !slide) return
-        // The page fades up over the same beat, starting a beat after the slide: the content lands
-        // slightly behind the page, which is what makes it read as navigation.
-        page.alpha = 0f
-        page.animate()
-            .alpha(1f)
-            .setStartDelay(CONTENT_DELAY_MS)
-            .setDuration(IN_MS.toLong())
-            .setInterpolator(android.view.animation.DecelerateInterpolator(1.2f))
-            .start()
         val start = object : View.OnLayoutChangeListener {
             override fun onLayoutChange(
                 v: View, left: Int, top: Int, right: Int, bottom: Int,
@@ -82,10 +79,9 @@ object PageTransition {
                 if (width <= 0f) return
                 v.removeOnLayoutChangeListener(this)
                 v.translationX = -width
-                v.alpha = 0.35f
                 v.scaleX = 0.985f
                 v.scaleY = 0.985f
-                drive(v, -width, 0f, IN_MS, accelerate = false, end = null)
+                drive(v, -width, 0f, IN_MS, accelerate = false, fade = false, end = null)
             }
         }
         page.addOnLayoutChangeListener(start)
@@ -93,10 +89,9 @@ object PageTransition {
         if (page.width > 0) {
             page.removeOnLayoutChangeListener(start)
             page.translationX = -page.width.toFloat()
-            page.alpha = 0.35f
             page.scaleX = 0.985f
             page.scaleY = 0.985f
-            drive(page, -page.width.toFloat(), 0f, IN_MS, accelerate = false, end = null)
+            drive(page, -page.width.toFloat(), 0f, IN_MS, accelerate = false, fade = false, end = null)
         }
     }
 
@@ -118,7 +113,9 @@ object PageTransition {
             return
         }
         PageTrace.add("leave tx=${page.translationX.toInt()} rot=${page.rotation} sx=${page.scaleX} sy=${page.scaleY}")
-        drive(page, page.translationX, width, OUT_MS, accelerate = true, end = then)
+        // Leaving is the one move with no window animation under it, so here the fade is this
+        // loop's own: the page goes out the way it came in.
+        drive(page, page.translationX, width, OUT_MS, accelerate = true, fade = true, end = then)
     }
 
     /** Stops a running move and puts the page where it belongs. Used by the render harness. */
@@ -132,6 +129,7 @@ object PageTransition {
         to: Float,
         durationMs: Float,
         accelerate: Boolean,
+        fade: Boolean,
         end: (() -> Unit)?
     ) {
         // The move's zero is the first frame the Choreographer hands us, not a clock read taken
@@ -147,13 +145,13 @@ object PageTransition {
                 // In: fast away, settling at rest. Out: starting at rest, gathering as it leaves.
                 val eased = if (accelerate) t * t else 1f - (1f - t) * (1f - t) * (1f - t)
                 view.translationX = from + (to - from) * eased
-                // The same move, on the other two channels: a window settling, not a card sliding.
+                // The same move, on the other channel: a window settling, not a card sliding.
+                // Alpha is written here only when this loop owns it (see enter).
                 if (accelerate) {
-                    view.alpha = 1f - eased
+                    if (fade) view.alpha = 1f - eased
                     view.scaleX = 1f - 0.04f * eased
                     view.scaleY = 1f - 0.04f * eased
                 } else {
-                    view.alpha = 0.35f + 0.65f * eased
                     view.scaleX = 0.985f + 0.015f * eased
                     view.scaleY = 0.985f + 0.015f * eased
                 }
@@ -161,7 +159,7 @@ object PageTransition {
                     choreographer.postFrameCallback(this)
                 } else {
                     view.translationX = to
-                    view.alpha = if (accelerate) 0f else 1f
+                    if (fade) view.alpha = if (accelerate) 0f else 1f
                     view.scaleX = 1f
                     view.scaleY = 1f
                     PageTrace.add(

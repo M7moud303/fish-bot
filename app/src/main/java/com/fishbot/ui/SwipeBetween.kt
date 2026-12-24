@@ -27,8 +27,12 @@ object SwipeBetween {
     /** A quick throw only needs to cover this much ground. */
     private const val FLICK_DP = 26f
 
-    /** Sideways has to beat vertical by this much, so a scroll or a diagonal is never a page move. */
-    private const val RATIO = 1.4f
+    /**
+     * Sideways has to beat vertical by this much, so a scroll or a diagonal is never a page move.
+     * The deck reads the same number when it decides whether a finger belongs to it: one rule for
+     * the sideways gesture, wherever it is being watched.
+     */
+    const val RATIO = 1.4f
 
     /** Fast enough to count as a throw rather than a drag, in dp per second. */
     private const val FLICK_VELOCITY_DP = 320f
@@ -49,7 +53,13 @@ object SwipeBetween {
      */
     enum class Direction { DEEPER, BACK }
 
-    fun direction(dx: Float): Direction = if (dx > 0f) Direction.DEEPER else Direction.BACK
+    /**
+     * The mapping itself lives in [NavDirection], so the drag and the detector cannot come to mean
+     * different things by the same swipe. A rightward drag is the way deeper because that is the
+     * side the deeper page comes from.
+     */
+    fun direction(dx: Float): Direction =
+        if ((dx > 0f) == NavDirection.DEEPER_FROM_RIGHT) Direction.DEEPER else Direction.BACK
 
     fun detector(
         context: Context,

@@ -76,6 +76,82 @@ object NavTrace {
             get() = if (resumeNs == 0L) 0L else (resumeNs - callNs) / 1_000_000L
     }
 
+    /**
+     * One move inside the window: the deck's own pages travelling, with what the move cost.
+     *
+     * Every move in the app happens inside one window now, so the activity-based [Step] above never
+     * saw any of them: the report had entries for the moves that started or finished a window and
+     * nothing at all for the navigation he actually does all day. This is the same measurement -
+     * planned time, real time, frames, the worst gap - recorded by the deck itself.
+     */
+    class DeckMove(
+        val fromPage: Int,
+        val toPage: Int,
+        val source: Source,
+        val plannedMs: Long,
+        val actualMs: Long,
+        val frames: Int,
+        val worstGapMs: Long,
+        val restarts: Int
+    ) {
+        val atNs: Long = System.nanoTime()
+
+        /** Frames the move should have taken on this display, for the ratio in the report. */
+        val plannedFrames: Int get() = if (plannedMs <= 0L) 0 else (plannedMs / frameMs.toLong()).toInt()
+
+        /** The worst gaps of the move, longest first, with the frame and the position they hit. */
+        var worst: List<Gap> = emptyList()
+    }
+
+    /** One long frame: which frame of the move it was, how long, and where the page was. */
+    class Gap(val frame: Int, val ms: Long, val progress: Float)
+
+    private const val KEEP_DECK = 40
+    private val deckMoves = ArrayDeque<DeckMove>()
+
+    /**
+     * Called by the deck when a settle comes to rest. Cheap: a few longs, once per move.
+     *
+     * It also closes the activity-based [Step] a call site may have opened for this same move
+     * (openSettings calls begin() before asking the deck to move). That step waited for an activity
+     * to resume, which a deck move never does, so it used to sit until the 1500ms hard limit and
+     * close stamped "the page did not appear in time" with an open time of zero - the trace saying
+     * the move had failed when it had done nothing of the kind.
+     */
+    fun deckSettled(
+        fromPage: Int,
+        toPage: Int,
+        source: Source,
+        plannedMs: Long,
+        actualMs: Long,
+        frames: Int,
+        worstGapMs: Long,
+        restarts: Int,
+        gaps: List<Gap> = emptyList()
+    ) {
+        if (!enabled) return
+        val step = live
+        if (step != null && step.resumeNs == 0L) {
+            step.resumeNs = System.nanoTime()
+            step.entered = step.target
+            step.note = "دكة"
+            finish(step)
+        }
+        synchronized(deckMoves) {
+            val move = DeckMove(
+                fromPage, toPage, source, plannedMs, actualMs, frames, worstGapMs, restarts
+            )
+            move.worst = gaps.sortedByDescending { it.ms }.take(5)
+            deckMoves.addLast(move)
+            while (deckMoves.size > KEEP_DECK) deckMoves.removeFirst()
+        }
+    }
+
+    /** The last move the deck finished, or null before the first one. */
+    fun lastDeck(): DeckMove? = synchronized(deckMoves) { deckMoves.lastOrNull() }
+
+    fun deckHistory(): List<DeckMove> = synchronized(deckMoves) { deckMoves.toList() }
+
     /** When the last page mark was taken, so each mark reports its own slice. */
     private var markAt = 0L
 
@@ -83,8 +159,17 @@ object NavTrace {
     @JvmField
     var enabled: Boolean = true
 
-    /** A dropped frame is a gap this long: past one 60Hz beat plus the frame's own budget. */
-    private const val DROP_MS = 25L
+    /**
+     * A dropped frame is a gap past this much. It is worked out from the display's own refresh
+     * rate (1.6 frames of it), not from a 60Hz constant: on a 120Hz phone the old 25ms called two
+     * whole missed frames a clean run, and on a 90Hz one it called a single long frame a drop.
+     */
+    @Volatile
+    var dropMs: Long = 27L
+
+    /** The display's own frame interval, for the report and for the ratio below. */
+    @Volatile
+    var frameMs: Float = 16.7f
 
     /** If no page resumes (a move that goes nowhere), the record still closes at this point. */
     private const val HARD_LIMIT_MS = 1_500L
@@ -102,6 +187,10 @@ object NavTrace {
     private var lastFrameNs = 0L
     private var deadlineNs = 0L
 
+    /** Moves that were replaced by another one before they finished: the double starts, counted. */
+    var overlaps: Int = 0
+        private set
+
     private var topRoute: String = "؟"
     private var alive: Int = 0
     private var lastGestureNs: Long = 0L
@@ -111,6 +200,14 @@ object NavTrace {
     /** Called once from the application, so settings can be read without a context at every move. */
     fun install(context: Context) {
         app = context.applicationContext
+        runCatching {
+            val mgr = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            val hz = mgr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
+            if (hz > 1f) {
+                frameMs = 1000f / hz
+                dropMs = (frameMs * 1.6f).toLong()
+            }
+        }
     }
 
     // ------------------------------------------------------------------ routes and windows
@@ -177,6 +274,10 @@ object NavTrace {
         slide: Boolean = false
     ) {
         if (!enabled) return
+        // A second move asked for while the first was still running replaces it here, so the first
+        // one never reaches the history. That is a double start, and it is counted rather than
+        // silently lost.
+        if (live != null) overlaps++
         val commit = if (lastGestureSource == source && System.nanoTime() - lastGestureNs < GESTURE_WINDOW_NS) {
             lastGestureNs
         } else {
@@ -229,7 +330,7 @@ object NavTrace {
             if (lastFrameNs != 0L) {
                 val gapMs = (frameTimeNanos - lastFrameNs) / 1_000_000L
                 step.frames++
-                if (gapMs > DROP_MS) step.drops++
+                if (gapMs > dropMs) step.drops++
                 if (gapMs > step.worstGapMs) step.worstGapMs = gapMs
             }
             lastFrameNs = frameTimeNanos
@@ -382,7 +483,10 @@ object NavTrace {
         sb.appendLine("- الحركة بتتسجل من لحظة القرار: ضغط الزر لحظة رفع الصباع، والسحب لحظة ما الإصبع")
         sb.appendLine("  يعدي مسافة القرار (قبل ما يترفع، لأن الصفحة بتتحرك تحت الصباع).")
         sb.appendLine("- الفريمات متعددة من ساعة العرض نفسها (Choreographer) من أول فريم بعد ظهور")
-        sb.appendLine("  الصفحة لحد آخر فريم في الحركة. الفريم الضايع = فجوة أكبر من ${DROP_MS}مللي.")
+        sb.appendLine(
+            "  الصفحة لحد آخر فريم في الحركة. الفريم الضايع = فجوة أكبر من ${dropMs}مللي " +
+                "(1.6 فريم من ${"%.1f".format(Locale.US, frameMs)}مللي)."
+        )
         sb.appendLine("- عدد النوافذ = الأنشطة الحية وقت القرار، مش الأنشطة اللي في الـback stack بس.")
         sb.appendLine("")
         val all = history()
@@ -392,12 +496,34 @@ object NavTrace {
             all.forEachIndexed { i, s -> sb.append(format(i + 1, s)) }
         }
         sb.appendLine("")
+        sb.appendLine("--- حركة الدكة (داخل نفس النافذة) ---")
+        val deck = deckHistory()
+        if (deck.isEmpty()) {
+            sb.appendLine("مفيش حركة دكة اتسجلت لسه.")
+        } else {
+            deck.forEachIndexed { i, m -> sb.appendLine(formatDeck(i + 1, m)) }
+        }
+        if (overlaps > 0) sb.appendLine("حركات اتلغت قبل ما تخلص: $overlaps")
+        sb.appendLine("")
         sb.appendLine("--- سجل الصفحات الخام (PageTrace) ---")
         sb.appendLine(PageTrace.dump())
         sb.appendLine("")
         sb.appendLine("--- إطارات الصفحة الحالية (UiFrames) ---")
         sb.appendLine(UiFrames.summary().ifEmpty { "مفيش عينات كفاية" })
         return sb.toString()
+    }
+
+    private fun formatDeck(index: Int, m: DeckMove): String {
+        val time = SimpleDateFormat("HH:mm:ss", Locale.US)
+            .format(Date(System.currentTimeMillis() - (System.nanoTime() - m.atNs) / 1_000_000L))
+        val ratio = if (m.plannedFrames <= 0) 0f else m.frames.toFloat() / m.plannedFrames
+        val restarts = if (m.restarts > 0) " · اتعادت ${m.restarts}" else ""
+        return "$index) $time  صفحة ${m.fromPage} → ${m.toPage}  [${m.source.label}]  " +
+            "${m.actualMs} مللي (مخطط ${m.plannedMs}) · فريمات ${m.frames}/${m.plannedFrames} " +
+            "(${"%.2f".format(Locale.US, ratio)}×) · أسوأ فجوة ${m.worstGapMs} مللي" + restarts +
+            if (m.worst.isEmpty()) "" else "\n     " + m.worst.joinToString(" · ") {
+                "فريم ${it.frame} ${it.ms}مللي عند ${"%.2f".format(Locale.US, it.progress)}"
+            }
     }
 
     private fun format(index: Int, s: Step): String {
