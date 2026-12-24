@@ -6,8 +6,8 @@ import android.os.Bundle
 
 /**
  * The gallery, when it is opened as its own window. The page lives in [GalleryPage], so the same
- * page can also live inside the deck. This answers only what a page cannot: activity results, back,
- * and going away.
+ * page can also live inside the deck. This answers only what a page cannot: activity results and
+ * going away. Back is the page's own - it registers with the platform's dispatcher.
  */
 class GalleryActivity : Activity(), PageHost {
 
@@ -37,11 +37,6 @@ class GalleryActivity : Activity(), PageHost {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         page?.onResult(requestCode, resultCode, data)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        page?.back()
     }
 
     override fun onDestroy() {

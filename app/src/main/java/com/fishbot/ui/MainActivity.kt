@@ -41,9 +41,11 @@ class MainActivity : Activity() {
         if (::page.isInitialized) page.destroy()
     }
 
-    override fun onBackPressed() {
-        if (::page.isInitialized) page.back() else super.onBackPressed()
-    }
+    // No onBackPressed override: the page registers the platform's own back callback
+    // (SettingsPage.start), and with enableOnBackInvokedCallback set the framework does not call
+    // the deprecated override on 13 and up at all. Below 13 the platform finishes the window, and
+    // the page's back ends in exactly that - onClose is activity.finish(). Two routes to one
+    // behaviour is what made the back story unreadable in the first place.
 
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (::page.isInitialized && page.touch(ev)) return true

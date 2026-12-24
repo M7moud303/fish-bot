@@ -7,7 +7,8 @@ import android.os.Bundle
 /**
  * Browse, when it is opened as its own window. The page itself lives in [BrowsePage], so the same
  * page can also live inside the deck with no second copy of the rendering. This only answers what a
- * page cannot answer for itself: activity results, back, and going away.
+ * page cannot answer for itself: activity results and going away. Back is the page's own - it
+ * registers with the platform's dispatcher.
  */
 class BrowseActivity : Activity(), PageHost {
 
@@ -36,11 +37,6 @@ class BrowseActivity : Activity(), PageHost {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         page?.onResult(requestCode, resultCode, data)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        page?.back()
     }
 
     override fun onDestroy() {

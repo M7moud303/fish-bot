@@ -13,8 +13,12 @@ import android.window.OnBackInvokedDispatcher
  * Android 13 and up routes the back gesture through [OnBackInvokedDispatcher], and that is what lets
  * the system play the soft Predictive Back motion instead of cutting to the previous screen. This app
  * has no AndroidX, so the dispatcher here is the platform one - the same thing the AndroidX
- * OnBackPressedDispatcher registers with - and every page keeps its old onBackPressed for the
- * versions below 33, where the platform does not have the callback at all.
+ * OnBackPressedDispatcher registers with.
+ *
+ * Every page registers here. The activities that host them do not override onBackPressed any more:
+ * with enableOnBackInvokedCallback set the framework does not call that override on 13 and up, so it
+ * was a route that only existed below 13 - and below 13 the platform finishes the window itself,
+ * which is where the pages' back ends anyway.
  *
  * [install] hands back the function that removes the callback again. A page that registers and never
  * removes leaks the callback onto a dispatcher that outlives it, and the next registration on the
@@ -42,7 +46,8 @@ object Back {
      * like on a phone where the platform owns it.
      *
      * Android 13 has the dispatcher but not the frame-by-frame callback, so there only [onBack] is
-     * called; below 13 nothing is registered and the page keeps its onBackPressed.
+     * called; below 13 nothing is registered and the platform finishes the window itself, which is
+     * where the pages' back ends anyway.
      *
      * One owner: while this callback is live the platform has the finger, so a page that also reads
      * touches must not claim the same gesture. That is the caller's job, and the deck does it - it
