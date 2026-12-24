@@ -24,7 +24,14 @@ object DrawCost {
     /** Bake the whole card once into a bitmap and blit it, instead of redrawing its layers. */
     @JvmField var bake: Boolean = true
     @JvmField var halo: Boolean = true
-    @JvmField var grain: Boolean = true
+    /**
+     * Off. The grain was anti-banding cover for a ramp, and on these fills it was the grain itself
+     * that showed: the render measured std 9.5 on an 80 fill for the rows and std 0.0 for the card,
+     * which carries no grain at all. A fill with a 14% ramp does not band enough to need it, and
+     * +/-12% noise is not a dither, it is texture. Kept as a switch so it can be brought back on a
+     * ramp that actually bands.
+     */
+    @JvmField var grain: Boolean = false
     @JvmField var glass: Boolean = true
 
     private val cache = object : LruCache<String, Bitmap>(6 * 1024 * 1024) {
