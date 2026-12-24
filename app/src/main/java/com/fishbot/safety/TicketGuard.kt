@@ -121,10 +121,15 @@ object TicketGuard {
     }
 
     /**
-     * The pictures that ship with the app: the gold ticket cluster from his own screenshot, and the
-     * orange advanced-stage button, which spends the same ticket. Copied into the guard's own folder
-     * the first time the guard is asked, so a later picture he adds sits beside them instead of
-     * replacing them.
+     * The pictures that ship with the app: the orange advanced-stage button, which spends a ticket.
+     * Copied into the guard's own folder the first time the guard is asked, so a later picture he
+     * adds sits beside them instead of replacing them.
+     *
+     * Every picture in that folder is refused on sight, so the folder holds ticket buttons and
+     * nothing else. The four element-slot pictures used to sit here too and would have been copied
+     * into the refuse list with them; they are in assets/elements now, which this never reads. A
+     * slot picture that ever matched would have refused a tap the bot is allowed to make, with the
+     * message for a ticket button.
      */
     private fun seed(context: Context) {
         val assets = try {

@@ -843,7 +843,10 @@ class CaptureService : Service() {
                 }
                 false
             } else {
-                service.tap(x, y, respectCatchLimit = false)
+                // Every tap asks the catch gate. Nothing counts catches yet, so it answers yes for
+                // now; the day the count exists, this is where the limit takes effect, and a tap
+                // path that skipped the gate would be the one hole in it.
+                service.tap(x, y, respectCatchLimit = true)
             }
         }, { stopSelf() })
         flowStatus = runner.status
@@ -902,7 +905,8 @@ class CaptureService : Service() {
                 LiveStatus.onRefusal(verdict.reason)
                 false
             } else {
-                service != null && service.tap(x, y, respectCatchLimit = false)
+                // Same gate as the autopilot's: a mode run does not get to skip it.
+                service != null && service.tap(x, y, respectCatchLimit = true)
             }
         }, {})
         flowStatus = live.status
