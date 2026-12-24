@@ -535,6 +535,8 @@ object CardBlur {
 
     /** The gold light, drawn over the blurred glass instead of over a flat fill. */
     private class Sheen(context: android.content.Context, density: Float, bodyAlpha: Float) : View(context) {
+        /** The page's own colour, the same floor the rows lay under their glass. */
+        private val FLOOR = 0xFF14171C.toInt()
         private val plate = GoldPlate(density, bodyAlpha)
         private val solid = GoldPlate(density, 1f)
 
@@ -553,12 +555,24 @@ object CardBlur {
             solid.bounds = bounds
         }
 
+        /** The card's own floor, under the gold: the page's colour, opaque. */
+        private val floor = Paint().apply { color = FLOOR }
+
         override fun onDraw(canvas: Canvas) {
             // One plate, always. `solid` was the opaque body drawn when there was no capture, and it
             // is why the card could be two different objects: a brass slab with nothing behind it
             // and a glass with gold in it over the page. He asked for gold, not for the banner to
             // become a block, so the face is always the translucent plate and the gold is always a
             // tint over what is behind it - the same card in the harness as on the phone.
+            //
+            // But the plate is translucent, and the only other opaque thing in the card is the
+            // capture. With no capture - the first frames after a scroll, or any frame where
+            // capture() returned early - the sharp page showed straight through the face. So when
+            // there is no blurred picture to sit on, the card lays its own floor first: the page's
+            // colour, opaque, so the card is never a window and never sharp.
+            if (opaque) {
+                canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), floor)
+            }
             plate.draw(canvas)
         }
     }
