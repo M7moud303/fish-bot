@@ -25,10 +25,9 @@ what is fine, what is worth a change, and what needs a decision before anyone to
    run adds another set. The fix is to keep the listener references and remove them in `start()`
    before adding, or to add them once behind a flag. Not changed yet: it needs a render after the
    change to prove the pin and the fog still track the scroll.
-2. **`PageEnter` has no callers.** `PageMotion` is still used and tested (`PageMotionTest`), but
-   `PageEnter.install` is referenced only by a comment in `NavTrace`. It is the old in-window push
-   that the deck replaced. Deleting it would shrink the surface, but the user's rule is that nothing
-   is removed without being asked, so it stays until he says otherwise.
+2. **`PageEnter` had no callers.** `PageMotion` is still used and tested (`PageMotionTest`), but
+   `PageEnter.install` was referenced only by a comment in `NavTrace`. It was the old in-window push
+   that the deck replaced. Removed on the owner's word; it stays in git history.
 3. **`SettingsPage` does its storage reads on a raw thread and posts back with `runOnUiThread`.**
    Fine today, but if the page is closed while the read is in flight the post still runs against a
    detached view. A null-check on the view before the post is a two-line fix; the review did not

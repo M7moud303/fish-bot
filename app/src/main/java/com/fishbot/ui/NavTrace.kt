@@ -129,7 +129,7 @@ object NavTrace {
     /** The page on screen right now, for a call site that is about to leave it. */
     fun current(): String = topRoute
 
-    /** PageEnter says so here, so the report can tell an in-page slide from a window animation. */
+    /** Set when a page slides inside its window, so the report can tell that from a window animation. */
     fun noteInWindowSlide(activity: Activity, on: Boolean) {
         if (on) inWindowSlide[activity] = true
     }
