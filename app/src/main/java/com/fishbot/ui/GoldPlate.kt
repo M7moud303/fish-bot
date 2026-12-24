@@ -46,8 +46,13 @@ class GoldPlate(
     /** The side face: the card's own thickness, seen as a darker gold along the bottom edge. */
     private val sideFace = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
+    /** The card's own thickness: the body's side, seen below the face. */
+    private val slab = Paint(Paint.ANTI_ALIAS_FLAG)
+
     private val rect = RectF()
     private val shape = Path()
+    /** The face: the card's top surface, inset at the bottom by the body's thickness. */
+    private val face = Path()
     private var builtW = -1f
     private var builtH = -1f
 
@@ -73,6 +78,11 @@ class GoldPlate(
         val shorter = Math.min(w, h)
         val r = Math.min(Math.min(shorter * 0.24f, 34f * density), shorter / 2f)
         shape.addRoundRect(rect, r, r, Path.Direction.CW)
+        // The face stops short of the bottom edge by the card's thickness, so what is left below it
+        // is the body's side - a real band of material rather than a line drawn on a flat plate.
+        val thick = Math.max(2f, 2.5f * density)
+        face.reset()
+        face.addRoundRect(rect.left, rect.top, rect.right, rect.bottom - thick, r, r, Path.Direction.CW)
         shape.close()
 
         // The body: near-black with a brown undertone, at the alpha his spec gives it.
@@ -84,6 +94,12 @@ class GoldPlate(
         // One soft band of light across the top, gone by 35% of the height.
         // Tighter and a step brighter than the first pass: the light sits on the surface instead
         // of washing over it, which is what gloss is.
+        // The side of the body: the same gold, turned away from the light, so it darkens downward.
+        slab.shader = LinearGradient(
+            rect.left, rect.top, rect.left, rect.bottom,
+            intArrayOf(0xB3C9A24A.toInt(), 0x8A8A6A28.toInt(), 0x66141008),
+            floatArrayOf(0f, 0.72f, 1f), Shader.TileMode.CLAMP
+        )
         sheen.shader = LinearGradient(
             rect.left, rect.top, rect.left, rect.top + h * 0.45f,
             intArrayOf(0x1CFFF3C4, 0x08FFF3C4, 0x00FFF3C4),
@@ -155,6 +171,12 @@ class GoldPlate(
     override fun draw(canvas: Canvas) {
         build()
         if (shape.isEmpty) return
+        // The body first: a solid slab, then the face on top of it, inset at the bottom so the
+        // slab's band shows as the card's side. One light from above for both - the top of the slab
+        // catches it, the bottom of the slab is the part turning away.
+        canvas.drawPath(shape, slab)
+        val faceSave = canvas.save()
+        canvas.clipPath(face)
         canvas.drawPath(shape, body)
         canvas.drawPath(shape, tint)
         canvas.drawPath(shape, sheen)
@@ -169,7 +191,9 @@ class GoldPlate(
         canvas.drawPath(shape, depth)
         canvas.drawPath(shape, edge)
         canvas.restoreToCount(save)
-        canvas.drawPath(shape, rim)
+        canvas.restoreToCount(faceSave)
+        // The face's own edge, so the step down to the side has a line rather than a colour change.
+        canvas.drawPath(face, rim)
     }
 
     override fun setAlpha(alpha: Int) {
