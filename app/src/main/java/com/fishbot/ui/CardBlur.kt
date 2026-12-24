@@ -140,7 +140,6 @@ object CardBlur {
                 outline.setRoundRect(0, 0, v.width, v.height, r)
             }
         }
-        card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> card.invalidateOutline() }
 
         // No dark halo behind the card: it is a blurred near-black ring, and at the card's four
         // corners it showed outside the card's curve as a black wedge on the one background
@@ -150,6 +149,22 @@ object CardBlur {
         val holder = Holder(WeakReference(card), WeakReference(blur), WeakReference(sheen), WeakReference(scrollHost))
         holders.add(holder)
         holders.removeAll { it.card.get() == null }
+
+        // The card's own layout changes: the outline follows its radius, and the backdrop is taken
+        // again, because a card that has moved or resized is showing the wrong rectangle of page.
+        card.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            card.invalidateOutline()
+            refresh(holder)
+        }
+
+        // Content changing under the card, without a scroll: a row added, a row's height changing,
+        // text appearing. The scroll's child is the column the page is built into, so its layout is
+        // the signal. refresh() is throttled to 250ms, so this cannot capture on every frame.
+        (scrollHost as? ViewGroup)?.let { scroll ->
+            (scroll.getChildAt(0) as? View)?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                refresh(holder)
+            }
+        }
 
         if (scrollHost != null) {
             // One listener for the page, not one per card. setOnScrollChangeListener replaces the
@@ -168,11 +183,13 @@ object CardBlur {
         val card = holder.card.get() ?: return
         card.removeCallbacks(holder.settle)
         card.postDelayed(holder.settle, SETTLE_MS)
-        // While it moves, the last capture is still what was behind the card a moment ago, which is
-        // close enough; only a capture older than STALE_MS is dropped, and then the card is metal.
+        // The last capture stays on screen while the page moves. It used to fall back to solid
+        // metal once it was older than STALE_MS, which turned the glass off in the middle of a long
+        // drag or a fling - the one moment the card is most looked at. A slightly stale blur is
+        // better than the material disappearing; the card is only metal when it has never had a
+        // capture at all.
         val sheen = holder.sheen.get() ?: return
-        sheen.opaque = !holder.hasCapture ||
-            System.currentTimeMillis() - holder.lastCaptureAt > STALE_MS
+        sheen.opaque = !holder.hasCapture
     }
 
     private fun refresh(holder: Holder) {
