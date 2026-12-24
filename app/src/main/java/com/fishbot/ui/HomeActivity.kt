@@ -836,8 +836,21 @@ class HomeActivity : Activity(), PageHost {
     private fun prepareDeeperPages() {
         val d = deck ?: return
         if (!d.ready || d.currentPage < 1 || isFinishing) return
-        if (preparedTree == null && browsePage == null) preparedTree = buildTreePage()
-        if (preparedGallery == null && galleryPage == null) preparedGallery = buildGalleryPage()
+        if (preparedTree == null && browsePage == null) preparedTree = buildTreePage()?.also { layOut(it, d) }
+        if (preparedGallery == null && galleryPage == null) preparedGallery = buildGalleryPage()?.also { layOut(it, d) }
+    }
+
+    /**
+     * Lays the prepared page out at the deck's size while it is still off the deck: adding a view
+     * that has never been measured makes the frame the move starts on do that work instead.
+     */
+    private fun layOut(page: android.view.View, deck: com.fishbot.ui.PageDeck) {
+        if (deck.width <= 0 || deck.height <= 0) return
+        page.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(deck.width, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(deck.height, android.view.View.MeasureSpec.EXACTLY)
+        )
+        page.layout(0, 0, deck.width, deck.height)
     }
 
     /** The gallery, as a deck page: the same move as everything else. */

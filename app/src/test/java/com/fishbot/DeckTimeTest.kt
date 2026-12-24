@@ -40,7 +40,9 @@ class DeckTimeTest {
         a.prepareDeeperPagesForTest()
         val from = deck.progress
         val start = System.nanoTime()
+        val tapAt = System.nanoTime()
         if (forward) a.openTreePage() else deck.close()
+        val tapCost = (System.nanoTime() - tapAt) / 1_000_000L
         var frames = 0
         var firstFrameMs = -1L
         while (deck.settlingNow && frames < 240) {
@@ -52,7 +54,7 @@ class DeckTimeTest {
             }
         }
         val total = (System.nanoTime() - start) / 1_000_000L
-        println("DECKTIME forward=$forward totalMs=$total frames=$frames firstFrameMs=$firstFrameMs settled=${!deck.settlingNow}")
+        println("DECKTIME forward=$forward totalMs=$total frames=$frames firstFrameMs=$firstFrameMs tapCostMs=$tapCost settled=${!deck.settlingNow}")
         return Triple(total, frames, firstFrameMs)
     }
 
