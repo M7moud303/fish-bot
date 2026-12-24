@@ -801,7 +801,7 @@
                     android:layout_height="16dp"
                     android:layout_marginStart="6dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_chevron" />
+                    android:src="@drawable/ic_chevron_forward" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/rowTree"
@@ -857,7 +857,7 @@
                     android:layout_height="16dp"
                     android:layout_marginStart="6dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_chevron" />
+                    android:src="@drawable/ic_chevron_forward" />
             </LinearLayout>
 
             
@@ -1058,7 +1058,7 @@
                     android:layout_height="16dp"
                     android:layout_marginStart="6dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_chevron" />
+                    android:src="@drawable/ic_chevron_forward" />
             </LinearLayout>
 
             <LinearLayout
@@ -1108,7 +1108,7 @@
                     android:layout_height="16dp"
                     android:layout_marginStart="6dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_chevron" />
+                    android:src="@drawable/ic_chevron_forward" />
             </LinearLayout>
 
             <LinearLayout
@@ -1157,7 +1157,7 @@
                     android:layout_height="16dp"
                     android:layout_marginStart="6dp"
                     android:contentDescription="@null"
-                    android:src="@drawable/ic_chevron" />
+                    android:src="@drawable/ic_chevron_forward" />
             </LinearLayout>
             <!-- Floating bubble: its own pill so it is impossible to miss -->
             <LinearLayout
