@@ -160,6 +160,21 @@ object Surface {
         buttonShape(context, PRESSED_FILL)
     )
 
+    /** The bottom of the body: the same colour, darker, so the piece turns away from the light. */
+    private fun darkened(color: Int, factor: Float): Int {
+        val a = android.graphics.Color.alpha(color)
+        val r = (android.graphics.Color.red(color) * factor).toInt().coerceIn(0, 255)
+        val g = (android.graphics.Color.green(color) * factor).toInt().coerceIn(0, 255)
+        val b = (android.graphics.Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        return android.graphics.Color.argb(a, r, g, b)
+    }
+
+    /** The top rim's light: brighter on a fuller body, so the edge reads on any fill. */
+    private fun litFor(fill: Int): Int {
+        val a = android.graphics.Color.alpha(fill)
+        return if (a > 0x99) 0xB3FFFFFF.toInt() else 0x8CFFFFFF.toInt()
+    }
+
     private fun buttonShape(context: Context, fill: Int): Drawable {
         val d = context.resources.displayMetrics.density
         // Radius 0 with a half-the-short-side fraction: the same circle-ended shape at 36dp and at
@@ -169,8 +184,10 @@ object Surface {
         // is what makes a capsule read as a solid piece rather than a drawn outline.
         // It has to read at arm's length, not by comparing two frames: the top is lit hard, the
         // body falls away to nearly black at the bottom, and the bottom rim is a dark line.
-        val lit = if (fill == SECONDARY_FILL) 0x8CFFFFFF.toInt() else 0xB3FFFFFF.toInt()
-        val bodyBottom = if (fill == SECONDARY_FILL) 0x3D14171C else fill
+        // Derived from whatever fill comes in, so normal, selected and pressed all keep the same
+        // thickness. The special case this replaces left the selected segment flat.
+        val lit = litFor(fill)
+        val bodyBottom = darkened(fill, 0.45f)
         return RowDrawable(
             fill, bodyBottom, 0f, lit, 0x4D000000, d * 1.5f, 0x2EFFFFFF, false, d,
             radiusFraction = 0.5f, maxRadiusPx = MAX_ROUNDING_DP * d
