@@ -1147,6 +1147,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         ))
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            // The circle floats over this corner, so the text is inset past it on both sides: the
+            // line can never run underneath it, whatever the longest string turns out to be.
+            setPadding(dp(76), 0, dp(76), 0)
             addView(heading)
             addView(line)
         }
