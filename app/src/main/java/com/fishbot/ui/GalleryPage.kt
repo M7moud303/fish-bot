@@ -252,8 +252,11 @@ class GalleryPage(private val host: PageHost) :
         val count = findViewById<TextView>(R.id.tvCount)
         val block = count.parent as? android.view.ViewGroup ?: return
         val header = block.parent as? android.view.ViewGroup ?: return
-        header.visibility = android.view.View.INVISIBLE
+        // The header collapses: a floating pill must not leave a hole where it used to sit.
+        header.visibility = android.view.View.GONE
         header.removeView(block)
+        // The title sits between the floating pill and the circle, so it is inset past both.
+        block.setPadding((100 * d).toInt(), 0, (100 * d).toInt(), 0)
         val haze = com.fishbot.ui.HazePatch(context).apply { source = findViewById(R.id.galleryRoot) }
         val unit = android.widget.FrameLayout(context)
         unit.addView(haze, LayoutParams(
