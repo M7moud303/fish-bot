@@ -203,7 +203,7 @@ class GoldPlate(
         // glass plate - so the gold arrived at 45% over the page's floor and read as charcoal, which
         // is what he saw. The capture still shows through the remaining 20%, and the middle stop is
         // thinner still, so it is gold in glass rather than paint.
-        val bodyA = 0xCC
+        val bodyA = 0xFF
         // NOT Color.TRANSPARENT: setColor sets the paint's ALPHA too, and a shader's output is
         // multiplied by the paint's alpha. `body.color = 0` therefore made the gold gradient paint
         // nothing at all - a second, independent reason the face was the floor. Opaque white leaves
@@ -214,9 +214,12 @@ class GoldPlate(
         // circled, three rows 3.2 levels brighter than their neighbours. The curve below is sampled
         // at sixteen points through a smoothstep in each half, so its slope is zero at the top, at
         // the bottom AND at the midpoint where the two halves meet: no edge anywhere on the face.
-        val top = intArrayOf(0xC9, 0xA4, 0x4B)
-        val mid = intArrayOf(0x6E, 0x5A, 0x25)
-        val bot = intArrayOf(0x9A, 0x77, 0x28)
+        // The recovered gold: the card measured #E6C56B at the top through #BA973F at the bottom
+        // while the tint was still contributing brightness. With the tint at zero the body has to
+        // carry that itself, or the card goes dark - which is how this whole thing started.
+        val top = intArrayOf(0xE6, 0xC5, 0x6B)
+        val mid = intArrayOf(0xD0, 0xAE, 0x55)
+        val bot = intArrayOf(0xBA, 0x97, 0x3F)
         val n = 16
         val stops = IntArray(n + 1)
         val pos = FloatArray(n + 1)
@@ -226,7 +229,9 @@ class GoldPlate(
         // four original alphas are interpolated across the sixteen stops and nothing else changes:
         // 204 at the top, 126 at 22%, 98 at 58%, 159 at the bottom.
         val anchorT = floatArrayOf(0f, 0.22f, 0.58f, 1f)
-        val anchorA = floatArrayOf(1f, 0.62f, 0.48f, 0.78f)
+        // The face curve he picked: 66% / 40% / 32% / 50% opacity at the four anchors, which is
+        // 34% / 60% / 68% / 50% of the blurred page showing through.
+        val anchorA = floatArrayOf(0.66f, 0.40f, 0.32f, 0.50f)
         fun alphaAt(t: Float): Int {
             var k = 0
             while (k < anchorT.size - 2 && t > anchorT[k + 1]) k++
@@ -267,8 +272,11 @@ class GoldPlate(
         // below it, which is what makes it read as a surface instead of painted metal. The middle
         // is the thinnest part of the gold on purpose - that is where the page shows through the
         // glass - and the bottom picks up again so the card has a floor.
+        // The tint is off: the body is the single owner of the face. Its four alphas were carrying
+        // brightness as well as opacity, which is why the card could not be both gold and glass -
+        // two layers, two curves, and turning one down darkened the other. One owner, one curve.
         val g0 = goldAlpha
-        fun g(a: Int): Int = (g0 * a / 100).coerceIn(0, 255)
+        fun g(a: Int): Int = 0
         tint.shader = LinearGradient(
             rect.left, faceRect.top, rect.left, faceRect.bottom,
             intArrayOf(
