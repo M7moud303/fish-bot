@@ -954,6 +954,16 @@ class CaptureService : Service() {
                     ModeRun.report("خطوة هشة: $stepId")
                 }
             },
+            // The ledger is written, never read: it is what makes a threshold arguable later.
+            onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome ->
+                RunLedger.append(
+                    this,
+                    RunLedger.line(
+                        System.currentTimeMillis(), eventId, stepId, attempt,
+                        match, threshold, waitedMs, outcome
+                    )
+                )
+            },
             loadTemplate = ::loadStepTemplate,
             log = { line -> log("mode: $line") }
         )

@@ -108,38 +108,39 @@ object TicketGuard {
     }
 
     /**
-     * Whether the button is on this screen within [REACH_PX] of the press, or null when the screen
-     * could not be read at all.
+     * Whether the press is on the button, or null when the screen could not be read at all.
      *
-     * The button can sit on the screen while the bot presses something else, so a picture found
-     * anywhere is not a refusal: only one found beside the press is.
+     * The test is the button's own box, not a circle around a point. The first version measured the
+     * distance from the press to the middle of the matched picture, and the picture was a 220 pixel
+     * window with the button low in it - so its middle sat in the element row above, and a press on
+     * an element came out as a press on the button. The picture is a tight crop of the button now,
+     * and the press is judged against the box the button was actually found in.
+     *
+     * Everything here is in the capture's own pixels: [x] and [y] are the screen's, and [scale] is
+     * what the capture shrank the screen by, so the press is divided by it to land in the same space
+     * the match is reported in.
      */
     fun look(context: Context, screen: Bitmap?, x: Float, y: Float, scale: Float): TicketRule.Look {
         if (screen == null || screen.width < 16 || screen.height < 16) return TicketRule.Look.NOT_SEEN
         val s = if (scale > 0f) scale else 1f
         val px = x / s
         val py = y / s
+        val pad = PAD_PX / s
         for (picture in bitmaps(context)) {
             val match = try {
                 TemplateMatcher.findTolerant(screen, picture, MATCH)
             } catch (e: Throwable) {
                 null
             } ?: continue
-            val dx = match.centerX - px
-            val dy = match.centerY - py
-            if (dx * dx + dy * dy <= REACH_PX * REACH_PX) return TicketRule.Look.BUTTON
+            val insideX = px >= match.x - pad && px <= match.x + match.width + pad
+            val insideY = py >= match.y - pad && py <= match.y + match.height + pad
+            if (insideX && insideY) return TicketRule.Look.BUTTON
         }
         return TicketRule.Look.NOT_BUTTON
     }
 
-    /**
-     * How far from the press the button still counts as being pressed, in the screen's own pixels.
-     *
-     * Half the button is about 70 across, and a taught crop puts the press within a finger of the
-     * middle of what he tapped, so this covers the button and the space beside it without reaching
-     * the row above it.
-     */
-    private const val REACH_PX = 90f
+    /** How far outside the button's box a press still counts as being on it, in screen pixels. */
+    private const val PAD_PX = 10f
 
     /** The score a picture has to reach to count as the button. A false refusal is cheap. */
     private const val MATCH = 0.80

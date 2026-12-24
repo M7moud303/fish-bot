@@ -8,7 +8,24 @@ import com.fishbot.ui.*
 import android.graphics.Bitmap
 
 /** Where a reference image was found, in the screen bitmap's own pixels. */
-data class Match(val x: Int, val y: Int, val width: Int, val height: Int, val score: Double) {
+data class Match(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val score: Double,
+    /**
+     * The best score anywhere that is not this placement, or -1 when there is nowhere else to look.
+     *
+     * The best score on its own says little: a bright screen lifts every placement at once. What
+     * separates a real find from a lucky one is the gap between this and [score] - and a score
+     * without the size that produced it cannot be compared with any other attempt, so the size is
+     * kept beside it.
+     */
+    val runnerUp: Double = -1.0,
+    /** The multiple of the picture's own size that found it, so two attempts can be compared. */
+    val templateScale: Float = 1f
+) {
     val centerX: Float get() = x + width / 2f
     val centerY: Float get() = y + height / 2f
 }
@@ -55,11 +72,29 @@ object TemplateMatcher {
      * stayed invisible is that no test ever ran the matcher - every runner test injects a match.
      */
     fun find(screen: Bitmap, template: Bitmap, threshold: Double): Match? {
+        // A picture and a capture are not always the same size. The capture is half the screen
+        // (CaptureService asks for size / 2), so a picture cut from a full-resolution screenshot -
+        // every picture that ships with the app - is twice the size of the same thing in the
+        // capture, and a search at one size can never find it. The picture is tried at the sizes it
+        // is likely to appear at; the first that reaches the threshold wins, so the usual case
+        // costs one search and the others cost nothing.
+        findAt(screen, template, threshold, 1f)?.let { return it }
+        for (tryScale in TEMPLATE_SCALES) {
+            findAt(screen, template, threshold, tryScale)?.let { return it }
+        }
+        return null
+    }
+
+    /** The sizes a picture is tried at, as a multiple of its own pixels. */
+    private val TEMPLATE_SCALES = floatArrayOf(0.5f, 2f, 0.75f, 1.5f, 0.34f, 3f)
+
+    /** [find] at one size for the picture: [templateScale] is how much to shrink or grow it first. */
+    private fun findAt(screen: Bitmap, template: Bitmap, threshold: Double, templateScale: Float): Match? {
         val scale = WORK_WIDTH.toFloat() / screen.width
         val sw = WORK_WIDTH
         val sh = (screen.height * scale).toInt().coerceAtLeast(1)
-        val tw = (template.width * scale).toInt().coerceAtLeast(3)
-        val th = (template.height * scale).toInt().coerceAtLeast(3)
+        val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
+        val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
 
         val smallScreen = Bitmap.createScaledBitmap(screen, sw, sh, false)
@@ -98,13 +133,29 @@ object TemplateMatcher {
             }
         }
         if (best < threshold) return null
+        // Where else did it look good? Placements that overlap the winner are the same thing seen
+        // one pixel over, so they are skipped: the number that matters is the best score that is
+        // somewhere else.
+        val clearX = tw / 2
+        val clearY = th / 2
+        var second = -1.0
+        for (y in 0..(sh - th) step SAMPLE_STEP) {
+            if (kotlin.math.abs(y - bestY) < clearY) continue
+            for (x in 0..(sw - tw) step SAMPLE_STEP) {
+                if (kotlin.math.abs(x - bestX) < clearX) continue
+                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y)
+                if (score > second) second = score
+            }
+        }
         val inverse = 1f / scale
         return Match(
             x = (bestX * inverse).toInt(),
             y = (bestY * inverse).toInt(),
             width = (tw * inverse).toInt(),
             height = (th * inverse).toInt(),
-            score = best
+            score = best,
+            runnerUp = second,
+            templateScale = templateScale
         )
     }
 

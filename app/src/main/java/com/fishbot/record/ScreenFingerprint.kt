@@ -7,8 +7,16 @@ package com.fishbot.record
  * details and steps and is not nested inside an account. The account only says where a run happened,
  * so it is carried on the run, never used to scope the event key.
  *
- * His tree page showed that the game hands Android real text, so nothing here looks at pixels. The
- * rules are built so a count can change without changing the identity:
+ * What is actually known: he says the app reads some of the game's words but no numbers, and on
+ * Dec 22 his phone showed this app's own status line reading «الشاشة فيها نص كتير ومفيش أي دي», which
+ * is the walk reporting on itself. What is NOT known is that every screen this is used on hands
+ * Android real text: the original claim came from one screenshot read by eye, and the same message
+ * noted its header read "التطبيق: com.samsung.android.sidegesturepad", so the walk behind it may
+ * have been reading the wrong window. No tree dump from a game screen has ever been saved, and
+ * every fixture in the tests is seeded by hand. So: words are the first thing tried, and the
+ * assumption that they are always there is unproven until a real dump is in the repo.
+ *
+ * The rules are built so a count can change without changing the identity:
  *
  *  - A step count ("3 خطوات", "4 خطوات") is never part of a key.
  *  - The ordinal ("حدث 1") is an ordering hint, not the identity: it moves when an event is added
