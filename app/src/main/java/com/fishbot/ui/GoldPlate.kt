@@ -229,8 +229,11 @@ class GoldPlate(
         rim.strokeWidth = Math.max(1f, density)
         rim.shader = LinearGradient(
             rect.left, faceRect.top, rect.left, faceRect.bottom,
-            intArrayOf(0xCCF5D77A.toInt(), 0x338A6A1E),
-            null, Shader.TileMode.CLAMP
+            // The bottom lands at zero: a card lit from above catches nothing along its bottom
+            // edge, so any rim there is a drawn line rather than light - which is the hem he
+            // circled. It eases out over the last stretch so there is no step where it goes.
+            intArrayOf(0xCCF5D77A.toInt(), 0x668A6A1E, 0x1A8A6A1E, 0x008A6A1E),
+            floatArrayOf(0f, 0.55f, 0.88f, 1f), Shader.TileMode.CLAMP
         )
     }
 
@@ -256,7 +259,11 @@ class GoldPlate(
             // reads as a gold rule drawn beneath it, not as thickness. This is the face's own
             // near-black olive, lit slightly at the seam and falling away below: a value ramp in
             // one hue.
-            slab.color = mix(0xE61B1509.toInt(), 0xE6080604.toInt(), t)
+            // The seam is the face's OWN body colour at the face's own alpha, so the body flows
+            // into the side with no boundary to see; it darkens and thickens downward. Any other
+            // colour here draws a line between the body and its own thickness, and the corner
+            // reads as a step because the two meet at different values.
+            slab.color = mix(0x6614110A, 0x990A0806.toInt(), t)
             val y0 = top + h * i / slices
             val y1 = top + h * (i + 1) / slices
             // Inset by half a pixel at each end: the side is under the face and can never be wider
