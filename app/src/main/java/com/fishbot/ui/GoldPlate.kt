@@ -128,6 +128,22 @@ class GoldPlate(
         builtW = -1f
     }
 
+    /**
+     * Rebuilds the shape now, at the current bounds.
+     *
+     * Assigning [bounds] is not enough: the framework calls onBoundsChange, which only marks the
+     * size stale, and a card whose shape is built from a rect that was empty at that moment keeps
+     * an empty shape for good - the plate then draws nothing at all and the face is whatever is
+     * behind it. That is exactly how the 303 card read as the page's floor colour. A view that
+     * assigns bounds from onSizeChanged has to say so.
+     */
+    fun refresh() {
+        builtW = -1f
+        builtH = -1f
+        build()
+        invalidateSelf()
+    }
+
     private fun build() {
         val w = rect.width()
         val h = rect.height()
@@ -350,7 +366,13 @@ class GoldPlate(
 
     override fun draw(canvas: Canvas) {
         build()
-        if (shape.isEmpty) return
+        if (shape.isEmpty || faceShape.isEmpty) {
+            // One retry at the current bounds, then give up rather than paint the floor silently.
+            builtW = -1f
+            builtH = -1f
+            build()
+        }
+        if (shape.isEmpty || faceShape.isEmpty) return
         // The slab first, in the side's own metal, and only the band the face does not cover: the
         // face is translucent glass, so a slab painted under all of it would show through the face
         // and lighten the whole card. The band below the face is the card's thickness - the thing
@@ -373,36 +395,19 @@ class GoldPlate(
 
         // The face on top, clipped to its own shape. One light direction: the face is lit from
         // above, so its top edge catches the metal and its side turns away below it.
-        // STAGE PROBE, throwaway. The face is cut into eight horizontal slices; slice i draws the
-        // first i+1 stages of the stack in order, so the line where gold becomes charcoal names the
-        // stage that darkens it. A white index digit sits in each slice.
-        val stages = 8
-        val sliceH = faceRect.height() / stages
-        val index = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFFFFF.toInt()
-            textSize = Math.max(10f, Math.min(sliceH * 0.6f, 22f * density))
-            textAlign = Paint.Align.LEFT
-        }
-        for (i in 0 until stages) {
-            val top = faceRect.top + i * sliceH
-            val save = canvas.save()
-            canvas.clipRect(faceRect.left, top, faceRect.right, top + sliceH)
-            canvas.clipPath(faceShape)
-            canvas.drawPath(faceShape, body)
-            if (i >= 1) {
-                // The gradient carries the gold's alphas; the paint's alpha carries the view's.
-                tint.alpha = alphaValue.coerceIn(0, 255)
-                canvas.drawPath(faceShape, tint)
-            }
-            if (i >= 2) canvas.drawPath(faceShape, sheen)
-            if (i >= 3) canvas.drawPath(faceShape, shade)
-            if (i >= 4) canvas.drawPath(faceShape, topBevel)
-            if (i >= 5) canvas.drawPath(faceShape, depth)
-            if (i >= 6) canvas.drawPath(faceShape, edge)
-            if (i >= 7) canvas.drawPath(faceShape, rim)
-            canvas.restoreToCount(save)
-            canvas.drawText(i.toString(), faceRect.left + 6f * density, top + sliceH * 0.8f, index)
-        }
+        val save = canvas.save()
+        canvas.clipPath(faceShape)
+        canvas.drawPath(faceShape, body)
+        // The gradient carries the gold's alphas; the paint's own alpha only carries the view's.
+        tint.alpha = alphaValue.coerceIn(0, 255)
+        canvas.drawPath(faceShape, tint)
+        canvas.drawPath(faceShape, sheen)
+        canvas.drawPath(faceShape, shade)
+        canvas.drawPath(faceShape, topBevel)
+        canvas.drawPath(faceShape, depth)
+        canvas.drawPath(faceShape, edge)
+        canvas.drawPath(faceShape, rim)
+        canvas.restoreToCount(save)
     }
 
     private var alphaValue = 255

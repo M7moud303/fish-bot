@@ -564,6 +564,10 @@ object CardBlur {
             val bounds = android.graphics.Rect(0, 0, w, h)
             plate.bounds = bounds
             solid.bounds = bounds
+            // Assigning bounds only marks the plate's shape stale; it has to be rebuilt here or the
+            // card draws an empty face and shows the page's floor instead of its gold.
+            plate.refresh()
+            solid.refresh()
         }
 
         /** The card's own floor, under the gold: the page's colour, opaque. */
