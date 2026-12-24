@@ -73,6 +73,26 @@ class CaptureService : Service() {
 
         @Volatile var running: Boolean = false
 
+        /**
+         * True while a page is showing the live preview. `filesDir/last.jpg` exists only for that
+         * preview, and it used to be encoded and written every second whether anybody was looking
+         * or not - a JPEG encode and a disk write per second, for a picture nothing read.
+         *
+         * The page that shows the preview owns this: it turns it on while it is visible and off
+         * when it is not. The snapshot request ("صورة الآن") writes the file regardless, so asking
+         * for a picture still shows one.
+         */
+        @Volatile private var previewWanted: Boolean = false
+
+        /** Turns the preview's file writes on or off. Called by the page that shows the preview. */
+        @JvmStatic
+        fun setPreviewWanted(on: Boolean) {
+            previewWanted = on
+        }
+
+        @JvmStatic
+        fun isPreviewWanted(): Boolean = previewWanted
+
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
         @Volatile var recording: Boolean = false
 
@@ -642,12 +662,17 @@ class CaptureService : Service() {
             val plane = img.planes[0]
             val rowWidth = plane.rowStride / plane.pixelStride
             val bmp = frameBitmap(plane.buffer, rowWidth, chh, cw)
-            val tmp = File(filesDir, "tmp.jpg")
-            FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 70, it) }
-            val last = File(filesDir, "last.jpg")
-            if (!tmp.renameTo(last)) {
-                last.delete()
-                if (!tmp.renameTo(last)) log("preview: could not move tmp.jpg")
+            // The preview file is for the settings page and nothing else. It is written while that
+            // page is on screen, and on a snapshot request, and not the rest of the time: the
+            // encode and the write were happening every second for a file nobody read.
+            if (shot || previewWanted) {
+                val tmp = File(filesDir, "tmp.jpg")
+                FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 70, it) }
+                val last = File(filesDir, "last.jpg")
+                if (!tmp.renameTo(last)) {
+                    last.delete()
+                    if (!tmp.renameTo(last)) log("preview: could not move tmp.jpg")
+                }
             }
             val cost = System.currentTimeMillis() - t0
             lastSave = now
