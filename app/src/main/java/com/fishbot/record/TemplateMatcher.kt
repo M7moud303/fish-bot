@@ -55,11 +55,29 @@ object TemplateMatcher {
      * stayed invisible is that no test ever ran the matcher - every runner test injects a match.
      */
     fun find(screen: Bitmap, template: Bitmap, threshold: Double): Match? {
+        // A picture and a capture are not always the same size. The capture is half the screen
+        // (CaptureService asks for size / 2), so a picture cut from a full-resolution screenshot -
+        // every picture that ships with the app - is twice the size of the same thing in the
+        // capture, and a search at one size can never find it. The picture is tried at the sizes it
+        // is likely to appear at; the first that reaches the threshold wins, so the usual case
+        // costs one search and the others cost nothing.
+        findAt(screen, template, threshold, 1f)?.let { return it }
+        for (tryScale in TEMPLATE_SCALES) {
+            findAt(screen, template, threshold, tryScale)?.let { return it }
+        }
+        return null
+    }
+
+    /** The sizes a picture is tried at, as a multiple of its own pixels. */
+    private val TEMPLATE_SCALES = floatArrayOf(0.5f, 2f, 0.75f, 1.5f, 0.34f, 3f)
+
+    /** [find] at one size for the picture: [templateScale] is how much to shrink or grow it first. */
+    private fun findAt(screen: Bitmap, template: Bitmap, threshold: Double, templateScale: Float): Match? {
         val scale = WORK_WIDTH.toFloat() / screen.width
         val sw = WORK_WIDTH
         val sh = (screen.height * scale).toInt().coerceAtLeast(1)
-        val tw = (template.width * scale).toInt().coerceAtLeast(3)
-        val th = (template.height * scale).toInt().coerceAtLeast(3)
+        val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
+        val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
 
         val smallScreen = Bitmap.createScaledBitmap(screen, sw, sh, false)
