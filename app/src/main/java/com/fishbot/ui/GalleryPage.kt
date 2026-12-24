@@ -237,8 +237,9 @@ class GalleryPage(private val host: PageHost) :
         addView(pill, LayoutParams(
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (40 * d).toInt()
         ).apply {
+            // The same vertical centre as the circle: both sit on one button line at the top.
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            topMargin = (14 * d).toInt()
+            topMargin = (28 * d).toInt()
             marginStart = (16 * d).toInt()
         })
     }
@@ -270,8 +271,9 @@ class GalleryPage(private val host: PageHost) :
         addView(unit, LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, (76 * d).toInt()
         ).apply {
+            // The buttons own the top row; the title starts under them with a small gap.
             gravity = android.view.Gravity.TOP
-            topMargin = (6 * d).toInt()
+            topMargin = (80 * d).toInt()
         })
         unit.post { haze.refresh(host.activity) }
     }

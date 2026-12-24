@@ -1159,8 +1159,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         addView(unit, LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
         ).apply {
+            // The circle owns the top row; the heading starts under it with a small gap.
             gravity = android.view.Gravity.TOP
-            topMargin = (14 * d).toInt()
+            topMargin = (80 * d).toInt()
         })
         unit.post { haze.refresh(host.activity) }
     }
