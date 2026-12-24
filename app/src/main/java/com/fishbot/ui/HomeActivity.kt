@@ -2039,14 +2039,21 @@ class TopScrim(context: android.content.Context) : View(context) {
                     )
                     frostFor = bmp
                 }
-                // The capture is the viewport at PageGlass.SCALE, so a bitmap pixel is 1/SCALE of a
-                // screen pixel. The band sits at the top of the overlay, so its own window position
-                // is what shifts the sample.
-                val loc = IntArray(2)
-                getLocationInWindow(loc)
+                // The capture is the whole document at PageGlass.SCALE - draw() on a scrolling view
+                // does not apply its own scroll - so the sample is the band's own point, plus where
+                // the band sits relative to the host, plus how far the page has scrolled. The same
+                // three terms EdgeFog uses; without the scroll the strip is only right at rest and
+                // shows the top of the document the moment he scrolls.
+                val vLoc = IntArray(2)
+                val hLoc = IntArray(2)
+                getLocationInWindow(vLoc)
+                h.getLocationInWindow(hLoc)
                 frostMatrix.reset()
                 frostMatrix.setScale(1f / PageGlass.SCALE, 1f / PageGlass.SCALE)
-                frostMatrix.postTranslate(-loc[0].toFloat(), -loc[1].toFloat())
+                frostMatrix.postTranslate(
+                    (hLoc[0] - vLoc[0] + h.scrollX).toFloat(),
+                    (hLoc[1] - vLoc[1] + h.scrollY).toFloat()
+                )
                 frostShader?.setLocalMatrix(frostMatrix)
                 frost.shader = frostShader
                 frost.alpha = 255

@@ -431,9 +431,9 @@ class ShotGlassTest {
                 val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
                 decor.draw(Canvas(bmp))
                 run {
-                    var band: com.fishbot.ui.TopScrim? = null
+                    var band: com.fishbot.ui.HomeActivity.TopScrim? = null
                     fun find(v: View) {
-                        if (v is com.fishbot.ui.TopScrim) band = v
+                        if (v is com.fishbot.ui.HomeActivity.TopScrim) band = v
                         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
                     }
                     find(decor)
