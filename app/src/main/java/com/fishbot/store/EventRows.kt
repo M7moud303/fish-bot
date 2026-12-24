@@ -53,7 +53,14 @@ data class EventRow(
      * So both halves now respect the one switch he has: off means the bot does not touch this row.
      * Running it by hand is a different path and is not affected.
      */
-    val pathEvent: FlowEvent?
+    /**
+     * The way in, for the autopilot's flow and for nothing else.
+     *
+     * It answers null when he switched the row off, so the bot does not open a door it is not going
+     * to walk through. Any hand-started path must use [forcedPathEvent] instead: he asked for that
+     * run himself, and a switch about what the bot does on its own has no business refusing him.
+     */
+    val autoPathEvent: FlowEvent?
         get() = if (!autoPlay) null else forcedPathEvent
 
     /** The way in, whether or not the row is switched on: used when he picks the row himself. */
@@ -69,7 +76,8 @@ data class EventRow(
                 confirmGoneAfter = if (path.size >= 3) path.size - 2 else null
             )
         }
-    val playEvent: FlowEvent?
+    /** The steps inside, for the autopilot's flow only. See [autoPathEvent]. */
+    val autoPlayEvent: FlowEvent?
         get() = if (!autoPlay) null else forcedPlayEvent
 
     /** The steps inside, whether or not the row is switched on. */

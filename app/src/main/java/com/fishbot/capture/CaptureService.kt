@@ -820,7 +820,7 @@ class CaptureService : Service() {
                 // in front of the game on its own.
                 EventRows.list(this)
                     .filter { !it.benched }
-                    .flatMap { row -> listOfNotNull(row.pathEvent, row.playEvent) }
+                    .flatMap { row -> listOfNotNull(row.autoPathEvent, row.autoPlayEvent) }
             } catch (e: Throwable) {
                 log("مش قادر أقرأ المسارات المتعلمة: ${e.message}")
                 emptyList()
@@ -937,7 +937,8 @@ class CaptureService : Service() {
             val entry = if (isRow) null else ModeCatalogue.entry(this, id)
             val row = if (isRow) EventRows.get(this, id) else null
             val title = row?.name ?: entry?.mode?.title ?: id
-            val pathEvent = row?.pathEvent ?: entry?.pathEvent
+            // He started this run himself, so the row's auto switch does not get a say.
+            val pathEvent = row?.forcedPathEvent ?: entry?.pathEvent
             if (pathEvent == null) {
                 log("mode: مفيش مسار متعلم لـ$title — مش هبدأ")
                 ModeRun.report("مفيش مسار لـ$title")
@@ -991,7 +992,7 @@ class CaptureService : Service() {
         val entry = if (isRow) null else ModeCatalogue.entry(this, id)
         val row = if (isRow) EventRows.get(this, id) else null
         val title = row?.name ?: entry?.mode?.title ?: id
-        val play = row?.playEvent ?: entry?.playEvent
+        val play = row?.forcedPlayEvent ?: entry?.playEvent
         if (play == null) {
             log("mode: وصلت $title — المسار بيوصلك وبس")
             ModeRun.report("وصلت $title")
