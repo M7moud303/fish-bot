@@ -815,7 +815,12 @@ class CaptureService : Service() {
             // flow and none of his own rows - it looked like it worked and never played a thing he
             // taught.
             val taught = try {
-                EventRows.list(this).flatMap { row -> listOfNotNull(row.pathEvent, row.playEvent) }
+                // A benched row has failed three runs in a row and waits for a fresh teach; the
+                // rest of the app already treats it that way, so the autopilot must not put it back
+                // in front of the game on its own.
+                EventRows.list(this)
+                    .filter { !it.benched }
+                    .flatMap { row -> listOfNotNull(row.pathEvent, row.playEvent) }
             } catch (e: Throwable) {
                 log("مش قادر أقرأ المسارات المتعلمة: ${e.message}")
                 emptyList()
