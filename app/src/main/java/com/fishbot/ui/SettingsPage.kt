@@ -802,11 +802,12 @@ class SettingsPage(
 
     /** One chip style: the selected one gets the low-alpha blue fill and the light-blue label. */
     private fun styleRateChip(chip: TextView, selected: Boolean) {
-        // The segmented control wears the water-glass material from his pack.
-        chip.setBackgroundResource(
-            if (selected) com.fishbot.R.drawable.water_segment_active else com.fishbot.R.drawable.water_segment_track
+        // One family with every other button: same shape, same rim, same body. The chosen segment
+        // is marked by a fuller fill, not by being a different kind of object.
+        chip.background = com.fishbot.ui.Surface.button(activity, selected)
+        chip.setTextColor(
+            getColor(if (selected) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary)
         )
-        chip.setTextColor(getColor(if (selected) dev.glasskit.R.color.accent_light else dev.glasskit.R.color.secondary))
     }
 
     /** Surfaces what the recording path did: a saved frame, or the exact reason it failed. */

@@ -59,6 +59,8 @@ object Surface {
     @JvmField
     var SECONDARY_FILL = 0x7A1C1E24.toInt()
     private val PRESSED_FILL = 0xD924272F.toInt()
+    /** The selected segment of a segmented control: the same body, fuller. */
+    private val SELECTED_FILL = 0xCC2A2E38.toInt()
     // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
     private val RIM_TOP = 0x3DFFFFFF
     private const val RIM_BOTTOM = 0x14FFFFFF
@@ -145,9 +147,16 @@ object Surface {
      * Cards are not buttons: the 303 card and the row cards keep their own material and corners.
      * The floating back circle is not a button either - it is a circle by his word.
      */
-    fun button(context: Context): Drawable = stateful(
+    fun button(context: Context): Drawable = button(context, selected = false)
+
+    /**
+     * The same button, selected. A segmented control is a row of these: same shape, same rim, same
+     * body, and the chosen segment is told apart by a fuller fill rather than by being a different
+     * kind of object.
+     */
+    fun button(context: Context, selected: Boolean): Drawable = stateful(
         context,
-        buttonShape(context, SECONDARY_FILL),
+        buttonShape(context, if (selected) SELECTED_FILL else SECONDARY_FILL),
         buttonShape(context, PRESSED_FILL)
     )
 
