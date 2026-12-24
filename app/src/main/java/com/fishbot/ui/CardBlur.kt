@@ -58,6 +58,22 @@ object CardBlur {
     private const val CARD_BLUR = 14
 
     /**
+     * The opaque base the glass is laid on: the page's own floor colour. The rows are translucent, so
+     * without it the capture is translucent too and the page shows through the card sharp.
+     */
+    private val GLASS_FLOOR: Int = 0xFF14171C.toInt()
+
+    /**
+     * How dark the dimming sheet inside the card is: 0x99 of black, 60%.
+     *
+     * Measured on the 3x render, a row title outside the card carries 231 levels of contrast between
+     * its brightest and its darkest pixel. Behind the card the blurred copy of it carries 19; the
+     * sheet takes that to 19 * 0.40 = 8, which is a third of a step of grey on the card's own floor
+     * and cannot carry a letterform. The digits sit above the sheet, so their contrast does not move.
+     */
+    private const val SCRIM_ALPHA = 0x99
+
+    /**
      * The blurred body, clipped to the card's own corner in its own draw pass. The card's
      * clipToOutline is not enough on every renderer, and an unclipped rectangle of blur fills the
      * corner the plate's curve cuts away - a dark wedge at each of the four corners.
@@ -77,6 +93,44 @@ object CardBlur {
             val save = canvas.save()
             canvas.clipPath(clipPath)
             super.onDraw(canvas)
+            canvas.restoreToCount(save)
+        }
+    }
+
+    /**
+     * The dimming layer: a dark sheet inside the card's own outline, over the blurred backdrop and
+     * under the card's gold and its digits.
+     *
+     * It takes the contrast out of whatever is behind the card without touching the card's own marks.
+     * Raising the body alpha could not do that: it flattens the gold along with the rows. The sheet is
+     * clipped to the card's own radius, so it cannot show a corner outside the curve.
+     */
+    private class Scrim(
+        context: android.content.Context,
+        private val density: Float,
+        private val sheetAlpha: Int
+    ) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val clipPath = android.graphics.Path()
+        private val box = android.graphics.RectF()
+
+        init {
+            isClickable = false
+            isFocusable = false
+            paint.color = Color.argb(sheetAlpha, 0, 0, 0)
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val r = Math.min(
+                Surface.ROW_RADIUS_DP * density,
+                Math.min(width, height) / 2f
+            )
+            clipPath.reset()
+            box.set(0f, 0f, width.toFloat(), height.toFloat())
+            clipPath.addRoundRect(box, r, r, android.graphics.Path.Direction.CW)
+            val save = canvas.save()
+            canvas.clipPath(clipPath)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
             canvas.restoreToCount(save)
         }
     }
@@ -122,9 +176,18 @@ object CardBlur {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
+        val scrim = Scrim(activity, density, SCRIM_ALPHA).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        }
         card.background = null
+        // Order is the whole point: the blur at the bottom, the dimming sheet over it, the card's own
+        // gold and rim above the sheet so they keep their contrast, and the page's content on top of
+        // that. Nothing the sheet covers is the card's own mark.
         card.addView(blur, 0)
-        card.addView(sheen, 1)
+        card.addView(scrim, 1)
+        card.addView(sheen, 2)
         card.clipToOutline = true
         // The card casts its own shadow. It used to be the fog band's job, and when the fog went the
         // card ended on a hard cut with nothing under it - a card that stops rather than sits. The
@@ -265,8 +328,19 @@ object CardBlur {
             val h = (card.height * CARD_SCALE).toInt().coerceIn(1, (smallH - y).coerceAtLeast(1))
             val cropped = Bitmap.createBitmap(page, x, y, w, h)
             if (cropped !== page) page.recycle()
-            boxBlur(cropped, CARD_BLUR)
-            cropped
+            // The rows are 62% opaque (Surface.ROW_FILL, 0x9E181A1F), so a capture of them carries 62%
+            // alpha - and a 62% layer cannot hide the page behind it. The sharp row text he could read
+            // inside the card was never the blur: it was the page's own rows bleeding past a
+            // translucent blur, under a body that is only 40% opaque. Laying the crop on the page's
+            // floor first makes the glass opaque, so the only thing inside the card is the blurred
+            // page, and the radius can stay where the rows still read as shapes.
+            val glass = Bitmap.createBitmap(cropped.width, cropped.height, Bitmap.Config.ARGB_8888)
+            val glassCanvas = Canvas(glass)
+            glassCanvas.drawColor(GLASS_FLOOR)
+            glassCanvas.drawBitmap(cropped, 0f, 0f, null)
+            cropped.recycle()
+            boxBlur(glass, CARD_BLUR)
+            glass
         }.getOrNull() ?: run {
             sheen.opaque = true
             return
