@@ -79,14 +79,21 @@ class DeckSettleTest {
         val reached = d.pos
         assertTrue("the move is under way", reached > 0.1f && reached < 0.9f)
         // The same finger now drags: the move stops here and the page follows the finger from
-        // where it actually is, not from where it was when the finger landed.
-        val move = MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, 300f, 900f, 0)
-        d.onInterceptTouchEvent(move)
-        d.onTouchEvent(move)
+        // where it actually is, not from where it was when the finger landed - so the handover
+        // itself does not move the page at all, however far the finger had travelled to get here.
+        val claim = MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, 300f, 900f, 0)
+        d.onInterceptTouchEvent(claim)
+        d.onTouchEvent(claim)
         assertFalse("a drag takes the move over", d.settlingNow)
         assertEquals(1, d.settlesCancelled)
-        assertEquals("the page follows from where it was", reached + 100f / 1080f, d.pos, 0.02f)
-        move.recycle()
+        assertEquals("the handover does not move the page", reached, d.pos, 0.02f)
+        // And from there it is the finger's own distance, 1:1.
+        val drag = MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_MOVE, 400f, 900f, 0)
+        d.onInterceptTouchEvent(drag)
+        d.onTouchEvent(drag)
+        assertEquals("the page follows the finger from where it was", reached + 100f / 1080f, d.pos, 0.02f)
+        claim.recycle()
+        drag.recycle()
         down.recycle()
     }
 

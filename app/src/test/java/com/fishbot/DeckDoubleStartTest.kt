@@ -163,11 +163,16 @@ class DeckDoubleStartTest {
     fun aDiagonalDragScrollsThePage() {
         val d = deck()
         down(d, 500f, 900f)
+        // 40px across, 30px down: a list scroll that leans. The deck needs 30 * 1.4 = 42px across
+        // before it takes the finger, so this stays with the list.
         move(d, 540f, 870f)
         assertEquals("a diagonal drag is not a page move", 0f, d.progress, 0.001f)
-        // And a drag that is genuinely sideways still is one.
+        move(d, 600f, 840f)
+        assertEquals("and it is still the list's", 0f, d.progress, 0.001f)
+        // A drag that is genuinely sideways still moves the page, from the next frame on.
         down(d, 500f, 900f)
         move(d, 700f, 910f)
-        assertTrue("a sideways drag still moves the page", d.progress > 0.01f)
+        move(d, 800f, 912f)
+        assertTrue("a sideways drag still moves the page", d.progress > 0.05f)
     }
 }

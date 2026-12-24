@@ -165,11 +165,11 @@ object NavTrace {
      * whole missed frames a clean run, and on a 90Hz one it called a single long frame a drop.
      */
     @Volatile
-    private var dropMs: Long = 27L
+    var dropMs: Long = 27L
 
     /** The display's own frame interval, for the report and for the ratio below. */
     @Volatile
-    private var frameMs: Float = 16.7f
+    var frameMs: Float = 16.7f
 
     /** If no page resumes (a move that goes nowhere), the record still closes at this point. */
     private const val HARD_LIMIT_MS = 1_500L
