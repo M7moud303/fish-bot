@@ -35,11 +35,12 @@ class GoldPlate(
         /** His curvature, as the superellipse exponent the squircle is drawn from. */
         const val CURVATURE = 4.6f
         /**
-         * The card's thickness, in dp: how far the face sits above the slab's bottom edge. Five dp
-         * is the point where the side reads as a side at 1x without the face looking shrunken.
+         * The card's thickness, in dp: how far the face sits above the slab's bottom edge. It was
+         * five, which at 3x is a 15px slab of near-flat dark under the face and read as the card
+         * sitting on a block; three still reads as thickness and stops being a block.
          */
         @JvmStatic
-        var thicknessDp: Float = 5f
+        var thicknessDp: Float = 3f
 
         /** The thickness in pixels for a density, at least 2px so it survives a low-density screen. */
         @JvmStatic
@@ -212,11 +213,13 @@ class GoldPlate(
         // Darkening over the last quarter of the face and nowhere else: the card sits on the page
         // instead of glowing at its base. The old version darkened the top AND the bottom, which is
         // what made the middle look hollow.
-        edge.strokeWidth = Math.max(4f, fh * 0.25f)
+        // Short and shallow: over a quarter of the face at 0x1C this was the flat dark band he read
+        // as a block under the card. It is a hint of the face turning away, not a second surface.
+        edge.strokeWidth = Math.max(4f, fh * 0.12f)
         edge.shader = LinearGradient(
-            rect.left, faceRect.bottom - fh * 0.25f, rect.left, faceRect.bottom,
-            intArrayOf(0x000F0B04, 0x0A0F0B04, 0x1C0F0B04),
-            floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            rect.left, faceRect.bottom - fh * 0.12f, rect.left, faceRect.bottom,
+            intArrayOf(0x000F0B04, 0x050F0B04, 0x0C0F0B04),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
 
 

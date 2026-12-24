@@ -126,6 +126,10 @@ object CardBlur {
         card.addView(blur, 0)
         card.addView(sheen, 1)
         card.clipToOutline = true
+        // The card casts its own shadow. It used to be the fog band's job, and when the fog went the
+        // card ended on a hard cut with nothing under it - a card that stops rather than sits. The
+        // elevation shadow follows the outline above, which is the card's own radius.
+        card.elevation = 6f * density
         card.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, outline: Outline) {
                 // The outline is what the elevation shadow is cast from. It has to be the same
