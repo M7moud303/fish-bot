@@ -188,6 +188,7 @@ class SettingsPage(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT
             ))
             underCardFog = EdgeFogView(activity, topEdge = true).also { fog ->
+                fog.cornerRadiusPx = Surface.ROW_RADIUS_DP * density
                 fog.contentSource = mainScrollView
                 it.addView(fog, android.widget.FrameLayout.LayoutParams(
                     android.widget.FrameLayout.LayoutParams.MATCH_PARENT, EdgeFogView.bandHeightPx(density)

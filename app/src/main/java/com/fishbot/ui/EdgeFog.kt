@@ -48,6 +48,14 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     var alphaScale: Float = defaultAlphaScale
     var heightScale: Float = defaultHeightScale
 
+    /**
+     * The radius the band's own corners are cut at, in pixels. The band starts at the card's bottom
+     * edge, and the card's corner is round: a square band corner against a round card corner leaves
+     * exactly the step he circled. Set it to the card's radius and the two curves meet.
+     */
+    var cornerRadiusPx: Float = 0f
+    private val clipPath = android.graphics.Path()
+
     /** Takes a capture now, ignoring the throttle. For the comparison renders, not for the app. */
     fun forceRefresh(activity: Activity) {
         lastCaptureAt = 0L
@@ -117,7 +125,7 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
 
         /** The band's haze strength and height as shipped. The comparison raises them. */
         @JvmStatic
-        var defaultAlphaScale: Float = 1f
+        var defaultAlphaScale: Float = 1.3f
         @JvmStatic
         var defaultHeightScale: Float = 1f
 
@@ -183,6 +191,18 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         src.set(0, topInBitmap, bmp.width, bottomInBitmap)
         dst.set(0, 0, w, h)
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
+        // Cut the band's top corners at the card's radius before anything is drawn, so the blur, the
+        // lift and the mask are all shaped by the same curve and no square corner can show.
+        if (topEdge && cornerRadiusPx > 0f) {
+            val r = cornerRadiusPx.coerceAtMost(h / 2f)
+            clipPath.reset()
+            clipPath.addRoundRect(
+                0f, 0f, w.toFloat(), h.toFloat() + r,
+                floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f),
+                android.graphics.Path.Direction.CW
+            )
+            canvas.clipPath(clipPath)
+        }
         canvas.drawBitmap(bmp, src, dst, capture)
         // The outgoing capture dissolves over the new one, so the change is a fade and not a jump.
         val old = previous
