@@ -1563,10 +1563,15 @@ class SettingsPage(
         // never shows a state from before he granted it.
         refreshPermissions()
         applyBubbleGate()
+        // The service writes last.jpg every second for this preview alone. It only needs to do
+        // that while the page is actually on screen; a one-off snapshot still works with it off.
+        CaptureService.setPreviewWanted(true)
         handler.post(ticker)
     }
 
     fun pause() {
+        // Nothing is looking at the preview now: stop the service writing it.
+        CaptureService.setPreviewWanted(false)
         // The frame sampler only means anything while the page is up.
         UiFrames.detach()
         BubbleService.setAppForeground(false)
