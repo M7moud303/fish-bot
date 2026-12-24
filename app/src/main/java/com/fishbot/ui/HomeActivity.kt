@@ -885,6 +885,12 @@ class HomeActivity : Activity(), PageHost {
             // لازقه ف الكارت ٣٠٣". It starts a row's height above the card and ends exactly on the
             // card's own top, so there is no gap and nothing of it lands on the card's face.
             if (it.host == null && ::pageScroll.isInitialized) it.host = pageScroll
+            // Top of the stack, every layout. It is added to the content view when the card is
+            // pinned, which can happen before the page finishes building - and anything added to
+            // the content after it then draws over it. That is why the black dimmed the row's text
+            // (it was above it at one point in the stack) and the frost never covered it: the strip
+            // has to be the last child, not merely a child.
+            (it.parent as? android.view.ViewGroup)?.bringChildToFront(it)
             val band = (com.fishbot.ui.Rows.HEIGHT_DP * density).toInt()
             val start = (top - band).coerceAtLeast(0)
             val end = top
