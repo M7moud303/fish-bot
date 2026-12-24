@@ -849,9 +849,10 @@ class HomeActivity : Activity(), PageHost {
         val card = cardOverlay.getChildAt(cardOverlay.childCount - 1)
         val realHeight = if (card.height > 0) card.height else height
 
-        // The band ends just below the card's bottom edge, so the dimming has no visible stop.
         (topScrim as? TopScrim)?.let {
-            val end = top + realHeight + (12 * density).toInt()
+            // Only the strip above the card - "مش علي الكارت": the band stops where the card
+            // begins, so nothing of it touches the banner's face or its edge.
+            val end = top
             if (it.bottomPx != end.toFloat()) {
                 it.bottomPx = end.toFloat()
                 it.invalidate()
@@ -1950,24 +1951,21 @@ private class TopScrim(context: android.content.Context) : View(context) {
     /** How far down the band is solid, in pixels from this view's top. */
     var bottomPx: Float = 0f
 
-    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val paint = android.graphics.Paint().apply { color = BAND }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         val end = bottomPx.coerceIn(1f, height.toFloat())
         if (end <= 1f || width <= 0) return
-        paint.shader = android.graphics.LinearGradient(
-            0f, 0f, 0f, end,
-            intArrayOf(BAND, BAND, android.graphics.Color.TRANSPARENT),
-            // Solid to the card's bottom edge, then gone within the fade.
-            floatArrayOf(0f, 0.86f, 1f),
-            android.graphics.Shader.TileMode.CLAMP
-        )
+        // Flat, one value, no fade: his words - "لو تعرف تخلي المكان الي فوق الكارت اسود شفاف بنسبه
+        // ٤٥%" - a transparent black at 45%. Not a blur, not the page's colour, not a gradient. The
+        // band stops at the card's own bottom edge, so its last line is under the card and there is
+        // no step where it ends.
         canvas.drawRect(0f, 0f, width.toFloat(), end, paint)
     }
 
     private companion object {
-        /** AppBackdrop's own base: the page's colour, not a tint of it. */
-        const val BAND = 0xFF14171C.toInt()
+        /** Black at 45%, exactly as he asked for it. */
+        const val BAND = 0x73000000
     }
 }
 
