@@ -239,7 +239,6 @@ object CardBlur {
         // glass - which is a band of light across the card's top that no render reproduces, because
         // the harness has views but no window. The list is also the only thing that can be behind the
         // card, so the card's rectangle of the list is exactly the glass.
-        val host = holder.host.get()?.takeIf { it.width > 0 && it.height > 0 }
         val source: View = host ?: root ?: return
         val sourceLoc = IntArray(2)
         source.getLocationInWindow(sourceLoc)
