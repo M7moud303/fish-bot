@@ -89,7 +89,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // only route out of a page.
         // A small pill at the top, the same shape and size as the one on settings - not a bar
         // across the page.
-        if (Chrome.backControl) root.addView(backRow(), LinearLayout.LayoutParams(
+        // Always on this page: every level of it is a deck page with a level above it, and a
+        // gesture must never be the only route out. Chrome's flag stays as it is for the pages
+        // that already carry their own control.
+        root.addView(backRow(), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { bottomMargin = dp(10) })
         when (level) {
