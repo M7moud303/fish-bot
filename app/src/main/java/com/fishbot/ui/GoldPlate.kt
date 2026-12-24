@@ -209,16 +209,39 @@ class GoldPlate(
         // nothing at all - a second, independent reason the face was the floor. Opaque white leaves
         // the gradient's own colours untouched.
         body.color = 0xFFFFFFFF.toInt()
+        // A smooth ramp, not four stops. Four stops with a turnaround at 58% put a slope
+        // discontinuity exactly there, and a slope discontinuity is a visible line - the seam he
+        // circled, three rows 3.2 levels brighter than their neighbours. The curve below is sampled
+        // at sixteen points through a smoothstep in each half, so its slope is zero at the top, at
+        // the bottom AND at the midpoint where the two halves meet: no edge anywhere on the face.
+        val top = intArrayOf(0xC9, 0xA4, 0x4B)
+        val mid = intArrayOf(0x6E, 0x5A, 0x25)
+        val bot = intArrayOf(0x9A, 0x77, 0x28)
+        val n = 16
+        val stops = IntArray(n + 1)
+        val pos = FloatArray(n + 1)
+        for (i in 0..n) {
+            val t = i.toFloat() / n
+            pos[i] = t
+            val from: IntArray
+            val to: IntArray
+            var u: Float
+            if (t <= 0.55f) {
+                from = top; to = mid; u = t / 0.55f
+            } else {
+                from = mid; to = bot; u = (t - 0.55f) / 0.45f
+            }
+            u = u * u * (3f - 2f * u)
+            stops[i] = android.graphics.Color.argb(
+                bodyA,
+                (from[0] + (to[0] - from[0]) * u).toInt(),
+                (from[1] + (to[1] - from[1]) * u).toInt(),
+                (from[2] + (to[2] - from[2]) * u).toInt()
+            )
+        }
         body.shader = LinearGradient(
             rect.left, faceRect.top, rect.left, faceRect.bottom,
-            intArrayOf(
-                android.graphics.Color.argb(bodyA, 0xC9, 0xA4, 0x4B),
-                android.graphics.Color.argb((bodyA * 0.62f).toInt(), 0x8A, 0x6A, 0x1E),
-                android.graphics.Color.argb((bodyA * 0.48f).toInt(), 0x6E, 0x5A, 0x25),
-                android.graphics.Color.argb((bodyA * 0.78f).toInt(), 0x9A, 0x77, 0x28)
-            ),
-            floatArrayOf(0f, 0.22f, 0.58f, 1f),
-            Shader.TileMode.CLAMP
+            stops, pos, Shader.TileMode.CLAMP
         )
 
         // The warm gold in the glass: #D4AF37 at whatever alpha the gold is set to. The colour is
@@ -382,10 +405,8 @@ class GoldPlate(
             builtH = -1f
             build()
         }
-        // One-build guard: an empty face must never be silent again.
-        if (faceShape.isEmpty()) {
-            throw AssertionError("faceShape empty! rect=" + rect + " bounds=" + bounds)
-        }
+        // An empty face draws nothing - and must never crash a phone: a background drawable is drawn
+        // by the framework at whatever bounds a view has, including 0x0 on first layout.
         if (shape.isEmpty || faceShape.isEmpty) return
         // The slab first, in the side's own metal, and only the band the face does not cover: the
         // face is translucent glass, so a slab painted under all of it would show through the face
