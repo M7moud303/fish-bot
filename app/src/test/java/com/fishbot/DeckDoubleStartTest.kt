@@ -1,0 +1,173 @@
+package com.fishbot
+
+import android.view.MotionEvent
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+
+/**
+ * The deck under a hand that does not wait for it: a tap that lands while the page is moving, a
+ * second tap on the same page, a drag back from a page that has another one above it, a page torn
+ * out from under a running move, and a diagonal drag that belongs to the list rather than the deck.
+ *
+ * Each of these is a state the deck used to be able to reach and stay in; the numbers are in the
+ * comments next to the assertion that changed.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class DeckDoubleStartTest {
+
+    private fun deck(): com.fishbot.ui.PageDeck {
+        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val d = com.fishbot.ui.PageDeck(a)
+        a.setContentView(d)
+        d.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(1920, android.view.View.MeasureSpec.EXACTLY)
+        )
+        d.layout(0, 0, 1080, 1920)
+        d.markReady()
+        return d
+    }
+
+    private fun looper() = Shadows.shadowOf(android.os.Looper.getMainLooper())
+
+    /** Hands the main looper one frame every 16ms of real time, the way a device does. */
+    private fun frames(n: Int) {
+        repeat(n) {
+            Thread.sleep(16)
+            looper().runOneTask()
+        }
+    }
+
+    private fun settleToRest(d: com.fishbot.ui.PageDeck, limit: Int = 240) {
+        var n = 0
+        while (d.settlingNow && n < limit) {
+            Thread.sleep(16)
+            looper().runOneTask()
+            n++
+        }
+    }
+
+    private fun down(d: com.fishbot.ui.PageDeck, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
+        d.onInterceptTouchEvent(e)
+        d.onTouchEvent(e)
+        e.recycle()
+    }
+
+    private fun move(d: com.fishbot.ui.PageDeck, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, x, y, 0)
+        d.onInterceptTouchEvent(e)
+        d.onTouchEvent(e)
+        e.recycle()
+    }
+
+    private fun up(d: com.fishbot.ui.PageDeck, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        val e = MotionEvent.obtain(t, t + 40, MotionEvent.ACTION_UP, x, y, 0)
+        d.onInterceptTouchEvent(e)
+        d.onTouchEvent(e)
+        e.recycle()
+    }
+
+    /**
+     * A tap that lands during a move used to stop the settle on ACTION_DOWN and start nothing, so
+     * the deck stayed at 0.4 for ever - two pages half on screen and no move running to finish it.
+     */
+    @Test
+    fun aTapDuringTheMoveFinishesIt() {
+        val d = deck()
+        d.open()
+        frames(4)
+        val halfWay = d.pos
+        assertTrue("the move is running", d.settlingNow)
+        assertTrue("and it is half way", halfWay > 0.05f && halfWay < 0.95f)
+        down(d, 500f, 900f)
+        up(d, 500f, 900f)
+        assertTrue("a tap does not cancel the move", d.settlingNow)
+        settleToRest(d)
+        assertEquals("the page arrives where it was going", 1f, d.pos, 0.001f)
+        assertFalse("and nothing is left running", d.settlingNow)
+    }
+
+    /**
+     * A second tap on the page the deck is already going to restarted the settle from wherever the
+     * page had got to: three taps started three settles and cancelled two of them.
+     */
+    @Test
+    fun aSecondTapOnTheSamePageIsTheSameMove() {
+        val d = deck()
+        d.open()
+        frames(4)
+        val before = d.pos
+        d.open()
+        d.open()
+        assertEquals("one move was started", 1, d.settlesStarted)
+        assertEquals("nothing was cancelled", 0, d.settlesCancelled)
+        assertEquals("both taps were dropped", 2, d.settlesIgnored)
+        assertEquals("and the page did not jump", before, d.pos, 0.001f)
+        settleToRest(d)
+        assertEquals(1f, d.pos, 0.001f)
+    }
+
+    /**
+     * Letting go of a drag back added one page whatever the direction, so on a page that has
+     * another one above it the drag went deeper instead of back - and from the tree page, with
+     * nothing above it, the swipe back did nothing at all.
+     */
+    @Test
+    fun aBackDragFromAPageWithOneAboveGoesBack() {
+        val d = deck()
+        d.addPage()
+        d.setProgressForTest(2f)
+        assertEquals("the deck is on the page above settings", 2, d.currentPage)
+        down(d, 800f, 900f)
+        // 500px to the left is 46% of a page: past the 35% threshold, so it commits.
+        move(d, 300f, 900f)
+        up(d, 300f, 900f)
+        settleToRest(d)
+        assertEquals("the drag goes back, not deeper", 1f, d.pos, 0.001f)
+    }
+
+    /** The page a running move is travelling to was torn out of the window, mid-move. */
+    @Test
+    fun aPageTheMoveIsHeadingForIsNotTornDown() {
+        val d = deck()
+        d.addPage()
+        d.setProgressForTest(1f)
+        d.open()
+        frames(3)
+        val moving = d.pos
+        assertTrue("the move is under way", moving > 1.02f)
+        d.removePagesAbove(1)
+        assertEquals("the page is still there", 3, d.childCount)
+        assertTrue("the deck did not snap back to where the move started", d.pos >= moving)
+        settleToRest(d)
+        assertEquals("and it arrives", 2f, d.pos, 0.001f)
+    }
+
+    /**
+     * A drag 40px across and 30px down is a diagonal scroll. The deck used to take it as soon as
+     * sideways beat vertical by one pixel, cancelling the list's scroll and moving the page.
+     */
+    @Test
+    fun aDiagonalDragScrollsThePage() {
+        val d = deck()
+        down(d, 500f, 900f)
+        move(d, 540f, 870f)
+        assertEquals("a diagonal drag is not a page move", 0f, d.progress, 0.001f)
+        // And a drag that is genuinely sideways still is one.
+        down(d, 500f, 900f)
+        move(d, 700f, 910f)
+        assertTrue("a sideways drag still moves the page", d.progress > 0.01f)
+    }
+}

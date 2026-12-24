@@ -35,28 +35,58 @@ class DeckSettleTest {
         return d
     }
 
+    /**
+     * A second tap on the page the deck is already going to.
+     *
+     * This test used to assert three settles started and two cancelled - that every tap started a
+     * new settle from wherever the page had got to. That was the bug, not the fix: dropping the
+     * running step and starting again from 40% of the way made the page stutter and made the move
+     * last longer than the one tap that asked for it. A tap on the destination of the move that is
+     * already running is the same move, so it is dropped and counted instead.
+     */
     @Test
-    fun aSecondTapDoesNotStartASecondMove() {
+    fun aSecondTapOnTheSamePageIsTheSameMove() {
         val d = deck()
         d.open()
         assertTrue(d.settlingNow)
         d.open()
         d.open()
         assertEquals("only one settle may be running", 1, if (d.settlingNow) 1 else 0)
-        assertEquals("each tap was counted", 3, d.settlesStarted)
-        assertEquals("the earlier settles were dropped", 2, d.settlesCancelled)
+        assertEquals("one tap started the move", 1, d.settlesStarted)
+        assertEquals("no settle was restarted", 0, d.settlesCancelled)
+        assertEquals("the repeats were dropped", 2, d.settlesIgnored)
     }
 
+    /**
+     * A finger on a page that is moving.
+     *
+     * This test used to assert that the settle stops the moment a finger lands. That was the bug:
+     * a tap - a finger that lands and lifts without dragging - cancelled the move and started
+     * nothing, so the deck stood half way between two pages with nothing running to finish it, and
+     * stayed there. A finger that only taps lets the move finish. A finger that drags takes it over
+     * from the position the page has reached, which is what the second half of this measures.
+     */
     @Test
-    fun aFingerStopsTheMoveWhereItIs() {
+    fun aFingerThatDragsTakesTheMoveOverWhereItIs() {
         val d = deck()
         d.open()
         assertTrue(d.settlingNow)
         val t = android.os.SystemClock.uptimeMillis()
         val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 200f, 900f, 0)
         d.onInterceptTouchEvent(down)
-        assertFalse("the settle stops the moment a finger lands", d.settlingNow)
+        assertTrue("a finger landing does not cancel the move", d.settlingNow)
+        assertEquals(0, d.settlesCancelled)
+        val reached = d.pos
+        assertTrue("the move is under way", reached > 0.1f && reached < 0.9f)
+        // The same finger now drags: the move stops here and the page follows the finger from
+        // where it actually is, not from where it was when the finger landed.
+        val move = MotionEvent.obtain(t, t + 20, MotionEvent.ACTION_MOVE, 300f, 900f, 0)
+        d.onInterceptTouchEvent(move)
+        d.onTouchEvent(move)
+        assertFalse("a drag takes the move over", d.settlingNow)
         assertEquals(1, d.settlesCancelled)
+        assertEquals("the page follows from where it was", reached + 100f / 1080f, d.pos, 0.02f)
+        move.recycle()
         down.recycle()
     }
 
