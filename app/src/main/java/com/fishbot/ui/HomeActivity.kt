@@ -789,7 +789,9 @@ class HomeActivity : Activity(), PageHost {
             ))
             // Under the card, over the page: the card is added after it, so the band can never
             // dim the card itself.
-            val scrim = TopScrim(this)
+            val scrim = TopScrim(this).apply {
+                host = if (::pageScroll.isInitialized) pageScroll else null
+            }
             cardOverlay.addView(scrim, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
@@ -802,6 +804,11 @@ class HomeActivity : Activity(), PageHost {
                 object : android.view.ViewTreeObserver.OnPreDrawListener {
                     override fun onPreDraw(): Boolean {
                         val band = topScrim
+                        if (band is TopScrim && ::pageScroll.isInitialized) {
+                            // A new capture means the frost is stale: redraw the band on the frame
+                            // the capture lands, not on the next thing that happens to move.
+                            if (PageGlass.hostFor(pageScroll)?.bitmap !== band.frostFor) band.invalidate()
+                        }
                         if (band != null && ::badge.isInitialized) {
                             if (band.translationY != badge.translationY) {
                                 band.translationY = badge.translationY
@@ -869,10 +876,14 @@ class HomeActivity : Activity(), PageHost {
         val realHeight = if (card.height > 0) card.height else height
 
         (topScrim as? TopScrim)?.let {
-            // Only the strip above the card - "مش علي الكارت": the band stops where the card
-            // begins, so nothing of it touches the banner's face or its edge.
+            // A strip one row tall, stuck to the card's top edge and flush with it: "خليها عائمه
+            // لازقه ف الكارت ٣٠٣". It starts a row's height above the card and ends exactly on the
+            // card's own top, so there is no gap and nothing of it lands on the card's face.
+            val band = (com.fishbot.ui.Rows.HEIGHT_DP * density).toInt()
+            val start = (top - band).coerceAtLeast(0)
             val end = top
-            if (it.bottomPx != end.toFloat()) {
+            if (it.topPx != start.toFloat() || it.bottomPx != end.toFloat()) {
+                it.topPx = start.toFloat()
                 it.bottomPx = end.toFloat()
                 it.invalidate()
             }
@@ -1967,7 +1978,9 @@ class HomeActivity : Activity(), PageHost {
  * anything being painted on top of it.
  */
 private class TopScrim(context: android.content.Context) : View(context) {
-    /** How far down the band is solid, in pixels from this view's top. */
+    /** Where the band starts, in pixels from this view's top. */
+    var topPx: Float = 0f
+    /** Where the band ends - the card's own top edge, so the strip sits flush on it. */
     var bottomPx: Float = 0f
 
     private val paint = android.graphics.Paint().apply { color = BAND }
@@ -1979,14 +1992,57 @@ private class TopScrim(context: android.content.Context) : View(context) {
         setWillNotDraw(false)
     }
 
+    /** The page the band photographs: the scroll the glass uses, so there is one capture. */
+    var host: View? = null
+
+    private val frost = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+    private var frostShader: android.graphics.BitmapShader? = null
+    /** The capture the frost is drawn from, so the band can redraw when a new one lands. */
+    var frostFor: android.graphics.Bitmap? = null
+        private set
+    private val frostMatrix = android.graphics.Matrix()
+
     override fun onDraw(canvas: android.graphics.Canvas) {
-        val end = bottomPx.coerceIn(1f, height.toFloat())
-        if (end <= 1f || width <= 0) return
-        // Flat, one value, no fade: his words - "لو تعرف تخلي المكان الي فوق الكارت اسود شفاف بنسبه
-        // ٤٥%" - a transparent black at 45%. Not a blur, not the page's colour, not a gradient. The
-        // band stops at the card's own bottom edge, so its last line is under the card and there is
-        // no step where it ends.
-        canvas.drawRect(0f, 0f, width.toFloat(), end, paint)
+        // If nothing has set the band's end yet, it still covers the strip above the card rather
+        // than drawing nothing: an unset band that silently draws no pixels is how this layer went
+        // missing four times while every number in it was right.
+        val start = topPx.coerceIn(0f, height.toFloat())
+        val end = bottomPx.coerceIn(0f, height.toFloat())
+        if (end - start <= 1f || width <= 0) return
+
+        // Frost first: the band is what the list slides under, and a 30% black over sharp content is
+        // still sharp content, just dimmer. His first words on it were "اعملها ضبابيه و تعتيم بنفس
+        // الخلفيه" - blurred and darkened - and we had only ever given him the darkening. The blur
+        // is the page's own capture, the same one the glass uses, so nothing is photographed twice.
+        val h = host
+        if (h != null) {
+            val bmp = PageGlass.hostFor(h)?.bitmap
+            if (bmp != null && !bmp.isRecycled) {
+                if (frostFor !== bmp) {
+                    frostShader = android.graphics.BitmapShader(
+                        bmp, android.graphics.Shader.TileMode.CLAMP,
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                    frostFor = bmp
+                }
+                // The capture is the viewport at PageGlass.SCALE, so a bitmap pixel is 1/SCALE of a
+                // screen pixel. The band sits at the top of the overlay, so its own window position
+                // is what shifts the sample.
+                val loc = IntArray(2)
+                getLocationInWindow(loc)
+                frostMatrix.reset()
+                frostMatrix.setScale(1f / PageGlass.SCALE, 1f / PageGlass.SCALE)
+                frostMatrix.postTranslate(-loc[0].toFloat(), -loc[1].toFloat())
+                frostShader?.setLocalMatrix(frostMatrix)
+                frost.shader = frostShader
+                frost.alpha = 255
+                canvas.drawRect(0f, start, width.toFloat(), end, frost)
+                frost.shader = null
+            }
+        }
+
+        // Then the 30% black over it, flat, exactly as he named it: #4D000000.
+        canvas.drawRect(0f, start, width.toFloat(), end, paint)
     }
 
     private companion object {

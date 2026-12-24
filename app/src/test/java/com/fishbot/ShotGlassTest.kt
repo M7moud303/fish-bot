@@ -408,6 +408,18 @@ class ShotGlassTest {
                     decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
                     org.robolectric.shadows.ShadowLooper.idleMainLooper()
                 }
+                // Is the band in the tree at all, and where? A missing layer cannot be tuned.
+                val bands = ArrayList<String>()
+                fun scan(v: View) {
+                    val n = v.javaClass.simpleName
+                    if (n.contains("Scrim") || n.contains("Top")) {
+                        bands.add(n + "@" + v.left + "," + v.top + " " + v.width + "x" + v.height +
+                            " vis=" + v.visibility + " alpha=" + v.alpha)
+                    }
+                    if (v is android.view.ViewGroup) for (i in 0 until v.childCount) scan(v.getChildAt(i))
+                }
+                scan(decor)
+                println("BAND   " + (if (bands.isEmpty()) "NOT IN THE TREE" else bands.joinToString(" | ")))
                 val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
                 decor.draw(Canvas(bmp))
                 val name = "banner-" + Integer.toHexString(alpha) + if (scrolled) "-scrolled" else "-empty"
@@ -420,6 +432,23 @@ class ShotGlassTest {
                     (dm.widthPixels * 0.90f).toInt(), (dm.heightPixels * 0.14f).toInt()
                 )
                 println("BANNER aa=0x" + Integer.toHexString(alpha) + (if (scrolled) " scrolled" else " empty   ") + faceMean(bmp, box))
+                // The strip he keeps circling, on its own: a full frame hides it.
+                val stripH = (dm.heightPixels * 0.16f).toInt()
+                if (stripH > 8) {
+                    val strip = Bitmap.createBitmap(bmp, 0, 0, bmp.width, stripH)
+                    FileOutputStream(File(Render.path("strip-" + Integer.toHexString(alpha) + (if (scrolled) "-scrolled" else "-empty") + ".png"))).use {
+                        strip.compress(Bitmap.CompressFormat.PNG, 100, it)
+                    }
+                    var sum = 0.0
+                    var n = 0
+                    for (yy in 0 until stripH) for (xx in 0 until bmp.width) {
+                        val p = bmp.getPixel(xx, yy)
+                        sum += (android.graphics.Color.red(p) + android.graphics.Color.green(p) + android.graphics.Color.blue(p)) / 3.0
+                        n++
+                    }
+                    println("STRIP  aa=0x" + Integer.toHexString(alpha) + (if (scrolled) " scrolled" else " empty   ") +
+                        String.format(" mean=%.1f", sum / n))
+                }
                 a.finish()
             }
         }
