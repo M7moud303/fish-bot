@@ -814,12 +814,21 @@ class HomeActivity : Activity(), PageHost {
             lp.height = EdgeFogView.regionHeightPx(density, top, height)
             underCardFog.layoutParams = lp
         }
-        underCardFog.cardBottomPx = (top + height).toFloat()
+        // The card's REAL height, measured after layout, not the height its layout params asked
+        // for: a card that lays out taller than its params leaves the column starting inside it, and
+        // the first row then shows through the card. This is the number that was a constant and
+        // should never have been.
+        val card = cardOverlay.getChildAt(cardOverlay.childCount - 1)
+        val realHeight = if (card.height > 0) card.height else height
+        underCardFog.cardBottomPx = (top + realHeight).toFloat()
         // The list starts at the card's bottom edge, so a scrolled row can never appear above the
         // card. The rows still pass under it - the band below the card is where they go.
+        // The column's own top padding is subtracted because it is space the page already had: with
+        // the column starting at the card's bottom, that padding became a dead band of its own.
+        val columnTop = top + realHeight - root.paddingTop
         (pageScroll.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            if (lp.topMargin != top + height) {
-                lp.topMargin = top + height
+            if (lp.topMargin != columnTop) {
+                lp.topMargin = columnTop
                 pageScroll.layoutParams = lp
             }
         }
