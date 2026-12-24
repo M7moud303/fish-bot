@@ -141,6 +141,12 @@ object EventRows {
                     .put("stable", step.stable.toDouble())
                     .put("fragile", step.fragile)
                     .put("anchor", step.anchorNote)
+                    // Where he pressed, and how well the crop found itself on its own frame: the
+                    // position is what a later run can check a tap against, and the proof is what
+                    // separates a bad teach from a screen that changed.
+                    .put("x", step.pressX.toDouble())
+                    .put("y", step.pressY.toDouble())
+                    .put("proof", step.proofScore)
             )
         }
         if (written == 0) return false

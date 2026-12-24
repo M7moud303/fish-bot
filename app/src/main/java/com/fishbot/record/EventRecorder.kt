@@ -34,7 +34,18 @@ object EventRecorder {
         /** True when too little of it stayed still: this step is likely to miss on a run. */
         val fragile: Boolean = false,
         /** Which part of what he pressed the anchor came from, in words he can read. */
-        val anchorNote: String = ""
+        val anchorNote: String = "",
+        /** Where he pressed, in screen pixels. The crop is centred on it. */
+        val pressX: Float = 0f,
+        val pressY: Float = 0f,
+        /**
+         * How well this step's own crop was found on the frame it was cut from, and where. A taught
+         * step that cannot find itself on its own frame can never match on a run, and saying so at
+         * teach time is the difference between "the teach is bad" and a mystery.
+         */
+        val proofScore: Double = -1.0,
+        val proofX: Int = -1,
+        val proofY: Int = -1
     )
 
     /** How many presses were merged into the step before it, for the anchor note. */
@@ -226,11 +237,25 @@ object EventRecorder {
                 // No picture is a known state, not a reason to lose the session: the step keeps the
                 // tap and the event is saved as one that still needs review.
                 val anchor = frame?.let { anchorFor(ring, it, tap) }
+                // Prove the crop on the frame it was cut from, before it is stored: the matcher that
+                // will look for it on a run is the one that looks for it here, so a step that cannot
+                // find itself now would never match later, and it is better to know at teach time
+                // than to blame the screen afterwards.
+                val proof = if (frame != null && anchor != null) {
+                    runCatching { TemplateMatcher.find(frame.second, anchor.first, 0.0) }.getOrNull()
+                } else {
+                    null
+                }
                 steps.add(
                     Step(
                         id = "step-${index++}",
                         crop = anchor?.first,
                         taps = 1,
+                        pressX = tap.x,
+                        pressY = tap.y,
+                        proofScore = proof?.score ?: -1.0,
+                        proofX = proof?.x ?: -1,
+                        proofY = proof?.y ?: -1,
                         stable = anchor?.second ?: 0f,
                         fragile = anchor == null || anchor.second < STABLE_MIN,
                         anchorNote = when {
@@ -388,6 +413,10 @@ object EventRecorder {
                     .put("stable", step.stable.toDouble())
                     .put("fragile", step.fragile)
                     .put("anchor", step.anchorNote)
+                    // Where he pressed, and how well the crop found itself on its own frame.
+                    .put("x", step.pressX.toDouble())
+                    .put("y", step.pressY.toDouble())
+                    .put("proof", step.proofScore)
                     .put("timeoutMs", 15000)
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
             )
