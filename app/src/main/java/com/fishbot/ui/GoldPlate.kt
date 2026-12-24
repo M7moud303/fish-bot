@@ -138,6 +138,10 @@ class GoldPlate(
      * assigns bounds from onSizeChanged has to say so.
      */
     fun refresh() {
+        // The bounds ARE the rect. rect is only ever written by onBoundsChange, which fires on a
+        // change - a card laid out once at one size never fires it again, so rect stayed empty and
+        // every build produced an empty shape. Copy it here, then rebuild.
+        rect.set(bounds)
         builtW = -1f
         builtH = -1f
         build()
@@ -145,6 +149,8 @@ class GoldPlate(
     }
 
     private fun build() {
+        // Never trust a stale rect: if it is empty and the bounds are not, the bounds are the truth.
+        if (rect.isEmpty && !bounds.isEmpty) rect.set(bounds)
         val w = rect.width()
         val h = rect.height()
         if (w <= 0f || h <= 0f) return
@@ -198,7 +204,11 @@ class GoldPlate(
         // is what he saw. The capture still shows through the remaining 20%, and the middle stop is
         // thinner still, so it is gold in glass rather than paint.
         val bodyA = 0xCC
-        body.color = 0
+        // NOT Color.TRANSPARENT: setColor sets the paint's ALPHA too, and a shader's output is
+        // multiplied by the paint's alpha. `body.color = 0` therefore made the gold gradient paint
+        // nothing at all - a second, independent reason the face was the floor. Opaque white leaves
+        // the gradient's own colours untouched.
+        body.color = 0xFFFFFFFF.toInt()
         body.shader = LinearGradient(
             rect.left, faceRect.top, rect.left, faceRect.bottom,
             intArrayOf(
@@ -371,6 +381,10 @@ class GoldPlate(
             builtW = -1f
             builtH = -1f
             build()
+        }
+        // One-build guard: an empty face must never be silent again.
+        if (faceShape.isEmpty()) {
+            throw AssertionError("faceShape empty! rect=" + rect + " bounds=" + bounds)
         }
         if (shape.isEmpty || faceShape.isEmpty) return
         // The slab first, in the side's own metal, and only the band the face does not cover: the

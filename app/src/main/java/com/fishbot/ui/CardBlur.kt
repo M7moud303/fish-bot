@@ -561,11 +561,12 @@ object CardBlur {
             }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            val bounds = android.graphics.Rect(0, 0, w, h)
-            plate.bounds = bounds
-            solid.bounds = bounds
-            // Assigning bounds only marks the plate's shape stale; it has to be rebuilt here or the
-            // card draws an empty face and shows the page's floor instead of its gold.
+            // setBounds(left, top, right, bottom), never bounds.set(...): mutating the rect in place
+            // does not fire onBoundsChange, which is how the plate's own rect stayed empty.
+            plate.setBounds(0, 0, w, h)
+            solid.setBounds(0, 0, w, h)
+            // Assigning bounds only marks the shape stale; rebuild it here or the card draws an
+            // empty face and shows the page's floor instead of its gold.
             plate.refresh()
             solid.refresh()
         }
