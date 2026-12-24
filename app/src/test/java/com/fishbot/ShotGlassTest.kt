@@ -420,8 +420,32 @@ class ShotGlassTest {
                 }
                 scan(decor)
                 println("BAND   " + (if (bands.isEmpty()) "NOT IN THE TREE" else bands.joinToString(" | ")))
+                // Force the page capture, so the strip has a picture to frost with: the harness has
+                // no scroll events, and without this the strip can only be the 30% black.
+                list?.let { lv ->
+                    com.fishbot.ui.PageGlass.hostFor(lv)?.let { g ->
+                        g.captureNow(true)
+                        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+                    }
+                }
                 val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
                 decor.draw(Canvas(bmp))
+                run {
+                    var band: com.fishbot.ui.TopScrim? = null
+                    fun find(v: View) {
+                        if (v is com.fishbot.ui.TopScrim) band = v
+                        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+                    }
+                    find(decor)
+                    val b = band
+                    println(
+                        "BAND   " + if (b == null) "NOT IN THE TREE" else
+                            "top=" + b.topPx + " bottom=" + b.bottomPx +
+                                " size=" + b.width + "x" + b.height +
+                                " frosted=" + b.lastFrosted +
+                                " vis=" + b.visibility + " alpha=" + b.alpha
+                    )
+                }
                 val name = "banner-" + Integer.toHexString(alpha) + if (scrolled) "-scrolled" else "-empty"
                 FileOutputStream(File(Render.path(name + ".png"))).use {
                     bmp.compress(Bitmap.CompressFormat.PNG, 100, it)

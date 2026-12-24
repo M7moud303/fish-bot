@@ -787,20 +787,25 @@ class HomeActivity : Activity(), PageHost {
             d.homeSlot.addView(cardOverlay, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
-            // Under the card, over the page: the card is added after it, so the band can never
-            // dim the card itself.
+            // Above everything, in the content view: the strip is the last thing drawn in its own
+            // band, so nothing in the list can paint over it. It is not a sibling of the card any
+            // more - it was being composited UNDER the list, which is why every measurement said it
+            // was present and every frame showed the row's text crisply through it. It cannot cover
+            // the card either: its band stops exactly on the card's top edge.
             val scrim = TopScrim(this).apply {
                 host = if (::pageScroll.isInitialized) pageScroll else null
             }
-            cardOverlay.addView(scrim, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            val contentRoot = findViewById<android.view.ViewGroup>(android.R.id.content)
+            contentRoot?.addView(scrim, android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
             ))
             topScrim = scrim
             // The band and the card are one object. Whatever lifts or translates the card, the band
             // takes the same translation on the same frame, so the seam he circled - the strip
             // staying put while the banner rises - cannot open. A pre-draw copy rather than a
             // sibling that happens to line up at rest: it holds for any future animation too.
-            cardOverlay.viewTreeObserver.addOnPreDrawListener(
+            (findViewById<View>(android.R.id.content) ?: cardOverlay).viewTreeObserver.addOnPreDrawListener(
                 object : android.view.ViewTreeObserver.OnPreDrawListener {
                     override fun onPreDraw(): Boolean {
                         val band = topScrim
@@ -879,6 +884,7 @@ class HomeActivity : Activity(), PageHost {
             // A strip one row tall, stuck to the card's top edge and flush with it: "خليها عائمه
             // لازقه ف الكارت ٣٠٣". It starts a row's height above the card and ends exactly on the
             // card's own top, so there is no gap and nothing of it lands on the card's face.
+            if (it.host == null && ::pageScroll.isInitialized) it.host = pageScroll
             val band = (com.fishbot.ui.Rows.HEIGHT_DP * density).toInt()
             val start = (top - band).coerceAtLeast(0)
             val end = top
@@ -1977,7 +1983,7 @@ class HomeActivity : Activity(), PageHost {
  * at the top - a row scrolled up, the letters of the autopilot row - stops being visible without
  * anything being painted on top of it.
  */
-private class TopScrim(context: android.content.Context) : View(context) {
+class TopScrim(context: android.content.Context) : View(context) {
     /** Where the band starts, in pixels from this view's top. */
     var topPx: Float = 0f
     /** Where the band ends - the card's own top edge, so the strip sits flush on it. */
@@ -1994,6 +2000,10 @@ private class TopScrim(context: android.content.Context) : View(context) {
 
     /** The page the band photographs: the scroll the glass uses, so there is one capture. */
     var host: View? = null
+
+    /** True when the last draw actually had a capture to frost with. For the render harness. */
+    @JvmField
+    var lastFrosted: Boolean = false
 
     private val frost = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
     private var frostShader: android.graphics.BitmapShader? = null
@@ -2014,7 +2024,11 @@ private class TopScrim(context: android.content.Context) : View(context) {
         // still sharp content, just dimmer. His first words on it were "اعملها ضبابيه و تعتيم بنفس
         // الخلفيه" - blurred and darkened - and we had only ever given him the darkening. The blur
         // is the page's own capture, the same one the glass uses, so nothing is photographed twice.
+        // The host is resolved lazily: the band is built in pinCard, and on a page where the scroll
+        // is not initialised yet the field stayed null for good - no capture, so no frost, and only
+        // the 30% black landed. That is the strip he says is dimmed and still legible.
         val h = host
+        lastFrosted = false
         if (h != null) {
             val bmp = PageGlass.hostFor(h)?.bitmap
             if (bmp != null && !bmp.isRecycled) {
@@ -2038,6 +2052,7 @@ private class TopScrim(context: android.content.Context) : View(context) {
                 frost.alpha = 255
                 canvas.drawRect(0f, start, width.toFloat(), end, frost)
                 frost.shader = null
+                lastFrosted = true
             }
         }
 
