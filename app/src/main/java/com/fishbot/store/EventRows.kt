@@ -60,6 +60,11 @@ object EventRows {
     const val KIND_PLAY = "play"
 
     fun list(context: Context, accountId: String = AccountStore.active(context)): List<EventRow> {
+        // The steps every row shares are learned from what he already taught, once per process and
+        // never on the thread that is drawing: this is file and picture work.
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            runCatching { StepLibrary.migrateOnce(context) }
+        }
         val dir = dir(context, accountId)
         val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return emptyList()
         // The bench flag comes with the row, read here on the caller's background thread, so the
@@ -71,7 +76,7 @@ object EventRows {
         val own = (shared + files.filter { f -> shared.none { it.name == f.name } })
             .distinctBy { it.name }
             .sortedBy { it.name }.mapNotNull { file ->
-            read(file, file.nameWithoutExtension)?.let { row ->
+            read(context, file, file.nameWithoutExtension)?.let { row ->
                 row.copy(benched = EventStore.isBenched(context, row.id))
             }
         }
@@ -90,7 +95,7 @@ object EventRows {
     }
 
     fun get(context: Context, id: String, accountId: String = AccountStore.active(context)): EventRow? =
-        read(File(dir(context, accountId), "$id.json"), id)
+        read(context, File(dir(context, accountId), "$id.json"), id)
 
     /** Saves one taught sequence for a row. A row with no name yet takes the name it is given. */
     fun saveSteps(
@@ -141,6 +146,9 @@ object EventRows {
         val saved = write(context, rowId, json, accountId)
         // A fresh teach is the fix for a benched row, so it clears the streak and puts it back in play.
         if (saved) EventStore.clearBench(context, rowId)
+        // And the steps it shares with the rows he taught before become references instead of
+        // second copies. Best effort: a row that stays as taught is still a correct row.
+        if (saved) runCatching { StepLibrary.adopt(context) }
         return saved
     }
 
@@ -202,7 +210,7 @@ object EventRows {
         return FlowLoader.exists(context, entry)
     }
 
-    private fun read(file: File, id: String): EventRow? {
+    private fun read(context: Context, file: File, id: String): EventRow? {
         if (!file.isFile) return null
         val json = try {
             JSONObject(file.readText())
@@ -212,8 +220,8 @@ object EventRows {
         return EventRow(
             id = json.optString("id", id),
             name = json.optString("name", id),
-            path = steps(json.optJSONArray("path")),
-            play = steps(json.optJSONArray("play")),
+            path = steps(context, json.optJSONArray("path")),
+            play = steps(context, json.optJSONArray("play")),
             autoPlay = json.optBoolean("autoPlay", false),
             pathNotes = notes(json.optJSONArray("path")),
             playNotes = notes(json.optJSONArray("play")),
@@ -250,24 +258,35 @@ object EventRows {
 
     private fun stepsJson(steps: List<FlowStep>): JSONArray = JSONArray().also { array ->
         for (step in steps) {
-            array.put(
-                JSONObject()
-                    .put("id", step.id)
-                    .put("image", step.image ?: "")
-                    .put("action", step.action.name.lowercase())
-                    .put("repeat", step.repeat)
-                    .put("timeoutMs", step.timeoutMs)
-                    .put("fallback", step.fallback.name.lowercase())
-                    .put("threshold", step.threshold)
-            )
+            val json = JSONObject()
+                .put("id", step.id)
+                .put("image", step.image ?: "")
+                .put("action", step.action.name.lowercase())
+                .put("repeat", step.repeat)
+                .put("timeoutMs", step.timeoutMs)
+                .put("fallback", step.fallback.name.lowercase())
+                .put("threshold", step.threshold)
+            // A shared step keeps its ref when the other side of the row is taught again, so
+            // re-teaching the steps inside an event never turns the way in back into a copy.
+            step.ref?.let { json.put("ref", it) }
+            array.put(json)
         }
     }
 
-    private fun steps(array: JSONArray?): List<FlowStep> {
+    private fun steps(context: Context, array: JSONArray?): List<FlowStep> {
         if (array == null) return emptyList()
         val out = ArrayList<FlowStep>()
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
+            val ref = o.optString("ref").takeIf { it.isNotBlank() }
+            // A shared step plays what the library holds, not the copy this row was taught with:
+            // that is what makes fixing one entry fix it for every event. The row's own picture is
+            // still there to fall back on if the entry is gone.
+            val shared = ref?.let { StepLibrary.resolve(context, it) }
+            if (shared != null) {
+                out.add(shared.copy(id = o.optString("id", shared.id)))
+                continue
+            }
             val image = o.optString("image").takeIf { it.isNotBlank() } ?: continue
             out.add(
                 FlowStep(
@@ -285,7 +304,8 @@ object EventRows {
                         else -> StepFallback.RETRY
                     },
                     repeat = o.optBoolean("repeat", false),
-                    threshold = o.optDouble("threshold", 0.86).coerceIn(0.5, 0.99)
+                    threshold = o.optDouble("threshold", 0.86).coerceIn(0.5, 0.99),
+                    ref = ref
                 )
             )
         }

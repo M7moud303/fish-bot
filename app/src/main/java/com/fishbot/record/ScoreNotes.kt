@@ -37,6 +37,12 @@ object ScoreNotes {
         for (i in 0 until array.length()) {
             val step = array.optJSONObject(i) ?: continue
             if (step.optString("id") != stepId) continue
+            val ref = step.optString("ref")
+            if (ref.isNotBlank()) {
+                // A shared step is one step for every row that uses it, so its score belongs to the
+                // library and a weakening is written once, into each row that references it.
+                return StepLibrary.noteScore(context, ref, score, DROP)
+            }
             val seen = step.optDouble("seen", -1.0)
             if (seen < 0.0) {
                 step.put("seen", score)
@@ -68,11 +74,11 @@ object ScoreNotes {
         val account = AccountStore.active(context)
         return when {
             eventId.startsWith("rowpath:") -> Target(
-                File(AccountStore.dir(context, account), "window/${eventId.removePrefix("rowpath:")}.json"),
+                rowFile(context, account, eventId.removePrefix("rowpath:")),
                 "path"
             )
             eventId.startsWith("rowplay:") -> Target(
-                File(AccountStore.dir(context, account), "window/${eventId.removePrefix("rowplay:")}.json"),
+                rowFile(context, account, eventId.removePrefix("rowplay:")),
                 "play"
             )
             eventId.startsWith("path-") -> Target(
@@ -85,5 +91,14 @@ object ScoreNotes {
             )
             else -> null
         }
+    }
+
+    /**
+     * The file a taught row actually lives in: the shared folder first, since that is where a row
+     * taught now lands and what the app reads, then the account folder for one not yet moved.
+     */
+    private fun rowFile(context: Context, account: String, rowId: String): File {
+        val shared = File(SharedStore.windowDir(context), "$rowId.json")
+        return if (shared.isFile) shared else File(AccountStore.dir(context, account), "window/$rowId.json")
     }
 }

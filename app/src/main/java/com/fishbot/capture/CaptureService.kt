@@ -746,6 +746,13 @@ class CaptureService : Service() {
             val monitor = FlowPrefs.monitorOnly(this, profile.id, true)
             TapGate.monitorOnly = monitor
             TapGate.runActive = true
+            // What day it is, read once at the start of the run: some of what the game does depends
+            // on the date, and the whole run should agree on which day it is playing.
+            log("flow: ${TodaySource.refresh(this).today.line}")
+            // The steps every event shares are learned from what he already taught, before the flow
+            // is read, so an event's path is the references it should be playing.
+            val shared = runCatching { StepLibrary.migrate(this) }.getOrNull()
+            if (shared != null && !shared.didNothing) log("flow: ${shared.line()}")
             val flow = FlowPrefs.apply(this, profile, FlowLoader.load(this, profile))
             if (flow.isEmpty) {
                 log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")

@@ -48,7 +48,16 @@ class FlowRunner(
     private var finished = false
     private var stepRetries = 0
     private var awaitingSelection = false
-    private val queue = ArrayDeque<FlowEvent>()
+
+    /**
+     * The one queue of this run: every event the profile knows, narrowed to one when he asked for
+     * one, and remembering what it has already handed out. It is built once, so an event that was
+     * played in this run is never offered again by a later look at the screen.
+     */
+    private val eventQueue: EventQueue by lazy { buildQueue() }
+
+    /** The events the last look at the screen found, in the order they will be played. */
+    private val pending = ArrayDeque<QueueMember>()
     private var phase = Phase.DISCOVER
     private var current: FlowEvent? = null
     private var stepIndex = 0
@@ -92,9 +101,22 @@ class FlowRunner(
 
     private fun step(): FlowStep? = current?.steps?.getOrNull(stepIndex)
 
-    private fun knownEvents(): List<FlowEvent> = flow.events.filter { event ->
-        (onlyEventId == null || event.id == onlyEventId) && event.entry != null
-    }
+    /**
+     * The queue's members: what the run may consider at all. Whether an event is on the screen, and
+     * whether it is already done for today, are questions the queue asks as it looks, not here.
+     */
+    private fun buildQueue(): EventQueue = EventQueue(
+        flow.events.map { event ->
+            QueueMember(
+                id = event.id,
+                name = event.name,
+                entry = event.entry,
+                broken = event.broken,
+                benched = EventStore.isBenched(context, event.id)
+            )
+        },
+        onlyId = onlyEventId
+    )
 
     /** Coarse fingerprint of the screen: cheap, and enough to tell "nothing happened" apart. */
     private fun signature(screen: Bitmap): Long {
@@ -130,50 +152,58 @@ class FlowRunner(
         stopFn?.invoke()
     }
 
-    /** Matches the known event images against the screen and queues whatever is really there. */
+    /**
+     * One look at the screen: the queue says which of the events it holds are actually there, and
+     * the run takes them in the order it gave. Nothing else decides what plays.
+     */
     private fun discover(screen: Bitmap, now: Long) {
         lastScanAt = now
         scanRound++
-        queue.clear()
-        val missing = ArrayList<String>()
-        val benched = ArrayList<String>()
-        for (event in knownEvents()) {
-            val entry = event.entry ?: continue
-            // Circuit breaker: an event that failed three runs in a row is not offered again on its
-            // own. It needs a new teach, and saying so is better than failing quietly every night.
-            if (EventStore.isBenched(context, event.id)) {
-                benched.add(event.name)
-                continue
-            }
-            if (state.isDoneToday(event.id) && scanRound == 1) continue
-            val reference = template(entry)
-            if (reference == null) {
-                log("صورة الحدث مش موجودة: $entry")
-                continue
-            }
-            val match = find(screen, reference, 0.86)
-            if (match != null) {
-                queue.add(event)
-            } else {
-                missing.add(event.name)
-            }
+        val scan = eventQueue.scan(
+            present = { member -> onScreen(screen, member) },
+            // Only the first look of a run respects the day's progress: a later look in the same
+            // run still offers whatever appeared on the screen in the meantime.
+            skipDoneToday = scanRound == 1,
+            isDoneToday = { state.isDoneToday(it.id) }
+        )
+        if (scan.benched.isNotEmpty()) {
+            log(
+                "موقوف لحد ما تعلّمه من جديد: ${scan.benched.joinToString(", ")} — فشل " +
+                    "${EventStore.FAILS_TO_BENCH} مرات ورا بعض"
+            )
         }
-        if (benched.isNotEmpty()) {
-            log("موقوف لحد ما تعلّمه من جديد: ${benched.joinToString(", ")} — فشل ${EventStore.FAILS_TO_BENCH} مرات ورا بعض")
+        if (scan.broken.isNotEmpty()) {
+            // A shared step the path needs is gone: the event is named, never played around.
+            log("وقفان لحد ما خطوة ترجع: ${scan.broken.joinToString(", ") { "${it.name} (${it.broken})" }}")
         }
-        if (missing.isNotEmpty()) log("مش موجود النهارده: ${missing.joinToString(", ")}")
-        if (queue.isEmpty()) {
+        if (scan.missing.isNotEmpty()) log("مش موجود النهارده: ${scan.missing.joinToString(", ")}")
+        if (scan.nothingToTake) {
             phase = Phase.RESCAN
             status = "مفيش أحداث ظاهرة — بستنى"
             log("مفيش أحداث مطابقة على الشاشة — هعمل سكان تاني بعد ${idleRescanMs / 1000} ثانية")
             return
         }
-        log("لاقيت ${queue.size} حدث: ${queue.joinToString(", ") { it.name }}")
+        log("لاقيت ${scan.queue.size} حدث: ${scan.queue.joinToString(", ") { it.name }}")
+        pending.clear()
+        pending.addAll(scan.queue)
         nextEvent()
     }
 
+    /** Is this event's own picture on the screen right now? */
+    private fun onScreen(screen: Bitmap, member: QueueMember): Boolean {
+        val entry = member.entry ?: return false
+        val reference = template(entry)
+        if (reference == null) {
+            log("صورة الحدث مش موجودة: $entry")
+            return false
+        }
+        return find(screen, reference, 0.86) != null
+    }
+
     private fun nextEvent() {
-        current = queue.poll()
+        val member = pending.poll()
+        if (member != null) eventQueue.played(member)
+        current = member?.let { taken -> flow.events.firstOrNull { it.id == taken.id } }
         stepIndex = 0
         stepStartedAt = 0L
         repeatsThisStep = 0

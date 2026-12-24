@@ -34,6 +34,13 @@ object LiveStatus {
 
     @Volatile private var gameLine = ""
 
+    /** What day the bot believes it is, in his words. Empty until it has been read once. */
+    @Volatile private var dayLine = ""
+
+    fun onDay(line: String) {
+        dayLine = line
+    }
+
     /** Which game the session is watching, so the line answers that too while it records. */
     fun onGame(packageName: String) {
         gameLine = if (packageName.isBlank()) "" else "اللعبة: $packageName"
@@ -115,6 +122,7 @@ object LiveStatus {
             parts.add(touch)
         }
         if (captureLine.isNotEmpty()) parts.add(captureLine)
+        if (dayLine.isNotEmpty()) parts.add(dayLine)
         if (accountLine.isNotEmpty()) parts.add(accountLine)
         if (recordingSince > 0L && gameLine.isNotEmpty()) parts.add(gameLine)
         return parts.joinToString("\n")
