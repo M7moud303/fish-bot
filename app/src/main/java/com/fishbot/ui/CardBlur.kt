@@ -64,14 +64,16 @@ object CardBlur {
     private val GLASS_FLOOR: Int = 0xFF14171C.toInt()
 
     /**
-     * How dark the dimming sheet inside the card is: 0x99 of black, 60%.
+     * How dark the dimming sheet inside the card is: 0x80 of black, 50%.
      *
-     * Measured on the 3x render, a row title outside the card carries 231 levels of contrast between
-     * its brightest and its darkest pixel. Behind the card the blurred copy of it carries 19; the
-     * sheet takes that to 19 * 0.40 = 8, which is a third of a step of grey on the card's own floor
-     * and cannot carry a letterform. The digits sit above the sheet, so their contrast does not move.
+     * His number, after 0x99 (60%) read as a dead block. The sheet is a plain multiply, so it scales
+     * whatever is under it and cannot by itself separate a row's mass from its letters - that
+     * separation has to come from the blur radius, which takes the letter's own frequency out and
+     * leaves the row's. What the sheet decides is how much of the whole thing survives: on the
+     * toolchain's numbers a row title carries 220.3 of amplitude outside the card, 35.8 inside it
+     * before the sheet, and 14.3 at 60%. At 50% it is 17.8.
      */
-    private const val SCRIM_ALPHA = 0x99
+    private const val SCRIM_ALPHA = 0x80
 
     /**
      * The blurred body, clipped to the card's own corner in its own draw pass. The card's
