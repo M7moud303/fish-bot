@@ -63,7 +63,11 @@ object Surface {
     private val SELECTED_FILL = 0xCC2A2E38.toInt()
     // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
     private val RIM_TOP = 0x3DFFFFFF
-    private const val RIM_BOTTOM = 0x14FFFFFF
+    // The bottom edge used to be the same white at 8%, which is invisible against a dark page: the
+    // surface then has a lit top and no bottom, so it reads as a hole cut in the screen rather than
+    // as an object standing on it. The bottom is now a dark line - the edge turning away from the
+    // light - so every surface has an edge on both sides of its own body.
+    private const val RIM_BOTTOM = 0x59000000
     /**
      * His own numbers: a vertical gradient from #1AFFFFFF at the top edge to nothing by 35% of the
      * card's height, full width, with no radial anywhere.
@@ -83,7 +87,7 @@ object Surface {
 
     /** The glass card's rim, the hero's own: bright at the top, half at the bottom. */
     private const val GLASS_RIM_TOP = 0xCCFFFFFF.toInt()
-    private const val GLASS_RIM_BOTTOM = 0x80FFFFFF.toInt()
+    private const val GLASS_RIM_BOTTOM = 0x66000000
 
     /** Pressing a glass card brightens it; pressing a flat card fills it. */
     private fun pressedFill(): Int = if (Chrome.glass()) 0x1FFFFFFF else PRESSED_FILL
