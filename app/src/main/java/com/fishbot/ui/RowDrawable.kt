@@ -24,7 +24,14 @@ import android.view.View
 object DrawCost {
     /** Bake the whole card once into a bitmap and blit it, instead of redrawing its layers. */
     @JvmField var bake: Boolean = true
-    @JvmField var halo: Boolean = true
+    /**
+     * Off. The halo was a 3dp stroke of 8% white just outside the shape, to separate a card from a
+     * black field. With the depth band under every surface and the rim on it, the separation comes
+     * from the piece itself, and all the halo did was put a pale glow on the outside of the edge -
+     * which on the home rows reads as a white smudge at the bottom-left corner of every card below
+     * the fold.
+     */
+    @JvmField var halo: Boolean = false
     /**
      * Off. The grain was anti-banding cover for a ramp, and on these fills it was the grain itself
      * that showed: the render measured std 9.5 on an 80 fill for the rows and std 0.0 for the card,

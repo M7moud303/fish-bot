@@ -23,8 +23,14 @@ object PageGlass {
     /** Quarter scale: the same as the bands, and fine enough for frost on a 40dp control. */
     const val SCALE = 0.25f
 
-    /** The bands' radius, so one capture can serve them and the surfaces together. */
-    private const val BLUR = 6
+    /**
+     * The radius every surface on the page is blurred at, in the capture's own pixels: 6 at quarter
+     * scale is about 48 real pixels of fall-off at 3x, which is what makes a row's letters a smudge
+     * rather than a word. 4 is the next step down (about 32 real pixels) if he wants it lighter.
+     * A field rather than a constant so the harness can render a step without a rebuild.
+     */
+    @JvmField
+    var BLUR: Int = 6
 
     /** How long a capture stays good. The bands use the same number. */
     private const val MIN_GAP_MS = 250L

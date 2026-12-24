@@ -205,12 +205,17 @@ class ShotGlassTest {
             "GOLD pageGlass=" + (page?.let { it.width.toString() + "x" + it.height } ?: "null") +
                 " pageCaptures=" + com.fishbot.ui.PageGlass.captures +
                 " cardCaptures=" + com.fishbot.ui.CardBlur.captures +
-                " scrollY=" + list.scrollY + " crop=" + com.fishbot.ui.CardBlur.lastCrop
+                " scrollY=" + list.scrollY + " blur=" + com.fishbot.ui.PageGlass.BLUR
         )
         for (gold in intArrayOf(0x26, 0x1C, 0x14, 0x0C, 0x00)) {
             com.fishbot.ui.GoldPlate.goldAlpha = gold
             com.fishbot.ui.PageGlass.of(list)?.captureNow(force = true)
             com.fishbot.ui.CardBlur.forceCapture(a)
+            // Printed after the capture, never before it: this line reported the previous test's
+            // rect for two rounds because it ran above the loop.
+            println(
+                "GOLD %02x scrollY=%d crop=%s".format(gold, list.scrollY, com.fishbot.ui.CardBlur.lastCrop)
+            )
             decor.invalidate()
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
             shot(decor, "glass-gold-%02x.png".format(gold))
