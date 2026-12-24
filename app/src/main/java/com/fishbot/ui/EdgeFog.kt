@@ -264,8 +264,13 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                 // then a gradient down to zero.
                 // A soft black veil at 30% - light, not a fill. One gradient, so there is no
                 // stretch at full strength and no line where it ends.
-                intArrayOf(0x00000000, 0x00000000, 0x4D000000, 0x00000000),
-                floatArrayOf(0f, t, t + (1f - t) * 0.12f, 1f),
+                // A cast shadow, not a haze. The darkest point is the card's own bottom edge, so the
+                // card looks like it is sitting on the page and pressing into it, and the shadow
+                // eases away below. Before this the darkest point was a fifth of the way down the
+                // tail and there was nothing at the edge itself, which is why the card read as cut
+                // out of the page rather than resting on it.
+                intArrayOf(0x00000000, 0x6B000000, 0x33000000, 0x00000000),
+                floatArrayOf(0f, t, t + (1f - t) * 0.30f, 1f),
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrim)
