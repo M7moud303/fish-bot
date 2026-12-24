@@ -226,7 +226,10 @@ class EventsSection(private val activity: Activity) {
             if (review) dev.glasskit.R.color.orange else dev.glasskit.R.color.label
         ))
         IosTypography.apply(name, Style.BODY)
-        name.maxLines = 1
+        // His names are typed off the game's screen and are long, in Arabic: two lines, then an
+        // ellipsis. One hard-clipped line lost most of the name.
+        name.maxLines = 2
+        name.ellipsize = android.text.TextUtils.TruncateAt.END
         name.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         row.addView(name)
 
