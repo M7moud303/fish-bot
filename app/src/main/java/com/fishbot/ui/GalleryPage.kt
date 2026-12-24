@@ -273,7 +273,7 @@ class GalleryPage(private val host: PageHost) :
         ).apply {
             // The buttons own the top row; the title starts under them with a small gap.
             gravity = android.view.Gravity.TOP
-            topMargin = (80 * d).toInt()
+            topMargin = (58 * d).toInt()
         })
         unit.post { haze.refresh(host.activity) }
     }
