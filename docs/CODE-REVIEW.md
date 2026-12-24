@@ -38,3 +38,21 @@ what is fine, what is worth a change, and what needs a decision before anyone to
 - The three items above are all "safe only after a render or a test proves it". None of them is a
   crash or a data loss; they are tidiness and leak-hygiene. The recommendation is to do them one at
   a time, each with its own render, rather than in one sweep.
+
+## Standing rule: every sub-page is blur glass
+
+His words: any sub-page background should be blurred, and the page before it is visible through it.
+So this is a rule every page has to satisfy, not a one-off fix, and it is checked page by page:
+
+1. A page that is not home or settings paints its surface with `BlurPageSurface`: a real capture of
+   the page it covers, blurred with the same capture-and-blur the 303 card uses, with a light tint
+   over it so text stays readable. A flat fill is a failure, and so is a tint heavy enough to hide
+   the blur behind it.
+2. The page it blurs is the one it came from, handed over by whoever adds the page to the deck
+   (`PageDeck.pageUnder`). A page added with no source falls back to the field's colour and is a
+   failure of the rule, not a valid variant.
+3. The blurred surface sits under everything else on the page: content, rows, the back circle.
+4. It holds during the deck move, not only at rest.
+
+Pages checked so far: browse and gallery, both by render. Any page added later starts at "not yet
+checked" until a render shows the page underneath through it.

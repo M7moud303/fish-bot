@@ -130,6 +130,12 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         return slot
     }
 
+    /** The page this one is covering: what a sub-page's surface blurs. */
+    fun pageUnder(): View? {
+        val i = currentPage - 1
+        return if (i >= 0) slots.getOrNull(i) else null
+    }
+
     /** True once there is a page above the current one to travel to. */
     val canGoDeeper: Boolean get() = currentPage < slots.size - 1
 

@@ -35,6 +35,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private lateinit var root: LinearLayout
     private var backCircle: com.fishbot.ui.GlassCircle? = null
+    /**
+     * The page this one covers: the surface blurs it. It is set after the page is built, when the
+     * deck knows which page sits underneath, so the surface is told about it here.
+     */
+    var blurSource: android.view.View? = null
+        set(value) {
+            field = value
+            surface?.source = value
+            surface?.post { surface?.refresh(host.activity) }
+        }
+    private var surface: com.fishbot.ui.BlurPageSurface? = null
     private var pendingIdentityAccount: String? = null
     private var pendingIdentityTeach: String? = null
     private var pendingMode: String? = null
@@ -69,6 +80,14 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         AppBackdrop.install(host.activity)
         EdgeToEdge.setup(host.activity, scroll)
         Surface.applyTo(context, root)
+        // The page's own surface: a real blur of the page behind it, under everything else.
+        val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
+        this.surface = surface
+        addView(surface, 0, LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        surface.post { surface.refresh(host.activity) }
+        scroll.viewTreeObserver.addOnScrollChangedListener { surface.refresh(host.activity) }
         installBackCircle(scroll)
         // The way back is the swipe, as on every other page, whether a panel is open or not.
         swipe = SwipeBetween.detector(

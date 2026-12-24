@@ -806,6 +806,11 @@ class HomeActivity : Activity(), PageHost {
         slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        // The surface blurs the page this one is covering.
+        d.pageUnder()?.let { under ->
+            browsePage?.blurSource = under
+            galleryPage?.blurSource = under
+        }
         d.open()
     }
 
@@ -872,6 +877,11 @@ class HomeActivity : Activity(), PageHost {
         slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        // The surface blurs the page this one is covering.
+        d.pageUnder()?.let { under ->
+            browsePage?.blurSource = under
+            galleryPage?.blurSource = under
+        }
         d.open()
     }
 

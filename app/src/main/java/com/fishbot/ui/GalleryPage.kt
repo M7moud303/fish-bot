@@ -28,6 +28,18 @@ import java.util.concurrent.Executors
 class GalleryPage(private val host: PageHost) :
     android.widget.FrameLayout(host.activity) {
 
+    /**
+     * The page this one covers: the surface blurs it. It is set after the page is built, when the
+     * deck knows which page sits underneath, so the surface is told about it here.
+     */
+    var blurSource: android.view.View? = null
+        set(value) {
+            field = value
+            surface?.source = value
+            surface?.post { surface?.refresh(host.activity) }
+        }
+    private var surface: com.fishbot.ui.BlurPageSurface? = null
+
     private lateinit var tvCount: TextView
     private lateinit var tvEmpty: TextView
     private lateinit var tvSelectionCount: TextView
@@ -147,6 +159,14 @@ class GalleryPage(private val host: PageHost) :
 
         // The way back is a control on the page first, and the swipe as well - a gesture is never the
         // only route out of a page. The page wears the same field and the same material as the rest.
+        // The page's own surface: a real blur of the page behind it, under everything else.
+        val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
+        this.surface = surface
+        addView(surface, 0, LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        surface.post { surface.refresh(host.activity) }
         AppBackdrop.install(host.activity)
         EdgeToEdge.setup(host.activity, findViewById(R.id.galleryRoot))
         // The deck owns the horizontal gesture on this page.
