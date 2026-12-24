@@ -251,6 +251,19 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                 Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), veil)
+            // And the page's own colour over whatever is emerging from under the card, so a row's
+            // top edge dissolves into the haze instead of cutting through it: nearly solid at the
+            // card's bottom edge, gone by the end of the 5mm.
+            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            scrimPaint.shader = LinearGradient(
+                0f, 0f, 0f, h.toFloat(),
+                intArrayOf(
+                    0x0014171C, 0x0014171C, 0xFF14171C.toInt(), 0xFF14171C.toInt(), 0x0014171C
+                ),
+                floatArrayOf(0f, t, t, t + (1f - t) * 0.45f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
             return
         }
         val bmp = bitmap ?: return
