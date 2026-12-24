@@ -88,20 +88,25 @@ object GlassBody {
         )
         refraction.shader = LinearGradient(
             0f, 0f, w, h,
+            // The ring is not closed: it keeps the aqua end on the lit arc and dies out before the
+            // bottom-right corner instead of ending in a bright gold hook.
             intArrayOf(
                 withAlpha(AQUA, 120),
                 Color.argb(16, 255, 255, 255),
-                withAlpha(GOLD, 118)
+                withAlpha(GOLD, 0)
             ),
-            floatArrayOf(0f, 0.5f, 1f),
+            floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
         rim.shader = LinearGradient(
             0f, 0f, 0f, h,
+            // Monotonic, 205 to 40: the rim used to rise again at the bottom (128 against the
+            // sides' 52), which is a second light source and draws a lit border round a hollow
+            // middle. One light, one direction, no bounce.
             intArrayOf(
                 Color.argb(205, 255, 255, 255),
-                Color.argb(52, 255, 255, 255),
-                Color.argb(128, 255, 255, 255)
+                Color.argb(120, 255, 255, 255),
+                Color.argb(40, 255, 255, 255)
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP
@@ -116,7 +121,9 @@ object GlassBody {
             w * lightX.coerceIn(0.05f, 0.95f),
             h * lightY.coerceIn(0.05f, 0.95f),
             maxOf(w, h) * 0.58f,
-            intArrayOf(Color.argb(112, 255, 255, 255), Color.TRANSPARENT),
+            // The same white at alpha 0, never Color.TRANSPARENT: that is transparent BLACK, and
+            // it greys the edge of the glow.
+            intArrayOf(Color.argb(112, 255, 255, 255), Color.argb(0, 255, 255, 255)),
             null,
             Shader.TileMode.CLAMP
         )
