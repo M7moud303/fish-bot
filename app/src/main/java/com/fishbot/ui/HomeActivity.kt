@@ -70,6 +70,11 @@ class HomeActivity : Activity(), PageHost {
     private var badgeRes = 0
     private var consentPending = false
     private var pendingBadgeStart = false
+    /**
+     * The autopilot row was tapped and the capture session it needs is still being asked for. The
+     * autopilot is only enabled once the session actually starts.
+     */
+    private var pendingAutopilot = false
     private lateinit var statusSub: TextView
     private lateinit var warnLine: TextView
     private lateinit var metricCapture: LinearLayout
@@ -404,8 +409,20 @@ class HomeActivity : Activity(), PageHost {
         // One of the cards, not a special one: the same dark glass, the same width, the same
         // height and the same gap as everything under it. Gold belongs to the 303 and nowhere else.
         val autopilot = Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
-            com.fishbot.capture.CaptureService.setAutopilot(true)
-            Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل")
+            // The row says it starts the autopilot, so it has to start the session the autopilot
+            // runs in. It used to flip a flag that only an already-running capture ever reads and
+            // then say "the autopilot started" - the toast was the only thing that happened, and
+            // the flag was cleared again by the next stop.
+            if (CaptureService.running) {
+                com.fishbot.capture.CaptureService.setAutopilot(true)
+                Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل على الجلسة اللي شغالة")
+            } else if (onBadgeTap()) {
+                // The session is being asked for; autopilot goes on when the consent comes back.
+                pendingAutopilot = true
+                Say.show(this@HomeActivity, "بيبدأ التصوير — والأوتوبايلوت هيشتغل مع الجلسة")
+            }
+            // Anything else (no accessibility, a failed safety check, a prompt already open) has
+            // already said why it did not start, and the autopilot is not claimed to be on.
         }
         // A plain row, like every other one: the gold belongs to the 303 card and to nothing else.
         box.addView(autopilot)
@@ -1747,9 +1764,19 @@ class HomeActivity : Activity(), PageHost {
                     }
                 }
                 if (AutoRecord.awaitingConsent) AutoRecord.onConsentGranted(this)
+                if (pendingAutopilot) {
+                    pendingAutopilot = false
+                    com.fishbot.capture.CaptureService.setAutopilot(true)
+                    Say.show(this, "الأوتوبايلوت اشتغل مع الجلسة")
+                }
             } else {
                 if (AutoRecord.awaitingConsent) AutoRecord.onConsentDenied(this)
-                Say.show(this, "الالتقاط ما بدأش — الإذن مرفوض")
+                if (pendingAutopilot) {
+                    pendingAutopilot = false
+                    Say.show(this, "الأوتوبايلوت مش شغال — الإذن مرفوض")
+                } else {
+                    Say.show(this, "الالتقاط ما بدأش — الإذن مرفوض")
+                }
             }
             renderStatus()
             return
@@ -1810,17 +1837,22 @@ class HomeActivity : Activity(), PageHost {
      * asks the system for consent and starts the same service the app always used. It never starts
      * a second session and it never starts anything while accessibility is off - it says why.
      */
-    private fun onBadgeTap() {
+    /**
+     * True when the tap got as far as asking the system for consent, which is the only point from
+     * which a session can start. Every early return says why it could not, and returns false so a
+     * caller never claims a start that did not happen.
+     */
+    private fun onBadgeTap(): Boolean {
         if (CaptureService.running) {
             stopService(Intent(this, CaptureService::class.java))
             Say.show(this, getString(R.string.msg_stopped_final))
             renderStatus()
-            return
+            return false
         }
-        if (consentPending) return
+        if (consentPending) return false
         if (FishAccessibilityService.instance == null) {
             Say.show(this, getString(R.string.msg_a11y_off))
-            return
+            return false
         }
         if (SafetyGuard.safeMode(this)) {
             // Safe mode is cleared only by a check that actually passes, never by a tap alone.
@@ -1828,12 +1860,13 @@ class HomeActivity : Activity(), PageHost {
             if (!result.passed) {
                 Say.show(this, "مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
                 renderStatus()
-                return
+                return false
             }
             SafetyGuard.exitSafeMode(this)
         }
         pendingBadgeStart = true
         requestProjection()
+        return true
     }
 
     private fun requestProjection() {
