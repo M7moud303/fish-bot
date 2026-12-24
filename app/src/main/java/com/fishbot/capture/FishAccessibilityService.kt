@@ -420,6 +420,11 @@ class FishAccessibilityService : AccessibilityService() {
 
     fun stopTapCapture() {
         tapCapture = false
+        // The frame a touch is compared against is full resolution, and a session that stops
+        // between a touch starting and its result arriving used to hold it until the next touch or
+        // until the service died. Stopping the session is the end of the touch, so it goes back now.
+        pendingDiffFrom?.recycle()
+        pendingDiffFrom = null
         hideMarkers()
     }
 

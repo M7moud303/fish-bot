@@ -21,8 +21,23 @@ object EventStore {
     /** Three failures in a row and the event stops being offered on its own. */
     const val FAILS_TO_BENCH = 3
 
-    private fun file(context: Context, eventId: String): File =
-        File(AccountStore.eventsDir(context), "$eventId.json")
+    /**
+     * The file one event's stats belong in.
+     *
+     * A row of the events window is its own file, and a run records its failures under the row's
+     * "rowpath:" id while the bench check asks for the bare id. With the two looked up in the same
+     * folder, neither found the other's file: nothing was ever counted, a failing row was offered
+     * again on every run, and the card had no reason to show. One key space - the row's own file -
+     * makes the run's record and the list's question the same question.
+     */
+    private fun file(context: Context, eventId: String): File {
+        val rowId = eventId.removePrefix("rowpath:").removePrefix("rowplay:")
+        val sharedRow = File(SharedStore.windowDir(context), "$rowId.json")
+        if (sharedRow.isFile) return sharedRow
+        val ownRow = File(AccountStore.dir(context), "window/$rowId.json")
+        if (ownRow.isFile) return ownRow
+        return File(AccountStore.eventsDir(context), "$eventId.json")
+    }
 
     private fun read(context: Context, eventId: String): JSONObject? = try {
         val f = file(context, eventId)

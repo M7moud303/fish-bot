@@ -134,8 +134,18 @@ object EventRecorder {
             autoStopped = true
             return
         }
+        val copy = frame.copy(Bitmap.Config.RGB_565, false)
         synchronized(frames) {
-            frames.addLast(ts to frame.copy(Bitmap.Config.RGB_565, false))
+            // The session can stop between the check above and this line. A frame added to a ring
+            // that was just cleared was never owned by anybody: it sat there until the next start,
+            // and one added while a session was stopping could be the next session's first picture.
+            // The check is repeated here, under the same lock the clear takes, and the copy is
+            // handed back instead of being kept.
+            if (!active) {
+                runCatching { copy.recycle() }
+                return
+            }
+            frames.addLast(ts to copy)
             while (frames.size > RING) frames.removeFirst()?.second?.recycle()
         }
     }

@@ -59,6 +59,9 @@ object EventRows {
     const val KIND_PATH = "path"
     const val KIND_PLAY = "play"
 
+    /** What a step remembers about how it has behaved on a real screen, carried across rewrites. */
+    private val NOTE_KEYS = listOf("stable", "fragile", "anchor", "seen")
+
     fun list(context: Context, accountId: String = AccountStore.active(context)): List<EventRow> {
         // The steps every row shares are learned from what he already taught, once per process and
         // never on the thread that is drawing: this is file and picture work.
@@ -95,7 +98,17 @@ object EventRows {
     }
 
     fun get(context: Context, id: String, accountId: String = AccountStore.active(context)): EventRow? =
-        read(context, File(dir(context, accountId), "$id.json"), id)
+        read(context, rowFile(context, id, accountId), id)
+
+    /**
+     * The file a row is actually in. A row taught now lands in the shared folder and the app reads
+     * that one first, so a row that only lives there is still a row: reading only the account
+     * folder made it look like it did not exist, and a rename then wrote an empty stub over it.
+     */
+    private fun rowFile(context: Context, rowId: String, accountId: String): File {
+        val shared = File(SharedStore.windowDir(context), "$rowId.json")
+        return if (shared.isFile) shared else File(dir(context, accountId), "$rowId.json")
+    }
 
     /** Saves one taught sequence for a row. A row with no name yet takes the name it is given. */
     fun saveSteps(
@@ -159,8 +172,8 @@ object EventRows {
             .put("name", current.name)
             .put("updatedAt", System.currentTimeMillis())
             .put("autoPlay", on && current.playTaught)
-            .put("path", stepsJson(current.path))
-            .put("play", stepsJson(current.play))
+            .put("path", stepsJson(current.path, storedSide(context, rowId, KIND_PATH, accountId)))
+            .put("play", stepsJson(current.play, storedSide(context, rowId, KIND_PLAY, accountId)))
         return write(context, rowId, json, accountId)
     }
 
@@ -182,8 +195,8 @@ object EventRows {
             .put("name", name)
             .put("updatedAt", System.currentTimeMillis())
             .put("autoPlay", current.autoPlay)
-            .put("path", stepsJson(current.path))
-            .put("play", stepsJson(current.play))
+            .put("path", stepsJson(current.path, storedSide(context, rowId, KIND_PATH, accountId)))
+            .put("play", stepsJson(current.play, storedSide(context, rowId, KIND_PLAY, accountId)))
         return write(context, rowId, json, accountId)
     }
 
@@ -195,13 +208,30 @@ object EventRows {
             .put("name", current.name)
             .put("updatedAt", System.currentTimeMillis())
             .put("autoPlay", if (side == KIND_PLAY) false else current.autoPlay)
-            .put("path", if (side == KIND_PATH) JSONArray() else stepsJson(current.path))
-            .put("play", if (side == KIND_PLAY) JSONArray() else stepsJson(current.play))
+            .put(
+                "path",
+                if (side == KIND_PATH) JSONArray()
+                else stepsJson(current.path, storedSide(context, rowId, KIND_PATH, accountId))
+            )
+            .put(
+                "play",
+                if (side == KIND_PLAY) JSONArray()
+                else stepsJson(current.play, storedSide(context, rowId, KIND_PLAY, accountId))
+            )
         return write(context, rowId, json, accountId)
     }
 
-    fun remove(context: Context, rowId: String, accountId: String = AccountStore.active(context)): Boolean =
-        File(dir(context, accountId), "$rowId.json").delete()
+    /**
+     * Deletes the row everywhere it lives. Removing only the account copy left the shared one in
+     * place, and since the list reads the shared folder first the row came straight back.
+     */
+    fun remove(context: Context, rowId: String, accountId: String = AccountStore.active(context)): Boolean {
+        val own = File(dir(context, accountId), "$rowId.json")
+        val shared = File(SharedStore.windowDir(context), "$rowId.json")
+        val ownGone = !own.isFile || own.delete()
+        val sharedGone = !shared.isFile || shared.delete()
+        return ownGone && sharedGone
+    }
 
     /** A row that is not on the screen today is simply not there; the app says so and moves on. */
     fun available(context: Context, rowId: String, accountId: String = AccountStore.active(context)): Boolean {
@@ -240,24 +270,51 @@ object EventRows {
         return if (step > 0 && steps > 0) "وقفت عند الخطوة $step من $steps — $reason" else reason
     }
 
+    /**
+     * Writes the row, keeping everything the file already said that this call is not changing.
+     *
+     * A row carries more than its steps: how it has run, whether it is under review, why it last
+     * stopped. Those are written by EventStore, not here, and rebuilding the object from a fixed
+     * set of fields quietly deleted them every time a name, a switch or one side was saved.
+     */
     private fun write(context: Context, rowId: String, json: JSONObject, accountId: String): Boolean = try {
-        val file = File(dir(context, accountId), "$rowId.json")
+        val file = rowFile(context, rowId, accountId)
         file.parentFile?.mkdirs()
-        file.writeJsonAtomic(json.toString(2))
+        file.writeJsonAtomic(merge(file, json).toString(2))
         // And the one shared folder, so a row taught now is already where every account reads it.
         runCatching {
             val shared = File(SharedStore.windowDir(context), "$rowId.json")
-            shared.writeJsonAtomic(json.toString(2))
+            shared.writeJsonAtomic(merge(shared, json).toString(2))
         }
         true
     } catch (e: Exception) {
         false
     }
 
+    /** [fresh] wins on every key it names; every other key already in [file] is kept as it was. */
+    private fun merge(file: File, fresh: JSONObject): JSONObject {
+        val kept = try {
+            if (file.isFile) JSONObject(file.readText()) else null
+        } catch (e: Exception) {
+            null
+        } ?: return JSONObject(fresh.toString())
+        val out = JSONObject(kept.toString())
+        for (key in fresh.keys()) out.put(key, fresh.get(key))
+        return out
+    }
+
+    /** The step array a row already has on disk, so a rewrite can carry each step's own notes. */
+    private fun storedSide(context: Context, rowId: String, side: String, accountId: String): JSONArray? = try {
+        val file = rowFile(context, rowId, accountId)
+        if (file.isFile) JSONObject(file.readText()).optJSONArray(side) else null
+    } catch (e: Exception) {
+        null
+    }
+
     private fun dir(context: Context, accountId: String) = File(AccountStore.dir(context, accountId), "window")
 
-    private fun stepsJson(steps: List<FlowStep>): JSONArray = JSONArray().also { array ->
-        for (step in steps) {
+    private fun stepsJson(steps: List<FlowStep>, previous: JSONArray? = null): JSONArray = JSONArray().also { array ->
+        for ((i, step) in steps.withIndex()) {
             val json = JSONObject()
                 .put("id", step.id)
                 .put("image", step.image ?: "")
@@ -269,8 +326,24 @@ object EventRows {
             // A shared step keeps its ref when the other side of the row is taught again, so
             // re-teaching the steps inside an event never turns the way in back into a copy.
             step.ref?.let { json.put("ref", it) }
+            // Stable, fragile, anchor and seen are notes on a step, not on the FlowStep: they were
+            // dropped every time a row was rewritten for a rename or a switch, so teaching one side
+            // wiped the other side's fragility marks. They are carried from what is already stored.
+            val old = previous?.let { oldStep(it, step.id, i) }
+            if (old != null) {
+                for (key in NOTE_KEYS) if (old.has(key)) json.put(key, old.get(key))
+            }
             array.put(json)
         }
+    }
+
+    /** The stored step this one is, by id first and by position second. */
+    private fun oldStep(array: JSONArray, id: String, index: Int): JSONObject? {
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            if (o.optString("id") == id) return o
+        }
+        return array.optJSONObject(index)
     }
 
     private fun steps(context: Context, array: JSONArray?): List<FlowStep> {

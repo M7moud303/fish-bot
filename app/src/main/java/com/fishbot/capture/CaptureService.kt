@@ -342,6 +342,14 @@ class CaptureService : Service() {
             abortRun("إيقاف من الإشعار")
             return START_NOT_STICKY
         }
+        // A start that arrives while this service is already capturing is not a second capture.
+        // Without this, the row-run path (which does not check `running` the way the badge does)
+        // built a second MediaProjection and a second ImageReader on top of the first, and two
+        // capture threads wrote the same scratch bitmap at the same time.
+        if (running || projection != null) {
+            log("start: already capturing — the second start is ignored")
+            return START_NOT_STICKY
+        }
         // Nothing runs until the safety check passes for this build, and a service that keeps
         // coming back after an abnormal stop is not allowed to come back at all.
         val check = SafetyCheck.ensure(this)
@@ -673,7 +681,10 @@ class CaptureService : Service() {
             } else {
                 runFlow(bmp, now)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable, not Exception: an OutOfMemoryError from a full-resolution copy used to
+            // escape this handler and take the whole service down into a permanent safe mode,
+            // where a caught error leaves a sentence and the next frame a chance.
             noteError("حفظ الفريم فشل: ${e.message}")
             status = "خطأ في الحفظ: ${e.message}"
         }
