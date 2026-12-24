@@ -260,6 +260,10 @@ class SettingsPage(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ))
+        // The page's own edge-to-edge setup: the bands at the top and the bottom of the screen are
+        // built here, and this call was missing - which is why the bottom band never appeared on
+        // this page while home had it.
+        setupEdgeToEdge()
         // The trace reports where this page's time goes, slice by slice.
         NavTrace.pageMark("بدأ")
         // A sub-screen goes back to home; an open dialog closes itself first. The registration is
