@@ -223,6 +223,40 @@ class DeckDoubleStartTest {
     }
 
     /**
+     * A page the deck drops used to be only removed from the window: whatever it had built stayed
+     * alive. A gallery page is the expensive one - two loader threads and a back callback each time
+     * - so the drop has to reach the page, once, however many times the trim is asked for.
+     */
+    @Test
+    fun aDroppedPageIsShutDownOnce() {
+        val d = deck()
+        var dropped = 0
+        d.addPage { dropped++ }
+        d.addPage { dropped++ }
+        assertEquals("nothing is dropped by adding a page", 0, dropped)
+        d.removePagesAbove(1)
+        assertEquals("both pages above settings are dropped", 2, dropped)
+        d.removePagesAbove(1)
+        assertEquals("and trimming again drops nothing twice", 2, dropped)
+    }
+
+    /** The page a move is heading for is kept, so its drop hook must not run either. */
+    @Test
+    fun aPageAMoveIsHeadingForIsNotShutDown() {
+        val d = deck()
+        var dropped = 0
+        d.addPage { dropped++ }
+        d.setProgressForTest(1f)
+        d.open()
+        frames(3)
+        d.removePagesAbove(1)
+        assertEquals("the page the move is heading for is still on the deck", 0, dropped)
+        settleToRest(d)
+        assertEquals("and the deck lands on it", 2, d.currentPage)
+        assertEquals("still not dropped", 0, dropped)
+    }
+
+    /**
      * A drag 40px across and 30px down is a diagonal scroll. The deck used to take it as soon as
      * sideways beat vertical by one pixel, cancelling the list's scroll and moving the page.
      */

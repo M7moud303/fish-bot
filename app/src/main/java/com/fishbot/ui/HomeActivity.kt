@@ -200,6 +200,12 @@ class HomeActivity : Activity(), PageHost {
         super.onDestroy()
         backUnregister?.invoke()
         backUnregister = null
+        // Every page still in the deck goes with the window, and each one shuts itself down.
+        deck?.releasePages()
+        dropPage(preparedTree)
+        dropPage(preparedGallery)
+        preparedTree = null
+        preparedGallery = null
         handler.removeCallbacksAndMessages(null)
         io.shutdownNow()
     }
@@ -828,7 +834,7 @@ class HomeActivity : Activity(), PageHost {
             made
         } ?: return
         preparedTree = null
-        val slot = d.addPage()
+        val slot = d.addPage { dropPage(holder) }
         slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -885,7 +891,7 @@ class HomeActivity : Activity(), PageHost {
         // Anything above the current page is a level he has already come back out of.
         d.removePagesAbove(d.currentPage)
         val holder = buildBrowsePage(level, accountId, id) ?: return
-        val slot = d.addPage()
+        val slot = d.addPage { dropPage(holder) }
         slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -893,6 +899,28 @@ class HomeActivity : Activity(), PageHost {
         d.pageUnder()?.let { under -> browsePage?.blurSource = under }
         movingToPage = d.currentPage + 1
         d.open()
+    }
+
+    /**
+     * Shuts a page down when the deck drops it.
+     *
+     * The deck hands back the slot it was given, so the page is the slot's only child. The page's
+     * own detach takes its back callback out and stops its threads; the field that pointed at it is
+     * cleared here too, because a dropped page left in browsePage or galleryPage is the page the
+     * next blur source, the next onResult and the next debugPageCount reach for.
+     */
+    private fun dropPage(holder: android.view.View?) {
+        val page = (holder as? android.view.ViewGroup)?.getChildAt(0)
+        when (page) {
+            is BrowsePage -> {
+                if (browsePage === page) browsePage = null
+                page.detach()
+            }
+            is GalleryPage -> {
+                if (galleryPage === page) galleryPage = null
+                page.detach()
+            }
+        }
     }
 
     private fun buildGalleryPage(): android.widget.FrameLayout? {
@@ -942,7 +970,7 @@ class HomeActivity : Activity(), PageHost {
             made
         } ?: return
         preparedGallery = null
-        val slot = d.addPage()
+        val slot = d.addPage { dropPage(holder) }
         slot.addView(holder, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -1005,6 +1033,11 @@ class HomeActivity : Activity(), PageHost {
         d.removePagesAbove(page.coerceAtLeast(1))
         if (page < 2) {
             // Nothing deeper than settings is left in the window, so nothing points at it either.
+            // The two prepared pages were never on the deck, so the trim above could not drop them:
+            // they are shut down here rather than only forgotten. prepareDeeperPages builds them
+            // attached, and a gallery page builds its loader threads before it shows anything.
+            dropPage(preparedTree)
+            dropPage(preparedGallery)
             browsePage = null
             galleryPage = null
             preparedTree = null
