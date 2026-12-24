@@ -50,6 +50,14 @@ object CardBlur {
     private const val BLUR_RADIUS = 6
 
     /**
+     * The card's own capture is finer than the bands': half scale instead of a quarter, because a
+     * 6-pixel kernel at a quarter scale is 1.5 pixels of the real page - a smear, not frost. At half
+     * scale a radius of 14 is 7 real pixels, and run twice it reads as glass.
+     */
+    private const val CARD_SCALE = 0.5f
+    private const val CARD_BLUR = 14
+
+    /**
      * The blurred body, clipped to the card's own corner in its own draw pass. The card's
      * clipToOutline is not enough on every renderer, and an unclipped rectangle of blur fills the
      * corner the plate's curve cuts away - a dark wedge at each of the four corners.
@@ -101,7 +109,10 @@ object CardBlur {
         val radius = Mark303.RADIUS_DP * density
 
         val blur = RoundBlur(activity, density).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
+            // The bitmap is already exactly the card's own rectangle, so it maps 1:1. CENTER_CROP
+            // here was the defect: it showed the centre of the whole window magnified into the
+            // card, which is a different part of the page from the one behind the card.
+            scaleType = ImageView.ScaleType.FIT_XY
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
@@ -183,21 +194,31 @@ object CardBlur {
         root.getLocationInWindow(rootLoc)
         if (loc[0] - rootLoc[0] < 0 || loc[1] - rootLoc[1] < 0) return
 
-        val smallW = (root.width * SCALE).toInt().coerceAtLeast(1)
-        val smallH = (root.height * SCALE).toInt().coerceAtLeast(1)
+        val smallW = (root.width * CARD_SCALE).toInt().coerceAtLeast(1)
+        val smallH = (root.height * CARD_SCALE).toInt().coerceAtLeast(1)
+        // The card's own rectangle, in the root's coordinates. The capture is cropped to it, so the
+        // glass shows the pixels that are actually behind the card and nothing else.
+        val cardLeft = loc[0] - rootLoc[0]
+        val cardTop = loc[1] - rootLoc[1]
         val bitmap = runCatching {
-            val bmp = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
-            val canvas = Canvas(bmp)
-            canvas.scale(SCALE, SCALE)
+            val page = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(page)
+            canvas.scale(CARD_SCALE, CARD_SCALE)
             // The card must not photograph itself: for the length of this draw it is invisible.
             val alpha = card.alpha
             card.alpha = 0f
             runCatching { root.draw(canvas) }
             card.alpha = alpha
-            // A scrim so the gold light on top still reads over a bright page.
-            canvas.drawColor(Color.argb(90, 0, 0, 0))
-            boxBlur(bmp, BLUR_RADIUS)
-            bmp
+            // No scrim: the blur is the whole treatment. A 90-alpha black wash over the capture
+            // was there to make the gold light read on a bright page, and it dulled the glass.
+            val x = (cardLeft * CARD_SCALE).toInt().coerceIn(0, (smallW - 1).coerceAtLeast(0))
+            val y = (cardTop * CARD_SCALE).toInt().coerceIn(0, (smallH - 1).coerceAtLeast(0))
+            val w = (card.width * CARD_SCALE).toInt().coerceIn(1, (smallW - x).coerceAtLeast(1))
+            val h = (card.height * CARD_SCALE).toInt().coerceIn(1, (smallH - y).coerceAtLeast(1))
+            val cropped = Bitmap.createBitmap(page, x, y, w, h)
+            if (cropped !== page) page.recycle()
+            boxBlur(cropped, CARD_BLUR)
+            cropped
         }.getOrNull() ?: run {
             sheen.opaque = true
             return
