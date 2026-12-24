@@ -98,7 +98,7 @@ object TicketGuard {
         val tap = cropPrint(screen, x, y, scale)
         // The element slots are read whether or not the exception is on, so the day it is turned on
         // there is already a reading behind it rather than a new code path nobody has seen.
-        return TicketRule.decide(held, tap, ElementSlots.read(screen))
+        return TicketRule.decide(held, tap, ElementSlots.read(context, screen))
     }
 
     /** The picture under the tap point, as the guard compares it, or null when there is none. */

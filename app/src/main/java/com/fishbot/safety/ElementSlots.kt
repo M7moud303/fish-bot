@@ -5,21 +5,67 @@ import com.fishbot.record.*
 import com.fishbot.store.*
 import com.fishbot.ui.*
 
+import android.content.Context
 import android.graphics.Bitmap
 
 /**
- * How many of the element slots are in use, read from the screen.
+ * The four element slots under «استخدام العناصر», read from the screen.
  *
- * His rule is that a gold ticket is spent only when the bot is using three elements, so the ticket
- * guard has to be able to see that row of slots and say how many are lit. It cannot yet: the row is
- * a picture the app has never been taught to read, and answering "three" from a picture it cannot
- * read is exactly the guess that would spend a ticket.
+ * His rule is that a gold ticket is spent only when the bot is using elements, and the row has four
+ * slots: a conch, a lantern, a purple device and a harpoon, each with its own count. The four
+ * pictures ship with the app, cropped out of his own screenshot.
  *
- * So this answers unknown, and unknown refuses. The seam exists now so that the reading is a piece
- * of its own: when the row can be read, it returns a confident count, and turning the exception on
- * is the one constant in [TicketRule] and nothing else.
+ * What is built here is the finding: which of the four are on the screen at all. What is not built,
+ * and must not be guessed, is which of them are in play: the row shows a count per slot (his
+ * screenshot reads 0/1 in red on the conch and 5/1, 5/1, 6/1 on the others), and reading those
+ * numbers needs digit recognition the app does not have. Until a screenshot shows the row in both
+ * states - elements in use and not - this answers unknown, and unknown refuses the ticket button.
  */
 object ElementSlots {
 
-    fun read(screen: Bitmap?): TicketRule.Slots = TicketRule.Slots.UNKNOWN
+    /** The four slot pictures, in the order they are drawn from the right of the row to the left. */
+    val SLOTS = listOf(
+        "element-1-conch",
+        "element-2-lantern",
+        "element-3-device",
+        "element-4-harpoon"
+    )
+
+    private const val MATCH = 0.80
+
+    /** Which of the four slots were found on this screen. */
+    data class Seen(val found: List<String>, val looked: Int) {
+        val any: Boolean get() = found.isNotEmpty()
+    }
+
+    /**
+     * Looks for the four slot pictures on the screen.
+     *
+     * The templates come from a full-resolution screenshot, so a capture that is scaled down will
+     * miss them until they are resized to the capture's scale. That is not a problem today - the
+     * reading below refuses either way - and it is the first thing to fix when the state reading is
+     * built.
+     */
+    fun seen(context: Context, screen: Bitmap?): Seen {
+        if (screen == null) return Seen(emptyList(), 0)
+        val found = ArrayList<String>()
+        var looked = 0
+        for (name in SLOTS) {
+            val template = FlowLoader.openImage(context, "ticketguard/$name.png") ?: continue
+            looked++
+            if (TemplateMatcher.findTolerant(screen, template, MATCH) != null) found.add(name)
+        }
+        return Seen(found, looked)
+    }
+
+    /**
+     * How many slots are in use, and whether that is known. Unknown until the in-use state can be
+     * read: four slots seen is not four slots in use.
+     */
+    fun read(context: Context, screen: Bitmap?): TicketRule.Slots {
+        // The seam: when this can answer confidently, turning the exception on is one constant in
+        // TicketRule and nothing else changes.
+        seen(context, screen)
+        return TicketRule.Slots.UNKNOWN
+    }
 }
