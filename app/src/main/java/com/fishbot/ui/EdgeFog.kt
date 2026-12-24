@@ -248,10 +248,9 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
-        // Below the card: a transparent black layer at 45%, carried by a gradient that fades out
-        // until it is gone. Nothing here is blurred - the blur lives inside the card, which is the
-        // frosted glass. This is the scrim the card sits in, and it is black at 45%, not the page
-        // colour.
+        // Below the card: a soft black veil at 30%, carried by a gradient that fades out until it
+        // is gone. Nothing here is blurred - the blur lives inside the card, which is the frosted
+        // glass.
         if (topEdge && cardBottomPx > 0f) {
             val t = (cardBottomPx / h.toFloat()).coerceIn(0.15f, 0.9f)
             val scrim = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -261,9 +260,11 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                 // card's bottom edge, and gone again by the end of the tail. No flat stretch
                 // anywhere in it.
                 // The layer starts below the card and fades to nothing: nothing at the page's top,
-                // nothing at the card's own bottom edge, its full 35% just under the card, then a
-                // gradient down to zero. It reads as the card's cast shadow on the page.
-                intArrayOf(0x00000000, 0x00000000, 0xE612151B.toInt(), 0x00000000),
+                // nothing at the card's own bottom edge, its full strength just under the card,
+                // then a gradient down to zero.
+                // A soft black veil at 30% - light, not a fill. One gradient, so there is no
+                // stretch at full strength and no line where it ends.
+                intArrayOf(0x00000000, 0x00000000, 0x4D000000, 0x00000000),
                 floatArrayOf(0f, t, t + (1f - t) * 0.12f, 1f),
                 Shader.TileMode.CLAMP
             )
