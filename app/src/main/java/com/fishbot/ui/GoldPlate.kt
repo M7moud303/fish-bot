@@ -248,15 +248,20 @@ class GoldPlate(
         val h = rect.bottom - top
         if (h <= 0f) return
         val slices = 8
+        val inset = 0.5f * density
         for (i in 0 until slices) {
             val t = i / (slices - 1).toFloat()
-            // The seam is the card's own edge-line gold (111,88,29), the brightest metal the card
-            // has; the bottom is almost black. A side brighter than the face's own edge would read
-            // as a border, which is the thing this whole change is meant to stop looking like.
-            slab.color = mix(0xFF6F581D.toInt(), 0xFF1E1808.toInt(), t)
+            // The side is the CARD'S OWN MATERIAL, darker - not a different gold. It used to run
+            // from a brass (111,88,29) to near black, and a band of a different hue under a card
+            // reads as a gold rule drawn beneath it, not as thickness. This is the face's own
+            // near-black olive, lit slightly at the seam and falling away below: a value ramp in
+            // one hue.
+            slab.color = mix(0xE61B1509.toInt(), 0xE6080604.toInt(), t)
             val y0 = top + h * i / slices
             val y1 = top + h * (i + 1) / slices
-            canvas.drawRect(rect.left, y0, rect.right, y1 + 1f, slab)
+            // Inset by half a pixel at each end: the side is under the face and can never be wider
+            // than it, so nothing of it may reach the card's outline.
+            canvas.drawRect(rect.left + inset, y0, rect.right - inset, y1 + 1f, slab)
         }
     }
 
