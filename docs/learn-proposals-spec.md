@@ -11,7 +11,7 @@ Two kinds, one shape.
 
 | kind | from | to | the sentence (Arabic, from the module) |
 |---|---|---|---|
-| raise threshold | 0.86 | 0.88 | أعلى miss 85%، أقل hit 93% — ارفع الحد |
+| raise threshold | 86% (today) | 88% (proposed) | أعلى miss 85%، أقل hit 93% — ارفع الحد |
 | new picture | the taught picture | a crop of his own screen | الصورة القديمة جابت 58% — دي صورة المنطقة اللي كانت فيها |
 
 A proposal carries: event id, step id, the two numbers or the two pictures, the sentence, and the
@@ -30,20 +30,23 @@ reason it exists. It never carries an action.
    score). The page shows: `مفيش حاجة مقترحة دلوقتي — البوت بيتعلم من تشغيله.`
 2. **A proposal** — one card. Two buttons: `موافق` and `لا`.
 3. **Needs a new picture, no frame kept** — the module knows the step is failing but there is no
-   crop to show. The card shows the step and the sentence `الخطوة محتاجة صورة جديدة — شغّل الحدث مرة والصورة هتتحفظ.` with a single button `تمام`. It is information, not a decision.
+   crop to show. The card shows the step and the sentence `الخطوة محتاجة صورة جديدة — شغّل الحدث مرة والصورة هتتحفظ.` with a single button `تمام`. It is information, not a decision: `تمام` dismisses it and writes nothing, and the same sentence is not shown again until the step fails once more.
 4. **Accepted** — the card leaves the list. What it wrote: a raised threshold into the step (or into
    the library entry, for a shared step), or a new picture plus the threshold back to what he taught.
    The step's score history is cleared either way: the next run is a new measurement.
 5. **Refused** — the card leaves the list. The refusal is remembered against the evidence that
    produced it, so the same numbers do not ask again. They ask again only when they change: a new
    miss, or a number that moves by 0.01 or more.
-6. **Expired** — the step was re-taught, or the event was deleted, between the proposal and the tap.
-   The card is dropped silently; nothing is written.
+6. **Expired** — the step was re-taught, or the event was deleted, between the list loading and his
+   tap. Nothing is written. The card does not vanish without a word: in its place the list shows once
+   `الخطوة دي اتغيرت — المقترح ده مابقاش صالح.` A card that disappears while he is looking at it
+   reads as a bug on a page where nothing else moves.
 
 ## What a card shows, in order
 
 1. The event's name, then the step's name (the step id is never shown).
-2. For a raise: the two numbers side by side, `86% ← 88%`, and the sentence.
+2. For a raise: the two numbers as whole percentages, today then proposed, `86% → 88%`, labelled
+   `الحد الحالي` and `المقترح`, and the sentence underneath.
 3. For a new picture: the old picture and the crop, the same size, side by side, labelled `القديمة`
    and `الجديدة`. Under them the sentence. He is judging whether the crop is the same control, so
    the two must be the same size and nothing may be drawn over them.
@@ -52,8 +55,10 @@ reason it exists. It never carries an action.
 
 ## What the page must not do
 
-- Must not show a score, a ratio, a threshold, or any number with three decimals. He is not being
-  asked to judge the arithmetic, he is being asked to judge the picture.
+- Must not show a decimal. A threshold appears as a whole percentage - `86%`, never `0.86` and never
+  `0.861` - because that is the number he can read at a glance and it is the one he is being asked
+  to agree to. The match score and the ratio are not shown at all, and neither are the raw ledger
+  lines: he is judging the line the step runs at and, for a re-cut, the picture.
 - Must not offer `موافق على الكل`. A step is accepted one at a time; that is the whole point of the
   bound.
 - Must not animate an accepted change as if the bot had learned something. What changed is one
