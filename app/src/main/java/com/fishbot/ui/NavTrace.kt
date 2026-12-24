@@ -76,6 +76,58 @@ object NavTrace {
             get() = if (resumeNs == 0L) 0L else (resumeNs - callNs) / 1_000_000L
     }
 
+    /**
+     * One move inside the window: the deck's own pages travelling, with what the move cost.
+     *
+     * Every move in the app happens inside one window now, so the activity-based [Step] above never
+     * saw any of them: the report had entries for the moves that started or finished a window and
+     * nothing at all for the navigation he actually does all day. This is the same measurement -
+     * planned time, real time, frames, the worst gap - recorded by the deck itself.
+     */
+    class DeckMove(
+        val fromPage: Int,
+        val toPage: Int,
+        val source: Source,
+        val plannedMs: Long,
+        val actualMs: Long,
+        val frames: Int,
+        val worstGapMs: Long,
+        val restarts: Int
+    ) {
+        val atNs: Long = System.nanoTime()
+
+        /** Frames the move should have taken at 60Hz, for the ratio in the report. */
+        val plannedFrames: Int get() = if (plannedMs <= 0L) 0 else (plannedMs / 16L).toInt()
+    }
+
+    private const val KEEP_DECK = 40
+    private val deckMoves = ArrayDeque<DeckMove>()
+
+    /** Called by the deck when a settle comes to rest. Cheap: a few longs, once per move. */
+    fun deckSettled(
+        fromPage: Int,
+        toPage: Int,
+        source: Source,
+        plannedMs: Long,
+        actualMs: Long,
+        frames: Int,
+        worstGapMs: Long,
+        restarts: Int
+    ) {
+        if (!enabled) return
+        synchronized(deckMoves) {
+            deckMoves.addLast(
+                DeckMove(fromPage, toPage, source, plannedMs, actualMs, frames, worstGapMs, restarts)
+            )
+            while (deckMoves.size > KEEP_DECK) deckMoves.removeFirst()
+        }
+    }
+
+    /** The last move the deck finished, or null before the first one. */
+    fun lastDeck(): DeckMove? = synchronized(deckMoves) { deckMoves.lastOrNull() }
+
+    fun deckHistory(): List<DeckMove> = synchronized(deckMoves) { deckMoves.toList() }
+
     /** When the last page mark was taken, so each mark reports its own slice. */
     private var markAt = 0L
 
@@ -101,6 +153,10 @@ object NavTrace {
     private var watching = false
     private var lastFrameNs = 0L
     private var deadlineNs = 0L
+
+    /** Moves that were replaced by another one before they finished: the double starts, counted. */
+    var overlaps: Int = 0
+        private set
 
     private var topRoute: String = "؟"
     private var alive: Int = 0
@@ -177,6 +233,10 @@ object NavTrace {
         slide: Boolean = false
     ) {
         if (!enabled) return
+        // A second move asked for while the first was still running replaces it here, so the first
+        // one never reaches the history. That is a double start, and it is counted rather than
+        // silently lost.
+        if (live != null) overlaps++
         val commit = if (lastGestureSource == source && System.nanoTime() - lastGestureNs < GESTURE_WINDOW_NS) {
             lastGestureNs
         } else {
@@ -392,12 +452,31 @@ object NavTrace {
             all.forEachIndexed { i, s -> sb.append(format(i + 1, s)) }
         }
         sb.appendLine("")
+        sb.appendLine("--- حركة الدكة (داخل نفس النافذة) ---")
+        val deck = deckHistory()
+        if (deck.isEmpty()) {
+            sb.appendLine("مفيش حركة دكة اتسجلت لسه.")
+        } else {
+            deck.forEachIndexed { i, m -> sb.appendLine(formatDeck(i + 1, m)) }
+        }
+        if (overlaps > 0) sb.appendLine("حركات اتلغت قبل ما تخلص: $overlaps")
+        sb.appendLine("")
         sb.appendLine("--- سجل الصفحات الخام (PageTrace) ---")
         sb.appendLine(PageTrace.dump())
         sb.appendLine("")
         sb.appendLine("--- إطارات الصفحة الحالية (UiFrames) ---")
         sb.appendLine(UiFrames.summary().ifEmpty { "مفيش عينات كفاية" })
         return sb.toString()
+    }
+
+    private fun formatDeck(index: Int, m: DeckMove): String {
+        val time = SimpleDateFormat("HH:mm:ss", Locale.US)
+            .format(Date(System.currentTimeMillis() - (System.nanoTime() - m.atNs) / 1_000_000L))
+        val ratio = if (m.plannedFrames <= 0) 0f else m.frames.toFloat() / m.plannedFrames
+        val restarts = if (m.restarts > 0) " · اتعادت ${m.restarts}" else ""
+        return "$index) $time  صفحة ${m.fromPage} → ${m.toPage}  [${m.source.label}]  " +
+            "${m.actualMs} مللي (مخطط ${m.plannedMs}) · فريمات ${m.frames}/${m.plannedFrames} " +
+            "(${"%.2f".format(Locale.US, ratio)}×) · أسوأ فجوة ${m.worstGapMs} مللي" + restarts
     }
 
     private fun format(index: Int, s: Step): String {

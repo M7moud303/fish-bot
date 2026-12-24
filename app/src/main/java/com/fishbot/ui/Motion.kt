@@ -17,13 +17,20 @@ object Motion {
     private const val STAGGER_MS = 24L
     private const val RISE_DP = 8f
 
-    /** Cards settle in, one just after the other, instead of appearing all at once. */
+    /**
+     * Cards settle in, one just after the other, instead of appearing all at once.
+     *
+     * Past [maxStaggered] the delay stops growing instead of falling back to zero: a list with more
+     * than twelve cards used to have every card after the twelfth land on the first frame, so the
+     * tail of a long page appeared before its own beginning.
+     */
     fun settleIn(root: View, maxStaggered: Int = 12, delayMs: Long = 0L) {
         val cards = ArrayList<View>()
         collect(root, cards)
         val density = root.resources.displayMetrics.density
         cards.forEachIndexed { index, view ->
-            val delay = delayMs + if (index < maxStaggered) index * STAGGER_MS else 0L
+            val step = if (index < maxStaggered) index else maxStaggered
+            val delay = delayMs + step * STAGGER_MS
             view.alpha = 0f
             view.translationY = RISE_DP * density
             view.animate()
@@ -41,14 +48,24 @@ object Motion {
      * chevron beside it turns with it. Nothing else about the row changes, so the taught-row actions
      * are untouched.
      */
+    /**
+     * One grower per view. A second tap while the first grow was running used to start a second
+     * animator that took the height back to zero and grew it again, so the section collapsed and
+     * re-opened under the finger. The running one is cancelled here and the new one continues from
+     * the height the view has right now, towards the height it was always going to.
+     */
+    private val growers = java.util.WeakHashMap<View, android.animation.ValueAnimator>()
+    private val growTargets = java.util.WeakHashMap<View, Int>()
+
     fun expandHeight(view: View, durationMs: Long = 230L, delayMs: Long = 0L) {
+        growers.remove(view)?.cancel()
         view.post {
-            val target = view.measuredHeight
+            val target = growTargets[view] ?: view.measuredHeight
             if (target <= 0) return@post
+            growTargets[view] = target
             val params = view.layoutParams
-            params.height = 0
-            view.layoutParams = params
-            val animator = android.animation.ValueAnimator.ofInt(0, target)
+            val from = params.height.coerceIn(0, target)
+            val animator = android.animation.ValueAnimator.ofInt(from, target)
             animator.duration = durationMs
             animator.startDelay = delayMs
             animator.interpolator = DecelerateInterpolator(1.2f)
@@ -57,6 +74,15 @@ object Motion {
                 p.height = a.animatedValue as Int
                 view.layoutParams = p
             }
+            animator.addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (growers[view] === animation) {
+                        growers.remove(view)
+                        growTargets.remove(view)
+                    }
+                }
+            })
+            growers[view] = animator
             animator.start()
         }
     }

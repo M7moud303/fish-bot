@@ -19,6 +19,10 @@ import android.widget.FrameLayout
  * The pages sit side by side in a right-to-left page: settings is off the left edge at rest, home
  * fills the window. As the deck travels, home leaves to the right and settings arrives from the
  * left, both fully drawn at full brightness the whole way.
+ *
+ * One move, one owner: [pos] is the only state, one settle may run at a time, and a settle is
+ * either finished or replaced - never left standing half way, which is what a tap during a move
+ * used to do.
  */
 class PageDeck(activity: Activity) : FrameLayout(activity) {
 
@@ -93,6 +97,10 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
      */
     private var settling: Runnable? = null
 
+    /** The page the running settle is travelling to, or null when the deck is standing still. */
+    var settleTarget: Int? = null
+        private set
+
     /** Stops the running settle where it is, leaving the page at the position it reached. */
     private fun stopSettle() {
         settling?.let {
@@ -100,6 +108,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
             settlesCancelled++
         }
         settling = null
+        settleTarget = null
     }
 
     /** Counters the settle test reads: one settle may run, and every other one is dropped. */
@@ -108,8 +117,26 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     var settlesCancelled = 0
         private set
 
+    /**
+     * Taps that asked for the move the deck was already making. They are dropped, not restarted:
+     * restarting the same settle from the position it had reached made the page stutter and took
+     * longer than the move he had already asked for.
+     */
+    var settlesIgnored = 0
+        private set
+
     /** True while a settle is running. */
     val settlingNow: Boolean get() = settling != null
+
+    /** What the last finished settle cost, for the harness and the trace. */
+    var lastSettleMs = 0L
+        private set
+    var lastSettleFrames = 0
+        private set
+    var lastSettleWorstGapMs = 0L
+        private set
+    var lastSettleRestarts = 0
+        private set
 
     init {
         addView(homeSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
@@ -179,32 +206,65 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         apply()
     }
 
+    /**
+     * A sideways drag has to beat the vertical one by this much before the deck takes the finger.
+     * One number, the same one the swipe detector uses, so a diagonal drag is a scroll on every
+     * page instead of a scroll on one and a page move on the other.
+     */
+    private val claimRatio = SwipeBetween.RATIO
+
+    /** Does this movement belong to the deck rather than to the page's own scrolling? */
+    private fun claimsTheFinger(dx: Float, dy: Float): Boolean =
+        kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * claimRatio
+
+    /**
+     * The finger takes the move over from where the page is now.
+     *
+     * A settle that is running is stopped here and not on the finger landing: a tap that lands
+     * during a move used to cancel it and leave the deck standing half way between two pages, with
+     * nothing running to finish it. A drag is different - it continues the move 1:1 from the
+     * position the page has reached, so nothing jumps when the handover happens.
+     */
+    private fun beginDrag(x: Float, y: Float) {
+        stopSettle()
+        downX = x
+        downY = y
+        startPos = pos
+        dragging = true
+        parent?.requestDisallowInterceptTouchEvent(true)
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (!ready) return false
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // A finger on the page owns the move from the moment it lands.
-                stopSettle()
+                // The move is not stopped here any more: it keeps running under the finger until
+                // the finger actually drags (see beginDrag), so a tap during a move never leaves
+                // the deck frozen between two pages.
                 downX = ev.x
                 downY = ev.y
                 startPos = pos
                 tracking = true
                 dragging = false
                 velocity?.recycle()
-                velocity = VelocityTracker.obtain().also { it.addMovement(ev) }
+                velocity = VelocityTracker.obtain()
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!tracking) return false
                 velocity?.addMovement(ev)
-                val dx = ev.x - downX
-                val dy = ev.y - downY
-                if (!dragging && kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
-                    dragging = true
-                    // The drag belongs to the deck from this moment: the page underneath stops
-                    // scrolling so the two can never fight over the same finger.
-                    parent?.requestDisallowInterceptTouchEvent(true)
+                if (dragging) return true
+                if (claimsTheFinger(ev.x - downX, ev.y - downY)) {
+                    beginDrag(ev.x, ev.y)
                     return true
                 }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                // A tap that never became a drag still ends here: the tracker and the tracking
+                // flag used to be left standing until the next finger landed.
+                tracking = false
+                dragging = false
+                velocity?.recycle()
+                velocity = null
             }
         }
         return false
@@ -224,12 +284,8 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging) {
-                    val dx = ev.x - downX
-                    val dy = ev.y - downY
-                    if (kotlin.math.abs(dx) <= slop || kotlin.math.abs(dx) <= kotlin.math.abs(dy)) {
-                        return true
-                    }
-                    dragging = true
+                    if (!claimsTheFinger(ev.x - downX, ev.y - downY)) return true
+                    beginDrag(ev.x, ev.y)
                 }
                 // 1:1, and with the finger: settings sits off the LEFT edge, so a rightward drag is
                 // what pulls it in, and the pages travel the way the finger does. This was the
@@ -240,21 +296,38 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!dragging) {
                     tracking = false
+                    velocity?.recycle()
+                    velocity = null
                     return false
                 }
                 val tracker = velocity
                 tracker?.computeCurrentVelocity(1000)
                 val vx = tracker?.xVelocity ?: 0f
-                // Decided between the page it started on and the one next to it, in the direction
-                // the finger was going.
-                val dir = if (pos >= startPos) 1 else -1
-                val frac = kotlin.math.abs(pos - kotlin.math.floor(pos + if (dir > 0) 0.0001f else 0.9999f))
-                val forward = targetFor(if (dir > 0) frac else 1f - frac, vx)
-                settle(kotlin.math.floor(startPos + 0.0001f) + (if (forward == 1f) 1f else 0f))
+                // Decided between the page the drag began on and the one next to it, in the
+                // direction the finger went. One rule for each direction, so a drag back can only
+                // ever land on the page below: the old arithmetic added one page whatever the
+                // direction, so a back drag carried far enough went to the page above instead -
+                // and on the tree page it did not go back at all.
+                val travelled = pos - startPos
+                val target = when {
+                    travelled > 0f -> {
+                        val from = kotlin.math.floor(startPos + 0.0001f)
+                        // The throw only counts the way the finger is already going.
+                        val commit = targetFor(pos - from, vx.coerceAtLeast(0f)) == 1f
+                        if (commit) from + 1f else from
+                    }
+                    travelled < 0f -> {
+                        val from = kotlin.math.ceil(startPos - 0.0001f)
+                        val commit = targetFor(from - pos, vx.coerceAtMost(0f)) == 1f
+                        if (commit) from - 1f else from
+                    }
+                    else -> startPos
+                }
                 tracking = false
                 dragging = false
                 tracker?.recycle()
                 velocity = null
+                if (kotlin.math.abs(target - pos) > 0.0001f) settle(target, NavTrace.Source.SWIPE)
                 return true
             }
         }
@@ -262,36 +335,76 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     }
 
     /** Lets go: the rest of the distance is finished from where the finger left it. */
-    private fun settle(target: Float) {
-        // One settle at a time: whatever was running is dropped before this one starts, and it
-        // starts from where the page actually is, so a second tap continues the move instead of
-        // fighting the first.
-        stopSettle()
+    private fun settle(target: Float, source: NavTrace.Source = NavTrace.Source.TAP) {
         val to = target.coerceIn(0f, (slots.size - 1).toFloat())
+        val toPage = to.toInt()
+        // The move that is already running to this page is this move. A second tap does not
+        // restart it: it used to drop the running step and start again from wherever the page had
+        // got to, which made the move stutter and last longer than the one tap asked for.
+        if (settling != null && settleTarget == toPage) {
+            settlesIgnored++
+            return
+        }
+        // Whatever was running to somewhere else is dropped before this one starts, and this one
+        // starts from where the page actually is, so a reversal continues instead of fighting.
+        val restarts = if (settling != null) 1 else 0
+        stopSettle()
         val from = pos
         if (from == to) {
             if (to > 0f) onOpened?.invoke() else onClosed?.invoke()
+            onSettled?.invoke(currentPage)
             return
         }
         val distance = kotlin.math.abs(to - from)
         // Time is proportional to what is left, so a short flick settles quickly.
         val ms = (60 + 200 * distance).toLong()
         val start = System.nanoTime()
+        var frames = 0
+        var lastFrame = 0L
+        var worstGap = 0L
         val step = object : Runnable {
             override fun run() {
                 if (settling !== this) return
-                val t = ((System.nanoTime() - start) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
+                val now = System.nanoTime()
+                if (lastFrame != 0L) {
+                    val gap = (now - lastFrame) / 1_000_000L
+                    if (gap > worstGap) worstGap = gap
+                }
+                lastFrame = now
+                frames++
+                val t = ((now - start) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
                 val eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t)
                 setPos((from + (to - from) * eased).toFloat())
-                if (t < 1.0) postOnAnimation(this) else {
+                if (t < 1.0) {
+                    postOnAnimation(this)
+                } else {
                     settling = null
+                    settleTarget = null
                     setPos(to)
+                    lastSettleMs = (System.nanoTime() - start) / 1_000_000L
+                    lastSettleFrames = frames
+                    lastSettleWorstGapMs = worstGap
+                    lastSettleRestarts = restarts
+                    // Every deck move is recorded, on the device, with what it cost: the window
+                    // trace only ever saw moves that started an activity, and every move that
+                    // happens inside this window - the whole navigation now - was invisible in it.
+                    NavTrace.deckSettled(
+                        fromPage = from.toInt(),
+                        toPage = toPage,
+                        source = source,
+                        plannedMs = ms,
+                        actualMs = lastSettleMs,
+                        frames = frames,
+                        worstGapMs = worstGap,
+                        restarts = restarts
+                    )
                     if (to > 0f) onOpened?.invoke() else onClosed?.invoke()
                     onSettled?.invoke(currentPage)
                 }
             }
         }
         settling = step
+        settleTarget = toPage
         settlesStarted++
         postOnAnimation(step)
     }
@@ -304,8 +417,19 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     /** Told which page the deck came to rest on, whatever the depth. */
     var onSettled: ((Int) -> Unit)? = null
 
-    /** Drops every page above [index] and puts the deck back on it. */
+    /**
+     * Drops every page above [index] and puts the deck back on it.
+     *
+     * A page a running move is travelling to is not one of them: tearing it out from under the
+     * settle pulled the page the deck was heading for out of the window and snapped the deck back
+     * to where the move started, in the middle of the move.
+     */
     fun removePagesAbove(index: Int) {
+        val heading = settleTarget
+        if (settling != null && heading != null && heading > index) {
+            settlesIgnored++
+            return
+        }
         stopSettle()
         while (slots.size > index + 1) {
             val last = slots.removeAt(slots.size - 1)
