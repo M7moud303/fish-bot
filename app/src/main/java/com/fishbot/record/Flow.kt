@@ -25,7 +25,13 @@ data class FlowStep(
     val timeoutMs: Long,
     val fallback: StepFallback,
     val repeat: Boolean = false,
-    val threshold: Double = 0.86
+    val threshold: Double = 0.86,
+    /**
+     * The shared step this one is, when it is one. The picture and the timing above are the
+     * library's, not the row's own copy; the ref says which entry it came from so the log can name
+     * it and so the library can be updated in one place. Null on a step only this event has.
+     */
+    val ref: String? = null
 )
 
 /**
@@ -42,7 +48,13 @@ data class FlowEvent(
      * it: a tapped row turns dark red, so the cream row it was taught from must no longer be there.
      * If it still is, the tap did not select it, and the run stops before متابعة on a wrong event.
      */
-    val confirmGoneAfter: Int? = null
+    val confirmGoneAfter: Int? = null,
+    /**
+     * Why this event cannot be played as it stands, or null when it can. A shared step it references
+     * that is neither in the library nor beside the ref leaves a hole in the path, and a path with a
+     * hole in it is never played: the event is named in the log instead of tapping on a guess.
+     */
+    val broken: String? = null
 )
 
 /** Every event type the profile knows about. */
@@ -124,41 +136,74 @@ object FlowLoader {
             val event = array.optJSONObject(i) ?: continue
             val stepsJson = event.optJSONArray("steps") ?: continue
             val steps = ArrayList<FlowStep>()
+            var broken: String? = null
             for (j in 0 until stepsJson.length()) {
                 val step = stepsJson.optJSONObject(j) ?: continue
+                val ref = step.optString("ref").takeIf { it.isNotBlank() }
+                // A shared step is the library's, not a copy: the ref decides the picture, the
+                // action and the timing. The row's own image stays beside the ref as the fallback
+                // for the day the library entry is gone.
+                if (ref != null) {
+                    val shared = StepLibrary.resolve(context, ref)
+                    val own = step.optString("image").takeIf { it.isNotBlank() }
+                    if (shared != null) {
+                        steps.add(shared.copy(id = step.optString("id", shared.id)))
+                        continue
+                    }
+                    if (own != null && exists(context, own)) {
+                        steps.add(stepOf(step, j, own, ref))
+                        continue
+                    }
+                    broken = "الخطوة المشتركة $ref مش موجودة"
+                    continue
+                }
                 val image = step.optString("image").takeIf { it.isNotBlank() }
                 // A step with no image, or one whose image is not in the APK, is dropped: never
                 // guess and never tap blind.
                 if (image == null || !exists(context, image)) continue
-                val action = when (step.optString("action", "tap").lowercase()) {
-                    "wait" -> StepAction.WAIT
-                    "finished" -> StepAction.FINISHED
-                    else -> StepAction.TAP
-                }
-                val fallback = when (step.optString("fallback", "retry").lowercase()) {
-                    "skip" -> StepFallback.SKIP
-                    "stop" -> StepFallback.STOP
-                    else -> StepFallback.RETRY
-                }
-                steps.add(
-                    FlowStep(
-                        id = step.optString("id", "step-$j"),
-                        image = image,
-                        action = action,
-                        timeoutMs = step.optLong("timeoutMs", 12000L).coerceIn(1000L, 120000L),
-                        fallback = fallback,
-                        repeat = step.optBoolean("repeat", false),
-                        threshold = step.optDouble("threshold", 0.86).coerceIn(0.5, 0.99)
-                    )
-                )
+                steps.add(stepOf(step, j, image, null))
             }
-            if (steps.isEmpty()) continue
+            // An event whose every step was a broken reference still comes through, so the queue
+            // can name it instead of it disappearing from the list without a word.
+            if (steps.isEmpty() && broken == null) continue
             val id = event.optString("id", "event-$i")
             if (seen.contains(id)) continue
             val entry = event.optString("entry").takeIf { it.isNotBlank() && exists(context, it) }
             seen.add(id)
-            events.add(FlowEvent(id = id, name = event.optString("name", id), entry = entry, steps = steps))
+            events.add(
+                FlowEvent(
+                    id = id,
+                    name = event.optString("name", id),
+                    entry = entry,
+                    steps = steps,
+                    broken = broken
+                )
+            )
         }
+    }
+
+    /** One step as it was stored, with the picture that was chosen for it. */
+    private fun stepOf(step: JSONObject, index: Int, image: String, ref: String?): FlowStep {
+        val action = when (step.optString("action", "tap").lowercase()) {
+            "wait" -> StepAction.WAIT
+            "finished" -> StepAction.FINISHED
+            else -> StepAction.TAP
+        }
+        val fallback = when (step.optString("fallback", "retry").lowercase()) {
+            "skip" -> StepFallback.SKIP
+            "stop" -> StepFallback.STOP
+            else -> StepFallback.RETRY
+        }
+        return FlowStep(
+            id = step.optString("id", "step-$index"),
+            image = image,
+            action = action,
+            timeoutMs = step.optLong("timeoutMs", 12000L).coerceIn(1000L, 120000L),
+            fallback = fallback,
+            repeat = step.optBoolean("repeat", false),
+            threshold = step.optDouble("threshold", 0.86).coerceIn(0.5, 0.99),
+            ref = ref
+        )
     }
 
     /** An image is either a recorded file in app storage or a file inside the APK. */

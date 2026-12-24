@@ -73,6 +73,26 @@ class CaptureService : Service() {
 
         @Volatile var running: Boolean = false
 
+        /**
+         * True while a page is showing the live preview. `filesDir/last.jpg` exists only for that
+         * preview, and it used to be encoded and written every second whether anybody was looking
+         * or not - a JPEG encode and a disk write per second, for a picture nothing read.
+         *
+         * The page that shows the preview owns this: it turns it on while it is visible and off
+         * when it is not. The snapshot request ("صورة الآن") writes the file regardless, so asking
+         * for a picture still shows one.
+         */
+        @Volatile private var previewWanted: Boolean = false
+
+        /** Turns the preview's file writes on or off. Called by the page that shows the preview. */
+        @JvmStatic
+        fun setPreviewWanted(on: Boolean) {
+            previewWanted = on
+        }
+
+        @JvmStatic
+        fun isPreviewWanted(): Boolean = previewWanted
+
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
         @Volatile var recording: Boolean = false
 
@@ -402,6 +422,21 @@ class CaptureService : Service() {
 
         log("start: foreground ok")
 
+        // A start that arrives while this service is already capturing is not a second capture.
+        // Without this, the row-run path (which does not check `running` the way the badge does)
+        // built a second MediaProjection and a second ImageReader on top of the first, and two
+        // capture threads wrote the same scratch bitmap at the same time.
+        //
+        // It sits here, below startForeground, and not at the top: a start that arrives through
+        // startForegroundService owes the system a startForeground within five seconds, and a
+        // refusal that returns before it would trade a second capture for a "did not then call
+        // Service.startForeground" crash. The notification above is the live one, so the contract
+        // is satisfied and the second start is refused without touching the capture that is running.
+        if (running || projection != null) {
+            log("start: already capturing — the second start is ignored")
+            return START_NOT_STICKY
+        }
+
         loadCatchLimit(this)
 
         forMode = intent?.getBooleanExtra("forMode", false) ?: false
@@ -634,12 +669,17 @@ class CaptureService : Service() {
             val plane = img.planes[0]
             val rowWidth = plane.rowStride / plane.pixelStride
             val bmp = frameBitmap(plane.buffer, rowWidth, chh, cw)
-            val tmp = File(filesDir, "tmp.jpg")
-            FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 70, it) }
-            val last = File(filesDir, "last.jpg")
-            if (!tmp.renameTo(last)) {
-                last.delete()
-                if (!tmp.renameTo(last)) log("preview: could not move tmp.jpg")
+            // The preview file is for the settings page and nothing else. It is written while that
+            // page is on screen, and on a snapshot request, and not the rest of the time: the
+            // encode and the write were happening every second for a file nobody read.
+            if (shot || previewWanted) {
+                val tmp = File(filesDir, "tmp.jpg")
+                FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 70, it) }
+                val last = File(filesDir, "last.jpg")
+                if (!tmp.renameTo(last)) {
+                    last.delete()
+                    if (!tmp.renameTo(last)) log("preview: could not move tmp.jpg")
+                }
             }
             val cost = System.currentTimeMillis() - t0
             lastSave = now
@@ -673,7 +713,10 @@ class CaptureService : Service() {
             } else {
                 runFlow(bmp, now)
             }
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Throwable, not Exception: an OutOfMemoryError from a full-resolution copy used to
+            // escape this handler and take the whole service down into a permanent safe mode,
+            // where a caught error leaves a sentence and the next frame a chance.
             noteError("حفظ الفريم فشل: ${e.message}")
             status = "خطأ في الحفظ: ${e.message}"
         }
@@ -746,6 +789,13 @@ class CaptureService : Service() {
             val monitor = FlowPrefs.monitorOnly(this, profile.id, true)
             TapGate.monitorOnly = monitor
             TapGate.runActive = true
+            // What day it is, read once at the start of the run: some of what the game does depends
+            // on the date, and the whole run should agree on which day it is playing.
+            log("flow: ${TodaySource.refresh(this).today.line}")
+            // The steps every event shares are learned from what he already taught, on a worker:
+            // never on this thread, which is the one taking frames. A row whose refs are not written
+            // yet plays its own pictures, so a run that starts first loses nothing.
+            runCatching { StepLibrary.ensureMigrated(this) }
             val flow = FlowPrefs.apply(this, profile, FlowLoader.load(this, profile))
             if (flow.isEmpty) {
                 log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
@@ -779,7 +829,14 @@ class CaptureService : Service() {
         // clock here while the service stamped uptime millis, so the rate limit never fired.
         runner.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
-            if (service == null) {
+            // The gold-ticket guard sits in front of the touch itself, not in the flow: a run is
+            // never the thing that decides whether a ticket may be spent.
+            val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale)
+            if (verdict.refused) {
+                log("حماية التذاكر: ${verdict.reason}")
+                LiveStatus.onRefusal(verdict.reason)
+                false
+            } else if (service == null) {
                 if (!flowTapRefused) {
                     flowTapRefused = true
                     log("صلاحية Accessibility مش مفعّلة — الأوتوبايلوت مش هيدوس")
@@ -838,7 +895,15 @@ class CaptureService : Service() {
         live.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
         live.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
-            service != null && service.tap(x, y, respectCatchLimit = false)
+            // He started this run by hand, and that changes nothing: a ticket is still not spent.
+            val verdict = TicketGuard.check(this, bmp, x, y, live.screenScale)
+            if (verdict.refused) {
+                log("حماية التذاكر: ${verdict.reason}")
+                LiveStatus.onRefusal(verdict.reason)
+                false
+            } else {
+                service != null && service.tap(x, y, respectCatchLimit = false)
+            }
         }, {})
         flowStatus = live.status
         ModeRun.report(live.status)

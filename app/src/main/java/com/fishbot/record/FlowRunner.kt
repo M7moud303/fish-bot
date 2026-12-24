@@ -48,7 +48,16 @@ class FlowRunner(
     private var finished = false
     private var stepRetries = 0
     private var awaitingSelection = false
-    private val queue = ArrayDeque<FlowEvent>()
+
+    /**
+     * The one queue of this run: every event the profile knows, narrowed to one when he asked for
+     * one, and remembering what it has already handed out. It is built once, so an event that was
+     * played in this run is never offered again by a later look at the screen.
+     */
+    private val eventQueue: EventQueue by lazy { buildQueue() }
+
+    /** The events the last look at the screen found, in the order they will be played. */
+    private val pending = ArrayDeque<QueueMember>()
     private var phase = Phase.DISCOVER
     private var current: FlowEvent? = null
     private var stepIndex = 0
@@ -76,7 +85,12 @@ class FlowRunner(
     private var runStartedAt = 0L
     private var lastTapAt = 0L
     private var repeatsThisStep = 0
-    private var lastSignature = 0L
+    /**
+     * The screen as it was when the last touch left, small, so the next frame can be asked whether
+     * that touch changed anything. It is a scaled copy because the capture bitmap is reused: keeping
+     * a reference to it would compare a frame with itself.
+     */
+    private var beforeTouch: Bitmap? = null
     private var unchangedTaps = 0
     private val actionTimes = ArrayDeque<Long>()
     private var aborted = false
@@ -92,26 +106,22 @@ class FlowRunner(
 
     private fun step(): FlowStep? = current?.steps?.getOrNull(stepIndex)
 
-    private fun knownEvents(): List<FlowEvent> = flow.events.filter { event ->
-        (onlyEventId == null || event.id == onlyEventId) && event.entry != null
-    }
-
-    /** Coarse fingerprint of the screen: cheap, and enough to tell "nothing happened" apart. */
-    private fun signature(screen: Bitmap): Long {
-        var hash = 17L
-        val stepX = (screen.width / 8).coerceAtLeast(1)
-        val stepY = (screen.height / 8).coerceAtLeast(1)
-        var x = stepX / 2
-        while (x < screen.width) {
-            var y = stepY / 2
-            while (y < screen.height) {
-                hash = hash * 31 + screen.getPixel(x, y)
-                y += stepY
-            }
-            x += stepX
-        }
-        return hash
-    }
+    /**
+     * The queue's members: what the run may consider at all. Whether an event is on the screen, and
+     * whether it is already done for today, are questions the queue asks as it looks, not here.
+     */
+    private fun buildQueue(): EventQueue = EventQueue(
+        flow.events.map { event ->
+            QueueMember(
+                id = event.id,
+                name = event.name,
+                entry = event.entry,
+                broken = event.broken,
+                benched = EventStore.isBenched(context, event.id)
+            )
+        },
+        onlyId = onlyEventId
+    )
 
     /**
      * Ends the run and leaves the screen to him. The event is marked محل نظر with the reason, and
@@ -130,50 +140,74 @@ class FlowRunner(
         stopFn?.invoke()
     }
 
-    /** Matches the known event images against the screen and queues whatever is really there. */
+    /**
+     * One look at the screen: the queue says which of the events it holds are actually there, and
+     * the run takes them in the order it gave. Nothing else decides what plays.
+     */
     private fun discover(screen: Bitmap, now: Long) {
         lastScanAt = now
         scanRound++
-        queue.clear()
-        val missing = ArrayList<String>()
-        val benched = ArrayList<String>()
-        for (event in knownEvents()) {
-            val entry = event.entry ?: continue
-            // Circuit breaker: an event that failed three runs in a row is not offered again on its
-            // own. It needs a new teach, and saying so is better than failing quietly every night.
-            if (EventStore.isBenched(context, event.id)) {
-                benched.add(event.name)
-                continue
-            }
-            if (state.isDoneToday(event.id) && scanRound == 1) continue
-            val reference = template(entry)
-            if (reference == null) {
-                log("صورة الحدث مش موجودة: $entry")
-                continue
-            }
-            val match = find(screen, reference, 0.86)
-            if (match != null) {
-                queue.add(event)
-            } else {
-                missing.add(event.name)
-            }
+        val scan = eventQueue.scan(
+            present = { member -> onScreen(screen, member) },
+            // Only the first look of a run respects the day's progress: a later look in the same
+            // run still offers whatever appeared on the screen in the meantime.
+            skipDoneToday = scanRound == 1,
+            isDoneToday = { state.isDoneToday(it.id) }
+        )
+        if (scan.benched.isNotEmpty()) {
+            log(
+                "موقوف لحد ما تعلّمه من جديد: ${scan.benched.joinToString(", ")} — فشل " +
+                    "${EventStore.FAILS_TO_BENCH} مرات ورا بعض"
+            )
         }
-        if (benched.isNotEmpty()) {
-            log("موقوف لحد ما تعلّمه من جديد: ${benched.joinToString(", ")} — فشل ${EventStore.FAILS_TO_BENCH} مرات ورا بعض")
+        if (scan.broken.isNotEmpty()) {
+            // A shared step the path needs is gone: the event is named, never played around.
+            log("وقفان لحد ما خطوة ترجع: ${scan.broken.joinToString(", ") { "${it.name} (${it.broken})" }}")
         }
-        if (missing.isNotEmpty()) log("مش موجود النهارده: ${missing.joinToString(", ")}")
-        if (queue.isEmpty()) {
+        if (scan.missing.isNotEmpty()) log("مش موجود النهارده: ${scan.missing.joinToString(", ")}")
+        if (scan.nothingToTake) {
             phase = Phase.RESCAN
             status = "مفيش أحداث ظاهرة — بستنى"
             log("مفيش أحداث مطابقة على الشاشة — هعمل سكان تاني بعد ${idleRescanMs / 1000} ثانية")
             return
         }
-        log("لاقيت ${queue.size} حدث: ${queue.joinToString(", ") { it.name }}")
+        log("لاقيت ${scan.queue.size} حدث: ${scan.queue.joinToString(", ") { it.name }}")
+        pending.clear()
+        pending.addAll(scan.queue)
         nextEvent()
     }
 
+    /**
+     * Keeps a small copy of the screen the touch was made on. Small on purpose: the comparison only
+     * needs to know which part of the screen moved, and a full-resolution copy per touch is 4 MB the
+     * capture thread cannot spare.
+     */
+    private fun rememberTouch(screen: Bitmap) {
+        beforeTouch?.recycle()
+        beforeTouch = try {
+            val w = 180
+            val h = (screen.height.toFloat() * w / screen.width).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(screen, w, h, false)
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    /** Is this event's own picture on the screen right now? */
+    private fun onScreen(screen: Bitmap, member: QueueMember): Boolean {
+        val entry = member.entry ?: return false
+        val reference = template(entry)
+        if (reference == null) {
+            log("صورة الحدث مش موجودة: $entry")
+            return false
+        }
+        return find(screen, reference, 0.86) != null
+    }
+
     private fun nextEvent() {
-        current = queue.poll()
+        val member = pending.poll()
+        if (member != null) eventQueue.played(member)
+        current = member?.let { taken -> flow.events.firstOrNull { it.id == taken.id } }
         stepIndex = 0
         stepStartedAt = 0L
         repeatsThisStep = 0
@@ -181,7 +215,8 @@ class FlowRunner(
         // first one's last screen signature and its tap count, so it could abort on its first tap
         // for "the screen has not changed" when the screen had changed all along.
         unchangedTaps = 0
-        lastSignature = 0L
+        beforeTouch?.recycle()
+        beforeTouch = null
         lastTapAt = 0L
         actionTimes.clear()
         // Bound once: the event is read three times below, and the !! pair used to re-read a field
@@ -340,26 +375,35 @@ class FlowRunner(
                         abort("عدد الدوسات في الدقيقة عدّى $maxActionsPerMinute")
                         return
                     }
-                    // Nothing changed after the last touches: stop instead of repeating.
-                    val sig = signature(screen)
-                    if (lastTapAt != 0L) {
-                        if (sig == lastSignature) {
-                            unchangedTaps++
-                            if (unchangedTaps >= unchangedTapsToAbort) {
-                                abort("الشاشة مش بتتغير بعد الدوس — وقفت بدل ما أعيد")
-                                return
+                    // Did the last touch change anything? Judged on where the screen changed, not
+                    // on a hash of sixty-four pixels spread over the whole screen: a game that
+                    // redraws its background moved the hash with nothing happening, and a small
+                    // button changing under a busy screen left the hash alone. Both readings were
+                    // wrong in opposite directions, and neither said where.
+                    val before = beforeTouch
+                    if (lastTapAt != 0L && before != null) {
+                        val diff = ScreenDiff.changedCentre(before, screen)
+                        when {
+                            diff.ok -> unchangedTaps = 0
+                            diff.changed == 0 -> {
+                                unchangedTaps++
+                                if (unchangedTaps >= unchangedTapsToAbort) {
+                                    abort("الشاشة مش بتتغير بعد الدوس — وقفت بدل ما أعيد")
+                                    return
+                                }
                             }
-                        } else {
-                            unchangedTaps = 0
+                            // It changed, but not in one place: a screen transition is a change,
+                            // and stopping there would end a run on a page that did move.
+                            else -> unchangedTaps = 0
                         }
                     }
-                    lastSignature = sig
                     if (!TapGate.allow(nowMs, repeatStep = step.repeat)) {
                         status = "${event.name} • ${step.id} (مستني)"
                         return
                     }
                     if (tap(x, y)) {
                         lastTapAt = nowMs
+                        rememberTouch(screen)
                         actionTimes.addLast(nowMs)
                         log("دوس ${step.id} (${match.score.toString().take(4)})")
                         if (!step.repeat) advanceStep()

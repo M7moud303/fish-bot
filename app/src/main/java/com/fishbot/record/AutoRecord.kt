@@ -303,26 +303,16 @@ object AutoRecord {
             TeachDiag.report(context, cause)
             return
         }
-        val profile = GameProfiles.current()
-        val id = "event-" + System.currentTimeMillis() / 1000
-        val number = FlowLoader.load(context, profile).events.size + 1
-        val saved = EventRecorder.save(context, profile, id, "حدث $number", steps, 0)
-        val certain = AccountResolver.lastNote.isEmpty()
-        val unseen = steps.any { it.crop == null }
-        // An event that was not seen whole is never treated as confirmed work.
-        if (saved && (!certain || unseen)) {
-            EventStore.markReview(
-                context,
-                id,
-                if (!certain) "الحساب مش متأكد" else "بدون صور"
-            )
-        }
-        val account = AccountStore.activeLabel(context)
+        // A session that was never aimed at an event has nothing to be saved as. This used to fall
+        // through to the generic path and invent "حدث N" out of whatever he pressed on the way into
+        // the game, so a recording nobody asked for appeared in the list as a taught event. It now
+        // says so, and saves nothing.
+        // Said in the log, not on the screen: automatic recording is on by default, so this runs
+        // every time he leaves the game, and a toast on every exit is a change he would feel.
         SafetyLog.write(
             context,
-            if (saved) "event saved: حدث $number on $account" else "event save failed on $account"
+            "recording stopped: no event was chosen — nothing saved (${steps.size} steps) — ${RecordDiag.summary()}"
         )
-        if (saved) Toast.makeText(context, "اتسجل حدث على $account", Toast.LENGTH_SHORT).show()
     }
 
     /** Capture was started for the game, so it is let go when the game is closed. */

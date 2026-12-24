@@ -26,39 +26,36 @@ object ScoreNotes {
      */
     fun note(context: Context, eventId: String, stepId: String, score: Double): Boolean {
         val target = locate(context, eventId) ?: return false
-        val json = try {
-            JSONObject(target.file.readText())
-        } catch (e: Exception) {
-            return false
-        }
-        val array = json.optJSONArray(target.side) ?: return false
-        var changed = false
         var demoted = false
-        for (i in 0 until array.length()) {
-            val step = array.optJSONObject(i) ?: continue
-            if (step.optString("id") != stepId) continue
-            val seen = step.optDouble("seen", -1.0)
-            if (seen < 0.0) {
-                step.put("seen", score)
-                changed = true
-            } else if (score < seen - DROP && !step.optBoolean("fragile", false)) {
-                step.put("fragile", true)
-                step.put(
-                    "anchor",
-                    "الدرجة نزلت من ${(seen * 100).toInt()}% لـ${(score * 100).toInt()}% — خطوة هشة"
-                )
-                changed = true
-                demoted = true
+        // Read, change and write as one step: the row file also holds the steps and the stats, and
+        // a copy read a moment ago would put back what a teach had just changed.
+        target.file.updateJsonAtomic { json ->
+            val array = json.optJSONArray(target.side) ?: return@updateJsonAtomic
+            for (i in 0 until array.length()) {
+                val step = array.optJSONObject(i) ?: continue
+                if (step.optString("id") != stepId) continue
+                val ref = step.optString("ref")
+                if (ref.isNotBlank()) {
+                    // A shared step is one step for every row that uses it, so its score belongs to
+                    // the library and a weakening is written once, into each row that references it.
+                    demoted = StepLibrary.noteScore(context, ref, score, DROP)
+                    return@updateJsonAtomic
+                }
+                val seen = step.optDouble("seen", -1.0)
+                if (seen < 0.0) {
+                    step.put("seen", score)
+                } else if (score < seen - DROP && !step.optBoolean("fragile", false)) {
+                    step.put("fragile", true)
+                    step.put(
+                        "anchor",
+                        "الدرجة نزلت من ${(seen * 100).toInt()}% لـ${(score * 100).toInt()}% — خطوة هشة"
+                    )
+                    demoted = true
+                }
+                break
             }
-            break
         }
-        if (!changed) return false
-        return try {
-            target.file.writeJsonAtomic(json.toString(2))
-            demoted
-        } catch (e: Exception) {
-            false
-        }
+        return demoted
     }
 
     private data class Target(val file: File, val side: String)
@@ -68,11 +65,11 @@ object ScoreNotes {
         val account = AccountStore.active(context)
         return when {
             eventId.startsWith("rowpath:") -> Target(
-                File(AccountStore.dir(context, account), "window/${eventId.removePrefix("rowpath:")}.json"),
+                rowFile(context, account, eventId.removePrefix("rowpath:")),
                 "path"
             )
             eventId.startsWith("rowplay:") -> Target(
-                File(AccountStore.dir(context, account), "window/${eventId.removePrefix("rowplay:")}.json"),
+                rowFile(context, account, eventId.removePrefix("rowplay:")),
                 "play"
             )
             eventId.startsWith("path-") -> Target(
@@ -85,5 +82,14 @@ object ScoreNotes {
             )
             else -> null
         }
+    }
+
+    /**
+     * The file a taught row actually lives in: the shared folder first, since that is where a row
+     * taught now lands and what the app reads, then the account folder for one not yet moved.
+     */
+    private fun rowFile(context: Context, account: String, rowId: String): File {
+        val shared = File(SharedStore.windowDir(context), "$rowId.json")
+        return if (shared.isFile) shared else File(AccountStore.dir(context, account), "window/$rowId.json")
     }
 }

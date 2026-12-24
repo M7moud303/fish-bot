@@ -7,7 +7,8 @@ import com.fishbot.ui.*
 
 /**
  * The one gate every dispatched touch passes through, and the one place that knows whether a run is
- * live. Nothing in the app calls dispatchGesture without passing here first, so a mistake upstream
+ * live. Every touch the bot makes leaves through FishAccessibilityService.tap, which asks here
+ * first and then asks the gold-ticket guard, so a mistake upstream
  * cannot turn into a finger on his screen.
  *
  * Defaults are the safe side: monitor only, no run, nothing leaves the app.

@@ -21,8 +21,23 @@ object EventStore {
     /** Three failures in a row and the event stops being offered on its own. */
     const val FAILS_TO_BENCH = 3
 
-    private fun file(context: Context, eventId: String): File =
-        File(AccountStore.eventsDir(context), "$eventId.json")
+    /**
+     * The file one event's stats belong in.
+     *
+     * A row of the events window is its own file, and a run records its failures under the row's
+     * "rowpath:" id while the bench check asks for the bare id. With the two looked up in the same
+     * folder, neither found the other's file: nothing was ever counted, a failing row was offered
+     * again on every run, and the card had no reason to show. One key space - the row's own file -
+     * makes the run's record and the list's question the same question.
+     */
+    private fun file(context: Context, eventId: String): File {
+        val rowId = eventId.removePrefix("rowpath:").removePrefix("rowplay:")
+        val sharedRow = File(SharedStore.windowDir(context), "$rowId.json")
+        if (sharedRow.isFile) return sharedRow
+        val ownRow = File(AccountStore.dir(context), "window/$rowId.json")
+        if (ownRow.isFile) return ownRow
+        return File(AccountStore.eventsDir(context), "$eventId.json")
+    }
 
     private fun read(context: Context, eventId: String): JSONObject? = try {
         val f = file(context, eventId)
@@ -31,9 +46,16 @@ object EventStore {
         null
     }
 
-    private fun write(context: Context, eventId: String, json: JSONObject) {
+    /**
+     * Applies a change to the event's file as it is at this moment, under the file's own lock.
+     *
+     * It used to read the document, change it and write the whole thing back. Since a row's steps
+     * and its stats now live in the same file, a run aborting while a teach was landing wrote back
+     * the steps it had read a moment earlier and undid the teach, the one loss he would feel.
+     */
+    private fun update(context: Context, eventId: String, change: (JSONObject) -> Unit) {
         try {
-            file(context, eventId).writeJsonAtomic(json.toString(2))
+            file(context, eventId).updateJsonAtomic(change)
         } catch (e: Exception) {
             // Losing a stat is never worth crashing a run.
         }
@@ -44,35 +66,35 @@ object EventStore {
         (read(context, eventId)?.optString("state") ?: OK) == REVIEW
 
     fun markReview(context: Context, eventId: String, reason: String) {
-        val json = read(context, eventId) ?: return
-        json.put("state", REVIEW)
-        json.put("reviewReason", reason)
-        json.put("reviewedAt", System.currentTimeMillis())
-        write(context, eventId, json)
+        update(context, eventId) { json ->
+            json.put("state", REVIEW)
+            json.put("reviewReason", reason)
+            json.put("reviewedAt", System.currentTimeMillis())
+        }
     }
 
     fun markOk(context: Context, eventId: String) {
-        val json = read(context, eventId) ?: return
-        json.put("state", OK)
-        json.remove("reviewReason")
-        write(context, eventId, json)
+        update(context, eventId) { json ->
+            json.put("state", OK)
+            json.remove("reviewReason")
+        }
     }
 
     /** A run that worked: the event earns trust and keeps the score of how often it does. */
     fun noteSuccess(context: Context, eventId: String) {
-        val json = read(context, eventId) ?: return
-        val stats = json.optJSONObject("stats") ?: JSONObject()
-        stats.put("runs", stats.optInt("runs") + 1)
-        stats.put("ok", stats.optInt("ok") + 1)
-        // A run that worked breaks the streak, so one bad evening does not bench a good event.
-        stats.put("streak", 0)
-        json.put("stats", stats)
-        // And it clears the last stop, so an old reason never sits under a row that just worked.
-        json.put("state", OK)
-        json.remove("reviewReason")
-        json.remove("reviewAtStep")
-        json.remove("reviewOfSteps")
-        write(context, eventId, json)
+        update(context, eventId) { json ->
+            val stats = json.optJSONObject("stats") ?: JSONObject()
+            stats.put("runs", stats.optInt("runs") + 1)
+            stats.put("ok", stats.optInt("ok") + 1)
+            // A run that worked breaks the streak, so one bad evening does not bench a good event.
+            stats.put("streak", 0)
+            json.put("stats", stats)
+            // And it clears the last stop, so an old reason never sits under a row that just worked.
+            json.put("state", OK)
+            json.remove("reviewReason")
+            json.remove("reviewAtStep")
+            json.remove("reviewOfSteps")
+        }
     }
 
     /**
@@ -80,18 +102,18 @@ object EventStore {
      * it stopped is kept too, so the card can say it afterwards instead of going quiet.
      */
     fun noteFailure(context: Context, eventId: String, reason: String, step: Int = 0, steps: Int = 0) {
-        val json = read(context, eventId) ?: return
-        val stats = json.optJSONObject("stats") ?: JSONObject()
-        stats.put("runs", stats.optInt("runs") + 1)
-        stats.put("failed", stats.optInt("failed") + 1)
-        stats.put("streak", stats.optInt("streak") + 1)
-        json.put("stats", stats)
-        json.put("state", REVIEW)
-        json.put("reviewReason", reason)
-        if (step > 0) json.put("reviewAtStep", step)
-        if (steps > 0) json.put("reviewOfSteps", steps)
-        json.put("reviewedAt", System.currentTimeMillis())
-        write(context, eventId, json)
+        update(context, eventId) { json ->
+            val stats = json.optJSONObject("stats") ?: JSONObject()
+            stats.put("runs", stats.optInt("runs") + 1)
+            stats.put("failed", stats.optInt("failed") + 1)
+            stats.put("streak", stats.optInt("streak") + 1)
+            json.put("stats", stats)
+            json.put("state", REVIEW)
+            json.put("reviewReason", reason)
+            if (step > 0) json.put("reviewAtStep", step)
+            if (steps > 0) json.put("reviewOfSteps", steps)
+            json.put("reviewedAt", System.currentTimeMillis())
+        }
     }
 
     /** How many runs in a row have failed; a success puts it back to zero. */
@@ -108,21 +130,21 @@ object EventStore {
 
     /** A fresh teach clears the bench and the streak, so the next run starts from zero. */
     fun clearBench(context: Context, eventId: String) {
-        val json = read(context, eventId) ?: return
-        val stats = json.optJSONObject("stats") ?: JSONObject()
-        stats.put("streak", 0)
-        json.put("stats", stats)
-        json.put("state", OK)
-        json.remove("reviewReason")
-        write(context, eventId, json)
+        update(context, eventId) { json ->
+            val stats = json.optJSONObject("stats") ?: JSONObject()
+            stats.put("streak", 0)
+            json.put("stats", stats)
+            json.put("state", OK)
+            json.remove("reviewReason")
+        }
     }
 
     /** Remembers where a step's control was last found, so a later run can look there first. */
     fun noteAnchor(context: Context, eventId: String, stepId: String, x: Float, y: Float) {
-        val json = read(context, eventId) ?: return
-        val anchors = json.optJSONObject("anchors") ?: JSONObject()
-        anchors.put(stepId, JSONObject().put("x", x.toDouble()).put("y", y.toDouble()))
-        json.put("anchors", anchors)
-        write(context, eventId, json)
+        update(context, eventId) { json ->
+            val anchors = json.optJSONObject("anchors") ?: JSONObject()
+            anchors.put(stepId, JSONObject().put("x", x.toDouble()).put("y", y.toDouble()))
+            json.put("anchors", anchors)
+        }
     }
 }

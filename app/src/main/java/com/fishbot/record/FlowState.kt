@@ -6,23 +6,25 @@ import com.fishbot.store.*
 import com.fishbot.ui.*
 
 import android.content.Context
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * Remembers which events are done, per day. A crash, a stop or a new run resumes where the bot left
  * off; the next day starts clean because the events change daily.
+ *
+ * The day itself comes from [TodaySource], the app's one reading of it, and not from a formatter of
+ * its own: what was done belongs to the day the game is having, which is not the same thing as the
+ * day this process happened to start on.
  */
 class FlowState(context: Context) {
 
-    private val prefs = context.getSharedPreferences(
-        "flow_state_${AccountStore.active(context)}",
+    private val app = context.applicationContext
+
+    private val prefs = app.getSharedPreferences(
+        "flow_state_${AccountStore.active(app)}",
         Context.MODE_PRIVATE
     )
-    private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
-    fun today(): String = dayFormat.format(Date())
+    fun today(): String = TodaySource.dayKey(app)
 
     /** pending, done or skipped for [eventId] today. */
     fun status(eventId: String): String = prefs.getString("${today()}/$eventId", PENDING) ?: PENDING
