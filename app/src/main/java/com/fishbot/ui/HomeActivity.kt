@@ -794,6 +794,26 @@ class HomeActivity : Activity(), PageHost {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
             topScrim = scrim
+            // The band and the card are one object. Whatever lifts or translates the card, the band
+            // takes the same translation on the same frame, so the seam he circled - the strip
+            // staying put while the banner rises - cannot open. A pre-draw copy rather than a
+            // sibling that happens to line up at rest: it holds for any future animation too.
+            cardOverlay.viewTreeObserver.addOnPreDrawListener(
+                object : android.view.ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        val band = topScrim
+                        if (band != null && ::badge.isInitialized) {
+                            if (band.translationY != badge.translationY) {
+                                band.translationY = badge.translationY
+                            }
+                            if (band.translationX != badge.translationX) {
+                                band.translationX = badge.translationX
+                            }
+                        }
+                        return true
+                    }
+                }
+            )
         }
         hoistCard(card, density)
 
@@ -1963,8 +1983,8 @@ private class TopScrim(context: android.content.Context) : View(context) {
     }
 
     private companion object {
-        /** Black at 45%, exactly as he asked for it. */
-        const val BAND = 0x73000000
+        /** Black at 30%, as he named it. */
+        const val BAND = 0x4D000000
     }
 }
 
