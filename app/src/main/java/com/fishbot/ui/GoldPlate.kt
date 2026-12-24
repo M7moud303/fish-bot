@@ -191,7 +191,16 @@ class GoldPlate(
         // A thin inner shadow that hugs the rim evenly on all four sides, in the gold's own hue
         // family at low opacity. Not a dark band that pools at the bottom - that read as grime.
         depth.strokeWidth = Math.max(1.5f, 1.5f * density)
-        depth.shader = null
+        // This is the +36 lip: the inner shadow hugs the rim on all four sides, so along the face's
+        // bottom edge it drew a 1.5dp gold hairline right where the body meets the side - brighter
+        // than the body by about a third, which is what still read as a hem after the rim and the
+        // band were fixed. It fades to nothing at the bottom now: the inner shadow belongs to the
+        // lit edges, and the bottom edge of a lit-from-above card has no light to shade against.
+        depth.shader = LinearGradient(
+            rect.left, faceRect.top, rect.left, faceRect.bottom,
+            intArrayOf(0x407A5C18, 0x407A5C18, 0x207A5C18, 0x007A5C18),
+            floatArrayOf(0f, 0.5f, 0.86f, 1f), Shader.TileMode.CLAMP
+        )
         depth.color = 0x407A5C18
 
         // Nothing is painted inside the card's face. The fog he asked for is around the card and
