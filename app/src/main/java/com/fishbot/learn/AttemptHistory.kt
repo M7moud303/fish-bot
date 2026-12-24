@@ -1,0 +1,128 @@
+package com.fishbot.learn
+
+/**
+ * The run ledger read back as the thing a threshold can be argued from.
+ *
+ * [com.fishbot.record.RunLedger] writes one line per attempt and nothing reads it, which is right:
+ * a run must never decide anything from its own history. Reading it is a separate act, done when
+ * there is enough of it to say something, and this is the reading.
+ *
+ * What it answers that a single line cannot: how much room a step's real matches have above the
+ * line, how close its misses have come to it, and whether the step is drifting. The line itself is
+ * the wrong unit for that - one attempt says nothing - so attempts are folded into one summary per
+ * step, the same summary [ThresholdPolicy] judges.
+ *
+ * A timeout line carries no score: the runner gives up at the threshold, and the best score under
+ * it is not in the line. That attempt is counted and left unscored rather than counted as a zero,
+ * because a zero would read as "the step was nowhere on the screen" when the truth is "the step was
+ * somewhere between the line and nothing, and nobody wrote down where".
+ */
+object AttemptHistory {
+
+    /** One attempt, as the ledger wrote it. */
+    data class Attempt(
+        val stepId: String,
+        /** The best score on the frame, or null when the attempt recorded none (a timeout). */
+        val score: Double?,
+        /** The best score anywhere else on the frame, or null. */
+        val second: Double?,
+        /** The threshold this attempt ran with. */
+        val threshold: Double,
+        /** What came of it: found, timeout, and whatever else the runner learns to say. */
+        val outcome: String,
+        val waitedMs: Long = 0L
+    ) {
+        val found: Boolean get() = outcome == "found"
+    }
+
+    /**
+     * What a step's attempts say. [worstHit] is the lowest score that was still a real match - the
+     * floor a threshold must stay under - and [bestMiss] the highest score that was not: the nearest
+     * this step has come to a wrong tap.
+     */
+    data class Health(
+        val stepId: String,
+        val hits: Int,
+        val misses: Int,
+        /** Attempts that failed without a score: a timeout that never said how near it came. */
+        val unscored: Int,
+        val worstHit: Double,
+        val bestMiss: Double,
+        val medianHit: Double,
+        val lastThreshold: Double
+    ) {
+        val total: Int get() = hits + misses + unscored
+
+        /** A step that has never been found is not a step with a bad threshold. */
+        val neverFound: Boolean get() = hits == 0
+
+        /** The room between the highest miss and the lowest hit. Nothing when either side is empty. */
+        val gap: Double get() = if (hits == 0 || misses == 0) Double.NaN else worstHit - bestMiss
+    }
+
+    /**
+     * One ledger line, or null when the line is not one this can read.
+     *
+     * The format is `key=value` pairs separated by spaces, written by RunLedger.line. A missing step
+     * id or a line with no outcome is not an attempt, and a line that cannot be read is dropped
+     * rather than guessed at: a wrong attempt is worse than a missing one.
+     */
+    fun parse(line: String): Attempt? {
+        if (line.isBlank()) return null
+        var step: String? = null
+        var score: Double? = null
+        var second: Double? = null
+        var threshold = 0.0
+        var outcome = ""
+        var waited = 0L
+        for (field in line.trim().split(' ')) {
+            val cut = field.indexOf('=')
+            if (cut <= 0) continue
+            val key = field.substring(0, cut)
+            val value = field.substring(cut + 1)
+            when (key) {
+                "step" -> step = value.takeIf { it.isNotBlank() }
+                "score" -> score = value.toDoubleOrNull()
+                "second" -> second = value.toDoubleOrNull()
+                "threshold" -> threshold = value.toDoubleOrNull() ?: 0.0
+                "waited" -> waited = value.toLongOrNull() ?: 0L
+                "outcome" -> outcome = value
+            }
+        }
+        val id = step ?: return null
+        if (outcome.isBlank()) return null
+        return Attempt(id, score, second, threshold, outcome, waited)
+    }
+
+    /** Every readable attempt in a ledger file's text. */
+    fun parseAll(text: String): List<Attempt> =
+        text.lineSequence().mapNotNull { parse(it) }.toList()
+
+    /** Folds a step's attempts into the summary a threshold is judged from. */
+    fun health(stepId: String, attempts: List<Attempt>): Health? {
+        if (attempts.isEmpty()) return null
+        val hits = attempts.filter { it.found && it.score != null }.map { it.score!! }.sorted()
+        val misses = attempts.filter { !it.found && it.score != null }.map { it.score!! }
+        return Health(
+            stepId = stepId,
+            hits = hits.size,
+            misses = misses.size,
+            unscored = attempts.count { !it.found && it.score == null },
+            // With no hit there is no floor to stay under, and a 0.0 would read as "any threshold
+            // is safe". Zero is the honest answer and every rule below refuses to use it anyway.
+            worstHit = hits.firstOrNull() ?: 0.0,
+            bestMiss = misses.maxOrNull() ?: 0.0,
+            medianHit = if (hits.isEmpty()) 0.0 else hits[hits.size / 2],
+            lastThreshold = attempts.lastOrNull { it.threshold > 0.0 }?.threshold ?: 0.0
+        )
+    }
+
+    /** Every step's health from a whole ledger, keyed by step id. */
+    fun healthOf(attempts: List<Attempt>): Map<String, Health> {
+        val out = LinkedHashMap<String, Health>()
+        for ((stepId, group) in attempts.groupBy { it.stepId }) {
+            health(stepId, group)?.let { out[stepId] = it }
+        }
+        return out
+    }
+}
