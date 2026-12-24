@@ -173,6 +173,75 @@ class ShotGlassTest {
      * solid plate, which is what a capture that returned null falls back to, and the number printed
      * below says how many captures happened.
      */
+
+    /**
+     * His test: one card, alpha 255, on a black canvas. If the pale glow in the bottom-left corner
+     * survives, it was the card's own paint; if it goes, it was the field behind the card.
+     */
+    @Test
+    fun cardOnBlack() {
+        com.fishbot.ui.NavTrace.enabled = false
+        com.fishbot.ui.PageTransition.enabled = false
+        com.fishbot.ui.CardBlur.enabled = true
+        seedEvents(6)
+
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        val dm = a.resources.displayMetrics
+        val decor = a.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, dm.widthPixels, dm.heightPixels)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+
+        val list = findScroll(decor) ?: error("no scroll view in the page")
+        val column = list.getChildAt(0) as? android.view.ViewGroup ?: error("no column")
+        var row: View? = null
+        for (i in 0 until column.childCount) {
+            val c = column.getChildAt(i)
+            if (c.background is com.fishbot.ui.RowDrawable) { row = c; break }
+        }
+        val v = row ?: error("no row view carrying a RowDrawable")
+        val w = v.width.coerceAtLeast(1)
+        val h = v.height.coerceAtLeast(1)
+
+        val alone = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(alone)
+        c.drawColor(android.graphics.Color.BLACK)
+        v.draw(c)
+        FileOutputStream(File(Render.path("glass-card-on-black.png"))).use {
+            alone.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+
+        // The same row inside the page, for a side-by-side of the two bottom-left corners.
+        val inPage = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c2 = Canvas(inPage)
+        val loc = IntArray(2)
+        v.getLocationInWindow(loc)
+        c2.translate(-loc[0].toFloat(), -loc[1].toFloat())
+        decor.draw(c2)
+        FileOutputStream(File(Render.path("glass-card-in-page.png"))).use {
+            inPage.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+
+        fun corner(b: Bitmap): String {
+            val x = (w * 0.10f).toInt().coerceIn(0, w - 1)
+            val y = (h * 0.82f).toInt().coerceIn(0, h - 1)
+            val p = b.getPixel(x, y)
+            return String.format(
+                "#%02X%02X%02X r=%d g=%d b=%d", android.graphics.Color.red(p),
+                android.graphics.Color.green(p), android.graphics.Color.blue(p),
+                android.graphics.Color.red(p), android.graphics.Color.green(p),
+                android.graphics.Color.blue(p)
+            )
+        }
+        println("BLACKTEST row=${w}x${h} alone=${corner(alone)} inPage=${corner(inPage)}")
+        println("BLACKTEST shots " + Render.path("glass-card-on-black.png") + " " +
+            Render.path("glass-card-in-page.png"))
+    }
+
     @Test
     fun goldSteps() {
         com.fishbot.ui.NavTrace.enabled = false

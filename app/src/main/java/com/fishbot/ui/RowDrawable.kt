@@ -111,6 +111,7 @@ class RowDrawable(
      * never captures anything itself: that is what keeps twenty rows from being twenty page draws.
      */
     private val glassPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassFloor = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glassMatrix = android.graphics.Matrix()
     private var glassShader: android.graphics.BitmapShader? = null
     private var glassShaderFor: Bitmap? = null
@@ -119,6 +120,8 @@ class RowDrawable(
 
     /** The card's own thickness: how far the face sits above the piece's bottom edge. */
     private val depthPx = 2.5f * density
+    /** The line the piece stands on: one device pixel, never a hairline thinner than the screen. */
+    private val hairlinePx = if (density > 1f) density else 1f
     private val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private var rim: LinearGradient? = null
@@ -143,6 +146,8 @@ class RowDrawable(
     private val lightGold = 0xFFF2D79E.toInt()
 
     private companion object {
+        /** The page's own floor: the opaque base under the glass, the same one the 303 card uses. */
+        const val GLASS_FLOOR = 0xFF14171C.toInt()
         const val HALO = 0x14FFFFFF
         /** Barely visible at 100%, and never a pattern: 64px of static noise, tiled. */
         const val GRAIN_ALPHA = 10
@@ -317,17 +322,26 @@ class RowDrawable(
             (hLoc[1] - vLoc[1] + host.scrollY).toFloat()
         )
         shader.setLocalMatrix(glassMatrix)
+        // The floor first, opaque, in the page's own colour: the surface is translucent, and without
+        // it the field behind the card shows through - AppBackdrop's warm radial at (0.12w, 0.92h)
+        // is exactly what put a pale glow in the bottom-left corner of every card low on the page.
+        // Nothing on the field moves; the card simply stops being a window onto it.
+        glassFloor.color = GLASS_FLOOR
+        canvas.drawPath(shape(), glassFloor)
         glassPaint.shader = shader
         canvas.drawPath(shape(), glassPaint)
         glassPaint.shader = null
     }
 
     private fun resolveGlass(): PageGlass.Glass? {
-        if (glassResolved) return glassPage
-        glassResolved = true
+        glassPage?.let { return it }
         val view = callback as? View ?: return null
-        glassPage = PageGlass.hostFor(view)
-        return glassPage
+        // PageGlass returns null while a capture is running. Caching that answer left the card plain
+        // for good - one row frosted and its neighbour not - so only a real page is kept.
+        val page = PageGlass.hostFor(view) ?: return null
+        glassPage = page
+        glassResolved = true
+        return page
     }
 
     /** The same colour, darker, for the piece's side face. */
@@ -402,16 +416,6 @@ class RowDrawable(
 
     private fun drawLayers(canvas: Canvas) {
         val outline = shape()
-        // The thickness, on every surface and not only on the gold card: a few dp of the piece's own
-        // colour below the face, so it reads as solid instead of as a drawn rectangle. It bakes with
-        // the rest of the material, so it costs nothing per frame.
-        if (DrawCost.depth && fill != 0 && Color.alpha(fill) >= 0x40) {
-            canvas.save()
-            canvas.translate(0f, depthPx)
-            sidePaint.color = darkenedFor(fill, 0.55f)
-            canvas.drawPath(outline, sidePaint)
-            canvas.restore()
-        }
         // Floating, not printed on the field: a soft halo just outside the edge, so the surface
         // separates from the black instead of sitting in it. A dark drop shadow is invisible on a
         // #000000 field - this is what reads as depth there, and it is drawn from this one place.
@@ -457,10 +461,38 @@ class RowDrawable(
             canvas.drawPath(outline, strokePaint)
             strokePaint.shader = null
         }
-        // The grain, last and only inside the shape: a surface, not a painted rectangle.
+        // The grain, and only inside the shape: a surface, not a painted rectangle.
         if (!glass && DrawCost.grain && grain != null) {
             canvas.drawPath(outline, grainPaint)
         }
+        // The thickness, last and inside the card's own bounds.
+        drawDepth(canvas, outline)
+    }
+
+    /**
+     * The body: a strip of the piece's own colour along the bottom edge, the side face in shadow,
+     * with a darker line where the piece meets the page.
+     *
+     * It used to be drawn as the whole shape translated down by [depthPx], and [baked] makes a
+     * bitmap exactly the bounds' height - so every pixel of the band landed below the bitmap's last
+     * row and was cut, and the face covered the rest. That is why no card had a body however the
+     * numbers were tuned. Drawn last and clipped to the shape, it cannot be covered, and it cannot
+     * fall outside the card.
+     */
+    private fun drawDepth(canvas: Canvas, outline: Path) {
+        if (!DrawCost.depth || fill == 0 || Color.alpha(fill) < 0x40) return
+        val band = rect.bottom - depthPx
+        if (band <= rect.top) return
+        val side = darkenedFor(fill, 0.55f)
+        canvas.save()
+        canvas.clipPath(outline)
+        // Solid, not translucent: this is the body seen edge-on, and a body is not a window.
+        sidePaint.color = Color.argb(255, Color.red(side), Color.green(side), Color.blue(side))
+        canvas.drawRect(rect.left, band, rect.right, rect.bottom, sidePaint)
+        val line = darkenedFor(fill, 0.34f)
+        sidePaint.color = Color.argb(255, Color.red(line), Color.green(line), Color.blue(line))
+        canvas.drawRect(rect.left, rect.bottom - hairlinePx, rect.right, rect.bottom, sidePaint)
+        canvas.restore()
     }
 
     override fun setAlpha(alpha: Int) {
