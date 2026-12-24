@@ -203,12 +203,13 @@ class SettingsPage(
                 ))
             }
         }
-        // Lifted out of the column, with a spacer left where it was: the rows pass underneath.
+        // Lifted out of the column. Nothing is left behind in its place: the scroll's own top margin
+        // below already ends at the card's bottom edge, so a spacer of the card's height here would
+        // reserve the same space a second time - which is the wide band this page opened with while
+        // home was already fixed.
         val parent = banner.parent as? android.view.ViewGroup ?: return
-        val index = parent.indexOfChild(banner)
         val lp = banner.layoutParams
         parent.removeView(banner)
-        parent.addView(android.view.View(activity).apply { layoutParams = lp }, index, lp)
         val height = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
         // The card sits where it sat before it was hoisted: at the top of the page's content, below
         // the status bar. A flat 14dp put its rim against the window edge and cut it.
