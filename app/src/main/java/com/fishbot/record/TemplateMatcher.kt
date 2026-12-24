@@ -8,7 +8,24 @@ import com.fishbot.ui.*
 import android.graphics.Bitmap
 
 /** Where a reference image was found, in the screen bitmap's own pixels. */
-data class Match(val x: Int, val y: Int, val width: Int, val height: Int, val score: Double) {
+data class Match(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val score: Double,
+    /**
+     * The best score anywhere that is not this placement, or -1 when there is nowhere else to look.
+     *
+     * The best score on its own says little: a bright screen lifts every placement at once. What
+     * separates a real find from a lucky one is the gap between this and [score] - and a score
+     * without the size that produced it cannot be compared with any other attempt, so the size is
+     * kept beside it.
+     */
+    val runnerUp: Double = -1.0,
+    /** The multiple of the picture's own size that found it, so two attempts can be compared. */
+    val templateScale: Float = 1f
+) {
     val centerX: Float get() = x + width / 2f
     val centerY: Float get() = y + height / 2f
 }
@@ -116,13 +133,29 @@ object TemplateMatcher {
             }
         }
         if (best < threshold) return null
+        // Where else did it look good? Placements that overlap the winner are the same thing seen
+        // one pixel over, so they are skipped: the number that matters is the best score that is
+        // somewhere else.
+        val clearX = tw / 2
+        val clearY = th / 2
+        var second = -1.0
+        for (y in 0..(sh - th) step SAMPLE_STEP) {
+            if (kotlin.math.abs(y - bestY) < clearY) continue
+            for (x in 0..(sw - tw) step SAMPLE_STEP) {
+                if (kotlin.math.abs(x - bestX) < clearX) continue
+                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y)
+                if (score > second) second = score
+            }
+        }
         val inverse = 1f / scale
         return Match(
             x = (bestX * inverse).toInt(),
             y = (bestY * inverse).toInt(),
             width = (tw * inverse).toInt(),
             height = (th * inverse).toInt(),
-            score = best
+            score = best,
+            runnerUp = second,
+            templateScale = templateScale
         )
     }
 
