@@ -725,6 +725,8 @@ class HomeActivity : Activity(), PageHost {
      */
     private lateinit var cardOverlay: FrameLayout
     private lateinit var underCardFog: EdgeFogView
+    /** The hole the hoisted card leaves in the column: it has to end where the card ends. */
+    private var cardSpacer: View? = null
 
     fun pinCard() {
         val d = deck ?: return
@@ -762,7 +764,9 @@ class HomeActivity : Activity(), PageHost {
         val index = parent.indexOfChild(card)
         val lp = card.layoutParams
         parent.removeView(card)
-        parent.addView(View(this).apply { layoutParams = lp }, index, lp)
+        val spacer = View(this).apply { layoutParams = lp }
+        parent.addView(spacer, index, lp)
+        cardSpacer = spacer
         val cardHeight = lp.height.takeIf { it > 0 } ?: (84 * density).toInt()
         card.layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, cardHeight
@@ -790,6 +794,15 @@ class HomeActivity : Activity(), PageHost {
             (28 * density).toInt()
         (cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams as? FrameLayout.LayoutParams)
             ?.let { lp -> lp.topMargin = top; cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams = lp }
+        // The column has to start where the card actually ends. The spacer used to keep the card's
+        // own height while the card was placed 28dp lower, so home opened with a dead band the
+        // height of that offset plus whatever the run block added - a hole above the first row.
+        cardSpacer?.let { sp ->
+            (sp.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                lp.height = top + height
+                sp.layoutParams = lp
+            }
+        }
         (underCardFog.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             lp.topMargin = 0
             lp.height = EdgeFogView.regionHeightPx(density, top, height)
