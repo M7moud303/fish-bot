@@ -125,6 +125,10 @@ object LiveStatus {
         if (dayLine.isNotEmpty()) parts.add(dayLine)
         if (accountLine.isNotEmpty()) parts.add(accountLine)
         if (recordingSince > 0L && gameLine.isNotEmpty()) parts.add(gameLine)
+        // Why the last run stopped, on the page. TapGate.close writes the reason and nothing read
+        // it, so a capture could keep running with nothing playing and the reason only in a file.
+        val why = com.fishbot.safety.TapGate.stopReason
+        if (why.isNotEmpty() && recordingSince > 0L) parts.add("وقفت: $why")
         return parts.joinToString("\n")
     }
 }
