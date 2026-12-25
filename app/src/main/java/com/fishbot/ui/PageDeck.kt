@@ -99,6 +99,30 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
      */
     private var settling: Runnable? = null
 
+    /**
+     * Where a settle reads its clock and asks for its next frame. Null in every build.
+     *
+     * The app reads [System.nanoTime] and posts on the real frame clock. It exists because the
+     * move is a real-time animation: a test that idles the looper runs the whole move in one go,
+     * because the frame callback re-posts the moment it returns - measured here at 646 frames
+     * inside a single idle, 261ms of move finished before the test could look at it. The only way
+     * to see the deck half way through a move is to own the clock and the frames.
+     */
+    internal var frameDriver: FrameDriver? = null
+
+    /** The clock and the frame post a settle uses. See [frameDriver]. */
+    internal interface FrameDriver {
+        fun now(): Long
+        fun post(next: Runnable)
+    }
+
+    private fun clock(): Long = frameDriver?.now() ?: System.nanoTime()
+
+    private fun postFrame(next: Runnable) {
+        val driver = frameDriver
+        if (driver != null) driver.post(next) else postOnAnimation(next)
+    }
+
     /** The page the running settle is travelling to, or null when the deck is standing still. */
     var settleTarget: Int? = null
         private set
@@ -441,7 +465,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         val slope: Double = if (width > 0) {
             (releaseVelocity / 1000.0 / width.toDouble()).coerceIn(-cap, cap)
         } else 0.0
-        val start = System.nanoTime()
+        val start = clock()
         var frames = 0
         var lastFrame = 0L
         var worstGap = 0L
@@ -449,7 +473,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         val step = object : Runnable {
             override fun run() {
                 if (settling !== this) return
-                val now = System.nanoTime()
+                val now = clock()
                 if (lastFrame != 0L) {
                     val gap = (now - lastFrame) / 1_000_000L
                     if (gap > worstGap) worstGap = gap
@@ -480,12 +504,12 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 val hi = kotlin.math.max(from, to).toDouble()
                 setPos(curved.coerceIn(lo, hi).toFloat())
                 if (t < 1.0) {
-                    postOnAnimation(this)
+                    postFrame(this)
                 } else {
                     settling = null
                     settleTarget = null
                     setPos(to)
-                    lastSettleMs = (System.nanoTime() - start) / 1_000_000L
+                    lastSettleMs = (clock() - start) / 1_000_000L
                     lastSettleFrames = frames
                     lastSettleWorstGapMs = worstGap
                     lastSettleRestarts = restarts
@@ -524,7 +548,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         settling = step
         settleTarget = toPage
         settlesStarted++
-        postOnAnimation(step)
+        postFrame(step)
     }
 
     override fun onDetachedFromWindow() {

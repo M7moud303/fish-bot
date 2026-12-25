@@ -69,8 +69,21 @@ class DeckSettleTest {
     @Test
     fun aFingerThatDragsTakesTheMoveOverWhereItIs() {
         val d = deck()
+        // The move is a real-time animation: its clock is the wall clock and its frame re-posts
+        // the moment it returns, so idling the looper runs all 260ms of it in one go and there is
+        // no position to look at in between. The frames are driven here instead - one frame at
+        // zero, then one a third of the way in - so the deck is looked at where the test means it
+        // to be, and the failure, when there is one, is about the handover and not about the
+        // scheduler.
+        val frames = Frames()
+        d.frameDriver = frames
         d.open()
         assertTrue(d.settlingNow)
+        frames.step(0)
+        assertTrue("the move is still running", d.settlingNow)
+        frames.step(100)
+        assertTrue("the move is still running a third of the way in", d.settlingNow)
+        assertEquals("one page is 260ms, so a third of the way in is where this frame lands", 1, d.settlesStarted)
         val t = android.os.SystemClock.uptimeMillis()
         val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 200f, 900f, 0)
         d.onInterceptTouchEvent(down)
@@ -142,5 +155,26 @@ class DeckSettleTest {
         val d = deck()
         d.close() // already at home
         assertEquals(0, d.settlesStarted)
+    }
+    /**
+     * A clock and a frame post the test owns, so a move can be looked at between frames.
+     *
+     * [step] runs exactly one frame of the move at [ms] into it, which is what the app's own frame
+     * callback would do at that moment.
+     */
+    private class Frames : com.fishbot.ui.PageDeck.FrameDriver {
+        private var nowMs = 0L
+        private var next: Runnable? = null
+
+        override fun now(): Long = nowMs * 1_000_000L
+
+        override fun post(next: Runnable) {
+            this.next = next
+        }
+
+        fun step(ms: Long) {
+            nowMs = ms
+            next?.run()
+        }
     }
 }
