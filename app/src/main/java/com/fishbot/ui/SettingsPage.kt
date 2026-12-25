@@ -1137,7 +1137,8 @@ class SettingsPage(
         // The theme: one row, three states, تلقائي by default. It is a setting, so it lives on this
         // page and not in the six-cell bar - that bar is a 3x2 grid of "what the bot is doing", and
         // a theme is not that. A forced choice overrides the phone's; تلقائي follows it.
-        tools.addView(themeRow(), 0)
+        // The theme row is gone with day mode: there is one theme now, and a switch that cannot
+        // change anything is worse than no switch.
         val eventsBlock = findViewById<android.view.View>(R.id.eventsSection)
         val order = ArrayList<android.view.View>()
         for (i in 0 until content.childCount) order.add(content.getChildAt(i))

@@ -57,11 +57,11 @@ object Theme {
      * on a light phone is the kind of thing he notices on the first launch.
      */
     fun wrap(base: Context): Context {
-        // Read on every window build, and remembered for the draw paths that must not touch the
-        // disk: this is the one place the theme is decided, so it is also the moment the stored
-        // choice may have changed.
-        val choice = BotConfigLoader.load(base).theme
-        storedTheme = choice
+        // Night only until the app is stable: «الغي الوضع النهاري خالص لحد ما التطبيق يستقر». The
+        // stored choice is still read and remembered, so the day path can come back by changing
+        // this one line rather than by rebuilding it - but nothing can select it.
+        storedTheme = BotConfig.THEME_NIGHT
+        val choice = BotConfig.THEME_NIGHT
         // The switch's track is drawn by the kit, which cannot read this app's config: it is told
         // once, here, before any page is built, so the off track is the day pill in day and the
         // night frost in night.
