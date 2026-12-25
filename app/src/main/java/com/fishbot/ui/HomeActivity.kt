@@ -961,7 +961,9 @@ class HomeActivity : Activity(), PageHost {
             column.addView(value)
             column.addView(TextView(this).apply {
                 text = labels[i]
-                setTextColor(0xFF000000.toInt())
+                // «الخط مطفي»: the labels were near-black on gold and read as grime. 45,32,10 is
+                // still dark, but it reads as ink rather than as a smudge.
+                setTextColor(0xFF2D200A.toInt())
                 textSize = 11f
                 gravity = Gravity.CENTER
                 includeFontPadding = false

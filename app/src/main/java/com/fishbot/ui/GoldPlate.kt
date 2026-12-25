@@ -266,12 +266,20 @@ class GoldPlate(
                 (from[2] + (to[2] - from[2]) * u).toInt()
             )
         }
-        // «خلي كله لون واحد»: one gold, flat, no ramp. His own number for it - amber
-        // rgb(160,116,46) at 44% over the blur - so the face has a single value from the top edge
-        // to the bottom edge, and what varies behind it is the page, not the paint. Depth now comes
-        // from the blur and the halo, not from a top-to-bottom sheen ramp.
-        body.shader = null
-        body.color = android.graphics.Color.argb(133, 200, 152, 72)
+        // «شكله مش حلو» on the flat face: the mock he approved has a real vertical ramp, 214,176,110
+        // at the top edge falling to 120,88,34 at the bottom. A shader, not a stack of stops, so a
+        // software render draws the same thing a phone does. This supersedes the earlier
+        // one-colour instruction, which came before he compared the frame with the mock.
+        body.color = 0xFFFFFFFF.toInt()
+        body.shader = LinearGradient(
+            rect.left, faceRect.top, rect.left, faceRect.bottom,
+            intArrayOf(
+                android.graphics.Color.argb(195, 226, 190, 124),
+                android.graphics.Color.argb(195, 168, 132, 72),
+                android.graphics.Color.argb(195, 120, 88, 34)
+            ),
+            floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
+        )
 
         // The warm gold in the glass: #D4AF37 at whatever alpha the gold is set to. The colour is
         // opaque here and the alpha is applied at draw time, so stepping the gold down is a redraw
@@ -311,16 +319,23 @@ class GoldPlate(
         val lit = Math.max(fh * 0.34f, 1f)
         sheen.shader = LinearGradient(
             rect.left, faceRect.top, rect.left, faceRect.top + lit,
-            intArrayOf(0x24FFFFFF.toInt(), 0x18FFFFFF, 0x0CFFFFFF, 0x04FFFFFF, 0x00FFFFFF),
+            intArrayOf(0x42FFFFFF.toInt(), 0x2EFFFFFF, 0x18FFFFFF, 0x08FFFFFF, 0x00FFFFFF),
             floatArrayOf(0f, 0.22f, 0.5f, 0.78f, 1f), Shader.TileMode.CLAMP
+        )
+        // «لمع اللون شويه»: a narrow specular band just under the top edge - 18dp of 34% white,
+        // eased out at its lower edge - so the card reads as polished rather than painted. It is a
+        // second drawn layer, not a RenderEffect, so the harness render shows what a phone shows.
+        shade.shader = LinearGradient(
+            rect.left, faceRect.top, rect.left, faceRect.top + 18f * density,
+            intArrayOf(0x57FFFFFF, 0x3DFFFFFF, 0x14FFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, 0.4f, 0.75f, 1f), Shader.TileMode.CLAMP
         )
 
         // The bottom third goes deeper, so the lit top has something to be lit against. Gloss is a
         // gradient, not a highlight.
         // No black shade at the bottom: over gold it read as grime rather than as depth. The body
         // stays one clean gold; the depth is the rim and the inner shadow alone.
-        shade.shader = null
-        shade.color = 0x00000000
+
 
         // Glass thickness: a soft inner edge, darker than the body, just inside the rim.
         // A thin inner shadow that hugs the rim evenly on all four sides, in the gold's own hue
@@ -378,7 +393,9 @@ class GoldPlate(
             // The bottom lands at zero: a card lit from above catches nothing along its bottom
             // edge, so any rim there is a drawn line rather than light - which is the hem he
             // circled. It eases out over the last stretch so there is no step where it goes.
-            intArrayOf(0xCCF5D77A.toInt(), 0x668A6A1E, 0x1A8A6A1E, 0x008A6A1E),
+            // «فيه اطار فاتح»: the metal rim was a bright 1px ring around the whole card. White at
+            // 8% instead, so it is a suggestion of an edge rather than a drawn outline.
+            intArrayOf(0x14FFFFFF, 0x0AFFFFFF, 0x00FFFFFF, 0x00FFFFFF),
             floatArrayOf(0f, 0.55f, 0.88f, 1f), Shader.TileMode.CLAMP
         )
     }
