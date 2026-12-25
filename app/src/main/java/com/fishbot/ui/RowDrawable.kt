@@ -147,7 +147,9 @@ class RowDrawable(
     private var glassPage: PageGlass.Glass? = null
 
     /** The card's own thickness: how far the face sits above the piece's bottom edge. */
-    private val depthPx = 2.5f * density
+    // Thickness, not a line: his file shows ~6px of side face, which is a photograph of a flat
+    // card. 4dp at any density reads as a body.
+    private val depthPx = 4f * density
     /** The line the piece stands on: one device pixel, never a hairline thinner than the screen. */
     private val hairlinePx = if (density > 1f) density else 1f
     private val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -504,9 +506,12 @@ class RowDrawable(
             val h = rect.height()
             if (h > 0f) {
                 topLight.shader = android.graphics.LinearGradient(
-                    0f, rect.top, 0f, rect.top + 12f * density,
-                    intArrayOf(0x59FFFFFF, 0x14FFFFFF, 0x00FFFFFF),
-                    floatArrayOf(0f, 0.35f, 1f),
+                    0f, rect.top, 0f, rect.top + 14f * density,
+                    // Brighter than his measured +110: he asked for these to be MORE dimensional
+                    // than the reference, so the edge is 55% white against his ~40%, and the light
+                    // reaches further into the face.
+                    intArrayOf(0x8CFFFFFF.toInt(), 0x1FFFFFFF, 0x00FFFFFF),
+                    floatArrayOf(0f, 0.4f, 1f),
                     android.graphics.Shader.TileMode.CLAMP
                 )
                 val save = canvas.save()
@@ -548,7 +553,7 @@ class RowDrawable(
         if (band <= rect.top) return
         // The side face, measured: the last ~6px of an event row in his reference read
         // (25,28,33) against the (35,38,45) face - the fill at 72%, not at 55%.
-        val side = darkenedFor(fill, 0.72f)
+        val side = darkenedFor(fill, 0.62f)
         canvas.save()
         canvas.clipPath(outline)
         // Solid, not translucent: this is the body seen edge-on, and a body is not a window.

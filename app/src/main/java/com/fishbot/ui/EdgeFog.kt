@@ -294,8 +294,10 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                 // out of the page rather than resting on it.
                 intArrayOf(
                     0x00000000,
-                    (0x6B shl 24) or if (Surface.day) 0xFFFFFF else 0x000000,
-                    (0x33 shl 24) or if (Surface.day) 0xFFFFFF else 0x000000,
+                    // A real cast shadow in night: deeper than before, and it falls further from
+                    // the card before it goes.
+                    (0x8C shl 24) or if (Surface.day) 0xFFFFFF else 0x000000,
+                    (0x4D shl 24) or if (Surface.day) 0xFFFFFF else 0x000000,
                     0x00000000
                 ),
                 floatArrayOf(0f, t, t + (1f - t) * 0.30f, 1f),
