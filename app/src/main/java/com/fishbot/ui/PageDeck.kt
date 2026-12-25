@@ -27,6 +27,9 @@ import android.widget.FrameLayout
 class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     val homeSlot = FrameLayout(activity)
+    /** «الأحداث»: the full log, the first page above home. */
+    val eventsListSlot = FrameLayout(activity)
+    /** «الأحداث والأوضاع»: the tree and what the bot reads, the second page above home. */
     val eventsSlot = FrameLayout(activity)
 
     /**
@@ -193,9 +196,11 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     init {
         addView(homeSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(eventsListSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(eventsSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         eventsSlot.visibility = View.INVISIBLE
         slots.add(homeSlot)
+        slots.add(eventsListSlot)
         slots.add(eventsSlot)
         clipChildren = false
     }
@@ -238,6 +243,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     /** The settings page exists now: from here the deck can be dragged. */
     fun markReady() {
         ready = true
+        eventsListSlot.visibility = View.VISIBLE
         eventsSlot.visibility = View.VISIBLE
         apply()
     }

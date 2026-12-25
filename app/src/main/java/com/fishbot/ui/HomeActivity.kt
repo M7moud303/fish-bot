@@ -1267,15 +1267,26 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** The tree page, as a deck page: the same move, the same finger, one window. */
-    fun openTreePage() {
+    /** The first page above home: «الأحداث». */
+    fun openEventsListPage() {
         val d = deck ?: return
         if (!d.ready) return
-        // The tree is the deck's own second page now: «الأحداث والأوضاع» is a screen, not a window
-        // opened from a row. Nothing stays above it, and from home this is the deck's first move.
         d.removePagesAbove(1)
         if (d.currentPage == 0) {
             movingToPage = 1
             d.open()
+        }
+    }
+
+    fun openTreePage() {
+        val d = deck ?: return
+        if (!d.ready) return
+        // «الأحداث والأوضاع» is page 2: page 1 is the events log. Nothing stays above it.
+        d.removePagesAbove(2)
+        if (d.currentPage < 2) {
+            movingToPage = 2
+            d.restore(1)
+            d.post { d.open() }
         }
     }
 
@@ -1423,7 +1434,7 @@ class HomeActivity : Activity(), PageHost {
             browsePage?.blurSource = under
             galleryPage?.blurSource = under
         }
-        movingToPage = 2
+        movingToPage = 3
         if (d.currentPage == 0) {
             // One jump to the events page, then the deck's own move to the gallery: two animated
             // steps would show him a screen he did not ask for, twice.
@@ -1454,6 +1465,11 @@ class HomeActivity : Activity(), PageHost {
     private fun buildEventsPage() {
         val d = deck ?: return
         if (d.ready) return
+        // Page 1 is «الأحداث» itself - the full log with its record control floating at the
+        // bottom - and page 2 is «الأحداث والأوضاع», the tree and what the bot reads.
+        d.eventsListSlot.addView(buildEventsListPage(), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
         buildTreePage()?.let { holder ->
             d.eventsSlot.addView(holder, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
@@ -1485,8 +1501,10 @@ class HomeActivity : Activity(), PageHost {
     fun deckPageForTest(index: Int): android.view.View? {
         val d = deck ?: return null
         val slot = when (index) {
-            1 -> d.eventsSlot
-            2 -> (2 until d.childCount).map { d.getChildAt(it) }.lastOrNull { it.visibility == android.view.View.VISIBLE }
+            1 -> d.eventsListSlot
+            2 -> d.eventsSlot
+            3 -> (3 until d.childCount).map { d.getChildAt(it) }
+                .lastOrNull { it.visibility == android.view.View.VISIBLE }
             else -> d.getChildAt(0)
         } as? android.view.ViewGroup ?: return null
         return if (slot.childCount > 0) slot.getChildAt(0) else null
@@ -1515,7 +1533,7 @@ class HomeActivity : Activity(), PageHost {
         val d = deck ?: return
         d.removePagesAbove(page.coerceAtLeast(1))
         // Landing back on home or on the events page drops the gallery and anything prepared for it.
-        if (page < 2) {
+        if (page < 3) {
             dropPage(preparedGallery)
             galleryPage = null
             preparedGallery = null
@@ -1812,6 +1830,62 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
+     * «الأحداث» as its own page: the full log, with the record control floating at the bottom.
+     *
+     * His words: «خليه عايم تحت و مجسم و حواليه ضباب» - pinned at the bottom, raised off the surface,
+     * with a soft halo around it. It is a button over the page, not a row in the list and not a bar.
+     */
+    private fun buildEventsListPage(): android.widget.FrameLayout {
+        val holder = android.widget.FrameLayout(this)
+        holder.setBackgroundColor(0xFF000000.toInt())
+        val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(24), dp(18), dp(140))
+        }
+        column.addView(sectionLabel("الأحداث (${rows.size})").apply {
+            setPadding(dp(4), 0, dp(4), dp(8))
+        })
+        if (rows.isEmpty()) {
+            column.addView(TextView(this).apply {
+                text = "لسه مفيش أحداث — سجّل أول حدث من الزرار تحت"
+                setTextColor(getColor(dev.glasskit.R.color.muted))
+                IosTypography.apply(this, Style.CAPTION)
+                setPadding(dp(4), dp(8), dp(4), 0)
+            })
+        }
+        for (row in rows) column.addView(eventOption(row))
+        scroll.addView(column)
+        holder.addView(scroll, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+
+        // The floating control: the gold button in its own pool of light, pinned above the bottom.
+        val wrap = android.widget.FrameLayout(this).apply {
+            background = GoldHalo(resources.displayMetrics.density)
+            clipChildren = false
+        }
+        val button = Rows.action(
+            this,
+            "سجّل حدث جديد",
+            getString(R.string.home_action_teach_hint)
+        ) { askRowName() }.apply {
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(72)
+            ).apply { bottomMargin = dp(16); marginStart = dp(8); marginEnd = dp(8) }
+        }
+        wrap.addView(button)
+        holder.addView(wrap, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(104)
+        ).apply {
+            gravity = android.view.Gravity.BOTTOM
+            marginStart = dp(10); marginEnd = dp(10); bottomMargin = dp(18)
+        })
+        return holder
+    }
+
+    /**
      * «متقدم»: everything the settings page could set that home did not carry yet.
      *
      * He asked for the settings page gone and for its content on home as cards; this is the last
@@ -1940,11 +2014,8 @@ class HomeActivity : Activity(), PageHost {
         box.addView(sectionLabel("الأحداث (${rows.size})").apply {
             isClickable = true
             setPadding(dp(8), dp(12), dp(8), dp(6))
-            setOnClickListener {
-                eventsOpen = !eventsOpen
-                runOpen = false
-                build()
-            }
+            // The header is the way in to the الأحداث page now: nothing expands inside a card.
+            setOnClickListener { openEventsListPage() }
         })
         if (!eventsOpen) return box
         for (row in rows) {
@@ -1958,17 +2029,8 @@ class HomeActivity : Activity(), PageHost {
                 box.addView(detail)
             }
         }
-        // The way to add an event is the last row of the list, not the first: he moved it down, so
-        // it scrolls with the events instead of sitting above them. It stays on the page when the
-        // list is empty too - that is the only row a fresh install has - but there it is the list.
-        box.addView(
-            Rows.action(
-                this,
-                "سجّل حدث جديد",
-                getString(R.string.home_action_teach_hint),
-                topMarginDp = Rows.GAP_DP
-            ) { askRowName() }
-        )
+        // No record row on the card: «الغيه خالص». The control lives on the الأحداث page, floating
+        // above the list, and the header above is the way to it.
         return box
     }
 

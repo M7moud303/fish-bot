@@ -131,13 +131,14 @@ class LayoutDumpTest {
         // The two sub-screens, through the calls a finger makes: the deck builds them, then the same
         // walk reads their trees.
         dumpDeckPage(activity, "events", 1, d)
-        dumpDeckPage(activity, "gallery", 2, d)
+        dumpDeckPage(activity, "eventsmodes", 2, d)
+        dumpDeckPage(activity, "gallery", 3, d)
         activity.finish()
     }
 
     /** Opens a deck page and writes the same element-level dump for it. */
     private fun dumpDeckPage(activity: com.fishbot.ui.HomeActivity, name: String, index: Int, d: Float) {
-        if (index == 2) {
+        if (index >= 3) {
             activity.openGalleryPage()
             org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
                 .idleFor(java.time.Duration.ofMillis(1200))
@@ -161,7 +162,9 @@ class LayoutDumpTest {
         walkDeep(out, root, name, 0, "", d, 0, 0)
         val texts = out.toString().lines().drop(1).map { it.split("\t").getOrNull(4) ?: "" }.toSet()
         // Home's own words: if they are here, the walk read the wrong page and the file is a lie.
-        val homeOnly = listOf("أوتوبايليت", "الأحداث (3)", "اللي البوت شايفه")
+        // Home's own words, and only ones the sub-page does not also draw: the events page's own
+        // header is «الأحداث (3)», so that cannot be in the list.
+        val homeOnly = listOf("أوتوبايليت", "اللي البوت شايفه", "الصور المسجلة")
         check(homeOnly.none { it in texts }) { "$name read the home page, not the $name screen" }
         File("/tmp/render/layout-$name-deep.tsv").writeText(out.toString())
     }
