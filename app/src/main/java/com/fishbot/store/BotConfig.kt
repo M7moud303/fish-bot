@@ -36,12 +36,23 @@ data class BotConfig(
     /** Logs every action without tapping. On by default: watch it before it acts. */
     val monitorMode: Boolean = true,
     /** Empty runs every event found on the screen; otherwise only this event id. */
-    val runEvent: String = ""
+    val runEvent: String = "",
+    /**
+     * Which face the windows wear: "auto" follows the phone, "night" and "day" force one.
+     *
+     * Auto is the default because he turns night and day on his phone for everything else, and an
+     * app that ignores that is the one thing that feels broken. One key, read once, passed down as
+     * the theme a page is built with - not a switch per page.
+     */
+    val theme: String = THEME_AUTO
 ) {
     companion object {
         /** The catch limit starts at 10 and reaches 20 through the event's upgrades. */
         const val MIN_CATCH_LIMIT = 10
         const val MAX_CATCH_LIMIT = 20
+        const val THEME_AUTO = "auto"
+        const val THEME_NIGHT = "night"
+        const val THEME_DAY = "day"
     }
 }
 
@@ -102,7 +113,10 @@ object BotConfigLoader {
             fishTableFile = o.optString("fishTableFile", d.fishTableFile).ifBlank { d.fishTableFile },
             autopilot = o.optBoolean("autopilot", d.autopilot),
             monitorMode = o.optBoolean("monitorMode", d.monitorMode),
-            runEvent = o.optString("runEvent", d.runEvent)
+            runEvent = o.optString("runEvent", d.runEvent),
+            theme = o.optString("theme", d.theme)
+                .takeIf { it in setOf(BotConfig.THEME_AUTO, BotConfig.THEME_NIGHT, BotConfig.THEME_DAY) }
+                ?: d.theme
         )
     }
 
@@ -127,6 +141,12 @@ object BotConfigLoader {
      */
     fun setRunEvent(context: Context, rowId: String): Boolean =
         writeConfigValue(context, "runEvent", rowId)
+
+    /** Saves the window theme. Anything but the three states is refused, not stored. */
+    fun setTheme(context: Context, theme: String): Boolean {
+        if (theme !in setOf(BotConfig.THEME_AUTO, BotConfig.THEME_NIGHT, BotConfig.THEME_DAY)) return false
+        return writeConfigValue(context, "theme", theme)
+    }
 
     /**
      * Whether the element exception is armed: the key is set and the marker is set with it.

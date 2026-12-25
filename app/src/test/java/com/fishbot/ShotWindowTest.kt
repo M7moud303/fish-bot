@@ -1,0 +1,100 @@
+package com.fishbot
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import com.fishbot.render.Render
+import com.fishbot.store.AccountStore
+import com.fishbot.store.BotConfig
+import com.fishbot.store.BotConfigLoader
+import com.fishbot.store.GameProfiles
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * The settings window in both faces.
+ *
+ * One container owns the insets, the corner, the emboss, the two fog bands and the day scrim; this
+ * draws the page inside it at night and in daylight, from the same code the phone runs. The point of
+ * the pair is that the geometry does not move between them - only the material does.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class ShotWindowTest {
+
+    private fun shot(v: View, name: String) {
+        // The view's own size, not the screen's: the window is laid out at the phone's size here,
+        // and drawing it into a screen-sized bitmap clipped the bottom off the picture.
+        val bmp = Bitmap.createBitmap(
+            v.width.coerceAtLeast(1), v.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888
+        )
+        v.draw(Canvas(bmp))
+        FileOutputStream(File(Render.path(name))).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        println("SHOT " + Render.path(name))
+    }
+
+    @Test
+    fun theSettingsWindowAtNightAndInDaylight() {
+        // The picture has to be the phone's screen: an activity built before the qualifier is
+        // applied runs at Robolectric's default 360x640dp, and every coordinate tuned against that
+        // is tuned to the wrong screen.
+        RuntimeEnvironment.setQualifiers("+w411dp-h891dp-xxhdpi")
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+
+        for ((theme, name) in listOf(
+            BotConfig.THEME_NIGHT to "window-settings-night.png",
+            BotConfig.THEME_DAY to "window-settings-day.png"
+        )) {
+            assertTrue("the theme must store", BotConfigLoader.setTheme(app, theme))
+            val activity = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java)
+                .create().start().get()
+            val root = activity.window.decorView
+            // The window itself, measured at the phone's own size. Drawing the decor draws whatever
+            // size the activity's window happens to be in this harness, which is not the phone's
+            // screen - the frame is laid out here at 1080x1920 and drawn on its own.
+            var window: View? = null
+            fun find(v: View) {
+                if (v.javaClass.simpleName.contains("WindowFrame")) window = v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+            }
+            find(root)
+            val frame = window ?: error("no WindowFrame in the page")
+            frame.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            frame.layout(0, 0, 1080, 1920)
+            // Where the window really is, in dp, and where its first card sits inside it: the
+            // numbers the next pass is measured against instead of an eye on a picture.
+            val density = root.resources.displayMetrics.density
+            fun walk(v: View, depth: Int = 0) {
+                if (depth > 6) return
+                val cls = v.javaClass.simpleName
+                if (cls.contains("WindowFrame") || (v as? android.widget.TextView)?.text?.toString() == "303") {
+                    val loc = IntArray(2)
+                    v.getLocationInWindow(loc)
+                    println(
+                        "MEASURE $name $cls w=${(v.width / density).toInt()}dp h=${(v.height / density).toInt()}dp " +
+                            "x=${(loc[0] / density).toInt()}dp y=${(loc[1] / density).toInt()}dp"
+                    )
+                }
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i), depth + 1)
+            }
+            walk(frame)
+            shot(frame, name)
+            activity.finish()
+        }
+    }
+}

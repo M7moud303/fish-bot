@@ -1,0 +1,199 @@
+package com.fishbot.ui
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Shader
+import android.view.View
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+
+/**
+ * The window the two sub-pages are drawn in.
+ *
+ * One container, one set of numbers. The geometry, the fog and the scrim live here as constants
+ * because the last time these numbers were spread over two pages they disagreed with each other and
+ * nobody could say which one was right. A page adds its cards to [content]; anything that has to sit
+ * above the fog - the title, the section headers - goes in [above].
+ *
+ * The fog is over the content and under the title on purpose: rows passing under the window's top
+ * edge fade into the glass instead of being cut off, and the title is never dimmed by it.
+ */
+class WindowFrame(context: Context) : FrameLayout(context) {
+
+    /** Every number the window is built from, in dp. */
+    object Metrics {
+        const val INSET_START = 12
+        const val INSET_END = 12
+        const val INSET_TOP = 24
+        const val INSET_BOTTOM = 34
+        const val RADIUS = 34f
+        const val CONTENT_PAD = 16
+
+        /** The top band fades from the glass to nothing over this depth. */
+        const val FOG_TOP = 112f
+
+        /** The bottom band is shallower: it is a soft end, not a screen. */
+        const val FOG_BOTTOM = 46f
+
+        /** How far down the day scrim reaches inside the window. */
+        const val SCRIM_DEPTH = 64f
+
+        const val ROW_HEIGHT = 52
+        const val ROW_GAP = 8
+        const val CHEVRON_AT = 22
+        const val SWITCH_AT = 34
+        const val CARD_EXTRA_BOTTOM = 8
+        const val HEADER_ABOVE = 8
+        const val HEADER_BELOW = 12
+
+        /** How far inside the edge the fog samples the glass it fades to. */
+        const val FOG_SAMPLE = 3
+    }
+
+    /** The cards and rows. Padded by [Metrics.CONTENT_PAD] from the window's inner edge. */
+    val content = FrameLayout(context)
+
+    /** The title and the section headers: drawn over the fog. */
+    val above = FrameLayout(context)
+
+    /** Which face the window wears. Read once from the theme when the page is built. */
+    var day: Boolean = false
+        set(value) {
+            field = value
+            fog.invalidate()
+            invalidate()
+        }
+
+    private val density = resources.displayMetrics.density
+    private fun dp(v: Number): Float = v.toFloat() * density
+
+    private val face = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fog = FogBand(context)
+
+    init {
+        setWillNotDraw(false)
+        clipToOutline = true
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, dp(Metrics.RADIUS))
+            }
+        }
+        content.layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        // No padding here on purpose. The pages already pad their own column by 16dp, and adding
+        // the window's 16dp on top of it put every card 16dp further in than the numbers say. The
+        // window owns the insets and the corner; the page owns the gutter. One owner each.
+        content.setPadding(0, 0, 0, 0)
+        addView(content)
+        addView(fog, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(above, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        // The face. Night is a dark glass; day is the same glass with the light behind it, and it
+        // never goes below 0.70 white - below that the text on it stops being readable.
+        face.color = if (day) Color.rgb(0xF3, 0xF4, 0xF6) else Color.rgb(0x2C, 0x31, 0x3A)
+        canvas.drawRoundRect(0f, 0f, w, h, dp(Metrics.RADIUS), dp(Metrics.RADIUS), face)
+
+        // The emboss: a lit edge inside the top, a darker one inside the bottom, a sheen over the
+        // first 26dp. A flat plate with a stroke around it is the thing he kept calling out.
+        val lit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2.6)
+            shader = LinearGradient(
+                0f, 0f, 0f, dp(40),
+                Color.argb(if (day) 140 else 92, 255, 255, 255),
+                Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(
+            dp(1.3), dp(1.3), w - dp(1.3), h - dp(1.3),
+            dp(Metrics.RADIUS), dp(Metrics.RADIUS), lit
+        )
+        val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(2.2)
+            shader = LinearGradient(
+                0f, h - dp(40), 0f, h,
+                Color.argb(0, 0, 0, 0),
+                Color.argb(if (day) 36 else 77, 0, 0, 0), Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(
+            dp(1.1), dp(1.1), w - dp(1.1), h - dp(1.1),
+            dp(Metrics.RADIUS), dp(Metrics.RADIUS), dark
+        )
+
+        // Day carries the hairline that separates it from the page behind it.
+        if (day) {
+            edge.color = Color.argb(28, 0, 0, 0)
+            edge.strokeWidth = dp(1)
+            canvas.drawRoundRect(
+                dp(0.5), dp(0.5), w - dp(0.5), h - dp(0.5),
+                dp(Metrics.RADIUS), dp(Metrics.RADIUS), edge
+            )
+        }
+    }
+
+    /**
+     * The two fog bands and the day scrim, over the content and under [above].
+     *
+     * The bands fade to the glass colour sampled just inside the window's edge, not to the page
+     * background: a band that fades to the page's own colour leaves a visible seam where the window
+     * ends.
+     */
+    private inner class FogBand(context: Context) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            isClickable = false
+            isFocusable = false
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val glass = if (day) Color.rgb(0xF3, 0xF4, 0xF6) else Color.rgb(0x2C, 0x31, 0x3A)
+
+            // Top: alpha 1 at the edge to 0 at FOG_TOP, curved so it lets go late rather than
+            // washing the first rows grey.
+            val topDepth = dp(Metrics.FOG_TOP)
+            paint.shader = LinearGradient(
+                0f, 0f, 0f, topDepth,
+                intArrayOf(glass, Color.argb(0, Color.red(glass), Color.green(glass), Color.blue(glass))),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, 0f, w, topDepth, paint)
+
+            val bottomDepth = dp(Metrics.FOG_BOTTOM)
+            paint.shader = LinearGradient(
+                0f, h - bottomDepth, 0f, h,
+                intArrayOf(Color.argb(0, Color.red(glass), Color.green(glass), Color.blue(glass)), glass),
+                floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+            )
+            canvas.drawRect(0f, h - bottomDepth, w, h, paint)
+
+            // The day scrim: the top of the window in daylight is washed so the title stays legible
+            // against whatever scrolls under it. Night has none.
+            if (day) {
+                val depth = dp(Metrics.SCRIM_DEPTH)
+                paint.shader = LinearGradient(
+                    0f, 0f, 0f, depth,
+                    Color.argb(158, 0xE9, 0xED, 0xF3),
+                    Color.argb(0, 0xE9, 0xED, 0xF3), Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(0f, 0f, w, depth, paint)
+            }
+            paint.shader = null
+        }
+    }
+}

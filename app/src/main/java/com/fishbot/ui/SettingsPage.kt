@@ -272,9 +272,18 @@ class SettingsPage(
     }
 
     fun start(host: android.view.ViewGroup) {
+        // The page is built inside the window: one container owns the insets, the corner, the
+        // emboss, the two fog bands and the day scrim, so the two sub-pages cannot drift apart.
+        // Everything the page builds goes into frame.content; the fog is drawn over it and under
+        // anything the page adds to frame.above.
+        val frame = WindowFrame(activity).apply { day = Theme.isDay(activity) }
         pageRoot = android.widget.FrameLayout(activity)
         activity.layoutInflater.inflate(R.layout.activity_main, pageRoot, true)
-        host.addView(pageRoot, android.view.ViewGroup.LayoutParams(
+        frame.content.addView(pageRoot, android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        host.addView(frame, android.view.ViewGroup.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ))
