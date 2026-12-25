@@ -29,6 +29,28 @@ object TicketRule {
     const val ELEMENTS_REQUIRED = 3
 
     /**
+     * What the guard's own store says about whether it can judge a press at all.
+     *
+     * These are four different facts, and two of them used to arrive as the same empty list. A guard
+     * that was never seeded and a guard whose file cannot be read both looked like "no pictures",
+     * and no pictures is the one case that allows a press - so deleting or corrupting the guard's
+     * own file turned it off without a word. Only the first of the four is safe to allow.
+     */
+    enum class Store {
+        /** No file at all: nothing has ever been seeded. A first run, and the app has to work. */
+        NEVER_SEEDED,
+
+        /** A file that names pictures, at least one of which is really on disk. */
+        READY,
+
+        /** A file that exists and cannot be read as a guard: unparsable, no list, or emptied. */
+        UNREADABLE,
+
+        /** A file that parses and names pictures, and none of them is on disk any more. */
+        GONE
+    }
+
+    /**
      * What the element slots look like on the screen: how many are in use, and whether the reader is
      * sure. Unknown is the honest answer until something can actually read them.
      */
@@ -70,6 +92,15 @@ object TicketRule {
     /** One refusal sentence, the same wherever the tap came from. */
     const val REASON = "زرار التذاكر — مش هدوس عليه"
 
+    /** The guard's own file will not parse: it cannot judge anything, so it presses nothing. */
+    const val REASON_UNREADABLE = "ملف صور التذاكر مش مقروء — مش هدوس"
+
+    /** The guard's file names pictures that are not on the device any more. */
+    const val REASON_GONE = "صور التذاكر مش موجودة على الجهاز — مش هدوس"
+
+    /** The guard holds pictures and cannot read them: blind, which is not the same as empty. */
+    const val REASON_BLIND = "صور التذاكر موجودة ومش مقروءة — مش هدوس"
+
     /**
      * The decision.
      *
@@ -86,9 +117,22 @@ object TicketRule {
     fun decide(
         pictures: List<IntArray>,
         look: Look,
-        slots: Slots = Slots.UNKNOWN
+        slots: Slots = Slots.UNKNOWN,
+        /** What the guard's own store says. Everything except READY refuses. */
+        store: Store = Store.READY
     ): Verdict {
-        if (pictures.isEmpty()) return Verdict(false, "مفيش صورة محفوظة لزرار التذاكر")
+        // The state of the guard's own file comes before anything else. A guard that cannot read
+        // itself is not a guard with nothing to do, and it must never be mistaken for one.
+        when (store) {
+            Store.UNREADABLE -> return Verdict(true, REASON_UNREADABLE)
+            Store.GONE -> return Verdict(true, REASON_GONE)
+            Store.NEVER_SEEDED -> return Verdict(false, "أول تشغيل — لسه مفيش صور للتذاكر")
+            Store.READY -> Unit
+        }
+        // Pictures on disk and none of them usable: blind. The old empty case allowed a press
+        // because refusing everything would take the app away from him; that reasoning belongs to a
+        // first run, not to a guard that holds pictures it cannot read.
+        if (pictures.isEmpty()) return Verdict(true, REASON_BLIND)
         if (!look.seen) return Verdict(true, "مش قادر أشوف الشاشة عند نقطة الدوس — مش هدوس")
         if (!look.button) return Verdict.ALLOW
         if (ELEMENT_EXCEPTION_ENABLED && slots.confident && (slots.used ?: 0) >= ELEMENTS_REQUIRED) {

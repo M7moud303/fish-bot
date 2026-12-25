@@ -40,6 +40,70 @@ class TicketRuleTest {
         assertTrue(TicketRule.decide(listOf(button()), atTheButton, threeInUse).refused)
     }
 
+
+    // The guard's own file, as four states instead of one empty list. Deleting or corrupting
+    // ticketguard.json used to switch the guard off silently, because "no pictures" is the case
+    // that allows a press.
+
+    @Test
+    fun aGuardWhoseFileWillNotParseRefusesEveryPress() {
+        val verdict = TicketRule.decide(
+            emptyList(),
+            TicketRule.Look.NOT_BUTTON,
+            store = TicketRule.Store.UNREADABLE
+        )
+        assertTrue(verdict.refused)
+        assertEquals(TicketRule.REASON_UNREADABLE, verdict.reason)
+    }
+
+    @Test
+    fun aGuardWhosePicturesAreGoneRefusesEveryPress() {
+        val verdict = TicketRule.decide(
+            emptyList(),
+            TicketRule.Look.NOT_BUTTON,
+            store = TicketRule.Store.GONE
+        )
+        assertTrue(verdict.refused)
+        assertEquals(TicketRule.REASON_GONE, verdict.reason)
+    }
+
+    @Test
+    fun aFirstRunIsStillAllowedThrough() {
+        // Nothing has been seeded: refusing everything here would take the app away from him before
+        // it ever had a chance to seed the pictures that ship with it.
+        val verdict = TicketRule.decide(
+            emptyList(),
+            TicketRule.Look.NOT_SEEN,
+            store = TicketRule.Store.NEVER_SEEDED
+        )
+        assertFalse(verdict.refused)
+    }
+
+    @Test
+    fun picturesOnDiskThatCannotBeReadAreRefusedNotIgnored() {
+        // READY with nothing decoded: the guard holds pictures and cannot see them. That is blind,
+        // and it used to be allowed as if it held nothing at all.
+        val verdict = TicketRule.decide(emptyList(), TicketRule.Look.NOT_SEEN, store = TicketRule.Store.READY)
+        assertTrue(verdict.refused)
+        assertEquals(TicketRule.REASON_BLIND, verdict.reason)
+    }
+
+    @Test
+    fun aBrokenGuardRefusesEvenWhenThePressIsSomewhereElse() {
+        // The state decides before the screen does: a guard that cannot read itself cannot certify
+        // anything, whatever the screen happens to show.
+        for (state in listOf(TicketRule.Store.UNREADABLE, TicketRule.Store.GONE)) {
+            assertTrue(TicketRule.decide(listOf(button()), somewhereElse, store = state).refused)
+            assertTrue(TicketRule.decide(listOf(button()), atTheButton, store = state).refused)
+        }
+    }
+
+    @Test
+    fun aReadyGuardStillAllowsAPressSomewhereElse() {
+        // The four states must not turn a working guard into one that refuses everything.
+        assertFalse(TicketRule.decide(listOf(button()), somewhereElse, store = TicketRule.Store.READY).refused)
+    }
+
     @Test
     fun anUnknownReadingRefuses() {
         assertTrue(TicketRule.decide(listOf(button()), atTheButton, TicketRule.Slots.UNKNOWN).refused)
@@ -58,10 +122,14 @@ class TicketRuleTest {
     }
 
     @Test
-    fun aGuardWithNoPictureCannotJudgeAndSaysSo() {
+    fun aGuardHoldingPicturesItCannotReadIsBlindNotEmpty() {
+        // It used to allow, because "nothing to guard" and "cannot read what it holds" were the same
+        // empty list, and the empty list is the case that allows a press. Only a first run is
+        // allowed through now (see aFirstRunIsStillAllowedThrough); a guard with pictures on disk it
+        // cannot read refuses.
         val verdict = TicketRule.decide(emptyList(), atTheButton)
-        assertFalse(verdict.refused)
-        assertTrue(verdict.reason.contains("مفيش صورة"))
+        assertTrue(verdict.refused)
+        assertEquals(TicketRule.REASON_BLIND, verdict.reason)
     }
 
     @Test

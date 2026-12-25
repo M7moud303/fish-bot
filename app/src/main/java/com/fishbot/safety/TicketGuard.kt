@@ -45,8 +45,15 @@ object TicketGuard {
      * are read once per process from the images the guard owns.
      */
     fun pictures(context: Context): List<IntArray> = cache.getOrPut(key(context)) {
-        if (read(context).isEmpty()) seed(context)
-        val stored = read(context)
+        // Seed on a first run only. A file that will not parse is not quietly replaced here: writing
+        // over it would hide the fault, and the guard would go on holding whatever the seed found
+        // instead of the pictures he had.
+        var read = read(context)
+        if (read.store == TicketRule.Store.NEVER_SEEDED) {
+            seed(context)
+            read = read(context)
+        }
+        val stored = read.paths
         val out = ArrayList<IntArray>(stored.size)
         for (entry in stored) {
             val print = StepLibrary.print(entry) ?: continue
@@ -67,7 +74,14 @@ object TicketGuard {
             val id = "ticket-" + java.lang.Long.toHexString(print.hash)
             val target = File(imagesDir(context), "$id.png")
             if (!target.isFile) picture.copyTo(target, overwrite = false)
-            val entries = read(context).toMutableList()
+            val read = read(context)
+            // Appending to a file that will not parse would replace it with only the new picture,
+            // losing whatever it held. A broken guard needs a person, not a quiet overwrite.
+            if (read.store == TicketRule.Store.UNREADABLE) {
+                SafetyLog.write(context, "ticket guard add refused: the guard's file will not parse")
+                return false
+            }
+            val entries = read.paths.toMutableList()
             if (entries.none { it == target.absolutePath }) {
                 entries.add(target.absolutePath)
                 write(context, entries, name)
@@ -100,26 +114,38 @@ object TicketGuard {
         y: Float,
         scale: Float
     ): TicketRule.Verdict {
-        val held = pictures(context)
+        // What the guard's own file says, before the screen is looked at at all. It used to be a
+        // list: empty meant both "nothing was ever seeded" and "the file will not parse", and empty
+        // is the one case that allows a press - so deleting or corrupting ticketguard.json switched
+        // the guard off. Those are separate facts now, and only a first run is allowed through.
+        val read = read(context)
+        val held = when (read.store) {
+            TicketRule.Store.READY, TicketRule.Store.NEVER_SEEDED -> pictures(context)
+            else -> emptyList()
+        }
         // One exit, so no allowed verdict can leave without its clearance. The empty case used to
         // return straight from here: decide() allows it - refusing everything would take the app
         // away from him - but the clearance was never written, so the tap refused the press anyway
         // and an unseeded guard stopped the bot dead. Both halves have to hold at once: a refused
-        // verdict means no gesture, and an empty guard allows one.
-        val verdict = if (held.isEmpty() && read(context).isNotEmpty()) {
-            // Pictures are on disk and none of them could be read. That is a blind guard, not an
-            // empty one: the empty case allows a press because refusing everything would take the
-            // app away from him, and that reasoning does not reach a guard that holds pictures it
-            // cannot see. It refuses, and it says so.
-            refusal = "the ticket pictures are on disk and none of them could be read"
-            TicketRule.Verdict(true, "صور التذاكر مش مقروءة — مش هدوس")
-        } else if (held.isEmpty()) {
-            TicketRule.decide(held, TicketRule.Look.NOT_SEEN)
+        // verdict means no gesture, and an empty first-run guard allows one.
+        val verdict = if (held.isEmpty()) {
+            refusal = when (read.store) {
+                TicketRule.Store.UNREADABLE -> "the guard's file will not parse"
+                TicketRule.Store.GONE -> "the guard's pictures are not on the device"
+                TicketRule.Store.READY -> "the pictures are on disk and none of them could be read"
+                TicketRule.Store.NEVER_SEEDED -> "nothing has been seeded yet"
+            }
+            TicketRule.decide(held, TicketRule.Look.NOT_SEEN, store = read.store)
         } else {
             // The element slots are read whether or not the exception is on, so the day it is
             // turned on there is already a reading behind it rather than a new code path nobody
             // has seen.
-            TicketRule.decide(held, look(context, screen, x, y, scale), ElementSlots.read(context, screen))
+            TicketRule.decide(
+                held,
+                look(context, screen, x, y, scale),
+                ElementSlots.read(context, screen),
+                store = read.store
+            )
         }
         if (verdict.refused) {
             // Which of the two thresholds said no, and at which size: a false refusal from the
@@ -257,7 +283,7 @@ object TicketGuard {
     private fun bitmaps(context: Context): List<Bitmap>? {
         bitmapsCache[key(context)]?.let { return it }
         val out = ArrayList<Bitmap>()
-        for (path in read(context)) {
+        for (path in read(context).paths) {
             val bitmap = try {
                 BitmapFactory.decodeFile(path)
             } catch (e: Throwable) {
@@ -312,7 +338,7 @@ object TicketGuard {
         } catch (e: Exception) {
             return
         }
-        val stored = read(context).toMutableList()
+        val stored = read(context).paths.toMutableList()
         for (name in assets.sorted()) {
             if (!name.endsWith(".png")) continue
             val target = File(imagesDir(context), name)
@@ -337,20 +363,35 @@ object TicketGuard {
         bitmapsCache.remove(key(context))
     }
 
-    private fun read(context: Context): MutableList<String> {
+    /** What the guard's file says, and the pictures it names that are really on disk. */
+    private data class Read(val store: TicketRule.Store, val paths: List<String>)
+
+    /**
+     * The guard's own file, read as a state rather than as a list of paths.
+     *
+     * It used to answer an empty list for "no file yet", for "the file will not parse", for "the
+     * list is empty" and for "the pictures it names are gone" - four different facts, one value, and
+     * that value is the one the decision allows a press on. A file that exists and will not parse is
+     * a broken guard now, and a broken guard refuses.
+     */
+    private fun read(context: Context): Read {
         val f = file(context)
-        if (!f.isFile) return ArrayList()
-        return try {
-            val array = JSONObject(f.readText()).optJSONArray("pictures") ?: return ArrayList()
-            val out = ArrayList<String>(array.length())
-            for (i in 0 until array.length()) {
-                val path = array.optString(i)
-                if (path.isNotBlank() && File(path).isFile) out.add(path)
-            }
-            out
-        } catch (e: Exception) {
-            ArrayList()
+        if (!f.isFile) return Read(TicketRule.Store.NEVER_SEEDED, emptyList())
+        val array = try {
+            JSONObject(f.readText()).optJSONArray("pictures")
+        } catch (e: Throwable) {
+            null
+        } ?: return Read(TicketRule.Store.UNREADABLE, emptyList())
+        // A file that lists nothing was written by something, so this is not a first run: it is a
+        // guard with nothing to judge by.
+        if (array.length() == 0) return Read(TicketRule.Store.UNREADABLE, emptyList())
+        val out = ArrayList<String>(array.length())
+        for (i in 0 until array.length()) {
+            val path = array.optString(i)
+            if (path.isNotBlank() && File(path).isFile) out.add(path)
         }
+        return if (out.isEmpty()) Read(TicketRule.Store.GONE, emptyList())
+        else Read(TicketRule.Store.READY, out)
     }
 
     private fun write(context: Context, pictures: List<String>, name: String) {
