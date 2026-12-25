@@ -1833,9 +1833,7 @@ class HomeActivity : Activity(), PageHost {
         }
         grid.addView(
             gridRow(
-                // The count is the session's frames, not the gallery's: they are the ones this run
-                // produced and the ones a new session wipes.
-                tile(getString(R.string.row_gallery), com.fishbot.capture.SessionFrames.count(this).toString()) {
+                tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
                     openGalleryPage()
                 },
                 // Nothing measured yet is a dash, not a zero: the app has no number for what the
@@ -1872,21 +1870,37 @@ class HomeActivity : Activity(), PageHost {
                     }
                     build()
                 },
-                tile("سرعة الحفظ", rateText) { pickSaveRate() }
+                // «كل ما اضغط عليه مره يغير السرعه»: a tap moves to the next speed and the tile
+                // shows it. The list is the one the save path already offers, in the same order,
+                // and it is circular: after the last, the first.
+                tile("سرعة الحفظ", rateText) {
+                    val i = saveRates.indexOfFirst { it.first == rateMs }
+                    val next = saveRates[if (i < 0) 0 else (i + 1) % saveRates.size]
+                    if (!CaptureService.setImageSaveInterval(this, next.first)) {
+                        Say.show(this, getString(R.string.save_rate_failed))
+                    }
+                    build()
+                }
             )
         )
         return grid
     }
 
     /** The save rate, the same five intervals the settings row offers. */
+    /**
+     * The save speeds, slowest first, exactly what the save path supports. The «سرعة الحفظ» tile
+     * cycles through this list and wraps; [pickSaveRate] lists the same entries.
+     */
+    private val saveRates = listOf(
+        5000L to "كل ٥ ثواني",
+        3000L to "كل ٣ ثواني",
+        2000L to "كل ثانيتين",
+        1000L to "كل ثانية",
+        500L to "٢ صورة/ث"
+    )
+
     private fun pickSaveRate() {
-        val rates = listOf(
-            5000L to "كل ٥ ثواني",
-            3000L to "كل ٣ ثواني",
-            2000L to "كل ثانيتين",
-            1000L to "كل ثانية",
-            500L to "٢ صورة/ث"
-        )
+        val rates = saveRates
         com.fishbot.ui.GlassDialog.menu(
             this,
             "سرعة حفظ الصور",

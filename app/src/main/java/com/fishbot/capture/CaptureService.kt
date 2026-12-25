@@ -383,10 +383,6 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         val abnormal = SafetyGuard.onServiceStart(this)
-        // A clean start is a new session, and a new session takes the previous one's frames with it:
-        // «مع بدايا اي جوله جديده لازم تختفي». A restart after an abnormal stop is the same session
-        // continuing, so its frames stay.
-        if (abnormal == 0) SessionFrames.clear(this)
         if (SafetyGuard.safeMode(this) || abnormal >= 2) {
             val why = if (abnormal >= 2) "الخدمة رجعت لوحدها $abnormal مرة" else SafetyGuard.safeReason(this)
             SafetyGuard.enterSafeMode(this, why)
@@ -1118,9 +1114,6 @@ class CaptureService : Service() {
     private fun loadStepTemplate(path: String): Bitmap? = FlowLoader.openImage(this, path)
 
     private fun saveFrame(bmp: Bitmap, whenMs: Long): Boolean {
-        // The page's own store first: app-private, wiped at the next session. The gallery write
-        // below stays for the gallery page and the «تسجيل الصور» switch.
-        SessionFrames.save(this, bmp, whenMs)
         val d = Date(whenMs)
         val day = dayFormat.format(d)
         val name = timeFormat.format(d) + ".jpg"
