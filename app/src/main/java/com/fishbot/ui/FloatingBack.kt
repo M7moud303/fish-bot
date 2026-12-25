@@ -1,6 +1,11 @@
 package com.fishbot.ui
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -59,10 +64,12 @@ object FloatingBack {
 
     /** The button itself, placed by [layoutParams]. */
     fun button(context: Context, onBack: () -> Unit): TextView = TextView(context).apply {
-        text = "‹"
-        setTextColor(0xFFFFFFFF.toInt())
-        textSize = 22f
+        // The chevron is drawn, not typed: the «‹» glyph carries the font's own side bearings and
+        // sits high and right inside its box, so gravity CENTER still looked off-centre. A drawn
+        // chevron is centred by construction, at every size the button takes.
+        text = ""
         gravity = Gravity.CENTER
+        foreground = Chevron(context)
         background = background(context)
         isClickable = true
         contentDescription = "رجوع"
@@ -79,9 +86,43 @@ object FloatingBack {
         }
     }
 
+    /** The chevron itself, centred in whatever box it is given. */
+    private class Chevron(context: Context) : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.6f * context.resources.displayMetrics.density
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            color = 0xFFFFFFFF.toInt()
+        }
+
+        override fun draw(canvas: Canvas) {
+            val b = bounds
+            val cx = b.exactCenterX()
+            val cy = b.exactCenterY()
+            // Symmetric about the centre in both directions: the ink's own box is centred, so no
+            // side bearing and no baseline can push it off.
+            val armX = b.width() * 0.11f
+            val armY = b.height() * 0.16f
+            val path = android.graphics.Path().apply {
+                moveTo(cx - armX, cy - armY)
+                lineTo(cx + armX, cy)
+                lineTo(cx - armX, cy + armY)
+            }
+            canvas.drawPath(path, paint)
+        }
+
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(colorFilter: ColorFilter?) { paint.colorFilter = colorFilter }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
     /** For a button that comes from a layout: same material, same place, same size. */
     fun style(context: Context, view: TextView) {
         view.background = background(context)
+        view.text = ""
+        view.foreground = Chevron(context)
         view.setTextColor(0xFFFFFFFF.toInt())
         val old = view.layoutParams
         val lp = layoutParams(context)
