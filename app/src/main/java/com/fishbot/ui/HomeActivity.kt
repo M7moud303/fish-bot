@@ -2440,13 +2440,17 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun setIsland(live: String) {
         if (!::liveLabel.isInitialized || !::badge.isInitialized) return
-        if (badgeRestWidth == 0) badgeRestWidth = badge.layoutParams.width
+        // The measured width, not the layout parameter: the card is MATCH_PARENT, so the parameter
+        // is -1 and the capsule used to animate the whole banner down to a small box the moment a
+        // run started, then spring back when it stopped. At rest nothing happens, which is why no
+        // still frame ever showed it.
+        if (badgeRestWidth <= 0) badgeRestWidth = if (badge.width > 0) badge.width else dp(324)
         val open = live.isNotEmpty()
         if (open) liveLabel.text = live
         if (open == liveShown && liveLabel.text == live) return
         liveShown = open
         liveLabel.visibility = if (open) android.view.View.VISIBLE else android.view.View.GONE
-        val from = badge.layoutParams.width
+        val from = if (badge.layoutParams.width > 0) badge.layoutParams.width else badge.width
         val to = badgeRestWidth + if (open) dp(76) else 0
         if (from == to) return
         if (!PageTransition.enabled) {

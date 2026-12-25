@@ -34,20 +34,6 @@ class GlassSwitch @JvmOverloads constructor(
         color = 0x33000000
     }
     private val rect = RectF()
-    // The 303, pressed into the knob: a dark glyph with a light edge under it, so it reads as
-    // carved into the thumb rather than printed on it. It sits just under the knob's highlight.
-    private val carved = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xB3000000.toInt()
-        textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-        isFakeBoldText = true
-    }
-    private val carvedEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x38FFFFFF
-        textAlign = Paint.Align.CENTER
-        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-        isFakeBoldText = true
-    }
 
     private var checkedState = false
     private var listener: ((Boolean) -> Unit)? = null
@@ -169,14 +155,9 @@ class GlassSwitch @JvmOverloads constructor(
         // On the hard frost the thumb is white on near-white, so it keeps its own edge.
         if (checkedState) canvas.drawCircle(cx, r, radius - r * 0.03f, thumbEdge)
 
-        // 303 carved into the knob, low enough to stay clear of its top highlight and readable
-        // whether the switch is on or off, because the knob is the same light surface in both.
-        val size = radius * 0.82f
-        carved.textSize = size
-        carvedEdge.textSize = size
-        val baseline = r + radius * 0.12f - (carved.descent() + carved.ascent()) / 2f
-        canvas.drawText("303", cx, baseline + dp(1), carvedEdge)
-        canvas.drawText("303", cx, baseline, carved)
+        // The knob carries no glyph. It used to have "303" carved into it, which put the app's name
+        // on all six switches at once and read as a defect rather than as a mark: a control says
+        // on or off by its position and its colour, and the name belongs on the card, once.
 
     }
 
