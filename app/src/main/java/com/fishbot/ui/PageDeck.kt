@@ -91,6 +91,22 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     fun targetFor(progress: Float, vx: Float): Float = landing(progress, vx, minVelocity)
 
     /**
+     * Puts the deck on [page] with no move: no settle is started and nothing is left travelling,
+     * so no frame can carry the page away from where it was put.
+     *
+     * A rebuilt window uses this. A theme change recreates the activity, and the deck came back on
+     * home every time, whatever page he was on.
+     */
+    fun restore(page: Int) {
+        if (slots.isEmpty()) return
+        stopSettle()
+        settleTarget = null
+        pos = page.coerceIn(0, slots.size - 1).toFloat()
+        invalidate()
+        onProgress?.invoke(progress)
+    }
+
+    /**
      * The settle that is running, if one is.
      *
      * Two settles at once is what makes the move look broken: a second tap, or a second back, used

@@ -142,6 +142,9 @@ class HomeActivity : Activity(), PageHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // A theme change recreates this activity. The page he was on is part of what he asked to
+        // keep, and the deck came back on home every time.
+        pendingDeckPage = savedInstanceState?.getInt(STATE_DECK_PAGE, 0) ?: 0
         // Predictive back is the platform's here: home registers a back callback only while one of
         // its own panels is open (see syncBackCallback), so with nothing open the system's own
         // predictive back takes the gesture and goes to the launcher, as it should.
@@ -935,6 +938,10 @@ class HomeActivity : Activity(), PageHost {
     /** The deck: home and settings, side by side in this window. */
     private var deck: PageDeck? = null
 
+    /** The page the deck was on before this window was built, restored once settings exists. */
+    private var pendingDeckPage: Int = 0
+    private val STATE_DECK_PAGE = "deck_page"
+
     /**
      * The 303 card stays where it is while the page moves under it.
      *
@@ -1145,6 +1152,18 @@ class HomeActivity : Activity(), PageHost {
             syncBackCallback()
             handler.removeCallbacks(ticker)
         }
+        if (pendingDeckPage > 0) {
+            d.restore(pendingDeckPage)
+            pendingDeckPage = 0
+        }
+    }
+
+    /** The deck, for tests that need to look at where it is rather than at a picture of it. */
+    fun deckForTest(): PageDeck? = deck
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_DECK_PAGE, deck?.currentPage ?: 0)
     }
 
     /**
