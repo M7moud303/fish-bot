@@ -23,6 +23,17 @@ class GoldHalo(private val density: Float) : Drawable() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    /**
+     * The card's shadow: the thing that makes it read as lifted off the page instead of resting on
+     * it. An elliptical radial gradient 26dp below the card's centre with a long soft tail, drawn
+     * under the card's own footprint - the card covers the middle, so what shows is the spill below
+     * and at the sides.
+     */
+    private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var shadowCx = 0f
+    private var shadowCy = 0f
+    private var shadowRx = 1f
+
     override fun onBoundsChange(bounds: android.graphics.Rect) {
         val cx = bounds.exactCenterX()
         // The card's centre, not the block's: the block carries the card plus the air above it.
@@ -34,10 +45,24 @@ class GoldHalo(private val density: Float) : Drawable() {
             floatArrayOf(0f, 0.55f, 0.8f, 1f),
             Shader.TileMode.CLAMP
         )
+        shadowCx = cx
+        shadowCy = cy + 26f * density
+        shadowRx = (bounds.width() * 0.46f).coerceAtLeast(1f)
+        shadow.shader = RadialGradient(
+            shadowCx, shadowCy, shadowRx,
+            intArrayOf(0x8C000000.toInt(), 0x59000000, 0x1E000000, 0x00000000),
+            floatArrayOf(0f, 0.45f, 0.75f, 1f),
+            Shader.TileMode.CLAMP
+        )
     }
 
     override fun draw(canvas: Canvas) {
         canvas.drawRect(bounds, paint)
+        // Squashed vertically so the spill reads as a shadow on the page, not as a dark disc.
+        val save = canvas.save()
+        canvas.scale(1f, 0.55f, shadowCx, shadowCy)
+        canvas.drawCircle(shadowCx, shadowCy, shadowRx, shadow)
+        canvas.restoreToCount(save)
     }
 
     override fun setAlpha(alpha: Int) {

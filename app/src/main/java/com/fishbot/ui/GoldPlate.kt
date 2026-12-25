@@ -271,7 +271,7 @@ class GoldPlate(
         // to the bottom edge, and what varies behind it is the page, not the paint. Depth now comes
         // from the blur and the halo, not from a top-to-bottom sheen ramp.
         body.shader = null
-        body.color = android.graphics.Color.argb(207, 163, 118, 44)
+        body.color = android.graphics.Color.argb(133, 200, 152, 72)
 
         // The warm gold in the glass: #D4AF37 at whatever alpha the gold is set to. The colour is
         // opaque here and the alpha is applied at draw time, so stepping the gold down is a redraw

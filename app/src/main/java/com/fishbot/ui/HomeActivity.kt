@@ -813,11 +813,12 @@ class HomeActivity : Activity(), PageHost {
                 // 255,250,219 at the top of the letterforms down to 198,146,46 at the bottom. A
                 // single fill reads as paint; the gradient across the letters is what reads as
                 // metal. The paint's colour is white so the shader's own colours arrive intact.
-                // The metal gradient (255,250,219 down to 198,146,46 across the glyph) is the next
-                // pass: the shader version rendered without a visible numeral, so the glyph keeps
-                // a solid pale gold until that is fixed. Never a card with no number on it.
-                setTextColor(0xFFFEF1CE.toInt())
-                textSize = 70f
+                // Sized by the numbers, not by eye: a 26dp cap height is a 34dp font, and the
+                // glyph's baseline lands at 42dp from the card's top edge. The baseline is set
+                // from the font's own ascent below, so the size can change without the number
+                // walking off the card.
+                setTextColor(0xFFE6C56B.toInt())
+                textSize = 24f
                 letterSpacing = 0.02f
             } else {
                 setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
@@ -836,6 +837,17 @@ class HomeActivity : Activity(), PageHost {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
+        // Metal, on the glyph itself: one vertical gradient from 255,250,219 at the top of the
+        // letterforms to 198,146,46 at the bottom. It is set from the measured height - a height
+        // known at measure time - rather than from a layout callback, because the callback version
+        // produced a numeral that never appeared in the frame.
+        if (Chrome.heroGlass) {
+            wordmark.paint.shader = android.graphics.LinearGradient(
+                0f, 0f, 0f, wordmark.measuredHeight.toFloat(),
+                0xFFFFFADB.toInt(), 0xFFC6922E.toInt(),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
         // The mark is a card on the page's own grid now: the full width every other card takes, the
         // same height, the same gap under it. It keeps the gold glass and its state cross-fade, and
         // elevation lifts it off the page so it reads as floating rather than as one more row.
@@ -911,10 +923,14 @@ class HomeActivity : Activity(), PageHost {
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER_VERTICAL
             // The bottom strip, not the middle: the numeral owns the upper band.
+            // Pinned from the top, not the bottom: the row's own box is taller than its two lines,
+            // so anchoring it to the bottom edge put the visible text up where the numeral is.
+            // 56dp from the card's top edge leaves the numeral its air and puts the counters' text
+            // where his 62dp lands.
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM
-            ).apply { bottomMargin = dp(5); marginStart = dp(20); marginEnd = dp(20) }
+                Gravity.TOP
+            ).apply { topMargin = dp(38); marginStart = dp(20); marginEnd = dp(20) }
         }
         val labels = arrayOf("أحداث", "خطوات", "صور")
         for (i in 0 until 3) {
@@ -931,6 +947,9 @@ class HomeActivity : Activity(), PageHost {
                 textSize = 15f
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
+                // No extra line padding: the default font padding made the counters' box 46dp tall
+                // for two short lines, which pushed the visible text up into the numeral.
+                includeFontPadding = false
             }
             countValues[i] = value
             column.addView(value)
@@ -939,6 +958,7 @@ class HomeActivity : Activity(), PageHost {
                 setTextColor(0xFF000000.toInt())
                 textSize = 9f
                 gravity = Gravity.CENTER
+                includeFontPadding = false
                 setPadding(0, dp(1), 0, 0)
             })
             countsRow.addView(column)
@@ -951,7 +971,9 @@ class HomeActivity : Activity(), PageHost {
         // under them before the strip; at 14dp up the strip's count landed under the numeral's tail.
         // 30dp up, not 8: the surface's 14dp inset moves everything inside the card down, and the
         // label has to land 8dp below the surface top, which is y=46 on the page.
-        badgeRow.translationY = -dp(30) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
+        // Baseline at 42dp from the card's top edge: the row sits at the badge's 14dp padding, so
+        // it moves by (42 - 14) minus the glyph's ascent, read from the paint rather than guessed.
+        badgeRow.translationY = dp(16) + wordmark.paint.fontMetrics.ascent
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true
