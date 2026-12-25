@@ -59,7 +59,19 @@ object CardBlur {
      * scale a radius of 14 is 7 real pixels, and run twice it reads as glass.
      */
     private const val CARD_SCALE = 0.5f
-    private const val CARD_BLUR = 14
+    /**
+     * The fallback's blur radius, in the fallback crop's own pixels.
+     *
+     * This path blurs a quarter-scale page crop, so a radius here is four screen pixels: 14 read as
+     * 56 screen pixels against the primary path's 16, which is why the card had two different
+     * looks depending on which path ran. For two box passes of width w = 2r + 1 the sigma is
+     * sqrt((w^2 - 1) / 6): r = 16 at 1:1 is sigma 13.5 screen px, and 4 at quarter scale is sigma
+     * 3.0 in crop pixels, which is 12 screen px - close enough that the two paths match.
+     *
+     * The rule for the next capture scale: this radius is in screen pixels divided by the capture
+     * scale. It is a unit mismatch, and a unit mismatch comes back every time a new scale is added.
+     */
+    private const val CARD_BLUR = 4
 
     /**
      * The radius for the card's 1:1 capture: the page's own radius carried up by the same factor the

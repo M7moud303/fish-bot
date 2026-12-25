@@ -70,7 +70,14 @@ class AppBackdrop : Drawable() {
         // The field's base is the app's one background colour, never pure black: a black base left
         // the gutters beside the card and the wedge the list's clip opens reading as a second,
         // darker colour at the screen's edge. Same value as @color/bg and the system bars.
-        paint.color = if (forceBlackBase) Color.BLACK else BASE
+        // The field is the page, so it takes the theme like every other surface: a light ground in
+        // daylight, the same two glows over it at the alpha the UI track set for day. Home's cards
+        // had already turned while this stayed night, which is a light card on a black page.
+        paint.color = when {
+            forceBlackBase -> Color.BLACK
+            day -> DAY_BASE
+            else -> BASE
+        }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         for (shader in arrayOf(warm, cool)) {
             if (shader == null) continue
@@ -137,6 +144,15 @@ class AppBackdrop : Drawable() {
          */
         @JvmField
         val BASE: Int = 0xFF14171C.toInt()
+        val DAY_BASE: Int = 0xFFF3F4F6.toInt()
+
+        /**
+         * Whether the field is on the light ground. Set once from the theme, before the page is
+         * built, and the glows keep their positions: in day they are the same two, at 55% of the
+         * night alpha, so the field reads as daylight rather than as a dark page tinted white.
+         */
+        @Volatile
+        var day: Boolean = false
 
         /**
          * Test-only: paints the base the way it shipped before the one-colour change, so a render

@@ -13,4 +13,14 @@
     <color name="secondary">#555C66</color>
     <color name="muted">#555C66</color>
     <color name="gold_light">#8A661E</color>
+    <!-- The rest of the ink the code reads by name. Anything left on the night value here is a
+         label or a line that stays light on a light page: the row subtitles were exactly that. -->
+    <color name="secondary_strong">#3A4048</color>
+    <color name="dim">#6B7280</color>
+    <color name="separator">#1F000000</color>
+    <color name="glass_stroke">#1F000000</color>
+    <color name="card">#CCFFFFFF</color>
+    <color name="card_raised">#E6FFFFFF</color>
+    <color name="fill">#CCFFFFFF</color>
+    <color name="active">#14000000</color>
 </resources>

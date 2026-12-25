@@ -44,7 +44,11 @@ object Theme {
         // The switch's track is drawn by the kit, which cannot read this app's config: it is told
         // once, here, before any page is built, so the off track is the day pill in day and the
         // night frost in night.
-        Surface.applyTheme(choice == BotConfig.THEME_DAY || (choice == BotConfig.THEME_AUTO && isDay(base)))
+        val light = choice == BotConfig.THEME_DAY || (choice == BotConfig.THEME_AUTO && isDay(base))
+        Surface.applyTheme(light)
+        // The page's own field is a surface too: it was the one that stayed night while every card
+        // on it turned, which is a light card on a black page.
+        AppBackdrop.day = light
         dev.glasskit.GlassSwitch.applyDayMode(
             choice == BotConfig.THEME_DAY || (choice == BotConfig.THEME_AUTO && isDay(base))
         )
