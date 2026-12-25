@@ -52,8 +52,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 246
-        versionName = "1.8.23"
+        versionCode = 247
+        versionName = "1.8.24"
     }
 
     // The release key never lives here: it comes from the build machine through the environment
