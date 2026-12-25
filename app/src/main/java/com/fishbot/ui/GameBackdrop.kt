@@ -51,7 +51,10 @@ class GameBackdrop(context: Context) : View(context) {
                 if (small !== raw) raw.recycle()
                 small
             }.getOrNull()
-            post {
+            // Not View.post: a view that is not attached to a window (the shot harness, and the
+            // first moments of a cold start) queues that runnable until attach, so the decoded frame
+            // is dropped and the page keeps the field. The main looper is there either way.
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
                 loading = false
                 if (bmp != null) {
                     loadedFor = stamp
