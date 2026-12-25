@@ -165,7 +165,20 @@ class HomeActivity : Activity(), PageHost {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         deck = newDeck
-        setContentView(newDeck)
+        // The game behind the page: the last captured frame, softened, with the bloom over it. It
+        // sits under the deck and above the field, and it draws nothing when there is no frame on
+        // disk - which is what a fresh install looks like.
+        gameBackdrop = GameBackdrop(this).apply { refresh() }
+        val shell = android.widget.FrameLayout(this)
+        shell.addView(gameBackdrop, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        shell.addView(newDeck, android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        setContentView(shell)
         // The pinned card and its fog live in the deck's home slot, so they are created once the
         // page is in its window.
         newDeck.post { pinCard() }
@@ -746,13 +759,9 @@ class HomeActivity : Activity(), PageHost {
         // The badge: the number in a small rounded rectangle that hugs the digits, state colour on
         // the edge. The height stays 64dp so nothing below it moves; the width follows the digits.
         badge = FrameLayout(this).apply {
-            // The slim banner: 76dp, the digits above and the three counts on one line under them.
-            // Tall enough to hold a 40pt numeral in its upper band and the three-column stats row
-            // in a strip of its own below it. At 76 the two collided: the labels were clipped by
-            // the card's bottom edge and the numeral sat on top of the row.
+            // 136dp: a 40pt numeral in the upper band and the three-column stats row in a strip
+            // of its own below it.
             layoutParams = LinearLayout.LayoutParams(
-                // 128, up from 112: at 112 the numeral's top and its glow ran into the card's top
-                // edge, so the 303 read as spilling out of the card rather than sitting inside it.
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(136)
             ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
@@ -919,14 +928,9 @@ class HomeActivity : Activity(), PageHost {
         }
         badge.addView(countsRow)
         // The card is a slab: its face is half a thickness above the view's centre, so content
-        // centred in the view sits low on the face. The digits and the stop mark move up by that
-        // half thickness and land on the face, which is the surface they are drawn on.
-        // The numeral in the card's upper band, above the stats strip.
-        // The numeral higher in the card now that there is card above it; the stats strip stays a
-        // strip at the bottom.
-        // The card is 136dp and the numeral sits 20dp up: at 112 and 30dp up the 303 spilled out of
-        // the top, and at 128 and 10dp up it collided with the stats strip. 136/20 leaves card
-        // above the numeral and a gap under it before the strip.
+        // centred in the view sits low on the face. The digits move up by that half thickness and
+        // by another 20dp, which puts them in the card's upper band with card above them and a gap
+        // under them before the stats strip.
         badgeRow.translationY = -dp(20) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
@@ -1033,6 +1037,7 @@ class HomeActivity : Activity(), PageHost {
 
     /** The deck: home and settings, side by side in this window. */
     private var deck: PageDeck? = null
+    private var gameBackdrop: GameBackdrop? = null
     private var settingsPage: SettingsPage? = null
 
     /**

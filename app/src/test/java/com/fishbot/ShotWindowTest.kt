@@ -137,6 +137,18 @@ class ShotWindowTest {
 
         // The same page in night: it is the mode he judges against, and day is settled.
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        // A frame for the backdrop to blur, written where the capture path writes it: without one
+        // the backdrop draws nothing and the page sits on the plain field.
+        run {
+            val scene = android.graphics.Bitmap.createBitmap(480, 800, android.graphics.Bitmap.Config.ARGB_8888)
+            val c = android.graphics.Canvas(scene)
+            c.drawColor(0xFF20303C.toInt())
+            c.drawCircle(240f, 220f, 180f, android.graphics.Paint().apply { color = 0xFF3E6B52.toInt() })
+            c.drawRect(0f, 560f, 480f, 800f, android.graphics.Paint().apply { color = 0xFF6B4E2A.toInt() })
+            java.io.FileOutputStream(java.io.File(app.filesDir, "last.jpg")).use {
+                scene.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
+            }
+        }
         val night = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
             .create().start().get()
         val nightRoot = night.window.decorView
