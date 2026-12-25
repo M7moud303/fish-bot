@@ -82,7 +82,7 @@ object Surface {
      * card's height, full width, with no radial anywhere.
      */
     @JvmField
-    var SPECULAR = 0x24FFFFFF
+    var SPECULAR = 0x4FFFFFFF
     /** The inner divider: 12% white, half a dp. */
     const val DIVIDER = 0x1FFFFFFF
     private const val HIGHLIGHT = 0x33FFFFFF
@@ -92,7 +92,7 @@ object Surface {
     private const val MAX_ROUNDING_DP = 34f
 
     /** The hero card's corner radius, used unchanged by every card in Style 1. */
-    private const val HERO_RADIUS_DP = 20f
+    private const val HERO_RADIUS_DP = 28f
 
     /** The glass card's rim, the hero's own: bright at the top, half at the bottom. */
     private const val GLASS_RIM_TOP = 0xCCFFFFFF.toInt()
@@ -151,7 +151,7 @@ object Surface {
             // and not only around it: #C2181A1F is 76% of (24,26,31), which over a bright frame
             // still lands near #232429 and over a dark one goes deeper than it. Opaque #232429 is
             // what made the backdrop stop at the card's edge.
-            ROW_FILL = 0xC2181A1F.toInt()
+            ROW_FILL = 0xDE2C2C31.toInt()
             SECONDARY_FILL = 0x7A1C1E24.toInt()
             SELECTED_FILL = 0xCC2A2E38.toInt()
             PRESSED_FILL = 0xD924272F.toInt()
