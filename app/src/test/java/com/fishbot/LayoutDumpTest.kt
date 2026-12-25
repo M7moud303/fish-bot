@@ -148,6 +148,14 @@ class LayoutDumpTest {
         org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
             .idleFor(java.time.Duration.ofMillis(400))
         val root = activity.deckPageForTest(index) ?: error("the deck is not holding page $index")
+        // A layout pass of its own: a deck page the harness never showed has no positions, which is
+        // why the first two files had every x, y, w and h at zero. Height is unspecified so a
+        // scroll host expands to its content instead of clipping at the viewport.
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        root.layout(0, 0, 1080, root.measuredHeight.coerceAtLeast(1920))
         val out = StringBuilder()
         out.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
         walkDeep(out, root, name, 0, "", d, 0, 0)
