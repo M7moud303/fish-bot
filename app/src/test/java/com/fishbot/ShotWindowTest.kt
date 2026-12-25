@@ -43,6 +43,63 @@ class ShotWindowTest {
     }
 
     @Test
+    fun theGalleryAndTheEventLevelInDaylight() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_DAY)
+
+        // An event with one taught step, so the event level has something to show.
+        val rowId = "day-check-row"
+        com.fishbot.store.EventRows.rename(app, rowId, "صف اليوم")
+        com.fishbot.store.EventRows.saveSteps(
+            app, rowId, "", com.fishbot.store.EventRows.KIND_PATH,
+            (0 until 2).map {
+                com.fishbot.record.EventRecorder.Step(
+                    "step-$it", android.graphics.Bitmap.createBitmap(40, 40, android.graphics.Bitmap.Config.ARGB_8888), 1
+                )
+            }
+        )
+
+        for ((activityClass, extra, name) in listOf(
+            Triple(
+                com.fishbot.ui.GalleryActivity::class.java, null, "window-gallery-day.png"
+            ),
+            Triple(
+                com.fishbot.ui.BrowseActivity::class.java,
+                android.content.Intent(app, com.fishbot.ui.BrowseActivity::class.java)
+                    .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowsePage.LEVEL_EVENT)
+                    .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_EVENT, rowId)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                "window-event-day.png"
+            )
+        )) {
+            val controller = if (extra == null) {
+                Robolectric.buildActivity(activityClass).create().start()
+            } else {
+                Robolectric.buildActivity(activityClass, extra).create().start()
+            }
+            val activity = controller.get()
+            val root = activity.window.decorView
+            var window: View? = null
+            fun find(v: View) {
+                if (v.javaClass.simpleName.contains("WindowFrame")) window = v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+            }
+            find(root)
+            val frame = window ?: root
+            frame.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            frame.layout(0, 0, 1080, 1920)
+            shot(frame, name)
+            activity.finish()
+        }
+    }
+
+    @Test
     fun theTreeWindowAtNightAndInDaylight() {
         val app = RuntimeEnvironment.getApplication()
         if (AccountStore.count(app) == 0) AccountStore.add(app)

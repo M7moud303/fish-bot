@@ -607,13 +607,19 @@ class SettingsPage(
                 TextView(this).apply {
                     text = label
                     IosTypography.apply(this, Style.BODY)
+                    // The chosen state is gold with ink on it, not a whiter white: at normal size
+                    // three white pills read as one, so a control carrying state in a fill that
+                    // close to its neighbours does not carry it at all.
                     setTextColor(
-                        getColor(
-                            if (chosen) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary
-                        )
+                        if (chosen) 0xFF3A2C0E.toInt()
+                        else getColor(dev.glasskit.R.color.secondary)
                     )
                     gravity = Gravity.CENTER
-                    background = Surface.button(this@SettingsPage, selected = chosen)
+                    background = if (chosen) {
+                        Surface.pill(this@SettingsPage, fill = 0xE6D4AF37.toInt())
+                    } else {
+                        Surface.button(this@SettingsPage, selected = false)
+                    }
                     setPadding(dp(10), dp(10), dp(10), dp(10))
                     isClickable = true
                     setOnClickListener {
