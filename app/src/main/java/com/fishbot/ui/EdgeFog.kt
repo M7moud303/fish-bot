@@ -258,6 +258,10 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
     /** Frees a capture this band took itself. A page's shared capture is not ours to recycle. */
     private fun recycleIfOurs(b: Bitmap?) {
         if (b == null || b.isRecycled) return
+        // Never free the two generations still on screen: the current one is being drawn and the
+        // previous one is still dissolving over it. A bitmap freed while a Canvas holds it is
+        // "Canvas: trying to use a recycled bitmap", which is a crash on a phone and not a warning.
+        if (b === bitmap || b === previous) return
         val shared = contentSource?.let { PageGlass.of(it)?.bitmap }
         if (b === shared) return
         b.recycle()
@@ -311,6 +315,9 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             return
         }
         val bmp = bitmap ?: return
+        // A capture freed between the refresh and this draw is skipped rather than drawn: one frame
+        // without the band is invisible, and drawing a freed bitmap is a crash.
+        if (bmp.isRecycled) return
         val loc = IntArray(2)
         getLocationInWindow(loc)
         val originLoc = IntArray(2)

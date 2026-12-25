@@ -65,6 +65,9 @@ class HomeActivity : Activity(), PageHost {
     /** The one word the capsule shows while the bot is working. */
     private lateinit var liveLabel: TextView
     private lateinit var stopMark: TextView
+
+    /** The banner's one line of numbers: events, steps, session images. */
+    private lateinit var countsLine: TextView
     private lateinit var badgeGlassA: GlassView
     private lateinit var badgeGlassB: GlassView
     private var badgeRes = 0
@@ -336,13 +339,10 @@ class HomeActivity : Activity(), PageHost {
         if (::cardOverlay.isInitialized && ::badge.isInitialized) {
             hoistCard(badge, resources.displayMetrics.density)
         }
-        // The two actions are the reason he opens the app, so they come first - the run button at
-        // the very top, the teach button under it, and the rest of the page below them.
-        root.addView(primaryActions())
-        // The two behaviours he keeps at hand, right under the run row: they are switches here and
-        // nowhere else now.
+        // The area above the list is for the switches and nothing else: the run row and the three
+        // stat tiles came off the page. The run is the banner's own tap and the أوتوبايليت cell,
+        // and the three numbers are the banner's line.
         root.addView(behaviourSwitches())
-        root.addView(metricsRow())
         // No standalone run row: an event is run from the events list like every other event, and
         // no event gets a row of its own. Navigation is the swipe, so there is no settings row
         // either - a row whose only job is to open another screen is a button we removed on purpose.
@@ -542,40 +542,6 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
-     * The bot's two jobs, in his order: start it, then teach it. The run button is first because
-     * starting is what he does most while training, and both are gold so they read as the reason
-     * the page exists rather than as two more cards.
-     */
-    private fun primaryActions(): LinearLayout {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            // Same edges as every other card: the action card is not inset.
-            setPadding(0, 0, 0, 0)
-        }
-        // One of the cards, not a special one: the same dark glass, the same width, the same
-        // height and the same gap as everything under it. Gold belongs to the 303 and nowhere else.
-        val autopilot = Rows.action(this, getString(R.string.home_run_autopilot), topMarginDp = 0) {
-            // The row says it starts the autopilot, so it has to start the session the autopilot
-            // runs in. It used to flip a flag that only an already-running capture ever reads and
-            // then say "the autopilot started" - the toast was the only thing that happened, and
-            // the flag was cleared again by the next stop.
-            if (CaptureService.running) {
-                com.fishbot.capture.CaptureService.setAutopilot(true)
-                Say.show(this@HomeActivity, "الأوتوبايلوت اشتغل على الجلسة اللي شغالة")
-            } else if (onBadgeTap()) {
-                // The session is being asked for; autopilot goes on when the consent comes back.
-                pendingAutopilot = true
-                Say.show(this@HomeActivity, "بيبدأ التصوير — والأوتوبايلوت هيشتغل مع الجلسة")
-            }
-            // Anything else (no accessibility, a failed safety check, a prompt already open) has
-            // already said why it did not start, and the autopilot is not claimed to be on.
-        }
-        // A plain row, like every other one: the gold belongs to the 303 card and to nothing else.
-        box.addView(autopilot)
-        return box
-    }
-
-    /**
      * A gold card floats: the page shows under its soft shadow, and the blur behind it reads as
      * depth under a pane rather than as paint on the page. Elevation only, so no row below moves.
      */
@@ -623,8 +589,9 @@ class HomeActivity : Activity(), PageHost {
         // The badge: the number in a small rounded rectangle that hugs the digits, state colour on
         // the edge. The height stays 64dp so nothing below it moves; the width follows the digits.
         badge = FrameLayout(this).apply {
+            // The slim banner: 76dp, the digits above and the three counts on one line under them.
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(64)
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(76)
             ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
@@ -683,7 +650,7 @@ class HomeActivity : Activity(), PageHost {
         // elevation lifts it off the page so it reads as floating rather than as one more row.
         badge.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(Rows.HEIGHT_DP)
+            dp(76)
         ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         badge.elevation = 9f * resources.displayMetrics.density
         // Glass, not a flat fill: the card shows a real blur of whatever is behind it, with the
@@ -722,6 +689,9 @@ class HomeActivity : Activity(), PageHost {
         }
         badgeRow.addView(wordmark)
         badgeRow.addView(stopMark)
+        // The digits move up off the centre line and the counts take the space under them: the
+        // banner is 76dp, so there is room for both without either one crowding the gold.
+        badgeRow.translationY = -dp(9).toFloat()
         // The capsule widens to say what the bot is doing, the way the island does: 303 alone at
         // rest, 303 plus one live word while it works. The tap stays the capture control.
         liveLabel = TextView(this).apply {
@@ -735,6 +705,22 @@ class HomeActivity : Activity(), PageHost {
         }
         badgeRow.addView(liveLabel)
         badge.addView(badgeRow)
+        // The three counts on one line under the digits, the way the frame has them: one muted line,
+        // middle-dot separated, and a dash where a number has never been recorded rather than a zero
+        // that reads as a measurement.
+        countsLine = TextView(this).apply {
+            // Dark on the gold, not the page's grey: the counts sit on the card's face, and grey on
+            // gold is the one place where a muted colour reads as missing rather than as quiet.
+            setTextColor(0xCC1A1508.toInt())
+            textSize = 10f
+            gravity = Gravity.CENTER
+            letterSpacing = 0.01f
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            ).apply { topMargin = dp(22) }
+        }
+        badge.addView(countsLine)
         // The card is a slab: its face is half a thickness above the view's centre, so content
         // centred in the view sits low on the face. The digits and the stop mark move up by that
         // half thickness and land on the face, which is the surface they are drawn on.
@@ -775,27 +761,6 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** Three figures, all of them counted: taught rows, taught steps, and whether capture is live. */
-    private fun metricsRow(): LinearLayout {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-        }
-        row.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(Rows.GAP_DP) }
-
-        val steps = rows.sumOf { it.path.size }
-        row.addView(metric("${rows.size}", "الأحداث"), weight())
-        row.addView(metric("$steps", getString(R.string.home_metrics_steps)), weight())
-        metricCapture = metric("${LiveStatus.framesThisSession()}", getString(R.string.home_metrics_frames_session))
-        row.addView(metricCapture, weight())
-        return row
-    }
-
-    /**
-     * The one row material, the same drawable the settings page wears: same fill, same radius, same
-     * hairline, no shadow - so nothing can spill over the row above it.
-     */
     private fun surface(): android.graphics.drawable.Drawable = Surface.row(this)
 
     /** A control: one step lighter than a readout, so "this opens something" reads at a glance. */
@@ -1783,6 +1748,14 @@ class HomeActivity : Activity(), PageHost {
     /** The one place the state is written, called on every tick and after every change. */
     private fun renderStatus() {
         if (!::wordmark.isInitialized) return
+        if (::countsLine.isInitialized) {
+            // Three numbers on one line, the way the frame has them. A dash where nothing has been
+            // recorded yet: a zero there reads as a measurement, and nothing has been measured.
+            val steps = rows.sumOf { it.path.size + it.play.size }
+            val images = CaptureService.savedFrames
+            countsLine.text = "${rows.size} أحداث · $steps خطوات · " +
+                (if (images > 0) "$images صور" else "— صور")
+        }
         val lines = LiveStatus.lines()
         val flow = CaptureService.flowStatus
         val running = CaptureService.running || flow.isNotBlank()
