@@ -66,7 +66,11 @@ object Surface {
     /** The selected segment of a segmented control: the same body, fuller. */
     private var SELECTED_FILL = 0xCC2A2E38.toInt()
     // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
-    private val RIM_TOP = 0x3DFFFFFF
+    // A disc in daylight: the ring was 24% white, which is nothing on a white card, so the state
+    // control on every permission card vanished when the cards turned. The day ring is ink.
+    private val RIM_TOP = if (day) 0x33000000 else 0x3DFFFFFF
+    /** The disc's own fill in daylight, so a plain holder is not white on white. */
+    private val DISC_FILL_DAY = 0xFFE6EAEF.toInt()
     // The bottom edge used to be the same white at 8%, which is invisible against a dark page: the
     // surface then has a lit top and no bottom, so it reads as a hole cut in the screen rather than
     // as an object standing on it. The bottom is now a dark line - the edge turning away from the
@@ -324,7 +328,11 @@ object Surface {
         // In glass mode a card is the tint, not a dark fill. A fill only survives when it is an
         // accent (the gold), a state (pressed) or a colour the caller means (a dot).
         val plain = fill == ROW_FILL || fill == SECONDARY_FILL || fill == PANEL_FILL
-        val body = if (glass && plain) 0 else fill
+        val body = when {
+            isDisc && day && plain -> DISC_FILL_DAY
+            glass && plain -> 0
+            else -> fill
+        }
         // Daylight: the card is one value, not a lit ramp. Darkening the bottom of a white card by
         // 14% turned it mid-grey, which is what made a dark label read as light on it - and the
         // same number is what every grey card on every day page was made of.
