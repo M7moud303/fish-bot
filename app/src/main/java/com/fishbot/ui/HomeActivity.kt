@@ -582,15 +582,9 @@ class HomeActivity : Activity(), PageHost {
     private fun preconditions(): LinearLayout? {
         data class Missing(val label: String, val fix: () -> Unit)
         val missing = ArrayList<Missing>()
-        if (!com.fishbot.capture.BubbleControl.accessibilityOn(this)) {
-            missing.add(
-                Missing("خدمة Accessibility مقفولة — دوس تفتحها") {
-                    com.fishbot.capture.BubbleControl.askFor(
-                        this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
-                    )
-                }
-            )
-        }
+        // Accessibility is not listed here: it has one row in the «متقدم» card that carries its
+        // state and opens the setting. Two rows leading to the same screen said the same thing
+        // twice and made it look like two different problems.
         if (!android.provider.Settings.canDrawOverlays(this)) {
             missing.add(
                 Missing("الظهور فوق التطبيقات مش مفعّل — دوس تفتحه") {
@@ -1929,11 +1923,26 @@ class HomeActivity : Activity(), PageHost {
             val shared = runCatching { com.fishbot.record.LedgerShare.share(this) }.getOrElse { false }
             if (!shared) android.widget.Toast.makeText(this, "مفيش سجل تشغيل لسه", android.widget.Toast.LENGTH_LONG).show()
         })
-        card.addView(Rows.action(this, "إعدادات Accessibility", "مكان تشغيل الخدمة اللي البوت بيقرأ بيها") {
-            runCatching {
-                startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        // One row, and it carries the state: «مقفولة» is the thing he needs to see, not a second
+        // row saying the same thing somewhere else. Pressing it goes where both rows used to go.
+        val a11yOn = com.fishbot.capture.BubbleControl.accessibilityOn(this)
+        card.addView(
+            Rows.action(
+                this,
+                "خدمة Accessibility",
+                if (a11yOn) "مفتوحة — البوت بيقرأ الشاشة" else "مقفولة — دوس تفتحها"
+            ) {
+                if (a11yOn) {
+                    runCatching {
+                        startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                } else {
+                    com.fishbot.capture.BubbleControl.askFor(
+                        this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
+                    )
+                }
             }
-        })
+        )
         return card
     }
 
