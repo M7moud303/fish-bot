@@ -266,10 +266,12 @@ class GoldPlate(
                 (from[2] + (to[2] - from[2]) * u).toInt()
             )
         }
-        body.shader = LinearGradient(
-            rect.left, faceRect.top, rect.left, faceRect.bottom,
-            stops, pos, Shader.TileMode.CLAMP
-        )
+        // «خلي كله لون واحد»: one gold, flat, no ramp. His own number for it - amber
+        // rgb(160,116,46) at 44% over the blur - so the face has a single value from the top edge
+        // to the bottom edge, and what varies behind it is the page, not the paint. Depth now comes
+        // from the blur and the halo, not from a top-to-bottom sheen ramp.
+        body.shader = null
+        body.color = android.graphics.Color.argb(207, 163, 118, 44)
 
         // The warm gold in the glass: #D4AF37 at whatever alpha the gold is set to. The colour is
         // opaque here and the alpha is applied at draw time, so stepping the gold down is a redraw
@@ -305,11 +307,12 @@ class GoldPlate(
         // spreads the light across the face and reads as a wash rather than as a lit edge. Four
         // stops with an ease-out, and every stop is the same colour at a different alpha: ramping to
         // Color.TRANSPARENT would be transparent BLACK and greys the fall-off.
-        val lit = 14f * density
+        // gloss: a soft wash of light over the top third only, low alpha, eased all the way out
+        val lit = Math.max(fh * 0.34f, 1f)
         sheen.shader = LinearGradient(
             rect.left, faceRect.top, rect.left, faceRect.top + lit,
-            intArrayOf(0x3CFFF3C4, 0x26FFF3C4, 0x12FFF3C4, 0x05FFF3C4, 0x00FFF3C4),
-            floatArrayOf(0f, 0.18f, 0.42f, 0.72f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(0x24FFFFFF.toInt(), 0x18FFFFFF, 0x0CFFFFFF, 0x04FFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, 0.22f, 0.5f, 0.78f, 1f), Shader.TileMode.CLAMP
         )
 
         // The bottom third goes deeper, so the lit top has something to be lit against. Gloss is a

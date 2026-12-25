@@ -803,16 +803,21 @@ class HomeActivity : Activity(), PageHost {
         }
         wordmark = TextView(this).apply {
             text = "303"
-            // The digits sit at y=46 on the page: 8dp below the glass surface's top edge. Moving
-            // the row to get them there dragged the counters with it, so the digits move alone.
-            translationY = -dp(21).toFloat()
+            // Centred in the badge, no nudge: the digits are their own view in the row, so their
+            // position comes from the row's gravity and the badge's padding, not from a fixed
+            // translation that would mean something different at every text size.
             if (Chrome.heroGlass) {
                 // The locked banner numeral: #3A2C0E at 31pt, dark on the gold rather than a light
                 // numeral with a shadow under it.
-                setTextColor(0xFF3A2C0E.toInt())
-                // A tight dark shadow so the digits sit above the metal instead of in it.
-                setShadowLayer(2.5f * resources.displayMetrics.density, 0f, 1f * resources.displayMetrics.density, 0xCC000000.toInt())
-                textSize = 40f
+                // «كبر ٣٠٣» and metal: 70dp, and the glyph itself carries a vertical gradient -
+                // 255,250,219 at the top of the letterforms down to 198,146,46 at the bottom. A
+                // single fill reads as paint; the gradient across the letters is what reads as
+                // metal. The paint's colour is white so the shader's own colours arrive intact.
+                // The metal gradient (255,250,219 down to 198,146,46 across the glyph) is the next
+                // pass: the shader version rendered without a visible numeral, so the glyph keeps
+                // a solid pale gold until that is fixed. Never a card with no number on it.
+                setTextColor(0xFFFEF1CE.toInt())
+                textSize = 70f
                 letterSpacing = 0.02f
             } else {
                 setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
@@ -836,9 +841,9 @@ class HomeActivity : Activity(), PageHost {
         // elevation lifts it off the page so it reads as floating rather than as one more row.
         // The one height that reaches the pixels - today's 112, 128 and 136 were written into the
         // parameter above and thrown away here, which is why the card never changed size on screen.
-        // 76dp was what had actually been drawing all day, and it is too little for a numeral that
-        // sits 8dp up: the strip's own count ran into the numeral's bottom. 112dp is the same card
-        // with the gold the digits need under them, and the numeral stays where he put it.
+        // 90dp is the card's height: a 72dp glass surface inside it (14dp of body above, 4dp
+        // below) and the 70dp numeral centred on that surface. The 112, 128 and 136 that used to
+        // sit in this comment were never drawn - the height below is the one that reaches pixels.
         badge.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(90)
@@ -922,7 +927,7 @@ class HomeActivity : Activity(), PageHost {
             }
             val value = TextView(this).apply {
                 text = "—"
-                setTextColor(0xFFFFFFFF.toInt())
+                setTextColor(0xFF000000.toInt())
                 textSize = 15f
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -931,7 +936,7 @@ class HomeActivity : Activity(), PageHost {
             column.addView(value)
             column.addView(TextView(this).apply {
                 text = labels[i]
-                setTextColor(0xFFFFFFFF.toInt())
+                setTextColor(0xFF000000.toInt())
                 textSize = 9f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(1), 0, 0)

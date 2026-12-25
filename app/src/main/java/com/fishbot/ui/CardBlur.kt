@@ -116,7 +116,10 @@ object CardBlur {
      * It stays as a switch rather than being deleted, because the one thing that would bring the
      * letters back is the floor not being opaque, and this is the number to reach for if it does.
      */
-    private const val SCRIM_ALPHA = 0x00
+    // «لازم يبان بلور»: the sheet was fully off, so nothing behind the card showed and the face
+    // read as paint. It is on now, light enough that the rows still read as a shape under the
+    // amber rather than as a flat fill: 20% black over the capture.
+    private const val SCRIM_ALPHA = 0x33
 
     /**
      * The blurred body, clipped to the card's own corner in its own draw pass. The card's
