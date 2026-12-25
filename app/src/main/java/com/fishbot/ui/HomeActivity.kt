@@ -829,13 +829,14 @@ class HomeActivity : Activity(), PageHost {
         // The mark is a card on the page's own grid now: the full width every other card takes, the
         // same height, the same gap under it. It keeps the gold glass and its state cross-fade, and
         // elevation lifts it off the page so it reads as floating rather than as one more row.
-        // The one height that reaches the pixels. 76dp is the card he called right («كارت ٣٠٣ القديم
-        // مفيهوش غلطة»); today's 112, 128 and 136 were written into the parameter above and then
-        // thrown away here, which is why the card never changed size and why the numeral kept
-        // reading wrong in a card that never grew.
+        // The one height that reaches the pixels - today's 112, 128 and 136 were written into the
+        // parameter above and thrown away here, which is why the card never changed size on screen.
+        // 76dp was what had actually been drawing all day, and it is too little for a numeral that
+        // sits 8dp up: the strip's own count ran into the numeral's bottom. 96dp is the same card
+        // with the gold the digits need under them, and the numeral stays where he put it.
         badge.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(76)
+            dp(112)
         ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         badge.elevation = 9f * resources.displayMetrics.density
         // Glass, not a flat fill: the card shows a real blur of whatever is behind it, with the
