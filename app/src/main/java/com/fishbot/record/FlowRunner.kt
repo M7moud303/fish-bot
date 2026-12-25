@@ -437,6 +437,12 @@ class FlowRunner(
                         try {
                             Bitmap.createScaledBitmap(screen, before.width, before.height, false)
                         } catch (e: Throwable) {
+                            // The comparison below needs this frame at the size of the one before
+                            // the tap. Without it the "did the tap land" evidence silently does not
+                            // happen, so the failure is said out loud rather than read as "no
+                            // change".
+                            log("frame could not be scaled for the tap check: " +
+                                "${e.javaClass.simpleName}: ${e.message}")
                             null
                         }
                     }
@@ -517,12 +523,21 @@ class FlowRunner(
                     // here would be the one line that cannot calibrate the case it exists for - a
                     // step that has started failing. The threshold is zero because the question is
                     // what the best placement scored, not whether it was good enough.
+                    var probeFailed = false
                     val near = try {
                         find(TemplateMatcher.Screen(screen), reference, mask, 0.0)
                     } catch (e: Throwable) {
+                        // A probe that throws measured nothing. Recording it as "timeout" would
+                        // count as a miss in AttemptHistory and push a good step's threshold up, or
+                        // bench it, on evidence that was never taken - so it says so instead.
+                        probeFailed = true
+                        log("the timeout probe could not run: ${e.javaClass.simpleName}: ${e.message}")
                         null
                     }
-                    onAttempt?.invoke(event.id, step.id, stepRetries + 1, near, step.threshold, nowMs - stepStartedAt, "timeout")
+                    onAttempt?.invoke(
+                        event.id, step.id, stepRetries + 1, near, step.threshold,
+                        nowMs - stepStartedAt, if (probeFailed) "unmeasured" else "timeout"
+                    )
                     stepRetries++
                     if (stepRetries > MAX_STEP_RETRIES) {
                         abort("الخطوة ${step.id} مش اتطابقت — وقفت بدل ما أخمّن")

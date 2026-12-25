@@ -802,23 +802,39 @@ class CaptureService : Service() {
             // profile's assets and events/ only. Without this the autopilot played the shipped
             // flow and none of his own rows - it looked like it worked and never played a thing he
             // taught.
-            val taught = try {
-                // A benched row has failed three runs in a row and waits for a fresh teach; the
-                // rest of the app already treats it that way, so the autopilot must not put it back
-                // in front of the game on its own.
+            // His rows, read once and guarded. A read that fails is not an empty list: empty means
+            // he has taught nothing, and the shipped flow is then the flow. A read that threw means
+            // the app cannot see what he taught, and carrying on would play the shipped flow
+            // instead of his rows - the bot doing something he did not ask for, with one line in
+            // log.txt to explain it. So the run stops here and says why, once: flowTried is already
+            // set above, so this is not retried every frame.
+            val rows = try {
                 EventRows.list(this)
-                    .filter { !it.benched }
-                    .flatMap { row -> listOfNotNull(row.autoPathEvent, row.autoPlayEvent) }
             } catch (e: Throwable) {
-                log("مش قادر أقرأ المسارات المتعلمة: ${e.message}")
-                emptyList()
+                val why = "المسارات المتعلمة مش مقروءة — وقفت"
+                log("$why: ${e.javaClass.simpleName}: ${e.message}")
+                SafetyLog.write(
+                    this,
+                    "run stopped: the taught rows could not be read: ${e.javaClass.simpleName}: ${e.message}"
+                )
+                LiveStatus.onRefusal(why)
+                TapGate.close(why)
+                return
             }
+            // A benched row has failed three runs in a row and waits for a fresh teach; the rest of
+            // the app already treats it that way, so the autopilot must not put it back in front of
+            // the game on its own.
+            val taught = rows
+                .filter { !it.benched }
+                .flatMap { row -> listOfNotNull(row.autoPathEvent, row.autoPlayEvent) }
             // One row he picked by hand, or the whole flow. A picked row is a single run: it plays
             // its way in and its steps, and then the run stops instead of scanning for the next
             // thing on the screen. The choice is cleared as soon as that run ends, so an unattended
             // run after it is the ordinary one again.
             val picked = config.runEvent.trim()
-            val pickedRow = if (picked.isBlank()) null else EventRows.list(this).firstOrNull { it.id == picked }
+            // The same list, not a second read: a second read that threw here would escape into
+            // the frame handler and be reported as a frame that failed to save.
+            val pickedRow = if (picked.isBlank()) null else rows.firstOrNull { it.id == picked }
             if (picked.isNotBlank() && pickedRow == null) {
                 log("الحدث المختار مش موجود — رجعت للمسارات كلها")
                 BotConfigLoader.setRunEvent(this, "")

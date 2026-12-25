@@ -77,6 +77,15 @@ object BotConfigLoader {
         val o = try {
             JSONObject(text)
         } catch (e: Throwable) {
+            // This used to fall back to the shipped defaults in silence, so his own settings were
+            // simply gone from the next run with nothing anywhere saying why. Say why. The file is
+            // left as it is, not rewritten: it is the only copy of what he set, and a parse failure
+            // is often one bad character that can still be read by hand.
+            SafetyLog.write(
+                context,
+                "config: config.json did not parse (${e.javaClass.simpleName}: ${e.message}); " +
+                    "this run uses the shipped defaults and the file was left untouched"
+            )
             return d
         }
         return BotConfig(
@@ -245,7 +254,14 @@ object BotConfigLoader {
         val text = readWritableCatchLimits(context) ?: readAsset(context, "catch_limits.json") ?: return defaultCatchLimits()
         val root = try {
             JSONObject(text)
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            // Same silence, and worse here: every catch limit he typed would come back as the
+            // placeholder table with no sign that his edits were still on disk.
+            SafetyLog.write(
+                context,
+                "config: catch_limits.json did not parse (${e.javaClass.simpleName}: ${e.message}); " +
+                    "the limits shown are the placeholders and the file was left untouched"
+            )
             return defaultCatchLimits()
         }
         val arr = root.optJSONArray("rows") ?: return defaultCatchLimits()
