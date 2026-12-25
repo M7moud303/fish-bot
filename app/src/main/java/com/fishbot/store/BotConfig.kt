@@ -21,20 +21,15 @@ data class FishEntry(
 /** Every tunable number of the spear-fishing event, read from assets/config.json. */
 data class BotConfig(
     val maxDepth: Int = 560,
-    val avoidUntilDepth: Int = 300,
     val ignoreFirstMeters: Int = 15,
     val catchLimit: Int = MIN_CATCH_LIMIT,
     val seats: Int = 5,
-    val seatStartDepth: Int = 15,
     val tapDurationMs: Long = 60L,
     val swipeDurationMs: Long = 300L,
     val frameSaveEveryMs: Long = 3000L,
     val matchThreshold: Double = 0.82,
-    val fishTableFile: String = "fish.json",
     /** Runs the profile's event flow. Off until the profile has real step images. */
     val autopilot: Boolean = false,
-    /** Logs every action without tapping. On by default: watch it before it acts. */
-    val monitorMode: Boolean = true,
     /** Empty runs every event found on the screen; otherwise only this event id. */
     val runEvent: String = "",
     /**
@@ -101,18 +96,14 @@ object BotConfigLoader {
         }
         return BotConfig(
             maxDepth = o.optInt("maxDepth", d.maxDepth),
-            avoidUntilDepth = o.optInt("avoidUntilDepth", d.avoidUntilDepth),
             ignoreFirstMeters = o.optInt("ignoreFirstMeters", d.ignoreFirstMeters),
             catchLimit = o.optInt("catchLimit", d.catchLimit),
             seats = o.optInt("seats", d.seats),
-            seatStartDepth = o.optInt("seatStartDepth", d.seatStartDepth),
             tapDurationMs = o.optLong("tapDurationMs", d.tapDurationMs),
             swipeDurationMs = o.optLong("swipeDurationMs", d.swipeDurationMs),
             frameSaveEveryMs = o.optLong("frameSaveEveryMs", d.frameSaveEveryMs),
             matchThreshold = o.optDouble("matchThreshold", d.matchThreshold),
-            fishTableFile = o.optString("fishTableFile", d.fishTableFile).ifBlank { d.fishTableFile },
             autopilot = o.optBoolean("autopilot", d.autopilot),
-            monitorMode = o.optBoolean("monitorMode", d.monitorMode),
             runEvent = o.optString("runEvent", d.runEvent),
             theme = o.optString("theme", d.theme)
                 .takeIf { it in setOf(BotConfig.THEME_AUTO, BotConfig.THEME_NIGHT, BotConfig.THEME_DAY) }
@@ -126,12 +117,6 @@ object BotConfigLoader {
         return writeConfigValue(context, "frameSaveEveryMs", intervalMs)
     }
 
-    /** Save the catch limit the bot counts against. */
-    fun setCatchLimit(context: Context, limit: Int): Boolean {
-        val value = limit.coerceIn(BotConfig.MIN_CATCH_LIMIT, BotConfig.MAX_CATCH_LIMIT)
-        return writeConfigValue(context, "catchLimit", value)
-    }
-
     /**
      * The one row he picked to run on its own, or blank for the normal flow.
      *
@@ -141,6 +126,16 @@ object BotConfigLoader {
      */
     fun setRunEvent(context: Context, rowId: String): Boolean =
         writeConfigValue(context, "runEvent", rowId)
+
+    /**
+     * Autopilot as he left it: on or off, surviving the app being closed.
+     *
+     * The switch used to set only the runtime flag, which dies with the process, so autopilot came
+     * back off on every launch while the config still held whatever it had been shipped with. The
+     * config is the record now, and the service reads it when it starts.
+     */
+    fun setAutopilot(context: Context, on: Boolean): Boolean =
+        writeConfigValue(context, "autopilot", on)
 
     /** Saves the window theme. Anything but the three states is refused, not stored. */
     fun setTheme(context: Context, theme: String): Boolean {
@@ -180,16 +175,6 @@ object BotConfigLoader {
         false
     }
 
-    /**
-     * Turn the element exception on or off - the writer, not a control he has.
-     *
-     * Nothing calls this. It was written for a settings switch that does not exist yet, and the
-     * comment that used to sit here said the settings page calls it, which was never true. When the
-     * page unfreezes, the switch calls this and this is the only writer that should.
-     */
-    fun setElementException(context: Context, on: Boolean): Boolean =
-        writeConfigValue(context, "elementException", on)
-
     /** True until the user has changed this value through the app. */
     fun isSettingDefault(context: Context, key: String): Boolean {
         return try {
@@ -205,7 +190,7 @@ object BotConfigLoader {
     fun setNumericSetting(context: Context, key: String, value: Double): Boolean {
         val stored: Any = when (key) {
             "maxDepth" -> value.toInt().takeIf { value == it.toDouble() && it in 1..10000 } ?: return false
-            "avoidUntilDepth", "ignoreFirstMeters", "seatStartDepth" ->
+            "ignoreFirstMeters" ->
                 value.toInt().takeIf { value == it.toDouble() && it in 0..10000 } ?: return false
             "seats" -> value.toInt().takeIf { value == it.toDouble() && it in 1..100 } ?: return false
             "tapDurationMs" -> value.toLong().takeIf { value == it.toDouble() && it in 1L..5000L } ?: return false
@@ -232,41 +217,6 @@ object BotConfigLoader {
         true
     } catch (_: Throwable) {
         false
-    }
-
-    /** Edit both values in one placeholder row, validating that reference levels remain unique. */
-    fun setCatchLimitRow(context: Context, oldUpgrades: Int, upgrades: Int, limit: Int): Boolean {
-        return try {
-            if (oldUpgrades !in 0..100 || upgrades !in 0..100 ||
-                limit !in BotConfig.MIN_CATCH_LIMIT..BotConfig.MAX_CATCH_LIMIT
-            ) return false
-            val file = File(context.filesDir, "catch_limits.json")
-            val source = if (file.isFile) file.readText() else readAsset(context, "catch_limits.json") ?: return false
-            val root = JSONObject(source)
-            val rows = root.optJSONArray("rows") ?: return false
-            var target: JSONObject? = null
-            for (i in 0 until rows.length()) {
-                val row = rows.optJSONObject(i) ?: continue
-                val existing = row.optInt("upgrades", -1)
-                if (existing == oldUpgrades) target = row
-                else if (existing == upgrades) return false
-            }
-            val row = target ?: return false
-            row.put("upgrades", upgrades)
-            row.put("limit", limit)
-            val oldEdited = root.optJSONArray("editedUpgrades") ?: JSONArray()
-            val edited = JSONArray()
-            for (i in 0 until oldEdited.length()) {
-                val value = oldEdited.optInt(i, -1)
-                if (value != oldUpgrades && value != upgrades) edited.put(value)
-            }
-            edited.put(upgrades)
-            root.put("editedUpgrades", edited)
-            file.writeJsonAtomic(root.toString(2))
-            true
-        } catch (_: Throwable) {
-            false
-        }
     }
 
     /**

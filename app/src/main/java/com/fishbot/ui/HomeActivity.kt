@@ -517,6 +517,9 @@ class HomeActivity : Activity(), PageHost {
                     } else if (onBadgeTap()) {
                         pendingAutopilot = true
                     }
+                    // The config is the record: the runtime flag dies with the process, so a
+                    // switch that only set that came back off on every launch.
+                    com.fishbot.store.BotConfigLoader.setAutopilot(this, !pilot)
                     build()
                 }),
                 "تسجيل تلقائي" to (auto to {
@@ -1855,7 +1858,6 @@ class HomeActivity : Activity(), PageHost {
         numeric("مدة السحب", "swipeDurationMs", cfg.swipeDurationMs.toDouble(), "مللي ثانية")
         numeric("أقصى عمق", "maxDepth", cfg.maxDepth.toDouble(), "بكسل")
         numeric("المقاعد", "seats", cfg.seats.toDouble(), "مقعد")
-        numeric("تجاهل أول", "ignoreFirstMeters", cfg.ignoreFirstMeters.toDouble(), "متر")
         numeric("حد المطابقة", "matchThreshold", cfg.matchThreshold, "0-1")
         numeric("حد الصيد", "catchLimit", cfg.catchLimit.toDouble(), "صورة")
 

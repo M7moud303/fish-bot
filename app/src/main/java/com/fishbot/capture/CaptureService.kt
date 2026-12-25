@@ -512,6 +512,9 @@ class CaptureService : Service() {
         costMs = 0L
 
         config = BotConfigLoader.load(this)
+        // Autopilot as he left it: the switch writes the config now, and this is where the record
+        // is read back, so the choice survives the process dying.
+        autopilotEnabled = config.autopilot
         frameSaveEveryMs = config.frameSaveEveryMs
         activeService = this
         log("config: maxDepth=${config.maxDepth} seats=${config.seats} frameSaveEveryMs=${config.frameSaveEveryMs}")

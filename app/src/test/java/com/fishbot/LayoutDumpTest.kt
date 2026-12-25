@@ -142,6 +142,11 @@ class LayoutDumpTest {
             org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
                 .idleFor(java.time.Duration.ofMillis(1200))
         }
+        // The deck builds its second page from a post that the harness never drains, so ask for it
+        // directly before reading: an empty slot is why the first attempts wrote home's tree.
+        activity.buildEventsPageForTest()
+        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+            .idleFor(java.time.Duration.ofMillis(400))
         val root = activity.deckPageForTest(index) ?: error("the deck is not holding page $index")
         val out = StringBuilder()
         out.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
