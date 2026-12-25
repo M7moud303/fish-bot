@@ -1465,12 +1465,11 @@ class HomeActivity : Activity(), PageHost {
     fun debugPageCount(): Int = listOf(browsePage).count { it != null }
 
     /**
-     * Builds «الأحداث والأوضاع» into the deck's second slot, once, after home's first frame.
+     * Tells the deck that home is the only page it has.
      *
-     * It is a page of the deck, not a window: the swipe he already uses walks home -> الأحداث
-     * والأوضاع -> الصور المسجلة, which is the three screens the app has. The settings page that
-     * used to live in this slot is gone - its content is on home as cards - so nothing lands on an
-     * empty slot and no page has to be built before the deck can be dragged.
+     * «الغي اي صفحه مع الرئيسيه»: there is no swipe to a second screen any more, and no gallery
+     * page behind it - image recording was removed. Every other screen is a window opened from a
+     * door on home, so the deck is marked ready with one page and nothing to drag into.
      */
     private fun buildEventsPage() {
         val d = deck ?: return

@@ -18,8 +18,8 @@ import android.widget.TextView
  * first, each carrying the time, the event and step, the score it got, where on the screen it was,
  * and how it ended - enough to follow a run by reading it.
  *
- * Nothing is stored: «خليه يعرض لايف و خلاص و مبيحفظش حاجة». The pictures he keeps are the ones
- * «تسجيل الصور» writes, at the speed «سرعة الحفظ» sets, and that path is untouched.
+ * Nothing is stored and nothing is recorded: image recording was removed from the app, so there is
+ * no saved-frames gallery and no save rate to point at. The ledger line is the whole record.
  *
  * Material: cards, buttons and the page background are glass with body and depth and ZERO
  * darkening tint - only the blur and the emboss - and nothing is drawn over the text.
