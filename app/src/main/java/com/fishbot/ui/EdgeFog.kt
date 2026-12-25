@@ -335,7 +335,10 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
         val layer = canvas.saveLayer(0f, 0f, w.toFloat(), h.toFloat(), null)
         // Cut the band's top corners at the card's radius before anything is drawn, so the blur, the
         // lift and the mask are all shaped by the same curve and no square corner can show.
-        if (topEdge && cornerRadiusPx > 0f && cardBottomPx <= 0f) {
+        // Clipped in BOTH cases. The rounded clip used to run only when the band did not know the
+        // card's bottom - which is home - so the one page that does tell it, settings, was the one
+        // page whose band kept its square corners and showed them a few pixels outside the gold card.
+        if (topEdge && cornerRadiusPx > 0f) {
             val r = cornerRadiusPx.coerceAtMost(h / 2f)
             clipPath.reset()
             clipPath.addRoundRect(
