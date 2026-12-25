@@ -991,9 +991,12 @@ class HomeActivity : Activity(), PageHost {
         // label has to land 8dp below the surface top, which is y=46 on the page.
         // Baseline at 42dp from the card's top edge: the row sits at the badge's 14dp padding, so
         // it moves by (42 - 14) minus the glyph's ascent, read from the paint rather than guessed.
-        // No padding on the card now, so the baseline at 42dp from the card's top is 42 plus the
-        // (negative) ascent.
-        badgeRow.translationY = dp(42) + wordmark.paint.fontMetrics.ascent
+        // No padding on the card now, so the baseline is measured from the card's own top edge.
+        // 16dp, not 42: with the inset gone the numeral rendered 26dp lower than this number asked
+        // for (its glyph bottom landed at 73.7dp from the card's top edge, measured on the frame),
+        // which put «10» straight on top of the «0». 42 - 26 = 16 puts the glyph bottom at 48dp and
+        // leaves the counters, pinned to the card's bottom edge, 12dp of air under it.
+        badgeRow.translationY = dp(16) + wordmark.paint.fontMetrics.ascent
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true
