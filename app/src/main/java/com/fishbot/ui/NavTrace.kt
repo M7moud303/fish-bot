@@ -92,7 +92,9 @@ object NavTrace {
         val actualMs: Long,
         val frames: Int,
         val worstGapMs: Long,
-        val restarts: Int
+        val restarts: Int,
+        /** The finger's speed at the moment it lifted, in pixels per second, or 0 for a tap. */
+        val releaseVelocity: Float
     ) {
         val atNs: Long = System.nanoTime()
 
@@ -127,6 +129,7 @@ object NavTrace {
         frames: Int,
         worstGapMs: Long,
         restarts: Int,
+        releaseVelocity: Float = 0f,
         gaps: List<Gap> = emptyList()
     ) {
         if (!enabled) return
@@ -139,7 +142,8 @@ object NavTrace {
         }
         synchronized(deckMoves) {
             val move = DeckMove(
-                fromPage, toPage, source, plannedMs, actualMs, frames, worstGapMs, restarts
+                fromPage, toPage, source, plannedMs, actualMs, frames, worstGapMs, restarts,
+                releaseVelocity
             )
             move.worst = gaps.sortedByDescending { it.ms }.take(5)
             deckMoves.addLast(move)
@@ -510,6 +514,22 @@ object NavTrace {
         sb.appendLine("")
         sb.appendLine("--- إطارات الصفحة الحالية (UiFrames) ---")
         sb.appendLine(UiFrames.summary().ifEmpty { "مفيش عينات كفاية" })
+        val since = UiFrames.sinceReset()
+        if (since.isNotEmpty()) sb.appendLine(since)
+        return sb.toString()
+    }
+
+    /**
+     * What this move cost, on one line after the timing: the throw that caused it.
+     *
+     * ASCII only. It is a diagnostic line that goes through a patch and a report, and a label that
+     * arrives as question marks is worse than a label in the wrong language.
+     */
+    private fun cost(m: DeckMove): String {
+        val sb = StringBuilder()
+        if (m.releaseVelocity != 0f) {
+            sb.append(" | throw ").append(Math.round(kotlin.math.abs(m.releaseVelocity))).append(" px/s")
+        }
         return sb.toString()
     }
 
@@ -521,7 +541,7 @@ object NavTrace {
         return "$index) $time  صفحة ${m.fromPage} → ${m.toPage}  [${m.source.label}]  " +
             "${m.actualMs} مللي (مخطط ${m.plannedMs}) · فريمات ${m.frames}/${m.plannedFrames} " +
             "(${"%.2f".format(Locale.US, ratio)}×) · أسوأ فجوة ${m.worstGapMs} مللي" + restarts +
-            if (m.worst.isEmpty()) "" else "\n     " + m.worst.joinToString(" · ") {
+            if (m.worst.isEmpty()) cost(m) else "\n     " + cost(m) + m.worst.joinToString(" \u00b7 ") {
                 "فريم ${it.frame} ${it.ms}مللي عند ${"%.2f".format(Locale.US, it.progress)}"
             }
     }

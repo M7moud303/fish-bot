@@ -501,6 +501,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                         frames = frames,
                         worstGapMs = worstGap,
                         restarts = restarts,
+                        releaseVelocity = releaseVelocity,
                         gaps = gaps
                     )
                     if (to > 0f) onOpened?.invoke() else onClosed?.invoke()

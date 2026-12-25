@@ -18,6 +18,17 @@ object UiFrames {
     private var lastFrame = 0L
     private var running = false
 
+    /**
+     * The worst frame and the count of bad ones since this page came up.
+     *
+     * The ring only holds the last five seconds, which is not long enough for the thing that
+     * matters: he scrolls home, then walks to the page that shows the numbers, and by the time he
+     * gets there the scroll has rolled out of the ring. These two survive the page change, so the
+     * question "what did that scroll cost" still has an answer when he arrives.
+     */
+    private var worstSinceReset = 0L
+    private var overSinceReset = 0
+
     private val callback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
             if (!running) return
@@ -29,6 +40,8 @@ object UiFrames {
                     samples[cursor] = ms
                     cursor = (cursor + 1) % CAPACITY
                     if (count < CAPACITY) count++
+                    if (ms > worstSinceReset) worstSinceReset = ms
+                    if (ms > 32) overSinceReset++
                 }
             }
             lastFrame = frameTimeNanos
@@ -44,6 +57,9 @@ object UiFrames {
         if (running) return
         running = true
         lastFrame = 0L
+        // A fresh look starts here, so a scroll he does now is not hidden by one from an hour ago.
+        worstSinceReset = 0L
+        overSinceReset = 0
         Choreographer.getInstance().postFrameCallback(callback)
     }
 
@@ -56,7 +72,20 @@ object UiFrames {
     fun reset() {
         count = 0
         cursor = 0
+        worstSinceReset = 0L
+        overSinceReset = 0
     }
+
+    /**
+     * The worst frame and how many went over 32ms since this page came up.
+     *
+     * Plain ASCII on purpose: it is a diagnostic line, and a diagnostic line that arrives as
+     * question marks through a patch is worse than no line at all.
+     */
+    fun sinceReset(): String =
+        if (worstSinceReset <= 0L) ""
+        else "since reset: worst " + worstSinceReset + "ms, " + overSinceReset + " frames over 32ms"
+
 
     /** p50 / p95 / worst of the last frames, in milliseconds. Empty until a few frames are in. */
     fun summary(): String {
