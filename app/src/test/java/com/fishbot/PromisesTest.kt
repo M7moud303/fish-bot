@@ -74,10 +74,13 @@ class PromisesTest {
      * Promise: "Nothing in the app calls dispatchGesture without passing here first, so a mistake
      * upstream cannot turn into a finger on his screen" (safety/Safety.kt:10).
      *
-     * Ledger: G2 (evidence: GestureEngine is never constructed, and Safety.kt:10 states the
-     * invariant as fact). Expected today: RED. com/iosfeel/IosFullSystemComplete.kt carries its own
-     * gesture engine that dispatches straight to the accessibility service. It is not wired into a
-     * screen yet, which is exactly why someone will wire it in without having read Safety.kt.
+     * Ledger: G2 - closed. com/iosfeel/IosFullSystemComplete.kt used to carry its own gesture
+     * engine, dispatching straight to the accessibility service with its own gate and its own
+     * result handling. Nothing in the app ever constructed it, so it was never a way to touch his
+     * screen - but it was a way the next change could have taken without reading Safety.kt, which
+     * is the whole reason this test exists. The engine, its command types and its recorder view
+     * live in app/src/test now, and the only file in app/src/main that dispatches a gesture is
+     * FishAccessibilityService. This test is green, and a second dispatcher in main fails it again.
      *
      * The quality track's GestureGateTest asserts the same rule from the other side: it checks that
      * the one remaining path goes through the gate, this one fails when a new call site appears.
