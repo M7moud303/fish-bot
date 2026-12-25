@@ -883,7 +883,10 @@ class HomeActivity : Activity(), PageHost {
         CardBlur.install(this, badge, if (::pageScroll.isInitialized) pageScroll else null)
         // The glass sits inside the card rather than filling it: 14dp of body above it and 4dp
         // below, so the surface is 72dp of the card's 90 and the gold reads as a frame around it.
-        badge.setPadding(0, dp(14), 0, dp(4))
+        // No inset: the gold plate and the glass surface now share the card's own bounds and its
+        // 28dp corner, so no dark face can show between them at a corner. The 14dp/4dp inset was
+        // what left the wedge he circled - the plate's gold stopped short of the card's outline.
+        badge.setPadding(0, 0, 0, 0)
         floatAbovePage(badge)
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
@@ -941,7 +944,7 @@ class HomeActivity : Activity(), PageHost {
             // putting the counters under the numeral. 34dp from the bottom puts the values at 54dp
             // from the card's top, below the 34dp numeral's descender.
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(34),
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(30),
                 Gravity.BOTTOM
             ).apply { bottomMargin = dp(2); marginStart = dp(20); marginEnd = dp(20) }
         }
@@ -957,7 +960,7 @@ class HomeActivity : Activity(), PageHost {
             val value = TextView(this).apply {
                 text = "—"
                 setTextColor(0xFF000000.toInt())
-                textSize = 15f
+                textSize = 13f
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 // No extra line padding: the default font padding made the counters' box 46dp tall
@@ -988,7 +991,9 @@ class HomeActivity : Activity(), PageHost {
         // label has to land 8dp below the surface top, which is y=46 on the page.
         // Baseline at 42dp from the card's top edge: the row sits at the badge's 14dp padding, so
         // it moves by (42 - 14) minus the glyph's ascent, read from the paint rather than guessed.
-        badgeRow.translationY = dp(14) + wordmark.paint.fontMetrics.ascent
+        // No padding on the card now, so the baseline at 42dp from the card's top is 42 plus the
+        // (negative) ascent.
+        badgeRow.translationY = dp(42) + wordmark.paint.fontMetrics.ascent
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true

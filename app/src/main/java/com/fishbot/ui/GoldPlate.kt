@@ -53,7 +53,11 @@ class GoldPlate(
          * sitting on a block; three still reads as thickness and stops being a block.
          */
         @JvmStatic
-        var thicknessDp: Float = 3f
+        // No slab: the face used to be lifted by 3dp to leave a band of thickness along the
+        // bottom, and at the bottom corners that band is where the dark wedge came from - the
+        // face's curve stopped above the card's outline. He asked for the gold to reach the
+        // outline at all four corners, so the face IS the card now.
+        var thicknessDp: Float = 0f
 
         /** The thickness in pixels for a density, at least 2px so it survives a low-density screen. */
         @JvmStatic
