@@ -43,6 +43,25 @@ class ShotWindowTest {
     }
 
     @Test
+    fun homeInDaylight() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_DAY)
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "home-day.png")
+        activity.finish()
+    }
+
+    @Test
     fun theGalleryAndTheEventLevelInDaylight() {
         val app = RuntimeEnvironment.getApplication()
         if (AccountStore.count(app) == 0) AccountStore.add(app)
@@ -50,8 +69,14 @@ class ShotWindowTest {
         com.fishbot.ui.PageTransition.enabled = false
         BotConfigLoader.setTheme(app, BotConfig.THEME_DAY)
 
-        // An event with one taught step, so the event level has something to show.
-        val rowId = "day-check-row"
+        // A real catalogue event: the event level reads the shared catalogue, so a row is not
+        // enough - the earlier frame said «الحدث مش موجود» because the seed made a row and asked
+        // for an event.
+        val rowId = "day-check-event"
+        val catalogue = File(com.fishbot.store.GlobalEvents.dir(app), "$rowId.json")
+        catalogue.writeText(
+            """{"name":"الصيد بالرمح تحت الماء","id":"$rowId","path":[],"play":[]}"""
+        )
         com.fishbot.store.EventRows.rename(app, rowId, "صف اليوم")
         com.fishbot.store.EventRows.saveSteps(
             app, rowId, "", com.fishbot.store.EventRows.KIND_PATH,
