@@ -103,6 +103,18 @@ object NavTrace {
 
         /** The worst gaps of the move, longest first, with the frame and the position they hit. */
         var worst: List<Gap> = emptyList()
+
+        /**
+         * What the landing cost, in milliseconds of main thread, and how long it was until the next
+         * frame was drawn.
+         *
+         * A move that settles cleanly and then blocks for 25ms on the frame it lands has a stutter
+         * he feels and a move record that says it was fine. The host's rebuild and the card capture
+         * happen inside the landing callback and in the frame after it, so this is where that cost
+         * shows up. Filled in by deckLanded, after the move has been recorded.
+         */
+        var landingMs: Long = 0L
+        var landingFrameMs: Long = 0L
     }
 
     /** One long frame: which frame of the move it was, how long, and where the page was. */
@@ -149,6 +161,24 @@ object NavTrace {
             deckMoves.addLast(move)
             while (deckMoves.size > KEEP_DECK) deckMoves.removeFirst()
         }
+    }
+
+    /**
+     * What the landing cost. Called by the deck once the host has finished the landing.
+     *
+     * [landingMs] is the time the landing callback held the main thread - the host's rebuild.
+     * [landingFrameMs] is how long it then took until the next frame was drawn, which is what he
+     * actually sees: the landing's work plus anything it queued, as one long frame.
+     */
+    fun deckLanded(page: Int, landingMs: Long, landingFrameMs: Long) {
+        if (!enabled) return
+        val move = synchronized(deckMoves) { deckMoves.lastOrNull() } ?: return
+        // The landing belongs to the move that ended on this page. A second move finishing inside
+        // the same frame is the current record, and writing this landing onto it would put one
+        // move's cost on another move's line.
+        if (move.toPage != page) return
+        move.landingMs = landingMs
+        move.landingFrameMs = landingFrameMs
     }
 
     /** The last move the deck finished, or null before the first one. */
@@ -520,7 +550,8 @@ object NavTrace {
     }
 
     /**
-     * What this move cost, on one line after the timing: the throw that caused it.
+     * What this move cost, on one line after the timing: the throw that caused it, and what the
+     * landing cost when the deck has measured it.
      *
      * ASCII only. It is a diagnostic line that goes through a patch and a report, and a label that
      * arrives as question marks is worse than a label in the wrong language.
@@ -529,6 +560,10 @@ object NavTrace {
         val sb = StringBuilder()
         if (m.releaseVelocity != 0f) {
             sb.append(" | throw ").append(Math.round(kotlin.math.abs(m.releaseVelocity))).append(" px/s")
+        }
+        if (m.landingMs > 0L || m.landingFrameMs > 0L) {
+            sb.append(" | landing ").append(m.landingMs).append("ms, next frame ")
+                .append(m.landingFrameMs).append("ms")
         }
         return sb.toString()
     }

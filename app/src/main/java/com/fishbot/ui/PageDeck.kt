@@ -504,8 +504,20 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                         releaseVelocity = releaseVelocity,
                         gaps = gaps
                     )
+                    // What the landing costs, measured around the host's own work: a clean settle
+                    // followed by a 25ms rebuild is a stutter he feels on a move the record would
+                    // otherwise call perfect.
+                    val landingAt = System.nanoTime()
                     if (to > 0f) onOpened?.invoke() else onClosed?.invoke()
                     onSettled?.invoke(currentPage)
+                    val landingMs = (System.nanoTime() - landingAt) / 1_000_000L
+                    // And the frame after it, which is what he actually sees: the landing's work
+                    // plus anything it queued, drawn as one long frame.
+                    postOnAnimation(object : Runnable {
+                        override fun run() {
+                            NavTrace.deckLanded(toPage, landingMs, (System.nanoTime() - landingAt) / 1_000_000L)
+                        }
+                    })
                 }
             }
         }
