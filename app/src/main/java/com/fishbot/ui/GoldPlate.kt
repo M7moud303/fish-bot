@@ -164,7 +164,10 @@ class GoldPlate(
         // tighter than the rows beside it - measured, not guessed: 31px against the row's 35px.
         shape.reset()
         val shorter = Math.min(w, h)
-        val r = Math.min(Math.min(shorter * 0.24f, 34f * density), shorter / 2f)
+        // The card's own corner, not a second opinion: the outline the blur and the shadow clip to
+        // is Surface.ROW_RADIUS_DP, and the plate was drawing a tighter curve, which left a dark
+        // notch at each of the four corners - the four circles he drew.
+        val r = Math.min(Surface.ROW_RADIUS_DP * density, shorter / 2f)
         shape.addRoundRect(rect, r, r, Path.Direction.CW)
         shape.close()
 
@@ -178,7 +181,7 @@ class GoldPlate(
         if (faceRect.height() > thick && thick > 0f) {
             val fh0 = faceRect.height()
             val fShorter = Math.min(faceRect.width(), fh0)
-            val fR = Math.min(Math.min(fShorter * 0.24f, 34f * density), fShorter / 2f)
+            val fR = Math.min(Surface.ROW_RADIUS_DP * density, fShorter / 2f)
             faceShape.addRoundRect(faceRect, fR, fR, Path.Direction.CW)
             faceShape.close()
         } else {

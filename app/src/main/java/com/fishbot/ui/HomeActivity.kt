@@ -1826,6 +1826,15 @@ class HomeActivity : Activity(), PageHost {
                 tile("اللي البوت شايفه", getString(R.string.value_none)) { openTreePage() }
             )
         )
+        // «حط هنا ضباب»: fog under the tiles rectangle, between it and the row beneath - a soft
+        // band that fades out downward, drawn rather than blurred so a software render shows it.
+        grid.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(20))
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x66000000, 0x2E000000, 0x00000000)
+            )
+        })
         grid.addView(
             gridRow(
                 tile("تسجيل الصور", null, switch = true) {
@@ -2066,7 +2075,8 @@ class HomeActivity : Activity(), PageHost {
             setTypeface(typeface, Typeface.BOLD)
             // RTL: START is the right edge, which is where «الأحداث» sits; the pill takes END.
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            setPadding(dp(20), 0, 0, 0)
+            // Breathing room from the card's edge: the title was jammed against it.
+            setPadding(dp(26), 0, 0, 0)
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
