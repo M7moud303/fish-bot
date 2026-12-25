@@ -1,0 +1,98 @@
+package com.fishbot.record
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import com.fishbot.store.AccountStore
+import java.io.File
+import java.io.FileOutputStream
+
+/**
+ * The picture on an event's row: the screen its run started on.
+ *
+ * One file per event, replaced by the next run, so the folder cannot grow past one picture per row
+ * however many times the bot plays it. There is no record beside the file: the file's existence is
+ * the answer, so nothing can point at a picture that is not there.
+ *
+ * It is scaled before it is written, not after. A full frame on disk would cost the phone two
+ * megabytes a row to draw a thumbnail, and shrinking it later means the disk paid for the frame
+ * every time.
+ *
+ * Nothing in a run reads a cover back, and a row with no cover is a row without a picture: a write
+ * that fails is a false, not an exception and not a placeholder.
+ */
+object EventCover {
+
+    /** The width a cover is kept at, in pixels. It is drawn at 40dp, so this is already generous. */
+    private const val WIDTH = 240
+
+    /** Saves [screen] as this event's cover, replacing the one before it. */
+    fun save(context: Context, eventId: String, screen: Bitmap): Boolean {
+        if (eventId.isBlank() || screen.width <= 0 || screen.height <= 0) return false
+        val file = file(context, eventId) ?: return false
+        val height = (screen.height.toLong() * WIDTH / screen.width).toInt().coerceAtLeast(1)
+        val scaled = if (screen.width == WIDTH) {
+            screen
+        } else {
+            try {
+                Bitmap.createScaledBitmap(screen, WIDTH, height, true)
+            } catch (e: Throwable) {
+                return false
+            }
+        }
+        val written = try {
+            FileOutputStream(file).use { out -> scaled.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        } catch (e: Throwable) {
+            false
+        } finally {
+            if (scaled !== screen) scaled.recycle()
+        }
+        // A write that stopped half way leaves a file that will not decode. It is not a cover.
+        if (!written) file.delete()
+        return written
+    }
+
+    /** The cover waiting on this event, or null when there is none to draw. */
+    fun load(context: Context, eventId: String): Bitmap? = try {
+        val file = file(context, eventId)
+        if (file != null && file.isFile) BitmapFactory.decodeFile(file.absolutePath) else null
+    } catch (e: Throwable) {
+        null
+    }
+
+    /** True when this event has a cover on disk. */
+    fun has(context: Context, eventId: String): Boolean = try {
+        file(context, eventId)?.isFile == true
+    } catch (e: Throwable) {
+        false
+    }
+
+    /**
+     * Drops the covers of events that are no longer in the list.
+     *
+     * A deleted event leaving its picture behind is invisible until the folder is full, and the run
+     * has the row list in hand already.
+     */
+    fun prune(context: Context, keep: Set<String>) {
+        try {
+            val dir = dir(context) ?: return
+            val wanted = keep.mapTo(HashSet()) { safe(it) + ".png" }
+            dir.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
+        } catch (e: Exception) {
+            // A folder that cannot be read is not a reason to stop a run.
+        }
+    }
+
+    private fun dir(context: Context): File? = try {
+        File(AccountStore.dir(context), "covers").apply { mkdirs() }
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun file(context: Context, eventId: String): File? =
+        dir(context)?.let { File(it, safe(eventId) + ".png") }
+
+    /** An id is a file name here: anything that is not a letter, a digit or a dash goes. */
+    private fun safe(id: String): String =
+        id.map { if (it.isLetterOrDigit() || it == '-' || it == '_') it else '_' }.joinToString("")
+}

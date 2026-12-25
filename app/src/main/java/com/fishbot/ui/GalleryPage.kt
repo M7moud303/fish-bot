@@ -26,7 +26,7 @@ import java.util.concurrent.Executors
 
 /** In-app grid of recorded frames, with multi-select and safe system-mediated deletion. */
 class GalleryPage(private val host: PageHost) :
-    android.widget.FrameLayout(host.activity) {
+    android.widget.FrameLayout(host.activity), DeckPage {
 
     /**
      * The page this one covers: the surface blurs it. It is set after the page is built, when the
@@ -47,6 +47,11 @@ class GalleryPage(private val host: PageHost) :
     private lateinit var btnDeleteSelected: TextView
     private lateinit var btnCancelSelection: TextView
     private lateinit var grid: GridView
+
+    /**
+     * The grid scrolls up and down only: a sideways drag is the deck's, at any scroll position.
+     */
+    override fun ownsHorizontalGesture(): Boolean = false
     private lateinit var btnBack: TextView
 
     private val loader = Executors.newFixedThreadPool(2)
@@ -109,7 +114,12 @@ class GalleryPage(private val host: PageHost) :
     ) {
         if (closing || host.activity.isFinishing) return
         closing = true
-        NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop")
+        if (host.inDeck) {
+            // In the deck the move is the deck's settle, so the budget is the deck's own back move.
+            NavTrace.begin("رجوع", source, PageDeck.backMs(), "deck back")
+        } else {
+            NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop")
+        }
         // Nothing to override: the window has no animation of its own (Theme.FishBot.Pushed), so
         // the gallery is gone when the window finishes instead of sliding out over a black frame.
         host.closePage()

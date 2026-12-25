@@ -1226,7 +1226,8 @@ class SettingsPage(
     ) {
         if (closing || isFinishing) return
         closing = true
-        NavTrace.begin("الرئيسية", source, 280, "deck back")
+        // The budget is the deck's own back move: the number and the move come from one place.
+        NavTrace.begin("الرئيسية", source, PageDeck.backMs(), "deck back")
         // The host owns the move: a window finishes, a deck slides its pages back.
         onClose()
     }

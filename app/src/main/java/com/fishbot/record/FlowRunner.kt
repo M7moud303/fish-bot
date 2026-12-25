@@ -49,6 +49,14 @@ class FlowRunner(
      * back. Nothing in a run may act on a picture nobody has seen.
      */
     private val onFailedStep: ((eventId: String, stepId: String, screen: Bitmap, near: Match, threshold: Double, pressX: Float, pressY: Float) -> Unit)? = null,
+    /**
+     * Told the frame an event's run started on, once per event: the picture on its row.
+     *
+     * The frame the run is about to match against is the one it starts on, so the cover costs no
+     * extra capture. Nothing in a run reads it back - it is a picture for him to look at, and a row
+     * draws it only when the file is there.
+     */
+    private val onEventStart: ((eventId: String, screen: Bitmap) -> Unit)? = null,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit,
     /**
@@ -190,6 +198,9 @@ class FlowRunner(
      * a reference to it would compare a frame with itself.
      */
     private var beforeTouch: Bitmap? = null
+
+    /** True when the event that is starting has not had its cover taken yet. */
+    private var coverWanted = false
     private var unchangedTaps = 0
     private val actionTimes = ArrayDeque<Long>()
     private var aborted = false
@@ -354,6 +365,7 @@ class FlowRunner(
             return
         }
         phase = Phase.PLAY
+        coverWanted = true
         status = "${ev.name} • بداية"
         log("ببدأ ${ev.name}")
     }
@@ -405,11 +417,19 @@ class FlowRunner(
             stop()
             return
         }
+        // The event that just started gets its picture from the first frame it is played on: the run
+        // is about to match against this same frame, so nothing extra is captured for it.
+        if (coverWanted) {
+            coverWanted = false
+            val starting = current
+            if (starting != null) onEventStart?.invoke(starting.id, screen)
+        }
         // A direct run is one sequence, played as it was taught: no scanning, no other event.
         if (directEvent != null && !directStarted) {
             directStarted = true
             current = directEvent
             phase = Phase.PLAY
+            coverWanted = true
             stepIndex = 0
             stepStartedAt = 0L
             status = "${directEvent.name} • بداية"

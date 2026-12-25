@@ -124,20 +124,36 @@ object NavTrace {
         val atNs: Long = System.nanoTime()
 
         /**
-         * The rate this move ran at: its own frames over its own time.
+         * The gaps of this move's own frames, newest last, eight of them at most.
          *
-         * Not the display's rate read at app start - a 260ms move planned at 120Hz is 32 frames,
-         * and the same move on a panel that settled at 60 is 15.6, so the old ratio called a
-         * perfect move half dropped.
+         * Kept apart from [worst], which is the five longest for the report: this is the recent
+         * shape of the whole move, and the middle of it is the rate the move ran at.
          */
-        fun measuredFrameMs(): Float =
-            if (frames > 1 && actualMs > 0L) actualMs.toFloat() / frames else frameMs
+        private val recentGaps = ArrayList<Long>(8)
+
+        fun observeGap(gapMs: Long) {
+            if (gapMs <= 0L) return
+            if (recentGaps.size == 8) recentGaps.removeAt(0)
+            recentGaps.add(gapMs)
+        }
+
+        /**
+         * The rate this move ran at: the middle of its own frame gaps.
+         *
+         * Not the mean, and not the display's rate read at app start. The mean is dragged by the
+         * one long frame nearly every move has - seven 8ms gaps and one 40ms gap average 12ms - so
+         * a move that kept its rate reported far fewer frames than it drew and the ratio called it
+         * dropped. That mean was the source of the note putting a 2.7% bias on the kind column, and
+         * this supersedes it. The middle gap is the rate; before any gap has been seen the fallback
+         * is the rate the session started at.
+         */
+        fun medianFrameMs(): Float = frameMsOf(recentGaps, frameMs)
 
         /** Frames the move should have taken at the rate it ran at, for the ratio in the report. */
         val plannedFrames: Int get() {
             if (plannedMs <= 0L) return 0
-            val per = measuredFrameMs()
-            return if (per <= 0f) 0 else (plannedMs / per.toLong()).toInt()
+            val per = medianFrameMs()
+            return if (per <= 0f) 0 else (plannedMs / per).toInt()
         }
 
         /** The worst gaps of the move, longest first, with the frame and the position they hit. */
@@ -182,6 +198,7 @@ object NavTrace {
         restarts: Int,
         releaseVelocity: Float = 0f,
         gaps: List<Gap> = emptyList(),
+        recentGaps: List<Long> = emptyList(),
         firstFrameMs: Long = 0L
     ) {
         if (!enabled) return
@@ -198,6 +215,8 @@ object NavTrace {
                 releaseVelocity, firstFrameMs
             )
             move.worst = gaps.sortedByDescending { it.ms }.take(5)
+            // Every gap the deck kept, in order, so the move can find its own rate.
+            for (gap in recentGaps) move.observeGap(gap)
             deckMoves.addLast(move)
             while (deckMoves.size > KEEP_DECK) deckMoves.removeFirst()
         }
@@ -219,6 +238,23 @@ object NavTrace {
         if (move.toPage != page) return
         move.landingMs = landingMs
         move.landingFrameMs = landingFrameMs
+    }
+
+    /**
+     * The deck came to rest without moving: there is nothing left to wait for.
+     *
+     * A step opened for a move that turned out to be a no-op - a back gesture cancelled before it
+     * travelled anywhere - would otherwise sit live until the hard limit and then be recorded as a
+     * page that never appeared, which is the one thing it certainly did not do.
+     */
+    fun deckRested() {
+        if (!enabled) return
+        val step = live ?: return
+        if (step.resumeNs != 0L) return
+        step.resumeNs = System.nanoTime()
+        step.entered = step.target
+        step.note = "دكة واقفة"
+        finish(step)
     }
 
     /** The last move the deck finished, or null before the first one. */

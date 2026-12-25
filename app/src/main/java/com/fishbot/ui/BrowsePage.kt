@@ -29,7 +29,7 @@ import java.io.File
  * then one event's own image, steps and history. Browsing only; nothing here changes a run.
  */
 class BrowsePage(private val host: PageHost, private val args: Intent?) :
-    android.widget.FrameLayout(host.activity) {
+    android.widget.FrameLayout(host.activity), DeckPage {
 
 
     private lateinit var root: LinearLayout
@@ -46,6 +46,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
     private var surface: com.fishbot.ui.BlurPageSurface? = null
     private var contentScroll: android.view.View? = null
+
+    /**
+     * Nothing in this page scrolls sideways, so every horizontal drag across it is the deck's, at
+     * any scroll position. If the tree ever grows a sideways strip, this is where it says so.
+     */
+    override fun ownsHorizontalGesture(): Boolean = false
     private var pendingIdentityAccount: String? = null
     private var pendingIdentityTeach: String? = null
     private var pendingMode: String? = null
@@ -1199,6 +1205,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             host.closePage()
             return
         }
+        // In the deck the move is the deck's settle, so the budget is the deck's own back move.
+        NavTrace.begin("رجوع", source, PageDeck.backMs(), "deck back")
         host.closePage()
     }
 

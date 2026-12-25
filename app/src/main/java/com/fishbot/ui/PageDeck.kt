@@ -224,6 +224,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     }
 
     /** The page this one is covering: what a sub-page's surface blurs. */
+    /** The page in the slot the deck is showing, or null before anything is in it. */
+    fun pageOnTop(): View? = slots.getOrNull(currentPage)?.getChildAt(0)
+
     fun pageUnder(): View? {
         val i = currentPage - 1
         return if (i >= 0) slots.getOrNull(i) else null
@@ -282,6 +285,16 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     /** Does this movement belong to the deck rather than to the page's own scrolling? */
     private fun claimsTheFinger(dx: Float, dy: Float): Boolean =
         kotlin.math.abs(dx) > slop && kotlin.math.abs(dx) > kotlin.math.abs(dy) * claimRatio
+
+    /**
+     * True when the page on top keeps horizontal drags for itself.
+     *
+     * Asked of the page rather than guessed from the angle: only the page knows whether it has a
+     * sideways scroller under the thumb. A page that is not a [DeckPage] makes no claim, so the deck
+     * behaves as it always has.
+     */
+    private fun pageOwnsTheGesture(): Boolean =
+        (pageOnTop() as? DeckPage)?.ownsHorizontalGesture() == true
 
     /**
      * The finger takes the move over from where the page is now.
@@ -350,6 +363,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 velocity?.addMovement(ev)
                 if (dragging) return true
                 val x = xOf(ev)
+                // A page that scrolls sideways keeps the drag; every other page gives it to the
+                // deck, however far down its own list it has been scrolled.
+                if (pageOwnsTheGesture()) return false
                 if (claimsTheFinger(x - downX, yOf(ev) - downY)) {
                     beginDrag(x, yOf(ev))
                     return true
@@ -479,6 +495,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         stopSettle()
         val from = pos
         if (from == to) {
+            // Already where the move asked for: the deck does not move, so any trace step opened
+            // for this move ends here instead of waiting out the hard limit.
+            NavTrace.deckRested()
             if (to > 0f) onOpened?.invoke() else onClosed?.invoke()
             onSettled?.invoke(currentPage)
             return
@@ -503,6 +522,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         var lastFrame = 0L
         var worstGap = 0L
         val gaps = ArrayList<NavTrace.Gap>(5)
+        // Every gap of the move, newest last, eight at most. The five above are the longest, for
+        // the report; this is the shape of the move, and the middle of it is the rate it ran at.
+        val recentGaps = ArrayList<Long>(8)
         val step = object : Runnable {
             override fun run() {
                 if (settling !== this) return
@@ -510,6 +532,10 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 if (lastFrame != 0L) {
                     val gap = (now - lastFrame) / 1_000_000L
                     if (gap > worstGap) worstGap = gap
+                    if (gap > 0L) {
+                        if (recentGaps.size == 8) recentGaps.removeAt(0)
+                        recentGaps.add(gap)
+                    }
                     // The worst frames of the move, with the frame they landed on and where the
                     // page was: "a 40ms frame" says nothing about what he saw.
                     if (gap > 0L) {
@@ -567,6 +593,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                         restarts = restarts,
                         releaseVelocity = releaseVelocity,
                         gaps = gaps,
+                        recentGaps = recentGaps,
                         firstFrameMs = firstFrameMs
                     )
                     // What the landing costs, measured around the host's own work: a clean settle
@@ -620,6 +647,12 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
             stopSettle()
             backPreviewing = true
             previewFrom = currentPage
+            // The gesture gets its own line in the trace: opened with the finger, closed when the
+            // deck comes to rest, whether the platform commits or cancels. Its budget is the deck's
+            // own back move. From home there is no move to make, so nothing is opened.
+            if (previewFrom > 0) {
+                NavTrace.begin("رجوع", NavTrace.Source.BACK_GESTURE, backMs(), "preview back")
+            }
         }
         // From home there is no page to travel to: the platform's back there is the exit, not a move.
         if (previewFrom <= 0) return
@@ -790,6 +823,15 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
          * fixed window. A flick and a careful drag took the same time, which is the half of "the
          * deck does not take my flick" that a curve alone cannot fix.
          */
+        /**
+         * What a back move is planned to take: one page, at rest, through the settle the deck uses.
+         *
+         * Every close in the deck is measured against this rather than against a number chosen for
+         * a drop animation that no longer runs inside the deck. It is the same function the move
+         * itself times, so the trace cannot call a deck move slow because it was planned at 200ms.
+         */
+        fun backMs(): Long = settleMs(1f, 0f, 0f)
+
         fun settleMs(distance: Float, releaseVelocity: Float, width: Float): Long {
             val base = 60.0 + 200.0 * distance
             if (width <= 0f) return base.toLong()

@@ -826,6 +826,9 @@ class CaptureService : Service() {
                 TapGate.close(why)
                 return
             }
+            // Covers belong to the rows that exist: a deleted event does not leave its picture
+            // behind. The list is in hand already, so this is a folder scan and nothing more.
+            EventCover.prune(this, rows.mapTo(HashSet()) { it.id })
             // A benched row has failed three runs in a row and waits for a fresh teach; the rest of
             // the app already treats it that way, so the autopilot must not put it back in front of
             // the game on its own.
@@ -897,6 +900,11 @@ class CaptureService : Service() {
                         Recut.Box(near.x, near.y, near.width, near.height),
                         pressX, pressY, threshold, near.score
                     )
+                },
+                onEventStart = { eventId, screen ->
+                    // The row's picture, one per event, replaced by each run. A write that fails
+                    // leaves no file and the row simply has no picture - never a placeholder.
+                    EventCover.save(this, eventId, screen)
                 },
                 loadTemplate = ::loadStepTemplate,
                 log = { line -> log("flow: $line") }
