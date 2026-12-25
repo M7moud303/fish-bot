@@ -151,6 +151,8 @@ class RowDrawable(
     /** The line the piece stands on: one device pixel, never a hairline thinner than the screen. */
     private val hairlinePx = if (density > 1f) density else 1f
     private val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The light the top edge catches, measured off his references. See drawLayers. */
+    private val topLight = Paint(Paint.ANTI_ALIAS_FLAG)
     /** The inner shadow along the bottom edge in daylight. See drawLayers. */
     private val innerShadow = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -495,6 +497,25 @@ class RowDrawable(
                 shinePaint.shader = null
             }
         }
+        // The top edge catching light, measured off his five references: the rim pixel reads
+        // (121,122,126) against a (35,38,45) fill - about +110 levels - and the light fades into
+        // the fill over roughly 12px, not as a stroke. Night only: in day the ceiling is 255.
+        if (!Surface.day) {
+            val h = rect.height()
+            if (h > 0f) {
+                topLight.shader = android.graphics.LinearGradient(
+                    0f, rect.top, 0f, rect.top + 12f * density,
+                    intArrayOf(0x59FFFFFF, 0x14FFFFFF, 0x00FFFFFF),
+                    floatArrayOf(0f, 0.35f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                val save = canvas.save()
+                canvas.clipPath(outline)
+                canvas.drawRect(rect, topLight)
+                canvas.restoreToCount(save)
+                topLight.shader = null
+            }
+        }
         if (DrawCost.rim) rim?.let {
             strokePaint.shader = it
             canvas.drawPath(outline, strokePaint)
@@ -525,7 +546,9 @@ class RowDrawable(
         if (!DrawCost.depth || fill == 0 || Color.alpha(fill) < 0x40) return
         val band = rect.bottom - depthPx
         if (band <= rect.top) return
-        val side = darkenedFor(fill, 0.55f)
+        // The side face, measured: the last ~6px of an event row in his reference read
+        // (25,28,33) against the (35,38,45) face - the fill at 72%, not at 55%.
+        val side = darkenedFor(fill, 0.72f)
         canvas.save()
         canvas.clipPath(outline)
         // Solid, not translucent: this is the body seen edge-on, and a body is not a window.

@@ -17,11 +17,11 @@
     <color name="active">#24FFFFFF</color>
 
     <!-- Type -->
-    <color name="label">#FFFFFF</color>
+    <color name="label">#E7EAEF</color>
     <color name="secondary">#A6EBEBF5</color>
     <!-- A subtitle that has to be read at arm's length: same hue, 84% instead of 65%. -->
     <color name="secondary_strong">#D6EBEBF5</color>
-    <color name="muted">#73EBEBF5</color>
+    <color name="muted">#989BA0</color>
     <color name="dim">#5C6A7E</color>
 
     <!-- Accent: cyan, with the softer variants the kit's names already use -->

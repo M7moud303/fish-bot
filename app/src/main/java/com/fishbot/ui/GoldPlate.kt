@@ -220,9 +220,10 @@ class GoldPlate(
         // The banner material he locked: three stops, #F8E4AB -> #DDB75D -> #8B631A. The face
         // keeps its own colour now that the tint is zero, and the dark third stop is what makes the
         // bottom of the card read as the underside of a lit surface rather than as a flat fill.
-        val top = intArrayOf(0xF8, 0xE4, 0xAB)
-        val mid = intArrayOf(0xDD, 0xB7, 0x5D)
-        val bot = intArrayOf(0x8B, 0x63, 0x1A)
+        // The spec's three stops, measured off his five references: #F1DB9F -> #D6B059 -> #987325.
+        val top = intArrayOf(0xF1, 0xDB, 0x9F)
+        val mid = intArrayOf(0xD6, 0xB0, 0x59)
+        val bot = intArrayOf(0x98, 0x73, 0x25)
         val n = 16
         val stops = IntArray(n + 1)
         val pos = FloatArray(n + 1)

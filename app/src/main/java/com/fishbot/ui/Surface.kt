@@ -68,7 +68,8 @@ object Surface {
     // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
     // A disc in daylight: the ring was 24% white, which is nothing on a white card, so the state
     // control on every permission card vanished when the cards turned. The day ring is ink.
-    private val RIM_TOP: Int get() = if (day) 0x33000000 else 0x3DFFFFFF
+    // Night: the edge his references measure at (121,122,126) on a (35,38,45) fill. Day: ink.
+    private val RIM_TOP: Int get() = if (day) 0x33000000 else 0xB3797A7E.toInt()
     /** The disc's own fill in daylight, so a plain holder is not white on white. */
     private val DISC_FILL_DAY = 0xFFE6EAEF.toInt()
     // The bottom edge used to be the same white at 8%, which is invisible against a dark page: the
@@ -146,7 +147,9 @@ object Surface {
             SELECTED_FILL = 0xE6FFFFFF.toInt()
             PRESSED_FILL = 0x99FFFFFF.toInt()
         } else {
-            ROW_FILL = 0x9E181A1F.toInt()
+            // The spec's card fill: one value, and the banner's glow is what makes the cards near it
+            // read brighter. #232429 measured off his references.
+            ROW_FILL = 0xFF232429.toInt()
             SECONDARY_FILL = 0x7A1C1E24.toInt()
             SELECTED_FILL = 0xCC2A2E38.toInt()
             PRESSED_FILL = 0xD924272F.toInt()

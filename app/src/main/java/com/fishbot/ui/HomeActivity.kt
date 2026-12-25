@@ -157,7 +157,7 @@ class HomeActivity : Activity(), PageHost {
         PageGlass.install(scroll)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(24), dp(16), dp(96))
+            setPadding(dp(18), dp(24), dp(18), dp(96))
         }
         scroll.addView(root)
         val newDeck = PageDeck(this)
@@ -221,6 +221,8 @@ class HomeActivity : Activity(), PageHost {
         refresh()
         handler.post(ticker)
         UiFrames.attach()
+        // Back in front: the settings page is live again if the deck is resting on it.
+        setSettingsLive(deck?.let { it.ready && it.pos == 1f } == true)
     }
 
     override fun onPause() {
@@ -229,12 +231,17 @@ class HomeActivity : Activity(), PageHost {
         // The frame sampler used to run for the life of the process, one callback per frame,
         // even with the app in the background. It only means anything while the page is up.
         UiFrames.detach()
+        // Out of sight: the preview stops with the page. This is the stop the page never had, and
+        // it is the one that matters most - the service kept writing last.jpg behind a backgrounded
+        // app for as long as the process lived.
+        setSettingsLive(false)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         backUnregister?.invoke()
         backUnregister = null
+        setSettingsLive(false)
         // Every page still in the deck goes with the window, and each one shuts itself down.
         deck?.releasePages()
         dropPage(preparedTree)
@@ -1020,6 +1027,17 @@ class HomeActivity : Activity(), PageHost {
     /** The deck: home and settings, side by side in this window. */
     private var deck: PageDeck? = null
     private var settingsPage: SettingsPage? = null
+
+    /**
+     * True while the settings page is live: on screen, and the window in front.
+     *
+     * The page's resume() asks the capture service to write the preview and starts its live ticker;
+     * pause() is what stops both. The page had a start and no stop - nothing called pause() - so the
+     * service kept writing last.jpg once a second for a page that was not on screen, for as long as
+     * the app was open. This flag is the one place that decides, so a page is never resumed twice
+     * and never paused when it was not live.
+     */
+    private var settingsLive = false
     private var browsePage: BrowsePage? = null
     private var galleryPage: GalleryPage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
@@ -1429,12 +1447,14 @@ class HomeActivity : Activity(), PageHost {
         val d = deck ?: return
         if (d.ready) return
         val page = SettingsPage(this, { d.close() }, { openTreePage() }, { openGalleryPage() })
+        settingsPage = page
         page.hostedInDeck = true
         page.start(d.settingsSlot)
         // The page is started and then resumed, the way the standalone window does it in onResume:
         // the live ticker is only ever posted from resume(), so without this the state card and the
-        // live numbers held their build values for the whole session.
-        page.resume()
+        // live numbers held their build values for the whole session. Through setSettingsLive, so
+        // the flag that decides whether it is ever paused is set with it.
+        setSettingsLive(true)
         d.markReady()
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
@@ -1455,6 +1475,19 @@ class HomeActivity : Activity(), PageHost {
             d.restore(pendingDeckPage)
             pendingDeckPage = 0
         }
+    }
+
+    /**
+     * Starts or stops the settings page's live state, once per change.
+     *
+     * One place decides, because resume() and pause() are not free to repeat: resume() asks the
+     * capture service for the preview and posts the ticker, and a second post is a second ticker.
+     */
+    private fun setSettingsLive(live: Boolean) {
+        val page = settingsPage ?: return
+        if (live == settingsLive) return
+        settingsLive = live
+        if (live) page.resume() else page.pause()
     }
 
     /** The deck, for tests that need to look at where it is rather than at a picture of it. */
@@ -1488,6 +1521,9 @@ class HomeActivity : Activity(), PageHost {
             preparedGallery = null
         }
         (d.pageOnTop() as? GalleryPage)?.resume()
+        // The settings page is live only while the deck is resting on it: leaving it for a deeper
+        // page, or for home, stops the preview it asked for.
+        setSettingsLive(page == 1)
         backUnregister?.invoke()
         backUnregister = null
         syncBackCallback()
@@ -2206,7 +2242,12 @@ class HomeActivity : Activity(), PageHost {
                         layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, frac.coerceIn(0f, 1f))
                         background = android.graphics.drawable.GradientDrawable().apply {
                             cornerRadius = dp(2).toFloat()
-                            setColor(getColor(dev.glasskit.R.color.gold_light))
+                            // White in night, the spec's bar; gold in day, where white on a white
+                            // card is nothing and day is settled as it is.
+                            setColor(
+                                if (Surface.day) getColor(dev.glasskit.R.color.gold_light)
+                                else 0xFFFFFFFF.toInt()
+                            )
                         }
                     })
                     addView(View(this@HomeActivity).apply {
@@ -2235,11 +2276,9 @@ class HomeActivity : Activity(), PageHost {
             loadCoverInto(cover, row.id)
         }
 
-        // The row's own affordance, never an add: a play mark to run this event, and a chevron
-        // that turns over to say whether the detail under it is open. A row with nothing taught
-        // yet carries the chevron alone - what it needs is تعليم, and that lives in the detail.
-        // No chevron: the row is tappable and that is the whole affordance. Two controls on one row
-        // said the same thing twice, and running the event is what he does from here.
+        // The row carries no controls: tapping it opens the event and that is the whole
+        // affordance. It used to carry a play mark and a chevron, which said the same thing twice
+        // and neither is in his reference.
         return line
     }
 
