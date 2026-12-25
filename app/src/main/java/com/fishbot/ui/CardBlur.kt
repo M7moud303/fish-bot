@@ -62,6 +62,14 @@ object CardBlur {
     private const val CARD_BLUR = 14
 
     /**
+     * The radius for the card's 1:1 capture: the page's own radius carried up by the same factor the
+     * capture was scaled by. A quarter-scale picture blurred by 4 and a full-scale picture blurred
+     * by 16 are the same softness - but only the second one still has the row in it, so it reads as
+     * a blurred row instead of a smear.
+     */
+    private const val CARD_BLUR_1TO1 = 16
+
+    /**
      * The opaque base the glass is laid on: the page's own floor colour. The rows are translucent, so
      * without it the capture is translucent too and the page shows through the card sharp.
      */
@@ -360,23 +368,30 @@ object CardBlur {
                 cx + cw <= sharedPage.width && cy + ch <= sharedPage.height
         }
         val bitmap = if (cropOk) runCatching {
-            val page = sharedPage!!
+            // 1:1. The card's rectangle of the list is photographed at the screen's own resolution
+            // instead of being cut out of the quarter-scale page, then blurred once at the radius
+            // that keeps the page's softness at this scale. The crop of the quarter-scale page was
+            // one pixel per four screen pixels: a row that slid under the card arrived as a handful
+            // of samples and left as a blob. Same glass, four times the detail, and the buffer is
+            // the card's own size rather than the page's.
             val hLoc = IntArray(2)
             host!!.getLocationInWindow(hLoc)
-            val x = ((loc[0] - hLoc[0] + host!!.scrollX) * PageGlass.SCALE).toInt()
-                .coerceIn(0, (page.width - 1).coerceAtLeast(0))
-            val y = ((loc[1] - hLoc[1] + host!!.scrollY) * PageGlass.SCALE).toInt()
-                .coerceIn(0, (page.height - 1).coerceAtLeast(0))
-            val w = (card.width * PageGlass.SCALE).toInt()
-                .coerceIn(1, (page.width - x).coerceAtLeast(1))
-            val h = (card.height * PageGlass.SCALE).toInt()
-                .coerceIn(1, (page.height - y).coerceAtLeast(1))
-            val crop = Bitmap.createBitmap(page, x, y, w, h)
-            val glassBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val glassCanvas = Canvas(glassBmp)
-            glassCanvas.drawColor(GLASS_FLOOR)
-            glassCanvas.drawBitmap(crop, 0f, 0f, solidPaint)
-            glassBmp
+            val x = loc[0] - hLoc[0] + host!!.scrollX
+            val y = loc[1] - hLoc[1] + host!!.scrollY
+            val w = card.width.coerceAtLeast(1)
+            val h = card.height.coerceAtLeast(1)
+            val sharp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val sharpCanvas = Canvas(sharp)
+            sharpCanvas.drawColor(GLASS_FLOOR)
+            // The list draws without its own scroll (the parent applies it), so the card's place in
+            // the document is its window position plus how far the page has scrolled.
+            sharpCanvas.translate(-x.toFloat(), -y.toFloat())
+            val alpha = card.alpha
+            card.alpha = 0f
+            runCatching { host!!.draw(sharpCanvas) }
+            card.alpha = alpha
+            boxBlur(sharp, CARD_BLUR_1TO1)
+            sharp
         }.getOrNull() else runCatching {
             val page = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(page)
