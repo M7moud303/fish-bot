@@ -248,6 +248,22 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         apply()
     }
 
+    /**
+     * «الغي اي صفحه مع الرئيسيه»: home stands alone.
+     *
+     * The pages that used to sit beside it are taken out of the deck entirely - not hidden, not
+     * left empty - so there is no neighbour to drag into: a drag on home has nowhere to go and the
+     * page stays where it is. Those pages are opened as their own windows now, from a door on home.
+     */
+    fun homeAlone() {
+        for (slot in listOf(eventsListSlot, eventsSlot)) {
+            slots.remove(slot)
+            removeView(slot)
+        }
+        ready = true
+        apply()
+    }
+
     /** True when the deck is on its first page and nothing is showing above it. */
     val atHome: Boolean get() = pos == 0f
 
@@ -330,6 +346,8 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         if (!ready) return false
+        // Home on its own: nothing to drag to, so the finger is never taken from the page.
+        if (slots.size <= 1) return false
         // One owner for the finger. While the platform is running its own back gesture the deck
         // does not claim anything: two systems that both believe they own the drag is how a page
         // ends up moving twice, once under the finger and once when the gesture commits.
@@ -395,6 +413,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     override fun onTouchEvent(ev: MotionEvent): Boolean {
         if (!ready) return false
+        if (slots.size <= 1) return false
         // The DOWN is already in the tracker (see onInterceptTouchEvent); adding it twice skews
         // the speed it reports.
         if (ev.actionMasked != MotionEvent.ACTION_DOWN) velocity?.addMovement(ev)

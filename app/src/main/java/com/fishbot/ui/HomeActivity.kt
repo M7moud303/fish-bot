@@ -1462,17 +1462,10 @@ class HomeActivity : Activity(), PageHost {
     private fun buildEventsPage() {
         val d = deck ?: return
         if (d.ready) return
-        // Page 1 is «الأحداث» itself - the full log with its record control floating at the
-        // bottom - and page 2 is «الأحداث والأوضاع», the tree and what the bot reads.
-        d.eventsListSlot.addView(buildEventsListPage(), FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        buildTreePage()?.let { holder ->
-            d.eventsSlot.addView(holder, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            ))
-        }
-        d.markReady()
+        // «الغي اي صفحه مع الرئيسيه»: home stands alone in the deck. The events log and the tree
+        // are not deck pages any more - they are windows opened from a door on home - so the deck
+        // is told it has one page and nothing can be dragged in beside it.
+        d.homeAlone()
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
             movingToPage = -1
@@ -1556,18 +1549,20 @@ class HomeActivity : Activity(), PageHost {
         if (p > 0f) handler.removeCallbacks(ticker)
     }
 
-    /** The swipe and the tap both ask the deck for the same move; no window is started. */
-    /** The swipe, the tile and the system back all travel to «الأحداث والأوضاع» the same way. */
+    /**
+     * The door to «الأحداث والأوضاع»: its own window over home.
+     *
+     * Home no longer has a page beside it to swipe into, so the events page is opened the way every
+     * other sub-page is - as a window standing on home, closed by the back button or a swipe back.
+     */
     private fun openEvents(source: NavTrace.Source = NavTrace.Source.TAP) {
         if (isFinishing) return
-        val d = deck ?: return
-        if (!d.ready) {
-            buildEventsPage()
-            d.post { if (d.ready) d.open() }
-            return
-        }
-        NavTrace.begin("الإعدادات", source, PageTransition.ENTER_MS, "deck open", slide = false)
-        d.open()
+        NavTrace.begin("الأحداث والأوضاع", source, PageTransition.ENTER_MS, "window open", slide = false)
+        startActivity(
+            android.content.Intent(this, BrowseActivity::class.java).putExtra(
+                BrowseActivity.EXTRA_LEVEL, BrowsePage.LEVEL_TREE
+            )
+        )
     }
 
     /** One selector: a small label, the value it holds right now, and a chevron that turns over. */
@@ -1754,16 +1749,13 @@ class HomeActivity : Activity(), PageHost {
             return r
         }
 
-        // «اللي البوت شايفه» takes the whole row now: the image tiles that used to sit beside it
-        // are gone - «انسي تسجيل الصور هو كمان».
+        // «حطهم»: the doors back on home. Home stands alone in the deck now, so every page it used
+        // to be swiped into needs a way in from here.
         grid.addView(
-            tile("اللي البوت شايفه", getString(R.string.value_none)) {
-                showBotView()
-            }.apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(Rows.GAP_DP) }
-            }
+            gridRow(
+                tile("الأحداث والأوضاع", null) { openEvents() },
+                tile("اللي البوت شايفه", getString(R.string.value_none)) { showBotView() }
+            )
         )
         // «حط هنا ضباب»: fog under the tiles rectangle, between it and the row beneath - a soft
         // band that fades out downward, drawn rather than blurred so a software render shows it.
