@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -56,6 +57,9 @@ class EventRowsTest {
         val afterPath = EventRows.get(context, id)!!
         assertEquals(3, afterPath.path.size)
         assertFalse(afterPath.playTaught)
+        // Inside steps never run from the path alone: with nothing taught inside there is nothing
+        // for the autopilot to play.
+        assertNull(afterPath.autoPlayEvent)
         // The step before متابعة is the row itself: its picture must be gone before متابعة runs.
         assertEquals(1, afterPath.autoPathEvent?.confirmGoneAfter)
 
@@ -65,8 +69,9 @@ class EventRowsTest {
         assertEquals(2, both.play.size)
         // The name survives a save that was given no name.
         assertEquals("الصيد بالرمح تحت الماء", both.name)
-        // Inside steps never run from the path alone.
-        assertNull(both.autoPlayEvent)
+        // And teaching the inside switches the row on - «و اربطهم كلهم بالبوت الاوتو عشان مش كل حدث
+        // يقف لوحده» - so the inside is runnable now that it has been taught, and only now.
+        assertNotNull(both.autoPlayEvent)
     }
 
     @Test

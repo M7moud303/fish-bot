@@ -117,7 +117,11 @@ object EventRows {
         // file and picture work and it must never be in the way of a draw or of a run.
         runCatching { StepLibrary.ensureMigrated(context) }
         val dir = dir(context, accountId)
-        val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") } ?: return emptyList()
+        // A missing account folder is not an empty list. Rows land in the shared folder now, and
+        // returning here meant that on a device where the account's own window folder does not
+        // exist every row he taught was dropped without a word - the list came back empty and the
+        // log said nothing. The account folder is still read, as a fallback, when it is there.
+        val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".json") }.orEmpty()
         // The bench flag comes with the row, read here on the caller's background thread, so the
         // screen never opens a second file per row to find out.
         // The one shared folder first: it is where a newly taught row lands, and where every row
