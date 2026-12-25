@@ -28,6 +28,21 @@ class BlurPageSurface(context: Context) : View(context) {
     // readable. The blur stays strong - that is what makes the words unreadable - and the tint is
     // light enough for the page's own shapes to show through it.
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x7314171C.toInt() }
+
+    /**
+     * Whether this page is on the light ground.
+     *
+     * Read from the theme when the surface is built, so every page that paints itself gets the same
+     * answer without each one remembering to ask: the night tint is a dark wash over the blur and
+     * the day tint is white over it, and a page that keeps the night wash inside a light window is a
+     * black page in a white frame. The fallback field moves with it, so a page with nothing behind
+     * it is the light field rather than the night one.
+     */
+    private val day: Boolean = Theme.isDay(context)
+
+    init {
+        if (day) tint.color = 0xB3FFFFFF.toInt()
+    }
     private val src = Rect()
     private val dst = RectF()
 
@@ -57,7 +72,7 @@ class BlurPageSurface(context: Context) : View(context) {
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tint)
         } else {
             // No page behind it: the field's own colour, so the page is never blank white.
-            canvas.drawColor(0xFF14171C.toInt())
+            canvas.drawColor(if (day) 0xFFF3F4F6.toInt() else 0xFF14171C.toInt())
         }
     }
 }

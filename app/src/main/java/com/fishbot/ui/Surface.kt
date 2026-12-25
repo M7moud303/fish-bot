@@ -62,9 +62,9 @@ object Surface {
     private val ROW_FILL_BOTTOM get() = darkened(ROW_FILL, 0.86f)
     @JvmField
     var SECONDARY_FILL = 0x7A1C1E24.toInt()
-    private val PRESSED_FILL = 0xD924272F.toInt()
+    private var PRESSED_FILL = 0xD924272F.toInt()
     /** The selected segment of a segmented control: the same body, fuller. */
-    private val SELECTED_FILL = 0xCC2A2E38.toInt()
+    private var SELECTED_FILL = 0xCC2A2E38.toInt()
     // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
     private val RIM_TOP = 0x3DFFFFFF
     // The bottom edge used to be the same white at 8%, which is invisible against a dark page: the
@@ -120,6 +120,29 @@ object Surface {
      */
     // One drawable, not a state list: a StateListDrawable was swallowing the top light on the rows,
     // and the press is answered by the spring anyway. The light is the same on every card.
+    /**
+     * The page material in the theme the app is wearing.
+     *
+     * Called once, before any page is built, from the same place the night flag is set. The fills
+     * are the night ones in values and the day ones here; nothing is a tint of the other, because a
+     * tinted night fill on a light ground is a card he cannot see. The day numbers are the UI
+     * track's: white at 70% for a card, white at 80% for a control, and a pressed state that is a
+     * shade of the same white rather than the night's near-black.
+     */
+    fun applyTheme(day: Boolean) {
+        if (day) {
+            ROW_FILL = 0xB3FFFFFF.toInt()
+            SECONDARY_FILL = 0xCCFFFFFF.toInt()
+            SELECTED_FILL = 0xE6FFFFFF.toInt()
+            PRESSED_FILL = 0x99FFFFFF.toInt()
+        } else {
+            ROW_FILL = 0x9E181A1F.toInt()
+            SECONDARY_FILL = 0x7A1C1E24.toInt()
+            SELECTED_FILL = 0xCC2A2E38.toInt()
+            PRESSED_FILL = 0xD924272F.toInt()
+        }
+    }
+
     fun row(context: Context): Drawable =
         material(context, ROW_FILL, ROW_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR)
 

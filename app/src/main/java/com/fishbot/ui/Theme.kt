@@ -44,6 +44,7 @@ object Theme {
         // The switch's track is drawn by the kit, which cannot read this app's config: it is told
         // once, here, before any page is built, so the off track is the day pill in day and the
         // night frost in night.
+        Surface.applyTheme(choice == BotConfig.THEME_DAY || (choice == BotConfig.THEME_AUTO && isDay(base)))
         dev.glasskit.GlassSwitch.applyDayMode(
             choice == BotConfig.THEME_DAY || (choice == BotConfig.THEME_AUTO && isDay(base))
         )
