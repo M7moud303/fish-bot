@@ -365,6 +365,9 @@ class HomeActivity : Activity(), PageHost {
         if (::cardOverlay.isInitialized && ::badge.isInitialized) {
             hoistCard(badge, resources.displayMetrics.density)
         }
+        // Anything missing before the bot can work is said here, on the page where he looks, with
+        // the press that fixes it - not in a toast on the path that fails later.
+        preconditions()?.let { root.addView(it) }
         // The area above the list is for the switches and nothing else: the run row and the three
         // stat tiles came off the page. The run is the banner's own tap and the أوتوبايليت cell,
         // and the three numbers are the banner's line.
@@ -503,6 +506,57 @@ class HomeActivity : Activity(), PageHost {
             )
         )
         return bar
+    }
+
+    /**
+     * What is missing before anything can run, each as a row with the press that fixes it.
+     *
+     * With nothing set up the page used to show the card, the switches and the list and say nothing
+     * about the accessibility service, the overlay permission or an unconfirmed account - so his
+     * first press did nothing and the reason was in a toast on a path he never reached.
+     */
+    private fun preconditions(): LinearLayout? {
+        data class Missing(val label: String, val fix: () -> Unit)
+        val missing = ArrayList<Missing>()
+        if (!com.fishbot.capture.BubbleControl.accessibilityOn(this)) {
+            missing.add(
+                Missing("خدمة Accessibility مقفولة — دوس تفتحها") {
+                    com.fishbot.capture.BubbleControl.askFor(
+                        this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
+                    )
+                }
+            )
+        }
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            missing.add(
+                Missing("الظهور فوق التطبيقات مش مفعّل — دوس تفتحه") {
+                    com.fishbot.capture.BubbleControl.askFor(
+                        this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
+                    )
+                }
+            )
+        }
+        if (!com.fishbot.store.AccountStore.isConfirmed(this)) {
+            missing.add(
+                Missing("الحساب مش متأكد منه — علّمه من «اللي البوت شايفه»") { openTreeWindow() }
+            )
+        }
+        if (missing.isEmpty()) return null
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(Rows.GAP_DP) }
+        }
+        for (m in missing) {
+            box.addView(
+                Rows.action(this, m.label, null, topMarginDp = Rows.GAP_DP) {
+                    m.fix()
+                    build()
+                }
+            )
+        }
+        return box
     }
 
     /** One cell of the switch bar: label above, switch under it, the whole cell pressable. */
