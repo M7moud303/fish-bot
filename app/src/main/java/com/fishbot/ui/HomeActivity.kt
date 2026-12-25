@@ -711,7 +711,7 @@ class HomeActivity : Activity(), PageHost {
         countsLine = TextView(this).apply {
             // Dark on the gold, not the page's grey: the counts sit on the card's face, and grey on
             // gold is the one place where a muted colour reads as missing rather than as quiet.
-            setTextColor(0xCC1A1508.toInt())
+            setTextColor(0xFF241A05.toInt())
             textSize = 10f
             gravity = Gravity.CENTER
             letterSpacing = 0.01f

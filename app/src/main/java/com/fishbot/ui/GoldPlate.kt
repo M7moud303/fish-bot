@@ -229,9 +229,12 @@ class GoldPlate(
         // four original alphas are interpolated across the sixteen stops and nothing else changes:
         // 204 at the top, 126 at 22%, 98 at 58%, 159 at the bottom.
         val anchorT = floatArrayOf(0f, 0.22f, 0.58f, 1f)
-        // The face curve he picked: 66% / 40% / 32% / 50% opacity at the four anchors, which is
-        // 34% / 60% / 68% / 50% of the blurred page showing through.
-        val anchorA = floatArrayOf(0.66f, 0.40f, 0.32f, 0.50f)
+        // The face curve: 66% / 40% / 32% / 50% was the glass-first curve, and over the dark page it
+        // read as olive rather than gold - the page was carrying more of the face than the gold was.
+        // He wants the gold held constant and the frost at the edges and the rim, so the face is
+        // mostly gold now: 96 / 90 / 86 / 92, which leaves the page showing through at 4-14% and
+        // keeps the card's own colour on top of it.
+        val anchorA = floatArrayOf(0.96f, 0.90f, 0.86f, 0.92f)
         fun alphaAt(t: Float): Int {
             var k = 0
             while (k < anchorT.size - 2 && t > anchorT[k + 1]) k++
