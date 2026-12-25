@@ -1,7 +1,9 @@
 package com.fishbot.ui
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import android.view.View
 
 /**
  * The one place a surface asks for what it should look like.
@@ -194,9 +196,15 @@ object Surface {
         // thickness. The special case this replaces left the selected segment flat.
         val lit = litFor(fill)
         val bodyBottom = darkened(fill, 0.45f)
-        return RowDrawable(
-            fill, bodyBottom, 0f, lit, 0x4D000000, d * 1.5f, 0x2EFFFFFF, false, d,
-            radiusFraction = 0.5f, maxRadiusPx = MAX_ROUNDING_DP * d
+        // The embossed body, with the page's own capture laid under it: one capture of the page,
+        // every button reading the rectangle that is actually behind it. A button that has no
+        // capture yet, or sits on a page with no scroll host, is the same embossed capsule without
+        // the frost - it never falls back to a flat fill.
+        return GlassButton(
+            RowDrawable(
+                fill, bodyBottom, 0f, lit, 0x4D000000, d * 1.5f, 0x2EFFFFFF, false, d,
+                radiusFraction = 0.5f, maxRadiusPx = MAX_ROUNDING_DP * d
+            )
         )
     }
 
@@ -360,5 +368,77 @@ object Surface {
         // animations at once, which is what makes a transition read as a stutter: it waits for the
         // window's 340ms to finish, then settles the cards.
         Motion.settleIn(root, delayMs = PageTransition.ENTER_MS)
+    }
+
+    /**
+     * A button's body with the page's blur under it.
+     *
+     * The page is captured once - PageGlass already does that for the card and the bands - and this
+     * reads the rectangle that lies behind the button itself, so the frost is real and belongs to
+     * this control rather than to a shared slice of the screen. The drawable finds its own view
+     * through the callback it is given, walks up to the scroll host, and does nothing at all when
+     * either is missing: no capture, no blur, and the button keeps its embossed body.
+     */
+    private class GlassButton(private val inner: Drawable) : Drawable() {
+
+        private val path = android.graphics.Path()
+        private val src = android.graphics.Rect()
+        private val dst = android.graphics.RectF()
+        private val paint = android.graphics.Paint(
+            android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG
+        )
+
+        private fun hostOf(view: View?): View? {
+            var p: android.view.ViewParent? = view?.parent
+            while (p != null) {
+                val v = p as? View ?: return null
+                if (v is android.widget.ScrollView && PageGlass.of(v)?.bitmap != null) return v
+                p = v.parent
+            }
+            return null
+        }
+
+        override fun draw(canvas: Canvas) {
+            val view = callback as? View
+            val host = hostOf(view)
+            val page = host?.let { PageGlass.of(it)?.bitmap }
+            if (view != null && host != null && page != null && !page.isRecycled &&
+                view.width > 0 && view.height > 0
+            ) {
+                val loc = IntArray(2)
+                view.getLocationInWindow(loc)
+                val hl = IntArray(2)
+                host.getLocationInWindow(hl)
+                val s = PageGlass.SCALE
+                val x = ((loc[0] - hl[0] + host.scrollX) * s).toInt()
+                val y = ((loc[1] - hl[1] + host.scrollY) * s).toInt()
+                val w = (view.width * s).toInt().coerceAtLeast(1)
+                val h = (view.height * s).toInt().coerceAtLeast(1)
+                if (x >= 0 && y >= 0 && x + w <= page.width && y + h <= page.height) {
+                    src.set(x, y, x + w, y + h)
+                    dst.set(bounds)
+                    path.reset()
+                    val r = minOf(bounds.width(), bounds.height()) / 2f
+                    path.addRoundRect(dst, r, r, android.graphics.Path.Direction.CW)
+                    val save = canvas.save()
+                    canvas.clipPath(path)
+                    canvas.drawBitmap(page, src, dst, paint)
+                    canvas.restoreToCount(save)
+                }
+            }
+            inner.bounds = bounds
+            inner.draw(canvas)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            inner.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            inner.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
     }
 }
