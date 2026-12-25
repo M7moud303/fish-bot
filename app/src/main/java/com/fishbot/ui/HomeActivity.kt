@@ -946,7 +946,7 @@ class HomeActivity : Activity(), PageHost {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(30),
                 Gravity.BOTTOM
-            ).apply { bottomMargin = dp(2); marginStart = dp(20); marginEnd = dp(20) }
+            ).apply { bottomMargin = dp(4); marginStart = dp(20); marginEnd = dp(20) }
         }
         val labels = arrayOf("أحداث", "خطوات", "صور")
         for (i in 0 until 3) {
@@ -960,7 +960,8 @@ class HomeActivity : Activity(), PageHost {
             val value = TextView(this).apply {
                 text = "—"
                 setTextColor(0xFF000000.toInt())
-                textSize = 13f
+                // «صغرهم شويه»: 11sp, one step down from 13, with the labels a step down from 11.
+                textSize = 11f
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 // No extra line padding: the default font padding made the counters' box 46dp tall
@@ -974,7 +975,7 @@ class HomeActivity : Activity(), PageHost {
                 // «الخط مطفي»: the labels were near-black on gold and read as grime. 45,32,10 is
                 // still dark, but it reads as ink rather than as a smudge.
                 setTextColor(0xFF2D200A.toInt())
-                textSize = 11f
+                textSize = 10f
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 setPadding(0, dp(1), 0, 0)
