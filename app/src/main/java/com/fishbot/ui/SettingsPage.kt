@@ -569,6 +569,69 @@ class SettingsPage(
         // The two edges fade, so cards slide under the bars instead of being cut at them.
     }
 
+    /**
+     * The theme row: تلقائي، ليلي، نهاري.
+     *
+     * One stored key, three states, and the chosen one is told apart by its fill rather than by a
+     * tick. The page is rebuilt after a press because the whole page - inks, cards, fog, scrim - is
+     * built for one theme; rebuilding is how it comes out consistent instead of half-recoloured.
+     */
+    private fun themeRow(): android.view.View {
+        val stored = BotConfigLoader.load(this).theme
+        val states = listOf(
+            BotConfig.THEME_AUTO to "تلقائي",
+            BotConfig.THEME_NIGHT to "ليلي",
+            BotConfig.THEME_DAY to "نهاري"
+        )
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = Rows.GAP_DP }
+        }
+        column.addView(
+            TextView(this).apply {
+                text = "المظهر"
+                IosTypography.apply(this, Style.CAPTION)
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
+                setPadding(dp(6), 0, dp(6), dp(6))
+            }
+        )
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+        }
+        for ((value, label) in states) {
+            val chosen = value == stored
+            row.addView(
+                TextView(this).apply {
+                    text = label
+                    IosTypography.apply(this, Style.BODY)
+                    setTextColor(
+                        getColor(
+                            if (chosen) dev.glasskit.R.color.label else dev.glasskit.R.color.secondary
+                        )
+                    )
+                    gravity = Gravity.CENTER
+                    background = Surface.button(this@SettingsPage, selected = chosen)
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    isClickable = true
+                    setOnClickListener {
+                        if (value == BotConfigLoader.load(this@SettingsPage).theme) return@setOnClickListener
+                        BotConfigLoader.setTheme(this@SettingsPage, value)
+                        com.iosfeel.IosHaptics.tick(this)
+                        refresh()
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, dp(44), 1f
+                    ).apply { marginEnd = dp(6) }
+                }
+            )
+        }
+        column.addView(row)
+        return column
+    }
+
     private fun requestProjection() {
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJECTION)
@@ -1044,6 +1107,10 @@ class SettingsPage(
                 }
             }
         )
+        // The theme: one row, three states, تلقائي by default. It is a setting, so it lives on this
+        // page and not in the six-cell bar - that bar is a 3x2 grid of "what the bot is doing", and
+        // a theme is not that. A forced choice overrides the phone's; تلقائي follows it.
+        tools.addView(themeRow(), 0)
         val eventsBlock = findViewById<android.view.View>(R.id.eventsSection)
         val order = ArrayList<android.view.View>()
         for (i in 0 until content.childCount) order.add(content.getChildAt(i))

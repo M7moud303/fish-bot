@@ -129,6 +129,25 @@ class ShotWindowTest {
             }
             walk(frame)
             shot(frame, name)
+            // The theme row, drawn on its own: it sits below the fold on this page, so a shot of the
+            // window does not show it and "it is on the page" is not the same as "it looks right".
+            var themeLabel: View? = null
+            fun findTheme(v: View) {
+                if ((v as? android.widget.TextView)?.text?.toString() == "المظهر") themeLabel = v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) findTheme(v.getChildAt(i))
+            }
+            findTheme(frame)
+            val rowBlock = themeLabel?.parent as? View
+            if (rowBlock != null) {
+                rowBlock.measure(
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                )
+                rowBlock.layout(0, 0, 1080, rowBlock.measuredHeight)
+                shot(rowBlock, name.replace(".png", "-theme-row.png"))
+            } else {
+                println("THEME ROW MISSING in $name")
+            }
             activity.finish()
         }
     }
