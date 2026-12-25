@@ -59,7 +59,6 @@ class SettingsPage(
     private val intent get() = activity.intent
     private val isFinishing get() = activity.isFinishing
     private fun finish() = activity.finish()
-    private fun overridePendingTransition(a: Int, b: Int) = activity.overridePendingTransition(a, b)
     private fun runOnUiThread(r: Runnable) = activity.runOnUiThread(r)
 
     // A page that is built again runs start() again; each run used to add another copy of these

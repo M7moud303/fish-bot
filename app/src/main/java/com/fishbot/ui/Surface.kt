@@ -400,6 +400,9 @@ object Surface {
 
         override fun draw(canvas: Canvas) {
             val view = callback as? View
+            // Every button answers a press, from the material rather than from the page: the view
+            // that wears this drawable is the view that gets the sink, once.
+            if (view != null) Press.attach(view)
             val host = hostOf(view)
             val page = host?.let { PageGlass.of(it)?.bitmap }
             if (view != null && host != null && page != null && !page.isRecycled &&

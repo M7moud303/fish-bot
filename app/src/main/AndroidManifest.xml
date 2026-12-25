@@ -40,9 +40,12 @@
             android:exported="false"
             android:launchMode="singleTop" />
 
+        <!-- A sub-page is a window over home: transparent, and with no window animation of its
+             own, so the page underneath stays drawn and the move belongs to the page. -->
         <activity
             android:name="com.fishbot.ui.GalleryActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:theme="@style/Theme.FishBot.Pushed" />
 
         <service
             android:name="com.fishbot.capture.CaptureService"
@@ -72,6 +75,7 @@
         </service>
         <activity
             android:name="com.fishbot.ui.BrowseActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:theme="@style/Theme.FishBot.Pushed" />
     </application>
 </manifest>

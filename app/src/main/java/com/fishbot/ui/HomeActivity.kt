@@ -56,6 +56,21 @@ class HomeActivity : Activity(), PageHost {
     /** The deck is the transition: no window starts or finishes on a page move. */
     override val inDeck: Boolean get() = true
 
+    /**
+     * A sub-page is its own window over home.
+     *
+     * The deck used to build every level as another page inside itself. He settled the other way:
+     * a sub-page is a window over home, so the deck keeps home and settings, and a level opens the
+     * way PageHost already opens one for a window - one window, no window animation, the page
+     * underneath still drawn.
+     */
+    private fun openTreeWindow() = openLevel(BrowsePage.LEVEL_TREE, null, null)
+
+    /** The gallery, as its own window over home. */
+    private fun openGalleryWindow() {
+        startActivity(android.content.Intent(this, GalleryActivity::class.java))
+    }
+
 
     private lateinit var root: LinearLayout
     /** The page's own scroller: the blur behind the card is refreshed when it stops. */
@@ -208,10 +223,6 @@ class HomeActivity : Activity(), PageHost {
         backUnregister = null
         // Every page still in the deck goes with the window, and each one shuts itself down.
         deck?.releasePages()
-        dropPage(preparedTree)
-        dropPage(preparedGallery)
-        preparedTree = null
-        preparedGallery = null
         handler.removeCallbacksAndMessages(null)
         io.shutdownNow()
     }
@@ -244,16 +255,25 @@ class HomeActivity : Activity(), PageHost {
             this,
             onProgress = { p -> deck?.previewBack(p) },
             onCancel = { deck?.previewCancel() },
-            onBack = {
-                val d = deck
-                if (d != null && (d.currentPage > 0 || d.progress > 0f)) {
-                    d.close()
-                } else {
-                    // The panel first, then the exit that asks for a second press.
-                    pressBack()
-                }
-            }
+            onBack = { backOnce() }
         )
+    }
+
+    /**
+     * One back: the deck first, then the panel, then the exit that asks for a second press.
+     *
+     * The installed callback had this body and onBackPressed() called pressBack() directly, so the
+     * same gesture did two different things depending on the Android version. Both callers run it
+     * now, so there is one way back and not two.
+     */
+    private fun backOnce() {
+        val d = deck
+        if (d != null && (d.currentPage > 0 || d.progress > 0f)) {
+            d.close()
+        } else {
+            // The panel first, then the exit that asks for a second press.
+            pressBack()
+        }
     }
 
     /**
@@ -296,11 +316,17 @@ class HomeActivity : Activity(), PageHost {
         return super.dispatchTouchEvent(ev)
     }
 
-    /** On the main screen back never leaves by accident: it says so once, then closes. */
+    /**
+     * On the main screen back never leaves by accident: it says so once, then closes.
+     *
+     * Below 13 this is the only route back; from 13 the platform calls the installed callback
+     * instead. Both run [backOnce] now: before, this one skipped the deck, so a back on settings
+     * left the app on the older versions and went home on the newer ones.
+     */
     @Suppress("DEPRECATION")
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        pressBack()
+        backOnce()
     }
 
     /**
@@ -623,10 +649,12 @@ class HomeActivity : Activity(), PageHost {
         wordmark = TextView(this).apply {
             text = "303"
             if (Chrome.heroGlass) {
-                setTextColor(0xFFF7E3AE.toInt())
+                // The locked banner numeral: #3A2C0E at 31pt, dark on the gold rather than a light
+                // numeral with a shadow under it.
+                setTextColor(0xFF3A2C0E.toInt())
                 // A tight dark shadow so the digits sit above the metal instead of in it.
                 setShadowLayer(2.5f * resources.displayMetrics.density, 0f, 1f * resources.displayMetrics.density, 0xCC000000.toInt())
-                textSize = Mark303.CARD_WORD_SP
+                textSize = 31f
                 letterSpacing = 0.02f
             } else {
                 setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
@@ -711,8 +739,8 @@ class HomeActivity : Activity(), PageHost {
         countsLine = TextView(this).apply {
             // Dark on the gold, not the page's grey: the counts sit on the card's face, and grey on
             // gold is the one place where a muted colour reads as missing rather than as quiet.
-            setTextColor(0xFF241A05.toInt())
-            textSize = 10f
+            setTextColor(0xFF4A3A12.toInt())
+            textSize = 9f
             gravity = Gravity.CENTER
             letterSpacing = 0.01f
             layoutParams = FrameLayout.LayoutParams(
@@ -830,22 +858,6 @@ class HomeActivity : Activity(), PageHost {
 
     /** The deck: home and settings, side by side in this window. */
     private var deck: PageDeck? = null
-    private var settingsPage: SettingsPage? = null
-    private var browsePage: BrowsePage? = null
-    private var galleryPage: GalleryPage? = null
-    // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
-    // forward, and on a tap it lands on the frame that has to move.
-    private var preparedTree: android.widget.FrameLayout? = null
-    private var preparedGallery: android.widget.FrameLayout? = null
-    /**
-     * The page a move is already heading to.
-     *
-     * A tap that lands while the deck is still travelling forward finds the deck one step from the
-     * page it asked for, and the old code built a second copy of that page and stacked it. The deck
-     * can only refuse the second move; the second page being built is here, so the refusal has to
-     * be here too. Cleared when the move lands, so the page can be opened again later.
-     */
-    private var movingToPage = -1
 
     /**
      * The 303 card stays where it is while the page moves under it.
@@ -1034,240 +1046,43 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
-    /** The tree page, as a deck page: the same move, the same finger, one window. */
-    fun openTreePage() {
-        val d = deck ?: return
-        if (!d.ready) return
-        // A second tap while the first move is still heading here: the page exists and the deck is
-        // on its way, so building another one would stack two pages and blur the wrong surface.
-        if (d.settlingNow && movingToPage == d.currentPage + 1) return
-        // Nothing may stay above the page you are on: every open used to append another slot and
-        // the deck grew by one page per tap, which made the move slower the longer the app ran.
-        d.removePagesAbove(d.currentPage)
-        // Already there: nothing to add, just travel to it.
-        if (d.currentPage > 1) {
-            movingToPage = d.currentPage + 1
-            d.open()
-            return
-        }
-        val holder = preparedTree ?: run {
-            val made = buildTreePage()
-            preparedTree = made
-            made
-        } ?: return
-        preparedTree = null
-        val slot = d.addPage { dropPage(holder) }
-        slot.addView(holder, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        // The surface blurs the page this one is covering.
-        d.pageUnder()?.let { under ->
-            browsePage?.blurSource = under
-            galleryPage?.blurSource = under
-        }
-        movingToPage = d.currentPage + 1
-        d.open()
-    }
-
-    /** The tree page built and attached, held outside the deck until the tap asks for it. */
-    private fun buildTreePage(): android.widget.FrameLayout? =
-        buildBrowsePage(BrowseActivity.LEVEL_TREE, null, null)
-
-    /**
-     * One level of the tree, built as a deck page.
-     *
-     * The browse page asks the host for this (PageHost.openLevel) instead of starting a window, so
-     * a level opened from the deck is a deck page: the finger that opened it is the finger that
-     * closes it, and back walks out one level at a time instead of leaving the deck behind.
-     */
-    private fun buildBrowsePage(level: String, accountId: String?, id: String?): android.widget.FrameLayout? {
-        val holder = android.widget.FrameLayout(this)
-        val intent = android.content.Intent(this, BrowseActivity::class.java)
-            .putExtra(BrowseActivity.EXTRA_LEVEL, level)
-        if (accountId != null) intent.putExtra(BrowseActivity.EXTRA_ACCOUNT, accountId)
-        if (id != null) {
-            if (level == BrowseActivity.LEVEL_EVENT) intent.putExtra(BrowseActivity.EXTRA_EVENT, id)
-            else intent.putExtra(BrowseActivity.EXTRA_MODE, id)
-        }
-        val page = BrowsePage(this, intent)
-        holder.addView(page, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        page.attach()
-        browsePage = page
-        return holder
-    }
-
-    /**
-     * A level asked for by a page that is already in the deck.
-     *
-     * The deck's stack is the path he walked: the level he is leaving goes, the new one is pushed,
-     * and the move is the deck's own settle - the same finger, the same timing, no window.
-     */
-    override fun openLevel(level: String, accountId: String?, id: String?) {
-        val d = deck ?: return
-        if (!d.ready || isFinishing) return
-        // The same guard as the tree row: a second tap while the deck is already on its way to the
-        // next page is the same move, and building another page would stack two.
-        if (d.settlingNow && movingToPage == d.currentPage + 1) return
-        // Anything above the current page is a level he has already come back out of.
-        d.removePagesAbove(d.currentPage)
-        val holder = buildBrowsePage(level, accountId, id) ?: return
-        val slot = d.addPage { dropPage(holder) }
-        slot.addView(holder, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        // The surface of the new page blurs the one it is covering.
-        d.pageUnder()?.let { under -> browsePage?.blurSource = under }
-        movingToPage = d.currentPage + 1
-        d.open()
-    }
-
-    /**
-     * Shuts a page down when the deck drops it.
-     *
-     * The deck hands back the slot it was given, so the page is the slot's only child. The page's
-     * own detach takes its back callback out and stops its threads; the field that pointed at it is
-     * cleared here too, because a dropped page left in browsePage or galleryPage is the page the
-     * next blur source, the next onResult and the next debugPageCount reach for.
-     */
-    private fun dropPage(holder: android.view.View?) {
-        val page = (holder as? android.view.ViewGroup)?.getChildAt(0)
-        when (page) {
-            is BrowsePage -> {
-                if (browsePage === page) browsePage = null
-                page.detach()
-            }
-            is GalleryPage -> {
-                if (galleryPage === page) galleryPage = null
-                page.detach()
-            }
-        }
-    }
-
-    private fun buildGalleryPage(): android.widget.FrameLayout? {
-        val holder = android.widget.FrameLayout(this)
-        val page = GalleryPage(this)
-        holder.addView(page, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        page.attach()
-        page.resume()
-        galleryPage = page
-        return holder
-    }
-
-    /** Once the deck is at rest on settings, the two pages it can go deeper to are built here. */
-    private fun prepareDeeperPages() {
-        val d = deck ?: return
-        if (!d.ready || d.currentPage < 1 || isFinishing) return
-        if (preparedTree == null && browsePage == null) preparedTree = buildTreePage()?.also { layOut(it, d) }
-        if (preparedGallery == null && galleryPage == null) preparedGallery = buildGalleryPage()?.also { layOut(it, d) }
-    }
-
-    /**
-     * Lays the prepared page out at the deck's size while it is still off the deck: adding a view
-     * that has never been measured makes the frame the move starts on do that work instead.
-     */
-    private fun layOut(page: android.view.View, deck: com.fishbot.ui.PageDeck) {
-        if (deck.width <= 0 || deck.height <= 0) return
-        page.measure(
-            android.view.View.MeasureSpec.makeMeasureSpec(deck.width, android.view.View.MeasureSpec.EXACTLY),
-            android.view.View.MeasureSpec.makeMeasureSpec(deck.height, android.view.View.MeasureSpec.EXACTLY)
-        )
-        page.layout(0, 0, deck.width, deck.height)
-    }
-
-    /** The gallery, as a deck page: the same move as everything else. */
-    fun openGalleryPage() {
-        val d = deck ?: return
-        if (!d.ready) return
-        // Same guard as the tree page: one move, one page, however fast the taps come.
-        if (d.settlingNow && movingToPage == d.currentPage + 1) return
-        d.removePagesAbove(d.currentPage)
-        if (d.currentPage > 1) { movingToPage = d.currentPage + 1; d.open(); return }
-        val holder = preparedGallery ?: run {
-            val made = buildGalleryPage()
-            preparedGallery = made
-            made
-        } ?: return
-        preparedGallery = null
-        val slot = d.addPage { dropPage(holder) }
-        slot.addView(holder, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        // The surface blurs the page this one is covering.
-        d.pageUnder()?.let { under ->
-            browsePage?.blurSource = under
-            galleryPage?.blurSource = under
-        }
-        movingToPage = d.currentPage + 1
-        d.open()
-    }
-
     /** The render harness asks for the second page directly, without a finger. */
     fun buildSettingsForTest() = buildSettingsPage()
-
-    /** The harness runs the step the deck's own settle would run 600ms after it rests. */
-    fun prepareDeeperPagesForTest() = prepareDeeperPages()
-
-    /** How many pages the activity is holding, so a drift test can see one being kept. */
-    fun debugPageCount(): Int = listOf(settingsPage, browsePage, galleryPage).count { it != null }
 
     /** Builds the settings page into the deck's second slot, once, after home's first frame. */
     private fun buildSettingsPage() {
         val d = deck ?: return
         if (d.ready) return
-        val page = SettingsPage(this, { d.close() }, { openTreePage() }, { openGalleryPage() })
-        settingsPage = page
+        val page = SettingsPage(this, { d.close() }, { openTreeWindow() }, { openGalleryWindow() })
         page.hostedInDeck = true
         page.start(d.settingsSlot)
         d.markReady()
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
-            movingToPage = -1
             syncBackCallback()
             refresh()
             handler.removeCallbacks(ticker)
             handler.post(ticker)
         }
-        d.onSettled = { page -> onDeckSettled(page) }
+        d.onSettled = { onDeckSettled() }
         d.onOpened = {
-            movingToPage = -1
             syncBackCallback()
             handler.removeCallbacks(ticker)
-            // After the move is over, so the build never lands on a moving frame.
-            handler.postDelayed({ prepareDeeperPages() }, 600)
         }
     }
 
     /**
-     * The deck came to rest on [page].
+     * The deck came to rest.
      *
-     * Every page above it is dropped, so the stack is exactly the path he walked: back walks out
-     * level by level, and a level he came out of is not left behind for the next forward tap to
-     * re-enter with its old content still in it.
+     * The page that just left registered a back callback of its own while it was on top. The deck
+     * registers again now, so back on the page underneath is the deck's move and not a call into a
+     * page that is no longer in the window.
+     *
+     * This used to trim every page above the one it landed on and shut the two prepared pages down
+     * as well. The deck holds home and settings now and a sub-page is a window of its own, so there
+     * is nothing above to trim and nothing prepared to shut down.
      */
-    private fun onDeckSettled(page: Int) {
-        val d = deck ?: return
-        // Never below the settings slot: page 0 is home and settings lives beside it in the deck,
-        // so trimming to 0 would remove the page the deck needs to move at all.
-        d.removePagesAbove(page.coerceAtLeast(1))
-        if (page < 2) {
-            // Nothing deeper than settings is left in the window, so nothing points at it either.
-            // The two prepared pages were never on the deck, so the trim above could not drop them:
-            // they are shut down here rather than only forgotten. prepareDeeperPages builds them
-            // attached, and a gallery page builds its loader threads before it shows anything.
-            dropPage(preparedTree)
-            dropPage(preparedGallery)
-            browsePage = null
-            galleryPage = null
-            preparedTree = null
-            preparedGallery = null
-        }
-        // The page that just left registered a back callback of its own while it was on top. The
-        // deck registers again now, so back on the page underneath is the deck's move and not a
-        // call into a page that is no longer in the window.
+    private fun onDeckSettled() {
         backUnregister?.invoke()
         backUnregister = null
         syncBackCallback()
@@ -1287,7 +1102,6 @@ class HomeActivity : Activity(), PageHost {
         // run only at the end of a rebuild, so opening a sub-page registered no callback at all and
         // on Android 13+ the system handled back itself: you could go somewhere and not come back.
         syncBackCallback()
-        if (deck?.settlingNow != true) movingToPage = -1
         if (p >= 1f) {
             handler.removeCallbacks(ticker)
             return
@@ -1468,8 +1282,8 @@ class HomeActivity : Activity(), PageHost {
         }
         card.addView(
             row(
-                cell("الصور المسجلة") { openGalleryPage() },
-                cell("اللي البوت شايفه") { openTreePage() }
+                cell("الصور المسجلة") { openGalleryWindow() },
+                cell("اللي البوت شايفه") { openTreeWindow() }
             )
         )
         card.addView(hairline(vertical = false))
@@ -2010,9 +1824,6 @@ class HomeActivity : Activity(), PageHost {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        // A deck page asked for this result, so the deck page answers it.
-        browsePage?.onResult(requestCode, resultCode, data)
-        galleryPage?.onResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_PROJECTION) return
         if (pendingBadgeStart) {
             // The consent answer can arrive twice; the running check is what keeps one session.
@@ -2123,6 +1934,10 @@ class HomeActivity : Activity(), PageHost {
         if (consentPending) return false
         if (!startAllowed()) return false
         pendingBadgeStart = true
+        // The banner is the run: it starts the session AND arms the autopilot, exactly as the
+        // أوتوبايليت cell does. Starting a session with the autopilot off left his most prominent
+        // control doing half its job - the card went live and nothing played, silently.
+        pendingAutopilot = true
         requestProjection()
         return true
     }

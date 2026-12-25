@@ -217,9 +217,12 @@ class GoldPlate(
         // The recovered gold: the card measured #E6C56B at the top through #BA973F at the bottom
         // while the tint was still contributing brightness. With the tint at zero the body has to
         // carry that itself, or the card goes dark - which is how this whole thing started.
-        val top = intArrayOf(0xE6, 0xC5, 0x6B)
-        val mid = intArrayOf(0xD0, 0xAE, 0x55)
-        val bot = intArrayOf(0xBA, 0x97, 0x3F)
+        // The banner material he locked: three stops, #F8E4AB -> #DDB75D -> #8B631A. The face
+        // keeps its own colour now that the tint is zero, and the dark third stop is what makes the
+        // bottom of the card read as the underside of a lit surface rather than as a flat fill.
+        val top = intArrayOf(0xF8, 0xE4, 0xAB)
+        val mid = intArrayOf(0xDD, 0xB7, 0x5D)
+        val bot = intArrayOf(0x8B, 0x63, 0x1A)
         val n = 16
         val stops = IntArray(n + 1)
         val pos = FloatArray(n + 1)

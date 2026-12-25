@@ -47,9 +47,9 @@ class GalleryShotTest {
         com.fishbot.ui.PageTransition.enabled = false
         com.fishbot.ui.AppBackdrop.hue = 206f
         com.fishbot.ui.GalleryPage.previewFrames = frames()
-        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
-        ShadowLooper.idleMainLooper()
-        a.buildSettingsForTest()
+        // The gallery is a window of its own now, so the render is the window: no deck, and no
+        // second page inside one. previewFrames is what puts pictures in it without a capture.
+        val a = Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).setup().get()
         ShadowLooper.idleMainLooper()
         val dm = a.resources.displayMetrics
         fun layout() {
@@ -63,27 +63,16 @@ class GalleryShotTest {
             a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
         }
         layout()
-        val deck = (a.window.decorView.findViewById<android.view.ViewGroup>(android.R.id.content)
-            ?.getChildAt(0) as? com.fishbot.ui.PageDeck) ?: error("no deck")
-        deck.setProgressForTest(1f)
-        a.openGalleryPage()
-        ShadowLooper.idleMainLooper()
         Thread.sleep(500)
         ShadowLooper.idleMainLooper()
-        deck.setProgressForTest(2f)
-        ShadowLooper.idleMainLooper()
-        Thread.sleep(400)
-        ShadowLooper.idleMainLooper()
-        // The page was added to the deck after the window's own layout pass, and nothing in the
-        // harness runs another one on its own: without this the slot is never measured and the
-        // grid paints from the corner over the page. Lay the window out again, twice, because the
-        // first pass is what gives the grid its size and the second is what places its tiles.
+        // The tiles arrive off the loader thread, so the window is laid out again after they do:
+        // the first pass gives the grid its size and the second places its tiles.
         layout()
         ShadowLooper.idleMainLooper()
         layout()
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         a.window.decorView.draw(Canvas(bmp))
-        FileOutputStream(Render.file("deck-gallery-pictures.png")).use {
+        FileOutputStream(Render.file("gallery-pictures.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         println("GALLERYSHOT done")

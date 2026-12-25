@@ -128,8 +128,10 @@ class GlassSwitch @JvmOverloads constructor(
         // (111,88,29) - nearly three times it, which reads as plastic next to metal. It is now built
         // around (120,100,45) at the seam and darker at the bottom, so it is brighter than the
         // card's face and never brighter than the card's own metal.
-        val top: Int = if (on) 0xF278642D.toInt() else 0x2EFFFFFF
-        val bottom: Int = if (on) 0xF23E3214.toInt() else 0x14FFFFFF
+        // The on-track is the locked gold, #BE9335, with its own darker underside so the pill still
+        // turns away from the light; the off-track is untouched.
+        val top: Int = if (on) 0xF2BE9335.toInt() else 0x2EFFFFFF
+        val bottom: Int = if (on) 0xF29A7429.toInt() else 0x14FFFFFF
         trackPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(top, bottom),

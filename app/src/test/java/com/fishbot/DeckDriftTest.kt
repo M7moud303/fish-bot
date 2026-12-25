@@ -11,9 +11,10 @@ import org.robolectric.shadows.ShadowLooper
 /**
  * Fifty moves in one session: does the lag grow?
  *
- * Each iteration is one forward move to the tree page and one back. The first and the last are
- * reported side by side, together with what the deck is holding at the end - a page kept in the
- * deck, or a listener added per move, is what would make the last move slower than the first.
+ * Each iteration is one forward move - home to settings - and one back, which is the only move the
+ * deck makes now that a sub-page is a window of its own. The first and the last are reported side by
+ * side, together with what the deck is holding at the end - a page kept in the deck, or a listener
+ * added per move, is what would make the last move slower than the first.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
@@ -46,8 +47,7 @@ class DeckDriftTest {
         a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
         val deck = (a.window.decorView.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0)
             as? com.fishbot.ui.PageDeck) ?: error("no deck")
-        deck.setProgressForTest(1f)
-        a.prepareDeeperPagesForTest()
+        deck.setProgressForTest(0f)
         val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
 
         var firstForward = -1L
@@ -55,19 +55,19 @@ class DeckDriftTest {
         var lastForward = -1L
         var lastBack = -1L
         for (i in 1..50) {
-            a.openTreePage()
+            deck.open()
             val forward = step(deck, looper)
             deck.close()
             val back = step(deck, looper)
-            // Back on settings, ready for the next one.
-            deck.setProgressForTest(1f)
+            // Back on home, ready for the next one.
+            deck.setProgressForTest(0f)
             ShadowLooper.idleMainLooper()
             if (i == 1) { firstForward = forward; firstBack = back }
             if (i == 50) { lastForward = forward; lastBack = back }
         }
         println(
             "DRIFT first=${firstForward}ms/${firstBack}ms last=${lastForward}ms/${lastBack}ms " +
-                "deckChildren=${deck.childCount} browsePages=${a.debugPageCount()}"
+                "deckChildren=${deck.childCount}"
         )
     }
 }

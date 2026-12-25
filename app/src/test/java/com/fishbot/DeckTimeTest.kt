@@ -36,12 +36,11 @@ class DeckTimeTest {
         val deck = (a.window.decorView.findViewById<ViewGroup>(android.R.id.content)?.getChildAt(0)
             as? com.fishbot.ui.PageDeck) ?: error("no deck")
         val looper = org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
-        deck.setProgressForTest(1f)
-        a.prepareDeeperPagesForTest()
+        deck.setProgressForTest(0f)
         val from = deck.progress
         val start = System.nanoTime()
         val tapAt = System.nanoTime()
-        if (forward) a.openTreePage() else deck.close()
+        if (forward) deck.open() else deck.close()
         val tapCost = (System.nanoTime() - tapAt) / 1_000_000L
         var frames = 0
         var firstFrameMs = -1L
