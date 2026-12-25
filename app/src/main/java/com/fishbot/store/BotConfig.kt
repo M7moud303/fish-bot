@@ -10,14 +10,6 @@ import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** One fish from fish.json. */
-data class FishEntry(
-    val name: String = "",
-    val stars: Int = 0,
-    val image: String = "",
-    val lit: Boolean = false
-)
-
 /** Every tunable number of the spear-fishing event, read from assets/config.json. */
 data class BotConfig(
     val maxDepth: Int = 560,
@@ -50,9 +42,6 @@ data class BotConfig(
         const val THEME_DAY = "day"
     }
 }
-
-/** One row of the upgrade table: how many upgrades bought, and the catch limit that follows. */
-data class CatchLimitRow(val upgrades: Int = 0, val limit: Int = 0, val edited: Boolean = false)
 
 /**
  * Reads config.json and fish.json from the APK assets.
@@ -187,7 +176,12 @@ object BotConfigLoader {
     }
 
     /** Save an editable decision parameter, keeping the original value as an explicit default. */
-    fun setNumericSetting(context: Context, key: String, value: Double): Boolean {
+    fun setNumericSetting(
+        context: Context,
+        key: String,
+        value: Double,
+        byUser: Boolean = true
+    ): Boolean {
         val stored: Any = when (key) {
             "maxDepth" -> value.toInt().takeIf { value == it.toDouble() && it in 1..10000 } ?: return false
             "ignoreFirstMeters" ->
@@ -205,17 +199,27 @@ object BotConfigLoader {
             } ?: return false
             else -> return false
         }
-        return writeConfigValue(context, key, stored)
+        return writeConfigValue(context, key, stored, byUser)
     }
 
     /** Writes one key into writable config and records that it is no longer a placeholder. */
-    private fun writeConfigValue(context: Context, key: String, value: Any): Boolean = try {
+    private fun writeConfigValue(
+        context: Context,
+        key: String,
+        value: Any,
+        byUser: Boolean = true
+    ): Boolean = try {
         val file = File(context.filesDir, "config.json")
         val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
         val json = JSONObject(source).put(key, value)
-        val edited = json.optJSONObject("_userEdited") ?: JSONObject()
-        edited.put(key, true)
-        json.put("_userEdited", edited)
+        // Only a person's own choice counts as a user edit. The bot moves its own numbers too, and a
+        // value it wrote must not claim he chose it - the marker is what tells a placeholder from a
+        // decision, and a tuner that sets it turns its own guess into his word.
+        if (byUser) {
+            val edited = json.optJSONObject("_userEdited") ?: JSONObject()
+            edited.put(key, true)
+            json.put("_userEdited", edited)
+        }
         json.put("_schemaVersion", 2)
         file.writeJsonAtomic(json.toString(2))
         true
@@ -223,75 +227,9 @@ object BotConfigLoader {
         false
     }
 
-    /**
-     * The upgrade table from assets/catch_limits.json: upgrade count to catch limit. It is read from
-     * a file on purpose, so the real numbers can be corrected later without touching the code.
-     */
-    fun loadCatchLimits(context: Context): List<CatchLimitRow> {
-        val text = readWritableCatchLimits(context) ?: readAsset(context, "catch_limits.json") ?: return defaultCatchLimits()
-        val root = try {
-            JSONObject(text)
-        } catch (e: Throwable) {
-            // Same silence, and worse here: every catch limit he typed would come back as the
-            // placeholder table with no sign that his edits were still on disk.
-            SafetyLog.write(
-                context,
-                "config: catch_limits.json did not parse (${e.javaClass.simpleName}: ${e.message}); " +
-                    "the limits shown are the placeholders and the file was left untouched"
-            )
-            return defaultCatchLimits()
-        }
-        val arr = root.optJSONArray("rows") ?: return defaultCatchLimits()
-        val edited = root.optJSONArray("editedUpgrades") ?: JSONArray()
-        val out = ArrayList<CatchLimitRow>()
-        for (i in 0 until arr.length()) {
-            val row = arr.optJSONObject(i) ?: continue
-            val upgrades = row.optInt("upgrades", -1)
-            val limit = row.optInt("limit", -1)
-            if (upgrades < 0 || limit <= 0) continue
-            val rowEdited = (0 until edited.length()).any { edited.optInt(it, -1) == upgrades }
-            out.add(CatchLimitRow(upgrades, limit, rowEdited))
-        }
-        return out.ifEmpty { defaultCatchLimits() }.sortedBy { it.upgrades }
-    }
-
-    /** Linear values only as a clearly marked placeholder until the game's actual levels are known. */
-    private fun defaultCatchLimits(): List<CatchLimitRow> =
-        (0..10).map { CatchLimitRow(it, BotConfig.MIN_CATCH_LIMIT + it) }
-
-    private fun readWritableCatchLimits(context: Context): String? = try {
-        File(context.filesDir, "catch_limits.json").takeIf { it.isFile }?.readText()
-    } catch (_: Throwable) { null }
-
     private fun readWritableConfig(context: Context): String? = try {
         File(context.filesDir, "config.json").takeIf { it.isFile }?.readText()
     } catch (_: Throwable) { null }
-
-    /** Fish rows from [fileName]; empty list when the file is missing or malformed. */
-    fun loadFish(context: Context, fileName: String): List<FishEntry> {
-        val text = readAsset(context, fileName) ?: return emptyList()
-        val root = try {
-            JSONObject(text)
-        } catch (e: Throwable) {
-            return emptyList()
-        }
-        val arr = root.optJSONArray("fish") ?: return emptyList()
-        val out = ArrayList<FishEntry>()
-        for (i in 0 until arr.length()) {
-            val e = arr.optJSONObject(i) ?: continue
-            val name = e.optString("name", "").trim()
-            if (name.isEmpty()) continue
-            out.add(
-                FishEntry(
-                    name = name,
-                    stars = e.optInt("stars", 0),
-                    image = e.optString("image", ""),
-                    lit = e.optBoolean("lit", false)
-                )
-            )
-        }
-        return out
-    }
 
     private fun readAsset(context: Context, name: String): String? = try {
         context.assets.open(name).bufferedReader().use { it.readText() }

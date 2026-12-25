@@ -25,9 +25,27 @@ class SelfTuningTest {
 
     @Test
     fun aNumberNeverLeavesItsBounds() {
+        // Each one asserts the real return: a value at the edge pointed outward has nowhere to go,
+        // so the answer is null, not the edge itself.
         assertEquals(400.0, SelfTuning.next("tapDurationMs", 380.0, 5000.0)!!, 0.0001)
         assertEquals(0.99, SelfTuning.next("matchThreshold", 0.98, 1.0)!!, 0.0001)
-        assertEquals(20.0, SelfTuning.next("catchLimit", 20.0, 40.0) ?: 20.0, 0.0001)
+        assertNull("20 is the ceiling, so there is no step to take", SelfTuning.next("catchLimit", 20.0, 40.0))
+        // 19 to 40 in one step is 20, not 40: the step is the bound, and the ceiling is the other.
+        assertEquals(20.0, SelfTuning.next("catchLimit", 19.0, 40.0)!!, 0.0001)
+        assertEquals(10.0, SelfTuning.next("catchLimit", 11.0, 0.0)!!, 0.0001)
+        assertEquals(0.50, SelfTuning.next("matchThreshold", 0.51, 0.0)!!, 0.0001)
+    }
+
+    @Test
+    fun whatTheBotWritesIsNotRecordedAsHisOwnChoice() {
+        val app: android.app.Application = RuntimeEnvironment.getApplication()
+        val ctx = app as Context
+        assertTrue("starts a placeholder", BotConfigLoader.isSettingDefault(ctx, "maxDepth"))
+        assertTrue(SelfTuning.apply(ctx, "maxDepth", 560.0, 610.0) != null)
+        assertTrue(
+            "a value the bot wrote is still not a value he chose",
+            BotConfigLoader.isSettingDefault(ctx, "maxDepth")
+        )
     }
 
     @Test

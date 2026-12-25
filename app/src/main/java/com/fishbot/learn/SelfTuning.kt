@@ -49,6 +49,6 @@ object SelfTuning {
      */
     fun apply(context: Context, key: String, current: Double, target: Double): Double? {
         val next = next(key, current, target) ?: return null
-        return if (BotConfigLoader.setNumericSetting(context, key, next)) next else null
+        return if (BotConfigLoader.setNumericSetting(context, key, next, byUser = false)) next else null
     }
 }

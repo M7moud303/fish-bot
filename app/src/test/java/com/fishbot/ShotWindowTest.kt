@@ -112,6 +112,10 @@ class ShotWindowTest {
      * The row remembers being open in the "home_advanced" preferences, so the frame is made the way
      * the phone makes it: the flag is set, then the page is built. Nothing is clicked and nothing is
      * faked - if the rows are not in the picture, the page did not put them there.
+     *
+     * Two event rows are seeded first. The card is on the empty path too now, but this frame is the
+     * one he judges against a phone that has taught something, and an empty events list would hide
+     * half the page behind the «سجّل حدث جديد» row.
      */
     @Test
     fun homeWithAdvancedOpen() {
@@ -123,9 +127,8 @@ class ShotWindowTest {
         app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
             .edit().putBoolean("open", true).commit()
         seedScene(app, detailed = false)
-        // The «متقدم» card is only on the page once something is taught: with no rows the page
-        // returns early and shows «سجّل حدث جديد» instead of the list, the tools card and this one.
-        // So a row is seeded, which is what a phone that has taught an event looks like.
+        // Two rows, so the page has its events list: with none it shows «سجّل حدث جديد» instead and
+        // the frame would not be the phone he judges. (The card itself is on both paths now.)
         com.fishbot.store.EventRows.rename(app, "adv-one", "حدث كامل")
         com.fishbot.store.EventRows.saveSteps(
             app, "adv-one", "", com.fishbot.store.EventRows.KIND_PATH,
