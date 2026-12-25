@@ -1108,15 +1108,6 @@ class HomeActivity : Activity(), PageHost {
     /** The deck: home and settings, side by side in this window. */
     private var deck: PageDeck? = null
 
-    /**
-     * True while the settings page is live: on screen, and the window in front.
-     *
-     * The page's resume() asks the capture service to write the preview and starts its live ticker;
-     * pause() is what stops both. The page had a start and no stop - nothing called pause() - so the
-     * service kept writing last.jpg once a second for a page that was not on screen, for as long as
-     * the app was open. This flag is the one place that decides, so a page is never resumed twice
-     * and never paused when it was not live.
-     */
     /** Tag on the «اللي البوت شايفه» overlay, so a second tap does not stack a second page. */
     private val BOT_VIEW_TAG = "bot-view-page"
 

@@ -34,7 +34,10 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
     private lateinit var readsEmpty: TextView
 
     init {
-        setBackgroundColor(0xFF000000.toInt())
+        // Fully transparent, not black: the page stands on home and only the glass over it may
+        // tint. An opaque background here drew over the very content the blur is supposed to
+        // show, so the glass read as black on the phone no matter what the surface did.
+        setBackgroundColor(0x00000000)
         // The frosted layer: 45% transparent, so 55% of the page colour sits over what is behind.
         // The harness has no real backdrop to blur, so the frost is approximated with a soft
         // vertical wash; on the phone this is the blurred page underneath.
@@ -75,30 +78,6 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             }
         }
         addView(title)
-    }
-
-    /** A soft pool of light behind a floating control, the way the 303 card floats. */
-    private fun fog(size: Int): View = View(context).apply {
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x33FFFFFF, 0x0FFFFFFF, 0x00FFFFFF)
-        )
-        layoutParams = LayoutParams(dp(44), dp(44)).apply {
-            marginStart = dp(18); topMargin = dp(24)
-            gravity = Gravity.TOP or Gravity.START
-        }
-        alpha = 0.5f
-    }
-
-    private fun fogTitle(): View = View(context).apply {
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x2EFFFFFF, 0x0AFFFFFF, 0x00FFFFFF)
-        )
-        layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, dp(44)).apply {
-            topMargin = dp(18); marginStart = dp(60); marginEnd = dp(60)
-            gravity = Gravity.TOP
-        }
     }
 
     /** The log, newest first: time, what it read, which step, and how it ended. */
