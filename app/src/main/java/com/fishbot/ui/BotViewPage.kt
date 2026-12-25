@@ -164,8 +164,10 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
 
     /** One read: the sentence the runner wrote, in a glass row, with its time. */
     private fun readRow(line: String): View {
-        val fields = line.split(" ").filter { it.contains("=") }
-            .associate { it.substringBefore("=") to it.substringAfter("=") }
+        // A value can hold spaces (the event name does), so the line is cut at key= boundaries
+        // rather than on every space - splitting on spaces turned the name into its first word.
+        val fields = Regex("(\\w+)=([^=]*?)(?= \\w+=|$)").findAll(line)
+            .associate { it.groupValues[1] to it.groupValues[2].trim() }
         val when_ = fields["t"]?.toLongOrNull()?.let { ms ->
             java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(ms))
         } ?: "--:--:--"
@@ -180,7 +182,8 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         return TextView(context).apply {
             text = "$when_  $what"
             setTextColor(0xE6FFFFFF.toInt())
-            textSize = 12.5f
+            gravity = Gravity.CENTER_VERTICAL
+            textSize = 13f
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = FloatingBack.panel(context, 18f)

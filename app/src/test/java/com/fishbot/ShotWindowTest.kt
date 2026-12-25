@@ -460,12 +460,6 @@ class ShotWindowTest {
                 outcome = "اتلاقت"
             )
         )
-        val live = android.graphics.Bitmap.createBitmap(480, 800, android.graphics.Bitmap.Config.ARGB_8888)
-        android.graphics.Canvas(live).apply {
-            drawColor(0xFF1B3A5C.toInt())
-            drawCircle(360f, 96f, 64f, android.graphics.Paint().apply { color = 0xFFF2C46B.toInt() })
-            drawRect(0f, 470f, 480f, 800f, android.graphics.Paint().apply { color = 0xFF2E4A2A.toInt() })
-        }
         // The ledger writes on its own thread: wait for the line to be readable before the page
         // builds, or the frame shows an empty list and proves nothing.
         var tries = 0
@@ -474,17 +468,53 @@ class ShotWindowTest {
         }
         println("LEDGER_LINES=" + com.fishbot.record.RunLedger.read(app, 5).size)
 
-        val page = com.fishbot.ui.BotViewPage(app)
+        // The page is an overlay that stands on Home, so the frame is Home first and the page laid
+        // over it. Rendering the page alone on black gave the glass nothing to show behind it, and
+        // that is the one thing he is judging in these shots.
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        val host = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+            ?: error("no content view to stand the page on")
+        val page = com.fishbot.ui.BotViewPage(activity) { }
+        page.standOn(host.getChildAt(0))
+        host.addView(page, android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        // refresh() rebuilds the rows, and a rebuild needs a measure before it needs a layout:
+        // laying out without measuring left every new row at 0x0, which is exactly the "rows never
+        // paint" this frame kept showing.
         page.refresh()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
         page.measure(
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
         )
         page.layout(0, 0, 1080, 1920)
-        page.refresh()
-        page.layout(0, 0, 1080, 1920)
-        println("BOTVIEW children=" + page.childCount + " ledger=" + com.fishbot.record.RunLedger.read(app, 5).size + " pageH=" + page.height + " rows=" + com.fishbot.ui.BotViewPageDebug.rowCount(page) + " rowH=" + com.fishbot.ui.BotViewPageDebug.firstRowHeight(page) + " listH=" + com.fishbot.ui.BotViewPageDebug.listHeight(page))
-        shot(page, "window-botview.png")
+        // Z-order and placement, child by child: a page whose measurements are all fine and shows
+        // nothing is a layer problem until proven otherwise.
+        for (i in 0 until page.childCount) {
+            val c = page.getChildAt(i)
+            println(
+                "BOTVIEW child " + i + " " + c.javaClass.simpleName +
+                    " vis=" + c.visibility + " alpha=" + c.alpha +
+                    " l=" + c.left + " t=" + c.top + " w=" + c.width + " h=" + c.height +
+                    (if (c is android.widget.TextView) " text=" + c.text else "")
+            )
+        }
+        println("BOTVIEW ledger=" + com.fishbot.record.RunLedger.read(app, 5).size)
+        shot(root, "window-botview.png")
+        activity.finish()
     }
 
     @Test
