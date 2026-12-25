@@ -156,6 +156,28 @@ class ShotWindowTest {
         findScroll(nightRoot)?.scrollTo(0, 1180)
         nightRoot.layout(0, 0, 1080, 1920)
         shot(nightRoot, "home-night-events-scrolled.png")
+        // The whole page in one image, top to bottom: he judges proportions, and a viewport cannot
+        // show them. The decor is measured against its content and laid out at that height, so the
+        // scroll host expands instead of clipping and one picture carries every block in order.
+        run {
+            val tall = 1080
+            nightRoot.measure(
+                View.MeasureSpec.makeMeasureSpec(tall, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val h = nightRoot.measuredHeight.coerceAtLeast(1920)
+            nightRoot.measure(
+                View.MeasureSpec.makeMeasureSpec(tall, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+            )
+            nightRoot.layout(0, 0, tall, h)
+            shot(nightRoot, "home-night-full.png")
+            nightRoot.measure(
+                View.MeasureSpec.makeMeasureSpec(tall, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            nightRoot.layout(0, 0, tall, 1920)
+        }
         night.finish()
 
         // The same page at the same scroll, over a frame with detail across its whole height: the

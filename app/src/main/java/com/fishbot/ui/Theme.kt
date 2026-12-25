@@ -28,12 +28,26 @@ object Theme {
     @Volatile
     private var storedTheme: String? = null
 
-    fun isDay(context: Context): Boolean = when (val choice = choice(context)) {
-        BotConfig.THEME_DAY -> true
-        BotConfig.THEME_NIGHT -> false
-        else -> {
-            val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
-            mode == Configuration.UI_MODE_NIGHT_NO
+    /**
+     * True while the app is pinned to night - which it is, until he lifts it. While the pin is on
+     * this answers night whatever is stored and whatever the phone is set to: the stored value is
+     * what comes back when the pin is lifted, not an override of it. Restoring the stored read
+     * without this made a light phone take every day branch inside a night-only app - a dark brown
+     * numeral on a near-black card, and day window frames on a black page.
+     */
+    @Volatile
+    var pinned: Boolean = true
+        private set
+
+    fun isDay(context: Context): Boolean {
+        if (pinned) return false
+        return when (val choice = choice(context)) {
+            BotConfig.THEME_DAY -> true
+            BotConfig.THEME_NIGHT -> false
+            else -> {
+                val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                mode == Configuration.UI_MODE_NIGHT_NO
+            }
         }
     }
 
@@ -58,10 +72,11 @@ object Theme {
      */
     fun wrap(base: Context): Context {
         // Night only until the app is stable: «الغي الوضع النهاري خالص لحد ما التطبيق يستقر». The
-        // stored choice is still read and remembered, so the day path can come back by changing
-        // this one line rather than by rebuilding it - but nothing can select it.
+        // stored choice is read and remembered so that lifting the pin restores his own setting
+        // rather than a default - but while the pin is on, nothing can select day, including the
+        // stored value and the phone's own theme.
         storedTheme = BotConfigLoader.load(base).theme
-        val choice = BotConfig.THEME_NIGHT
+        val choice = if (pinned) BotConfig.THEME_NIGHT else (storedTheme ?: BotConfig.THEME_AUTO)
         // The switch's track is drawn by the kit, which cannot read this app's config: it is told
         // once, here, before any page is built, so the off track is the day pill in day and the
         // night frost in night.

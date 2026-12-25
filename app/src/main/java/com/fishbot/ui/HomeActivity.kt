@@ -832,7 +832,7 @@ class HomeActivity : Activity(), PageHost {
         // The one height that reaches the pixels - today's 112, 128 and 136 were written into the
         // parameter above and thrown away here, which is why the card never changed size on screen.
         // 76dp was what had actually been drawing all day, and it is too little for a numeral that
-        // sits 8dp up: the strip's own count ran into the numeral's bottom. 96dp is the same card
+        // sits 8dp up: the strip's own count ran into the numeral's bottom. 112dp is the same card
         // with the gold the digits need under them, and the numeral stays where he put it.
         badge.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
