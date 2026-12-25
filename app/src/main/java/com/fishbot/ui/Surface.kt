@@ -68,7 +68,7 @@ object Surface {
     // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
     // A disc in daylight: the ring was 24% white, which is nothing on a white card, so the state
     // control on every permission card vanished when the cards turned. The day ring is ink.
-    private val RIM_TOP = if (day) 0x33000000 else 0x3DFFFFFF
+    private val RIM_TOP: Int get() = if (day) 0x33000000 else 0x3DFFFFFF
     /** The disc's own fill in daylight, so a plain holder is not white on white. */
     private val DISC_FILL_DAY = 0xFFE6EAEF.toInt()
     // The bottom edge used to be the same white at 8%, which is invisible against a dark page: the
