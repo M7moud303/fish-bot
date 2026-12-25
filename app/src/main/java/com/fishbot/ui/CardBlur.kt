@@ -465,11 +465,17 @@ object CardBlur {
         var n = 0
         val stepX = (b.width / 24).coerceAtLeast(1)
         val stepY = (b.height / 24).coerceAtLeast(1)
+        // One read per sampled row instead of one read per sampled pixel. getPixels hands back the
+        // same ARGB values for the same coordinates, so the numbers below cannot move, but this is
+        // at most 25 JNI calls instead of 625 - and it runs on the main thread, inside a layout
+        // callback, on every capture.
+        val row = IntArray(b.width)
         var y = 0
         while (y < b.height) {
+            b.getPixels(row, 0, b.width, 0, y, b.width, 1)
             var x = 0
             while (x < b.width) {
-                val p = b.getPixel(x, y)
+                val p = row[x]
                 val l = (android.graphics.Color.red(p) * 0.299 +
                     android.graphics.Color.green(p) * 0.587 +
                     android.graphics.Color.blue(p) * 0.114)
