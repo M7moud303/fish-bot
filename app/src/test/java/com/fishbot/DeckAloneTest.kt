@@ -26,7 +26,7 @@ class DeckAloneTest {
         val one = View(a).apply { setBackgroundColor(0xFF101010.toInt()) }
         val two = View(a).apply { setBackgroundColor(0xFF202020.toInt()) }
         deck.homeSlot.addView(one, android.view.ViewGroup.LayoutParams(1080, 2000))
-        deck.settingsSlot.addView(two, android.view.ViewGroup.LayoutParams(1080, 2000))
+        deck.eventsSlot.addView(two, android.view.ViewGroup.LayoutParams(1080, 2000))
         deck.markReady()
         mark("children")
         deck.measure(

@@ -25,7 +25,7 @@ class DeckTimeTest {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
         ShadowLooper.idleMainLooper()
-        a.buildSettingsForTest()
+        a.buildEventsPageForTest()
         ShadowLooper.idleMainLooper()
         val dm = a.resources.displayMetrics
         a.window.decorView.measure(

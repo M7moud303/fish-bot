@@ -33,7 +33,7 @@ class DeckRestoreTest {
     private fun deckOf() = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
         .setup().get().also {
             settle()
-            it.buildSettingsForTest()
+            it.buildEventsPageForTest()
             settle()
         }
 
@@ -93,13 +93,13 @@ class DeckRestoreTest {
         com.fishbot.ui.PageTransition.enabled = false
         val controller = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup()
         settle()
-        controller.get().buildSettingsForTest()
+        controller.get().buildEventsPageForTest()
         settle()
         controller.get().deckForTest()!!.restore(1)
 
         controller.recreate()
         settle()
-        controller.get().buildSettingsForTest()
+        controller.get().buildEventsPageForTest()
         settle()
 
         val deck = controller.get().deckForTest()!!

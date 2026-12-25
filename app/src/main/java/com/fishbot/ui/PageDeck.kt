@@ -27,7 +27,7 @@ import android.widget.FrameLayout
 class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     val homeSlot = FrameLayout(activity)
-    val settingsSlot = FrameLayout(activity)
+    val eventsSlot = FrameLayout(activity)
 
     /**
      * The stack, deepest first: index 0 is home, 1 is settings, and any page added later goes on
@@ -193,10 +193,10 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
     init {
         addView(homeSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        addView(settingsSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        settingsSlot.visibility = View.INVISIBLE
+        addView(eventsSlot, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        eventsSlot.visibility = View.INVISIBLE
         slots.add(homeSlot)
-        slots.add(settingsSlot)
+        slots.add(eventsSlot)
         clipChildren = false
     }
 
@@ -238,7 +238,7 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     /** The settings page exists now: from here the deck can be dragged. */
     fun markReady() {
         ready = true
-        settingsSlot.visibility = View.VISIBLE
+        eventsSlot.visibility = View.VISIBLE
         apply()
     }
 

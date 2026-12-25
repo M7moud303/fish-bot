@@ -177,7 +177,7 @@ class HomeActivity : Activity(), PageHost {
         // The pinned card and its fog live in the deck's home slot, so they are created once the
         // page is in its window.
         newDeck.post { pinCard() }
-        newDeck.post { buildSettingsPage() }
+        newDeck.post { buildEventsPage() }
         // The field the glass sits on: one surface for the whole app, behind every page, drawn by
         // the page container rather than painted per page. Nothing blurs and nothing runs per frame.
         // It goes on after the page is set, or the page's own content lands on top of the glows.
@@ -210,7 +210,7 @@ class HomeActivity : Activity(), PageHost {
             // detector fired a settle at 48dp, so one drag started two moves. The detector is only
             // the fallback for the moment before the settings page exists.
             canGo = { deck?.ready != true },
-            onForward = { openSettings(NavTrace.Source.SWIPE) },
+            onForward = { openEvents(NavTrace.Source.SWIPE) },
             onBack = { closeTopPanel() }
         )
         handleStartIntent(intent)
@@ -230,7 +230,7 @@ class HomeActivity : Activity(), PageHost {
         handler.post(ticker)
         UiFrames.attach()
         // Back in front: the settings page is live again if the deck is resting on it.
-        setSettingsLive(deck?.let { it.ready && it.pos == 1f } == true)
+        (deck?.pageOnTop() as? BrowseActivity)?.let { }
         // The picture behind the page is the game now, not a still from a settings visit: the
         // service hands its frames over while this page is in front, and stops when it is not.
         // Home draws no picture behind itself, so it asks the capture stream for none.
@@ -243,12 +243,7 @@ class HomeActivity : Activity(), PageHost {
         // The frame sampler used to run for the life of the process, one callback per frame,
         // even with the app in the background. It only means anything while the page is up.
         UiFrames.detach()
-        // Out of sight: the preview stops with the page. This is the stop the page never had, and
-        // it is the one that matters most - the service kept writing last.jpg behind a backgrounded
-        // app for as long as the process lived.
-        setSettingsLive(false)
-        // And the backdrop's frames stop with it: a downscale per frame for a page nobody can see
-        // is the same mistake in a new place.
+        // Out of sight: no frames are scaled for a page nobody can see.
         CaptureService.setBackdropWanted(false)
     }
 
@@ -256,7 +251,6 @@ class HomeActivity : Activity(), PageHost {
         super.onDestroy()
         backUnregister?.invoke()
         backUnregister = null
-        setSettingsLive(false)
         // Every page still in the deck goes with the window, and each one shuts itself down.
         deck?.releasePages()
         dropPage(preparedTree)
@@ -1050,7 +1044,6 @@ class HomeActivity : Activity(), PageHost {
 
     /** The deck: home and settings, side by side in this window. */
     private var deck: PageDeck? = null
-    private var settingsPage: SettingsPage? = null
 
     /**
      * True while the settings page is live: on screen, and the window in front.
@@ -1061,7 +1054,6 @@ class HomeActivity : Activity(), PageHost {
      * the app was open. This flag is the one place that decides, so a page is never resumed twice
      * and never paused when it was not live.
      */
-    private var settingsLive = false
     private var browsePage: BrowsePage? = null
     private var galleryPage: GalleryPage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
@@ -1274,35 +1266,13 @@ class HomeActivity : Activity(), PageHost {
     fun openTreePage() {
         val d = deck ?: return
         if (!d.ready) return
-        // A second tap while the first move is still heading here: the page exists and the deck is
-        // on its way, so building another one would stack two pages and blur the wrong surface.
-        if (d.settlingNow && movingToPage == d.currentPage + 1) return
-        // Nothing may stay above the page you are on: every open used to append another slot and
-        // the deck grew by one page per tap, which made the move slower the longer the app ran.
-        d.removePagesAbove(d.currentPage)
-        // Already there: nothing to add, just travel to it.
-        if (d.currentPage > 1) {
-            movingToPage = d.currentPage + 1
+        // The tree is the deck's own second page now: «الأحداث والأوضاع» is a screen, not a window
+        // opened from a row. Nothing stays above it, and from home this is the deck's first move.
+        d.removePagesAbove(1)
+        if (d.currentPage == 0) {
+            movingToPage = 1
             d.open()
-            return
         }
-        val holder = preparedTree ?: run {
-            val made = buildTreePage()
-            preparedTree = made
-            made
-        } ?: return
-        preparedTree = null
-        val slot = d.addPage { dropPage(holder) }
-        slot.addView(holder, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        // The surface blurs the page this one is covering.
-        d.pageUnder()?.let { under ->
-            browsePage?.blurSource = under
-            galleryPage?.blurSource = under
-        }
-        movingToPage = d.currentPage + 1
-        d.open()
     }
 
     /** The tree page built and attached, held outside the deck until the tap asks for it. */
@@ -1412,7 +1382,7 @@ class HomeActivity : Activity(), PageHost {
     private fun prepareDeeperPages() {
         val d = deck ?: return
         if (!d.ready || d.currentPage < 1 || isFinishing) return
-        if (preparedTree == null && browsePage == null) preparedTree = buildTreePage()?.also { layOut(it, d) }
+        // The tree is the deck's own second page now, so only the gallery is prepared here.
         if (preparedGallery == null && galleryPage == null) preparedGallery = buildGalleryPage()?.also { layOut(it, d) }
     }
 
@@ -1433,15 +1403,12 @@ class HomeActivity : Activity(), PageHost {
     fun openGalleryPage() {
         val d = deck ?: return
         if (!d.ready) return
-        // Same guard as the tree page: one move, one page, however fast the taps come.
-        if (d.settlingNow && movingToPage == d.currentPage + 1) return
-        d.removePagesAbove(d.currentPage)
-        if (d.currentPage > 1) { movingToPage = d.currentPage + 1; d.open(); return }
-        val holder = preparedGallery ?: run {
-            val made = buildGalleryPage()
-            preparedGallery = made
-            made
-        } ?: return
+        // Same guard as the tree: one move, one page, however fast the taps come.
+        if (d.settlingNow) return
+        d.removePagesAbove(1)
+        // الصور المسجلة is page 2, behind «الأحداث والأوضاع»: the deck walks its pages in order, so
+        // from home the first step is the events page and the gallery follows it.
+        val holder = preparedGallery ?: buildGalleryPage()?.also { preparedGallery = it } ?: return
         preparedGallery = null
         val slot = d.addPage { dropPage(holder) }
         slot.addView(holder, FrameLayout.LayoutParams(
@@ -1452,28 +1419,42 @@ class HomeActivity : Activity(), PageHost {
             browsePage?.blurSource = under
             galleryPage?.blurSource = under
         }
-        movingToPage = d.currentPage + 1
-        d.open()
+        movingToPage = 2
+        if (d.currentPage == 0) {
+            // One jump to the events page, then the deck's own move to the gallery: two animated
+            // steps would show him a screen he did not ask for, twice.
+            d.restore(1)
+            d.post { d.open() }
+        } else {
+            d.open()
+        }
     }
 
     /** The render harness asks for the second page directly, without a finger. */
-    fun buildSettingsForTest() = buildSettingsPage()
+    fun buildEventsPageForTest() = buildEventsPage()
 
     /** The harness runs the step the deck's own settle would run 600ms after it rests. */
     fun prepareDeeperPagesForTest() = prepareDeeperPages()
 
     /** How many pages the activity is holding, so a drift test can see one being kept. */
-    fun debugPageCount(): Int = listOf(settingsPage, browsePage, galleryPage).count { it != null }
+    fun debugPageCount(): Int = listOf(browsePage, galleryPage).count { it != null }
 
-
-    /** Builds the settings page into the deck's second slot, once, after home's first frame. */
-    private fun buildSettingsPage() {
+    /**
+     * Builds «الأحداث والأوضاع» into the deck's second slot, once, after home's first frame.
+     *
+     * It is a page of the deck, not a window: the swipe he already uses walks home -> الأحداث
+     * والأوضاع -> الصور المسجلة, which is the three screens the app has. The settings page that
+     * used to live in this slot is gone - its content is on home as cards - so nothing lands on an
+     * empty slot and no page has to be built before the deck can be dragged.
+     */
+    private fun buildEventsPage() {
         val d = deck ?: return
         if (d.ready) return
-        val page = SettingsPage(this, { d.close() }, { openTreePage() }, { openGalleryPage() })
-        settingsPage = page
-        page.hostedInDeck = true
-        page.start(d.settingsSlot)
+        buildTreePage()?.let { holder ->
+            d.eventsSlot.addView(holder, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            ))
+        }
         d.markReady()
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
@@ -1491,29 +1472,9 @@ class HomeActivity : Activity(), PageHost {
             handler.postDelayed({ prepareDeeperPages() }, 600)
         }
         if (pendingDeckPage > 0) {
-            d.restore(pendingDeckPage)
+            d.restore(pendingDeckPage.coerceAtMost(2))
             pendingDeckPage = 0
         }
-        // Live only if the deck is actually resting on settings. The page is built on the first
-        // frame, while home is still the page he is looking at, so resuming it here would ask the
-        // capture service for the preview and start its ticker for a page nobody is on - the cost
-        // pause() exists to stop, just earlier. Every later rest decides the same way, and a restore
-        // that comes back on settings is a rest too: it sets the position directly and never reports
-        // a settle, which is why this is read after it rather than from a callback.
-        setSettingsLive(d.pos == 1f)
-    }
-
-    /**
-     * Starts or stops the settings page's live state, once per change.
-     *
-     * One place decides, because resume() and pause() are not free to repeat: resume() asks the
-     * capture service for the preview and posts the ticker, and a second post is a second ticker.
-     */
-    private fun setSettingsLive(live: Boolean) {
-        val page = settingsPage ?: return
-        if (live == settingsLive) return
-        settingsLive = live
-        if (live) page.resume() else page.pause()
     }
 
     /** The deck, for tests that need to look at where it is rather than at a picture of it. */
@@ -1538,18 +1499,13 @@ class HomeActivity : Activity(), PageHost {
     private fun onDeckSettled(page: Int) {
         val d = deck ?: return
         d.removePagesAbove(page.coerceAtLeast(1))
+        // Landing back on home or on the events page drops the gallery and anything prepared for it.
         if (page < 2) {
-            dropPage(preparedTree)
             dropPage(preparedGallery)
-            browsePage = null
             galleryPage = null
-            preparedTree = null
             preparedGallery = null
         }
         (d.pageOnTop() as? GalleryPage)?.resume()
-        // The settings page is live only while the deck is resting on it: leaving it for a deeper
-        // page, or for home, stops the preview it asked for.
-        setSettingsLive(page == 1)
         backUnregister?.invoke()
         backUnregister = null
         syncBackCallback()
@@ -1577,11 +1533,12 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** The swipe and the tap both ask the deck for the same move; no window is started. */
-    private fun openSettings(source: NavTrace.Source = NavTrace.Source.TAP) {
+    /** The swipe, the tile and the system back all travel to «الأحداث والأوضاع» the same way. */
+    private fun openEvents(source: NavTrace.Source = NavTrace.Source.TAP) {
         if (isFinishing) return
         val d = deck ?: return
         if (!d.ready) {
-            buildSettingsPage()
+            buildEventsPage()
             d.post { if (d.ready) d.open() }
             return
         }
@@ -2786,7 +2743,7 @@ class HomeActivity : Activity(), PageHost {
         if (intent == null) return
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
             intent.removeExtra(EXTRA_OPEN_SETTINGS)
-            openSettings(NavTrace.Source.SYSTEM)
+            openEvents(NavTrace.Source.SYSTEM)
         }
         if (intent.getBooleanExtra(EXTRA_START_CAPTURE, false)) {
             intent.removeExtra(EXTRA_START_CAPTURE)

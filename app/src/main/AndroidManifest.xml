@@ -35,11 +35,6 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name="com.fishbot.ui.MainActivity"
-            android:exported="false"
-            android:launchMode="singleTop" />
-
         <!-- A sub-page is a window over home: transparent, and with no window animation of its
              own, so the page underneath stays drawn and the move belongs to the page. -->
         <activity

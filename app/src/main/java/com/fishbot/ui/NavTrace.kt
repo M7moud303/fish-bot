@@ -351,7 +351,6 @@ object NavTrace {
     /** The page a screenshot would name. Browse carries its level, so a push says where it went. */
     fun route(activity: Activity): String = when (activity) {
         is HomeActivity -> "الرئيسية"
-        is MainActivity -> "الإعدادات"
         is GalleryActivity -> "المعرض"
         is BrowseActivity -> "تصفح/" + (
             activity.intent?.getStringExtra(BrowseActivity.EXTRA_LEVEL) ?: "؟"

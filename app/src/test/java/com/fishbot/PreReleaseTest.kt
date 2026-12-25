@@ -55,18 +55,18 @@ class PreReleaseTest {
         val a = home()
         val d = deckOf(a) ?: error("no deck")
         repeat(20) {
-            a.buildSettingsForTest()
+            a.buildEventsPageForTest()
             ShadowLooper.idleMainLooper()
             d.open()
             ShadowLooper.idleMainLooper()
             d.close()
             ShadowLooper.idleMainLooper()
         }
-        println("settingsSlot children=" + d.settingsSlot.childCount + " " +
-            (0 until d.settingsSlot.childCount).joinToString { d.settingsSlot.getChildAt(it).javaClass.simpleName })
+        println("eventsSlot children=" + d.eventsSlot.childCount + " " +
+            (0 until d.eventsSlot.childCount).joinToString { d.eventsSlot.getChildAt(it).javaClass.simpleName })
         println("homeSlot children=" + d.homeSlot.childCount + " " +
             (0 until d.homeSlot.childCount).joinToString { d.homeSlot.getChildAt(it).javaClass.simpleName })
-        assertEquals("one settings page, however many times it is asked for", 1, d.settingsSlot.childCount)
+        assertEquals("one settings page, however many times it is asked for", 1, d.eventsSlot.childCount)
         assertEquals("the deck is back at home", 0f, d.pos, 0.001f)
         shot(a.window.decorView, Render.path("prerelease-after20.png"))
     }
@@ -75,7 +75,7 @@ class PreReleaseTest {
     fun backFromSettingsLandsOnHome() {
         val a = home()
         val d = deckOf(a) ?: error("no deck")
-        a.buildSettingsForTest()
+        a.buildEventsPageForTest()
         ShadowLooper.idleMainLooper()
         d.open()
         ShadowLooper.idleMainLooper()
