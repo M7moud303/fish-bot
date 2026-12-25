@@ -165,15 +165,10 @@ class HomeActivity : Activity(), PageHost {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         deck = newDeck
-        // The game behind the page: the last captured frame, softened, with the bloom over it. It
-        // sits under the deck and above the field, and it draws nothing when there is no frame on
-        // disk - which is what a fresh install looks like.
-        gameBackdrop = GameBackdrop(this).apply { refresh() }
+        // Home is black, by his word: «حط خلفيه سوده للرئيسيه و جلاس بلور للفرعيه». The game behind
+        // the page belongs to the sub-screens now, so nothing is drawn behind home.
         val shell = android.widget.FrameLayout(this)
-        shell.addView(gameBackdrop, android.widget.FrameLayout.LayoutParams(
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-            android.widget.FrameLayout.LayoutParams.MATCH_PARENT
-        ))
+        shell.setBackgroundColor(0xFF000000.toInt())
         shell.addView(newDeck, android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
@@ -238,8 +233,8 @@ class HomeActivity : Activity(), PageHost {
         setSettingsLive(deck?.let { it.ready && it.pos == 1f } == true)
         // The picture behind the page is the game now, not a still from a settings visit: the
         // service hands its frames over while this page is in front, and stops when it is not.
-        CaptureService.setBackdropWanted(true)
-        gameBackdrop?.refresh()
+        // Home draws no picture behind itself, so it asks the capture stream for none.
+        CaptureService.setBackdropWanted(false)
     }
 
     override fun onPause() {
@@ -424,7 +419,6 @@ class HomeActivity : Activity(), PageHost {
         }
         // Anything missing before the bot can work is said here, on the page where he looks, with
         // the press that fixes it - not in a toast on the path that fails later.
-        preconditions()?.let { root.addView(it) }
         // The area above the list is for the switches and nothing else: the run row and the three
         // stat tiles came off the page. The run is the banner's own tap and the أوتوبايليت cell,
         // and the three numbers are the banner's line.
@@ -453,12 +447,16 @@ class HomeActivity : Activity(), PageHost {
                 ) { askRowName() }
             )
             root.addView(toolsCard())
+            preconditions()?.let { root.addView(it) }
             renderStatus()
             syncBackCallback()
             return
         }
         root.addView(eventsKey())
         root.addView(toolsCard())
+        // الصلاحيات آخر حاجة تحت: a status block, not a control, so it goes below everything he
+        // touches.
+        preconditions()?.let { root.addView(it) }
         // The state belongs on the first frame, not one tick later.
         renderStatus()
         syncBackCallback()
@@ -757,6 +755,10 @@ class HomeActivity : Activity(), PageHost {
             orientation = LinearLayout.VERTICAL
             // No horizontal padding: the 303 card spans the page exactly like the cards below it.
             setPadding(0, dp(14), 0, dp(Rows.GAP_DP))
+            // The card floats in a pool of its own gold: «حطه عايم و حوله ضباب». A radial gradient,
+            // not a blur pass - it is the only glow on home, and the black field around it is what
+            // makes it read.
+            background = GoldHalo(resources.displayMetrics.density)
             // The floating card's shadow is drawn outside its bounds; clipping it away is what made
             // the lift invisible.
             clipChildren = false
@@ -1052,7 +1054,6 @@ class HomeActivity : Activity(), PageHost {
 
     /** The deck: home and settings, side by side in this window. */
     private var deck: PageDeck? = null
-    private var gameBackdrop: GameBackdrop? = null
     private var settingsPage: SettingsPage? = null
 
     /**
@@ -1843,7 +1844,14 @@ class HomeActivity : Activity(), PageHost {
     }
 
     private fun eventsKey(): LinearLayout {
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // One rounded panel holding the list, by his word: «خد مكان شبه مربع مستدير من الاطراف
+            // و حط فيه قائمه الاحداث». The rows inside it lose their own rims so the panel reads as
+            // one surface rather than as a box with boxes in it.
+            background = Surface.panel(this@HomeActivity)
+            setPadding(dp(8), dp(4), dp(8), dp(8))
+        }
         box.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(Rows.GAP_DP) }
@@ -1852,7 +1860,7 @@ class HomeActivity : Activity(), PageHost {
         // was taking a sixth of the screen.
         box.addView(sectionLabel("الأحداث (${rows.size})").apply {
             isClickable = true
-            setPadding(dp(4), dp(18), dp(4), dp(6))
+            setPadding(dp(8), dp(12), dp(8), dp(6))
             setOnClickListener {
                 eventsOpen = !eventsOpen
                 runOpen = false
@@ -1861,8 +1869,15 @@ class HomeActivity : Activity(), PageHost {
         })
         if (!eventsOpen) return box
         for (row in rows) {
-            box.addView(eventOption(row))
-            if (row.id == openEventId) box.addView(eventDetail(row))
+            val option = eventOption(row)
+            // No rim of its own: the panel is the card now.
+            option.background = null
+            box.addView(option)
+            if (row.id == openEventId) {
+                val detail = eventDetail(row)
+                detail.background = null
+                box.addView(detail)
+            }
         }
         // The way to add an event is the last row of the list, not the first: he moved it down, so
         // it scrolls with the events instead of sitting above them. It stays on the page when the
