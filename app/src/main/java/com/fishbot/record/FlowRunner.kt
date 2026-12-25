@@ -560,7 +560,12 @@ class FlowRunner(
                         return
                     }
                     stepStartedAt = nowMs
-                    log("مش لاقي ${step.id} — محاولة ${stepRetries + 1}")
+                    // The best score the probe found, on the line that says the step was not
+                    // found: "nothing matched" and "the closest thing scored 0.71 against a 0.86
+                    // threshold" are different reports, and only one of them tells him whether the
+                    // art moved a little or the screen is somewhere else entirely. The number was
+                    // already computed for the probe; it just was not written down.
+                    log("مش لاقي ${step.id} (أحسن ${near?.score?.toString()?.take(4) ?: "—"}) — محاولة ${stepRetries + 1}")
                 }
                 StepFallback.SKIP, StepFallback.STOP -> {
                     abort("الخطوة ${step.id} مش ظهرت — وقفت")
