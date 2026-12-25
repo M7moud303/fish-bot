@@ -483,6 +483,7 @@ class ShotWindowTest {
         page.layout(0, 0, 1080, 1920)
         page.refresh()
         page.layout(0, 0, 1080, 1920)
+        println("BOTVIEW children=" + page.childCount + " ledger=" + com.fishbot.record.RunLedger.read(app, 5).size + " pageH=" + page.height + " rows=" + com.fishbot.ui.BotViewPageDebug.rowCount(page) + " rowH=" + com.fishbot.ui.BotViewPageDebug.firstRowHeight(page))
         shot(page, "window-botview.png")
     }
 

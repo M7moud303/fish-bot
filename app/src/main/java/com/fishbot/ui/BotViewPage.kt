@@ -60,27 +60,20 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         // «اعمل العنوان عادي من غير اي كارت و خليه عائم و خلي وراه ضباب و كبره شويه و خليه ف نص
         // الصفحه قريب من مستوي الزرار»: no card behind it. The fog is a soft pool of light drawn
         // behind the text, and the text itself carries a glow so it floats over it.
-        val titleFog = View(context).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x00FFFFFF, 0x24FFFFFF, 0x00FFFFFF)
-            )
-            layoutParams = LayoutParams(dp(240), dp(56)).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                topMargin = dp(FloatingBack.MARGIN_TOP_DP - 6)
-            }
-        }
-        addView(titleFog)
         val title = TextView(context).apply {
             text = "اللي البوت شايفه"
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 22f
             gravity = Gravity.CENTER
             setPadding(dp(16), 0, dp(16), 0)
-            setShadowLayer(18f, 0f, 0f, 0x66FFFFFF)
+            // «ضباب»: a dark soft glow that hugs the letters and fades out around them - a blurred
+            // shadow on the text, never a band behind the whole title.
+            setShadowLayer(22f, 0f, 0f, 0xE6000000.toInt())
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(44)).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                topMargin = dp(FloatingBack.MARGIN_TOP_DP)
+                // The title's top edge sits level with the floating button's bottom edge.
+                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP)
             }
         }
         addView(title)
@@ -125,12 +118,16 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         }
         column.addView(heading)
 
-        reads = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val scroll = ScrollView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+        // No ScrollView between the page and the rows: inside one, every row measured to zero
+        // height and the page showed nothing while the ledger had lines. The rows go straight into
+        // the column; the column is the page's own height, so nothing has to be measured twice.
+        reads = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+            )
         }
-        scroll.addView(reads)
-        column.addView(scroll)
+        column.addView(reads)
         readsEmpty = TextView(context).apply {
             text = "مفيش قراءات لسه — البوت لسه ما قريش حاجة في الجلسة دي"
             setTextColor(0x99FFFFFF.toInt())
@@ -174,6 +171,9 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             setLineSpacing(dp(3).toFloat(), 1f)
             setPadding(dp(14), dp(12), dp(14), dp(12))
             background = FloatingBack.panel(context, 18f)
+            // A row that measured to nothing inside the scroll is a row nobody can read: the
+            // height is a floor now, not a wrap the parent can collapse.
+            minHeight = dp(64)
             layoutParams = LinearLayout.LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) }

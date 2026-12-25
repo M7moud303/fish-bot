@@ -7,7 +7,6 @@
   "seatStartDepth": 15,
   "tapDurationMs": 60,
   "swipeDurationMs": 300,
-  "frameSaveEveryMs": 3000,
   "matchThreshold": 0.82,
   "fishTableFile": "fish.json",
   "autopilot": false,

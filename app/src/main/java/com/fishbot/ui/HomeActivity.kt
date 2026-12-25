@@ -1423,7 +1423,7 @@ class HomeActivity : Activity(), PageHost {
     /**
      * Once the deck is at rest on settings, the two pages it can go deeper to are built here.
      *
-     * The gallery is built and not loaded. It lists its frames when it lands - GalleryPage.resume(),
+     * The page behind the events list is built and not loaded.
      * called from onDeckSettled - because listing them here is I/O and memory for a page he may
      * never open.
      *

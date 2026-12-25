@@ -35,6 +35,7 @@
     <string name="value_none">—</string>
 
     <string name="section_actions">الأدوات</string>
+    <string name="row_gallery">الصور المسجلة</string>
     <string name="row_record">تسجيل الصور</string>
     <string name="row_record_sub">حفظ صور اللعبة في مجلد FishBot</string>
     <string name="row_swipe">تجربة سحب</string>
@@ -47,7 +48,6 @@
     <string name="perm_off">مش مفعّلة</string>
     <string name="row_bubble">الفقاعة العائمة</string>
     <string name="row_bubble_sub">تحكم كامل من فوق اللعبة</string>
-    <string name="row_gallery">الصور المسجلة</string>
     <string name="btn_gallery_count">الصور المسجلة (%1$d)</string>
 
     <string name="gallery_title">الصور المسجلة</string>

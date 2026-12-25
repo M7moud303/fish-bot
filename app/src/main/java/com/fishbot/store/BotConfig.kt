@@ -51,9 +51,6 @@ object BotConfigLoader {
         val json = JSONObject(source)
         val schemaVersion = json.optInt("_schemaVersion", 0)
         val userEdited = json.optJSONObject("_userEdited") ?: JSONObject()
-        if (schemaVersion < 2 && !userEdited.optBoolean("frameSaveEveryMs", false)) {
-            json.put("frameSaveEveryMs", 3000L)
-        }
         json.put("_schemaVersion", 2)
         file.writeJsonAtomic(json.toString(2))
         true
