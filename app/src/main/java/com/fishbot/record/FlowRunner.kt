@@ -522,25 +522,34 @@ class FlowRunner(
         }
 
         if (nowMs - stepStartedAt >= step.timeoutMs) {
+            // One scan at the timeout, never per frame, and it runs whatever the fallback is: the
+            // line written below cannot calibrate the case it exists for - a step that has started
+            // failing - without a score. The threshold is zero because the question is what the best
+            // placement scored, not whether it was good enough.
+            var probeFailed = false
+            val near = try {
+                find(TemplateMatcher.Screen(screen), reference, mask, 0.0)
+            } catch (e: Throwable) {
+                // A probe that throws measured nothing. Recording it as "timeout" would count as a
+                // miss in AttemptHistory and push a good step's threshold up, or bench it, on
+                // evidence that was never taken - so it says so instead.
+                probeFailed = true
+                log("the timeout probe could not run: ${e.javaClass.simpleName}: ${e.message}")
+                null
+            }
+            // The frame goes out with the placement that was on it, for whoever keeps failed frames.
+            // Handed over, never acted on here: a picture the app cut is a proposal until he taps.
+            if (near != null && onFailedStep != null) {
+                val scale = if (screenScale > 0f) screenScale else 1f
+                onFailedStep.invoke(
+                    event.id, step.id, screen, near, step.threshold,
+                    step.pressX / scale, step.pressY / scale
+                )
+            }
             // A step that cannot be matched with confidence ends the run and says which one it was.
             // Skipping or retrying for ever would mean acting on a screen nobody verified.
             when (step.fallback) {
                 StepFallback.RETRY -> {
-                    // One scan at the timeout, never per frame: without a score the line written
-                    // here would be the one line that cannot calibrate the case it exists for - a
-                    // step that has started failing. The threshold is zero because the question is
-                    // what the best placement scored, not whether it was good enough.
-                    var probeFailed = false
-                    val near = try {
-                        find(TemplateMatcher.Screen(screen), reference, mask, 0.0)
-                    } catch (e: Throwable) {
-                        // A probe that throws measured nothing. Recording it as "timeout" would
-                        // count as a miss in AttemptHistory and push a good step's threshold up, or
-                        // bench it, on evidence that was never taken - so it says so instead.
-                        probeFailed = true
-                        log("the timeout probe could not run: ${e.javaClass.simpleName}: ${e.message}")
-                        null
-                    }
                     onAttempt?.invoke(
                         event.id, step.id, stepRetries + 1, near, step.threshold,
                         nowMs - stepStartedAt, if (probeFailed) "unmeasured" else "timeout"
