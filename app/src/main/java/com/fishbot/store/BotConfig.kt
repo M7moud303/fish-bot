@@ -95,9 +95,15 @@ object BotConfigLoader {
         )
     }
 
-    /** Save a supported image interval and remember that the user chose it. */
+    /**
+     * Save a supported image interval and remember that the user chose it.
+     *
+     * The five the «سرعة الحفظ» tile cycles through are 1, 2, 3, 4 and 5 pictures a second, which is
+     * 1000, 500, 333, 250 and 200 ms. The older slower intervals stay accepted so a config written
+     * before this change still loads and still saves.
+     */
     fun setImageSaveInterval(context: Context, intervalMs: Long): Boolean {
-        if (intervalMs !in setOf(500L, 1000L, 2000L, 3000L, 5000L)) return false
+        if (intervalMs !in setOf(200L, 250L, 333L, 500L, 1000L, 2000L, 3000L, 5000L)) return false
         return writeConfigValue(context, "frameSaveEveryMs", intervalMs)
     }
 

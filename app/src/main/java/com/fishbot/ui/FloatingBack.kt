@@ -1,0 +1,97 @@
+package com.fishbot.ui
+
+import android.content.Context
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
+
+/**
+ * The one floating back button.
+ *
+ * «وحد الزرار العايم ف مكان واحد ف التطبيق كله»: every sub-page uses this and nothing else, so
+ * there is one set of numbers for its place, its size and its material instead of one per page.
+ *
+ * Material: «عائم مجسم مبلور صفر تعتيم» - floating, embossed, glass-blurred, with no darkening tint
+ * at all. The fill is fully transparent; the rim above catches the light, the rim below goes dark,
+ * and the specular band across the upper third is what makes it read as a piece rather than an
+ * outline.
+ */
+object FloatingBack {
+
+    /** The one set of values. A page that wants a different button is a page that is wrong. */
+    const val SIZE_DP = 44
+    const val MARGIN_START_DP = 18
+    const val MARGIN_TOP_DP = 24
+
+    /** Zero tint: no fill, a lit top rim, a dark bottom rim, and the specular band. */
+    fun background(context: Context) = RowDrawable(
+        0x00000000,
+        0x00000000,
+        0f,
+        0xB3FFFFFF.toInt(),
+        0x4D000000,
+        context.resources.displayMetrics.density * 1.5f,
+        0x2EFFFFFF,
+        false,
+        context.resources.displayMetrics.density,
+        radiusFraction = 0.5f,
+        maxRadiusPx = 34f * context.resources.displayMetrics.density
+    )
+
+    /**
+     * A glass panel with no darkening tint: the same body and rims as the button, at the card's
+     * radius. «الكروت جلاس بلور مجسمه نسبه تعتيم صفر» - the blur and the emboss carry it.
+     */
+    fun panel(context: Context, radiusDp: Float = Surface.ROW_RADIUS_DP) = RowDrawable(
+        0x00000000,
+        0x00000000,
+        radiusDp * context.resources.displayMetrics.density,
+        0xB3FFFFFF.toInt(),
+        0x4D000000,
+        context.resources.displayMetrics.density * 1.5f,
+        0x2EFFFFFF,
+        false,
+        context.resources.displayMetrics.density,
+        radiusFraction = 0f,
+        maxRadiusPx = radiusDp * context.resources.displayMetrics.density
+    )
+
+    /** The button itself, placed by [layoutParams]. */
+    fun button(context: Context, onBack: () -> Unit): TextView = TextView(context).apply {
+        text = "‹"
+        setTextColor(0xFFFFFFFF.toInt())
+        textSize = 22f
+        gravity = Gravity.CENTER
+        background = background(context)
+        isClickable = true
+        contentDescription = "رجوع"
+        setOnClickListener { onBack() }
+        layoutParams = layoutParams(context)
+    }
+
+    fun layoutParams(context: Context): FrameLayout.LayoutParams {
+        val d = context.resources.displayMetrics.density
+        return FrameLayout.LayoutParams((SIZE_DP * d).toInt(), (SIZE_DP * d).toInt()).apply {
+            marginStart = (MARGIN_START_DP * d).toInt()
+            topMargin = (MARGIN_TOP_DP * d).toInt()
+            gravity = Gravity.TOP or Gravity.START
+        }
+    }
+
+    /** For a button that comes from a layout: same material, same place, same size. */
+    fun style(context: Context, view: TextView) {
+        view.background = background(context)
+        view.setTextColor(0xFFFFFFFF.toInt())
+        val old = view.layoutParams
+        val lp = layoutParams(context)
+        if (old is android.view.ViewGroup.MarginLayoutParams) {
+            lp.width = old.width
+            lp.height = old.height
+            lp.marginStart = old.marginStart
+            lp.topMargin = old.topMargin
+        }
+        view.layoutParams = lp
+        view.visibility = if (Chrome.backControl) View.VISIBLE else View.GONE
+    }
+}

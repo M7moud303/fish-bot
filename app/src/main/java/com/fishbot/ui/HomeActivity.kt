@@ -1832,7 +1832,12 @@ class HomeActivity : Activity(), PageHost {
                 },
                 // Nothing measured yet is a dash, not a zero: the app has no number for what the
                 // tree last cost until a tree has been built this session.
-                tile("اللي البوت شايفه", getString(R.string.value_none)) { openTreePage() }
+                // «اللي البوت شايفه» opens the page that shows the live frame and the reads.
+                tile("اللي البوت شايفه", getString(R.string.value_none)) {
+                    startActivity(
+                        android.content.Intent(this, com.fishbot.ui.BotViewActivity::class.java)
+                    )
+                }
             )
         )
         // «حط هنا ضباب»: fog under the tiles rectangle, between it and the row beneath - a soft

@@ -473,13 +473,12 @@ class ShotWindowTest {
 
         val page = com.fishbot.ui.BotViewPage(app)
         page.refresh()
-        page.showFrame(live)
         page.measure(
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
         )
         page.layout(0, 0, 1080, 1920)
-        page.showFrame(live)
+        page.refresh()
         page.layout(0, 0, 1080, 1920)
         shot(page, "window-botview.png")
     }

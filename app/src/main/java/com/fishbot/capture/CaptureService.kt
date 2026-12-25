@@ -137,6 +137,7 @@ class CaptureService : Service() {
             if (!on) LatestFrame.clear()
         }
 
+
         @JvmStatic
         fun isBackdropWanted(): Boolean = backdropWanted
 
@@ -182,11 +183,11 @@ class CaptureService : Service() {
         private val captureTimes = ArrayDeque<Long>()
         private val saveTimes = ArrayDeque<Long>()
         @Volatile var frameSaveEveryMs: Long = 3000L
-
-    /** How long the last recording save took, and how many were skipped because it was too slow. */
-    private var lastSaveCostMs = 0L
-    private var skippedSaves = 0L
             private set
+
+        /** How long the last recording save took, and how many were skipped because it was too slow. */
+        @Volatile private var lastSaveCostMs = 0L
+        @Volatile private var skippedSaves = 0L
         @Volatile private var activeService: CaptureService? = null
 
         /** Count ImageReader delivery callbacks in the rolling one-second window. */
@@ -730,7 +731,12 @@ class CaptureService : Service() {
                 // save that took longer than the interval is the phone telling us it cannot hold
                 // this speed, so the next due one is skipped and counted instead of piling on.
                 if (lastSaveCostMs > config.frameSaveEveryMs) {
+                    // That frame only. The timer is advanced and the cost cleared, so the next due
+                    // save tries again: leaving both untouched made every later frame take this
+                    // branch, which is recording stopping for the rest of the session.
                     skippedSaves++
+                    lastRecordSave = now
+                    lastSaveCostMs = 0L
                 } else {
                     lastRecordSave = now
                     val saveStart = System.currentTimeMillis()
