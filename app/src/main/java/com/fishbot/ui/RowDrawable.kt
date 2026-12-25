@@ -151,6 +151,8 @@ class RowDrawable(
     /** The line the piece stands on: one device pixel, never a hairline thinner than the screen. */
     private val hairlinePx = if (density > 1f) density else 1f
     private val sidePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The inner shadow along the bottom edge in daylight. See drawLayers. */
+    private val innerShadow = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private var rim: LinearGradient? = null
     private var body: LinearGradient? = null
@@ -498,6 +500,27 @@ class RowDrawable(
                 shinePaint.shader = it
                 canvas.drawPath(outline, shinePaint)
                 shinePaint.shader = null
+            }
+        }
+        // The shadow side, inside the card. In night the top highlight does the work - white on
+        // near-black is a real edge - but in day the ceiling is 255, so there is no highlight to be
+        // had and the whole of the depth has to come from below. This is that: a soft ink band along
+        // the inside of the bottom edge, over the fill and under the rim. Pushing the fill's own
+        // ramp harder instead is what turned the card grey the first time.
+        if (Surface.day && DrawCost.rim) {
+            val h = rect.height()
+            if (h > 0f) {
+                innerShadow.shader = android.graphics.LinearGradient(
+                    0f, rect.top + h * 0.55f, 0f, rect.bottom,
+                    intArrayOf(0x00000000, 0x1F000000),
+                    floatArrayOf(0f, 1f),
+                    android.graphics.Shader.TileMode.CLAMP
+                )
+                val save = canvas.save()
+                canvas.clipPath(outline)
+                canvas.drawRect(rect, innerShadow)
+                canvas.restoreToCount(save)
+                innerShadow.shader = null
             }
         }
         if (DrawCost.rim) rim?.let {
