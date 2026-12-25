@@ -96,8 +96,55 @@ class LayoutDumpTest {
             }
         }
         File("/tmp/render").mkdirs()
-        File("/tmp/render/layout.tsv").writeText(out.toString())
+        File("/tmp/render/layout-home.tsv").writeText(out.toString())
+        // Every element, not every block: the diagram is drawn from this file, so each switch cell,
+        // each event row and each label is in it with the Arabic text it draws.
+        val deep = StringBuilder()
+        deep.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
+        if (column != null) walkDeep(deep, column, "home", 0, "", d, column.left, column.top)
+        File("/tmp/render/layout-home-deep.tsv").writeText(deep.toString())
         activity.finish()
+    }
+
+    /**
+     * One row per element, depth first, with the text it draws and its place in dp. Coordinates are
+     * absolute inside the page, so a row reads without adding its parents up.
+     */
+    private fun walkDeep(
+        out: StringBuilder,
+        v: View,
+        page: String,
+        depth: Int,
+        path: String,
+        d: Float,
+        ox: Int,
+        oy: Int
+    ) {
+        if (v.visibility != View.VISIBLE) return
+        val x = (ox + v.left) / d
+        val y = (oy + v.top) / d
+        val text = when (v) {
+            is android.widget.TextView -> v.text?.toString()?.replace("\t", " ")?.replace("\n", " ") ?: ""
+            else -> ""
+        }
+        val radius = runCatching {
+            val bg = v.background
+            if (bg is android.graphics.drawable.GradientDrawable) fmt(bg.cornerRadius / d) else "-"
+        }.getOrDefault("-")
+        val lp = v.layoutParams as? android.view.ViewGroup.MarginLayoutParams
+        out.append(
+            "$page\t$depth\t$path\t${v.javaClass.simpleName}\t$text\t" +
+                "${fmt(x)}\t${fmt(y)}\t${fmt(v.width / d)}\t${fmt(v.height / d)}\t$radius\t" +
+                "${fmt(v.paddingLeft / d)}\t${fmt(v.paddingTop / d)}\t${fmt(v.paddingRight / d)}\t" +
+                "${fmt(v.paddingBottom / d)}\t${fmt((lp?.topMargin ?: 0) / d)}\n"
+        )
+        if (depth >= 8) return
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) {
+                val c = v.getChildAt(i)
+                walkDeep(out, c, page, depth + 1, if (path.isEmpty()) "$i" else "$path.$i", d, ox + v.left, oy + v.top)
+            }
+        }
     }
 
     private fun fmt(v: Float): String = String.format("%.1f", v)
