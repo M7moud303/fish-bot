@@ -440,6 +440,50 @@ class ShotWindowTest {
         }
     }
 
+    /** «اللي البوت شايفه»: the live frame and the reads, as the page builds them. */
+    @Test
+    fun theBotViewPage() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        // One real read in the ledger, so the list is not empty in the frame: a line is what the
+        // runner writes, and the page's job is to show it with its time.
+        com.fishbot.record.RunLedger.append(
+            app,
+            com.fishbot.record.RunLedger.line(
+                at = System.currentTimeMillis() - 65_000,
+                event = "حدث كامل",
+                step = "الخطوة ٣",
+                attempt = 1,
+                match = null,
+                threshold = 0.86,
+                waitedMs = 420,
+                outcome = "اتلاقت"
+            )
+        )
+        val live = android.graphics.Bitmap.createBitmap(480, 800, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(live).apply {
+            drawColor(0xFF1B3A5C.toInt())
+            drawCircle(360f, 96f, 64f, android.graphics.Paint().apply { color = 0xFFF2C46B.toInt() })
+            drawRect(0f, 470f, 480f, 800f, android.graphics.Paint().apply { color = 0xFF2E4A2A.toInt() })
+        }
+        Thread.sleep(700)
+
+        val page = com.fishbot.ui.BotViewPage(app)
+        page.refresh()
+        page.showFrame(live)
+        page.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        page.layout(0, 0, 1080, 1920)
+        page.showFrame(live)
+        page.layout(0, 0, 1080, 1920)
+        shot(page, "window-botview.png")
+    }
+
     @Test
     fun theTreeWindowAtNightAndInDaylight() {
         val app = RuntimeEnvironment.getApplication()

@@ -182,6 +182,10 @@ class CaptureService : Service() {
         private val captureTimes = ArrayDeque<Long>()
         private val saveTimes = ArrayDeque<Long>()
         @Volatile var frameSaveEveryMs: Long = 3000L
+
+    /** How long the last recording save took, and how many were skipped because it was too slow. */
+    private var lastSaveCostMs = 0L
+    private var skippedSaves = 0L
             private set
         @Volatile private var activeService: CaptureService? = null
 
@@ -721,10 +725,20 @@ class CaptureService : Service() {
                 }
             } else if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
                 // Recording has its own timer so a slow preview can never starve it.
-                lastRecordSave = now
-                if (saveFrame(bmp, now)) {
-                    savedFrames++
-                    recordSavedFrame(SystemClock.elapsedRealtime())
+                // One save at a time, on this thread: nothing queues, so a rate the phone cannot
+                // hold shows up as a skipped picture, never as a backlog or a stalled capture. A
+                // save that took longer than the interval is the phone telling us it cannot hold
+                // this speed, so the next due one is skipped and counted instead of piling on.
+                if (lastSaveCostMs > config.frameSaveEveryMs) {
+                    skippedSaves++
+                } else {
+                    lastRecordSave = now
+                    val saveStart = System.currentTimeMillis()
+                    if (saveFrame(bmp, now)) {
+                        savedFrames++
+                        recordSavedFrame(SystemClock.elapsedRealtime())
+                    }
+                    lastSaveCostMs = System.currentTimeMillis() - saveStart
                 }
             }
 

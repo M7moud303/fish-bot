@@ -1823,14 +1823,8 @@ class HomeActivity : Activity(), PageHost {
         }
 
         val rateMs = com.fishbot.store.BotConfigLoader.load(this).frameSaveEveryMs
-        val rateText = when (rateMs) {
-            5000L -> "كل ٥ ثواني"
-            3000L -> "كل ٣ ثواني"
-            2000L -> "كل ثانيتين"
-            1000L -> "كل ثانية"
-            500L -> "٢ صورة/ث"
-            else -> "${rateMs / 1000} ثانية"
-        }
+        val rateText = saveRates.firstOrNull { it.first == rateMs }?.second
+            ?: "${rateMs / 1000} ثانية"
         grid.addView(
             gridRow(
                 tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
@@ -1892,11 +1886,11 @@ class HomeActivity : Activity(), PageHost {
      * cycles through this list and wraps; [pickSaveRate] lists the same entries.
      */
     private val saveRates = listOf(
-        5000L to "كل ٥ ثواني",
-        3000L to "كل ٣ ثواني",
-        2000L to "كل ثانيتين",
         1000L to "كل ثانية",
-        500L to "٢ صورة/ث"
+        500L to "٢ صورة/ث",
+        333L to "٣ صورة/ث",
+        250L to "٤ صورة/ث",
+        200L to "٥ صورة/ث"
     )
 
     private fun pickSaveRate() {
