@@ -2,6 +2,7 @@ package com.fishbot
 
 import com.fishbot.record.EventRecorder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -51,6 +52,30 @@ class EventCropTest {
         assertEquals(72, box[2])
         assertEquals(72, box[3])
         assertEquals(320 - 36, box[0])
+    }
+
+    @Test
+    fun aScreenTapIsDividedBeforeTheWindowIsCut() {
+        // The tap comes off the touchscreen in screen pixels; the frame is the screen divided by
+        // the capture scale. A tap at screen x=900 on a 3x screen is frame x=300, and the window is
+        // the same one cropBox gives for that frame coordinate - not a one-pixel sliver.
+        val box = EventRecorder.screenTapBox(
+            frameW = 360, frameH = 640, screenX = 900f, screenY = 600f, scale = 3f
+        )!!
+        val same = EventRecorder.cropBox(frameW = 360, frameH = 640, cx = 300f, cy = 200f, scale = 3f)!!
+        assertArrayEquals(same, box)
+        assertEquals(72, box[2])
+        assertEquals(300 - 36, box[0])
+        assertTrue("a screen tap at x=900 cut a ${box[2]} pixel window", box[2] >= 60)
+    }
+
+    @Test
+    fun aScreenTapFedStraightToCropBoxIsTheBugThisFixes() {
+        // What the recorder used to do: the raw screen coordinate handed to cropBox. On a 3x screen
+        // it lands past the end of the frame, clamps to the last column and the window is one pixel
+        // wide - which cropBox refuses. The anchor then came back zero with no mask, and every step
+        // taught on the phone was marked fragile.
+        assertNull(EventRecorder.cropBox(frameW = 360, frameH = 640, cx = 900f, cy = 600f, scale = 3f))
     }
 
     @Test

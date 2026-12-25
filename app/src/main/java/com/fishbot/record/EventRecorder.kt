@@ -210,7 +210,7 @@ object EventRecorder {
         }
         try {
             val frame = ring.lastOrNull { it.first <= tap.ts } ?: ring.lastOrNull() ?: return false
-            val crop = cropAround(frame.second, tap.x / frameScale, tap.y / frameScale) ?: return false
+            val crop = cropAround(frame.second, tap.x, tap.y) ?: return false
             val out = java.io.ByteArrayOutputStream()
             crop.compress(Bitmap.CompressFormat.PNG, 100, out)
             if (account == null) return false
@@ -304,11 +304,16 @@ object EventRecorder {
         frame: Pair<Long, Bitmap>,
         tap: Tap
     ): Anchor? {
-        val crop = cropAround(frame.second, tap.x / frameScale, tap.y / frameScale) ?: return null
+        val crop = cropAround(frame.second, tap.x, tap.y) ?: return null
         // The picture's own rectangle, so the cells below are cells of the picture and not of a
         // second copy of the same arithmetic.
-        val picture = cropBox(frame.second.width, frame.second.height, tap.x, tap.y, frameScale)
-            ?: return Anchor(crop, 0f, null)
+        // cropBox takes frame pixels, and the tap arrives in screen pixels: the same division the
+        // crop above went through, so the picture and the mask are the same rectangle. Without it a
+        // tap at screen x=900 on a 3x screen asked for a box starting at 864 in a 359-wide frame,
+        // clamped to a 1-pixel crop, and every step he taught came out fragile with no mask.
+        val picture = screenTapBox(
+            frame.second.width, frame.second.height, tap.x, tap.y, frameScale
+        ) ?: return Anchor(crop, 0f, null)
         // Compare against the frame before it, when there is one: the area that changed between the
         // two is the area that moves, and it is exactly what an anchor must not rely on.
         val previous = ring.lastOrNull { it.first < frame.first }
@@ -393,8 +398,12 @@ object EventRecorder {
         tap: Tap,
         box: IntArray?
     ): Bitmap? {
-        // The same rectangle the picture was cut from, from the same function: see cropBox.
-        val crop = cropBox(frame.second.width, frame.second.height, tap.x, tap.y, frameScale) ?: return null
+        // The same rectangle the picture was cut from, from the same function, in the same space:
+        // see cropBox. The tap is in screen pixels and the frame is scaled, so it is divided here
+        // exactly as cropAround divides it.
+        val crop = screenTapBox(
+            frame.second.width, frame.second.height, tap.x, tap.y, frameScale
+        ) ?: return null
         val left = crop[0] + (box?.get(0) ?: 0)
         val top = crop[1] + (box?.get(1) ?: 0)
         val w = box?.get(2) ?: crop[2]
@@ -417,7 +426,7 @@ object EventRecorder {
     }
 
     private fun cropAround(frame: Bitmap, cx: Float, cy: Float): Bitmap? {
-        val box = cropBox(frame.width, frame.height, cx, cy, frameScale) ?: return null
+        val box = screenTapBox(frame.width, frame.height, cx, cy, frameScale) ?: return null
         return Bitmap.createBitmap(frame, box[0], box[1], box[2], box[3])
     }
 
@@ -429,6 +438,27 @@ object EventRecorder {
      * it belongs to. That failure is silent: the matcher would leave out the wrong pixels and keep
      * the ones that move, and every step would look like a bad teach.
      */
+    /**
+     * The window for a tap, in the space the tap arrives in: screen pixels.
+     *
+     * A tap comes off the touchscreen in screen pixels and the recorder's frames are the screen
+     * divided by the capture scale, so every caller has to make the same division before asking
+     * cropBox for a rectangle. Two of the three callers used to skip it - the picture and the mask -
+     * and on a 3x screen that asked for a box starting at screen x=900 in a frame 360 wide: clamped
+     * to a one-pixel crop, cropBox returned null, the anchor came back zero with no mask, and every
+     * step he taught was marked fragile. This is the one place the division happens now.
+     */
+    internal fun screenTapBox(
+        frameW: Int,
+        frameH: Int,
+        screenX: Float,
+        screenY: Float,
+        scale: Float
+    ): IntArray? {
+        val s = if (scale > 0f) scale else 1f
+        return cropBox(frameW, frameH, screenX / s, screenY / s, scale)
+    }
+
     fun cropBox(frameW: Int, frameH: Int, cx: Float, cy: Float, scale: Float): IntArray? {
         if (frameW < 16 || frameH < 16) return null
         val s = if (scale > 0f) scale else 1f
