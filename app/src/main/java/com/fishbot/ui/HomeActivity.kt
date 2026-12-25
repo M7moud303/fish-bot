@@ -2021,14 +2021,6 @@ class HomeActivity : Activity(), PageHost {
             val shared = runCatching { com.fishbot.record.LedgerShare.share(this) }.getOrElse { false }
             if (!shared) android.widget.Toast.makeText(this, "مفيش سجل تشغيل لسه", android.widget.Toast.LENGTH_LONG).show()
         })
-        card.addView(Rows.action(this, "إزالة الفقاعة من الشاشة", "ترجعها من المفاتيح فوق") {
-            val state = com.fishbot.capture.BubbleControl.set(this, false)
-            android.widget.Toast.makeText(this, "الفقاعة اتشالت", android.widget.Toast.LENGTH_SHORT).show()
-            if (state == com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY ||
-                state == com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
-            ) com.fishbot.capture.BubbleControl.askFor(this, state)
-            build()
-        })
         card.addView(Rows.action(this, "إعدادات Accessibility", "مكان تشغيل الخدمة اللي البوت بيقرأ بيها") {
             runCatching {
                 startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
