@@ -120,13 +120,18 @@ object BotConfigLoader {
         writeConfigValue(context, "runEvent", rowId)
 
     /**
-     * Whether the element exception is armed: he turned it on in the app, and the file agrees.
+     * Whether the element exception is armed: the key is set and the marker is set with it.
      *
-     * Both halves are needed, and this is the function the guard asks. The key alone is not a
-     * decision: config.json is a plain file he can edit, a backup can restore an old one, and a
-     * future build could write the key without ever asking him. `_userEdited.elementException` is
-     * only ever written by [setElementException], so this answers "did he decide this", not "does
-     * the file say so". A config with the key set and no marker reads as off.
+     * What the marker proves is narrow, and this comment used to claim more than that. It records
+     * that the value went in through the app's own writer ([writeConfigValue]) rather than being
+     * typed into config.json by hand - that is all. It does not prove he decided: writeConfigValue
+     * sets the key and `_userEdited.<key>` together for whatever key it is handed, so any app code
+     * calling it with this key arms the exception exactly as a settings switch would. The one hole
+     * it does close is the hand edit: a config that carries the key and no marker reads as off.
+     *
+     * Nothing arms it today. [setElementException] exists and has no caller anywhere in the app -
+     * the settings page is frozen - so the exception is unreachable whatever anyone sets, and what
+     * keeps it closed in practice is ElementSlots returning UNKNOWN, not this function.
      *
      * There was never an older key for this - the exception used to be a constant in the source, so
      * no shipped config carries anything to migrate. Every existing config reads as off. It is also
@@ -147,8 +152,11 @@ object BotConfigLoader {
     }
 
     /**
-     * Turn the element exception on or off. Only this writes the marker that arms it, and only the
-     * settings page calls it, so the decision is his rather than a build's.
+     * Turn the element exception on or off - the writer, not a control he has.
+     *
+     * Nothing calls this. It was written for a settings switch that does not exist yet, and the
+     * comment that used to sit here said the settings page calls it, which was never true. When the
+     * page unfreezes, the switch calls this and this is the only writer that should.
      */
     fun setElementException(context: Context, on: Boolean): Boolean =
         writeConfigValue(context, "elementException", on)
