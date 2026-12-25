@@ -852,6 +852,9 @@ class HomeActivity : Activity(), PageHost {
         // olive. The floor and the glass under it stay; the gold is the knob, and it is set in
         // GoldPlate.goldAlpha to match the pre-glass frame.
         CardBlur.install(this, badge, if (::pageScroll.isInitialized) pageScroll else null)
+        // The glass sits inside the card rather than filling it: 14dp of body above it and 4dp
+        // below, so the surface is 72dp of the card's 90 and the gold reads as a frame around it.
+        badge.setPadding(0, dp(14), 0, dp(4))
         floatAbovePage(badge)
 
         // The badge is the capture control: a tap starts the session (system consent first) and a
@@ -903,7 +906,7 @@ class HomeActivity : Activity(), PageHost {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.BOTTOM
-            ).apply { bottomMargin = dp(12); marginStart = dp(20); marginEnd = dp(20) }
+            ).apply { bottomMargin = dp(5); marginStart = dp(20); marginEnd = dp(20) }
         }
         val labels = arrayOf("أحداث", "خطوات", "صور")
         for (i in 0 until 3) {
@@ -944,7 +947,9 @@ class HomeActivity : Activity(), PageHost {
         // by another 8dp, which is 14dp lower than they sat before today's attempts («٣٠٣ عايزه
         // تنزل تحت شويه»). The card draws at 112dp, so 8dp leaves gold above the digits and a gap
         // under them before the strip; at 14dp up the strip's count landed under the numeral's tail.
-        badgeRow.translationY = -dp(8) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
+        // 30dp up, not 8: the surface's 14dp inset moves everything inside the card down, and the
+        // label has to land 8dp below the surface top, which is y=46 on the page.
+        badgeRow.translationY = -dp(30) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true
