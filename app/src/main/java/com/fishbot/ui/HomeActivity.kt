@@ -445,7 +445,6 @@ class HomeActivity : Activity(), PageHost {
             // state keeps its own look otherwise - the primary button, the tools card, the
             // preconditions block - and this card simply follows them.
             root.addView(advancedCard())
-            preconditions()?.let { root.addView(it) }
             renderStatus()
             syncBackCallback()
             return
@@ -453,9 +452,6 @@ class HomeActivity : Activity(), PageHost {
         root.addView(eventsKey())
         root.addView(toolsCard())
         root.addView(advancedCard())
-        // الصلاحيات آخر حاجة تحت: a status block, not a control, so it goes below everything he
-        // touches.
-        preconditions()?.let { root.addView(it) }
         // The state belongs on the first frame, not one tick later.
         renderStatus()
         syncBackCallback()
@@ -1105,6 +1101,9 @@ class HomeActivity : Activity(), PageHost {
     /** Tag on the «اللي البوت شايفه» overlay, so a second tap does not stack a second page. */
     private val BOT_VIEW_TAG = "bot-view-page"
 
+    /** Tag on the «الأحداث» page over home, so a second tap does not stack a second copy. */
+    private val EVENTS_LIST_TAG = "events-list-page"
+
     private var browsePage: BrowsePage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
     // forward, and on a tap it lands on the frame that has to move.
@@ -1311,28 +1310,42 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
-    /** The tree page, as a deck page: the same move, the same finger, one window. */
-    /** The first page above home: «الأحداث». */
-    fun openEventsListPage() {
-        val d = deck ?: return
-        if (!d.ready) return
-        d.removePagesAbove(1)
-        if (d.currentPage == 0) {
-            movingToPage = 1
-            d.open()
-        }
+    /**
+     * A page opened over home, the way «اللي البوت شايفه» is: its own layer, its own way out.
+     *
+     * Home is alone in the deck now, so a page is not something the deck travels to - it is added
+     * over home and taken away again. One place adds it, one place removes it, so every door on
+     * home opens the same kind of thing.
+     */
+    private fun openOverHome(tag: String, build: () -> android.view.View) {
+        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        if (host.findViewWithTag<android.view.View>(tag) != null) return
+        val page = build()
+        page.tag = tag
+        host.addView(page, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
     }
 
+    private fun closeOverHome(tag: String) {
+        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        host.findViewWithTag<android.view.View>(tag)?.let { host.removeView(it) }
+    }
+
+    /** «الأحداث»: the log and the record control, over home. */
+    fun openEventsListPage() {
+        if (isFinishing) return
+        openOverHome(EVENTS_LIST_TAG) { buildEventsListPage() }
+    }
+
+    /** «الأحداث والأوضاع»: the tree, as its own window over home. */
     fun openTreePage() {
-        val d = deck ?: return
-        if (!d.ready) return
-        // «الأحداث والأوضاع» is page 2: page 1 is the events log. Nothing stays above it.
-        d.removePagesAbove(2)
-        if (d.currentPage < 2) {
-            movingToPage = 2
-            d.restore(1)
-            d.post { d.open() }
-        }
+        if (isFinishing) return
+        startActivity(
+            android.content.Intent(this, BrowseActivity::class.java).putExtra(
+                BrowseActivity.EXTRA_LEVEL, BrowsePage.LEVEL_TREE
+            )
+        )
     }
 
     /** The tree page built and attached, held outside the deck until the tap asks for it. */
@@ -1799,7 +1812,11 @@ class HomeActivity : Activity(), PageHost {
 
     private fun buildEventsListPage(): android.widget.FrameLayout {
         val holder = android.widget.FrameLayout(this)
-        holder.setBackgroundColor(0xFF000000.toInt())
+        // Transparent, like every other page that stands on home: it used to paint itself black,
+        // which is what showed as a black page arriving beside home during a drag.
+        holder.setBackgroundColor(0x00000000)
+        // The one way out, in the same place and the same material as every other page.
+        holder.addView(com.fishbot.ui.FloatingBack.button(this) { closeOverHome(EVENTS_LIST_TAG) })
         val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1935,6 +1952,10 @@ class HomeActivity : Activity(), PageHost {
                 }
             }
         )
+        // «الظهور فوق التطبيقات» and «الحساب» live in this card now, next to the accessibility row
+        // they belong with: they are the same kind of thing - what is missing before anything can
+        // run - and they were sitting under the card as a separate block of the page.
+        preconditions()?.let { card.addView(it) }
         return card
     }
 
