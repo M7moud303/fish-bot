@@ -68,6 +68,26 @@ object FailedFrame {
         return true
     }
 
+    /**
+     * The candidate waiting on this row, whichever side it came from, or null when there is none.
+     *
+     * [take] needs the step id handed to it, and a card does not know which step failed until it
+     * asks. One read of the row's own file answers both questions at once, so a card can be built
+     * from one call instead of one per step.
+     */
+    fun pending(context: Context, eventId: String): Pending? {
+        val entry = read(context, eventId)?.optJSONObject(KEY) ?: return null
+        val step = entry.optString("step")
+        val path = entry.optString("file")
+        if (step.isBlank() || path.isBlank()) return null
+        val file = File(path)
+        if (!file.isFile || file.length() == 0L) return null
+        return Pending(step, file, entry.optDouble("look", 0.0))
+    }
+
+    /** A candidate waiting for his decision: which step, the picture, and how the old one scored. */
+    data class Pending(val stepId: String, val file: File, val look: Double)
+
     /** The candidate waiting for this step, or null when there is none. What a card shows. */
     fun take(context: Context, eventId: String, stepId: String): File? {
         val row = read(context, eventId) ?: return null

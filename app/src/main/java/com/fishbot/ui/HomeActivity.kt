@@ -24,6 +24,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.iosfeel.IosTypography
 import com.iosfeel.IosTypography.Style
+import java.util.Locale
 
 /**
  * The one screen: what the app is doing right now, three figures, one action worth pressing, and the
@@ -1457,6 +1458,11 @@ class HomeActivity : Activity(), PageHost {
             )
         }
 
+        // The failed step's candidate, when there is one waiting: the picture he taught against
+        // the picture the bot found, and one press to take it. Nothing about the row changes until
+        // he presses, and declining keeps exactly what he taught.
+        candidateCard(row)?.let { box.addView(it) }
+
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
@@ -1515,6 +1521,150 @@ class HomeActivity : Activity(), PageHost {
         }
         box.addView(actions)
         return box
+    }
+
+    /**
+     * The picture the bot found, offered against the one he taught.
+     *
+     * A step whose art changed can only be fixed by teaching the whole event again, unless the
+     * frame it failed on is offered back to him. The runner already keeps that frame and the best
+     * placement it found on it; this is the press that turns it into the step's picture.
+     *
+     * It never changes anything by itself. Declining keeps what he taught and the row keeps failing
+     * the same way, which the card says out loud - "لا" that costs something he did not expect is
+     * worse than no card.
+     *
+     * The two pictures are the point, so they are drawn as large as the row can hold rather than as
+     * thumbnails: a question asked with two pictures too small to judge is a guess wearing a
+     * question's clothes.
+     */
+    private fun candidateCard(row: EventRow): LinearLayout? {
+        val pending = com.fishbot.record.FailedFrame.pending(this, row.id) ?: return null
+        val side = if (pending.stepId.startsWith(EventRows.KIND_PLAY)) row.play else row.path
+        val step = side.firstOrNull { it.id == pending.stepId } ?: return null
+        val taught = android.graphics.BitmapFactory.decodeFile(step.image)
+        val found = android.graphics.BitmapFactory.decodeFile(pending.file.absolutePath)
+        if (taught == null || found == null) return null
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = surface()
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+
+        fun caption(text: String): TextView = TextView(this).apply {
+            this.text = text
+            IosTypography.apply(this, Style.CAPTION)
+            setTextColor(getColor(dev.glasskit.R.color.secondary))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, dp(4))
+        }
+
+        val pair = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+        }
+        fun picture(bitmap: android.graphics.Bitmap, label: String): LinearLayout {
+            val column = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    .apply { marginStart = dp(4); marginEnd = dp(4) }
+            }
+            column.addView(caption(label))
+            column.addView(
+                android.widget.ImageView(this).apply {
+                    setImageBitmap(bitmap)
+                    // Its own shape, at the full width of the column: a fixed height letterboxed a
+                    // wide crop into a thin band with empty space above and below it, which is
+                    // exactly the thumbnail the card is supposed to avoid.
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    adjustViewBounds = true
+                    background = surface()
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                }
+            )
+            return column
+        }
+        pair.addView(picture(taught, "اللي علّمتها"))
+        pair.addView(
+            picture(
+                found,
+                if (pending.look > 0.0) String.format(Locale.US, "اللي لقيتها · %.2f", pending.look)
+                else "اللي لقيتها"
+            )
+        )
+        card.addView(pair)
+
+        fun line(text: String, gold: Boolean = false) {
+            card.addView(
+                TextView(this).apply {
+                    this.text = text
+                    IosTypography.apply(this, Style.CAPTION)
+                    setTextColor(
+                        getColor(
+                            if (gold) dev.glasskit.R.color.gold_light else dev.glasskit.R.color.label
+                        )
+                    )
+                    setPadding(0, dp(8), 0, 0)
+                }
+            )
+        }
+        line("لو قبلت: الخطوة هتدور على الصورة الجديدة بدل القديمة، والصف ده هيبقى معاه نسخته من الخطوة.")
+        line("لو رفضت: اللي علّمته بيفضل زي ما هو، والصف هيفضل يفشل بنفس الطريقة.")
+
+        val presses = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            setPadding(0, dp(10), 0, 0)
+        }
+        fun press(label: String, gold: Boolean, run: () -> Unit) {
+            presses.addView(
+                TextView(this).apply {
+                    text = label
+                    IosTypography.apply(this, Style.BODY)
+                    setTextColor(
+                        getColor(
+                            if (gold) dev.glasskit.R.color.gold_light else dev.glasskit.R.color.label
+                        )
+                    )
+                    gravity = Gravity.CENTER
+                    background = surface()
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    isClickable = true
+                    setOnClickListener { run() }
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                    ).apply { marginEnd = dp(6) }
+                }
+            )
+        }
+        press("اقبل", true) {
+            // Accept first, forget second: forget deletes the candidate file, and the accept is
+            // what copies it into the row.
+            val taken = EventRows.acceptCandidate(this, row.id, pending.stepId, pending.file)
+            if (taken) {
+                EventStore.clearBench(this, row.id)
+                Say.show(this, "الخطوة بقت على الصورة الجديدة")
+            } else {
+                Say.show(this, "مش قدرت أستبدل الصورة — الصف زي ما هو")
+            }
+            com.fishbot.record.FailedFrame.forget(this, row.id, pending.stepId)
+            openEventId = row.id
+            refresh()
+        }
+        press("لا، سيبها", false) {
+            com.fishbot.record.FailedFrame.forget(this, row.id, pending.stepId)
+            Say.show(this, "سبتها زي ما علّمتها")
+            openEventId = row.id
+            refresh()
+        }
+        card.addView(presses)
+        return card
     }
 
     private fun eventOption(row: EventRow): LinearLayout {

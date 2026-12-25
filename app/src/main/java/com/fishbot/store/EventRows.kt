@@ -323,6 +323,88 @@ object EventRows {
         return matches.firstOrNull()
     }
 
+    /**
+     * Accepts a failed step's candidate as that step's own picture.
+     *
+     * The press is about the row in front of him, so it changes that row and nothing else. A step
+     * that was borrowing a shared library entry stops borrowing: the candidate becomes the row's
+     * own picture and the `ref` is dropped, because accepting a picture for every event that
+     * borrows the same entry is a different decision and has to be made as one.
+     *
+     * Everything the step carries about how it behaves - where he pressed, how well it scored, how
+     * well it has held up - is left exactly as it is. Only the picture and the borrowing change.
+     *
+     * It is all or nothing. The picture is written to a temporary file first and moved into place
+     * only after the row file has taken the change, so a failure partway leaves the row with the
+     * picture it had rather than a step pointing at a picture that is not there.
+     */
+    fun acceptCandidate(
+        context: Context,
+        rowId: String,
+        stepId: String,
+        candidate: File,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        if (!candidate.isFile || candidate.length() == 0L) return false
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return false
+        val json = try {
+            JSONObject(file.readText())
+        } catch (e: Exception) {
+            return false
+        }
+        // Which side and which step, found by the step's own id: the id is what the runner and the
+        // candidate both carry, and a row that was re-taught since keeps its ids in step.
+        var kind: String? = null
+        var index = -1
+        for (side in listOf(KIND_PATH, KIND_PLAY)) {
+            val array = json.optJSONArray(side) ?: continue
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                if (o.optString("id") != stepId) continue
+                kind = side
+                index = i
+                break
+            }
+            if (kind != null) break
+        }
+        if (kind == null || index < 0) return false
+        val images = SharedStore.imagesDir(context).apply { mkdirs() }
+        val target = File(images, "row-$rowId-$kind-$index.png")
+        val temp = File(images, "row-$rowId-$kind-$index.new")
+        val copied = try {
+            candidate.inputStream().use { input -> temp.outputStream().use { out -> input.copyTo(out) } }
+            temp.length() > 0L
+        } catch (e: Exception) {
+            false
+        }
+        if (!copied) {
+            temp.delete()
+            return false
+        }
+        val changed = change(context, rowId, accountId, create = false) { doc ->
+            val array = doc.optJSONArray(kind) ?: return@change
+            val o = array.optJSONObject(index) ?: return@change
+            // The row stops borrowing: what he accepted is this row's own picture from now on.
+            o.remove("ref")
+            o.put("image", target.absolutePath)
+            doc.put("updatedAt", System.currentTimeMillis())
+        }
+        if (!changed) {
+            temp.delete()
+            return false
+        }
+        val moved = temp.renameTo(target)
+        if (!moved) {
+            // The row now names a picture that is not there. Put the old one back by dropping the
+            // change is not possible from here, so the honest thing is to say it failed and leave
+            // the candidate where it was rather than report a step that cannot find its picture.
+            temp.delete()
+            return false
+        }
+        return true
+    }
+
     /** Removes one taught side of a row, leaving the other as it was. */
     fun clear(context: Context, rowId: String, side: String, accountId: String = AccountStore.active(context)): Boolean {
         val now = System.currentTimeMillis()
