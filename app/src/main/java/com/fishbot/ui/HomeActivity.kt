@@ -366,11 +366,13 @@ class HomeActivity : Activity(), PageHost {
                     topMarginDp = Rows.GAP_DP
                 ) { askRowName() }
             )
+            root.addView(toolsCard())
             renderStatus()
             syncBackCallback()
             return
         }
         root.addView(eventsKey())
+        root.addView(toolsCard())
         // The state belongs on the first frame, not one tick later.
         renderStatus()
         syncBackCallback()
@@ -388,32 +390,155 @@ class HomeActivity : Activity(), PageHost {
     private fun switchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit): LinearLayout =
         Rows.toggle(this, title, subtitle, checked, topMarginDp = 0, onChange = onChange)
 
-    /** The two behaviour switches, directly under the run block. */
+    /**
+     * The six switches, in one bar under the run block: two rows of three cells, the label above
+     * the switch, and the whole cell pressable.
+     *
+     * Three of them are settings, two are system permissions and one is the running session's own
+     * flag, so each cell does the thing its backing actually supports rather than all six pretending
+     * to be the same kind of switch. A permission cell opens the system screen for that permission
+     * and the cell shows what the system says when he comes back - a cell that flips on while the
+     * permission is still refused is a switch that lies, and the app then fails where it needs it.
+     */
     private fun behaviourSwitches(): LinearLayout {
-        val box = LinearLayout(this).apply {
+        val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            background = Surface.row(this@HomeActivity)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(Rows.GAP_DP) }
         }
-        box.addView(
-            switchRow(
-                title = "التسجيل التلقائي",
-                subtitle = if (AutoRecord.autoEnabled(this)) "شغال — يبدأ وأوقف مع اللعبة لوحدي" else "مقفول — مش هيبدأ لوحده",
-                checked = AutoRecord.autoEnabled(this)
-            ) { on -> AutoRecord.setAutoEnabled(this, on) }
+        val profile = GameProfiles.current().id
+        val overlay = android.provider.Settings.canDrawOverlays(this)
+        val notif = notificationsOn()
+        val bubble = com.fishbot.capture.BubbleControl.isOn(this)
+        val auto = AutoRecord.autoEnabled(this)
+        val monitor = FlowPrefs.monitorOnly(this, profile, true)
+        val pilot = com.fishbot.capture.CaptureService.isAutopilotOn()
+
+        fun cells(vararg specs: Pair<String, Pair<Boolean, () -> Unit>>): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+                )
+            }
+            specs.forEachIndexed { i, spec ->
+                if (i > 0) row.addView(hairline(vertical = true))
+                row.addView(switchCell(spec.first, spec.second.first, spec.second.second))
+            }
+            return row
+        }
+
+        bar.addView(
+            cells(
+                "أوتوبايليت" to (pilot to {
+                    if (CaptureService.running) {
+                        com.fishbot.capture.CaptureService.setAutopilot(!pilot)
+                    } else if (onBadgeTap()) {
+                        pendingAutopilot = true
+                    }
+                    build()
+                }),
+                "تسجيل تلقائي" to (auto to {
+                    AutoRecord.setAutoEnabled(this, !auto)
+                    build()
+                }),
+                "مراقبة فقط" to (monitor to {
+                    FlowPrefs.setMonitorOnly(this, profile, !monitor)
+                    build()
+                })
+            )
         )
-        // The same gap every other block on the page uses: the two switches were touching.
-        box.addView(
-            Rows.toggle(
-                this,
-                title = "مراقبة فقط",
-                subtitle = "بيسجل اللي كان هيعمله من غير ما يدوس",
-                checked = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true),
-                topMarginDp = Rows.GAP_DP
-            ) { on -> FlowPrefs.setMonitorOnly(this, GameProfiles.current().id, on) }
+        bar.addView(hairline(vertical = false))
+        bar.addView(
+            cells(
+                "الفقاعة العائمة" to (bubble to {
+                    val state = com.fishbot.capture.BubbleControl.set(this, !bubble)
+                    if (state == com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY ||
+                        state == com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
+                    ) {
+                        com.fishbot.capture.BubbleControl.askFor(this, state)
+                    }
+                    build()
+                }),
+                "فوق التطبيقات" to (overlay to {
+                    // A permission is not a switch: the tap asks the system, and the cell shows the
+                    // system's answer on the way back.
+                    if (!overlay) {
+                        com.fishbot.capture.BubbleControl.askFor(
+                            this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
+                        )
+                    }
+                }),
+                "الاشعارات" to (notif to {
+                    if (!notif) openNotificationSettings()
+                })
+            )
         )
-        return box
+        return bar
+    }
+
+    /** One cell of the switch bar: label above, switch under it, the whole cell pressable. */
+    private fun switchCell(label: String, on: Boolean, onTap: () -> Unit): LinearLayout {
+        val cell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onTap() }
+        }
+        cell.addView(TextView(this).apply {
+            text = label
+            textSize = 9f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(getColor(dev.glasskit.R.color.secondary))
+        })
+        val sw = dev.glasskit.GlassSwitch(this).apply {
+            isChecked = on
+            // The cell is the target, not the switch: one press, one action, and the switch is the
+            // state readout. A switch that also takes touches would swallow the press on its half.
+            isClickable = false
+            isFocusable = false
+            layoutParams = LinearLayout.LayoutParams(dp(42), dp(22)).apply { topMargin = dp(4) }
+        }
+        cell.addView(sw)
+        return cell
+    }
+
+    /**
+     * A 1dp divider inside the switch bar: the rows and the cells are separated by a line rather
+     * than by a gap, so the bar stays one piece of material instead of six tiles.
+     */
+    private fun hairline(vertical: Boolean): View = View(this).apply {
+        if (vertical) {
+            layoutParams = LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT)
+                .apply { topMargin = dp(8); bottomMargin = dp(8) }
+        } else {
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1))
+                .apply { leftMargin = dp(14); rightMargin = dp(14) }
+        }
+        setBackgroundColor(0x2EFFFFFF)
+    }
+
+    /** Whether the app may post notifications, the same rule the settings row reads. */
+    private fun notificationsOn(): Boolean = try {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        nm?.areNotificationsEnabled() ?: false
+    } catch (_: Throwable) {
+        false
+    }
+
+    private fun openNotificationSettings() {
+        runCatching {
+            startActivity(
+                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+        }.onFailure {
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
+        }
     }
 
     /**
@@ -1331,6 +1456,105 @@ class HomeActivity : Activity(), PageHost {
      * Every event inside one key, the same shape as the account selector: one full-width row that
      * opens the whole list in place and folds back when an event is picked. No stacked cards.
      */
+    /**
+     * The four tools, in one card: two rows of two.
+     *
+     * They are the same four actions the settings page carries - the gallery, the browse tree, the
+     * frame recording and the save rate - moved to where he uses them, with the same backing code.
+     * Nothing new is invented here: each cell calls what the settings row calls.
+     */
+    private fun toolsCard(): LinearLayout {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Surface.row(this@HomeActivity)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(Rows.GAP_DP) }
+        }
+        fun cell(label: String, onTap: () -> Unit): LinearLayout {
+            val cell = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onTap() }
+            }
+            cell.addView(TextView(this).apply {
+                text = label
+                textSize = 12f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(getColor(dev.glasskit.R.color.label))
+            })
+            return cell
+        }
+        fun row(vararg cells: LinearLayout): LinearLayout {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+                )
+            }
+            cells.forEachIndexed { i, c ->
+                if (i > 0) r.addView(hairline(vertical = true))
+                r.addView(c)
+            }
+            return r
+        }
+        card.addView(
+            row(
+                cell("الصور المسجلة") { openGalleryPage() },
+                cell("اللي البوت شايفه") { openTreePage() }
+            )
+        )
+        card.addView(hairline(vertical = false))
+        card.addView(
+            row(
+                cell("تسجيل الصور") {
+                    if (!CaptureService.running) {
+                        // Recording is a thing a running session does. With no session there is
+                        // nothing to record into, so the press starts one and says so rather than
+                        // lighting a control that has nothing behind it.
+                        Say.show(this, getString(R.string.msg_rec_starting))
+                        onBadgeTap()
+                    } else {
+                        if (CaptureService.paused) CaptureService.resume()
+                        val on = CaptureService.toggleRecording()
+                        Say.show(
+                            this,
+                            if (on) getString(R.string.msg_rec_on)
+                            else getString(R.string.msg_rec_off, CaptureService.savedFrames)
+                        )
+                    }
+                    build()
+                },
+                cell("سرعة الحفظ") { pickSaveRate() }
+            )
+        )
+        return card
+    }
+
+    /** The save rate, the same five intervals the settings row offers. */
+    private fun pickSaveRate() {
+        val rates = listOf(
+            5000L to "كل ٥ ثواني",
+            3000L to "كل ٣ ثواني",
+            2000L to "كل ثانيتين",
+            1000L to "كل ثانية",
+            500L to "٢ صورة/ث"
+        )
+        com.fishbot.ui.GlassDialog.menu(
+            this,
+            "سرعة حفظ الصور",
+            rates.map { it.second }
+        ) { index ->
+            val ms = rates[index].first
+            if (!CaptureService.setImageSaveInterval(this, ms)) {
+                Say.show(this, getString(R.string.save_rate_failed))
+            }
+        }
+    }
+
     private fun eventsKey(): LinearLayout {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         box.layoutParams = LinearLayout.LayoutParams(

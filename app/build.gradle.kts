@@ -34,12 +34,18 @@ android {
     namespace = "com.fishbot"
     compileSdk = 34
 
-    // Lint's release tasks need com.android.tools.lint:lint-gradle, which the build machine cannot
-    // fetch offline; without this the release APK cannot be assembled at all. Lint still runs where
-    // it can; the release build does not depend on it.
+    // TEMPORARY, and to be reverted the moment the dependency is available: this machine's Gradle
+    // cache has no com.android.tools.lint:lint-gradle:31.5.2, so every :app:assembleRelease stops at
+    // :ui-kit:extractReleaseAnnotations or :app:lintVitalAnalyzeRelease before packaging. Only the
+    // release path is switched off here; abortOnError is deliberately NOT set, so a lint error in a
+    // build that does run lint is still fatal.
+    //
+    // What it costs while it is off: NewApi, and every other release-only check. On a minSdk 26 app
+    // that is a crash on an older phone rather than a build error, which is exactly the class of
+    // defect a phone test finds late. Revert this block as soon as lint-gradle is in the cache, or
+    // when the build moves to a machine that has it - 241 was assembled and signed on one tonight.
     lint {
         checkReleaseBuilds = false
-        abortOnError = false
     }
 
     defaultConfig {
