@@ -1478,6 +1478,17 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
+    /** A page the deck is holding, for a test that needs to measure one. 1 is الأحداث والأوضاع. */
+    fun deckPageForTest(index: Int): android.view.View? {
+        val d = deck ?: return null
+        val slot = when (index) {
+            1 -> d.eventsSlot
+            2 -> (2 until d.childCount).map { d.getChildAt(it) }.lastOrNull { it.visibility == android.view.View.VISIBLE }
+            else -> d.getChildAt(0)
+        } as? android.view.ViewGroup ?: return null
+        return if (slot.childCount > 0) slot.getChildAt(0) else null
+    }
+
     /** The deck, for tests that need to look at where it is rather than at a picture of it. */
     fun deckForTest(): PageDeck? = deck
 
@@ -1885,10 +1896,22 @@ class HomeActivity : Activity(), PageHost {
             .setView(input)
             .setPositiveButton("حفظ") { _, _ ->
                 val typed = input.text?.toString()?.trim()?.replace(",", ".")?.toDoubleOrNull()
-                if (typed != null) {
-                    com.fishbot.store.BotConfigLoader.setNumericSetting(this, key, typed)
-                    build()
+                if (typed == null) {
+                    android.widget.Toast.makeText(this, "مش رقم", android.widget.Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
                 }
+                // A refusal has to be visible: a value that is out of range used to close the
+                // dialog, redraw the old number and say nothing, which looks like the app ignored
+                // him rather than like the value being wrong.
+                val saved = com.fishbot.store.BotConfigLoader.setNumericSetting(this, key, typed)
+                if (!saved) {
+                    android.widget.Toast.makeText(
+                        this, "القيمة دي مش مقبولة - لسه على ${trimNumber(value)} $unit",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    return@setPositiveButton
+                }
+                build()
             }
             .setNegativeButton("إلغاء", null)
             .show()

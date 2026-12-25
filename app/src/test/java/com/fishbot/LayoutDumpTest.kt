@@ -104,6 +104,30 @@ class LayoutDumpTest {
         if (column != null) walkDeep(deep, column, "home", 0, "", d, column.left, column.top)
         File("/tmp/render/layout-home-deep.tsv").writeText(deep.toString())
 
+        // The same page with «متقدم» open, so the card's contents are measured rather than described.
+        run {
+            app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("open", true).commit()
+            val open = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+                .create().start().get()
+            val openDecor = open.window.decorView
+            openDecor.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            openDecor.layout(0, 0, 1080, 1920)
+            org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+                .idleFor(java.time.Duration.ofMillis(400))
+            val openColumn = findScroll(openDecor)?.getChildAt(0) as? ViewGroup
+            val adv = StringBuilder()
+            adv.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
+            if (openColumn != null) {
+                walkDeep(adv, openColumn, "home-advanced", 0, "", d, openColumn.left, openColumn.top)
+            }
+            File("/tmp/render/layout-home-advanced.tsv").writeText(adv.toString())
+            open.finish()
+        }
+
         // The two sub-screens, through the calls a finger makes: the deck builds them, then the same
         // walk reads their trees.
         dumpDeckPage(activity, "events", 1, d)
@@ -113,43 +137,19 @@ class LayoutDumpTest {
 
     /** Opens a deck page and writes the same element-level dump for it. */
     private fun dumpDeckPage(activity: com.fishbot.ui.HomeActivity, name: String, index: Int, d: Float) {
-        // The events page is built into its slot at startup, so it is read from the slot itself;
-        // asking the deck to travel does nothing in this harness, which is why the first attempt
-        // wrote the home page into both files.
-        val deck: com.fishbot.ui.PageDeck = activity.deckForTest() ?: return
         if (index == 2) {
             activity.openGalleryPage()
             org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
                 .idleFor(java.time.Duration.ofMillis(1200))
         }
-        val decor = activity.window.decorView
-        decor.measure(
-            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
-        )
-        decor.layout(0, 0, 1080, 1920)
-        val slot: ViewGroup = if (index == 1) deck.eventsSlot else deck
-        var page: View? = null
-        if (index == 1) {
-            if (slot.childCount > 0) page = slot.getChildAt(0)
-        } else {
-            // The gallery is the last page the deck added, not the first one it shows: reading
-            // forward gave the events page twice, which is exactly the mistake this asserts against.
-            for (i in slot.childCount - 1 downTo 0) {
-                val s = slot.getChildAt(i) as ViewGroup
-                if (s.visibility == View.VISIBLE && s.childCount > 0 && s !== deck.eventsSlot) {
-                    page = s.getChildAt(0)
-                    break
-                }
-            }
-            check(page != null && page !== deck.eventsSlot.getChildAt(0)) {
-                "the gallery dump read the events page - the deck did not travel"
-            }
-        }
-        val root = page ?: return
+        val root = activity.deckPageForTest(index) ?: error("the deck is not holding page $index")
         val out = StringBuilder()
         out.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
         walkDeep(out, root, name, 0, "", d, 0, 0)
+        val texts = out.toString().lines().drop(1).map { it.split("\t").getOrNull(4) ?: "" }.toSet()
+        // Home's own words: if they are here, the walk read the wrong page and the file is a lie.
+        val homeOnly = listOf("أوتوبايليت", "الأحداث (3)", "اللي البوت شايفه")
+        check(homeOnly.none { it in texts }) { "$name read the home page, not the $name screen" }
         File("/tmp/render/layout-$name-deep.tsv").writeText(out.toString())
     }
 
