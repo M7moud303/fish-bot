@@ -107,7 +107,14 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
     private fun buildLive() {
         val column = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(96), dp(16), dp(16))
+            // Below the whole header, not beside it: the title's top edge is the button's bottom
+            // edge, so the heading starts under the title with clear air between them.
+            setPadding(
+                dp(16),
+                dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP + 44 + 16),
+                dp(16),
+                dp(16)
+            )
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
         }
         val heading = TextView(context).apply {
