@@ -180,7 +180,8 @@ class RowDrawable(
         const val GLASS_FLOOR = 0xFF14171C.toInt()
         /** The floor in daylight. A night value never told the theme made every day card grey. */
         const val DAY_GLASS_FLOOR = 0xFFF3F4F6.toInt()
-        const val HALO = 0x14FFFFFF
+        /** Unused: the halo is off in both themes and its branch is gone. Kept for the record only. */
+    const val HALO = 0x14FFFFFF
         /** Barely visible at 100%, and never a pattern: 64px of static noise, tiled. */
         const val GRAIN_ALPHA = 10
     }
@@ -470,14 +471,6 @@ class RowDrawable(
         // Floating, not printed on the field: a soft halo just outside the edge, so the surface
         // separates from the black instead of sitting in it. A dark drop shadow is invisible on a
         // #000000 field - this is what reads as depth there, and it is drawn from this one place.
-        if (DrawCost.halo) {
-            haloPaint.shader = null
-            // White in both themes. In day it is nothing at all, and that is what he asked for:
-            // «كل حاجه ف الوضع النهاري لازم تكون بيضه» - a dark ring round a white card is not it.
-            haloPaint.color = HALO
-            haloPaint.strokeWidth = haloPx
-            canvas.drawPath(outline, haloPaint)
-        }
         // A fill is drawn first when the surface carries a colour of its own (the gold card, the
         // pressed state, a dot). The glass then sits on top of it.
         if (fill != 0 && DrawCost.fill) {

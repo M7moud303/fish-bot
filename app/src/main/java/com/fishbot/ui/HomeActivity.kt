@@ -91,7 +91,8 @@ class HomeActivity : Activity(), PageHost {
     private lateinit var stopMark: TextView
 
     /** The banner's one line of numbers: events, steps, session images. */
-    private lateinit var countsLine: TextView
+    private lateinit var countsRow: LinearLayout
+    private val countValues = arrayOfNulls<TextView>(3)
     private lateinit var badgeGlassA: GlassView
     private lateinit var badgeGlassB: GlassView
     private var badgeRes = 0
@@ -577,14 +578,54 @@ class HomeActivity : Activity(), PageHost {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(Rows.GAP_DP) }
         }
-        for (m in missing) {
-            box.addView(
-                Rows.action(this, m.label, null, topMarginDp = Rows.GAP_DP) {
-                    m.fix()
-                    build()
+        // One card holding the rows, divided, the way the reference groups them: three separate
+        // cards for three lines of the same list read as three unrelated things.
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = surface()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(Rows.GAP_DP) }
+        }
+        missing.forEachIndexed { i, m ->
+            if (i > 0) {
+                card.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+                    ).apply { marginStart = dp(16); marginEnd = dp(16) }
+                    setBackgroundColor(if (Surface.day) 0x1A000000 else 0x1AFFFFFF)
+                })
+            }
+            card.addView(
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+                    setPadding(dp(16), dp(16), dp(16), dp(16))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        m.fix()
+                        build()
+                    }
+                    addView(TextView(this@HomeActivity).apply {
+                        text = m.label
+                        setTextColor(getColor(dev.glasskit.R.color.label))
+                        IosTypography.apply(this, Style.BODY)
+                        layoutParams = LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                        )
+                    })
+                    addView(android.widget.ImageView(this@HomeActivity).apply {
+                        setImageResource(dev.glasskit.R.drawable.ic_chevron)
+                        rotation = 90f
+                        setColorFilter(getColor(dev.glasskit.R.color.muted))
+                        layoutParams = LinearLayout.LayoutParams(dp(16), dp(16))
+                    })
                 }
             )
         }
+        box.addView(card)
         return box
     }
 
@@ -819,19 +860,51 @@ class HomeActivity : Activity(), PageHost {
         // The three counts on one line under the digits, the way the frame has them: one muted line,
         // middle-dot separated, and a dash where a number has never been recorded rather than a zero
         // that reads as a measurement.
-        countsLine = TextView(this).apply {
-            // Dark on the gold, not the page's grey: the counts sit on the card's face, and grey on
-            // gold is the one place where a muted colour reads as missing rather than as quiet.
-            setTextColor(0xFF4A3A12.toInt())
-            textSize = 9f
-            gravity = Gravity.CENTER
-            letterSpacing = 0.01f
+        // Three columns inside the card, not one line: each number over its own label, with a thin
+        // divider between them. This is the reference's stats row and it is the shape he pointed at.
+        countsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.CENTER
-            ).apply { topMargin = dp(22) }
+            ).apply { topMargin = dp(20); marginStart = dp(24); marginEnd = dp(24) }
         }
-        badge.addView(countsLine)
+        val labels = arrayOf("أحداث", "خطوات", "صور")
+        for (i in 0 until 3) {
+            if (i > 0) {
+                countsRow.addView(View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(14)).apply {
+                        marginStart = dp(10); marginEnd = dp(10)
+                    }
+                    setBackgroundColor(0x4D3A2C0E)
+                })
+            }
+            val column = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val value = TextView(this).apply {
+                text = "—"
+                setTextColor(0xFF3A2C0E.toInt())
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.CENTER
+            }
+            countValues[i] = value
+            column.addView(value)
+            column.addView(TextView(this).apply {
+                text = labels[i]
+                setTextColor(0xFF4A3A12.toInt())
+                textSize = 9f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(1), 0, 0)
+            })
+            countsRow.addView(column)
+        }
+        badge.addView(countsRow)
         // The card is a slab: its face is half a thickness above the view's centre, so content
         // centred in the view sits low on the face. The digits and the stop mark move up by that
         // half thickness and land on the face, which is the surface they are drawn on.
@@ -1353,6 +1426,10 @@ class HomeActivity : Activity(), PageHost {
         val page = SettingsPage(this, { d.close() }, { openTreePage() }, { openGalleryPage() })
         page.hostedInDeck = true
         page.start(d.settingsSlot)
+        // The page is started and then resumed, the way the standalone window does it in onResume:
+        // the live ticker is only ever posted from resume(), so without this the state card and the
+        // live numbers held their build values for the whole session.
+        page.resume()
         d.markReady()
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
@@ -1566,53 +1643,91 @@ class HomeActivity : Activity(), PageHost {
      * Nothing new is invented here: each cell calls what the settings row calls.
      */
     private fun toolsCard(): LinearLayout {
-        val card = LinearLayout(this).apply {
+        // A 2x2 grid of tiles, not a card of rows: each tile is its own card, carries its label on
+        // top and its value under it, and opens the thing the value belongs to. The four are the
+        // same four the settings page carried - the gallery, the browse tree, the frame recording
+        // and the save rate - and each one calls what the settings row called.
+        val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Surface.row(this@HomeActivity)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(16) }
+            ).apply { topMargin = dp(10) }
         }
-        fun cell(label: String, onTap: () -> Unit): LinearLayout {
-            val cell = LinearLayout(this).apply {
+        fun tile(label: String, value: String?, switch: Boolean = false, onTap: () -> Unit): LinearLayout {
+            val t = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
+                background = surface()
                 isClickable = true
                 isFocusable = true
+                setPadding(dp(8), dp(12), dp(8), dp(12))
                 setOnClickListener { onTap() }
+                com.iosfeel.IosMotion.applyPressEffect(this)
             }
-            cell.addView(TextView(this).apply {
+            t.addView(TextView(this).apply {
                 text = label
                 textSize = 12f
                 gravity = android.view.Gravity.CENTER
-                setTextColor(getColor(dev.glasskit.R.color.label))
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
             })
-            return cell
+            if (switch) {
+                t.addView(dev.glasskit.GlassSwitch(this).apply {
+                    isChecked = CaptureService.recording
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(6) }
+                    onCheckedChange { onTap() }
+                })
+            } else if (value != null) {
+                t.addView(TextView(this).apply {
+                    text = value
+                    textSize = 17f
+                    setTypeface(typeface, Typeface.BOLD)
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(getColor(dev.glasskit.R.color.label))
+                    setPadding(0, dp(4), 0, 0)
+                })
+            }
+            return t
         }
-        fun row(vararg cells: LinearLayout): LinearLayout {
+        fun gridRow(left: LinearLayout, right: LinearLayout): LinearLayout {
             val r = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-                )
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(10) }
             }
-            cells.forEachIndexed { i, c ->
-                if (i > 0) r.addView(hairline(vertical = true))
-                r.addView(c)
-            }
+            left.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                .apply { marginEnd = dp(5) }
+            right.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                .apply { marginStart = dp(5) }
+            r.addView(left)
+            r.addView(right)
             return r
         }
-        card.addView(
-            row(
-                cell("الصور المسجلة") { openGalleryPage() },
-                cell("اللي البوت شايفه") { openTreePage() }
+
+        val rateMs = com.fishbot.store.BotConfigLoader.load(this).frameSaveEveryMs
+        val rateText = when (rateMs) {
+            5000L -> "كل ٥ ثواني"
+            3000L -> "كل ٣ ثواني"
+            2000L -> "كل ثانيتين"
+            1000L -> "كل ثانية"
+            500L -> "٢ صورة/ث"
+            else -> "${rateMs / 1000} ثانية"
+        }
+        grid.addView(
+            gridRow(
+                tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
+                    openGalleryPage()
+                },
+                // Nothing measured yet is a dash, not a zero: the app has no number for what the
+                // tree last cost until a tree has been built this session.
+                tile("اللي البوت شايفه", getString(R.string.value_none)) { openTreePage() }
             )
         )
-        card.addView(hairline(vertical = false))
-        card.addView(
-            row(
-                cell("تسجيل الصور") {
+        grid.addView(
+            gridRow(
+                tile("تسجيل الصور", null, switch = true) {
                     if (!CaptureService.running) {
                         // Recording is a thing a running session does. With no session there is
                         // nothing to record into, so the press starts one and says so rather than
@@ -1630,10 +1745,10 @@ class HomeActivity : Activity(), PageHost {
                     }
                     build()
                 },
-                cell("سرعة الحفظ") { pickSaveRate() }
+                tile("سرعة الحفظ", rateText) { pickSaveRate() }
             )
         )
-        return card
+        return grid
     }
 
     /** The save rate, the same five intervals the settings row offers. */
@@ -1662,19 +1777,18 @@ class HomeActivity : Activity(), PageHost {
         box.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(Rows.GAP_DP) }
-        box.addView(
-            selectorRow(
-                title = "الأحداث",
-                value = "(${rows.size})",
-                open = eventsOpen,
-                primary = true,
-                onTap = {
-                    eventsOpen = !eventsOpen
-                    runOpen = false
-                    build()
-                }
-            )
-        )
+        // A section label, the same size and weight as «الأدوات» and «الصلاحيات», not a card: in
+        // his reference this line is a heading, and a card the size of an event row to say a number
+        // was taking a sixth of the screen.
+        box.addView(sectionLabel("الأحداث (${rows.size})").apply {
+            isClickable = true
+            setPadding(dp(4), dp(18), dp(4), dp(6))
+            setOnClickListener {
+                eventsOpen = !eventsOpen
+                runOpen = false
+                build()
+            }
+        })
         if (!eventsOpen) return box
         for (row in rows) {
             box.addView(eventOption(row))
@@ -2032,12 +2146,22 @@ class HomeActivity : Activity(), PageHost {
         )
         column.addView(
             TextView(this).apply {
-                text = when {
-                    row.benched -> getString(R.string.home_row_benched, EventStore.FAILS_TO_BENCH)
-                    !row.pathTaught -> getString(R.string.home_row_no_path)
-                    row.playTaught && row.autoPlay ->
-                        getString(R.string.home_row_playing, stepsLabel(row.path.size))
-                    else -> getString(R.string.home_row_learned, stepsLabel(row.path.size))
+                // Facts, comma separated, the way the reference writes them: how many steps the
+                // event has, then whatever else the app actually knows about it. Nothing here is
+                // invented to fill the line.
+                text = buildString {
+                    if (row.pathTaught) {
+                        append(stepsLabel(row.path.size))
+                    } else {
+                        append(getString(R.string.home_row_no_path))
+                    }
+                    if (row.stopNote.isNotBlank()) {
+                        append(", ")
+                        append(row.stopNote)
+                    } else if (row.benched) {
+                        append(", ")
+                        append(getString(R.string.home_row_benched, EventStore.FAILS_TO_BENCH))
+                    }
                 }
                 setTextColor(
                     getColor(
@@ -2088,40 +2212,8 @@ class HomeActivity : Activity(), PageHost {
         // The row's own affordance, never an add: a play mark to run this event, and a chevron
         // that turns over to say whether the detail under it is open. A row with nothing taught
         // yet carries the chevron alone - what it needs is تعليم, and that lives in the detail.
-        if (runs) {
-            val chosen = row.id == chosenRowId
-            val mark = android.widget.FrameLayout(this).apply {
-                layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply { marginStart = dp(10) }
-                background = circle(chosen)
-                isClickable = true
-                contentDescription = row.name
-                setOnClickListener {
-                    openEventId = null
-                    eventsOpen = false
-                    pickRow(row)
-                }
-            }
-            mark.addView(
-                android.widget.ImageView(this).apply {
-                    setImageResource(com.fishbot.R.drawable.ic_play)
-                    setColorFilter(getColor(dev.glasskit.R.color.label))
-                    layoutParams = android.widget.FrameLayout.LayoutParams(
-                        dp(16), dp(16), Gravity.CENTER
-                    )
-                }
-            )
-            line.addView(mark)
-        }
-        line.addView(
-            android.widget.ImageView(this).apply {
-                setImageResource(dev.glasskit.R.drawable.ic_chevron)
-                rotation = if (row.id == openEventId) 270f else 90f
-                setColorFilter(getColor(dev.glasskit.R.color.muted))
-                layoutParams = LinearLayout.LayoutParams(dp(16), dp(16)).apply {
-                    marginStart = dp(10)
-                }
-            }
-        )
+        // No chevron: the row is tappable and that is the whole affordance. Two controls on one row
+        // said the same thing twice, and running the event is what he does from here.
         return line
     }
 
@@ -2143,13 +2235,14 @@ class HomeActivity : Activity(), PageHost {
     /** The one place the state is written, called on every tick and after every change. */
     private fun renderStatus() {
         if (!::wordmark.isInitialized) return
-        if (::countsLine.isInitialized) {
-            // Three numbers on one line, the way the frame has them. A dash where nothing has been
-            // recorded yet: a zero there reads as a measurement, and nothing has been measured.
+        if (::countsRow.isInitialized) {
+            // A dash where nothing has been recorded yet: a zero there reads as a measurement, and
+            // nothing has been measured.
             val steps = rows.sumOf { it.path.size + it.play.size }
             val images = CaptureService.savedFrames
-            countsLine.text = "${rows.size} أحداث · $steps خطوات · " +
-                (if (images > 0) "$images صور" else "— صور")
+            countValues[0]?.text = rows.size.toString()
+            countValues[1]?.text = steps.toString()
+            countValues[2]?.text = if (images > 0) images.toString() else "—"
         }
         val lines = LiveStatus.lines()
         val flow = CaptureService.flowStatus
