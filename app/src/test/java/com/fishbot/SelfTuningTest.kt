@@ -29,10 +29,7 @@ class SelfTuningTest {
         // so the answer is null, not the edge itself.
         assertEquals(400.0, SelfTuning.next("tapDurationMs", 380.0, 5000.0)!!, 0.0001)
         assertEquals(0.99, SelfTuning.next("matchThreshold", 0.98, 1.0)!!, 0.0001)
-        assertNull("20 is the ceiling, so there is no step to take", SelfTuning.next("catchLimit", 20.0, 40.0))
-        // 19 to 40 in one step is 20, not 40: the step is the bound, and the ceiling is the other.
-        assertEquals(20.0, SelfTuning.next("catchLimit", 19.0, 40.0)!!, 0.0001)
-        assertEquals(10.0, SelfTuning.next("catchLimit", 11.0, 0.0)!!, 0.0001)
+        assertNull("0.99 is the ceiling, so there is no step to take", SelfTuning.next("matchThreshold", 0.99, 1.0))
         assertEquals(0.50, SelfTuning.next("matchThreshold", 0.51, 0.0)!!, 0.0001)
     }
 

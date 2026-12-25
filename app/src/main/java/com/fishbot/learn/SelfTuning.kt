@@ -21,7 +21,7 @@ object SelfTuning {
     data class Bound(val min: Double, val max: Double, val step: Double)
 
     /**
-     * The six numbers the bot tunes, with the range each is allowed in. The floors are the values
+     * The five numbers the bot tunes, with the range each is allowed in. The floors are the values
      * below which a run stops being a run (a 5ms tap never lands, a 1m depth never scrolls), and the
      * ceilings are the point past which the screen no longer answers.
      */
@@ -30,8 +30,7 @@ object SelfTuning {
         "swipeDurationMs" to Bound(100.0, 1500.0, 100.0),
         "maxDepth" to Bound(100.0, 10000.0, 50.0),
         "seats" to Bound(1.0, 20.0, 1.0),
-        "matchThreshold" to Bound(0.50, 0.99, 0.02),
-        "catchLimit" to Bound(10.0, 20.0, 1.0)
+        "matchThreshold" to Bound(0.50, 0.99, 0.02)
     )
 
     /** The value one step from [current] toward [target], inside the key's bounds. */

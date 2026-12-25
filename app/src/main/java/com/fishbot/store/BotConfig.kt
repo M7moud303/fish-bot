@@ -14,7 +14,6 @@ import org.json.JSONObject
 data class BotConfig(
     val maxDepth: Int = 560,
     val ignoreFirstMeters: Int = 15,
-    val catchLimit: Int = MIN_CATCH_LIMIT,
     val seats: Int = 5,
     val tapDurationMs: Long = 60L,
     val swipeDurationMs: Long = 300L,
@@ -34,9 +33,6 @@ data class BotConfig(
     val theme: String = THEME_AUTO
 ) {
     companion object {
-        /** The catch limit starts at 10 and reaches 20 through the event's upgrades. */
-        const val MIN_CATCH_LIMIT = 10
-        const val MAX_CATCH_LIMIT = 20
         const val THEME_AUTO = "auto"
         const val THEME_NIGHT = "night"
         const val THEME_DAY = "day"
@@ -86,7 +82,6 @@ object BotConfigLoader {
         return BotConfig(
             maxDepth = o.optInt("maxDepth", d.maxDepth),
             ignoreFirstMeters = o.optInt("ignoreFirstMeters", d.ignoreFirstMeters),
-            catchLimit = o.optInt("catchLimit", d.catchLimit),
             seats = o.optInt("seats", d.seats),
             tapDurationMs = o.optLong("tapDurationMs", d.tapDurationMs),
             swipeDurationMs = o.optLong("swipeDurationMs", d.swipeDurationMs),
@@ -190,13 +185,6 @@ object BotConfigLoader {
             "tapDurationMs" -> value.toLong().takeIf { value == it.toDouble() && it in 1L..5000L } ?: return false
             "swipeDurationMs" -> value.toLong().takeIf { value == it.toDouble() && it in 1L..10000L } ?: return false
             "matchThreshold" -> value.takeIf { it in 0.01..1.0 } ?: return false
-            // The limit the runner reads when a reading does not supply one (Decision.kt). It had no
-            // branch here, so the row on home wrote nothing and said nothing.
-            // The same range the gate enforces (Decision reads MIN..MAX and closes on anything
-            // outside it): a limit the page accepts and the run refuses stops the run.
-            "catchLimit" -> value.toInt().takeIf {
-                value == it.toDouble() && it in BotConfig.MIN_CATCH_LIMIT..BotConfig.MAX_CATCH_LIMIT
-            } ?: return false
             else -> return false
         }
         return writeConfigValue(context, key, stored, byUser)

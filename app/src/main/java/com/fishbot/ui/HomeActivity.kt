@@ -1833,7 +1833,9 @@ class HomeActivity : Activity(), PageHost {
         }
         grid.addView(
             gridRow(
-                tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
+                // The count is the session's frames, not the gallery's: they are the ones this run
+                // produced and the ones a new session wipes.
+                tile(getString(R.string.row_gallery), com.fishbot.capture.SessionFrames.count(this).toString()) {
                     openGalleryPage()
                 },
                 // Nothing measured yet is a dash, not a zero: the app has no number for what the
