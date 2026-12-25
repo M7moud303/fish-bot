@@ -1354,6 +1354,17 @@ class HomeActivity : Activity(), PageHost {
             box.addView(eventOption(row))
             if (row.id == openEventId) box.addView(eventDetail(row))
         }
+        // The way to add an event is the last row of the list, not the first: he moved it down, so
+        // it scrolls with the events instead of sitting above them. It stays on the page when the
+        // list is empty too - that is the only row a fresh install has - but there it is the list.
+        box.addView(
+            Rows.action(
+                this,
+                "سجّل حدث جديد",
+                getString(R.string.home_action_teach_hint),
+                topMarginDp = Rows.GAP_DP
+            ) { askRowName() }
+        )
         return box
     }
 
