@@ -782,7 +782,11 @@ class CaptureService : Service() {
             if (!AccountStore.isConfirmed(this)) {
                 val identified = AccountIdentity.resolve(this, bmp)
                 if (identified == null) {
-                    log("الحساب مش معروف من الشاشة — واقف. علّم الحساب من الصفحة الأول.")
+                    // On the screen, not only in files/log.txt: the capture keeps running, the card
+                    // stays live and nothing plays, so a reason he cannot read is a silent stop.
+                    val why = "الحساب مش معروف من الشاشة — واقف. علّم الحساب من صفحة اللي البوت شايفه."
+                    log(why)
+                    LiveStatus.onRefusal(why)
                     return
                 }
                 log("الحساب اتأكد من الشاشة: ${AccountStore.activeLabel(this)}")

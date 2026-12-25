@@ -5,14 +5,15 @@ import android.content.Intent
 import android.os.Bundle
 
 /**
- * Browse, when it is opened as its own window. The page itself lives in [BrowsePage], so the same
- * page can also live inside the deck with no second copy of the rendering. This only answers what a
+ * Browse, when it is opened as its own window. The page itself lives in [BrowsePage], and this window is the only
+ * way to it. This only answers what a
  * page cannot answer for itself: activity results and going away. Back is the page's own - it
  * registers with the platform's dispatcher.
  */
 class BrowseActivity : Activity(), PageHost {
 
     private var page: BrowsePage? = null
+    private var drag: SheetDrag? = null
 
     override val activity: Activity get() = this
 
@@ -22,6 +23,14 @@ class BrowseActivity : Activity(), PageHost {
         page = p
         setContentView(p)
         p.attach()
+        PageTransition.rise(this)
+        drag = SheetDrag(this, p) { finish() }
+    }
+
+    /** A pull on the window's own chrome is the window's; everything else belongs to the page. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (drag?.onTouch(ev) == true) return true
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun startForResult(intent: Intent, requestCode: Int) {
@@ -30,7 +39,10 @@ class BrowseActivity : Activity(), PageHost {
     }
 
     override fun closePage() {
-        finish()
+        if (isFinishing) return
+        // The window has no animation of its own, so the page goes back down and the window
+        // finishes when it lands.
+        PageTransition.drop(this) { finish() }
     }
 
     @Deprecated("Deprecated in Java")

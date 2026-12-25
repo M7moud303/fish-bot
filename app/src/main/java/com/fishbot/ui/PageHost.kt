@@ -25,6 +25,8 @@ interface PageHost {
     /**
      * True when this host is the deck: the page travels inside the window instead of a window
      * starting or finishing. The move is the deck's, so nothing here may add a window animation.
+     *
+     * The deck is home and settings only. Every other page is a window of its own.
      */
     val inDeck: Boolean get() = false
 
@@ -32,11 +34,10 @@ interface PageHost {
      * Opens one level of the tree - a mode list, a row's events, an event - from the page showing
      * it.
      *
-     * This used to be a startActivity written into the browse page itself, which meant that inside
-     * the deck every level below the tree opened a second window over the deck: the swipe and the
-     * deck's back were then unreachable, and the app was running two navigations at once. A host
-     * that is a window keeps exactly that behaviour; a host that is the deck pushes a page, and the
-     * deck's back walks out of it level by level.
+     * One way to open a level, in one place: the level is a window over home, with no animation of
+     * its own (Theme.FishBot.Pushed), and its back is its own page's. The deck used to push a page
+     * for it instead, which made a level a second kind of page and cost the level pages, the trim
+     * that went with them and a preview path of their own.
      *
      * [id] is the row id, the mode id or the event id, whichever the level is addressed by.
      */

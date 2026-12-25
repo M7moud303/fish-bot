@@ -54,8 +54,18 @@ object TemplateMatcher {
      */
     class Screen(private val bitmap: Bitmap) {
         private var grey: IntArray? = null
+        private var grid: IntArray? = null
         val width: Int = bitmap.width
         val height: Int = bitmap.height
+
+        /** How many screen pixels one grid pixel is. */
+        val gridScale: Float = WORK_WIDTH.toFloat() / width
+
+        /** The working grid's width: [WORK_WIDTH], whatever the capture's own size. */
+        val gridWidth: Int = WORK_WIDTH
+
+        /** The grid's height, so the screen's aspect is kept rather than stretched. */
+        val gridHeight: Int = (height * gridScale).toInt().coerceAtLeast(1)
 
         /** The screen as brightness, read on first use so a look that is never taken costs nothing. */
         fun brightness(): IntArray {
@@ -66,16 +76,29 @@ object TemplateMatcher {
             grey = out
             return out
         }
+
+        /**
+         * The screen averaged down to the working grid, computed once and then kept.
+         *
+         * Every size a picture is tried at is compared against this same grid, and the grid does not
+         * depend on the size. It used to be rebuilt inside the loop over sizes, so one lookup
+         * averaged the whole capture up to seven times to get the same array back each time: seven
+         * passes over a 2.6 million pixel screen for a picture the size of a button. The tolerant
+         * search looks twice at one screen and now pays for the grid once for both looks.
+         */
+        fun grid(): IntArray {
+            grid?.let { return it }
+            val out = average(brightness(), width, height, gridWidth, gridHeight)
+            grid = out
+            return out
+        }
     }
 
     fun findTolerant(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? =
         findTolerant(Screen(screen), template, threshold, mask)
 
     fun findTolerant(screen: Screen, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
-        val w = screen.width
-        val h = screen.height
-        val grey = screen.brightness()
-        findIn(grey, w, h, template, threshold, mask)?.let { return it }
+        findIn(screen, template, threshold, mask)?.let { return it }
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
         val left = (template.width - side) / 2
@@ -87,7 +110,7 @@ object TemplateMatcher {
         }
         // The centre is a different picture, so it has no mask: the step's mask belongs to the whole
         // picture and its size would not match this one anyway.
-        val match = findIn(grey, w, h, centre, threshold, null)
+        val match = findIn(screen, centre, threshold, null)
         centre.recycle()
         return match
     }
@@ -116,27 +139,31 @@ object TemplateMatcher {
         // and a miss tries seven of them: on a 640-wide capture that is seven 700 KB arrays and
         // seven brightness passes per frame, thrown away, on the thread that is also feeding the
         // bot its next picture. The read itself now lives on Screen, so a scan that asks about
-        // several pictures on one frame reads it once for all of them.
-        return findIn(screen.brightness(), screen.width, screen.height, template, threshold, mask)
+        // several pictures on one frame reads it once for all of them, and the averaged grid every
+        // size is compared against is built there once too.
+        return findIn(screen, template, threshold, mask)
     }
 
     /**
-     * [find] over a screen that has already been read as brightness.
+     * [find] over a screen that has been read and averaged down once.
      *
      * The tolerant search looks twice - the whole picture and then its centre - and it used to read
-     * the screen from scratch for each look, which is two full reads of a screen it is holding.
+     * the screen from scratch for each look, which is two full reads of a screen it is holding. Both
+     * looks and every size tried now share one grid, because the grid depends on neither.
      */
     private fun findIn(
-        grey: IntArray,
-        w: Int,
-        h: Int,
+        screen: Screen,
         template: Bitmap,
         threshold: Double,
         mask: Bitmap?
     ): Match? {
-        findAt(grey, w, h, template, threshold, 1f, mask)?.let { return it }
+        val grid = screen.grid()
+        val sw = screen.gridWidth
+        val sh = screen.gridHeight
+        val scale = screen.gridScale
+        findAt(grid, sw, sh, scale, template, threshold, 1f, mask)?.let { return it }
         for (tryScale in TEMPLATE_SCALES) {
-            findAt(grey, w, h, template, threshold, tryScale, mask)?.let { return it }
+            findAt(grid, sw, sh, scale, template, threshold, tryScale, mask)?.let { return it }
         }
         return null
     }
@@ -148,24 +175,26 @@ object TemplateMatcher {
     /** The sizes a picture is tried at, as a multiple of its own pixels. */
     private val TEMPLATE_SCALES = floatArrayOf(0.5f, 2f, 0.75f, 1.5f, 0.34f, 3f)
 
-    /** [find] at one size for the picture: [templateScale] is how much to shrink or grow it first. */
+    /**
+     * [find] at one size for the picture: [templateScale] is how much to shrink or grow it first.
+     *
+     * The averaged screen and its size are passed in because neither depends on [templateScale]:
+     * every size walks the same grid, so it is built once for the whole search, not once per size.
+     */
     private fun findAt(
-        screen: IntArray,
-        screenWidth: Int,
-        screenHeight: Int,
+        s: IntArray,
+        sw: Int,
+        sh: Int,
+        scale: Float,
         template: Bitmap,
         threshold: Double,
         templateScale: Float,
         mask: Bitmap?
     ): Match? {
-        val scale = WORK_WIDTH.toFloat() / screenWidth
-        val sw = WORK_WIDTH
-        val sh = (screenHeight * scale).toInt().coerceAtLeast(1)
         val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
         val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
 
-        val s = average(screen, screenWidth, screenHeight, sw, sh)
         val t = shrink(template, tw, th)
 
         // The template as the window walk will see it: one array, sampled on the same grid, so the
@@ -185,7 +214,7 @@ object TemplateMatcher {
             for (k in keep.indices) if (keep[k]) kept++
             // A mask that ignores nearly everything would match anything: it is not used.
             if (kept < MIN_KEPT_SAMPLES) {
-                return findAt(screen, screenWidth, screenHeight, template, threshold, templateScale, null)
+                return findAt(s, sw, sh, scale, template, threshold, templateScale, null)
             }
         }
         var tMean = 0.0

@@ -62,8 +62,6 @@ class GalleryPage(private val host: PageHost) :
     private var adapter: FrameAdapter? = null
     private var pendingDeleteFrames: List<Frame> = emptyList()
     private var retryDeleteAfterApproval = false
-    private var swipe: android.view.GestureDetector? = null
-    private var interactiveBack: InteractiveBack? = null
 
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
@@ -107,16 +105,14 @@ class GalleryPage(private val host: PageHost) :
 
     /** One step back: the gallery slides out over the field, and the page below is untouched. */
     private fun closePage(
-        alreadyMoved: Boolean = false,
         source: NavTrace.Source = NavTrace.Source.SYSTEM_BACK
     ) {
         if (closing || host.activity.isFinishing) return
         closing = true
         NavTrace.begin("رجوع", source, 280, "nav_pop 280")
+        // Nothing to override: the window has no animation of its own (Theme.FishBot.Pushed), so
+        // the gallery is gone when the window finishes instead of sliding out over a black frame.
         host.closePage()
-        @Suppress("DEPRECATION")
-        if (alreadyMoved) host.activity.overridePendingTransition(0, 0)
-        else host.activity.overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
     }
 
     @Suppress("DEPRECATION")
@@ -124,11 +120,6 @@ class GalleryPage(private val host: PageHost) :
         closePage()
     }
 
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (interactiveBack?.onTouch(ev) == true) return true
-        swipe?.onTouchEvent(ev)
-        return super.dispatchTouchEvent(ev)
-    }
     private var countBeforeDelete = 0
 
     /** Removes this page's back callback when the page goes away. */
@@ -138,9 +129,6 @@ class GalleryPage(private val host: PageHost) :
         // The content first: the back gesture needs the page's own root, and a view looked up
         // before the layout is set is null. This page crashed on open because of that order.
         android.view.LayoutInflater.from(context).inflate(R.layout.activity_gallery, this, true)
-        interactiveBack = InteractiveBack(host.activity, findViewById(R.id.galleryRoot)) { moved ->
-            closePage(moved, if (moved) NavTrace.Source.BACK_GESTURE else NavTrace.Source.TAP)
-        }
         backUnregister = Back.install(host.activity) { closePage() }
         // The deck is the transition.
 
@@ -157,8 +145,8 @@ class GalleryPage(private val host: PageHost) :
         btnBack = findViewById(R.id.btnBackGallery)
         Chrome.back(btnBack)
 
-        // The way back is a control on the page first, and the swipe as well - a gesture is never the
-        // only route out of a page. The page wears the same field and the same material as the rest.
+        // The way back is a control on the page first, and the pull on the window's chrome as well -
+        // a gesture is never the only route out of a page. The page wears the same field and the same material as the rest.
         // The page's own surface: a real blur of the page behind it, under everything else.
         val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
         this.surface = surface

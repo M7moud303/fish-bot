@@ -5,13 +5,14 @@ import android.content.Intent
 import android.os.Bundle
 
 /**
- * The gallery, when it is opened as its own window. The page lives in [GalleryPage], so the same
- * page can also live inside the deck. This answers only what a page cannot: activity results and
+ * The gallery, when it is opened as its own window. The page lives in [GalleryPage], and this window is the only
+ * way to it. This answers only what a page cannot: activity results and
  * going away. Back is the page's own - it registers with the platform's dispatcher.
  */
 class GalleryActivity : Activity(), PageHost {
 
     private var page: GalleryPage? = null
+    private var drag: SheetDrag? = null
 
     override val activity: Activity get() = this
 
@@ -22,6 +23,14 @@ class GalleryActivity : Activity(), PageHost {
         setContentView(p)
         p.attach()
         p.resume()
+        PageTransition.rise(this)
+        drag = SheetDrag(this, p) { finish() }
+    }
+
+    /** A pull on the window's own chrome is the window's; everything else belongs to the page. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (drag?.onTouch(ev) == true) return true
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun startForResult(intent: Intent, requestCode: Int) {
@@ -30,7 +39,10 @@ class GalleryActivity : Activity(), PageHost {
     }
 
     override fun closePage() {
-        finish()
+        if (isFinishing) return
+        // The window has no animation of its own, so the page goes back down and the window
+        // finishes when it lands.
+        PageTransition.drop(this) { finish() }
     }
 
     @Deprecated("Deprecated in Java")

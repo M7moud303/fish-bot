@@ -28,7 +28,11 @@ object PageTransition {
     /** The window's own enter time. The entry stagger waits for it so the two never overlap. */
     const val ENTER_MS: Long = 280L
 
-    private const val IN_MS = 240f
+    /** The window's own move in: it rises from the bottom edge. */
+    private const val RISE_MS = 280f
+
+    /** The window's own move out: it goes back down the way it came. */
+    private const val DROP_MS = 200f
 
     /** Off in the render harness, where a page is drawn the moment it is built. */
     @JvmField
@@ -64,12 +68,11 @@ object PageTransition {
     }
 
     /**
-     * The page arrives: it starts one page-width to the left and comes to rest.
+     * The page arrives the way a window does: it rises from the bottom edge and comes to rest.
      *
-     * The slide only. Alpha belongs to the window's own enter animation (nav_enter, a 160ms fade),
-     * and this used to fight it: a ViewPropertyAnimator faded the page in while the frame loop wrote
-     * alpha itself, so the two overwrote each other every frame and the fade jittered instead of
-     * reading as one move. One owner per property - the window fades, this slides.
+     * This was a slide in from the left, and the window it lives in used to slide too. He settled on
+     * a window - «اقصد طريقه الويندوز» - and a window arrives the way it leaves: from below. One
+     * motion in the app, for home and for every sub-page, so there is nothing to read as two.
      */
     fun enter(activity: Activity, page: View) {
         PageTrace.add("enter ${activity.javaClass.simpleName}/${page.javaClass.simpleName}")
@@ -79,30 +82,89 @@ object PageTransition {
                 v: View, left: Int, top: Int, right: Int, bottom: Int,
                 oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int
             ) {
-                val width = (right - left).toFloat()
-                if (width <= 0f) return
+                val height = (bottom - top).toFloat()
+                if (height <= 0f) return
                 v.removeOnLayoutChangeListener(this)
-                v.translationX = -width
-                v.scaleX = 0.985f
-                v.scaleY = 0.985f
-                drive(v, -width, 0f, IN_MS)
+                v.translationY = height
+                driveY(v, height, 0f, RISE_MS) {}
             }
         }
         page.addOnLayoutChangeListener(start)
         // A page that is already laid out (a rebuild, a return) starts moving now.
-        if (page.width > 0) {
+        if (page.height > 0) {
             page.removeOnLayoutChangeListener(start)
-            page.translationX = -page.width.toFloat()
-            page.scaleX = 0.985f
-            page.scaleY = 0.985f
-            drive(page, -page.width.toFloat(), 0f, IN_MS)
+            page.translationY = page.height.toFloat()
+            driveY(page, page.height.toFloat(), 0f, RISE_MS) {}
         }
     }
 
-    private fun drive(view: View, from: Float, to: Float, durationMs: Float) {
-        // The move's zero is the first frame the Choreographer hands us, not a clock read taken
-        // before it: the two can be on different bases, and a mismatch made the page jump straight
-        // to its end position instead of travelling there.
+    /**
+     * A sub-page's window rises from the bottom edge and comes to rest.
+     *
+     * The window has no animation of its own any more (Theme.FishBot.Pushed, windowAnimationStyle
+     * @null), which is what removed the black wipe: the system was fading the new window in from
+     * nothing over a dark background. The move has to be the page's, then, and this is it - one
+     * translation on the root view, ease-out, on the frame clock.
+     */
+    fun rise(activity: Activity) {
+        if (!enabled) return
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val page = if (content.childCount > 0) content.getChildAt(0) else return
+        val start = object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(
+                v: View, left: Int, top: Int, right: Int, bottom: Int,
+                oldLeft: Int, oldTop: Int, oldRight: Int, oldBottom: Int
+            ) {
+                val height = (bottom - top).toFloat()
+                if (height <= 0f) return
+                v.removeOnLayoutChangeListener(this)
+                v.translationY = height
+                driveY(v, height, 0f, RISE_MS) {}
+            }
+        }
+        page.addOnLayoutChangeListener(start)
+        if (page.height > 0) {
+            page.removeOnLayoutChangeListener(start)
+            page.translationY = page.height.toFloat()
+            driveY(page, page.height.toFloat(), 0f, RISE_MS) {}
+        }
+    }
+
+    /**
+     * The window goes back down, and [onDone] runs when it has landed.
+     *
+     * A page that already moved under his finger - the back drag - finishes now instead: dropping it
+     * as well would be the same page leaving twice, once sideways and once down.
+     */
+    fun drop(activity: Activity, onDone: () -> Unit) {
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val page = if (content != null && content.childCount > 0) content.getChildAt(0) else null
+        if (!enabled || page == null || page.height <= 0 || page.translationX != 0f) {
+            onDone()
+            return
+        }
+        driveY(page, page.translationY, page.height.toFloat(), DROP_MS, onDone)
+    }
+
+    /** A pull that was not far enough: the window springs back to its rest, the way it came. */
+    fun back(activity: Activity) {
+        val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
+        val page = if (content != null && content.childCount > 0) content.getChildAt(0) else null
+        if (page == null || page.translationY <= 0f) return
+        driveY(page, page.translationY, 0f, DROP_MS) {}
+    }
+
+    /**
+     * One translation on the Y channel, from [from] to [to], on the display's frame clock.
+     *
+     * [onDone] runs once the move has landed, or at once when there is nothing to move.
+     */
+    private fun driveY(view: View, from: Float, to: Float, durationMs: Float, onDone: () -> Unit) {
+        if (from == to) {
+            view.translationY = to
+            onDone()
+            return
+        }
         var begin = -1L
         val choreographer = Choreographer.getInstance()
         val callback = object : Choreographer.FrameCallback {
@@ -110,25 +172,20 @@ object PageTransition {
                 if (begin < 0L) begin = frameTimeNanos
                 val elapsed = (frameTimeNanos - begin) / 1_000_000f
                 val t = (elapsed / durationMs).coerceIn(0f, 1f)
-                // In: fast away, settling at rest.
-                val eased = 1f - (1f - t) * (1f - t) * (1f - t)
-                view.translationX = from + (to - from) * eased
-                // The same move, on the other channel: a window settling, not a card sliding.
-                view.scaleX = 0.985f + 0.015f * eased
-                view.scaleY = 0.985f + 0.015f * eased
+                // In: fast away from the edge, settling at rest. Out: the same curve, read the other
+                // way, so the window leaves the way it arrived instead of snapping off.
+                val eased = if (to == 0f) 1f - (1f - t) * (1f - t) * (1f - t)
+                else t * t * t
+                view.translationY = from + (to - from) * eased
                 if (t < 1f) {
                     choreographer.postFrameCallback(this)
                 } else {
-                    view.translationX = to
-                    view.scaleX = 1f
-                    view.scaleY = 1f
-                    PageTrace.add(
-                        "end tx=${view.translationX.toInt()} rot=${view.rotation} " +
-                            "sx=${view.scaleX} sy=${view.scaleY} a=${view.alpha}"
-                    )
+                    view.translationY = to
+                    onDone()
                 }
             }
         }
         choreographer.postFrameCallback(callback)
     }
+
 }

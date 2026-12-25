@@ -31,7 +31,6 @@ import java.io.File
 class BrowsePage(private val host: PageHost, private val args: Intent?) :
     android.widget.FrameLayout(host.activity) {
 
-    private var interactiveBack: InteractiveBack? = null
 
     private lateinit var root: LinearLayout
     private var backCircle: com.fishbot.ui.GlassCircle? = null
@@ -51,7 +50,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     private var pendingIdentityTeach: String? = null
     private var pendingMode: String? = null
     private var pendingIsRow = false
-    private var swipe: android.view.GestureDetector? = null
 
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
@@ -91,14 +89,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         surface.post { surface.refresh(host.activity) }
         scroll.viewTreeObserver.addOnScrollChangedListener { surface.refresh(host.activity) }
         installBackCircle(scroll)
-        // The way back is the swipe, as on every other page, whether a panel is open or not.
-        swipe = SwipeBetween.detector(
-            context,
-            // Inside the deck the deck owns the horizontal gesture: one finger, one move. The
-            // page's own detector is only for a window of its own.
-            canGo = { !host.inDeck },
-            onBack = { closePage(source = NavTrace.Source.SWIPE) }
-        )
+        // No horizontal swipe: a window is pulled down, and the pull lives on the window
+        // (SheetDrag), not on the page. This detector was never fed by anything anyway.
         render()
     }
 
@@ -113,7 +105,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // The column starts below the floating back circle, so the first line of the page is
         // never under it.
         root.setPadding(dp(16), dp(86), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
-        // A visible way back on the page itself. The swipe still works, but a gesture is never the
+        // A visible way back on the page itself. The pull on the window's chrome is the other way,
+        // and a gesture is never the
         // only route out of a page.
         // A small pill at the top, the same shape and size as the one on settings - not a bar
         // across the page.
@@ -1179,19 +1172,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     /** One step back: the page slides out and the one below is left untouched. */
     private fun closePage(
-        alreadyMoved: Boolean = false,
         source: NavTrace.Source = NavTrace.Source.SYSTEM_BACK
     ) {
         if (closing || host.activity.isFinishing) return
         closing = true
         // One move only. In the deck this is the deck's own settle - the same call the swipe makes,
-        // with the same spring and the same timing - so no window animation is attached to it.
+        // with the same spring and the same timing. In a window there is nothing to override: the
+        // window has no animation of its own (Theme.FishBot.Pushed), so the page is gone when the
+        // window finishes rather than sliding out over a black frame.
         if (!host.inDeck) {
             NavTrace.begin("رجوع", source, 280, "nav_pop 280")
             host.closePage()
-            @Suppress("DEPRECATION")
-            if (alreadyMoved) host.activity.overridePendingTransition(0, 0)
-            else host.activity.overridePendingTransition(R.anim.nav_pop_enter, R.anim.nav_pop_exit)
             return
         }
         host.closePage()
