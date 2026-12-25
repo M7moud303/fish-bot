@@ -332,6 +332,13 @@ class FishAccessibilityService : AccessibilityService() {
                             )
                             resolvePendingDiff(soft)
                         } catch (t: Throwable) {
+                            // Logcat is the one channel he cannot read on the phone, and a frame
+                            // that never arrived is why a recording comes out short: it goes to the
+                            // app's own log as well.
+                            SafetyLog.write(
+                                this@FishAccessibilityService,
+                                "recording frame failed: ${t.javaClass.simpleName}: ${t.message}"
+                            )
                             Log.w(TAG, "frame failed: ${t.message}")
                         } finally {
                             // Both bitmaps are ours and both are released: the hardware wrapper

@@ -106,7 +106,14 @@ object TicketGuard {
         // away from him - but the clearance was never written, so the tap refused the press anyway
         // and an unseeded guard stopped the bot dead. Both halves have to hold at once: a refused
         // verdict means no gesture, and an empty guard allows one.
-        val verdict = if (held.isEmpty()) {
+        val verdict = if (held.isEmpty() && read(context).isNotEmpty()) {
+            // Pictures are on disk and none of them could be read. That is a blind guard, not an
+            // empty one: the empty case allows a press because refusing everything would take the
+            // app away from him, and that reasoning does not reach a guard that holds pictures it
+            // cannot see. It refuses, and it says so.
+            refusal = "the ticket pictures are on disk and none of them could be read"
+            TicketRule.Verdict(true, "صور التذاكر مش مقروءة — مش هدوس")
+        } else if (held.isEmpty()) {
             TicketRule.decide(held, TicketRule.Look.NOT_SEEN)
         } else {
             // The element slots are read whether or not the exception is on, so the day it is
@@ -137,14 +144,44 @@ object TicketGuard {
      * what the capture shrank the screen by, so the press is divided by it to land in the same space
      * the match is reported in.
      */
-    fun look(context: Context, screen: Bitmap?, x: Float, y: Float, scale: Float): TicketRule.Look {
-        if (screen == null || screen.width < 16 || screen.height < 16) return TicketRule.Look.NOT_SEEN
+    fun look(
+        context: Context,
+        screen: Bitmap?,
+        x: Float,
+        y: Float,
+        scale: Float,
+        /**
+         * The matcher, as a parameter so a test can make it fault.
+         *
+         * A guard that fails closed cannot be tested by a matcher that never fails. This default is
+         * the real matcher and every caller gets it; the one test that needs a fault passes its own.
+         */
+        match: (Bitmap, Bitmap, Double) -> Match? = { s, p, t -> TemplateMatcher.findTolerant(s, p, t) }
+    ): TicketRule.Look {
+        // Cleared first: every early return below is a refusal, and a refusal must never be
+        // described with the previous press's reason.
         refusal = ""
+        if (screen == null || screen.width < 16 || screen.height < 16) return TicketRule.Look.NOT_SEEN
+        // A recycled capture still reports its width and height and throws on every read of its
+        // pixels. Asking whether it can be read at all is the difference between "the button is not
+        // there" and "I cannot see", and only the second one refuses.
+        if (screen.isRecycled) {
+            refusal = "the screen at the press had already been released"
+            return TicketRule.Look.NOT_SEEN
+        }
+        // A picture that cannot be decoded is a guard that cannot see, not a picture that is
+        // absent. Skipping it left the guard looking at fewer pictures - or none - and allowing.
+        val decoded = bitmaps(context)
+        if (decoded == null) {
+            refusal = "a ticket picture could not be decoded, so the guard cannot see"
+            return TicketRule.Look.NOT_SEEN
+        }
+        var blind = false
         val s = if (scale > 0f) scale else 1f
         val px = x / s
         val py = y / s
         val pad = PAD_PX / s
-        for (picture in bitmaps(context)) {
+        for (picture in decoded) {
             // Two looks, both of them refusing. The strict one is the button as it was when the
             // picture was taken. The loose one exists because of the count: the number drawn on
             // that button is the thing most likely to change, and a changed number only weakens the
@@ -153,27 +190,35 @@ object TicketGuard {
             // false refusal costs him one tap he can do himself; the other direction costs a
             // gold ticket.
             var how = "strict"
-            var match = try {
-                TemplateMatcher.findTolerant(screen, picture, MATCH)
+            var found = try {
+                match(screen, picture, MATCH)
             } catch (e: Throwable) {
+                // A throw is not "not the button". It is "this picture could not be judged", and a
+                // guard that cannot judge a picture refuses the press rather than allowing it.
+                blind = true
                 null
             }
-            if (match == null) {
+            if (found == null) {
                 how = "loose"
-                match = try {
-                    TemplateMatcher.findTolerant(screen, picture, LOOSE)
+                found = try {
+                    match(screen, picture, LOOSE)
                 } catch (e: Throwable) {
+                    blind = true
                     null
                 }
             }
-            if (match == null) continue
-            val insideX = px >= match.x - pad && px <= match.x + match.width + pad
-            val insideY = py >= match.y - pad && py <= match.y + match.height + pad
+            if (found == null) continue
+            val insideX = px >= found.x - pad && px <= found.x + found.width + pad
+            val insideY = py >= found.y - pad && py <= found.y + found.height + pad
             if (insideX && insideY) {
                 refusal = "the button was found under the press ($how match, score " +
-                    "${String.format(java.util.Locale.US, "%.2f", match.score)}, size ${match.templateScale})"
+                    "${String.format(java.util.Locale.US, "%.2f", found.score)}, size ${found.templateScale})"
                 return TicketRule.Look.BUTTON
             }
+        }
+        if (blind) {
+            refusal = "the guard could not judge every picture under the press"
+            return TicketRule.Look.NOT_SEEN
         }
         return TicketRule.Look.NOT_BUTTON
     }
@@ -201,17 +246,27 @@ object TicketGuard {
     /** The button's pictures, decoded once per process, beside the prints used to hold and count them. */
     private val bitmapsCache = java.util.concurrent.ConcurrentHashMap<String, List<Bitmap>>()
 
-    private fun bitmaps(context: Context): List<Bitmap> = bitmapsCache.getOrPut(key(context)) {
+    /**
+     * The pictures decoded, or null when one of them could not be decoded.
+     *
+     * Null is the whole point. A picture that failed to decode used to be skipped and the short list
+     * cached for the life of the process, so the guard went on believing it held pictures while it
+     * was looking at fewer than it held - and allowed every press it could not judge. A failed
+     * decode is not cached, so the next press tries again.
+     */
+    private fun bitmaps(context: Context): List<Bitmap>? {
+        bitmapsCache[key(context)]?.let { return it }
         val out = ArrayList<Bitmap>()
         for (path in read(context)) {
             val bitmap = try {
                 BitmapFactory.decodeFile(path)
             } catch (e: Throwable) {
                 null
-            } ?: continue
+            } ?: return null
             out.add(bitmap)
         }
-        out
+        bitmapsCache[key(context)] = out
+        return out
     }
 
     /**
