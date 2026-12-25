@@ -29,6 +29,7 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
     private val density = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
 
+    private lateinit var blur: BlurPageSurface
     private lateinit var reads: LinearLayout
     private lateinit var readsEmpty: TextView
 
@@ -37,16 +38,13 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         // The frosted layer: 45% transparent, so 55% of the page colour sits over what is behind.
         // The harness has no real backdrop to blur, so the frost is approximated with a soft
         // vertical wash; on the phone this is the blurred page underneath.
-        // «حط خلفيه جلاس بلور صفر تعتيم»: no darkening at all. On the phone this is the blurred page
-        // underneath; the harness has no backdrop to blur, so it is approximated here with a light
-        // haze that carries no tint of its own - what the frame cannot show is the blur itself.
-        addView(View(context).apply {
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x14FFFFFF, 0x0AFFFFFF, 0x00FFFFFF)
-            )
+        // «المفروض هيا واقفه علي شاشه الرئيسية»: this page is an overlay standing on home, so its
+        // background is the glass blur of the page underneath - zero darkening tint, nothing
+        // opaque. Until a source is attached it is the plain field.
+        blur = BlurPageSurface(context).apply {
             layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        })
+        }
+        addView(blur)
         buildChrome()
         buildLive()
         buildReads()
@@ -134,7 +132,15 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
             )
         }
-        column.addView(reads)
+        // The rows go straight onto the page, under the header, with their own margin: inside the
+        // padded column they were added but never painted.
+        addView(reads, LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+        ).apply {
+            topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP + 44 + 16 + 30)
+            marginStart = dp(16)
+            marginEnd = dp(16)
+        })
         readsEmpty = TextView(context).apply {
             text = "مفيش قراءات لسه — البوت لسه ما قريش حاجة في الجلسة دي"
             setTextColor(0x99FFFFFF.toInt())
@@ -180,11 +186,18 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             background = FloatingBack.panel(context, 18f)
             // A row that measured to nothing inside the scroll is a row nobody can read: the
             // height is a floor now, not a wrap the parent can collapse.
-            minHeight = dp(64)
+            // An explicit height: with WRAP_CONTENT (and with minHeight) the row measured zero and
+            // painted nothing, whatever the reason the parent was not offering it a size.
             layoutParams = LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+                LayoutParams.MATCH_PARENT, dp(96)
             ).apply { bottomMargin = dp(8) }
         }
+    }
+
+    /** The home content this page stands on: the glass blurs it. */
+    fun standOn(source: View) {
+        blur.source = source
+        (context as? android.app.Activity)?.let { a -> blur.post { blur.refresh(a) } }
     }
 
     /** Publish the newest frame, or the empty state when the capture has not produced one. */

@@ -1117,6 +1117,9 @@ class HomeActivity : Activity(), PageHost {
      * the app was open. This flag is the one place that decides, so a page is never resumed twice
      * and never paused when it was not live.
      */
+    /** Tag on the «اللي البوت شايفه» overlay, so a second tap does not stack a second page. */
+    private val BOT_VIEW_TAG = "bot-view-page"
+
     private var browsePage: BrowsePage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
     // forward, and on a tap it lands on the frame that has to move.
@@ -1406,7 +1409,7 @@ class HomeActivity : Activity(), PageHost {
      *
      * The deck hands back the slot it was given, so the page is the slot's only child. The page's
      * own detach takes its back callback out and stops its threads; the field that pointed at it is
-     * cleared here too, because a dropped page left in browsePage or galleryPage is the page the
+     * cleared here too, because a dropped page left in browsePage is the page the
      * next blur source, the next onResult and the next debugPageCount reach for.
      */
     private fun dropPage(holder: android.view.View?) {
@@ -1770,9 +1773,7 @@ class HomeActivity : Activity(), PageHost {
         // are gone - «انسي تسجيل الصور هو كمان».
         grid.addView(
             tile("اللي البوت شايفه", getString(R.string.value_none)) {
-                startActivity(
-                    android.content.Intent(this, com.fishbot.ui.BotViewActivity::class.java)
-                )
+                showBotView()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1799,6 +1800,26 @@ class HomeActivity : Activity(), PageHost {
      * His words: «خليه عايم تحت و مجسم و حواليه ضباب» - pinned at the bottom, raised off the surface,
      * with a soft halo around it. It is a button over the page, not a row in the list and not a bar.
      */
+    /**
+     * «اللي البوت شايفه» stands on home rather than replacing it: the page is added over the home
+     * content, and its glass blurs that content instead of sitting on black.
+     */
+    private fun showBotView() {
+        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        if (host.findViewWithTag<android.view.View>(BOT_VIEW_TAG) != null) return
+        val page = com.fishbot.ui.BotViewPage(this) {
+            host.removeView(host.findViewWithTag<android.view.View>(BOT_VIEW_TAG))
+        }
+        page.tag = BOT_VIEW_TAG
+        page.standOn(host.getChildAt(0))
+        page.refresh()
+        host.addView(page, android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        page.post { page.refresh() }
+    }
+
     private fun buildEventsListPage(): android.widget.FrameLayout {
         val holder = android.widget.FrameLayout(this)
         holder.setBackgroundColor(0xFF000000.toInt())
@@ -3104,6 +3125,7 @@ class TopScrim(context: android.content.Context) : View(context) {
     }
 
     private companion object {
+
         /** Black at 30%, as he named it. */
         const val BAND = 0x4D000000
         /** The page's own colour, the same floor the cards and the rows lay under their glass. */
