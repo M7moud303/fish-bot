@@ -924,7 +924,10 @@ class HomeActivity : Activity(), PageHost {
         // The numeral in the card's upper band, above the stats strip.
         // The numeral higher in the card now that there is card above it; the stats strip stays a
         // strip at the bottom.
-        badgeRow.translationY = -dp(30) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
+        // 10dp up, not 30: at 30 the numeral's cap and its glow sat above the card's top edge and
+        // the 303 read as spilling out of the card. The card is 128dp, so the numeral sits in the
+        // upper band with card above it and the strip stays at the bottom.
+        badgeRow.translationY = -dp(10) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true
