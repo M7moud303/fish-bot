@@ -68,6 +68,112 @@ class ShotWindowTest {
     }
 
     /**
+     * A first install with «متقدم» open: no event rows at all, so this is the page the empty branch
+     * builds. The card has to be here, because these are the only writers the six numeric settings
+     * have.
+     */
+    @Test
+    fun homeWithAdvancedOnAnEmptyInstall() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("open", true).commit()
+        seedScene(app, detailed = false)
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val h = root.measuredHeight.coerceAtLeast(1920)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, h)
+        shot(root, "home-empty-advanced.png")
+        activity.finish()
+        app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("open", false).commit()
+    }
+
+    /**
+     * Home with «متقدم» open, the whole page in one picture.
+     *
+     * The row remembers being open in the "home_advanced" preferences, so the frame is made the way
+     * the phone makes it: the flag is set, then the page is built. Nothing is clicked and nothing is
+     * faked - if the rows are not in the picture, the page did not put them there.
+     */
+    @Test
+    fun homeWithAdvancedOpen() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("open", true).commit()
+        seedScene(app, detailed = false)
+        // The «متقدم» card is only on the page once something is taught: with no rows the page
+        // returns early and shows «سجّل حدث جديد» instead of the list, the tools card and this one.
+        // So a row is seeded, which is what a phone that has taught an event looks like.
+        com.fishbot.store.EventRows.rename(app, "adv-one", "حدث كامل")
+        com.fishbot.store.EventRows.saveSteps(
+            app, "adv-one", "", com.fishbot.store.EventRows.KIND_PATH,
+            (0 until 5).map { i ->
+                com.fishbot.record.EventRecorder.Step(
+                    "adv-step-$i",
+                    android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888),
+                    1
+                )
+            }
+        )
+        com.fishbot.store.EventRows.rename(app, "adv-two", "حدث نصفه")
+        com.fishbot.store.EventRows.saveSteps(
+            app, "adv-two", "", com.fishbot.store.EventRows.KIND_PATH,
+            (0 until 3).map { i ->
+                com.fishbot.record.EventRecorder.Step(
+                    "adv2-step-$i",
+                    android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888),
+                    1
+                )
+            }
+        )
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        val tall = 1080
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(tall, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val h = root.measuredHeight.coerceAtLeast(1920)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(tall, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, tall, h)
+        shot(root, "home-night-advanced.png")
+        activity.finish()
+        app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("open", false).commit()
+    }
+
+    /**
      * Home with events on it: three rows, one fully taught, one half, one with no path at all, and a
      * cover on the first. This is the frame that shows the event list's own layout - the cover, the
      * meta line and the bar - rather than a page with an empty list.

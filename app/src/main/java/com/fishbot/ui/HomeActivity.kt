@@ -441,6 +441,12 @@ class HomeActivity : Activity(), PageHost {
                 ) { askRowName() }
             )
             root.addView(toolsCard())
+            // «متقدم» belongs here too. It used to be added only after the events list, so on a
+            // first install the six numeric settings and the action rows had no writer anywhere in
+            // the app: they were readable by the capture path and settable by nobody. The empty
+            // state keeps its own look otherwise - the primary button, the tools card, the
+            // preconditions block - and this card simply follows them.
+            root.addView(advancedCard())
             preconditions()?.let { root.addView(it) }
             renderStatus()
             syncBackCallback()
@@ -1985,17 +1991,27 @@ class HomeActivity : Activity(), PageHost {
         if (!open) return card
 
         val cfg = com.fishbot.store.BotConfigLoader.load(this)
-        fun numeric(label: String, key: String, value: Double, unit: String) {
-            card.addView(Rows.action(this, label, "${trimNumber(value)} $unit") {
-                askNumber(label, key, value, unit)
-            })
-        }
-        numeric("مدة الضغط", "tapDurationMs", cfg.tapDurationMs.toDouble(), "مللي ثانية")
-        numeric("مدة السحب", "swipeDurationMs", cfg.swipeDurationMs.toDouble(), "مللي ثانية")
-        numeric("أقصى عمق", "maxDepth", cfg.maxDepth.toDouble(), "بكسل")
-        numeric("المقاعد", "seats", cfg.seats.toDouble(), "مقعد")
-        numeric("حد المطابقة", "matchThreshold", cfg.matchThreshold, "0-1")
-        numeric("حد الصيد", "catchLimit", cfg.catchLimit.toDouble(), "صورة")
+        // «الي انا عامل عليهم مربع دول ادمجهم مع بعض»: the three timing/depth settings are one
+        // row carrying all three values, and its dialog walks through them one after another so a
+        // single tap still reaches every value.
+        card.addView(
+            Rows.action(
+                this,
+                "مدة الضغط والسحب والعمق",
+                "${trimNumber(cfg.tapDurationMs.toDouble())} · " +
+                    "${trimNumber(cfg.swipeDurationMs.toDouble())} مللي ثانية · " +
+                    "${trimNumber(cfg.maxDepth.toDouble())} بكسل"
+            ) {
+                askNumber("مدة الضغط", "tapDurationMs", cfg.tapDurationMs.toDouble(), "مللي ثانية") {
+                    askNumber("مدة السحب", "swipeDurationMs", cfg.swipeDurationMs.toDouble(), "مللي ثانية") {
+                        askNumber("أقصى عمق", "maxDepth", cfg.maxDepth.toDouble(), "بكسل") { }
+                    }
+                }
+            }
+        )
+        // «والي انا مشخبط هليهم دول احذفهم لان البوت دا مش لحدث الصيد بس»: المقاعد, حد المطابقة
+        // and حد الصيد are fishing-only, so their rows are gone from this page. The keys and the
+        // capture path that reads them are untouched - only the rows are removed.
 
         card.addView(Rows.action(this, "سجل الحركة", "ملف في Download تنزله وتتبعتله") {
             val where = runCatching { NavTrace.export(this) }.getOrElse { "مقدرتش أكتب الملف" }
@@ -2022,7 +2038,7 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** One number, its current value, and a dialog that writes it back to the config. */
-    private fun askNumber(label: String, key: String, value: Double, unit: String) {
+    private fun askNumber(label: String, key: String, value: Double, unit: String, then: (() -> Unit)? = null) {
         val input = android.widget.EditText(this).apply {
             setText(trimNumber(value))
             inputType = android.text.InputType.TYPE_CLASS_NUMBER or
@@ -2049,6 +2065,9 @@ class HomeActivity : Activity(), PageHost {
                     ).show()
                     return@setPositiveButton
                 }
+                // A merged row carries three values, so its dialog hands off to the next one
+                // before the page redraws with the new number.
+                then?.invoke()
                 build()
             }
             .setNegativeButton("إلغاء", null)
