@@ -752,7 +752,9 @@ class HomeActivity : Activity(), PageHost {
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // No horizontal padding: the 303 card spans the page exactly like the cards below it.
-            setPadding(0, dp(14), 0, dp(Rows.GAP_DP))
+            // The card is 90dp now and starts at the page's own top padding, with 4dp under it
+            // before the switches: «كارت ٣٠٣ من ٣٢٤×١٣٨ لـ ٣٢٤×٩٠».
+            setPadding(0, 0, 0, dp(4))
             // The card floats in a pool of its own gold: «حطه عايم و حوله ضباب». A radial gradient,
             // not a blur pass - it is the only glow on home, and the black field around it is what
             // makes it read.
@@ -836,7 +838,7 @@ class HomeActivity : Activity(), PageHost {
         // with the gold the digits need under them, and the numeral stays where he put it.
         badge.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(112)
+            dp(90)
         ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         badge.elevation = 9f * resources.displayMetrics.density
         // Glass, not a flat fill: the card shows a real blur of whatever is behind it, with the
@@ -1420,9 +1422,10 @@ class HomeActivity : Activity(), PageHost {
         if (!d.ready) return
         // Same guard as the tree: one move, one page, however fast the taps come.
         if (d.settlingNow) return
-        d.removePagesAbove(1)
-        // الصور المسجلة is page 2, behind «الأحداث والأوضاع»: the deck walks its pages in order, so
-        // from home the first step is the events page and the gallery follows it.
+        // The deck has three base pages now - home, الأحداث, الأحداث والأوضاع - so the gallery is
+        // page 3. It used to assume two and never landed at all.
+        d.removePagesAbove(2)
+        if (d.currentPage >= 3) return
         val holder = preparedGallery ?: buildGalleryPage()?.also { preparedGallery = it } ?: return
         preparedGallery = null
         val slot = d.addPage { dropPage(holder) }
@@ -1435,14 +1438,10 @@ class HomeActivity : Activity(), PageHost {
             galleryPage?.blurSource = under
         }
         movingToPage = 3
-        if (d.currentPage == 0) {
-            // One jump to the events page, then the deck's own move to the gallery: two animated
-            // steps would show him a screen he did not ask for, twice.
-            d.restore(1)
-            d.post { d.open() }
-        } else {
-            d.open()
-        }
+        // One jump to the last base page, then the deck's own animated move onto the gallery: two
+        // animated steps would show him a screen he did not ask for, twice.
+        d.restore(2)
+        d.post { d.open() }
     }
 
     /** The render harness asks for the second page directly, without a finger. */
@@ -1503,8 +1502,9 @@ class HomeActivity : Activity(), PageHost {
         val slot = when (index) {
             1 -> d.eventsListSlot
             2 -> d.eventsSlot
-            3 -> (3 until d.childCount).map { d.getChildAt(it) }
-                .lastOrNull { it.visibility == android.view.View.VISIBLE }
+            // The gallery is the last page the deck added, and it stays invisible until the deck
+            // travels onto it - which the harness never does, so visibility cannot be the filter.
+            3 -> (3 until d.childCount).map { d.getChildAt(it) }.lastOrNull()
             else -> d.getChildAt(0)
         } as? android.view.ViewGroup ?: return null
         return if (slot.childCount > 0) slot.getChildAt(0) else null
