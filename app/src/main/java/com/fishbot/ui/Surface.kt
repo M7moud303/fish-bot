@@ -129,7 +129,13 @@ object Surface {
      * track's: white at 70% for a card, white at 80% for a control, and a pressed state that is a
      * shade of the same white rather than the night's near-black.
      */
+    /** Whether the page material is on the light ground. Set once from the theme. */
+    @Volatile
+    var day: Boolean = false
+        private set
+
     fun applyTheme(day: Boolean) {
+        this.day = day
         if (day) {
             ROW_FILL = 0xB3FFFFFF.toInt()
             SECONDARY_FILL = 0xCCFFFFFF.toInt()
@@ -319,7 +325,10 @@ object Surface {
         // accent (the gold), a state (pressed) or a colour the caller means (a dot).
         val plain = fill == ROW_FILL || fill == SECONDARY_FILL || fill == PANEL_FILL
         val body = if (glass && plain) 0 else fill
-        val bodyBottom = if (body == 0) 0 else fillBottom
+        // Daylight: the card is one value, not a lit ramp. Darkening the bottom of a white card by
+        // 14% turned it mid-grey, which is what made a dark label read as light on it - and the
+        // same number is what every grey card on every day page was made of.
+        val bodyBottom = if (body == 0) 0 else if (day) body else fillBottom
         // A hairline: 1dp at most, so the card is defined by a line and not by a band.
         return RowDrawable(
             body, bodyBottom, radiusDp * d,

@@ -171,6 +171,8 @@ class RowDrawable(
     private companion object {
         /** The page's own floor: the opaque base under the glass, the same one the 303 card uses. */
         const val GLASS_FLOOR = 0xFF14171C.toInt()
+        /** The floor in daylight. A night value never told the theme made every day card grey. */
+        const val DAY_GLASS_FLOOR = 0xFFF3F4F6.toInt()
         const val HALO = 0x14FFFFFF
         /** Barely visible at 100%, and never a pattern: 64px of static noise, tiled. */
         const val GRAIN_ALPHA = 10
@@ -334,7 +336,7 @@ class RowDrawable(
         // frame before the first one - the card had no floor and its translucent fill let the page's
         // own warm radial through. That is the pale bottom-left corner: the field, seen through the
         // card, not painted by it. Now no state of the capture can make a card a window.
-        glassFloor.color = GLASS_FLOOR
+        glassFloor.color = if (Surface.day) DAY_GLASS_FLOOR else GLASS_FLOOR
         canvas.drawPath(shape(), glassFloor)
         if (!DrawCost.rowSlice) return
         val page = glassPage ?: resolveGlass() ?: return

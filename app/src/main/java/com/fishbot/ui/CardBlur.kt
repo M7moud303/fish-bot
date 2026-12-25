@@ -102,6 +102,7 @@ object CardBlur {
     }
 
     private val GLASS_FLOOR: Int = 0xFF14171C.toInt()
+    private val DAY_GLASS_FLOOR: Int = 0xFFF3F4F6.toInt()
 
     /**
      * How dark the dimming sheet inside the card is. Off.
@@ -394,7 +395,7 @@ object CardBlur {
             val h = card.height.coerceAtLeast(1)
             val sharp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val sharpCanvas = Canvas(sharp)
-            sharpCanvas.drawColor(GLASS_FLOOR)
+            sharpCanvas.drawColor(if (Surface.day) DAY_GLASS_FLOOR else GLASS_FLOOR)
             // The list draws without its own scroll (the parent applies it), so the card's place in
             // the document is its window position plus how far the page has scrolled.
             sharpCanvas.translate(-x.toFloat(), -y.toFloat())
@@ -429,7 +430,7 @@ object CardBlur {
             // page, and the radius can stay where the rows still read as shapes.
             val glass = Bitmap.createBitmap(cropped.width, cropped.height, Bitmap.Config.ARGB_8888)
             val glassCanvas = Canvas(glass)
-            glassCanvas.drawColor(GLASS_FLOOR)
+            glassCanvas.drawColor(if (Surface.day) DAY_GLASS_FLOOR else GLASS_FLOOR)
             glassCanvas.drawBitmap(cropped, 0f, 0f, solidPaint)
             synchronized(captureLock) { cropped.recycle() }
             boxBlur(glass, CARD_BLUR)
