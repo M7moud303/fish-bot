@@ -74,6 +74,10 @@ object EventCover {
      * has the row list in hand already.
      */
     fun prune(context: Context, keep: Set<String>) {
+        // A prune that cannot tell "there are no events" from "the events could not be read" must do
+        // nothing. Doing nothing is recoverable - the pictures are still there on the next run -
+        // and deleting every cover he has is not.
+        if (keep.isEmpty()) return
         try {
             val dir = dir(context) ?: return
             val wanted = keep.mapTo(HashSet()) { safe(it) + ".png" }

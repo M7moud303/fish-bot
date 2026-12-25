@@ -1268,12 +1268,27 @@ class HomeActivity : Activity(), PageHost {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         page.attach()
-        page.resume()
+        // Built, not loaded: the gallery lists every recorded frame on its loader thread, and doing
+        // that while he is still on settings is I/O and memory for a page he may never open. It
+        // lists when it lands, in onDeckSettled.
         galleryPage = page
         return holder
     }
 
-    /** Once the deck is at rest on settings, the two pages it can go deeper to are built here. */
+    /**
+     * Once the deck is at rest on settings, the two pages it can go deeper to are built here.
+     *
+     * The gallery is built and not loaded. It lists its frames when it lands - GalleryPage.resume(),
+     * called from onDeckSettled - because listing them here is I/O and memory for a page he may
+     * never open.
+     *
+     * The tree does render here, and that is deliberate. Its data and its views are one pass, so
+     * deferring the render to the landing would slide in a blank page for the whole move: a visible
+     * regression bought to fix an invisible one. The cost of keeping it is one synchronous read of
+     * the taught rows on the main thread, once per settle on settings; the alternative, building
+     * the tree on the tap instead of preparing it, costs the frame the move starts on. Do not
+     * "fix" the main-thread read by deferring the render.
+     */
     private fun prepareDeeperPages() {
         val d = deck ?: return
         if (!d.ready || d.currentPage < 1 || isFinishing) return
@@ -1981,8 +1996,31 @@ class HomeActivity : Activity(), PageHost {
         // 56dp. Fixed heights, not wrap-content, so a row cannot grow with its own text and push
         // the list around.
         line.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(if (runs) 56 else 44)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(if (runs) 68 else 60)
         ).apply { topMargin = dp(8) }
+
+        // The cover, on the leading edge: the frame the event was first played on, kept by
+        // EventCover at 240px. A row whose event has never been played has no file and draws no
+        // box at all - a grey placeholder would be a picture of nothing.
+        if (com.fishbot.record.EventCover.has(this, row.id)) {
+            val cover = com.fishbot.record.EventCover.load(this, row.id)
+            if (cover != null) {
+                line.addView(
+                    android.widget.ImageView(this).apply {
+                        setImageBitmap(cover)
+                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = dp(10).toFloat()
+                            setColor(0x00000000)
+                        }
+                        clipToOutline = true
+                        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                            marginEnd = dp(10)
+                        }
+                    }
+                )
+            }
+        }
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(
@@ -2014,6 +2052,37 @@ class HomeActivity : Activity(), PageHost {
                 setPadding(0, dp(3), 0, 0)
             }
         )
+        // The bar under the meta line: how much of the event has a reference picture, over the
+        // steps it has. It is the only fraction this app can draw honestly - the run's own progress
+        // is not stored per event, and a bar that looked like one would be a guess.
+        val total = row.path.size
+        if (total > 0) {
+            val taught = row.path.count { !it.image.isNullOrBlank() }
+            val frac = taught.toFloat() / total.toFloat()
+            column.addView(
+                LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(3)
+                    ).apply { topMargin = dp(6) }
+                    background = android.graphics.drawable.GradientDrawable().apply {
+                        cornerRadius = dp(2).toFloat()
+                        setColor(0x14000000)
+                    }
+                    addView(View(this@HomeActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, frac.coerceIn(0f, 1f))
+                        background = android.graphics.drawable.GradientDrawable().apply {
+                            cornerRadius = dp(2).toFloat()
+                            setColor(getColor(dev.glasskit.R.color.gold_light))
+                        }
+                    })
+                    addView(View(this@HomeActivity).apply {
+                        layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, (1f - frac).coerceIn(0f, 1f))
+                    })
+                }
+            )
+        }
         line.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
         // The row's own affordance, never an add: a play mark to run this event, and a chevron

@@ -76,6 +76,15 @@ class EventCoverTest {
     }
 
     @Test
+    fun anEmptyRowSetPrunesNothing() {
+        EventCover.save(context, "row-1", frame())
+        // A read that failed looks like a list with no rows. Pruning on that would delete every
+        // cover he has, so a prune with nothing to keep keeps everything.
+        EventCover.prune(context, emptySet())
+        assertTrue(EventCover.has(context, "row-1"))
+    }
+
+    @Test
     fun anEventWithNoCoverHasNone() {
         assertFalse(EventCover.has(context, "never-run"))
     }

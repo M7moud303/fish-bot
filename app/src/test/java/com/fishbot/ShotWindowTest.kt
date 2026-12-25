@@ -31,6 +31,12 @@ import java.io.FileOutputStream
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class ShotWindowTest {
 
+    private fun findScroll(v: View): android.widget.ScrollView? = when (v) {
+        is android.widget.ScrollView -> v
+        is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { findScroll(v.getChildAt(it)) }
+        else -> null
+    }
+
     private fun shot(v: View, name: String) {
         // The view's own size, not the screen's: the window is laid out at the phone's size here,
         // and drawing it into a screen-sized bitmap clipped the bottom off the picture.
@@ -58,6 +64,68 @@ class ShotWindowTest {
         )
         root.layout(0, 0, 1080, 1920)
         shot(root, "home-day.png")
+        activity.finish()
+    }
+
+    /**
+     * Home with events on it: three rows, one fully taught, one half, one with no path at all, and a
+     * cover on the first. This is the frame that shows the event list's own layout - the cover, the
+     * meta line and the bar - rather than a page with an empty list.
+     */
+    @Test
+    fun homeWithEventsInDaylight() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_DAY)
+
+        fun seed(id: String, name: String, steps: Int, withImage: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            if (steps > 0) {
+                com.fishbot.store.EventRows.saveSteps(
+                    app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                    (0 until steps).map { i ->
+                        com.fishbot.record.EventRecorder.Step(
+                            "$id-step-$i",
+                            if (i < withImage) {
+                                android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888)
+                            } else null,
+                            1
+                        )
+                    }
+                )
+            }
+        }
+        seed("shot-full", "حدث كامل", 7, 7)
+        seed("shot-half", "حدث نصفه", 6, 3)
+        seed("shot-none", "حدث من غير مسار", 0, 0)
+        // A cover on the first row only: the frame has to show both a row with a picture and rows
+        // with none, which is what the app will actually look like.
+        // A cover with something in it: an empty bitmap is transparent and would look like a row
+        // with no cover at all, which is the one thing this frame has to be able to tell apart.
+        val coverBmp = android.graphics.Bitmap.createBitmap(240, 240, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(coverBmp).apply {
+            drawColor(0xFF2E4A3A.toInt())
+            drawCircle(120f, 120f, 70f, android.graphics.Paint().apply { color = 0xFFDDB75D.toInt() })
+        }
+        com.fishbot.record.EventCover.save(app, "shot-full", coverBmp)
+
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "home-day-events.png")
+        // The event rows sit below the fold on a 1920 frame, so the same page is shot again with
+        // its list scrolled into view: a frame that cannot show the rows cannot show them right.
+        val scroll = findScroll(root)
+        scroll?.scrollTo(0, 1180)
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "home-day-events-scrolled.png")
         activity.finish()
     }
 

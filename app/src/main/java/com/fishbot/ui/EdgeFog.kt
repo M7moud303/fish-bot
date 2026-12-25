@@ -292,7 +292,12 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
                 // eases away below. Before this the darkest point was a fifth of the way down the
                 // tail and there was nothing at the edge itself, which is why the card read as cut
                 // out of the page rather than resting on it.
-                intArrayOf(0x00000000, 0x6B000000, 0x33000000, 0x00000000),
+                intArrayOf(
+                    0x00000000,
+                    (0x6B shl 24) or if (Surface.day) 0xFFFFFF else 0x000000,
+                    (0x33 shl 24) or if (Surface.day) 0xFFFFFF else 0x000000,
+                    0x00000000
+                ),
                 floatArrayOf(0f, t, t + (1f - t) * 0.30f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -307,7 +312,10 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
             val veil = Paint(Paint.ANTI_ALIAS_FLAG)
             veil.shader = LinearGradient(
                 0f, 0f, 0f, h.toFloat(),
-                intArrayOf(0x00000000, 0x00000000, 0xFF000000.toInt()),
+                intArrayOf(
+                    0x00000000, 0x00000000,
+                    (0xFF shl 24) or if (Surface.day) 0xFFFFFF else 0x000000
+                ),
                 floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP
             )

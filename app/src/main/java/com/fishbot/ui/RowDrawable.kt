@@ -472,9 +472,9 @@ class RowDrawable(
         // #000000 field - this is what reads as depth there, and it is drawn from this one place.
         if (DrawCost.halo) {
             haloPaint.shader = null
-            // In daylight a white halo is nothing on a light page: the separation has to come from
-            // ink. Same width, same softness, opposite direction.
-            haloPaint.color = if (Surface.day) 0x14000000 else HALO
+            // White in both themes. In day it is nothing at all, and that is what he asked for:
+            // «كل حاجه ف الوضع النهاري لازم تكون بيضه» - a dark ring round a white card is not it.
+            haloPaint.color = HALO
             haloPaint.strokeWidth = haloPx
             canvas.drawPath(outline, haloPaint)
         }
@@ -502,27 +502,6 @@ class RowDrawable(
                 shinePaint.shader = null
             }
         }
-        // The shadow side, inside the card. In night the top highlight does the work - white on
-        // near-black is a real edge - but in day the ceiling is 255, so there is no highlight to be
-        // had and the whole of the depth has to come from below. This is that: a soft ink band along
-        // the inside of the bottom edge, over the fill and under the rim. Pushing the fill's own
-        // ramp harder instead is what turned the card grey the first time.
-        if (Surface.day && DrawCost.rim) {
-            val h = rect.height()
-            if (h > 0f) {
-                innerShadow.shader = android.graphics.LinearGradient(
-                    0f, rect.top + h * 0.55f, 0f, rect.bottom,
-                    intArrayOf(0x00000000, 0x1F000000),
-                    floatArrayOf(0f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP
-                )
-                val save = canvas.save()
-                canvas.clipPath(outline)
-                canvas.drawRect(rect, innerShadow)
-                canvas.restoreToCount(save)
-                innerShadow.shader = null
-            }
-        }
         if (DrawCost.rim) rim?.let {
             strokePaint.shader = it
             canvas.drawPath(outline, strokePaint)
@@ -547,6 +526,9 @@ class RowDrawable(
      * fall outside the card.
      */
     private fun drawDepth(canvas: Canvas, outline: Path) {
+        // No thickness in daylight: the band is a dark side face, and a white card with a grey
+        // strip under it is exactly the thing he called out. Day separates by the rim alone.
+        if (Surface.day) return
         if (!DrawCost.depth || fill == 0 || Color.alpha(fill) < 0x40) return
         val band = rect.bottom - depthPx
         if (band <= rect.top) return

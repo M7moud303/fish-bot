@@ -201,10 +201,23 @@ class GalleryPage(private val host: PageHost) :
         updateSelectionUi()
     }
 
+    /** True once this page has asked the store for its frames. */
+    private var loaded = false
+
+    /**
+     * The page is on top: list the store and draw it.
+     *
+     * Not before. The page is built and laid out while the deck is still on settings, so the frame
+     * the move starts on does not build it - but listing every recorded frame there is I/O and
+     * memory for a page he may never open, so the list waits for this.
+     */
     fun resume() {
-        
+        loaded = true
         load()
     }
+
+    /** Whether this page has listed the store yet. For the test that it does not before it lands. */
+    fun loadedForTest(): Boolean = loaded
 
     /**
      * A control that floats over the page: the same button material as everything else, lifted off

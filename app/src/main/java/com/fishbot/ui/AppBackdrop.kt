@@ -79,7 +79,10 @@ class AppBackdrop : Drawable() {
             else -> BASE
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-        for (shader in arrayOf(warm, cool)) {
+        // Daylight has no glows: he asked for white, and a white glow over a white field is the
+        // same as no glow. Skipped rather than tinted, so the field cannot pick up a colour the
+        // theme did not ask for.
+        for (shader in if (day) emptyArray() else arrayOf(warm, cool)) {
             if (shader == null) continue
             paint.shader = shader
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
