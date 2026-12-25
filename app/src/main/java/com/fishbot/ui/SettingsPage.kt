@@ -626,7 +626,12 @@ class SettingsPage(
                         if (value == BotConfigLoader.load(this@SettingsPage).theme) return@setOnClickListener
                         BotConfigLoader.setTheme(this@SettingsPage, value)
                         com.iosfeel.IosHaptics.tick(this)
-                        refresh()
+                        // The theme is applied on the base context when an activity is created -
+                        // attachBaseContext -> Theme.wrap - so storing the key alone changes
+                        // nothing on screen. The activity is recreated, which is the only path that
+                        // re-applies it, and it is the same path «تلقائي» already relies on when
+                        // the phone's own setting changes.
+                        activity.recreate()
                     }
                     layoutParams = LinearLayout.LayoutParams(
                         0, dp(44), 1f
