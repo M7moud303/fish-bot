@@ -562,17 +562,10 @@ class SettingsPage(
         // The screen's bottom edge, on the page's own root and brought to the front: the shared
         // setup puts its band inside the frame around the scroll, and this page rebuilds its tree
         // afterwards, which is why home kept its band and settings lost it.
-        val density = activity.resources.displayMetrics.density
-        val bottom = EdgeFogView(activity, topEdge = false).apply {
-            contentSource = findViewById(R.id.mainScrollView)
-        }
-        pageRoot.addView(
-            bottom,
-            android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.MATCH_PARENT, (44 * density).toInt()
-            ).apply { gravity = android.view.Gravity.BOTTOM }
-        )
-        bottom.post { bottom.bringToFront() }
+        // The page's own bottom band is gone. The window draws its own bottom fade at its own edge
+        // now, and two bands over the same rows is two owners for one edge: the page's band sat at
+        // the screen's bottom, which is 34dp below the window's, so the last rows were dimmed twice
+        // and at the wrong place.
         // The two edges fade, so cards slide under the bars instead of being cut at them.
     }
 
