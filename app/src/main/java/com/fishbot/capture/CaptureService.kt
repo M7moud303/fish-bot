@@ -1,5 +1,6 @@
 package com.fishbot.capture
 
+import com.fishbot.learn.Recut
 import com.fishbot.record.*
 import com.fishbot.safety.*
 import com.fishbot.store.*
@@ -886,6 +887,17 @@ class CaptureService : Service() {
                         )
                     )
                 },
+                onFailedStep = { eventId, stepId, screen, near, threshold, pressX, pressY ->
+                    // The crop of the frame the step failed on, kept as a proposal. It is judged
+                    // first by Recut - recognisable but under the line, and his press point still on
+                    // the box - and nothing in the run reads it back: the picture he taught stays the
+                    // picture that runs until he accepts a new one.
+                    FailedFrame.note(
+                        this, eventId, stepId, screen,
+                        Recut.Box(near.x, near.y, near.width, near.height),
+                        pressX, pressY, threshold, near.score
+                    )
+                },
                 loadTemplate = ::loadStepTemplate,
                 log = { line -> log("flow: $line") }
             )
@@ -1039,6 +1051,13 @@ class CaptureService : Service() {
                         System.currentTimeMillis(), eventId, stepId, attempt,
                         match, threshold, waitedMs, outcome
                     )
+                )
+            },
+            onFailedStep = { eventId, stepId, screen, near, threshold, pressX, pressY ->
+                FailedFrame.note(
+                    this, eventId, stepId, screen,
+                    Recut.Box(near.x, near.y, near.width, near.height),
+                    pressX, pressY, threshold, near.score
                 )
             },
             loadTemplate = ::loadStepTemplate,

@@ -1,0 +1,557 @@
+package com.fishbot.record
+
+import com.fishbot.capture.*
+import com.fishbot.safety.*
+import com.fishbot.store.*
+import com.fishbot.ui.*
+
+import android.graphics.Bitmap
+import java.util.ArrayDeque
+
+/**
+ * Works the profile's known events the way a person would: look at the events screen, pick out the
+ * events that are actually there today, play each one through its short step flow, then look again.
+ *
+ * It never taps blind, and it never taps forever. Every tap passes the shared gate in [TapGate],
+ * which refuses everything in monitor mode, and this class carries its own watchdogs: a maximum run
+ * time, a maximum number of touches per minute, a minimum gap between touches, a cap on repeated
+ * steps, and a stop when the screen stops changing after a touch. Any of those ends the run, marks
+ * the event محل نظر and leaves the screen to him. A step that does not appear follows its own
+ * fallback (retry, skip or stop); an unknown event is left alone.
+ */
+class FlowRunner(
+    private val context: android.content.Context,
+    private val flow: Flow,
+    private val state: FlowState,
+    private val monitorOnly: Boolean,
+    private val accountConfirmed: Boolean,
+    private val onlyEventId: String?,
+    /** One event to play on its own, without looking for it on any screen. */
+    private val directEvent: FlowEvent? = null,
+    /** Called once the direct event finished cleanly; the caller decides what comes next. */
+    private val onDirectFinished: (() -> Unit)? = null,
+    /**
+     * True for a run he picked by hand: when the queue is empty the run is over, instead of
+     * scanning for whatever else is on the screen.
+     */
+    private val stopWhenQueueEmpty: Boolean = false,
+    /** Told the score of every match, so a step that weakens can be marked fragile. */
+    private val onStepScore: ((eventId: String, stepId: String, score: Double) -> Unit)? = null,
+    /**
+     * Told about every attempt at a step, found or not: the score, the best score elsewhere, the
+     * size that found it, the wait and what came of it. Nothing in the run reads the answer.
+     */
+    private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String) -> Unit)? = null,
+    private val loadTemplate: (String) -> Bitmap?,
+    private val log: (String) -> Unit,
+    /**
+     * Where a template was found; injectable so tests can drive the tap branch for certain. The
+     * mask is the step's own, and is what keeps a count or a timer from failing the step.
+     */
+    private val find: (TemplateMatcher.Screen, Bitmap, Bitmap?, Double) -> Match? = { screen, template, mask, threshold ->
+        // The tolerant match tries the anchor and then its centre, so a badge that changed on a
+        // corner of what he pressed cannot lose the step.
+        TemplateMatcher.findTolerant(screen, template, threshold, mask)
+    }
+) {
+    private enum class Phase { DISCOVER, PLAY, RESCAN }
+
+    private val templates = HashMap<String, Bitmap?>()
+    private var directStarted = false
+    private var finished = false
+    private var stepRetries = 0
+    private var awaitingSelection = false
+
+    /**
+     * The one queue of this run: every event the profile knows, narrowed to one when he asked for
+     * one, and remembering what it has already handed out. It is built once, so an event that was
+     * played in this run is never offered again by a later look at the screen.
+     */
+    private val eventQueue: EventQueue by lazy { buildQueue() }
+
+    /** The events the last look at the screen found, in the order they will be played. */
+    private val pending = ArrayDeque<QueueMember>()
+    private var phase = Phase.DISCOVER
+    private var current: FlowEvent? = null
+    private var stepIndex = 0
+    private var stepStartedAt = 0L
+    private var lastScanAt = 0L
+    private var scanRound = 0
+
+    /** The capture bitmap is smaller than the screen, so taps are scaled back to real pixels. */
+    var screenScale: Float = 1f
+
+    /** Short line for the status area: what the bot is doing right now. */
+    @Volatile
+    var status: String = ""
+        private set
+
+    /** True once a watchdog or a fail-safe ended the run. Nothing acts again after this. */
+    @Volatile
+    var isAborted: Boolean = false
+        private set
+
+    private val idleRescanMs = 15000L
+
+    // ---- watchdogs -------------------------------------------------------------------------
+    private var stopFn: (() -> Unit)? = null
+    private var runStartedAt = 0L
+    private var lastTapAt = 0L
+    private var repeatsThisStep = 0
+    /**
+     * The screen as it was when the last touch left, small, so the next frame can be asked whether
+     * that touch changed anything. It is a scaled copy because the capture bitmap is reused: keeping
+     * a reference to it would compare a frame with itself.
+     */
+    private var beforeTouch: Bitmap? = null
+    private var unchangedTaps = 0
+    private val actionTimes = ArrayDeque<Long>()
+    private var aborted = false
+
+    private val maxRunMs = 10 * 60_000L
+    private val maxActionsPerMinute = 30
+    private val repeatGapMs = 250L
+    private val maxRepeatsPerStep = 12
+    private val unchangedTapsToAbort = 3
+
+    /** How far outside the step's own picture a change still counts as that step's change. */
+    private val tapRegionPad = 8f
+    private val MAX_STEP_RETRIES = 3
+
+    private fun template(path: String): Bitmap? = templates.getOrPut(path) { loadTemplate(path) }
+
+    private fun step(): FlowStep? = current?.steps?.getOrNull(stepIndex)
+
+    /**
+     * The queue's members: what the run may consider at all. Whether an event is on the screen, and
+     * whether it is already done for today, are questions the queue asks as it looks, not here.
+     */
+    private fun buildQueue(): EventQueue = EventQueue(
+        flow.events.map { event ->
+            QueueMember(
+                id = event.id,
+                name = event.name,
+                entry = event.entry,
+                broken = event.broken,
+                benched = EventStore.isBenched(context, event.id)
+            )
+        },
+        onlyId = onlyEventId
+    )
+
+    /**
+     * Ends the run and leaves the screen to him. The event is marked محل نظر with the reason, and
+     * nothing resumes on its own: a new run has to be started by hand.
+     */
+    private fun abort(reason: String, blamesTheEvent: Boolean = true) {
+        if (aborted) return
+        aborted = true
+        isAborted = true
+        TapGate.close(reason)
+        current?.let { event ->
+            if (blamesTheEvent) {
+                EventStore.noteFailure(context, event.id, reason, stepIndex + 1, event.steps.size)
+            }
+            log("وقف آمن: $reason — ${event.name} اتحول لـ«محل نظر»")
+        } ?: log("وقف آمن: $reason")
+        status = "وقفت: $reason"
+        stopFn?.invoke()
+    }
+
+    /**
+     * One look at the screen: the queue says which of the events it holds are actually there, and
+     * the run takes them in the order it gave. Nothing else decides what plays.
+     */
+    private fun discover(screen: Bitmap, now: Long) {
+        lastScanAt = now
+        scanRound++
+        // One screen object for the whole scan: every event's entry picture is looked for on the
+        // same frame, and this is what makes that one read of the frame instead of one per event.
+        val look = TemplateMatcher.Screen(screen)
+        val scan = eventQueue.scan(
+            present = { member -> onScreen(look, member) },
+            // Only the first look of a run respects the day's progress: a later look in the same
+            // run still offers whatever appeared on the screen in the meantime.
+            skipDoneToday = scanRound == 1,
+            isDoneToday = { state.isDoneToday(it.id) }
+        )
+        if (scan.benched.isNotEmpty()) {
+            log(
+                "موقوف لحد ما تعلّمه من جديد: ${scan.benched.joinToString(", ")} — فشل " +
+                    "${EventStore.FAILS_TO_BENCH} مرات ورا بعض"
+            )
+        }
+        if (scan.broken.isNotEmpty()) {
+            // A shared step the path needs is gone: the event is named, never played around.
+            log("وقفان لحد ما خطوة ترجع: ${scan.broken.joinToString(", ") { "${it.name} (${it.broken})" }}")
+        }
+        if (scan.missing.isNotEmpty()) log("مش موجود النهارده: ${scan.missing.joinToString(", ")}")
+        if (scan.nothingToTake) {
+            phase = Phase.RESCAN
+            status = "مفيش أحداث ظاهرة — بستنى"
+            log("مفيش أحداث مطابقة على الشاشة — هعمل سكان تاني بعد ${idleRescanMs / 1000} ثانية")
+            return
+        }
+        log("لاقيت ${scan.queue.size} حدث: ${scan.queue.joinToString(", ") { it.name }}")
+        pending.clear()
+        pending.addAll(scan.queue)
+        nextEvent()
+    }
+
+    /**
+     * Keeps a small copy of the screen the touch was made on. Small on purpose: the comparison only
+     * needs to know which part of the screen moved, and a full-resolution copy per touch is 4 MB the
+     * capture thread cannot spare.
+     */
+    private fun rememberTouch(screen: Bitmap) {
+        beforeTouch?.recycle()
+        beforeTouch = try {
+            val w = 180
+            val h = (screen.height.toFloat() * w / screen.width).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(screen, w, h, false)
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    /** Is this event's own picture on the screen right now? */
+    private fun onScreen(screen: TemplateMatcher.Screen, member: QueueMember): Boolean {
+        val entry = member.entry ?: return false
+        val reference = template(entry)
+        if (reference == null) {
+            log("صورة الحدث مش موجودة: $entry")
+            return false
+        }
+        return find(screen, reference, null, MatchThreshold.STEP) != null
+    }
+
+    private fun nextEvent() {
+        val member = pending.poll()
+        if (member != null) eventQueue.played(member)
+        current = member?.let { taken -> flow.events.firstOrNull { it.id == taken.id } }
+        stepIndex = 0
+        stepStartedAt = 0L
+        repeatsThisStep = 0
+        // The watchdogs are per event, not per run: carried over, the second event inherited the
+        // first one's last screen signature and its tap count, so it could abort on its first tap
+        // for "the screen has not changed" when the screen had changed all along.
+        unchangedTaps = 0
+        beforeTouch?.recycle()
+        beforeTouch = null
+        lastTapAt = 0L
+        actionTimes.clear()
+        // Bound once: the event is read three times below, and the !! pair used to re-read a field
+        // another thread can clear between the null check and the read.
+        val ev = current ?: run {
+            if (stopWhenQueueEmpty) {
+                // He asked for this one row: when it is done the run is done. Scanning again would
+                // start playing whatever else the screen offers.
+                finished = true
+                status = "خلص اللي اخترته"
+                log("خلص اللي اخترته — الوقفة هنا")
+                onDirectFinished?.invoke()
+                return
+            }
+            phase = Phase.RESCAN
+            lastScanAt = System.currentTimeMillis()
+            status = "خلصت اللي موجود — بعمل سكان"
+            log("خلصت الأحداث الموجودة — بستنى سكان جديد")
+            return
+        }
+        // A stage that teaches no end screen can never finish, so starting it would leave the game
+        // holding an unfinished stage and the next entry refused. That is not a failure and it is
+        // not benched: it is a recording that stops early, and it is said plainly instead.
+        if (ev.mustFinish && ev.steps.isNotEmpty() && ev.steps.none { it.action == StepAction.FINISHED }) {
+            status = "${ev.name} • التسجيل بيقف قبل نهاية المرحلة"
+            log("${ev.name}: التسجيل مافيهوش شاشة النهاية — مش هشغله، ضيف شاشة النهاية للتسجيل")
+            nextEvent()
+            return
+        }
+        phase = Phase.PLAY
+        status = "${ev.name} • بداية"
+        log("ببدأ ${ev.name}")
+    }
+
+    private fun finishEvent(event: FlowEvent) {
+        state.mark(event.id, FlowState.DONE)
+        EventStore.noteSuccess(context, event.id)
+        log("خلص ${event.name} ✅")
+        if (directEvent != null) {
+            // A direct run ends here, cleanly: nothing else is queued and nothing else may run.
+            finished = true
+            status = "خلص ${event.name}"
+            onDirectFinished?.invoke()
+            return
+        }
+        nextEvent()
+    }
+
+    private fun advanceStep() {
+        val event = current ?: return
+        repeatsThisStep = 0
+        stepRetries = 0
+        awaitingSelection = event.confirmGoneAfter == stepIndex
+        if (stepIndex + 1 < event.steps.size) {
+            stepIndex++
+            stepStartedAt = 0L
+        } else {
+            finishEvent(event)
+        }
+    }
+
+    /** Called with each processed frame. */
+    fun onFrame(screen: Bitmap, nowMs: Long, tap: (Float, Float) -> Boolean, stop: () -> Unit) {
+        if (flow.isEmpty && directEvent == null) return
+        if (aborted || finished) return
+        stopFn = stop
+        if (runStartedAt == 0L) runStartedAt = nowMs
+        // Watchdog: a run has a ceiling, so a stuck screen can never become an all-night session.
+        if (nowMs - runStartedAt > maxRunMs) {
+            abort("التشغيل قعد أطول من ${maxRunMs / 60000} دقيقة")
+            return
+        }
+        // Fail safe: an unconfirmed account is never acted on. Stopping costs a run; acting on the
+        // wrong account costs him real progress on five of them.
+        if (!accountConfirmed) {
+            status = "الحساب مش متأكد — واقف"
+            log("الحساب مش متأكد — مش هعمل أي حاجة. أكّد الحساب من الصفحة الأول.")
+            TapGate.close("الحساب مش متأكد")
+            stop()
+            return
+        }
+        // A direct run is one sequence, played as it was taught: no scanning, no other event.
+        if (directEvent != null && !directStarted) {
+            directStarted = true
+            current = directEvent
+            phase = Phase.PLAY
+            stepIndex = 0
+            stepStartedAt = 0L
+            status = "${directEvent.name} • بداية"
+            log("ببدأ ${directEvent.name}")
+        }
+        when (phase) {
+            Phase.DISCOVER -> {
+                discover(screen, nowMs)
+                return
+            }
+            Phase.RESCAN -> {
+                if (nowMs - lastScanAt >= idleRescanMs) {
+                    scanRound++
+                    phase = Phase.DISCOVER
+                } else {
+                    return
+                }
+                return
+            }
+            Phase.PLAY -> Unit
+        }
+
+        val event = current ?: run { phase = Phase.DISCOVER; return }
+        // Before the step that follows a tapped row: that row must be gone, or it never got selected.
+        if (awaitingSelection) {
+            val stillThere = event.confirmGoneAfter?.let { index ->
+                event.steps.getOrNull(index)?.image?.let { path ->
+                    template(path)?.let { reference ->
+                        find(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.STEP) != null
+                    }
+                }
+            }
+            if (stillThere == true) {
+                abort("الحدث مش متحدد — مش هدوس متابعة على حدث غلط")
+                return
+            }
+            awaitingSelection = false
+        }
+        val step = step() ?: run { finishEvent(event); return }
+        if (stepStartedAt == 0L) stepStartedAt = nowMs
+
+        val image = step.image
+        if (image == null) {
+            if (nowMs - stepStartedAt >= step.timeoutMs) advanceStep()
+            status = "${event.name} • ${step.id}"
+            return
+        }
+
+        val reference = template(image)
+        if (reference == null) {
+            log("صورة الخطوة مش موجودة: $image")
+            abort("صورة الخطوة مش موجودة: $image")
+            return
+        }
+        val mask = step.mask?.let { template(it) }
+        val match = find(TemplateMatcher.Screen(screen), reference, mask, step.threshold)
+        if (match != null) {
+            onStepScore?.invoke(event.id, step.id, match.score)
+            onAttempt?.invoke(event.id, step.id, stepRetries + 1, match, step.threshold, nowMs - stepStartedAt, "found")
+            val x = match.centerX * screenScale
+            val y = match.centerY * screenScale
+            status = "${event.name} • ${step.id}"
+            when (step.action) {
+                StepAction.WAIT -> {
+                    log("شفت ${step.id} — بستنى")
+                    advanceStep()
+                }
+                StepAction.FINISHED -> finishEvent(event)
+                StepAction.TAP -> {
+                    if (monitorOnly) {
+                        // Monitor mode: this line is the only thing that happens. No touch leaves.
+                        log("مراقبة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})")
+                        if (!step.repeat) advanceStep()
+                        return
+                    }
+                    if (step.repeat) {
+                        if (nowMs - lastTapAt < repeatGapMs) {
+                            status = "${event.name} • ${step.id} (مستني)"
+                            return
+                        }
+                        repeatsThisStep++
+                        if (repeatsThisStep > maxRepeatsPerStep) {
+                            abort("الخطوة ${step.id} اتكررت $repeatsThisStep مرة")
+                            return
+                        }
+                    }
+                    // Rate limit: touches per minute, counted only when one actually leaves.
+                    while (actionTimes.isNotEmpty() && nowMs - actionTimes.first() > 60_000L) {
+                        actionTimes.removeFirst()
+                    }
+                    if (actionTimes.size >= maxActionsPerMinute) {
+                        abort("عدد الدوسات في الدقيقة عدّى $maxActionsPerMinute")
+                        return
+                    }
+                    // Did the last touch change anything? Judged on where the screen changed, not
+                    // on a hash of sixty-four pixels spread over the whole screen: a game that
+                    // redraws its background moved the hash with nothing happening, and a small
+                    // button changing under a busy screen left the hash alone. Both readings were
+                    // wrong in opposite directions, and neither said where.
+                    val before = beforeTouch
+                    // The copy kept for the comparison is 180 pixels wide; the frame it is compared
+                    // with is the full capture. Comparing them directly answers "different
+                    // dimensions" every time, and the code below reads that as "nothing changed" -
+                    // so every tap counted as dead and a run stopped itself after three of them.
+                    // The frame is brought down to the copy's size first.
+                    val after = if (before == null) {
+                        null
+                    } else if (before.width == screen.width && before.height == screen.height) {
+                        screen
+                    } else {
+                        try {
+                            Bitmap.createScaledBitmap(screen, before.width, before.height, false)
+                        } catch (e: Throwable) {
+                            // The comparison below needs this frame at the size of the one before
+                            // the tap. Without it the "did the tap land" evidence silently does not
+                            // happen, so the failure is said out loud rather than read as "no
+                            // change".
+                            log("frame could not be scaled for the tap check: " +
+                                "${e.javaClass.simpleName}: ${e.message}")
+                            null
+                        }
+                    }
+                    if (lastTapAt != 0L && before != null && after != null) {
+                        val diff = ScreenDiff.changedCentre(before, after)
+                        // Where the change was, as well as whether there was one. A change that
+                        // happened somewhere other than the thing this step tapped is not proof the
+                        // tap landed, and it is not proof it did not either: a page that opens
+                        // changes everywhere. It is written down and nothing acts on it yet.
+                        // The region is the step's own picture, as it was found on this frame:
+                        // the box the matcher reported, which is in the capture's own pixels and
+                        // needs nothing new stored with the step. A step taught before any of this
+                        // existed has a picture, so it has a region too - which is why there is no
+                        // exemption path and no step that silently skips the reading.
+                        // The box the matcher reports is in the capture's own pixels; the copy the
+                        // comparison runs on is smaller by a known factor.
+                        val k = after.width.toFloat() / screen.width
+                        val atTap = ScreenDiff.changedIn(
+                            before, after,
+                            ((match.x - tapRegionPad) * k).toInt(), ((match.y - tapRegionPad) * k).toInt(),
+                            ((match.x + match.width + tapRegionPad) * k).toInt(),
+                            ((match.y + match.height + tapRegionPad) * k).toInt()
+                        )
+                        onAttempt?.invoke(
+                            event.id, step.id, stepRetries + 1, null, step.threshold,
+                            nowMs - stepStartedAt,
+                            when {
+                                diff.changed == 0 -> "tap-no-change"
+                                atTap -> "tap-changed-where-tapped"
+                                else -> "tap-changed-elsewhere"
+                            }
+                        )
+                        when {
+                            diff.ok -> unchangedTaps = 0
+                            diff.changed == 0 -> {
+                                unchangedTaps++
+                                if (unchangedTaps >= unchangedTapsToAbort) {
+                                    abort("الشاشة مش بتتغير بعد الدوس — وقفت بدل ما أعيد")
+                                    return
+                                }
+                            }
+                            // It changed, but not in one place: a screen transition is a change,
+                            // and stopping there would end a run on a page that did move.
+                            else -> unchangedTaps = 0
+                        }
+                        if (after !== screen) after.recycle()
+                    }
+                    if (!TapGate.allow(nowMs, repeatStep = step.repeat)) {
+                        status = "${event.name} • ${step.id} (مستني)"
+                        return
+                    }
+                    if (tap(x, y)) {
+                        lastTapAt = nowMs
+                        rememberTouch(screen)
+                        actionTimes.addLast(nowMs)
+                        log("دوس ${step.id} (${match.score.toString().take(4)})")
+                        if (!step.repeat) advanceStep()
+                    } else {
+                        // A gold-ticket refusal is not this event failing: it stops the run and
+                        // says so, and the row is not counted towards being benched.
+                        if (TapGate.refusedForTicket()) {
+                            abort("وقفت: زرار التذاكر — مش هدوس عليه", blamesTheEvent = false)
+                        } else {
+                            abort("الدوسة اترفضت — الصلاحية أو بوابة اللمس")
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        if (nowMs - stepStartedAt >= step.timeoutMs) {
+            // A step that cannot be matched with confidence ends the run and says which one it was.
+            // Skipping or retrying for ever would mean acting on a screen nobody verified.
+            when (step.fallback) {
+                StepFallback.RETRY -> {
+                    // One scan at the timeout, never per frame: without a score the line written
+                    // here would be the one line that cannot calibrate the case it exists for - a
+                    // step that has started failing. The threshold is zero because the question is
+                    // what the best placement scored, not whether it was good enough.
+                    var probeFailed = false
+                    val near = try {
+                        find(TemplateMatcher.Screen(screen), reference, mask, 0.0)
+                    } catch (e: Throwable) {
+                        // A probe that throws measured nothing. Recording it as "timeout" would
+                        // count as a miss in AttemptHistory and push a good step's threshold up, or
+                        // bench it, on evidence that was never taken - so it says so instead.
+                        probeFailed = true
+                        log("the timeout probe could not run: ${e.javaClass.simpleName}: ${e.message}")
+                        null
+                    }
+                    onAttempt?.invoke(
+                        event.id, step.id, stepRetries + 1, near, step.threshold,
+                        nowMs - stepStartedAt, if (probeFailed) "unmeasured" else "timeout"
+                    )
+                    stepRetries++
+                    if (stepRetries > MAX_STEP_RETRIES) {
+                        abort("الخطوة ${step.id} مش اتطابقت — وقفت بدل ما أخمّن")
+                        return
+                    }
+                    stepStartedAt = nowMs
+                    log("مش لاقي ${step.id} — محاولة ${stepRetries + 1}")
+                }
+                StepFallback.SKIP, StepFallback.STOP -> {
+                    abort("الخطوة ${step.id} مش ظهرت — وقفت")
+                    return
+                }
+            }
+        }
+        status = "${event.name} • ${step.id}"
+    }
+}

@@ -1438,6 +1438,18 @@ class HomeActivity : Activity(), PageHost {
             eventsOpen = false
             pickRow(row)
         }
+        if (row.benched) {
+            // A row that failed three times tonight may be fine tomorrow. One press clears the
+            // bench and the failure count behind it and tries the row again, instead of the only
+            // route back being a full re-teach.
+            action("شغّله تاني", true) {
+                EventStore.clearBench(this, row.id)
+                openEventId = null
+                eventsOpen = false
+                refresh()
+                pickRow(row)
+            }
+        }
         action(if (row.pathTaught) "إعادة تعليم" else "علّم", false) {
             openEventId = null
             teachRow(row)

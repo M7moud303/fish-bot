@@ -42,6 +42,13 @@ class FlowRunner(
      * size that found it, the wait and what came of it. Nothing in the run reads the answer.
      */
     private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String) -> Unit)? = null,
+    /**
+     * Told the frame a step failed on, with the best placement that was on it: where the control
+     * probably is, what it scored, and the frame itself. It is handed over rather than kept because
+     * what happens next is a file on disk and a proposal for him - never something this runner reads
+     * back. Nothing in a run may act on a picture nobody has seen.
+     */
+    private val onFailedStep: ((eventId: String, stepId: String, screen: Bitmap, near: Match, threshold: Double, pressX: Float, pressY: Float) -> Unit)? = null,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit,
     /**
