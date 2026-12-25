@@ -662,6 +662,8 @@ object CardBlur {
 
         /** The card's own floor, under the gold: the page's colour, opaque. */
         private val floor = Paint().apply { color = FLOOR }
+        private val floorPath = android.graphics.Path()
+        private val floorBox = android.graphics.RectF()
 
         override fun onDraw(canvas: Canvas) {
             // One plate, always. `solid` was the opaque body drawn when there was no capture, and it
@@ -676,7 +678,18 @@ object CardBlur {
             // there is no blurred picture to sit on, the card lays its own floor first: the page's
             // colour, opaque, so the card is never a window and never sharp.
             if (opaque) {
+                // Clipped to the plate's own corner: the floor is a square rect, so unclipped it
+                // showed a dark 90-degree wedge outside the gold's arc at all four corners - the
+                // defect he kept circling. The floor is under the card, so it has to be the card's
+                // shape, not the view's.
+                val r = Math.min(Surface.ROW_RADIUS_DP * d, Math.min(width, height) / 2f)
+                floorPath.reset()
+                floorBox.set(0f, 0f, width.toFloat(), height.toFloat())
+                floorPath.addRoundRect(floorBox, r, r, android.graphics.Path.Direction.CW)
+                val save = canvas.save()
+                canvas.clipPath(floorPath)
                 canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), floor)
+                canvas.restoreToCount(save)
             }
             // The magenta probe served its purpose: the plate draws, at the right bounds, with
             // nothing over it. The stage probe is inside GoldPlate.draw now.

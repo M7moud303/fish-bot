@@ -2084,8 +2084,12 @@ class HomeActivity : Activity(), PageHost {
             setTypeface(typeface, Typeface.BOLD)
             // RTL: START is the right edge, which is where «الأحداث» sits; the pill takes END.
             gravity = Gravity.CENTER_VERTICAL or Gravity.START
-            // Breathing room from the card's edge: the title was jammed against it.
-            setPadding(dp(26), 0, 0, 0)
+            // Breathing room from the card's edge. setPadding's first value is the LEFT edge, and
+            // the title sits at the RIGHT in RTL, so the 26dp never reached it and the word ran to
+            // the card's edge and past it («كلمه الاحداث طالع منها برا الكارت»). Padding relative
+            // to the layout direction puts it on the side the text is actually drawn from.
+            setPaddingRelative(dp(26), 0, dp(26), 0)
+            maxLines = 1
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
             )
@@ -2098,11 +2102,11 @@ class HomeActivity : Activity(), PageHost {
             textSize = 12f
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(13).toFloat()
-                setColor(0x1FFFFFFF)
-                setStroke(Math.max(1, dp(1)), 0x38FFFFFF)
-            }
+            // «انا اللون الاخضر عايزه يكون مجسم مبلور»: the pill is a piece, not a drawn outline.
+            // The same material every button in the app gets - a body that falls away from the
+            // light, a lit top rim and a dark bottom rim, with the page's capture laid under it for
+            // the frost - instead of the flat 12% white with a hairline it had.
+            background = Surface.pill(this@HomeActivity)
             layoutParams = FrameLayout.LayoutParams(dp(66), dp(24)).apply {
                 marginEnd = dp(14)
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
