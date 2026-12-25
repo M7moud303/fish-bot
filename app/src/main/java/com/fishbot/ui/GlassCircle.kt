@@ -51,6 +51,16 @@ class GlassCircle(context: Context) : View(context) {
     private val darkArc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private var shadersFor = -1
 
+    /**
+     * Whether this circle is on the light ground.
+     *
+     * The cast shadow is what makes the circle read at night - a hard black disc under a lit rim.
+     * On a white page that same shadow is a black smudge with a white ring round it, which is the
+     * "dark circle on a white page" the day render showed. In day the shadow is soft and weak and
+     * the bottom arc is a hairline instead of a black edge.
+     */
+    private val day: Boolean = Theme.isDay(context)
+
     /** Takes a fresh capture. Called when the page settles, not on every frame. */
     fun refresh(activity: Activity) {
         val source = contentSource ?: return
@@ -133,7 +143,7 @@ class GlassCircle(context: Context) : View(context) {
         val cy = h / 2f
         // The cast shadow, offset down and spread wide, drawn in the margin the inset leaves.
         if (shadersFor != height) {
-            shadowPaint.color = 0xB3000000.toInt()
+            shadowPaint.color = if (day) 0x2E000000 else 0xB3000000.toInt()
             shadowPaint.maskFilter =
                 android.graphics.BlurMaskFilter(r * 0.5f, android.graphics.BlurMaskFilter.Blur.NORMAL)
             shadersFor = height
@@ -165,12 +175,14 @@ class GlassCircle(context: Context) : View(context) {
         // Thickness: a lit arc on top, a dark arc at the bottom, then a cast shadow under it.
         litArc.strokeWidth = rim.strokeWidth * 1.6f
         litArc.shader = LinearGradient(
-            cx, cy - r, cx, cy + r, 0x99FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP
+            cx, cy - r, cx, cy + r,
+            if (day) 0x33FFFFFF else 0x99FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, r - litArc.strokeWidth / 2f, litArc)
         darkArc.strokeWidth = rim.strokeWidth * 1.6f
         darkArc.shader = LinearGradient(
-            cx, cy - r * 0.1f, cx, cy + r, 0x00000000, 0xCC000000.toInt(), Shader.TileMode.CLAMP
+            cx, cy - r * 0.1f, cx, cy + r,
+            0x00000000, if (day) 0x33000000 else 0xCC000000.toInt(), Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, r - darkArc.strokeWidth / 2f, darkArc)
         canvas.drawCircle(cx, cy, r - rim.strokeWidth / 2f, rim)

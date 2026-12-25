@@ -527,7 +527,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sectionHeader("الحالة"))
         val frames = UiFrames.summary()
         if (frames.isNotEmpty()) root.addView(sub(frames))
-        if (PageTrace.lastBuildMs > 0) root.addView(sub("بناء الصفحة: ${PageTrace.lastBuildMs} مللي"))
+        // The build time is gone from this page. PageTrace.lastBuildMs is written once at launch,
+        // around the home page's build plus a dispatch - not around the build that renders this
+        // screen, which runs later on the handler and is untimed. So the line printed a number that
+        // could never move, on the one page where he would read it, and a readout that cannot change
+        // is worse than no readout. It comes back when the timing is around the real build.
         root.addView(sub(age))
         root.addView(
             sub(
