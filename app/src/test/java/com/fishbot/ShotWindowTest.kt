@@ -177,6 +177,18 @@ class ShotWindowTest {
         findScroll(detailedRoot)?.scrollTo(0, 1180)
         detailedRoot.layout(0, 0, 1080, 1920)
         shot(detailedRoot, "home-night-detail-scrolled.png")
+
+        // The live feed: the capture service hands its newest frame to LatestFrame while this page
+        // is in front, and that - not the settings preview's file - is what the page draws on a
+        // phone. A colour that exists nowhere else in the app proves the picture came from there.
+        run {
+            val live = android.graphics.Bitmap.createBitmap(120, 200, android.graphics.Bitmap.Config.ARGB_8888)
+            android.graphics.Canvas(live).drawColor(0xFFB040E0.toInt())
+            com.fishbot.ui.LatestFrame.publish(live)
+            findBackdrop(detailedRoot)?.refresh()
+            detailedRoot.layout(0, 0, 1080, 1920)
+            shot(detailedRoot, "home-night-live.png")
+        }
         detailed.finish()
     }
 
@@ -185,6 +197,15 @@ class ShotWindowTest {
      * structure across the whole 480x800 so a translucent card has something to show through it at
      * every height of the page; the plain one is the crude scene the earlier frames used.
      */
+    /** The backdrop view, wherever the shell put it. */
+    private fun findBackdrop(v: android.view.View): com.fishbot.ui.GameBackdrop? {
+        if (v is com.fishbot.ui.GameBackdrop) return v
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) findBackdrop(v.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
     private fun seedScene(app: android.app.Application, detailed: Boolean) {
         val scene = android.graphics.Bitmap.createBitmap(480, 800, android.graphics.Bitmap.Config.ARGB_8888)
         val c = android.graphics.Canvas(scene)

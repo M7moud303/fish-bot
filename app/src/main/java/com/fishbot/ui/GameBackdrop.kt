@@ -29,14 +29,55 @@ class GameBackdrop(context: Context) : View(context) {
     private var picture: Bitmap? = null
     private var loading = false
     private var loadedFor = -1L
+    private var liveFor = -1L
+
+    /**
+     * A frame arrives about twice a second while a game runs, and nothing pushes it at the view:
+     * the service has no reference to it. A light recheck is cheaper than a listener and cannot
+     * leak one - it stops with the view and reads one volatile field when it runs.
+     */
+    private val recheck = object : Runnable {
+        override fun run() {
+            refresh()
+            if (isAttachedToWindow) postDelayed(this, 500L)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        refresh()
+        postDelayed(recheck, 500L)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(recheck)
+        super.onDetachedFromWindow()
+    }
 
     private val image = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     /** The scrim that keeps the page readable over any game: 70% black. */
     private val scrim = Paint().apply { color = 0xB3000000.toInt() }
     private val bloom = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var bloomFor = -1
 
-    /** Reloads the frame if the file changed. Cheap when it has not. */
+    /**
+     * Takes the newest frame there is. The live one first: the capture service hands each frame to
+     * [LatestFrame] while this page is in front, so what sits behind the page is the game being
+     * played. The file is the fallback - it is written only while the settings page is open, so on
+     * a phone that has never opened settings there is nothing to draw until the first live frame
+     * arrives, and the page shows its field, which is the right answer to having no picture.
+     */
     fun refresh() {
+        val live = LatestFrame.bitmap
+        if (live != null && !live.isRecycled) {
+            val v = LatestFrame.version
+            if (v != liveFor) {
+                liveFor = v
+                picture = live
+                invalidate()
+            }
+            return
+        }
         val f = file() ?: return
         val stamp = f.lastModified()
         if (stamp == loadedFor || loading) return
@@ -84,16 +125,21 @@ class GameBackdrop(context: Context) : View(context) {
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrim)
         }
         // The bloom: it starts at the window's top edge, peaks about 60dp below it and is gone by
-        // 130dp. A localised light behind the title, not a wash down the page.
-        val peak = 60f * d
-        val end = 130f * d
-        bloom.shader = LinearGradient(
-            0f, 0f, 0f, end,
-            intArrayOf(0x00F0D078, 0x59F0D078, 0x1AF0D078, 0x00F0D078),
-            floatArrayOf(0f, peak / end, 0.7f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawRect(0f, 0f, width.toFloat(), end, bloom)
-        bloom.shader = null
+        // 130dp. A localised light behind the title, not a wash down the page. The gradient depends
+        // on the view's width, not on the frame, so it is built when the width changes and not on
+        // every draw - this view goes dirty whenever the page above it does, which during a swipe
+        // is every frame, and building a shader there is a stutter he would feel and not name.
+        if (bloomFor != width) {
+            val peak = 60f * d
+            val end = 130f * d
+            bloom.shader = LinearGradient(
+                0f, 0f, 0f, end,
+                intArrayOf(0x00F0D078, 0x59F0D078, 0x1AF0D078, 0x00F0D078),
+                floatArrayOf(0f, peak / end, 0.7f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            bloomFor = width
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), 130f * d, bloom)
     }
 }

@@ -10,6 +10,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import com.fishbot.ui.LatestFrame
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -119,6 +120,25 @@ class CaptureService : Service() {
 
         @JvmStatic
         fun isPreviewWanted(): Boolean = previewWanted
+
+        /**
+         * True while a page draws the game behind itself. The backdrop needs the newest frame, not
+         * the settings preview's file: the file exists only while settings is open, so a page fed
+         * from it draws nothing on a phone that never opened settings and a still from that visit
+         * afterwards. While this is on, the capture loop hands each frame to [LatestFrame]; while it
+         * is off it does nothing extra. The page that draws the backdrop owns it.
+         */
+        @Volatile private var backdropWanted: Boolean = false
+
+        /** Turns the backdrop's frames on or off. Called by the page that draws behind itself. */
+        @JvmStatic
+        fun setBackdropWanted(on: Boolean) {
+            backdropWanted = on
+            if (!on) LatestFrame.clear()
+        }
+
+        @JvmStatic
+        fun isBackdropWanted(): Boolean = backdropWanted
 
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
         @Volatile var recording: Boolean = false
@@ -675,6 +695,9 @@ class CaptureService : Service() {
             // The preview file is for the settings page and nothing else. It is written while that
             // page is on screen, and on a snapshot request, and not the rest of the time: the
             // encode and the write were happening every second for a file nobody read.
+            // The page's backdrop, from the frame itself rather than from the preview's file: one
+            // downscale at most every 400ms, on this thread, and nothing on disk.
+            if (backdropWanted) LatestFrame.publish(bmp)
             if (shot || previewWanted) {
                 val tmp = File(filesDir, "tmp.jpg")
                 FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 70, it) }

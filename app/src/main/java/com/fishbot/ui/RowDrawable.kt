@@ -126,7 +126,6 @@ class RowDrawable(
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val shinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val grainPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -174,8 +173,6 @@ class RowDrawable(
     private var shapedR = -1f
 
     /** The hero's light: the bright 303 gold and the aqua the refraction runs through. */
-    /** The halo outside the edge, and how wide it is. */
-    private val haloPx = 3f * density
     private val aqua = 0xFF7DD3FC.toInt()
     private val lightGold = 0xFFF2D79E.toInt()
 

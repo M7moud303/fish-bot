@@ -236,6 +236,10 @@ class HomeActivity : Activity(), PageHost {
         UiFrames.attach()
         // Back in front: the settings page is live again if the deck is resting on it.
         setSettingsLive(deck?.let { it.ready && it.pos == 1f } == true)
+        // The picture behind the page is the game now, not a still from a settings visit: the
+        // service hands its frames over while this page is in front, and stops when it is not.
+        CaptureService.setBackdropWanted(true)
+        gameBackdrop?.refresh()
     }
 
     override fun onPause() {
@@ -248,6 +252,9 @@ class HomeActivity : Activity(), PageHost {
         // it is the one that matters most - the service kept writing last.jpg behind a backgrounded
         // app for as long as the process lived.
         setSettingsLive(false)
+        // And the backdrop's frames stop with it: a downscale per frame for a page nobody can see
+        // is the same mistake in a new place.
+        CaptureService.setBackdropWanted(false)
     }
 
     override fun onDestroy() {
@@ -759,10 +766,11 @@ class HomeActivity : Activity(), PageHost {
         // The badge: the number in a small rounded rectangle that hugs the digits, state colour on
         // the edge. The height stays 64dp so nothing below it moves; the width follows the digits.
         badge = FrameLayout(this).apply {
-            // 136dp: a 40pt numeral in the upper band and the three-column stats row in a strip
-            // of its own below it.
+            // The height is set further down, once the badge is on the page's grid: this parameter
+            // is overwritten there, and for three attempts today it was the one being edited while
+            // the card on screen stayed exactly as it was.
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(136)
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
@@ -821,6 +829,10 @@ class HomeActivity : Activity(), PageHost {
         // The mark is a card on the page's own grid now: the full width every other card takes, the
         // same height, the same gap under it. It keeps the gold glass and its state cross-fade, and
         // elevation lifts it off the page so it reads as floating rather than as one more row.
+        // The one height that reaches the pixels. 76dp is the card he called right («كارت ٣٠٣ القديم
+        // مفيهوش غلطة»); today's 112, 128 and 136 were written into the parameter above and then
+        // thrown away here, which is why the card never changed size and why the numeral kept
+        // reading wrong in a card that never grew.
         badge.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             dp(76)
@@ -929,9 +941,11 @@ class HomeActivity : Activity(), PageHost {
         badge.addView(countsRow)
         // The card is a slab: its face is half a thickness above the view's centre, so content
         // centred in the view sits low on the face. The digits move up by that half thickness and
-        // by another 20dp, which puts them in the card's upper band with card above them and a gap
-        // under them before the stats strip.
-        badgeRow.translationY = -dp(20) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
+        // by another 8dp: 14dp lower than they sat before today's attempts («٣٠٣ عايزه تنزل تحت
+        // شويه»). At 14dp up they crowd the strip's own count - the "10" of خطوات lands under the
+        // numeral's tail - so 8dp is as low as the digits can go in a 76dp card and still leave
+        // air between them and the strip.
+        badgeRow.translationY = -dp(8) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true

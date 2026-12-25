@@ -60,7 +60,7 @@ object Theme {
         // Night only until the app is stable: «الغي الوضع النهاري خالص لحد ما التطبيق يستقر». The
         // stored choice is still read and remembered, so the day path can come back by changing
         // this one line rather than by rebuilding it - but nothing can select it.
-        storedTheme = BotConfig.THEME_NIGHT
+        storedTheme = BotConfigLoader.load(base).theme
         val choice = BotConfig.THEME_NIGHT
         // The switch's track is drawn by the kit, which cannot read this app's config: it is told
         // once, here, before any page is built, so the off track is the day pill in day and the
