@@ -1024,6 +1024,25 @@ class SettingsPage(
             android.widget.Toast.makeText(activity, "السجل اتحفظ في $where", android.widget.Toast.LENGTH_LONG).show()
         }
         advanced.addView(traceRow)
+        // The run ledger, in the same place and the same shape as the navigation trace: a plain row
+        // that hands a file to the share sheet. Every run writes it and there was no way to get it
+        // off the phone, which is what blocked reading any of the numbers it records.
+        advanced.addView(
+            Rows.action(
+                this,
+                "شارك سجل التشغيل",
+                "ملف كل محاولة: النتيجة وأفضل نتيجة وحجم الصورة",
+                topMarginDp = Rows.GAP_DP
+            ) {
+                val shared = runCatching { com.fishbot.record.LedgerShare.share(activity) }
+                    .getOrElse { false }
+                if (!shared) {
+                    android.widget.Toast.makeText(
+                        activity, "مفيش سجل تشغيل لسه", android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        )
         val eventsBlock = findViewById<android.view.View>(R.id.eventsSection)
         val order = ArrayList<android.view.View>()
         for (i in 0 until content.childCount) order.add(content.getChildAt(i))

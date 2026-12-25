@@ -17,6 +17,14 @@
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.FishBot">
 
+        <!-- The run ledger, shared on demand. Not exported: a read is granted for the one URI
+             that the share sheet is given, and nothing else can reach it. -->
+        <provider
+            android:name="com.fishbot.record.LedgerProvider"
+            android:authorities="com.fishbot.ledger"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <activity
             android:name="com.fishbot.ui.HomeActivity"
             android:exported="true"
