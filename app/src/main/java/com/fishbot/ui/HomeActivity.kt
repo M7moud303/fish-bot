@@ -1434,13 +1434,13 @@ class HomeActivity : Activity(), PageHost {
             background = Surface.row(this@HomeActivity)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(Rows.GAP_DP) }
+            ).apply { topMargin = dp(16) }
         }
         fun cell(label: String, onTap: () -> Unit): LinearLayout {
             val cell = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                layoutParams = LinearLayout.LayoutParams(0, dp(56), 1f)
+                layoutParams = LinearLayout.LayoutParams(0, dp(44), 1f)
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { onTap() }
@@ -1457,7 +1457,7 @@ class HomeActivity : Activity(), PageHost {
             val r = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
                 )
             }
             cells.forEachIndexed { i, c ->
@@ -1644,7 +1644,7 @@ class HomeActivity : Activity(), PageHost {
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             background = surface()
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
             isClickable = true
             // Tapping a row opens it. One at a time: opening another closes the one before it.
             setOnClickListener {
@@ -1654,9 +1654,13 @@ class HomeActivity : Activity(), PageHost {
             // The kit's own press: a soft scale down and a spring back, with the kit's haptic.
             com.iosfeel.IosMotion.applyPressEffect(this)
         }
+        // The list runs longer with smaller rows: the row that is running keeps a little more height
+        // than the rest, because it is the one carrying the progress line, and every other row is
+        // 56dp. Fixed heights, not wrap-content, so a row cannot grow with its own text and push
+        // the list around.
         line.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(6) }
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(if (runs) 56 else 44)
+        ).apply { topMargin = dp(8) }
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(
