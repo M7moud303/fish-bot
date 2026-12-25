@@ -753,7 +753,7 @@ class HomeActivity : Activity(), PageHost {
             layoutParams = LinearLayout.LayoutParams(
                 // 128, up from 112: at 112 the numeral's top and its glow ran into the card's top
                 // edge, so the 303 read as spilling out of the card rather than sitting inside it.
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(128)
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(136)
             ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
@@ -924,10 +924,10 @@ class HomeActivity : Activity(), PageHost {
         // The numeral in the card's upper band, above the stats strip.
         // The numeral higher in the card now that there is card above it; the stats strip stays a
         // strip at the bottom.
-        // 10dp up, not 30: at 30 the numeral's cap and its glow sat above the card's top edge and
-        // the 303 read as spilling out of the card. The card is 128dp, so the numeral sits in the
-        // upper band with card above it and the strip stays at the bottom.
-        badgeRow.translationY = -dp(10) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
+        // The card is 136dp and the numeral sits 20dp up: at 112 and 30dp up the 303 spilled out of
+        // the top, and at 128 and 10dp up it collided with the stats strip. 136/20 leaves card
+        // above the numeral and a gap under it before the strip.
+        badgeRow.translationY = -dp(20) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true
