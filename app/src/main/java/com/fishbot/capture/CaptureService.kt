@@ -42,6 +42,32 @@ import java.util.Locale
 class CaptureService : Service() {
 
     companion object {
+        /** Past this the log is trimmed rather than deleted: about a session of ordinary lines. */
+        internal const val MAX_LOG_BYTES = 200_000
+
+        /** How much of the log survives a trim. Under the cap, so the next line still fits. */
+        internal const val LOG_TAIL_BYTES = 150_000
+
+        /**
+         * The newest lines of a log that has outgrown its cap, measured in UTF-8 bytes.
+         *
+         * The file used to be deleted whole the moment it passed the cap, which threw away the
+         * lines written just before a crash - the only ones worth having. A line that would not fit
+         * whole is dropped rather than cut, so the kept text always starts at a line boundary.
+         */
+        internal fun keptLogTail(text: String, capBytes: Int = LOG_TAIL_BYTES): String {
+            if (text.toByteArray().size <= capBytes) return text
+            var bytes = 0
+            val kept = ArrayDeque<String>()
+            for (line in text.split('\n').asReversed()) {
+                val size = line.toByteArray().size + 1
+                if (bytes + size > capBytes && kept.isNotEmpty()) break
+                kept.addFirst(line)
+                bytes += size
+            }
+            return kept.joinToString("\n")
+        }
+
         @Volatile var status: String = "متوقف"
         /** Which event and step the profile flow is on, empty when no flow is running. */
         @Volatile var flowStatus: String = ""
@@ -302,7 +328,13 @@ class CaptureService : Service() {
     private fun log(msg: String) {
         try {
             val f = File(filesDir, "log.txt")
-            if (f.length() > 200_000) f.delete()
+            if (f.length() > MAX_LOG_BYTES) {
+                // The newest lines are the ones written just before a crash, and they used to be
+                // exactly what the file was deleted for. Keep the tail instead, so a crash still has
+                // its own lines around it.
+                val kept = runCatching { keptLogTail(f.readText()) }.getOrNull()
+                if (kept != null) f.writeText(kept) else f.delete()
+            }
             val line = "${stamp.format(Date())} $msg\n"
             FileOutputStream(f, true).use { it.write(line.toByteArray()) }
         } catch (e: Throwable) {

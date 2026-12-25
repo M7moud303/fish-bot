@@ -524,6 +524,14 @@ class FishAccessibilityService : AccessibilityService() {
                 "${duration}ms account=${AccountStore.activeLabel(this)}"
         )
         TapGate.lastDispatchAt = SystemClock.elapsedRealtime()
+        // The marker layer is attached for a recording session and nothing else, so a marker here is
+        // the recording path asking: it draws the dot he never saw, at the point the gesture started
+        // and at the point it ended when it moved. Posted, because add() invalidates a view.
+        markerOverlay?.let { overlay ->
+            for (point in markerPoints(x1, y1, x2, y2)) {
+                overlay.post { overlay.add(point[0], point[1]) }
+            }
+        }
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         return dispatchGesture(gesture, object : GestureResultCallback() {
@@ -575,10 +583,32 @@ class FishAccessibilityService : AccessibilityService() {
         private const val TAG = "FishBotA11y"
 
         /** Two frames a second is plenty to crop a step from, and cheap enough to leave running. */
-        private const val FRAME_INTERVAL_MS = 1000L
+        internal const val FRAME_INTERVAL_MS = 1000L
 
-        /** Four frames a second while recording, so a quick tap cannot slip between two of them. */
-        private const val FRAME_INTERVAL_RECORDING_MS = 250L
+        /**
+         * The points a gesture should mark: where it started, and where it ended when it moved.
+         *
+         * Pure, so the rule can be tested without a service, a window or a touch. A tap is one point;
+         * a swipe is two, in the order they happened.
+         */
+        internal fun markerPoints(x1: Float, y1: Float, x2: Float, y2: Float): List<FloatArray> =
+            if (x1 == x2 && y1 == y2) {
+                listOf(floatArrayOf(x1, y1))
+            } else {
+                listOf(floatArrayOf(x1, y1), floatArrayOf(x2, y2))
+            }
+
+        /**
+         * The fastest the system will hand over screenshots: a request sooner than 333 ms after the
+         * last one is refused with error 1, which this service reports as "asking faster than the
+         * system allows".
+         *
+         * It used to ask every 250 ms while recording, so every other request was refused and the
+         * session got fewer frames than it asked for - roughly two a second instead of three, plus a
+         * refusal on the status line and a line in logcat for each one. 340 keeps a margin over the
+         * floor for the clock the system measures with.
+         */
+        internal const val FRAME_INTERVAL_RECORDING_MS = 340L
 
         /** How often the screen's account text may be read. */
         private const val SCREEN_READ_MS = 400L
