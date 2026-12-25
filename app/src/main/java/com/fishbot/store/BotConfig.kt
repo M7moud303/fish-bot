@@ -198,7 +198,11 @@ object BotConfigLoader {
             "matchThreshold" -> value.takeIf { it in 0.01..1.0 } ?: return false
             // The limit the runner reads when a reading does not supply one (Decision.kt). It had no
             // branch here, so the row on home wrote nothing and said nothing.
-            "catchLimit" -> value.toInt().takeIf { value == it.toDouble() && it in 1..100000 } ?: return false
+            // The same range the gate enforces (Decision reads MIN..MAX and closes on anything
+            // outside it): a limit the page accepts and the run refuses stops the run.
+            "catchLimit" -> value.toInt().takeIf {
+                value == it.toDouble() && it in BotConfig.MIN_CATCH_LIMIT..BotConfig.MAX_CATCH_LIMIT
+            } ?: return false
             else -> return false
         }
         return writeConfigValue(context, key, stored)

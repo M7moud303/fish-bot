@@ -803,6 +803,9 @@ class HomeActivity : Activity(), PageHost {
         }
         wordmark = TextView(this).apply {
             text = "303"
+            // The digits sit at y=46 on the page: 8dp below the glass surface's top edge. Moving
+            // the row to get them there dragged the counters with it, so the digits move alone.
+            translationY = -dp(21).toFloat()
             if (Chrome.heroGlass) {
                 // The locked banner numeral: #3A2C0E at 31pt, dark on the gold rather than a light
                 // numeral with a shadow under it.
