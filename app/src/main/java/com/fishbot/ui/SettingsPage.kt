@@ -1209,25 +1209,34 @@ class SettingsPage(
         refresh()
     }
 
+    /**
+     * The switch itself now lives in [com.fishbot.capture.BubbleControl], because the home screen
+     * offers the same switch and the page should not be the owner of a service's lifecycle. This is
+     * the page's side of it: run the state machine, then say what happened in this page's voice.
+     */
     private fun toggleBubble(want: Boolean) {
-        val prefs = getSharedPreferences(BubbleService.PREFS, MODE_PRIVATE)
-        if (!want) {
-            prefs.edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
-            stopService(Intent(this, BubbleService::class.java))
-            swBubble.setCheckedQuietly(false)
-            return
+        when (com.fishbot.capture.BubbleControl.set(this, want)) {
+            com.fishbot.capture.BubbleControl.State.OFF -> swBubble.setCheckedQuietly(false)
+            com.fishbot.capture.BubbleControl.State.ON -> swBubble.setCheckedQuietly(true)
+            com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY -> {
+                swBubble.setCheckedQuietly(false)
+                showNote(getString(R.string.msg_overlay_needed))
+                if (!com.fishbot.capture.BubbleControl.askFor(
+                        this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
+                    )
+                ) {
+                    Toast.makeText(this, R.string.msg_overlay_needed, Toast.LENGTH_LONG).show()
+                }
+            }
+            com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY -> {
+                swBubble.setCheckedQuietly(false)
+                showNote("الفقاعة محتاجة خدمة Accessibility الأول")
+                com.fishbot.capture.BubbleControl.askFor(
+                    this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
+                )
+            }
         }
-        prefs.edit().putBoolean(BubbleService.KEY_BUBBLE_ON, true).apply()
-        if (!Settings.canDrawOverlays(this)) {
-            showNote(getString(R.string.msg_overlay_needed))
-            val i = Intent(
-                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                Uri.parse("package:$packageName")
-            )
-            if (!tryStart(i)) Toast.makeText(this, R.string.msg_overlay_needed, Toast.LENGTH_LONG).show()
-            return
-        }
-        startServiceSafely(Intent(this, BubbleService::class.java))
+        applyBubbleGate()
     }
 
     /**

@@ -1,0 +1,88 @@
+package com.fishbot.capture
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+
+/**
+ * The bubble switch, in one place.
+ *
+ * It used to live inside the settings page, which made that page the owner of a service's
+ * lifecycle. The home screen has the same switch now, and two copies of "is the overlay allowed"
+ * is exactly how one of them ends up flipping a switch that does nothing. The rule is unchanged
+ * from where it was written: the bubble needs the accessibility service and the overlay permission
+ * before it can be on, and asking for it while either is missing asks for the missing one instead
+ * of pretending it turned on.
+ */
+object BubbleControl {
+
+    /** What a press did, or what it needs first. The caller decides how to say it. */
+    enum class State { ON, OFF, NEEDS_ACCESSIBILITY, NEEDS_OVERLAY }
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE)
+
+    /** The saved choice, and only when the app can actually honour it. */
+    fun isOn(context: Context): Boolean =
+        prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false) && canRun(context)
+
+    fun canRun(context: Context): Boolean = accessibilityOn(context) && Settings.canDrawOverlays(context)
+
+    /**
+     * Turns the bubble on or off. Off is always honoured. On is honoured only when both gates are
+     * open; otherwise the switch stays off, the saved choice is cleared, and the caller is told
+     * which gate is shut so it can send him to the right system screen.
+     */
+    fun set(context: Context, want: Boolean): State {
+        if (!want) {
+            prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
+            runCatching { context.stopService(Intent(context, BubbleService::class.java)) }
+            return State.OFF
+        }
+        if (!accessibilityOn(context)) {
+            prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
+            return State.NEEDS_ACCESSIBILITY
+        }
+        if (!Settings.canDrawOverlays(context)) {
+            prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
+            return State.NEEDS_OVERLAY
+        }
+        prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, true).apply()
+        runCatching { context.startService(Intent(context, BubbleService::class.java)) }
+        return State.ON
+    }
+
+    /** The system screen for the gate that is shut. */
+    fun askFor(context: Context, state: State): Boolean = when (state) {
+        State.NEEDS_OVERLAY -> runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        }.getOrElse { false }
+        State.NEEDS_ACCESSIBILITY -> runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        }.getOrElse { false }
+        else -> false
+    }
+
+    /**
+     * One rule for "is the service on": it is connected now, or the system's list names it - in
+     * either the flat or the short form, because Android writes both.
+     */
+    fun accessibilityOn(context: Context): Boolean {
+        if (FishAccessibilityService.isConnected || FishAccessibilityService.instance != null) return true
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val flat = "${context.packageName}/${FishAccessibilityService::class.java.name}"
+        val short = "${context.packageName}/.${FishAccessibilityService::class.java.simpleName}"
+        return enabled.split(':').any { it.equals(flat, true) || it.equals(short, true) }
+    }
+}
