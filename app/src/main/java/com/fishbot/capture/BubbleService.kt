@@ -179,6 +179,12 @@ class BubbleService : Service() {
     // ---------------------------------------------------------------- bubble
 
     private fun addBubble() {
+        // The bubble is deliberately dark, in both themes: it floats over whatever the game is
+        // showing, and a light pill disappears on a light game. Its own panels are drawn by the
+        // same material as the pages, which reads a process-wide flag no activity has set for this
+        // service - so it used to inherit whatever the last page left behind and drift. Pinning it
+        // here is the decision, stated: dark bubble, dark panels, every game, every theme.
+        com.fishbot.ui.Surface.applyTheme(false)
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
         val size = dp(56)

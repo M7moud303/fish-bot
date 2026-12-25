@@ -654,17 +654,28 @@ class SettingsPage(
     }
 
     /** Redraws the screen from the capture service's live state. */
+    /**
+     * A per-second ticker rewrites these values. Writing the same string back still runs the
+     * TextView's own invalidation and layout request, so the tick only touches what changed - a
+     * status line that is not changing costs nothing.
+     */
+    private fun android.widget.TextView.setTextIfChanged(value: CharSequence) {
+        if (text?.toString() != value.toString()) text = value
+    }
+
     private fun refresh() {
         val running = CaptureService.running
         val recording = CaptureService.recording
         val paused = CaptureService.paused
 
-        tvStateValue.text = getString(
-            when {
-                !running -> R.string.state_stopped
-                paused -> R.string.state_paused
-                else -> R.string.state_running
-            }
+        tvStateValue.setTextIfChanged(
+            getString(
+                when {
+                    !running -> R.string.state_stopped
+                    paused -> R.string.state_paused
+                    else -> R.string.state_running
+                }
+            )
         )
         tvStateValue.setTextColor(
             getColor(
@@ -691,20 +702,20 @@ class SettingsPage(
 
         // The same live numbers appear twice on purpose: once in the state card, once in the
         // statistics card beside the last-session and best values.
-        tvFpsValue.text = fpsText
-        tvSavedFpsValue.text = saveRateText
-        tvSizeValue.text = sizeText
-        tvCostValue.text = costText
+        tvFpsValue.setTextIfChanged(fpsText)
+        tvSavedFpsValue.setTextIfChanged(saveRateText)
+        tvSizeValue.setTextIfChanged(sizeText)
+        tvCostValue.setTextIfChanged(costText)
         // A row with nothing to say does not appear: a dash is not information.
         showRow(tvSizeValue, sizeText != getString(R.string.value_none))
         showRow(tvCostValue, costText != getString(R.string.value_none))
-        tvSavedValue.text = savedText
+        tvSavedValue.setTextIfChanged(savedText)
 
-        tvLiveFps.text = fpsText
-        tvLiveSaveRate.text = saveRateText
-        tvLiveSize.text = sizeText
-        tvLiveCost.text = costText
-        tvLiveSaved.text = savedText
+        tvLiveFps.setTextIfChanged(fpsText)
+        tvLiveSaveRate.setTextIfChanged(saveRateText)
+        tvLiveSize.setTextIfChanged(sizeText)
+        tvLiveCost.setTextIfChanged(costText)
+        tvLiveSaved.setTextIfChanged(savedText)
 
         updateSaveRateButtons()
 
