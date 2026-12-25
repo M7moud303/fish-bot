@@ -137,10 +137,12 @@ object Rows {
         private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = 1.5f * d
-            color = if (dark) 0x9914100A.toInt() else 0xD9FFFFFF.toInt()
+            // Daylight is the `dark` case: a white ring is nothing on a white card, and that is
+            // what made the state mark on every permission row vanish when the cards turned.
+            color = if (dark || Surface.day) 0x9914100A.toInt() else 0xD9FFFFFF.toInt()
         }
         private val core = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (dark) 0xCC14100A.toInt() else 0xF2FFFFFF.toInt()
+            color = if (dark || Surface.day) 0xCC14100A.toInt() else 0xF2FFFFFF.toInt()
         }
 
         init {
