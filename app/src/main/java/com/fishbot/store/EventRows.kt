@@ -128,7 +128,9 @@ object EventRows {
             .distinctBy { it.name }
             .sortedBy { it.name }.mapNotNull { file ->
             read(context, file, file.nameWithoutExtension)?.let { row ->
-                row.copy(benched = EventStore.isBenched(context, row.id))
+                // The bench flag is a second read, on the row's own stats, so it can fail on its
+                // own. The row is still a row he taught: it loads, without its bench, and says so.
+                row.copy(benched = isBenched(context, file, row.id))
             }
         }
         // The shared catalogue is a superset: an event taught on another account is still an event
@@ -136,11 +138,18 @@ object EventRows {
         // duplicate list.
         val seen = own.map { com.fishbot.record.ScreenFingerprint.normalise(it.name) }.toSet()
         val fromCatalogue = GlobalEvents.files(context).mapNotNull { file ->
-            val json = GlobalEvents.read(context, file.nameWithoutExtension) ?: return@mapNotNull null
-            val name = json.optString("name")
-            val key = com.fishbot.record.ScreenFingerprint.normalise(name)
-            if (name.isBlank() || key in seen) null
-            else EventRow(id = file.nameWithoutExtension, name = name)
+            try {
+                val json = GlobalEvents.read(context, file.nameWithoutExtension) ?: return@mapNotNull null
+                val name = json.optString("name")
+                val key = com.fishbot.record.ScreenFingerprint.normalise(name)
+                if (name.isBlank() || key in seen) null
+                else EventRow(id = file.nameWithoutExtension, name = name)
+            } catch (e: Throwable) {
+                // One catalogue entry that will not read is one entry: named and skipped, and the
+                // rest of the catalogue still loads.
+                reportUnreadableRow(context, file, e)
+                null
+            }
         }
         return own + fromCatalogue
     }
@@ -392,13 +401,33 @@ object EventRows {
         return FlowLoader.exists(context, entry)
     }
 
+    /**
+     * One row file, read on its own.
+     *
+     * A row that will not read used to take the list with it: the parse was caught but everything
+     * built from it was not, so a half-written or corrupt row threw out of list() and the caller
+     * saw a failure instead of the rows he taught. A bad row is one row - it is skipped and named
+     * in the log, and every good row still loads. The folder itself is not caught here on purpose:
+     * a folder that cannot be listed is not one bad row, and the run has to stop for it.
+     */
     private fun read(context: Context, file: File, id: String): EventRow? {
         if (!file.isFile) return null
         val json = try {
             JSONObject(file.readText())
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            reportUnreadableRow(context, file, e)
             return null
         }
+        return try {
+            row(json, context, id)
+        } catch (e: Throwable) {
+            reportUnreadableRow(context, file, e)
+            null
+        }
+    }
+
+    /** The row a parsed file describes, built apart so a fault while building is caught per row. */
+    private fun row(json: JSONObject, context: Context, id: String): EventRow {
         return EventRow(
             id = json.optString("id", id),
             name = json.optString("name", id),
@@ -415,6 +444,33 @@ object EventRows {
             stopNote = stopNote(json)
         )
     }
+
+    /** Whether this row is benched. A stats read that fails does not take the row with it. */
+    private fun isBenched(context: Context, file: File, id: String): Boolean = try {
+        EventStore.isBenched(context, id)
+    } catch (e: Throwable) {
+        reportUnreadableRow(context, file, e)
+        false
+    }
+
+    /**
+     * Names a row that would not read, once per version of the file.
+     *
+     * Once, because the list is read on the caller's background thread and can be read often: a row
+     * that stays broken must not write a line every time. A file that changes and still fails is a
+     * new version and is reported again, so a row that keeps being written badly stays visible.
+     */
+    private fun reportUnreadableRow(context: Context, file: File, e: Throwable) {
+        if (!reportedRows.add(file.name + "@" + file.lastModified() + ":" + file.length())) return
+        SafetyLog.write(
+            context,
+            "row skipped: ${file.name} would not read: ${e.javaClass.simpleName}: ${e.message}"
+        )
+    }
+
+    /** Rows already reported, so a row that stays broken says so once. */
+    private val reportedRows: MutableSet<String> =
+        java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     /** The last stop, as one line: which step it stopped at, and why. */
     private fun stopNote(json: JSONObject): String {
