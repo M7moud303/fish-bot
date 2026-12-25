@@ -629,8 +629,14 @@ object CardBlur {
         private val probePath = android.graphics.Path()
         private val probeBox = android.graphics.RectF()
 
-        /** The page's own colour, the same floor the rows lay under their glass. */
-        private val FLOOR = 0xFF14171C.toInt()
+        /**
+         * The page's own colour, the same floor the rows lay under their glass - and it has to
+         * follow the theme. This was the dark band around the 303 card: the floor was #14171C in
+         * both themes, the plate over it is translucent, so in daylight the metal's dark end read
+         * as a black band above and below the face and as a near-black line under the card.
+         * A getter, because the stage is built once and the theme is set after it.
+         */
+        private val FLOOR: Int get() = if (Surface.day) 0xFFF3F4F6.toInt() else 0xFF14171C.toInt()
         private val plate = GoldPlate(density, bodyAlpha)
 
         /** True when there is no honest blur to show: the card is plain metal. */

@@ -23,15 +23,24 @@ class GlassCircle(context: Context) : View(context) {
     /** The view the circle photographs. Its own pixels are left out of the capture. */
     var contentSource: View? = null
 
+    /**
+     * Read at use, not captured once: the circle is built before a theme change can reach it, and
+     * a plain val here is how the rim stayed white in daylight.
+     */
+    private val day: Boolean get() = Theme.isDay(context)
+
     private var bitmap: Bitmap? = null
     private var lastCaptureAt = 0L
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = resources.displayMetrics.density * 1f
-        color = 0x33FFFFFF
+        // A white ring on a white page is nothing: in day the rim is ink.
+        color = if (day) 0x33000000 else 0x33FFFFFF
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1FFFFFFF }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (day) 0x14000000 else 0x1FFFFFFF
+    }
     private val clip = Path()
     private val src = Rect()
     private val dst = RectF()
@@ -59,7 +68,6 @@ class GlassCircle(context: Context) : View(context) {
      * "dark circle on a white page" the day render showed. In day the shadow is soft and weak and
      * the bottom arc is a hairline instead of a black edge.
      */
-    private val day: Boolean = Theme.isDay(context)
 
     /** Takes a fresh capture. Called when the page settles, not on every frame. */
     fun refresh(activity: Activity) {
