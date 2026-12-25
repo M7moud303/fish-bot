@@ -189,9 +189,15 @@ object NavTrace {
     /** When the last page mark was taken, so each mark reports its own slice. */
     private var markAt = 0L
 
-    /** Off in tests and in the render harness, where there is no frame clock to watch. */
+    /**
+     * Off unless something turns it on.
+     *
+     * It used to default to true, so every navigation on his phone wrote a trace file and nothing
+     * in the app ever read it: work on the frame thread for a file nobody opens. The settings page's
+     * export row is the way to get one now, and it turns this on for the session it needs.
+     */
     @JvmField
-    var enabled: Boolean = true
+    var enabled: Boolean = false
 
     /**
      * A dropped frame is a gap past this much. It is worked out from the display's own refresh
