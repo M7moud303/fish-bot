@@ -864,6 +864,13 @@ class HomeActivity : Activity(), PageHost {
         // starts below the status bar. A flat 14dp put its rim against the window edge and cut it.
         placeCard(cardHeight)
         pageScroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> placeCard(cardHeight) }
+        // The card's own height too. The column's top padding is the card's bottom edge, and it is
+        // computed from a height that is only real once the card has been laid out - so on the first
+        // pass the padding can be short and the first row sits under the card with its title cut.
+        // The card's layout change is the signal that the number is finally true.
+        card.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if (bottom - top != oldBottom - oldTop) placeCard(bottom - top)
+        }
 
     }
 
