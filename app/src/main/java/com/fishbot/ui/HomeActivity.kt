@@ -328,6 +328,14 @@ class HomeActivity : Activity(), PageHost {
         }
         root.removeAllViews()
         root.addView(headerBlock())
+        // Hoist the card out of the column HERE, before anything can return. The card lives in the
+        // pinned overlay; the column's copy is a duplicate. Every rebuild makes a new card, and the
+        // two early returns below (not loaded, nothing taught) used to skip the hoist - so the new
+        // card stayed in the column while the pinned one from the previous build was still in the
+        // overlay, and he saw two 303 cards stacked. That is what he photographed.
+        if (::cardOverlay.isInitialized && ::badge.isInitialized) {
+            hoistCard(badge, resources.displayMetrics.density)
+        }
         // The two actions are the reason he opens the app, so they come first - the run button at
         // the very top, the teach button under it, and the rest of the page below them.
         root.addView(primaryActions())
@@ -340,6 +348,9 @@ class HomeActivity : Activity(), PageHost {
         // either - a row whose only job is to open another screen is a button we removed on purpose.
         if (!rowsLoaded) {
             renderStatus()
+            // The back callback is set on every path, not only the one that reaches the bottom of
+            // this method: the loading and empty screens are still pages you can swipe back from.
+            syncBackCallback()
             return
         }
         // Nothing taught yet: the primary button and its caption are the whole story, so the list
@@ -356,17 +367,13 @@ class HomeActivity : Activity(), PageHost {
                 ) { askRowName() }
             )
             renderStatus()
+            syncBackCallback()
             return
         }
         root.addView(eventsKey())
         // The state belongs on the first frame, not one tick later.
         renderStatus()
         syncBackCallback()
-        // Every rebuild makes a new card: the pinned one is the one on screen, so the fresh card
-        // is lifted out of the column again, every time.
-        if (::cardOverlay.isInitialized && ::badge.isInitialized) {
-            hoistCard(badge, resources.displayMetrics.density)
-        }
     }
 
     /**
