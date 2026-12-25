@@ -740,8 +740,11 @@ class HomeActivity : Activity(), PageHost {
         // the edge. The height stays 64dp so nothing below it moves; the width follows the digits.
         badge = FrameLayout(this).apply {
             // The slim banner: 76dp, the digits above and the three counts on one line under them.
+            // Tall enough to hold a 40pt numeral in its upper band and the three-column stats row
+            // in a strip of its own below it. At 76 the two collided: the labels were clipped by
+            // the card's bottom edge and the numeral sat on top of the row.
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, dp(76)
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(112)
             ).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }
@@ -778,7 +781,7 @@ class HomeActivity : Activity(), PageHost {
                 setTextColor(0xFF3A2C0E.toInt())
                 // A tight dark shadow so the digits sit above the metal instead of in it.
                 setShadowLayer(2.5f * resources.displayMetrics.density, 0f, 1f * resources.displayMetrics.density, 0xCC000000.toInt())
-                textSize = 31f
+                textSize = 40f
                 letterSpacing = 0.02f
             } else {
                 setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
@@ -866,10 +869,11 @@ class HomeActivity : Activity(), PageHost {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER_VERTICAL
+            // The bottom strip, not the middle: the numeral owns the upper band.
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
-            ).apply { topMargin = dp(20); marginStart = dp(24); marginEnd = dp(24) }
+                Gravity.BOTTOM
+            ).apply { bottomMargin = dp(12); marginStart = dp(20); marginEnd = dp(20) }
         }
         val labels = arrayOf("أحداث", "خطوات", "صور")
         for (i in 0 until 3) {
@@ -908,7 +912,8 @@ class HomeActivity : Activity(), PageHost {
         // The card is a slab: its face is half a thickness above the view's centre, so content
         // centred in the view sits low on the face. The digits and the stop mark move up by that
         // half thickness and land on the face, which is the surface they are drawn on.
-        badgeRow.translationY = -GoldPlate.contentShiftPx(resources.displayMetrics.density)
+        // The numeral in the card's upper band, above the stats strip.
+        badgeRow.translationY = -dp(22) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true
@@ -2088,6 +2093,33 @@ class HomeActivity : Activity(), PageHost {
         return card
     }
 
+    /** Whether an event has a cover file, remembered for this window: a stat, not a decode. */
+    private val coverPresence = HashMap<String, Boolean>()
+    private val coverCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
+    private val coverLoading = java.util.Collections.synchronizedSet(HashSet<String>())
+
+    private fun hasCover(id: String): Boolean =
+        coverPresence.getOrPut(id) {
+            runCatching { com.fishbot.record.EventCover.has(this, id) }.getOrDefault(false)
+        }
+
+    /**
+     * The cover, decoded once per event and off the main thread. The gallery loads its frames the
+     * same way; this is the same shape rather than a second way of doing it.
+     */
+    private fun loadCoverInto(view: android.widget.ImageView, id: String) {
+        coverCache[id]?.let { view.setImageBitmap(it); return }
+        if (!coverLoading.add(id)) return
+        Thread {
+            val bmp = runCatching { com.fishbot.record.EventCover.load(this, id) }.getOrNull()
+            coverLoading.remove(id)
+            if (bmp != null) {
+                coverCache[id] = bmp
+                runOnUiThread { view.setImageBitmap(bmp) }
+            }
+        }.start()
+    }
+
     private fun eventOption(row: EventRow): LinearLayout {
         val runs = row.pathTaught && !row.benched
         val line = LinearLayout(this).apply {
@@ -2112,29 +2144,6 @@ class HomeActivity : Activity(), PageHost {
         line.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(if (runs) 68 else 60)
         ).apply { topMargin = dp(8) }
-
-        // The cover, on the leading edge: the frame the event was first played on, kept by
-        // EventCover at 240px. A row whose event has never been played has no file and draws no
-        // box at all - a grey placeholder would be a picture of nothing.
-        if (com.fishbot.record.EventCover.has(this, row.id)) {
-            val cover = com.fishbot.record.EventCover.load(this, row.id)
-            if (cover != null) {
-                line.addView(
-                    android.widget.ImageView(this).apply {
-                        setImageBitmap(cover)
-                        scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
-                        background = android.graphics.drawable.GradientDrawable().apply {
-                            cornerRadius = dp(10).toFloat()
-                            setColor(0x00000000)
-                        }
-                        clipToOutline = true
-                        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40)).apply {
-                            marginEnd = dp(10)
-                        }
-                    }
-                )
-            }
-        }
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(
@@ -2163,13 +2172,12 @@ class HomeActivity : Activity(), PageHost {
                         append(getString(R.string.home_row_benched, EventStore.FAILS_TO_BENCH))
                     }
                 }
+                // Grey, the spec's meta class. The green was ours: a green-dominance pass over his
+                // five references returns no green pixels at all.
                 setTextColor(
                     getColor(
-                        when {
-                            row.benched -> dev.glasskit.R.color.amber
-                            row.pathTaught -> dev.glasskit.R.color.emerald_light
-                            else -> dev.glasskit.R.color.secondary
-                        }
+                        if (row.benched) dev.glasskit.R.color.amber
+                        else dev.glasskit.R.color.secondary
                     )
                 )
                 IosTypography.apply(this, Style.CAPTION)
@@ -2208,6 +2216,24 @@ class HomeActivity : Activity(), PageHost {
             )
         }
         line.addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        // The cover, on the trailing edge - the reference's side. Whether the row has one is a
+        // file stat, remembered per event for the life of this window; the picture itself is
+        // decoded on a worker and set when it arrives, so a list of twenty events costs twenty
+        // stats once and no decode on the main thread at all.
+        if (hasCover(row.id)) {
+            val cover = android.widget.ImageView(this).apply {
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                clipToOutline = true
+                outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(10).toFloat()
+                    setColor(0x00000000)
+                }
+                layoutParams = LinearLayout.LayoutParams(dp(50), dp(39)).apply { marginEnd = dp(10) }
+            }
+            line.addView(cover)
+            loadCoverInto(cover, row.id)
+        }
 
         // The row's own affordance, never an add: a play mark to run this event, and a chevron
         // that turns over to say whether the detail under it is open. A row with nothing taught
