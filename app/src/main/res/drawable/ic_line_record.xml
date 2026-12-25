@@ -7,12 +7,12 @@
     android:viewportHeight="24">
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#FFFFFFFF"
+        android:strokeColor="@color/label"
         android:strokeWidth="1.6"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
         android:pathData="M12,12m-8.2,0a8.2,8.2 0 1 1,16.4 0a8.2,8.2 0 1 1,-16.4 0" />
     <path
-        android:fillColor="#FFFFFFFF"
+        android:fillColor="@color/label"
         android:pathData="M12,12m-3.4,0a3.4,3.4 0 1 1,6.8 0a3.4,3.4 0 1 1,-6.8 0" />
 </vector>

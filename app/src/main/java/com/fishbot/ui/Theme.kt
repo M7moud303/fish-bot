@@ -26,4 +26,26 @@ object Theme {
 
     /** The stored choice, for the settings row that sets it. */
     fun stored(context: Context): String = BotConfigLoader.load(context).theme
+
+    /**
+     * The base context every screen is built on, with the night flag the stored key asks for.
+     *
+     * This is the mechanism behind the whole theme: the colours live in resources, and resources
+     * follow the configuration's night flag, so one override here flips every colour in the app -
+     * including the ones inside the kit, which no call-site sweep can reach. A forced choice
+     * overrides the phone's; "auto" leaves the phone's own setting alone.
+     *
+     * The key is read straight from the config file on disk, not from anything a page sets, so the
+     * first frame is already the right theme - an app that flashes night and then corrects itself
+     * on a light phone is the kind of thing he notices on the first launch.
+     */
+    fun wrap(base: Context): Context {
+        val choice = BotConfigLoader.load(base).theme
+        if (choice == BotConfig.THEME_AUTO) return base
+        val config = Configuration(base.resources.configuration)
+        val night = choice == BotConfig.THEME_NIGHT
+        config.uiMode = (config.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+            (if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO)
+        return base.createConfigurationContext(config)
+    }
 }

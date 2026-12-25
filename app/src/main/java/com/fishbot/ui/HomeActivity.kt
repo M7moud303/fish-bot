@@ -42,6 +42,14 @@ private const val GOLD_GLASS_TINT = 130
 
 class HomeActivity : Activity(), PageHost {
 
+    /**
+     * Every screen is built on the context the theme asks for: one night flag, set before anything
+     * is inflated, so the first frame is already the right theme.
+     */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(Theme.wrap(newBase))
+    }
+
     // The deck's pages ask the window for the few things a page cannot do itself.
     override val activity: Activity get() = this
 

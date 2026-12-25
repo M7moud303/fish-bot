@@ -12,6 +12,14 @@ import android.os.Bundle
  */
 class BrowseActivity : Activity(), PageHost {
 
+    /**
+     * Every screen is built on the context the theme asks for: one night flag, set before anything
+     * is inflated, so the first frame is already the right theme.
+     */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(Theme.wrap(newBase))
+    }
+
     private var page: BrowsePage? = null
     private var drag: SheetDrag? = null
 

@@ -16,6 +16,14 @@ import android.widget.FrameLayout
  */
 class MainActivity : Activity() {
 
+    /**
+     * Every screen is built on the context the theme asks for: one night flag, set before anything
+     * is inflated, so the first frame is already the right theme.
+     */
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(Theme.wrap(newBase))
+    }
+
     private lateinit var page: SettingsPage
 
     override fun onCreate(savedInstanceState: Bundle?) {
