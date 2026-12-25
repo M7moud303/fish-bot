@@ -184,10 +184,15 @@ object EdgeToEdge {
                 builtForH = height
                 // A lifted mist, not a black band: on a page this close to black a dark strip
                 // cannot read as fog at all. #1A1A22 at 80% at the very edge, gone by the inner end.
+                // The mist is the page's own colour: a night wash over a light page is a dark
+                // band, which is what this was in daylight.
+                val mist = if (Surface.day) 0xF3F4F6 else 0x1A1A22
+                val near = (0xCC shl 24) or mist
+                val far = (0x66 shl 24) or mist
                 val colors = if (topEdge) {
-                    intArrayOf(0xCC1A1A22.toInt(), 0x661A1A22, Color.TRANSPARENT)
+                    intArrayOf(near, far, Color.TRANSPARENT)
                 } else {
-                    intArrayOf(Color.TRANSPARENT, 0x661A1A22, 0xCC1A1A22.toInt())
+                    intArrayOf(Color.TRANSPARENT, far, near)
                 }
                 paint.shader = android.graphics.LinearGradient(
                     0f, 0f, 0f, h,
