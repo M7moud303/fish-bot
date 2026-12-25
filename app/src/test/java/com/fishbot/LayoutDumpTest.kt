@@ -13,6 +13,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import com.fishbot.render.Render
 
 /**
  * Writes the home page's real layout numbers - position, size, corner where the view carries one -
@@ -95,14 +96,13 @@ class LayoutDumpTest {
                 }
             }
         }
-        File("/tmp/render").mkdirs()
-        File("/tmp/render/layout-home.tsv").writeText(out.toString())
+        Render.file("layout-home.tsv").writeText(out.toString())
         // Every element, not every block: the diagram is drawn from this file, so each switch cell,
         // each event row and each label is in it with the Arabic text it draws.
         val deep = StringBuilder()
         deep.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
         if (column != null) walkDeep(deep, column, "home", 0, "", d, column.left, column.top)
-        File("/tmp/render/layout-home-deep.tsv").writeText(deep.toString())
+        Render.file("layout-home-deep.tsv").writeText(deep.toString())
 
         // The same page with «متقدم» open, so the card's contents are measured rather than described.
         run {
@@ -124,7 +124,7 @@ class LayoutDumpTest {
             if (openColumn != null) {
                 walkDeep(adv, openColumn, "home-advanced", 0, "", d, openColumn.left, openColumn.top)
             }
-            File("/tmp/render/layout-home-advanced.tsv").writeText(adv.toString())
+            Render.file("layout-home-advanced.tsv").writeText(adv.toString())
             open.finish()
         }
 
@@ -161,7 +161,7 @@ class LayoutDumpTest {
         // header is «الأحداث (3)», so that cannot be in the list.
         val homeOnly = listOf("أوتوبايليت", "اللي البوت شايفه", "الصور المسجلة")
         check(homeOnly.none { it in texts }) { "$name read the home page, not the $name screen" }
-        File("/tmp/render/layout-$name-deep.tsv").writeText(out.toString())
+        Render.file("layout-$name-deep.tsv").writeText(out.toString())
     }
 
     /**

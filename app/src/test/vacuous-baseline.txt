@@ -1,0 +1,26 @@
+# Test classes that declare @Test and cannot fail: they draw a page or print a number, and a human
+# looks at the output. This is a record, not an approval.
+#
+# Nothing may be added here. A class leaves the list the moment it asserts something, and
+# SuiteHygieneTest fails until the line is deleted, so the list only ever shrinks.
+BrowseTest
+BubblePanelTest
+BubblePreviewTest
+BubbleTest
+DeckAloneTest
+DeckDriftTest
+DeckHangTest
+DeckStepTest
+DeckTimeTest
+DialogShotsTest
+EventsListTest
+FrameCostTest
+MotionTest
+PanelGeometryTest
+RadiusTest
+ShotDeckTest
+ShotGoldTest
+ShotHomeTest
+ShotSwitchTest
+ShotTest
+TreeDumpTest
