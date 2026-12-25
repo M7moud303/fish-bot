@@ -9,6 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.time.Duration
 
 /**
  * The deck survives a rebuilt window.
@@ -23,11 +24,17 @@ import org.robolectric.shadows.ShadowLooper
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class DeckRestoreTest {
 
+    /**
+     * A bounded idle, never an unbounded one: a page with a reposting runnable makes an unbounded
+     * idle run forever, which is how a test hangs on any box rather than failing.
+     */
+    private fun settle() = ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(300))
+
     private fun deckOf() = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
         .setup().get().also {
-            ShadowLooper.idleMainLooper()
+            settle()
             it.buildSettingsForTest()
-            ShadowLooper.idleMainLooper()
+            settle()
         }
 
     @Test
@@ -85,15 +92,15 @@ class DeckRestoreTest {
     fun aRecreatedWindowComesBackOnTheSamePage() {
         com.fishbot.ui.PageTransition.enabled = false
         val controller = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup()
-        ShadowLooper.idleMainLooper()
+        settle()
         controller.get().buildSettingsForTest()
-        ShadowLooper.idleMainLooper()
+        settle()
         controller.get().deckForTest()!!.restore(1)
 
         controller.recreate()
-        ShadowLooper.idleMainLooper()
+        settle()
         controller.get().buildSettingsForTest()
-        ShadowLooper.idleMainLooper()
+        settle()
 
         val deck = controller.get().deckForTest()!!
         assertEquals("the rebuilt window is on the page it was on", 1, deck.currentPage)

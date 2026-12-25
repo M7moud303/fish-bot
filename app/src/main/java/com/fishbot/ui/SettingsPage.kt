@@ -146,7 +146,10 @@ class SettingsPage(
     private val ticker = object : Runnable {
         override fun run() {
             refresh()
-            handler.postDelayed(this, 1000)
+            // Only while there is something live to show. A ticker that always reposts keeps the
+            // main thread - and any test looper - busy forever with nothing to say; the page's own
+            // open/close events post it again the moment a run starts.
+            if (CaptureService.running) handler.postDelayed(this, 1000)
         }
     }
 
