@@ -877,9 +877,6 @@ class HomeActivity : Activity(), PageHost {
         }
         badgeRow.addView(wordmark)
         badgeRow.addView(stopMark)
-        // The digits move up off the centre line and the counts take the space under them: the
-        // banner is 76dp, so there is room for both without either one crowding the gold.
-        badgeRow.translationY = -dp(9).toFloat()
         // The capsule widens to say what the bot is doing, the way the island does: 303 alone at
         // rest, 303 plus one live word while it works. The tap stays the capture control.
         liveLabel = TextView(this).apply {
@@ -944,10 +941,9 @@ class HomeActivity : Activity(), PageHost {
         badge.addView(countsRow)
         // The card is a slab: its face is half a thickness above the view's centre, so content
         // centred in the view sits low on the face. The digits move up by that half thickness and
-        // by another 8dp: 14dp lower than they sat before today's attempts («٣٠٣ عايزه تنزل تحت
-        // شويه»). At 14dp up they crowd the strip's own count - the "10" of خطوات lands under the
-        // numeral's tail - so 8dp is as low as the digits can go in a 76dp card and still leave
-        // air between them and the strip.
+        // by another 8dp, which is 14dp lower than they sat before today's attempts («٣٠٣ عايزه
+        // تنزل تحت شويه»). The card draws at 112dp, so 8dp leaves gold above the digits and a gap
+        // under them before the strip; at 14dp up the strip's count landed under the numeral's tail.
         badgeRow.translationY = -dp(8) - GoldPlate.contentShiftPx(resources.displayMetrics.density)
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
