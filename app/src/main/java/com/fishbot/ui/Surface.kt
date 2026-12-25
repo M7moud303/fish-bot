@@ -312,7 +312,11 @@ object Surface {
         radiusDp: Float = CARD_RADIUS_DP
     ): Drawable {
         val d = context.resources.displayMetrics.density
-        return RowDrawable(fill, fill, radiusDp * d, 0x3DFFFFFF, RIM_BOTTOM, d * 1.0f, 0x24FFFFFF)
+        return RowDrawable(
+            fill, fill, radiusDp * d, 0x3DFFFFFF, RIM_BOTTOM, d * 1.0f, 0x24FFFFFF,
+            // The night floor, passed rather than looked up: the bubble must not move with the page.
+            floor = 0xFF14171C.toInt()
+        )
     }
 
     private fun material(

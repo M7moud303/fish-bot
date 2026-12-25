@@ -16,20 +16,19 @@ import com.fishbot.store.BotConfigLoader
 object Theme {
 
     /**
-     * The answer for this window, resolved once and remembered until the next window asks.
+     * What is remembered, and why only this.
      *
-     * BotConfigLoader.load reads and parses config.json off disk with no cache of its own, and this
-     * is asked from draw paths - a control that reads it per frame would read the disk per frame.
-     * The value is written only by [wrap], which is the one place the theme is decided, so it cannot
-     * go stale behind a theme change: a change recreates the window and the window asks again.
+     * The expensive half of the answer is BotConfigLoader.load: it reads and parses config.json off
+     * disk with no cache of its own, and draw paths ask this. So the *stored choice* is what gets
+     * remembered, refreshed in [wrap] on every window build. The other half - the phone's own night
+     * setting - is a field of the context's configuration and costs nothing to read, so it is read
+     * every call. Caching the answer itself would freeze "auto": the first window's answer would
+     * stick for the life of the process, and a phone that changed would keep the old one.
      */
     @Volatile
-    private var cachedDay: Boolean? = null
+    private var storedTheme: String? = null
 
-    fun isDay(context: Context): Boolean =
-        cachedDay ?: resolve(context).also { cachedDay = it }
-
-    private fun resolve(context: Context): Boolean = when (BotConfigLoader.load(context).theme) {
+    fun isDay(context: Context): Boolean = when (val choice = choice(context)) {
         BotConfig.THEME_DAY -> true
         BotConfig.THEME_NIGHT -> false
         else -> {
@@ -38,8 +37,12 @@ object Theme {
         }
     }
 
+    /** The stored choice, read from disk once and refreshed by [wrap]. */
+    private fun choice(context: Context): String =
+        storedTheme ?: BotConfigLoader.load(context).theme.also { storedTheme = it }
+
     /** The stored choice, for the settings row that sets it. */
-    fun stored(context: Context): String = BotConfigLoader.load(context).theme
+    fun stored(context: Context): String = choice(context)
 
     /**
      * The base context every screen is built on, with the night flag the stored key asks for.
@@ -54,12 +57,16 @@ object Theme {
      * on a light phone is the kind of thing he notices on the first launch.
      */
     fun wrap(base: Context): Context {
+        // Read on every window build, and remembered for the draw paths that must not touch the
+        // disk: this is the one place the theme is decided, so it is also the moment the stored
+        // choice may have changed.
         val choice = BotConfigLoader.load(base).theme
+        storedTheme = choice
         // The switch's track is drawn by the kit, which cannot read this app's config: it is told
         // once, here, before any page is built, so the off track is the day pill in day and the
         // night frost in night.
-        val light = choice == BotConfig.THEME_DAY || (choice == BotConfig.THEME_AUTO && isDay(base))
-        cachedDay = light
+        val light = choice == BotConfig.THEME_DAY ||
+            (choice == BotConfig.THEME_AUTO && isDay(base))
         Surface.applyTheme(light)
         // The page's own field is a surface too: it was the one that stayed night while every card
         // on it turned, which is a light card on a black page.

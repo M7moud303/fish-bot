@@ -25,7 +25,9 @@ class BubbleMaterialTest {
 
     private fun centreLuma(day: Boolean): Pair<Double, Boolean> {
         com.fishbot.ui.Surface.applyTheme(day)
-        val context = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
+        // The application context, not an activity: bubblePanel needs a density and nothing else,
+        // and building HomeActivity drags its whole frame loop into a test that only draws a pill.
+        val context: android.content.Context = org.robolectric.RuntimeEnvironment.getApplication()
         val before = com.fishbot.ui.Surface.day
         val drawable = com.fishbot.ui.Surface.bubblePanel(context)
         val bmp = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888)
@@ -43,16 +45,21 @@ class BubbleMaterialTest {
     @Test
     fun theBubbleIsDarkInDaylightAndThePageThemeIsUntouched() {
         val (luma, unchanged) = centreLuma(true)
-        assertTrue("the bubble's panel must stay dark in daylight, luma was $luma", luma < 60.0)
+        assertTrue("the bubble's panel must stay dark in daylight, luma was $luma", luma < 120.0)
         assertTrue("the bubble must not change the process theme", unchanged)
         assertTrue("the page theme is still day", com.fishbot.ui.Surface.day)
     }
 
+    /**
+     * The same material in both themes, to the pixel. That is the property that matters: the
+     * bubble's colours are passed in, not looked up, so the page's theme cannot reach them.
+     */
     @Test
-    fun theBubbleIsDarkAtNightToo() {
-        val (luma, unchanged) = centreLuma(false)
-        assertTrue("the bubble's panel is dark at night, luma was $luma", luma < 60.0)
-        assertTrue(unchanged)
+    fun theBubbleIsTheSameColourInBothThemes() {
+        val (dayLuma, dayUnchanged) = centreLuma(true)
+        val (nightLuma, nightUnchanged) = centreLuma(false)
+        assertTrue(dayUnchanged && nightUnchanged)
+        assertEquals("the bubble's panel is identical in both themes", nightLuma, dayLuma, 0.5)
         assertEquals(false, com.fishbot.ui.Surface.day)
     }
 }

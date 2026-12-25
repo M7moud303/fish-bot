@@ -146,10 +146,12 @@ class SettingsPage(
     private val ticker = object : Runnable {
         override fun run() {
             refresh()
-            // Only while there is something live to show. A ticker that always reposts keeps the
-            // main thread - and any test looper - busy forever with nothing to say; the page's own
-            // open/close events post it again the moment a run starts.
-            if (CaptureService.running) handler.postDelayed(this, 1000)
+            // Unconditional, always. Gating this on a running capture stopped the ticker for good:
+            // the page is built before any run starts, so it fired once, saw nothing running and
+            // was never posted again - the live panel froze for the whole session. The cost is
+            // handled where it belongs, in setTextIfChanged, and a test that cannot drain a
+            // reposting runnable uses a bounded idle instead of changing the app.
+            handler.postDelayed(this, 1000)
         }
     }
 

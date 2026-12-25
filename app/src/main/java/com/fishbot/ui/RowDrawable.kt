@@ -114,7 +114,12 @@ class RowDrawable(
     private val radiusFraction: Float = 0f,
     private val maxRadiusPx: Float = Float.MAX_VALUE,
     /** A floor for the proportion, when a caller wants one. */
-    private val minRadiusPx: Float = 0f
+    private val minRadiusPx: Float = 0f,
+    /**
+     * The opaque floor under the material, or 0 to follow the theme. A caller that must not move
+     * with the page theme - the floating bubble, which is dark over any game - passes its own.
+     */
+    private val floor: Int = 0
 ) : Drawable() {
 
     private val rect = RectF()
@@ -336,7 +341,11 @@ class RowDrawable(
         // frame before the first one - the card had no floor and its translucent fill let the page's
         // own warm radial through. That is the pale bottom-left corner: the field, seen through the
         // card, not painted by it. Now no state of the capture can make a card a window.
-        glassFloor.color = if (Surface.day) DAY_GLASS_FLOOR else GLASS_FLOOR
+        glassFloor.color = when {
+            floor != 0 -> floor
+            Surface.day -> DAY_GLASS_FLOOR
+            else -> GLASS_FLOOR
+        }
         canvas.drawPath(shape(), glassFloor)
         if (!DrawCost.rowSlice) return
         val page = glassPage ?: resolveGlass() ?: return
