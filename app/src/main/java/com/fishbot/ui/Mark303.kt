@@ -80,7 +80,11 @@ object Mark303 {
         box.addView(
             TextView(activity).apply {
                 text = "303"
-                setTextColor(0xFFF7E3AE.toInt())
+                // The numeral is the ink on the gold: cream in the night card, #3A2C0E in daylight,
+                // where cream on gold reads as a highlight rather than as a number.
+                setTextColor(
+                    if (Theme.isDay(activity)) 0xFF3A2C0E.toInt() else 0xFFF7E3AE.toInt()
+                )
                 // The home badge's digits, value for value, including the tight shadow that keeps
                 // them above the metal instead of in it.
                 setShadowLayer(2.5f * density, 0f, 1f * density, 0xCC000000.toInt())

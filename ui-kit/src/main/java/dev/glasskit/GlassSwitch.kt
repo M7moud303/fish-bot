@@ -130,8 +130,19 @@ class GlassSwitch @JvmOverloads constructor(
         // card's face and never brighter than the card's own metal.
         // The on-track is the locked gold, #BE9335, with its own darker underside so the pill still
         // turns away from the light; the off-track is untouched.
-        val top: Int = if (on) 0xF2BE9335.toInt() else 0x2EFFFFFF
-        val bottom: Int = if (on) 0xF29A7429.toInt() else 0x14FFFFFF
+        // Daylight: the off track is a light grey pill with its own rim, and the on track is the
+        // lighter gold. The night off-track is a white frost, which on a light page is invisible -
+        // the knob would be a white disc on the card.
+        val top: Int = when {
+            on -> if (dayMode) 0xF2BE9335.toInt() else 0xF2BE9335.toInt()
+            dayMode -> 0xFFECEFF3.toInt()
+            else -> 0x2EFFFFFF
+        }
+        val bottom: Int = when {
+            on -> 0xF29A7429.toInt()
+            dayMode -> 0xFFE3E7EC.toInt()
+            else -> 0x14FFFFFF
+        }
         trackPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(top, bottom),
@@ -141,6 +152,7 @@ class GlassSwitch @JvmOverloads constructor(
         rimPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
             if (checkedState) intArrayOf(0xCC9C8446.toInt(), 0x66503C12.toInt(), 0x999C8446.toInt())
+            else if (dayMode) intArrayOf(0xFFB9BFC8.toInt(), 0xFFB9BFC8.toInt(), 0xFFB9BFC8.toInt())
             else intArrayOf(0xAFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF),
             floatArrayOf(0f, 0.5f, 1f),
             android.graphics.Shader.TileMode.CLAMP
@@ -208,6 +220,16 @@ class GlassSwitch @JvmOverloads constructor(
     }
 
     private companion object {
+        /**
+         * The switch in the theme the app is wearing.
+         *
+         * Set once from the theme before anything is built: the night off-track is a white frost
+         * and the day off-track is a light grey pill with its own rim, and a white frost on a light
+         * page is a knob with no track under it.
+         */
+        @Volatile
+        var dayMode: Boolean = false
+
         // White frost, two depths: off is a light frost, on is the hard frosted white he asked for.
         /** The one size and the one travel time every toggle in the app shares. */
         // Width only: the capsule got shorter, the height and the round thumb stayed as they were.
