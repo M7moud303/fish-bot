@@ -28,10 +28,35 @@ class LayoutDumpTest {
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         if (AccountStore.count(app) == 0) AccountStore.add(app)
         GameProfiles.load(app)
+        // The same three events the render harness teaches, so the page this dump measures is the
+        // page he is looking at and not the empty state, which has three blocks and no events.
+        fun seed(id: String, name: String, steps: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            if (steps > 0) {
+                com.fishbot.store.EventRows.saveSteps(
+                    app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                    (0 until steps).map { i ->
+                        com.fishbot.record.EventRecorder.Step("$id-step-$i", null, 1)
+                    }
+                )
+            }
+        }
+        seed("shot-full", "حدث كامل", 7)
+        seed("shot-half", "حدث نصفه", 6)
+        seed("shot-none", "حدث من غير مسار", 0)
+        com.fishbot.ui.PageTransition.enabled = false
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
         val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
             .create().start().get()
         val decor = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, 1080, 1920)
+        Thread.sleep(800)
+        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+            .idleFor(java.time.Duration.ofMillis(400))
         decor.measure(
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
@@ -48,8 +73,9 @@ class LayoutDumpTest {
             for (i in 0 until column.childCount) {
                 val v = column.getChildAt(i)
                 if (v.visibility != View.VISIBLE) continue
-                val loc = IntArray(2)
-                v.getLocationInWindow(loc)
+                // top/left are the laid-out offsets inside the column; getLocationInWindow is 0 in
+                // the harness because nothing is attached to a real window.
+                val loc = intArrayOf(v.left, v.top)
                 out.append(
                     "block\t$i\t${v.javaClass.simpleName}\t" +
                         "${fmt(loc[0] / d)}\t${fmt(loc[1] / d)}\t${fmt(v.width / d)}\t${fmt(v.height / d)}\t" +
@@ -60,8 +86,7 @@ class LayoutDumpTest {
                     for (j in 0 until v.childCount) {
                         val c = v.getChildAt(j)
                         if (c.visibility != View.VISIBLE || c.height == 0) continue
-                        val l2 = IntArray(2)
-                        c.getLocationInWindow(l2)
+                        val l2 = intArrayOf(v.left + c.left, v.top + c.top)
                         out.append(
                             "child\t$i.$j\t${c.javaClass.simpleName}\t" +
                                 "${fmt(l2[0] / d)}\t${fmt(l2[1] / d)}\t${fmt(c.width / d)}\t${fmt(c.height / d)}\n"
