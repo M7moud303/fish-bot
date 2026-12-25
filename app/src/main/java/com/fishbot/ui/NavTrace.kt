@@ -56,6 +56,26 @@ object NavTrace {
         val callNs: Long = System.nanoTime()
         var resumeNs: Long = 0L
         var settleNs: Long = 0L
+
+        /**
+         * The rate this move is running at, from the gaps it has already seen.
+         *
+         * It starts as the display's and becomes the move's own on the second frame: the first gap
+         * is the first evidence there is, and a move that runs at another rate than the session
+         * started at is measured against the one it is actually keeping.
+         */
+        var frameMsNow: Float = frameMs
+        var dropMsNow: Long = dropMs
+        private val recentGaps = ArrayList<Long>(8)
+
+        /** One gap of this move, kept so the threshold follows the rate instead of the guess. */
+        fun observe(gapMs: Long) {
+            if (gapMs <= 0L) return
+            if (recentGaps.size == 8) recentGaps.removeAt(0)
+            recentGaps.add(gapMs)
+            frameMsNow = frameMsOf(recentGaps, frameMs)
+            dropMsNow = dropMsOf(frameMsNow)
+        }
         var entered: String = ""
         var translucent: Boolean = false
         var frames: Int = 0
@@ -94,12 +114,31 @@ object NavTrace {
         val worstGapMs: Long,
         val restarts: Int,
         /** The finger's speed at the moment it lifted, in pixels per second, or 0 for a tap. */
-        val releaseVelocity: Float
+        val releaseVelocity: Float,
+        /**
+         * How long the move waited for its own first frame, from the call to the frame it first
+         * moved on. It is the page build, not the animation, and it is the number that says so.
+         */
+        val firstFrameMs: Long = 0L
     ) {
         val atNs: Long = System.nanoTime()
 
-        /** Frames the move should have taken on this display, for the ratio in the report. */
-        val plannedFrames: Int get() = if (plannedMs <= 0L) 0 else (plannedMs / frameMs.toLong()).toInt()
+        /**
+         * The rate this move ran at: its own frames over its own time.
+         *
+         * Not the display's rate read at app start - a 260ms move planned at 120Hz is 32 frames,
+         * and the same move on a panel that settled at 60 is 15.6, so the old ratio called a
+         * perfect move half dropped.
+         */
+        fun measuredFrameMs(): Float =
+            if (frames > 1 && actualMs > 0L) actualMs.toFloat() / frames else frameMs
+
+        /** Frames the move should have taken at the rate it ran at, for the ratio in the report. */
+        val plannedFrames: Int get() {
+            if (plannedMs <= 0L) return 0
+            val per = measuredFrameMs()
+            return if (per <= 0f) 0 else (plannedMs / per.toLong()).toInt()
+        }
 
         /** The worst gaps of the move, longest first, with the frame and the position they hit. */
         var worst: List<Gap> = emptyList()
@@ -142,7 +181,8 @@ object NavTrace {
         worstGapMs: Long,
         restarts: Int,
         releaseVelocity: Float = 0f,
-        gaps: List<Gap> = emptyList()
+        gaps: List<Gap> = emptyList(),
+        firstFrameMs: Long = 0L
     ) {
         if (!enabled) return
         val step = live
@@ -155,7 +195,7 @@ object NavTrace {
         synchronized(deckMoves) {
             val move = DeckMove(
                 fromPage, toPage, source, plannedMs, actualMs, frames, worstGapMs, restarts,
-                releaseVelocity
+                releaseVelocity, firstFrameMs
             )
             move.worst = gaps.sortedByDescending { it.ms }.take(5)
             deckMoves.addLast(move)
@@ -210,6 +250,26 @@ object NavTrace {
     /** The display's own frame interval, for the report and for the ratio below. */
     @Volatile
     var frameMs: Float = 16.7f
+
+    /**
+     * The frame time a run of gaps says the move actually ran at: their median.
+     *
+     * The rate read once at install is a guess about the whole session. A panel that switches
+     * between 120 and 60, or a first frame that arrives late, turns that guess into a wrong answer
+     * for every move after it: at 120Hz a threshold of 13ms calls every ordinary 16.7ms frame a
+     * drop, and the report reads a perfect move as half dropped. The median of the gaps the move has
+     * already seen is the rate it is actually running at, and one long frame cannot move it.
+     */
+    internal fun frameMsOf(gaps: List<Long>, fallback: Float): Float {
+        if (gaps.isEmpty()) return fallback
+        val sorted = gaps.sorted()
+        val mid = sorted[sorted.size / 2]
+        return if (mid > 0L) mid.toFloat() else fallback
+    }
+
+    /** A gap is a drop when it is past one and a half frames of the rate the move is running at. */
+    internal fun dropMsOf(frameMs: Float): Long =
+        (frameMs * 1.6f).toLong().coerceAtLeast(1L)
 
     /** If no page resumes (a move that goes nowhere), the record still closes at this point. */
     private const val HARD_LIMIT_MS = 1_500L
@@ -370,7 +430,8 @@ object NavTrace {
             if (lastFrameNs != 0L) {
                 val gapMs = (frameTimeNanos - lastFrameNs) / 1_000_000L
                 step.frames++
-                if (gapMs > dropMs) step.drops++
+                step.observe(gapMs)
+                if (gapMs > step.dropMsNow) step.drops++
                 if (gapMs > step.worstGapMs) step.worstGapMs = gapMs
             }
             lastFrameNs = frameTimeNanos
@@ -566,6 +627,9 @@ object NavTrace {
         val sb = StringBuilder()
         if (m.releaseVelocity != 0f) {
             sb.append(" | throw ").append(Math.round(kotlin.math.abs(m.releaseVelocity))).append(" px/s")
+        }
+        if (m.firstFrameMs > 0L) {
+            sb.append(" | first frame ").append(m.firstFrameMs).append("ms late")
         }
         if (m.landingMs > 0L || m.landingFrameMs > 0L) {
             sb.append(" | landing ").append(m.landingMs).append("ms, next frame ")

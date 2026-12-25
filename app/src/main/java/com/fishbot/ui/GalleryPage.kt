@@ -109,7 +109,7 @@ class GalleryPage(private val host: PageHost) :
     ) {
         if (closing || host.activity.isFinishing) return
         closing = true
-        NavTrace.begin("رجوع", source, 280, "nav_pop 280")
+        NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop")
         // Nothing to override: the window has no animation of its own (Theme.FishBot.Pushed), so
         // the gallery is gone when the window finishes instead of sliding out over a black frame.
         host.closePage()

@@ -29,10 +29,10 @@ object PageTransition {
     const val ENTER_MS: Long = 280L
 
     /** The window's own move in: it rises from the bottom edge. */
-    private const val RISE_MS = 280f
+    const val RISE_MS: Long = 280L
 
     /** The window's own move out: it goes back down the way it came. */
-    private const val DROP_MS = 200f
+    const val DROP_MS: Long = 200L
 
     /** Off in the render harness, where a page is drawn the moment it is built. */
     @JvmField
@@ -86,7 +86,7 @@ object PageTransition {
                 if (height <= 0f) return
                 v.removeOnLayoutChangeListener(this)
                 v.translationY = height
-                driveY(v, height, 0f, RISE_MS) {}
+                driveY(v, height, 0f, RISE_MS.toFloat()) {}
             }
         }
         page.addOnLayoutChangeListener(start)
@@ -94,7 +94,7 @@ object PageTransition {
         if (page.height > 0) {
             page.removeOnLayoutChangeListener(start)
             page.translationY = page.height.toFloat()
-            driveY(page, page.height.toFloat(), 0f, RISE_MS) {}
+            driveY(page, page.height.toFloat(), 0f, RISE_MS.toFloat()) {}
         }
     }
 
@@ -119,14 +119,14 @@ object PageTransition {
                 if (height <= 0f) return
                 v.removeOnLayoutChangeListener(this)
                 v.translationY = height
-                driveY(v, height, 0f, RISE_MS) {}
+                driveY(v, height, 0f, RISE_MS.toFloat()) {}
             }
         }
         page.addOnLayoutChangeListener(start)
         if (page.height > 0) {
             page.removeOnLayoutChangeListener(start)
             page.translationY = page.height.toFloat()
-            driveY(page, page.height.toFloat(), 0f, RISE_MS) {}
+            driveY(page, page.height.toFloat(), 0f, RISE_MS.toFloat()) {}
         }
     }
 
@@ -143,7 +143,7 @@ object PageTransition {
             onDone()
             return
         }
-        driveY(page, page.translationY, page.height.toFloat(), DROP_MS, onDone)
+        driveY(page, page.translationY, page.height.toFloat(), DROP_MS.toFloat(), onDone)
     }
 
     /** A pull that was not far enough: the window springs back to its rest, the way it came. */
@@ -151,7 +151,7 @@ object PageTransition {
         val content = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
         val page = if (content != null && content.childCount > 0) content.getChildAt(0) else null
         if (page == null || page.translationY <= 0f) return
-        driveY(page, page.translationY, 0f, DROP_MS) {}
+        driveY(page, page.translationY, 0f, DROP_MS.toFloat()) {}
     }
 
     /**

@@ -202,10 +202,11 @@ class HomeActivity : Activity(), PageHost {
             onBack = { closeTopPanel() }
         )
         handleStartIntent(intent)
-        val t0 = System.nanoTime()
+        // The launch build is not timed here: it draws home with no rows yet, and refresh() only
+        // hands the load to a thread. The number that page shows is the build that renders his
+        // events, timed where that build runs - see refresh().
         build()
         refresh()
-        PageTrace.lastBuildMs = (System.nanoTime() - t0) / 1_000_000L
         UiFrames.attach()
         PageTransition.enter(this, scroll)
     }
@@ -294,7 +295,13 @@ class HomeActivity : Activity(), PageHost {
         // work to a thread it would then have to wait for.
         if (!PageTransition.enabled) {
             val loaded = try { GameProfiles.load(this); EventRows.list(this) } catch (e: Exception) { null }
-            if (loaded != null) { rows = loaded; rowsLoaded = true; build() }
+            if (loaded != null) {
+                rows = loaded
+                rowsLoaded = true
+                val at = System.nanoTime()
+                build()
+                PageTrace.lastBuildMs = (System.nanoTime() - at) / 1_000_000L
+            }
             return
         }
         io.execute {
@@ -308,7 +315,13 @@ class HomeActivity : Activity(), PageHost {
                 if (isFinishing || isDestroyed) return@post
                 rows = loaded
                 rowsLoaded = true
+                // The build that actually renders his events, timed here because this is where it
+                // runs: the launch measurement timed build() plus a refresh() that only posted the
+                // work, so it recorded an empty page from the first frame and never moved again -
+                // it could not show the build getting slower, which is the only reason it exists.
+                val at = System.nanoTime()
                 build()
+                PageTrace.lastBuildMs = (System.nanoTime() - at) / 1_000_000L
             }
         }
     }

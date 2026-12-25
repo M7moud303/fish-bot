@@ -94,7 +94,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         render()
     }
 
+    /**
+     * This page's own build, timed: the number on the page is the last real build, and this is the
+     * one that renders what he sees on the tree.
+     */
     private fun render() {
+        val buildAt = System.nanoTime()
+        renderBody()
+        PageTrace.lastBuildMs = (System.nanoTime() - buildAt) / 1_000_000L
+    }
+
+    private fun renderBody() {
         root.removeAllViews()
         // Accounts are cancelled: the page that listed them is never shown, whatever asks for it.
         // The browse page now opens straight on the events of the one account.
@@ -1185,7 +1195,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // window has no animation of its own (Theme.FishBot.Pushed), so the page is gone when the
         // window finishes rather than sliding out over a black frame.
         if (!host.inDeck) {
-            NavTrace.begin("رجوع", source, 280, "nav_pop 280")
+            NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop")
             host.closePage()
             return
         }

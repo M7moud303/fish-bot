@@ -162,6 +162,9 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     var lastSettleWorstGapMs = 0L
         private set
     var lastSettleRestarts = 0
+
+    /** How long the last move waited for its own first frame: the page build, not the animation. */
+    var lastSettleFirstFrameMs = 0L
         private set
 
     init {
@@ -465,7 +468,13 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         val slope: Double = if (width > 0) {
             (releaseVelocity / 1000.0 / width.toDouble()).coerceIn(-cap, cap)
         } else 0.0
-        val start = clock()
+        // The call, and then the move's own zero: the first frame it actually ran on. Taking the
+        // zero here instead meant a first frame that arrived 100ms late started the page a third of
+        // the way across, so a slow build did not delay the move - it deleted the beginning of it,
+        // and actualMs still reported the planned time so the record could not say so.
+        val calledAt = clock()
+        var begin = -1L
+        var firstFrameMs = 0L
         var frames = 0
         var lastFrame = 0L
         var worstGap = 0L
@@ -494,7 +503,11 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                 }
                 lastFrame = now
                 frames++
-                val t = ((now - start) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
+                if (begin < 0L) {
+                    begin = now
+                    firstFrameMs = ((begin - calledAt) / 1_000_000L).coerceAtLeast(0L)
+                }
+                val t = progressAt(now, begin, ms)
                 // Cubic from the release speed to rest. With no release speed it opens at zero and
                 // closes at zero - no kick either end.
                 val curved = curveAt(from, to, slope, ms, t)
@@ -509,7 +522,10 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                     settling = null
                     settleTarget = null
                     setPos(to)
-                    lastSettleMs = (clock() - start) / 1_000_000L
+                    // The move's own time, from its first frame: the wait for that frame is its own
+                    // number, recorded beside it, because it names the page build and not the move.
+                    lastSettleMs = (clock() - begin) / 1_000_000L
+                    lastSettleFirstFrameMs = firstFrameMs
                     lastSettleFrames = frames
                     lastSettleWorstGapMs = worstGap
                     lastSettleRestarts = restarts
@@ -526,7 +542,8 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                         worstGapMs = worstGap,
                         restarts = restarts,
                         releaseVelocity = releaseVelocity,
-                        gaps = gaps
+                        gaps = gaps,
+                        firstFrameMs = firstFrameMs
                     )
                     // What the landing costs, measured around the host's own work: a clean settle
                     // followed by a 25ms rebuild is a stutter he feels on a move the record would
@@ -695,6 +712,17 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     val showingSettings: Boolean get() = pos > 0f
 
     companion object {
+
+        /**
+         * Where in a move a frame lands, with the move's first frame as its zero.
+         *
+         * Pure, so the one thing that went wrong here can be tested without a deck: a move whose
+         * first frame arrives 100ms late is at the start of its curve, not a third of the way along.
+         */
+        fun progressAt(nowNs: Long, firstFrameNs: Long, ms: Long): Double {
+            if (ms <= 0L || firstFrameNs < 0L) return 0.0
+            return ((nowNs - firstFrameNs) / 1_000_000.0 / ms).coerceIn(0.0, 1.0)
+        }
 
         /** How far a drag must be carried before letting go completes the move. */
         const val THRESHOLD = 0.35f
