@@ -44,15 +44,22 @@ class SettingsPreviewLifecycleTest {
     }
 
     @Test
-    fun theSettingsPageAsksForThePreviewWhileItIsUp() {
+    fun theDeckRestingOnHomeDoesNotWantThePreview() {
         val (_, a) = home()
         assertNotNull(a.deckForTest())
-        assertTrue("the live preview is what the page was resumed for", CaptureService.isPreviewWanted())
+        // The page is built on the first frame, while home is the page he is looking at. Nothing is
+        // looking at the preview then, so the service must not be writing it.
+        assertFalse(
+            "built is not live: nothing is on the settings page yet",
+            CaptureService.isPreviewWanted()
+        )
     }
 
     @Test
     fun goingToTheBackgroundStopsThePreview() {
-        val (controller, _) = home()
+        val (controller, a) = home()
+        a.deckForTest()!!.onSettled?.invoke(1)
+        assertTrue("resting on settings, so the preview is on to be stopped", CaptureService.isPreviewWanted())
         controller.pause()
         assertFalse(
             "the service must not keep writing last.jpg behind a backgrounded app",
@@ -64,7 +71,9 @@ class SettingsPreviewLifecycleTest {
     fun leavingForADeeperPageStopsThePreviewAndComingBackStartsIt() {
         val (_, a) = home()
         val deck = a.deckForTest()!!
-        // The landing the deck reports, which is what HomeActivity listens to.
+        // The landings the deck reports, which is what HomeActivity listens to.
+        deck.onSettled?.invoke(1)
+        assertTrue("resting on settings, so the preview is wanted", CaptureService.isPreviewWanted())
         deck.onSettled?.invoke(2)
         assertFalse("a page above settings means nothing is looking at the preview", CaptureService.isPreviewWanted())
         deck.onSettled?.invoke(1)

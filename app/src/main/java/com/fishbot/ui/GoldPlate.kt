@@ -445,21 +445,26 @@ class GoldPlate(
         // No slab in daylight: the band is the card's dark side face, and on a white page it ran
         // flat under the rounded corner and read as a rim that did not follow the card. Day
         // separates by the card's own outline.
-        val slabSave = if (Surface.day) -1 else canvas.save()
-        // The strip is the slab's own shape intersected with the band, so it ends exactly on the
-        // card's curve and cannot pass the corners: a rect drawn inside a path clip bled at the
-        // bottom corners, which is what flared there at 2x.
-        bandRect.set(rect.left, faceRect.bottom, rect.right, rect.bottom)
-        bandPath.reset()
-        bandShape.reset()
-        bandShape.addRect(bandRect, Path.Direction.CW)
-        bandPath.op(shape, bandShape, Path.Op.INTERSECT)
-        canvas.clipPath(bandPath)
-        drawSide(canvas)
-        // No metal line along the bottom. There was one, and it read as a second bright rule with a
-        // gradient between it and the face's own edge - a bevel, not a side. The strip's own
-        // gradient is the last thing before the page now.
-        if (slabSave >= 0) canvas.restoreToCount(slabSave)
+        // The save is unconditional and only drawSide is skipped in day: taking the save but
+        // skipping the restore left the canvas clipped to a few-dp band, so the face and the rim
+        // drew inside it and the clip leaked onto whatever drew next.
+        val slabSave = canvas.save()
+        if (!Surface.day) {
+            // The strip is the slab's own shape intersected with the band, so it ends exactly on
+            // the card's curve and cannot pass the corners: a rect drawn inside a path clip bled at
+            // the bottom corners, which is what flared there at 2x.
+            bandRect.set(rect.left, faceRect.bottom, rect.right, rect.bottom)
+            bandPath.reset()
+            bandShape.reset()
+            bandShape.addRect(bandRect, Path.Direction.CW)
+            bandPath.op(shape, bandShape, Path.Op.INTERSECT)
+            canvas.clipPath(bandPath)
+            drawSide(canvas)
+            // No metal line along the bottom. There was one, and it read as a second bright rule
+            // with a gradient between it and the face's own edge - a bevel, not a side. The strip's
+            // own gradient is the last thing before the page now.
+        }
+        canvas.restoreToCount(slabSave)
 
         // The face on top, clipped to its own shape. One light direction: the face is lit from
         // above, so its top edge catches the metal and its side turns away below it.

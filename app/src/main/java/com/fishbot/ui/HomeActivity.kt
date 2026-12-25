@@ -1450,11 +1450,6 @@ class HomeActivity : Activity(), PageHost {
         settingsPage = page
         page.hostedInDeck = true
         page.start(d.settingsSlot)
-        // The page is started and then resumed, the way the standalone window does it in onResume:
-        // the live ticker is only ever posted from resume(), so without this the state card and the
-        // live numbers held their build values for the whole session. Through setSettingsLive, so
-        // the flag that decides whether it is ever paused is set with it.
-        setSettingsLive(true)
         d.markReady()
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
@@ -1475,6 +1470,13 @@ class HomeActivity : Activity(), PageHost {
             d.restore(pendingDeckPage)
             pendingDeckPage = 0
         }
+        // Live only if the deck is actually resting on settings. The page is built on the first
+        // frame, while home is still the page he is looking at, so resuming it here would ask the
+        // capture service for the preview and start its ticker for a page nobody is on - the cost
+        // pause() exists to stop, just earlier. Every later rest decides the same way, and a restore
+        // that comes back on settings is a rest too: it sets the position directly and never reports
+        // a settle, which is why this is read after it rather than from a callback.
+        setSettingsLive(d.pos == 1f)
     }
 
     /**
