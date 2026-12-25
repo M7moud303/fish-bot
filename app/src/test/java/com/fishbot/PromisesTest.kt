@@ -123,11 +123,16 @@ class PromisesTest {
     // ---- 3. the delete button ------------------------------------------------------------------
 
     /**
-     * Promise: the row's امسح removes the row (store/EventRows.kt:195).
+     * Promise: the row's امسح removes the row (store/EventRows.kt:375).
      *
-     * Ledger: S4. Expected today: RED. `remove` deletes the account copy; `write` also put a copy
-     * in the shared folder and `list` reads that folder first, so the row he deleted is still there
-     * on the next open.
+     * Ledger: S4 - closed, and the defect was real when it was written: `remove` deleted only the
+     * account copy while `write` also left one in the shared folder, and `list` reads that folder
+     * first, so the row he deleted came straight back. `remove` now deletes the account copy, the
+     * shared copy and the catalogue entry that names the event.
+     *
+     * This test is what keeps it doing all three, and it is worth knowing how: teaching writes both
+     * copies, so the row it removes exists twice and once in the catalogue. It asserts the row is
+     * in the list, removes it, and asserts it is not there on the next open.
      */
     @Test
     fun deleteDeletesTheRow() {
@@ -143,12 +148,18 @@ class PromisesTest {
     // ---- 4. rename -----------------------------------------------------------------------------
 
     /**
-     * Promise: renaming a row is a rename (store/EventRows.kt:160).
+     * Promise: renaming a row is a rename (store/EventRows.kt:256).
      *
-     * Ledger: S5. Expected today: RED. A row that is only in the shared folder (which is where
-     * every row lands after the migration, and where a row taught on another account lives) is not
-     * found by `get`, so `rename` writes a fresh stub with an empty path and play over both copies
-     * and the taught steps are gone.
+     * Ledger: S5 - closed, and the defect was real when it was written: a row that is only in the
+     * shared folder (where every row lands after the migration, and where a row taught on another
+     * account lives) was not found by `get`, so `rename` wrote a fresh stub with an empty path over
+     * it and the taught steps were gone. `rowFile` resolves the shared copy first now, and `change`
+     * edits the files that exist - shared first - so a rename is an edit and not a rewrite.
+     *
+     * This test is what keeps it: it teaches a row, deletes the account copy so only the shared one
+     * is left, asserts three steps are in that copy, renames, and asserts three steps are still
+     * there afterwards. Delete the account copy is the whole point - with both copies present the
+     * test would pass without ever reaching the path it names.
      */
     @Test
     fun renameKeepsTheSteps() {
@@ -170,16 +181,23 @@ class PromisesTest {
      * Promise: "A start that arrives while this service is already capturing is not a second
      * capture" (the sentence the teach branch added together with its guard).
      *
-     * Ledger: S1. Expected today: RED, and for the right reason: on main there is no guard, so the
-     * second start goes on to build a second projection and the refusal line never appears.
+     * Ledger: S1 - closed, and the defect was real when it was written: there was no guard, so a
+     * second start went on to build a second projection and the refusal line never appeared.
+     * CaptureService.onStartCommand refuses now when a run is live or a projection is held, writes
+     * "start: already capturing" to files/log.txt, and returns without touching the running capture.
      *
-     * The seam is one the code already has: the refused path writes "start: already capturing" to
-     * filesDir/log.txt. No production edit is needed for this test, and none is made. If that
-     * sentence is ever reworded, this test is the single place that changes with it.
+     * The seam is one the code already has, and it is the one this test uses: the refused path
+     * writes that sentence to filesDir/log.txt, so the test reads the sentence rather than the
+     * service's internals. If it is ever reworded, this test is the single place that changes.
      *
-     * For whoever writes the guard: the refused path still has to satisfy Android's foreground
-     * contract, and `stopSelf()` is the wrong way here, because it would stop the capture that is
-     * already running. Call `startForeground` again on the refused path and return.
+     * What this test does not prove: it sets CaptureService.running itself instead of driving a real
+     * first start to completion, so it asserts that the guard reads that flag - not that a second
+     * tap during a live session is refused end to end. That is deliberate: the alternative is a
+     * MediaProjection in a unit test, which is the thing the guard exists to avoid twice.
+     *
+     * Why the guard sits below startForeground: a start that arrives through startForegroundService
+     * owes the system a startForeground within five seconds, so a refusal that returned before it
+     * would trade a second capture for a "did not then call Service.startForeground" crash.
      */
     @Test
     fun aSecondStartCannotStartASecondCapture() {
