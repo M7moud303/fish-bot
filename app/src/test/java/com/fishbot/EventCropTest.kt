@@ -1,0 +1,67 @@
+package com.fishbot
+
+import com.fishbot.record.EventRecorder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The one rectangle a step's picture is cut from.
+ *
+ * The picture and the mask that belongs to it are two callers of this, and they were two copies of
+ * the same arithmetic. A mask a few pixels off its picture is silent: the matcher would leave out
+ * the wrong pixels, keep the ones that move, and every step taught on a button with a count would
+ * look like a bad teach.
+ */
+class EventCropTest {
+
+    @Test
+    fun aPressInTheMiddleIsCentred() {
+        val box = EventRecorder.cropBox(frameW = 640, frameH = 288, cx = 320f, cy = 144f, scale = 1f)
+        assertNotNull(box)
+        val b = box!!
+        // A 220 pixel window on the screen, in a frame that is the screen at this scale.
+        assertEquals(220, b[2])
+        assertEquals(220, b[3])
+        assertEquals(320 - 110, b[0])
+        assertEquals(144 - 110, b[1])
+    }
+
+    @Test
+    fun aPressAtTheEdgeIsClampedInsideTheFrame() {
+        // The window is not slid back into the frame, it is cut short by the edge: a press in the
+        // corner gets a smaller picture, which is what the recorder has always done and what the
+        // proof on that picture expects.
+        val box = EventRecorder.cropBox(frameW = 640, frameH = 288, cx = 635f, cy = 280f, scale = 1f)!!
+        assertTrue("left ${box[0]} + width ${box[2]} must fit 640", box[0] + box[2] <= 640)
+        assertTrue("top ${box[1]} + height ${box[3]} must fit 288", box[1] + box[3] <= 288)
+        assertEquals(525, box[0])
+        assertEquals(115, box[2])
+        assertEquals(170, box[1])
+        assertEquals(118, box[3])
+    }
+
+    @Test
+    fun theFrameScaleShrinksTheWindowWithTheFrame() {
+        // The recorder keeps frames at a third of the screen, so a 220 pixel window is a third of
+        // that in the frame. This is the whole reason the scale is a parameter.
+        val box = EventRecorder.cropBox(frameW = 640, frameH = 288, cx = 320f, cy = 144f, scale = 3f)!!
+        assertEquals(72, box[2])
+        assertEquals(72, box[3])
+        assertEquals(320 - 36, box[0])
+    }
+
+    @Test
+    fun aFrameTooSmallToHoldAWindowGivesNothing() {
+        assertNull(EventRecorder.cropBox(frameW = 10, frameH = 10, cx = 5f, cy = 5f, scale = 1f))
+    }
+
+    @Test
+    fun aZeroScaleIsTreatedAsOneRatherThanDividingByZero() {
+        val box = EventRecorder.cropBox(frameW = 640, frameH = 288, cx = 320f, cy = 144f, scale = 0f)
+        assertNotNull(box)
+        assertEquals(220, box!![2])
+    }
+}

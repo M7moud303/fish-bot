@@ -305,15 +305,18 @@ object EventRecorder {
         tap: Tap
     ): Anchor? {
         val crop = cropAround(frame.second, tap.x / frameScale, tap.y / frameScale) ?: return null
+        // The picture's own rectangle, so the cells below are cells of the picture and not of a
+        // second copy of the same arithmetic.
+        val picture = cropBox(frame.second.width, frame.second.height, tap.x, tap.y, frameScale)
+            ?: return Anchor(crop, 0f, null)
         // Compare against the frame before it, when there is one: the area that changed between the
         // two is the area that moves, and it is exactly what an anchor must not rely on.
         val previous = ring.lastOrNull { it.first < frame.first }
         if (previous == null || previous.second.width != frame.second.width) {
             return Anchor(crop, 1f, maskFor(ring, frame, tap, null))
         }
-        val half = (CROP_PX / 2f / frameScale).toInt().coerceAtLeast(24)
-        val left = (tap.x / frameScale - half).toInt().coerceIn(0, (frame.second.width - 1).coerceAtLeast(0))
-        val top = (tap.y / frameScale - half).toInt().coerceIn(0, (frame.second.height - 1).coerceAtLeast(0))
+        val left = picture[0]
+        val top = picture[1]
         val cells = 6
         val cellW = (crop.width / cells).coerceAtLeast(1)
         val cellH = (crop.height / cells).coerceAtLeast(1)
@@ -390,13 +393,12 @@ object EventRecorder {
         tap: Tap,
         box: IntArray?
     ): Bitmap? {
-        val half = (CROP_PX / 2f / frameScale).toInt().coerceAtLeast(24)
-        val cropLeft = (tap.x / frameScale - half).toInt().coerceIn(0, (frame.second.width - 1).coerceAtLeast(0))
-        val cropTop = (tap.y / frameScale - half).toInt().coerceIn(0, (frame.second.height - 1).coerceAtLeast(0))
-        val left = cropLeft + (box?.get(0) ?: 0)
-        val top = cropTop + (box?.get(1) ?: 0)
-        val w = box?.get(2) ?: (half * 2).coerceAtMost(frame.second.width - cropLeft)
-        val h = box?.get(3) ?: (half * 2).coerceAtMost(frame.second.height - cropTop)
+        // The same rectangle the picture was cut from, from the same function: see cropBox.
+        val crop = cropBox(frame.second.width, frame.second.height, tap.x, tap.y, frameScale) ?: return null
+        val left = crop[0] + (box?.get(0) ?: 0)
+        val top = crop[1] + (box?.get(1) ?: 0)
+        val w = box?.get(2) ?: crop[2]
+        val h = box?.get(3) ?: crop[3]
         if (w < 8 || h < 8) return null
         val before = ring
             .filter { it.first < frame.first && it.second.width == frame.second.width && it.second.height == frame.second.height }
@@ -415,13 +417,28 @@ object EventRecorder {
     }
 
     private fun cropAround(frame: Bitmap, cx: Float, cy: Float): Bitmap? {
-        val half = (CROP_PX / 2f / frameScale).toInt().coerceAtLeast(24)
-        val left = (cx - half).toInt().coerceIn(0, (frame.width - 1).coerceAtLeast(0))
-        val top = (cy - half).toInt().coerceIn(0, (frame.height - 1).coerceAtLeast(0))
-        val width = (half * 2).coerceAtMost(frame.width - left)
-        val height = (half * 2).coerceAtMost(frame.height - top)
+        val box = cropBox(frame.width, frame.height, cx, cy, frameScale) ?: return null
+        return Bitmap.createBitmap(frame, box[0], box[1], box[2], box[3])
+    }
+
+    /**
+     * The window a step's picture is cut from: the press, centred, clamped to the frame.
+     *
+     * One function because two callers need the same rectangle - the picture and the mask that goes
+     * with it - and two copies of this arithmetic is how a mask ends up a few pixels off the picture
+     * it belongs to. That failure is silent: the matcher would leave out the wrong pixels and keep
+     * the ones that move, and every step would look like a bad teach.
+     */
+    fun cropBox(frameW: Int, frameH: Int, cx: Float, cy: Float, scale: Float): IntArray? {
+        if (frameW < 16 || frameH < 16) return null
+        val s = if (scale > 0f) scale else 1f
+        val half = (CROP_PX / 2f / s).toInt().coerceAtLeast(24)
+        val left = (cx - half).toInt().coerceIn(0, (frameW - 1).coerceAtLeast(0))
+        val top = (cy - half).toInt().coerceIn(0, (frameH - 1).coerceAtLeast(0))
+        val width = (half * 2).coerceAtMost(frameW - left)
+        val height = (half * 2).coerceAtMost(frameH - top)
         if (width < 16 || height < 16) return null
-        return Bitmap.createBitmap(frame, left, top, width, height)
+        return intArrayOf(left, top, width, height)
     }
 
     /**
