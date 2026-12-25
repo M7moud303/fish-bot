@@ -929,8 +929,8 @@ class HomeActivity : Activity(), PageHost {
             // where his 62dp lands.
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP
-            ).apply { topMargin = dp(38); marginStart = dp(20); marginEnd = dp(20) }
+                Gravity.BOTTOM
+            ).apply { bottomMargin = dp(4); marginStart = dp(20); marginEnd = dp(20) }
         }
         val labels = arrayOf("أحداث", "خطوات", "صور")
         for (i in 0 until 3) {
@@ -944,7 +944,7 @@ class HomeActivity : Activity(), PageHost {
             val value = TextView(this).apply {
                 text = "—"
                 setTextColor(0xFF000000.toInt())
-                textSize = 15f
+                textSize = 17f
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 // No extra line padding: the default font padding made the counters' box 46dp tall
@@ -956,10 +956,10 @@ class HomeActivity : Activity(), PageHost {
             column.addView(TextView(this).apply {
                 text = labels[i]
                 setTextColor(0xFF000000.toInt())
-                textSize = 9f
+                textSize = 13f
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                setPadding(0, dp(1), 0, 0)
+                setPadding(0, dp(2), 0, 0)
             })
             countsRow.addView(column)
         }
