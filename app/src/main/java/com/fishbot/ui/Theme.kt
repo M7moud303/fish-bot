@@ -15,7 +15,21 @@ import com.fishbot.store.BotConfigLoader
  */
 object Theme {
 
-    fun isDay(context: Context): Boolean = when (BotConfigLoader.load(context).theme) {
+    /**
+     * The answer for this window, resolved once and remembered until the next window asks.
+     *
+     * BotConfigLoader.load reads and parses config.json off disk with no cache of its own, and this
+     * is asked from draw paths - a control that reads it per frame would read the disk per frame.
+     * The value is written only by [wrap], which is the one place the theme is decided, so it cannot
+     * go stale behind a theme change: a change recreates the window and the window asks again.
+     */
+    @Volatile
+    private var cachedDay: Boolean? = null
+
+    fun isDay(context: Context): Boolean =
+        cachedDay ?: resolve(context).also { cachedDay = it }
+
+    private fun resolve(context: Context): Boolean = when (BotConfigLoader.load(context).theme) {
         BotConfig.THEME_DAY -> true
         BotConfig.THEME_NIGHT -> false
         else -> {
@@ -45,6 +59,7 @@ object Theme {
         // once, here, before any page is built, so the off track is the day pill in day and the
         // night frost in night.
         val light = choice == BotConfig.THEME_DAY || (choice == BotConfig.THEME_AUTO && isDay(base))
+        cachedDay = light
         Surface.applyTheme(light)
         // The page's own field is a surface too: it was the one that stayed night while every card
         // on it turned, which is a light card on a black page.

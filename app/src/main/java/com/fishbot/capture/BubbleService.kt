@@ -180,11 +180,9 @@ class BubbleService : Service() {
 
     private fun addBubble() {
         // The bubble is deliberately dark, in both themes: it floats over whatever the game is
-        // showing, and a light pill disappears on a light game. Its own panels are drawn by the
-        // same material as the pages, which reads a process-wide flag no activity has set for this
-        // service - so it used to inherit whatever the last page left behind and drift. Pinning it
-        // here is the decision, stated: dark bubble, dark panels, every game, every theme.
-        com.fishbot.ui.Surface.applyTheme(false)
+        // showing, and a light pill disappears on a light game. Its panels carry those colours
+        // themselves (Surface.bubblePanel) rather than the process-wide theme flag - setting that
+        // here turned every page behind the bubble night and left it there until the next window.
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
         windowManager = wm
         val size = dp(56)
@@ -445,7 +443,7 @@ class BubbleService : Service() {
         // soft bubbles inside it, so what is behind it - the game - is still there, softened. The
         // rows sit on the same translucent material as every row in the app.
         val root = android.widget.FrameLayout(this).apply {
-            background = com.fishbot.ui.Surface.overlayPanel(this@BubbleService)
+            background = com.fishbot.ui.Surface.bubblePanel(this@BubbleService)
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(v: View, outline: android.graphics.Outline) {
@@ -651,7 +649,7 @@ class BubbleService : Service() {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(40)
             ).also { it.setMargins(0, dp(1), 0, dp(1)) }
             // Full-width rounded row, one flat fill: no nesting, nothing to stack.
-            background = com.fishbot.ui.Surface.overlayPanel(this@BubbleService, fill, 10f)
+            background = com.fishbot.ui.Surface.bubblePanel(this@BubbleService, fill, 10f)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }

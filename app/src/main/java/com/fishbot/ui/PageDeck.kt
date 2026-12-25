@@ -101,9 +101,17 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         if (slots.isEmpty()) return
         stopSettle()
         settleTarget = null
-        pos = page.coerceIn(0, slots.size - 1).toFloat()
-        invalidate()
-        onProgress?.invoke(progress)
+        // A preview that was in flight belongs to the window that is gone. Left set, the next
+        // close would settle from a page this deck never showed, and the next drag would preview
+        // from it: both read as the deck jumping by itself.
+        backPreviewing = false
+        previewFrom = -1
+        // setPos, not pos: apply() is what puts each page where the position says it is, and a
+        // restore that only moves the number leaves the frame showing the page it came back on -
+        // the same failure as leaving a settle travelling, one field further out. It also clamps,
+        // so a page past the end cannot be restored, and it tells the host, which is what the
+        // explicit onProgress here used to do.
+        setPos(page.toFloat())
     }
 
     /**

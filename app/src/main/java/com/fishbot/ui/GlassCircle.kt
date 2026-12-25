@@ -24,10 +24,16 @@ class GlassCircle(context: Context) : View(context) {
     var contentSource: View? = null
 
     /**
-     * Read at use, not captured once: the circle is built before a theme change can reach it, and
-     * a plain val here is how the rim stayed white in daylight.
+     * The theme, read once when the view is built.
+     *
+     * Not a getter: Theme.isDay loads and parses the config file, and onDraw reads this at three
+     * places, so a getter would read the disk every frame. One read per view is the right lifetime
+     * because a theme change recreates the activity, and the recreation rebuilds this view.
+     *
+     * The rim and the fill below are what actually stayed white in daylight: their colours were
+     * literals with no day branch. They read this now.
      */
-    private val day: Boolean get() = Theme.isDay(context)
+    private val day: Boolean = Theme.isDay(context)
 
     private var bitmap: Bitmap? = null
     private var lastCaptureAt = 0L

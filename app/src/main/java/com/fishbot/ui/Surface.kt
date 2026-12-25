@@ -298,6 +298,23 @@ object Surface {
         return RowDrawable(fill, fill, radiusDp * d, RIM_TOP, RIM_BOTTOM, d * 1.0f, SPECULAR)
     }
 
+    /**
+     * The floating bubble's material, in the bubble's own night colours, whatever the page theme is.
+     *
+     * The bubble floats over the game and is deliberately dark: a light pill disappears on a light
+     * game. It must not reach the theme by setting the process-wide flag - this object is shared
+     * with every activity in the process, so a service setting it would turn the pages behind the
+     * bubble night and leave them there. The colours are passed, not looked up.
+     */
+    fun bubblePanel(
+        context: Context,
+        fill: Int = PANEL_FILL,
+        radiusDp: Float = CARD_RADIUS_DP
+    ): Drawable {
+        val d = context.resources.displayMetrics.density
+        return RowDrawable(fill, fill, radiusDp * d, 0x3DFFFFFF, RIM_BOTTOM, d * 1.0f, 0x24FFFFFF)
+    }
+
     private fun material(
         context: Context,
         fill: Int,
