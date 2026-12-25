@@ -419,12 +419,23 @@ object EventRows {
             return null
         }
         return try {
+            rowBuildHook?.invoke(file)
             row(json, context, id)
         } catch (e: Throwable) {
             reportUnreadableRow(context, file, e)
             null
         }
     }
+
+    /**
+     * Called just before a parsed row is built, and null in every build.
+     *
+     * It exists so a test can make one row fail while it is being built - the real case is a picture
+     * that will not decode inside a step - and prove the fault stays with that row instead of
+     * emptying the list. Nothing in the app sets it.
+     */
+    @Volatile
+    internal var rowBuildHook: ((File) -> Unit)? = null
 
     /** The row a parsed file describes, built apart so a fault while building is caught per row. */
     private fun row(json: JSONObject, context: Context, id: String): EventRow {

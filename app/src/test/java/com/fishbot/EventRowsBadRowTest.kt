@@ -82,6 +82,28 @@ class EventRowsBadRowTest {
     }
 
     @Test
+    fun aRowThatFaultsWhileBeingBuiltIsSkippedAndTheRestLoad() {
+        val dir = SharedStore.windowDir(context)
+        write(dir, "r1", good("r1", "First"))
+        write(dir, "r2", good("r2", "Second"))
+        write(dir, "r3", good("r3", "Third"))
+        // The real fault here is a picture that will not decode inside a step, which arrives as an
+        // Error and not as an Exception: that is why the catch is not narrowed to Exception.
+        EventRows.rowBuildHook = { file ->
+            if (file.nameWithoutExtension == "r2") throw OutOfMemoryError("the picture would not decode")
+        }
+        try {
+            val ids = EventRows.list(context, "acct").map { it.id }
+            assertTrue("the row before the faulty one is gone", ids.contains("r1"))
+            assertTrue("the row after the faulty one is gone", ids.contains("r3"))
+            assertFalse("the row that faulted came back as a row", ids.contains("r2"))
+            assertTrue("the faulty row was skipped without a word", safetyLog().contains("r2.json"))
+        } finally {
+            EventRows.rowBuildHook = null
+        }
+    }
+
+    @Test
     fun aBrokenCatalogueEntryDoesNotEmptyTheCatalogue() {
         val dir = GlobalEvents.dir(context)
         write(dir, "e1", """{"name":"Harvest"}""")
