@@ -103,7 +103,49 @@ class LayoutDumpTest {
         deep.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
         if (column != null) walkDeep(deep, column, "home", 0, "", d, column.left, column.top)
         File("/tmp/render/layout-home-deep.tsv").writeText(deep.toString())
+
+        // The two sub-screens, through the calls a finger makes: the deck builds them, then the same
+        // walk reads their trees.
+        dumpDeckPage(activity, "events", 1, d)
+        dumpDeckPage(activity, "gallery", 2, d)
         activity.finish()
+    }
+
+    /** Opens a deck page and writes the same element-level dump for it. */
+    private fun dumpDeckPage(activity: com.fishbot.ui.HomeActivity, name: String, index: Int, d: Float) {
+        // The events page is built into its slot at startup, so it is read from the slot itself;
+        // asking the deck to travel does nothing in this harness, which is why the first attempt
+        // wrote the home page into both files.
+        val deck: com.fishbot.ui.PageDeck = activity.deckForTest() ?: return
+        if (index == 2) {
+            activity.openGalleryPage()
+            org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+                .idleFor(java.time.Duration.ofMillis(1200))
+        }
+        val decor = activity.window.decorView
+        decor.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        decor.layout(0, 0, 1080, 1920)
+        val slot: ViewGroup = if (index == 1) deck.eventsSlot else deck
+        var page: View? = null
+        if (index == 1) {
+            if (slot.childCount > 0) page = slot.getChildAt(0)
+        } else {
+            for (i in 0 until slot.childCount) {
+                val s = slot.getChildAt(i) as ViewGroup
+                if (s.visibility == View.VISIBLE && s.childCount > 0 && s !== deck.eventsSlot) {
+                    page = s.getChildAt(0)
+                    break
+                }
+            }
+        }
+        val root = page ?: return
+        val out = StringBuilder()
+        out.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
+        walkDeep(out, root, name, 0, "", d, 0, 0)
+        File("/tmp/render/layout-$name-deep.tsv").writeText(out.toString())
     }
 
     /**
