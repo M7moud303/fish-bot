@@ -448,6 +448,7 @@ class HomeActivity : Activity(), PageHost {
         }
         root.addView(eventsKey())
         root.addView(toolsCard())
+        root.addView(advancedCard())
         // الصلاحيات آخر حاجة تحت: a status block, not a control, so it goes below everything he
         // touches.
         preconditions()?.let { root.addView(it) }
@@ -1795,6 +1796,106 @@ class HomeActivity : Activity(), PageHost {
             }
         }
     }
+
+    /**
+     * «متقدم»: everything the settings page could set that home did not carry yet.
+     *
+     * He asked for the settings page gone and for its content on home as cards; this is the last
+     * block of that content. Deleting the page also deleted the only writers for six numeric
+     * settings the capture path still reads - maxDepth, seats, tapDurationMs, swipeDurationMs,
+     * ignoreFirstMeters and matchThreshold - so they live here with their current values and a
+     * dialog that saves them, or a setting would be readable and unsettable.
+     *
+     * Closed by default and remembers being open, the way the page did.
+     */
+    private fun advancedCard(): LinearLayout {
+        val prefs = getSharedPreferences("home_advanced", MODE_PRIVATE)
+        val open = prefs.getBoolean("open", false)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Surface.card(this@HomeActivity)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(Rows.GAP_DP) }
+            setPadding(dp(8), dp(2), dp(8), dp(8))
+        }
+        val header = TextView(this).apply {
+            text = if (open) "متقدم ▲" else "متقدم ▼"
+            setTextColor(getColor(dev.glasskit.R.color.muted))
+            IosTypography.apply(this, Style.CAPTION)
+            setTypeface(typeface, Typeface.BOLD)
+            setPadding(dp(8), dp(12), dp(8), dp(6))
+            isClickable = true
+            setOnClickListener {
+                prefs.edit().putBoolean("open", !open).apply()
+                build()
+            }
+        }
+        card.addView(header)
+        if (!open) return card
+
+        val cfg = com.fishbot.store.BotConfigLoader.load(this)
+        fun numeric(label: String, key: String, value: Double, unit: String) {
+            card.addView(Rows.action(this, label, "${trimNumber(value)} $unit") {
+                askNumber(label, key, value, unit)
+            })
+        }
+        numeric("مدة الضغط", "tapDurationMs", cfg.tapDurationMs.toDouble(), "مللي ثانية")
+        numeric("مدة السحب", "swipeDurationMs", cfg.swipeDurationMs.toDouble(), "مللي ثانية")
+        numeric("أقصى عمق", "maxDepth", cfg.maxDepth.toDouble(), "بكسل")
+        numeric("المقاعد", "seats", cfg.seats.toDouble(), "مقعد")
+        numeric("تجاهل أول", "ignoreFirstMeters", cfg.ignoreFirstMeters.toDouble(), "متر")
+        numeric("حد المطابقة", "matchThreshold", cfg.matchThreshold, "0-1")
+        numeric("حد الصيد", "catchLimit", cfg.catchLimit.toDouble(), "صورة")
+
+        card.addView(Rows.action(this, "سجل الحركة", "ملف في Download تنزله وتتبعتله") {
+            val where = runCatching { NavTrace.export(this) }.getOrElse { "مقدرتش أكتب الملف" }
+            android.widget.Toast.makeText(this, "السجل اتحفظ في $where", android.widget.Toast.LENGTH_LONG).show()
+        })
+        card.addView(Rows.action(this, "شارك سجل التشغيل", "ملف كل محاولة: النتيجة وأفضل نتيجة وحجم الصورة") {
+            val shared = runCatching { com.fishbot.record.LedgerShare.share(this) }.getOrElse { false }
+            if (!shared) android.widget.Toast.makeText(this, "مفيش سجل تشغيل لسه", android.widget.Toast.LENGTH_LONG).show()
+        })
+        card.addView(Rows.action(this, "إزالة الفقاعة من الشاشة", "ترجعها من المفاتيح فوق") {
+            val state = com.fishbot.capture.BubbleControl.set(this, false)
+            android.widget.Toast.makeText(this, "الفقاعة اتشالت", android.widget.Toast.LENGTH_SHORT).show()
+            if (state == com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY ||
+                state == com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
+            ) com.fishbot.capture.BubbleControl.askFor(this, state)
+            build()
+        })
+        card.addView(Rows.action(this, "إعدادات Accessibility", "مكان تشغيل الخدمة اللي البوت بيقرأ بيها") {
+            runCatching {
+                startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        })
+        return card
+    }
+
+    /** One number, its current value, and a dialog that writes it back to the config. */
+    private fun askNumber(label: String, key: String, value: Double, unit: String) {
+        val input = android.widget.EditText(this).apply {
+            setText(trimNumber(value))
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setSelectAllOnFocus(true)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("$label ($unit)")
+            .setView(input)
+            .setPositiveButton("حفظ") { _, _ ->
+                val typed = input.text?.toString()?.trim()?.replace(",", ".")?.toDoubleOrNull()
+                if (typed != null) {
+                    com.fishbot.store.BotConfigLoader.setNumericSetting(this, key, typed)
+                    build()
+                }
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun trimNumber(v: Double): String =
+        if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
     private fun eventsKey(): LinearLayout {
         val box = LinearLayout(this).apply {

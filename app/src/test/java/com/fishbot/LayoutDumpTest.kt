@@ -133,12 +133,17 @@ class LayoutDumpTest {
         if (index == 1) {
             if (slot.childCount > 0) page = slot.getChildAt(0)
         } else {
-            for (i in 0 until slot.childCount) {
+            // The gallery is the last page the deck added, not the first one it shows: reading
+            // forward gave the events page twice, which is exactly the mistake this asserts against.
+            for (i in slot.childCount - 1 downTo 0) {
                 val s = slot.getChildAt(i) as ViewGroup
                 if (s.visibility == View.VISIBLE && s.childCount > 0 && s !== deck.eventsSlot) {
                     page = s.getChildAt(0)
                     break
                 }
+            }
+            check(page != null && page !== deck.eventsSlot.getChildAt(0)) {
+                "the gallery dump read the events page - the deck did not travel"
             }
         }
         val root = page ?: return
