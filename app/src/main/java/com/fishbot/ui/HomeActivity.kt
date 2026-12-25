@@ -2038,6 +2038,10 @@ class HomeActivity : Activity(), PageHost {
                     Say.show(this, "الالتقاط ما بدأش — الإذن مرفوض")
                 }
             }
+            // This answer was for the badge, so any row that was armed before it is not what the
+            // session is for: the badge starts a plain capture, and leaving the row armed here is
+            // how the next capture result started a run he never asked for.
+            pendingRow = null
             renderStatus()
             return
         }
