@@ -201,6 +201,30 @@ class DeckDoubleStartTest {
     }
 
     /**
+     * A full back swipe must still read as a deck that has left home, or the commit takes the exit.
+     *
+     * At progress 1 from settings the deck would sit at pos 0 - home - with nothing left to settle.
+     * The host asks "is the deck off home" (currentPage > 0 || progress > 0f) to decide between
+     * closing the deck and asking for a second press to exit, so that answer has to stay true for
+     * the whole gesture: otherwise the commit asks him to press again, the deck is left where the
+     * finger let go, and the preview flag stays set - which refuses every drag after it.
+     */
+    @Test
+    fun aPreviewThatReachesTheCommitStillReadsAsOffHome() {
+        val d = deck()
+        d.setProgressForTest(1f)
+        assertEquals("the deck starts on settings", 1, d.currentPage)
+        d.previewBack(1f)
+        assertTrue(
+            "the host must still see the deck as off home: page " + d.currentPage + ", progress " + d.progress,
+            d.currentPage > 0 || d.progress > 0f
+        )
+        d.close()
+        settleToRest(d)
+        assertEquals("and the commit lands on home", 0f, d.pos, 0.001f)
+    }
+
+    /**
      * The landing decision as a function of the drag alone - the specification, without a gesture.
      *
      * This is the case that took three wrong explanations to find: a back drag was measured in the

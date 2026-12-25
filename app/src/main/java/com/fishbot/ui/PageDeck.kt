@@ -263,7 +263,19 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
         // One owner for the finger. While the platform is running its own back gesture the deck
         // does not claim anything: two systems that both believe they own the drag is how a page
         // ends up moving twice, once under the finger and once when the gesture commits.
-        if (backPreviewing) return false
+        if (backPreviewing) {
+            // A touch arriving while a preview is marked live means the platform's gesture is over:
+            // it does not deliver touches to the app while it owns the finger. So something ended
+            // the gesture without a commit or a cancel - a host that answered the commit with
+            // something else, a dropped callback - and the flag would otherwise stay set, refusing
+            // every drag from here on. The deck takes itself to the page it is nearest and carries
+            // on; the page it lands on is the honest reading of where the finger left it.
+            if (ev.actionMasked != MotionEvent.ACTION_DOWN) return false
+            val nearest = kotlin.math.round(pos)
+            backPreviewing = false
+            previewFrom = -1
+            settle(nearest)
+        }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 // The move is not stopped here any more: it keeps running under the finger until
@@ -531,7 +543,16 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
             backPreviewing = true
             previewFrom = currentPage
         }
-        setPos(previewPos(previewFrom, progress))
+        // From home there is no page to travel to: the platform's back there is the exit, not a move.
+        if (previewFrom <= 0) return
+        // A preview never lands exactly on a page boundary, and this is why. At progress 1 the deck
+        // would sit at pos 0 - home - and the host's own question "is the deck off home"
+        // (currentPage > 0 || progress > 0f) would answer no, so the commit would go to pressBack()
+        // instead of close(): the deck would be left where the finger let go, backPreviewing would
+        // stay true so every drag after it would be refused, and the host would never be told the
+        // move had arrived. A thousandth of a page keeps that question true for the whole gesture
+        // and is under a pixel on any screen.
+        setPos(previewPos(previewFrom, progress).coerceAtLeast(PREVIEW_FLOOR))
     }
 
     /** The gesture went back without committing: the page returns to where the finger found it. */
@@ -643,6 +664,14 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
 
         /** How far a flick must have carried the page before its speed is allowed to decide. */
         private const val FLICK_MIN_PROGRESS = 0.15f
+
+        /**
+         * The nearest a back preview may come to a page boundary: a thousandth of a page.
+         *
+         * See previewBack. A preview that lands exactly on a boundary reads to its host as a deck
+         * that never moved, and the commit then takes the wrong branch.
+         */
+        private const val PREVIEW_FLOOR = 0.001f
 
         /**
          * The fastest the release curve may start, in multiples of the move's own average speed.
