@@ -1544,7 +1544,46 @@ class HomeActivity : Activity(), PageHost {
         val step = side.firstOrNull { it.id == pending.stepId } ?: return null
         val taught = android.graphics.BitmapFactory.decodeFile(step.image)
         val found = android.graphics.BitmapFactory.decodeFile(pending.file.absolutePath)
-        if (taught == null || found == null) return null
+        if (taught == null || found == null) {
+            // A candidate that will not decode used to make the whole card vanish, which reads to
+            // him as the row quietly doing nothing. One line says what happened instead, and the
+            // press that clears it is still there.
+            val broken = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = surface()
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(8) }
+            }
+            broken.addView(
+                TextView(this).apply {
+                    text = "في صورة للخطوة دي اتلقت بس مش قدرت أقراها — الصف فضل على اللي علّمته"
+                    IosTypography.apply(this, Style.CAPTION)
+                    setTextColor(getColor(dev.glasskit.R.color.secondary))
+                }
+            )
+            broken.addView(
+                TextView(this).apply {
+                    text = "امسح الإشعار"
+                    IosTypography.apply(this, Style.BODY)
+                    setTextColor(getColor(dev.glasskit.R.color.gold_light))
+                    gravity = Gravity.CENTER
+                    background = surface()
+                    setPadding(dp(16), dp(10), dp(16), dp(10))
+                    isClickable = true
+                    setOnClickListener {
+                        com.fishbot.record.FailedFrame.forget(this@HomeActivity, row.id, pending.stepId)
+                        openEventId = row.id
+                        refresh()
+                    }
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(8) }
+                }
+            )
+            return broken
+        }
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

@@ -565,7 +565,13 @@ class FlowRunner(
                     // threshold" are different reports, and only one of them tells him whether the
                     // art moved a little or the screen is somewhere else entirely. The number was
                     // already computed for the probe; it just was not written down.
-                    log("مش لاقي ${step.id} (أحسن ${near?.score?.toString()?.take(4) ?: "—"}) — محاولة ${stepRetries + 1}")
+                    val best = near?.score?.toString()?.take(4) ?: "—"
+                    log("مش لاقي ${step.id} (أحسن $best) — محاولة ${stepRetries + 1}")
+                    // And on the page, not only in the file. A stop that is only in log.txt is the
+                    // defect that was fixed on the page hours ago; this is the same door, and the
+                    // number is what tells him whether the art moved a little or the screen is
+                    // somewhere else entirely.
+                    status = "${event.name} • ${step.id} (مش لاقي · أحسن $best)"
                 }
                 StepFallback.SKIP, StepFallback.STOP -> {
                     abort("الخطوة ${step.id} مش ظهرت — وقفت")
