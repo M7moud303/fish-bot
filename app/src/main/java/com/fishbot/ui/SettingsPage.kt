@@ -644,15 +644,21 @@ class SettingsPage(
             paused -> dev.glasskit.R.color.cyan
             else -> dev.glasskit.R.color.rose
         }
-        btnPrimary.setText(actionText)
-        // The primary is the same quiet metal as the run bar on home; once it is running, the press
-        // means pause or stop, so it steps back to the flat surface with a state colour.
-        btnPrimary.background = when {
-            !running -> SoftCard.glass(resources.displayMetrics.density, radiusDp = 24f)
-            paused -> getDrawable(dev.glasskit.R.drawable.bg_pill_resume)
-            else -> getDrawable(dev.glasskit.R.drawable.bg_pill_stop)
+        // The capture control is hidden on this page - capture lives on the 303 rectangle on home -
+        // and it was still being styled and coloured on every refresh. A control that cannot be
+        // seen does not need a background built for it, and styling it is how a hidden control
+        // quietly comes back: someone sets it visible again and inherits a look nobody chose.
+        if (btnPrimary.visibility != View.GONE) {
+            btnPrimary.setText(actionText)
+            // The primary is the same quiet metal as the run bar on home; once it is running, the
+            // press means pause or stop, so it steps back to the flat surface with a state colour.
+            btnPrimary.background = when {
+                !running -> SoftCard.glass(resources.displayMetrics.density, radiusDp = 24f)
+                paused -> getDrawable(dev.glasskit.R.drawable.bg_pill_resume)
+                else -> getDrawable(dev.glasskit.R.drawable.bg_pill_stop)
+            }
+            btnPrimary.setTextColor(getColor(actionColor))
         }
-        btnPrimary.setTextColor(getColor(actionColor))
         tvStopFinal.visibility = if (running) View.VISIBLE else View.GONE
         swRecord.setCheckedQuietly(recording)
         refreshStats()
@@ -847,10 +853,14 @@ class SettingsPage(
         configRows.addView(note)
         // Only engine tuning lives here. Event numbers are read from the screen at run time, so
         // nothing about an event is typed in by hand.
+        // No threshold row here any more. The number it wrote was read only by Decision's
+        // DecisionInputs.matchThreshold, and nothing read that - the matcher scores against
+        // MatchThreshold.STEP, one number in one place. A control that changes a value nothing
+        // obeys is the same lie as the catch limit that used to sit here: he sets 0.82, nothing
+        // happens, and the page looks like it did what he asked.
         val entries = listOf(
             EditableSetting("tapDurationMs", R.string.setting_tap_duration, config.tapDurationMs.toDouble()),
-            EditableSetting("swipeDurationMs", R.string.setting_swipe_duration, config.swipeDurationMs.toDouble()),
-            EditableSetting("matchThreshold", R.string.setting_match_threshold, config.matchThreshold, decimal = true)
+            EditableSetting("swipeDurationMs", R.string.setting_swipe_duration, config.swipeDurationMs.toDouble())
         )
         entries.forEach { entry ->
             val isDefault = BotConfigLoader.isSettingDefault(this, entry.key)
@@ -937,21 +947,11 @@ class SettingsPage(
      * at the top again. Nothing is drawn behind them, so no surface can ever stack up.
      */
     private fun onPageScroll() {
-        // The header scrolls with the page now, so there is nothing to shrink or lift.
-        if (true) return
-        if (!::tvLargeTitle.isInitialized || !::btnPrimary.isInitialized) return
-        val distance = dp(96).toFloat().coerceAtLeast(1f)
-        val progress = (mainScrollView.scrollY / distance).coerceIn(0f, 1f)
-        val scale = 1f - 0.45f * progress
-        tvLargeTitle.pivotX = tvLargeTitle.width / 2f
-        tvLargeTitle.pivotY = 0f
-        tvLargeTitle.scaleX = scale
-        tvLargeTitle.scaleY = scale
-        if (::tvTagline.isInitialized) tvTagline.alpha = 1f - progress
-        val lift = tvLargeTitle.height * (1f - scale)
-        btnPrimary.translationY = -lift
-        tvStopFinal.translationY = -lift
-        tvNote.translationY = -lift
+        // The header scrolls with the page now, so there is nothing to shrink or lift. The shrink
+        // code that used to live here was left behind an `if (true) return` - fourteen lines no
+        // build could reach, still reading views that no longer exist on this page. It is gone
+        // rather than kept as a comment, because dead code that still compiles reads as a feature
+        // somebody is maintaining.
     }
 
     /**
