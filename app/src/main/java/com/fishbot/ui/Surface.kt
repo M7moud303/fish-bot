@@ -147,9 +147,11 @@ object Surface {
             SELECTED_FILL = 0xE6FFFFFF.toInt()
             PRESSED_FILL = 0x99FFFFFF.toInt()
         } else {
-            // The spec's card fill: one value, and the banner's glow is what makes the cards near it
-            // read brighter. #232429 measured off his references.
-            ROW_FILL = 0xFF232429.toInt()
+            // The spec's card fill, translucent so the game behind the page reads through the card
+            // and not only around it: #C2181A1F is 76% of (24,26,31), which over a bright frame
+            // still lands near #232429 and over a dark one goes deeper than it. Opaque #232429 is
+            // what made the backdrop stop at the card's edge.
+            ROW_FILL = 0xC2181A1F.toInt()
             SECONDARY_FILL = 0x7A1C1E24.toInt()
             SELECTED_FILL = 0xCC2A2E38.toInt()
             PRESSED_FILL = 0xD924272F.toInt()

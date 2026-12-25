@@ -139,16 +139,7 @@ class ShotWindowTest {
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
         // A frame for the backdrop to blur, written where the capture path writes it: without one
         // the backdrop draws nothing and the page sits on the plain field.
-        run {
-            val scene = android.graphics.Bitmap.createBitmap(480, 800, android.graphics.Bitmap.Config.ARGB_8888)
-            val c = android.graphics.Canvas(scene)
-            c.drawColor(0xFF20303C.toInt())
-            c.drawCircle(240f, 220f, 180f, android.graphics.Paint().apply { color = 0xFF3E6B52.toInt() })
-            c.drawRect(0f, 560f, 480f, 800f, android.graphics.Paint().apply { color = 0xFF6B4E2A.toInt() })
-            java.io.FileOutputStream(java.io.File(app.filesDir, "last.jpg")).use {
-                scene.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
-            }
-        }
+        seedScene(app, detailed = false)
         val night = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
             .create().start().get()
         val nightRoot = night.window.decorView
@@ -166,6 +157,72 @@ class ShotWindowTest {
         nightRoot.layout(0, 0, 1080, 1920)
         shot(nightRoot, "home-night-events-scrolled.png")
         night.finish()
+
+        // The same page at the same scroll, over a frame with detail across its whole height: the
+        // only honest test of a translucent card is whether the picture reads through it, and a
+        // scene that is dark below the fold cannot show that.
+        seedScene(app, detailed = true)
+        val detailed = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val detailedRoot = detailed.window.decorView
+        detailedRoot.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        detailedRoot.layout(0, 0, 1080, 1920)
+        Thread.sleep(600)
+        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+            .idleFor(java.time.Duration.ofMillis(300))
+        detailedRoot.layout(0, 0, 1080, 1920)
+        findScroll(detailedRoot)?.scrollTo(0, 1180)
+        detailedRoot.layout(0, 0, 1080, 1920)
+        shot(detailedRoot, "home-night-detail-scrolled.png")
+        detailed.finish()
+    }
+
+    /**
+     * A frame for the backdrop, at the size and place the capture path writes it. [detailed] draws
+     * structure across the whole 480x800 so a translucent card has something to show through it at
+     * every height of the page; the plain one is the crude scene the earlier frames used.
+     */
+    private fun seedScene(app: android.app.Application, detailed: Boolean) {
+        val scene = android.graphics.Bitmap.createBitmap(480, 800, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(scene)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        if (!detailed) {
+            c.drawColor(0xFF20303C.toInt())
+            p.color = 0xFF3E6B52.toInt()
+            c.drawCircle(240f, 220f, 180f, p)
+            p.color = 0xFF6B4E2A.toInt()
+            c.drawRect(0f, 560f, 480f, 800f, p)
+        } else {
+            // A game-like scene, not a test pattern: a lit sky, water, a bright object high up and a
+            // busy one low down, so the blur has contrast to carry at the top of the page, in the
+            // middle of the list and at the bottom of it.
+            p.color = 0xFF1B3A5C.toInt()
+            c.drawRect(0f, 0f, 480f, 800f, p)
+            p.color = 0xFF2E6E8E.toInt()
+            c.drawRect(0f, 120f, 480f, 470f, p)
+            p.color = 0xFFF2C46B.toInt()
+            c.drawCircle(360f, 96f, 64f, p)
+            p.color = 0xFF2E4A2A.toInt()
+            c.drawRect(0f, 470f, 480f, 800f, p)
+            p.color = 0xFF4FD1C5.toInt()
+            c.drawCircle(140f, 300f, 54f, p)
+            c.drawRect(250f, 250f, 430f, 330f, p)
+            p.color = 0xFFE8833A.toInt()
+            c.drawCircle(90f, 560f, 46f, p)
+            c.drawRect(180f, 520f, 340f, 610f, p)
+            p.color = 0xFFB85CE8.toInt()
+            c.drawRect(60f, 660f, 200f, 750f, p)
+            c.drawCircle(380f, 700f, 58f, p)
+            p.color = 0xFFE8E8F0.toInt()
+            c.drawRect(0f, 440f, 480f, 452f, p)
+            c.drawRect(300f, 150f, 320f, 430f, p)
+        }
+        java.io.FileOutputStream(java.io.File(app.filesDir, "last.jpg")).use {
+            scene.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
+        }
     }
 
     @Test
