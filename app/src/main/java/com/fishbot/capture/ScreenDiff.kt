@@ -47,20 +47,53 @@ object ScreenDiff {
         var maxX = -1
         var maxY = -1
 
+        // Every sample used to be a getPixel - one JNI call per pixel, 20,736 of them for a quiet
+        // frame, on the path every tap pays. Each sampled row is read once now and the samples are
+        // taken out of it. The same pixels are compared with the same threshold, so the answer
+        // cannot move; a quiet frame costs 144 row reads instead of 20,736 pixel reads.
+        val band = Band(w)
+        val cellChanged = BooleanArray(COLS)
         for (row in 0 until ROWS) {
-            for (col in 0 until COLS) {
-                val x0 = col * cw
-                val y0 = row * ch
-                if (x0 >= w || y0 >= h) continue
-                val x1 = (x0 + cw).coerceAtMost(w)
-                val y1 = (y0 + ch).coerceAtMost(h)
-                if (differs(before, after, x0, y0, x1, y1, limit)) {
-                    changed++
-                    if (col < minX) minX = col
-                    if (col > maxX) maxX = col
-                    if (row < minY) minY = row
-                    if (row > maxY) maxY = row
+            val y0 = row * ch
+            if (y0 >= h) continue
+            val y1 = (y0 + ch).coerceAtMost(h)
+            val stepY = ((y1 - y0) / 3).coerceAtLeast(1)
+            cellChanged.fill(false)
+            // The rows are walked outside the columns, so each sampled row is read once for the
+            // whole band instead of once per cell.
+            var y = y0
+            while (y < y1) {
+                val ra = band.rowA(before, y)
+                val rb = band.rowB(after, y)
+                for (col in 0 until COLS) {
+                    if (cellChanged[col]) continue
+                    val x0 = col * cw
+                    if (x0 >= w) continue
+                    val x1 = (x0 + cw).coerceAtMost(w)
+                    val stepX = ((x1 - x0) / 3).coerceAtLeast(1)
+                    var x = x0
+                    while (x < x1) {
+                        val p = ra[x]
+                        val q = rb[x]
+                        val dr = kotlin.math.abs((p shr 16 and 0xFF) - (q shr 16 and 0xFF))
+                        val dg = kotlin.math.abs((p shr 8 and 0xFF) - (q shr 8 and 0xFF))
+                        val db = kotlin.math.abs((p and 0xFF) - (q and 0xFF))
+                        if (dr + dg + db > limit) {
+                            cellChanged[col] = true
+                            break
+                        }
+                        x += stepX
+                    }
                 }
+                y += stepY
+            }
+            for (col in 0 until COLS) {
+                if (!cellChanged[col]) continue
+                changed++
+                if (col < minX) minX = col
+                if (col > maxX) maxX = col
+                if (row < minY) minY = row
+                if (row > maxY) maxY = row
             }
         }
 
@@ -80,6 +113,35 @@ object ScreenDiff {
         val cx = (((minX + maxX + 1) / 2f) / COLS * w).toInt().coerceIn(0, w - 1)
         val cy = (((minY + maxY + 1) / 2f) / ROWS * h).toInt().coerceIn(0, h - 1)
         return Result(cx, cy, changed, cells, "")
+    }
+
+    /**
+     * One row of each bitmap, held while a walk stays on it.
+     *
+     * A sample used to be a `getPixel` call, which is a JNI call. A row is read once instead and the
+     * samples come out of it: the same values from the same place, without the call per pixel.
+     */
+    private class Band(width: Int) {
+        private val a = IntArray(width)
+        private val b = IntArray(width)
+        private var ya = -1
+        private var yb = -1
+
+        fun rowA(bitmap: Bitmap, y: Int): IntArray {
+            if (ya != y) {
+                bitmap.getPixels(a, 0, bitmap.width, 0, y, bitmap.width, 1)
+                ya = y
+            }
+            return a
+        }
+
+        fun rowB(bitmap: Bitmap, y: Int): IntArray {
+            if (yb != y) {
+                bitmap.getPixels(b, 0, bitmap.width, 0, y, bitmap.width, 1)
+                yb = y
+            }
+            return b
+        }
     }
 
     private fun differs(a: Bitmap, b: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int, limit: Int): Boolean {
