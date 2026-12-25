@@ -45,12 +45,36 @@ object TemplateMatcher {
      * A badge or a counter sitting on a corner of what he pressed changes between sessions; the
      * centre of the same press does not, so a corner that changed cannot lose the step.
      */
-    fun findTolerant(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
+    /**
+     * One screen, read as brightness at most once.
+     *
+     * A scan asks about every event on the same frame. Without this, each of those questions read
+     * the whole capture again - its pixels copied, its brightness computed, both thrown away - so a
+     * scan with eight taught events read the same screen eight times for eight answers about it.
+     */
+    class Screen(private val bitmap: Bitmap) {
+        private var grey: IntArray? = null
+        val width: Int = bitmap.width
+        val height: Int = bitmap.height
+
+        /** The screen as brightness, read on first use so a look that is never taken costs nothing. */
+        fun brightness(): IntArray {
+            grey?.let { return it }
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            val out = TemplateMatcher.brightness(pixels)
+            grey = out
+            return out
+        }
+    }
+
+    fun findTolerant(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? =
+        findTolerant(Screen(screen), template, threshold, mask)
+
+    fun findTolerant(screen: Screen, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
         val w = screen.width
         val h = screen.height
-        val pixels = IntArray(w * h)
-        screen.getPixels(pixels, 0, w, 0, 0, w, h)
-        val grey = brightness(pixels)
+        val grey = screen.brightness()
         findIn(grey, w, h, template, threshold, mask)?.let { return it }
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
@@ -78,7 +102,10 @@ object TemplateMatcher {
      * matched, every tap step timed out, and the event was benched after three runs. The reason it
      * stayed invisible is that no test ever ran the matcher - every runner test injects a match.
      */
-    fun find(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
+    fun find(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? =
+        find(Screen(screen), template, threshold, mask)
+
+    fun find(screen: Screen, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
         // A picture and a capture are not always the same size. The capture is half the screen
         // (CaptureService asks for size / 2), so a picture cut from a full-resolution screenshot -
         // every picture that ships with the app - is twice the size of the same thing in the
@@ -88,12 +115,9 @@ object TemplateMatcher {
         // One read of the screen for the whole search. Each size used to take its own copy of it,
         // and a miss tries seven of them: on a 640-wide capture that is seven 700 KB arrays and
         // seven brightness passes per frame, thrown away, on the thread that is also feeding the
-        // bot its next picture.
-        val w = screen.width
-        val h = screen.height
-        val pixels = IntArray(w * h)
-        screen.getPixels(pixels, 0, w, 0, 0, w, h)
-        return findIn(brightness(pixels), w, h, template, threshold, mask)
+        // bot its next picture. The read itself now lives on Screen, so a scan that asks about
+        // several pictures on one frame reads it once for all of them.
+        return findIn(screen.brightness(), screen.width, screen.height, template, threshold, mask)
     }
 
     /**
@@ -370,6 +394,7 @@ object TemplateMatcher {
 
     /** A bitmap's pixels as brightness, one pass, so a search reads the screen once. */
     private fun brightness(pixels: IntArray): IntArray = IntArray(pixels.size) { i -> greyOf(pixels[i]) }
+
 
     private fun greyOf(c: Int): Int =
         (((c shr 16) and 0xFF) * 77 + ((c shr 8) and 0xFF) * 151 + (c and 0xFF) * 28) shr 8
