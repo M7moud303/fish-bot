@@ -43,6 +43,41 @@ class ShotWindowTest {
     }
 
     @Test
+    fun theTreeWindowAtNightAndInDaylight() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+
+        for ((theme, name) in listOf(
+            BotConfig.THEME_NIGHT to "window-tree-night.png",
+            BotConfig.THEME_DAY to "window-tree-day.png"
+        )) {
+            BotConfigLoader.setTheme(app, theme)
+            val intent = android.content.Intent(app, com.fishbot.ui.BrowseActivity::class.java)
+                .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowsePage.LEVEL_TREE)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            val activity = Robolectric.buildActivity(com.fishbot.ui.BrowseActivity::class.java, intent)
+                .create().start().get()
+            val root = activity.window.decorView
+            var window: View? = null
+            fun find(v: View) {
+                if (v.javaClass.simpleName.contains("WindowFrame")) window = v
+                if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+            }
+            find(root)
+            val frame = window ?: error("no WindowFrame in the tree page")
+            frame.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            frame.layout(0, 0, 1080, 1920)
+            shot(frame, name)
+            activity.finish()
+        }
+    }
+
+    @Test
     fun theSettingsWindowAtNightAndInDaylight() {
         // The picture has to be the phone's screen: an activity built before the qualifier is
         // applied runs at Robolectric's default 360x640dp, and every coordinate tuned against that

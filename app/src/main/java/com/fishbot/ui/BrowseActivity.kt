@@ -29,7 +29,18 @@ class BrowseActivity : Activity(), PageHost {
         super.onCreate(savedInstanceState)
         val p = BrowsePage(this, intent)
         page = p
-        setContentView(p)
+        // The page is built inside the window, the same container the settings page wears: one
+        // owner for the insets, the corner, the emboss, the two fog bands and the day scrim, so the
+        // two sub-pages cannot drift apart.
+        val frame = WindowFrame(this).apply { day = Theme.isDay(this@BrowseActivity) }
+        frame.content.addView(
+            p,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        setContentView(frame)
         p.attach()
         PageTransition.rise(this)
         drag = SheetDrag(this, p) { finish() }

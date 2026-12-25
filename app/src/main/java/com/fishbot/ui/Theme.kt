@@ -41,6 +41,12 @@ object Theme {
      */
     fun wrap(base: Context): Context {
         val choice = BotConfigLoader.load(base).theme
+        // The switch's track is drawn by the kit, which cannot read this app's config: it is told
+        // once, here, before any page is built, so the off track is the day pill in day and the
+        // night frost in night.
+        dev.glasskit.GlassSwitch.applyDayMode(
+            choice == BotConfig.THEME_DAY || (choice == BotConfig.THEME_AUTO && isDay(base))
+        )
         if (choice == BotConfig.THEME_AUTO) return base
         val config = Configuration(base.resources.configuration)
         val night = choice == BotConfig.THEME_NIGHT

@@ -133,16 +133,7 @@ class GlassSwitch @JvmOverloads constructor(
         // Daylight: the off track is a light grey pill with its own rim, and the on track is the
         // lighter gold. The night off-track is a white frost, which on a light page is invisible -
         // the knob would be a white disc on the card.
-        val top: Int = when {
-            on -> if (dayMode) 0xF2BE9335.toInt() else 0xF2BE9335.toInt()
-            dayMode -> 0xFFECEFF3.toInt()
-            else -> 0x2EFFFFFF
-        }
-        val bottom: Int = when {
-            on -> 0xF29A7429.toInt()
-            dayMode -> 0xFFE3E7EC.toInt()
-            else -> 0x14FFFFFF
-        }
+        val (top, bottom) = trackColours(on)
         trackPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(top, bottom),
@@ -219,16 +210,34 @@ class GlassSwitch @JvmOverloads constructor(
         return true
     }
 
-    private companion object {
+    /**
+     * The track's two colours for this state and this theme.
+     *
+     * One expression, read by the paint and by the test: a palette that only exists in a `when`
+     * inside onDraw cannot be asserted, and a flag nobody sets cannot be caught.
+     */
+    fun trackColours(on: Boolean): Pair<Int, Int> = when {
+        on -> 0xF2BE9335.toInt() to 0xF29A7429.toInt()
+        dayMode -> 0xFFECEFF3.toInt() to 0xFFE3E7EC.toInt()
+        else -> 0x2EFFFFFF to 0x14FFFFFF
+    }
+
+    companion object {
         /**
-         * The switch in the theme the app is wearing.
+         * The theme the switch is drawn in.
          *
-         * Set once from the theme before anything is built: the night off-track is a white frost
-         * and the day off-track is a light grey pill with its own rim, and a white frost on a light
-         * page is a knob with no track under it.
+         * Set once, before any page is built, by whoever applies the app's theme: the night
+         * off-track is a white frost and the day off-track is a light grey pill with its own rim,
+         * and a white frost on a light page is a knob with no track under it.
          */
         @Volatile
         var dayMode: Boolean = false
+            private set
+
+        /** The one place the theme is applied to the switch. */
+        fun applyDayMode(day: Boolean) {
+            dayMode = day
+        }
 
         // White frost, two depths: off is a light frost, on is the hard frosted white he asked for.
         /** The one size and the one travel time every toggle in the app shares. */
