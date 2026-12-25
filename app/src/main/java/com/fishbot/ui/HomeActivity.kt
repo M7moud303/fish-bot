@@ -818,7 +818,7 @@ class HomeActivity : Activity(), PageHost {
                 // from the font's own ascent below, so the size can change without the number
                 // walking off the card.
                 setTextColor(0xFFE6C56B.toInt())
-                textSize = 24f
+                textSize = 26f
                 letterSpacing = 0.02f
             } else {
                 setTextColor(com.iosfeel.IosColors.GOLD_ACCENT)
@@ -826,9 +826,11 @@ class HomeActivity : Activity(), PageHost {
             }
             setTypeface(typeface, Typeface.BOLD)
             gravity = Gravity.CENTER
-            layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
+            // The row is a LinearLayout, so a FrameLayout.LayoutParams here was ignored and the
+            // numeral laid out 1dp wide - its box said nothing about where the glyph was, which is
+            // why the counters kept landing on top of it. The box is the measured glyph.
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             )
         }
         // The rectangle hugs the digits: width comes from the number itself, with the stop-mark
@@ -927,10 +929,14 @@ class HomeActivity : Activity(), PageHost {
             // so anchoring it to the bottom edge put the visible text up where the numeral is.
             // 56dp from the card's top edge leaves the numeral its air and puts the counters' text
             // where his 62dp lands.
+            // A fixed 34dp box on the card's bottom edge: the row's content is two short lines, but
+            // its measured box was 40dp and the text sits at the box's top, which is what kept
+            // putting the counters under the numeral. 34dp from the bottom puts the values at 54dp
+            // from the card's top, below the 34dp numeral's descender.
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(34),
                 Gravity.BOTTOM
-            ).apply { bottomMargin = dp(4); marginStart = dp(20); marginEnd = dp(20) }
+            ).apply { bottomMargin = dp(2); marginStart = dp(20); marginEnd = dp(20) }
         }
         val labels = arrayOf("أحداث", "خطوات", "صور")
         for (i in 0 until 3) {
@@ -944,7 +950,7 @@ class HomeActivity : Activity(), PageHost {
             val value = TextView(this).apply {
                 text = "—"
                 setTextColor(0xFF000000.toInt())
-                textSize = 17f
+                textSize = 15f
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
                 // No extra line padding: the default font padding made the counters' box 46dp tall
@@ -956,10 +962,10 @@ class HomeActivity : Activity(), PageHost {
             column.addView(TextView(this).apply {
                 text = labels[i]
                 setTextColor(0xFF000000.toInt())
-                textSize = 13f
+                textSize = 11f
                 gravity = Gravity.CENTER
                 includeFontPadding = false
-                setPadding(0, dp(2), 0, 0)
+                setPadding(0, dp(1), 0, 0)
             })
             countsRow.addView(column)
         }
@@ -973,7 +979,7 @@ class HomeActivity : Activity(), PageHost {
         // label has to land 8dp below the surface top, which is y=46 on the page.
         // Baseline at 42dp from the card's top edge: the row sits at the badge's 14dp padding, so
         // it moves by (42 - 14) minus the glyph's ascent, read from the paint rather than guessed.
-        badgeRow.translationY = dp(16) + wordmark.paint.fontMetrics.ascent
+        badgeRow.translationY = dp(14) + wordmark.paint.fontMetrics.ascent
         // Nothing inside the chip may be drawn outside it.
         badge.clipChildren = true
         badge.isClickable = true
