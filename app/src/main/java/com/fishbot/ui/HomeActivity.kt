@@ -493,7 +493,14 @@ class HomeActivity : Activity(), PageHost {
         val bubble = com.fishbot.capture.BubbleControl.isOn(this)
         val auto = AutoRecord.autoEnabled(this)
         val monitor = FlowPrefs.monitorOnly(this, profile, true)
-        val pilot = com.fishbot.capture.CaptureService.isAutopilotOn()
+        // The service's flag is only loaded from config when the service starts, so at launch this
+        // cell drew OFF while the config said ON, and a tap wrote the value it already held. When
+        // the service is not running the config is the truth.
+        val pilot = if (com.fishbot.capture.CaptureService.running) {
+            com.fishbot.capture.CaptureService.isAutopilotOn()
+        } else {
+            com.fishbot.store.BotConfigLoader.load(this).autopilot
+        }
 
         fun cells(vararg specs: Pair<String, Pair<Boolean, () -> Unit>>): LinearLayout {
             val row = LinearLayout(this).apply {
@@ -2034,40 +2041,112 @@ class HomeActivity : Activity(), PageHost {
         if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
     private fun eventsKey(): LinearLayout {
+        // MS42-MS46/MS57: one fixed 194dp glass rectangle holding the events, with a pinned 44dp
+        // header and the list scrolling inside it. The height never grows with the number of
+        // events, and each event is its own card inside the container.
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            // One rounded panel holding the list, by his word: «خد مكان شبه مربع مستدير من الاطراف
-            // و حط فيه قائمه الاحداث». The rows inside it lose their own rims so the panel reads as
-            // one surface rather than as a box with boxes in it.
-            background = Surface.panel(this@HomeActivity)
-            setPadding(dp(8), dp(4), dp(8), dp(8))
+            background = surface()
+            clipToOutline = true
         }
         box.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(194)
         ).apply { topMargin = dp(Rows.GAP_DP) }
-        // A section label, the same size and weight as «الأدوات» and «الصلاحيات», not a card: in
-        // his reference this line is a heading, and a card the size of an event row to say a number
-        // was taking a sixth of the screen.
-        box.addView(sectionLabel("الأحداث (${rows.size})").apply {
+
+        val header = FrameLayout(this).apply {
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+            )
+        }
+        header.addView(TextView(this).apply {
+            text = "الأحداث"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 16f
+            setTypeface(typeface, Typeface.BOLD)
+            // RTL: START is the right edge, which is where «الأحداث» sits; the pill takes END.
+            gravity = Gravity.CENTER_VERTICAL or Gravity.START
+            setPadding(dp(20), 0, 0, 0)
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        })
+        // «الكل»: the way in to the events page. He put his finger on this corner of the real
+        // frame - top-left of the header - so this is where the pill lives.
+        header.addView(TextView(this).apply {
+            text = "الكل"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 12f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(13).toFloat()
+                setColor(0x1FFFFFFF)
+                setStroke(Math.max(1, dp(1)), 0x38FFFFFF)
+            }
+            layoutParams = FrameLayout.LayoutParams(dp(66), dp(24)).apply {
+                marginEnd = dp(14)
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
             isClickable = true
-            setPadding(dp(8), dp(12), dp(8), dp(6))
-            // The header is the way in to the الأحداث page now: nothing expands inside a card.
             setOnClickListener { openEventsListPage() }
         })
-        if (!eventsOpen) return box
-        for (row in rows) {
-            val option = eventOption(row)
-            // No rim of its own: the panel is the card now.
-            option.background = null
-            box.addView(option)
-            if (row.id == openEventId) {
-                val detail = eventDetail(row)
-                detail.background = null
-                box.addView(detail)
-            }
+        box.addView(header)
+
+        // The 1dp divider under the header, inset 16dp from each side.
+        box.addView(View(this).apply {
+            setBackgroundColor(0x1AFFFFFF)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
+            ).apply { marginStart = dp(16); marginEnd = dp(16) }
+        })
+
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, dp(16), dp(8))
         }
-        // No record row on the card: «الغيه خالص». The control lives on the الأحداث page, floating
-        // above the list, and the header above is the way to it.
+        for (row in rows) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(18).toFloat()
+                    setColor(0x0DFFFFFF)
+                    setStroke(Math.max(1, dp(1)), 0x14FFFFFF)
+                }
+                setPadding(dp(16), dp(8), dp(16), dp(8))
+                isClickable = true
+                setOnClickListener {
+                    openEventId = row.id
+                    openEventsListPage()
+                }
+            }
+            card.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+            ).apply { topMargin = dp(8) }
+            card.addView(TextView(this).apply {
+                text = row.name
+                setTextColor(0xFFFFFCF4.toInt())
+                textSize = 15f
+                setTypeface(typeface, Typeface.BOLD)
+                gravity = Gravity.END
+            })
+            card.addView(TextView(this).apply {
+                text = if (row.stopNote.isNotBlank()) row.stopNote else
+                    if (row.pathTaught) stepsLabel(row.path.size) else getString(R.string.home_row_no_path)
+                setTextColor(0xFF7E7E86.toInt())
+                textSize = 13f
+                gravity = Gravity.END
+                setPadding(0, dp(2), 0, 0)
+            })
+            list.addView(card)
+        }
+        box.addView(ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+            isVerticalScrollBarEnabled = false
+            addView(list)
+        })
         return box
     }
 
