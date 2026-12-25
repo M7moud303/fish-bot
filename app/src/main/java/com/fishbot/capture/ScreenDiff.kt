@@ -178,17 +178,24 @@ object ScreenDiff {
         val cw = (w / COLS).coerceAtLeast(1)
         val ch = (h / ROWS).coerceAtLeast(1)
         val out = IntArray(COLS * ROWS * SAMPLES_PER_CELL)
-        var at = 0
+        // Each sample used to be a getPixel - 24x48 cells x 9 samples = 10,368 JNI calls, once a
+        // second, to measure what this screen does on its own. The three sampled rows of a band are
+        // read once each now and the samples are taken out of them: 144 row reads for the frame.
+        // The samples are the same pixels in the same order, so the array cannot move.
+        val rowPixels = IntArray(w)
         for (row in 0 until ROWS) {
-            for (col in 0 until COLS) {
-                val x0 = col * cw
-                val y0 = row * ch
-                val x1 = (x0 + cw).coerceAtMost(w)
-                val y1 = (y0 + ch).coerceAtMost(h)
-                for (i in 0 until SAMPLES_PER_CELL) {
-                    val x = (x0 + (x1 - x0) * ((i % 3) + 1) / 4).coerceIn(0, w - 1)
-                    val y = (y0 + (y1 - y0) * ((i / 3) + 1) / 4).coerceIn(0, h - 1)
-                    out[at++] = bitmap.getPixel(x, y)
+            val y0 = row * ch
+            val y1 = (y0 + ch).coerceAtMost(h)
+            for (yi in 0 until 3) {
+                val y = (y0 + (y1 - y0) * (yi + 1) / 4).coerceIn(0, h - 1)
+                bitmap.getPixels(rowPixels, 0, w, 0, y, w, 1)
+                for (col in 0 until COLS) {
+                    val x0 = col * cw
+                    val x1 = (x0 + cw).coerceAtMost(w)
+                    for (xi in 0 until 3) {
+                        val x = (x0 + (x1 - x0) * (xi + 1) / 4).coerceIn(0, w - 1)
+                        out[(row * COLS + col) * SAMPLES_PER_CELL + yi * 3 + xi] = rowPixels[x]
+                    }
                 }
             }
         }
