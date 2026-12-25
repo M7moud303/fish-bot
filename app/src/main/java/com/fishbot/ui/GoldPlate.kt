@@ -441,7 +441,10 @@ class GoldPlate(
         // face is translucent glass, so a slab painted under all of it would show through the face
         // and lighten the whole card. The band below the face is the card's thickness - the thing
         // that was missing, and the reason it read as a plate with a shadow rather than a solid.
-        val slabSave = canvas.save()
+        // No slab in daylight: the band is the card's dark side face, and on a white page it ran
+        // flat under the rounded corner and read as a rim that did not follow the card. Day
+        // separates by the card's own outline.
+        val slabSave = if (Surface.day) -1 else canvas.save()
         // The strip is the slab's own shape intersected with the band, so it ends exactly on the
         // card's curve and cannot pass the corners: a rect drawn inside a path clip bled at the
         // bottom corners, which is what flared there at 2x.
@@ -455,7 +458,7 @@ class GoldPlate(
         // No metal line along the bottom. There was one, and it read as a second bright rule with a
         // gradient between it and the face's own edge - a bevel, not a side. The strip's own
         // gradient is the last thing before the page now.
-        canvas.restoreToCount(slabSave)
+        if (slabSave >= 0) canvas.restoreToCount(slabSave)
 
         // The face on top, clipped to its own shape. One light direction: the face is lit from
         // above, so its top edge catches the metal and its side turns away below it.

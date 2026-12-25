@@ -119,6 +119,13 @@ class ShotWindowTest {
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
         )
         root.layout(0, 0, 1080, 1920)
+        // The covers decode on a worker: give it the time and drain the posts it makes before the
+        // picture is taken, or the frame shows the reserved space and no image - a defect that only
+        // exists in the harness.
+        Thread.sleep(600)
+        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+            .idleFor(java.time.Duration.ofMillis(300))
+        root.layout(0, 0, 1080, 1920)
         shot(root, "home-day-events.png")
         // The event rows sit below the fold on a 1920 frame, so the same page is shot again with
         // its list scrolled into view: a frame that cannot show the rows cannot show them right.
@@ -127,6 +134,26 @@ class ShotWindowTest {
         root.layout(0, 0, 1080, 1920)
         shot(root, "home-day-events-scrolled.png")
         activity.finish()
+
+        // The same page in night: it is the mode he judges against, and day is settled.
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        val night = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val nightRoot = night.window.decorView
+        nightRoot.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        nightRoot.layout(0, 0, 1080, 1920)
+        Thread.sleep(600)
+        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+            .idleFor(java.time.Duration.ofMillis(300))
+        nightRoot.layout(0, 0, 1080, 1920)
+        shot(nightRoot, "home-night-events.png")
+        findScroll(nightRoot)?.scrollTo(0, 1180)
+        nightRoot.layout(0, 0, 1080, 1920)
+        shot(nightRoot, "home-night-events-scrolled.png")
+        night.finish()
     }
 
     @Test
