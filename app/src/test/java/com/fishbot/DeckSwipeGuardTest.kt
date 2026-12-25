@@ -57,6 +57,11 @@ class DeckSwipeGuardTest {
     /**
      * A finger landing and then travelling left in [steps] moves: a back drag. Returns whether the
      * deck took the gesture, and where it stood after the last move.
+     *
+     * The two questions are answered by two different methods, which is how the framework delivers
+     * them: the deck decides whether the drag is its own in onInterceptTouchEvent, and once it has
+     * claimed the gesture every later move arrives at onTouchEvent, which is where the page is
+     * actually moved. A test that only intercepts proves the decision and nothing about the travel.
      */
     private fun drag(d: PageDeck, vararg steps: Float): Pair<Boolean, Float> {
         val t = SystemClock.uptimeMillis()
@@ -66,7 +71,7 @@ class DeckSwipeGuardTest {
         var claimed = false
         for ((i, x) in steps.withIndex()) {
             val move = MotionEvent.obtain(t, t + 20L * (i + 1), MotionEvent.ACTION_MOVE, x, 900f, 0)
-            claimed = d.onInterceptTouchEvent(move)
+            if (claimed) d.onTouchEvent(move) else claimed = d.onInterceptTouchEvent(move)
             move.recycle()
         }
         return claimed to d.pos
@@ -83,10 +88,11 @@ class DeckSwipeGuardTest {
     @Test
     fun aPageThatDoesNotOwnTheDragGivesItToTheDeck() {
         val d = deckWith(Page(RuntimeEnvironment.application, owns = false))
-        // The first move is where the deck takes the finger and rebases its origin, so the deck has
-        // not moved yet; the second is the one that shows it following.
+        // The finger landed at 500 and the last move is at 100: 400px left, which at 1080 wide is
+        // 0.37 of a page, so the deck ends at 2 - 0.37 and not somewhere near it. Nothing was
+        // settling when the drag began, so the whole travel counts, slop included.
         val (claimed, after) = drag(d, 300f, 100f)
         assertTrue("nothing in the page scrolls sideways, so the deck owns the drag", claimed)
-        assertTrue("and the deck follows the finger", after < 2f)
+        assertEquals("and the deck travels 1:1 with the finger", 2f - 400f / 1080f, after, 0.001f)
     }
 }

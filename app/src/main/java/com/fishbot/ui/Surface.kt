@@ -357,7 +357,10 @@ object Surface {
         // Daylight: the card is one value, not a lit ramp. Darkening the bottom of a white card by
         // 14% turned it mid-grey, which is what made a dark label read as light on it - and the
         // same number is what every grey card on every day page was made of.
-        val bodyBottom = if (body == 0) 0 else if (day) body else fillBottom
+        // A gentle ramp in daylight, not a flat fill and not the night's 14% drop: a white card that
+        // is one value top to bottom reads as a rectangle, which is what he meant by "not
+        // dimensional". 6% is enough to see the face and not enough to make it grey again.
+        val bodyBottom = if (body == 0) 0 else if (day) darkened(body, 0.94f) else fillBottom
         // A hairline: 1dp at most, so the card is defined by a line and not by a band.
         return RowDrawable(
             body, bodyBottom, radiusDp * d,

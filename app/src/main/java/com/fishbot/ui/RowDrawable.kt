@@ -470,7 +470,9 @@ class RowDrawable(
         // #000000 field - this is what reads as depth there, and it is drawn from this one place.
         if (DrawCost.halo) {
             haloPaint.shader = null
-            haloPaint.color = HALO
+            // In daylight a white halo is nothing on a light page: the separation has to come from
+            // ink. Same width, same softness, opposite direction.
+            haloPaint.color = if (Surface.day) 0x14000000 else HALO
             haloPaint.strokeWidth = haloPx
             canvas.drawPath(outline, haloPaint)
         }
