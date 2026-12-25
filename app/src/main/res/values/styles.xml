@@ -11,8 +11,10 @@
 
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar">false</item>
+        <!-- The bars are @color/bg in both themes, so in day they are a light page and the icons
+             must be the dark set. The flag follows the theme with the colour. -->
+        <item name="android:windowLightStatusBar">@bool/bar_light_icons</item>
+        <item name="android:windowLightNavigationBar">@bool/bar_light_icons</item>
         <item name="android:textColorPrimary">@color/label</item>
         <item name="android:textColorSecondary">@color/secondary</item>
     </style>

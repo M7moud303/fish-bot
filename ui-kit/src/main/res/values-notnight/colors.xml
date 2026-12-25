@@ -23,4 +23,8 @@
     <color name="card_raised">#E6FFFFFF</color>
     <color name="fill">#CCFFFFFF</color>
     <color name="active">#14000000</color>
+    <!-- The page ground. It is also the window background and both system bars (Theme.FishBot
+         reads @color/bg three times), so without a day value the launch window and the bars stay
+         #14171C over a light page. -->
+    <color name="bg">#F3F4F6</color>
 </resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Whether the system bars take the light icon set. Night: no. Day overrides this to true. -->
+    <bool name="bar_light_icons">false</bool>
+</resources>

@@ -148,8 +148,10 @@ class AppBackdrop : Drawable() {
 
         /**
          * Whether the field is on the light ground. Set once from the theme, before the page is
-         * built, and the glows keep their positions: in day they are the same two, at 55% of the
-         * night alpha, so the field reads as daylight rather than as a dark page tinted white.
+         * built. The two glows are the same two at the same alphas in both themes - nothing scales
+         * them - and over the light base they do not register: a day render of home samples a flat
+         * #F3F4F6 ground with no blob tint in it. This comment used to claim a 55% day alpha that
+         * no code applied; the value was never there, and the frame is why it did not show.
          */
         @Volatile
         var day: Boolean = false
