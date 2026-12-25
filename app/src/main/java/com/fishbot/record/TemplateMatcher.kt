@@ -157,15 +157,105 @@ object TemplateMatcher {
         threshold: Double,
         mask: Bitmap?
     ): Match? {
-        val grid = screen.grid()
-        val sw = screen.gridWidth
-        val sh = screen.gridHeight
-        val scale = screen.gridScale
-        findAt(grid, sw, sh, scale, template, threshold, 1f, mask)?.let { return it }
+        findAtScale(screen, template, threshold, mask, 1f)?.let { return it }
         for (tryScale in TEMPLATE_SCALES) {
-            findAt(grid, sw, sh, scale, template, threshold, tryScale, mask)?.let { return it }
+            findAtScale(screen, template, threshold, mask, tryScale)?.let { return it }
         }
         return null
+    }
+
+    /** One route of the chain: the picture at one size, over the grid the screen already has. */
+    private fun findAtScale(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double,
+        mask: Bitmap?,
+        templateScale: Float
+    ): Match? = findAt(
+        screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
+        template, threshold, templateScale, mask
+    )
+
+    /** Which route found the step. The log says it, so a flow that only works one way is visible. */
+    enum class Route(val label: String) {
+        /** The picture at its own size, at the step's threshold. The answer when it hits. */
+        EXACT("exact"),
+
+        /** The same picture at one of the sizes a capture can be cut at. */
+        SCALED("scaled"),
+
+        /** The label of the control, read from the accessibility tree. */
+        TEXT("text")
+    }
+
+    class Found(val match: Match, val route: Route)
+
+    /** One labelled control on the screen, in screen pixels. */
+    data class Target(
+        val text: String,
+        val left: Int,
+        val top: Int,
+        val width: Int,
+        val height: Int
+    )
+
+    /**
+     * The matcher as a chain: the exact picture first, then the sizes, then the label.
+     *
+     * Each route is tried once and the first that clears the step's threshold answers, so what
+     * counts as a match at the top of the chain is exactly what it was - the exact picture at the
+     * step's threshold - and the rest only ever add routes where it found nothing.
+     *
+     * [label] and [targets] are the text route. It is skipped when either is missing, which is the
+     * case for every step taught today: a step records a picture, a mask and a press point, not the
+     * words on the control. The route is here so the day a step carries its label it costs one scan
+     * of a list the accessibility service has already read, and not a second screen pass.
+     */
+    fun chain(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double,
+        mask: Bitmap? = null,
+        label: String? = null,
+        targets: (() -> List<Target>)? = null
+    ): Found? {
+        findAtScale(screen, template, threshold, mask, 1f)?.let { return Found(it, Route.EXACT) }
+        for (tryScale in TEMPLATE_SCALES) {
+            findAtScale(screen, template, threshold, mask, tryScale)?.let {
+                return Found(it, Route.SCALED)
+            }
+        }
+        if (!label.isNullOrBlank() && targets != null) {
+            val wanted = normaliseLabel(label)
+            if (wanted.isNotEmpty()) {
+                val hit = targets().firstOrNull { sameLabel(normaliseLabel(it.text), wanted) }
+                if (hit != null) {
+                    // A control's own rectangle, with no score to argue about: the tree said this is
+                    // the label, and the score is what a picture match would have given a perfect one.
+                    return Found(
+                        Match(hit.left, hit.top, hit.width, hit.height, 1.0, -1.0, 1f),
+                        Route.TEXT
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    /** Whitespace and case are not what tells two labels apart; the words are. */
+    private fun normaliseLabel(text: String): String =
+        text.trim().lowercase().replace(Regex("\\s+"), " ")
+
+    /**
+     * Whether a node's label is the one being looked for.
+     *
+     * Whole first, then contained - a button that says "ابدأ" and a node that says "ابدأ · زر" are
+     * the same control - and only for a label long enough that containing it still means something.
+     */
+    private fun sameLabel(node: String, wanted: String): Boolean {
+        if (node == wanted) return true
+        if (wanted.length < 3) return false
+        return node.contains(wanted) || wanted.contains(node)
     }
 
     /** The grid the runner-up is read from: fine enough to separate, coarse enough to be free. */

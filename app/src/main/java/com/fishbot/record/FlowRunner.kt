@@ -53,7 +53,8 @@ class FlowRunner(
     private val log: (String) -> Unit,
     /**
      * Where a template was found; injectable so tests can drive the tap branch for certain. The
-     * mask is the step's own, and is what keeps a count or a timer from failing the step.
+     * mask is the step's own, and is what keeps a count or a timer from failing the step. The
+     * default is the chain, which lives in the body so it can read the label and record the route.
      */
     private val find: (TemplateMatcher.Screen, Bitmap, Bitmap?, Double) -> Match? = { screen, template, mask, threshold ->
         // The tolerant match tries the anchor and then its centre, so a badge that changed on a
@@ -61,6 +62,84 @@ class FlowRunner(
         TemplateMatcher.findTolerant(screen, template, threshold, mask)
     }
 ) {
+
+    /**
+     * Which route the default search used on the last step it looked for.
+     *
+     * Empty when a test injects its own [find]: the injected one is not a chain and has no route to
+     * report, so the attempt log says "found" exactly as it did before.
+     */
+    @Volatile
+    private var lastRoute: String = ""
+
+    /**
+     * The label of the step being looked for, for the chain's text route.
+     *
+     * It is a field rather than a parameter because the search is injectable: a test hands the
+     * runner its own find, and the signature that lets it do that is not one this route can widen
+     * without every runner test changing. The default search reads it; an injected one ignores it,
+     * exactly as it ignores the chain.
+     */
+    @Volatile
+    private var labelForLook: String = ""
+
+    /**
+     * The controls that answer to [label], or none at all when the answer would be a guess.
+     *
+     * Two buttons carrying the same word is not a match, it is a coin flip on which one gets pressed,
+     * and a wrong tap on his account is worse than a step that waits. So the route only answers when
+     * exactly one control says it.
+     */
+    private fun targetsFor(label: String): List<TemplateMatcher.Target> {
+        if (label.isBlank()) return emptyList()
+        val wanted = label.trim().lowercase()
+        val hits = TreeSnapshot.nodes.filter {
+            it.width > 0 && it.height > 0 && it.text.trim().lowercase().contains(wanted)
+        }
+        if (hits.size != 1) return emptyList()
+        return hits.map { TemplateMatcher.Target(it.text, it.left, it.top, it.width, it.height) }
+    }
+
+    /**
+     * One look at the frame: the injectable search first, then the text route when the picture
+     * found nothing and the step carries a label.
+     *
+     * The search stays injectable - the tests hand the runner their own and drive the tap branch
+     * with it - so the chain is not inside that lambda. An injected find is not a chain and has no
+     * route to report, which is why [lastRoute] stays empty for it and the attempt line says
+     * "found" exactly as it did before.
+     */
+    private fun look(
+        screen: TemplateMatcher.Screen,
+        template: Bitmap,
+        mask: Bitmap?,
+        threshold: Double
+    ): Match? {
+        val direct = find(screen, template, mask, threshold)
+        if (direct != null) {
+            lastRoute = "exact"
+            return direct
+        }
+        val label = labelForLook
+        if (label.isBlank()) {
+            lastRoute = ""
+            return null
+        }
+        // Only after the picture failed, and only when exactly one control says the word: two
+        // matches is not an answer, it is a coin flip.
+        val targets = targetsFor(label)
+        if (targets.size != 1) {
+            lastRoute = ""
+            return null
+        }
+        val target = targets.first()
+        lastRoute = "text"
+        return Match(
+            x = target.left, y = target.top, width = target.width, height = target.height,
+            score = 1.0, runnerUp = -1.0, templateScale = 1f
+        )
+    }
+
     private enum class Phase { DISCOVER, PLAY, RESCAN }
 
     private val templates = HashMap<String, Bitmap?>()
@@ -386,10 +465,19 @@ class FlowRunner(
             return
         }
         val mask = step.mask?.let { template(it) }
-        val match = find(TemplateMatcher.Screen(screen), reference, mask, step.threshold)
+        // The chain's text route needs the words on the control, which the step carries from teach
+        // time. A step taught where the tree had nothing carries "" and the route is skipped.
+        labelForLook = step.label
+        val match = look(TemplateMatcher.Screen(screen), reference, mask, step.threshold)
         if (match != null) {
             onStepScore?.invoke(event.id, step.id, match.score)
-            onAttempt?.invoke(event.id, step.id, stepRetries + 1, match, step.threshold, nowMs - stepStartedAt, "found")
+            onAttempt?.invoke(
+                event.id, step.id, stepRetries + 1, match, step.threshold, nowMs - stepStartedAt,
+                // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
+                // tree did. A flow that only ever reads "scaled" is one that will miss at another
+                // resolution, and now the log says so instead of it being a coin flip.
+                if (lastRoute.isEmpty()) "found" else "found:$lastRoute"
+            )
             val x = match.centerX * screenScale
             val y = match.centerY * screenScale
             status = "${event.name} • ${step.id}"

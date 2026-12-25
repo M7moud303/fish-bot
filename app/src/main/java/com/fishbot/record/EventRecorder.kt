@@ -45,6 +45,15 @@ object EventRecorder {
         val pressX: Float = 0f,
         val pressY: Float = 0f,
         /**
+         * The words on the control he pressed, read from the accessibility tree at teach time, or
+         * empty when the game draws its own text and the tree has nothing there.
+         *
+         * It is the third route of the matcher: when the picture does not match on a run, the label
+         * can still find the control, and a step taught on a screen the game later reskins stops
+         * being a coin flip. Empty is the normal case for a game that draws into its own surface.
+         */
+        val label: String = "",
+        /**
          * How well this step's own crop was found on the frame it was cut from, and where. A taught
          * step that cannot find itself on its own frame can never match on a run, and saying so at
          * teach time is the difference between "the teach is bad" and a mystery.
@@ -265,6 +274,9 @@ object EventRecorder {
                         taps = 1,
                         pressX = tap.x,
                         pressY = tap.y,
+                        // The tree the service already holds, at most a second and a half old: the
+                        // label of the control under his finger, or "" when the game draws its own.
+                        label = runCatching { TreeSnapshot.labelAt(tap.x, tap.y) }.getOrDefault(""),
                         proofScore = proof?.score ?: -1.0,
                         proofX = proof?.x ?: -1,
                         proofY = proof?.y ?: -1,
@@ -532,6 +544,7 @@ object EventRecorder {
                     // Where he pressed, and how well the crop found itself on its own frame.
                     .put("x", step.pressX.toDouble())
                     .put("y", step.pressY.toDouble())
+                    .put("label", step.label)
                     .put("proof", step.proofScore)
                     .put("mask", if (crop != null && step.mask != null) maskFile.absolutePath else "")
                     .put("timeoutMs", 15000)

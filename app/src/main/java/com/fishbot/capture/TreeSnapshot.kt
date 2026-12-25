@@ -15,7 +15,17 @@ import android.view.accessibility.AccessibilityNodeInfo
  */
 object TreeSnapshot {
 
-    data class Node(val text: String, val bounds: String, val clickable: Boolean, val kind: String)
+    data class Node(
+        val text: String,
+        val bounds: String,
+        val clickable: Boolean,
+        val kind: String,
+        /** The same rectangle as [bounds], in pixels: what a point can be tested against. */
+        val left: Int = 0,
+        val top: Int = 0,
+        val width: Int = 0,
+        val height: Int = 0
+    )
 
     @Volatile var packageName: String = ""
         private set
@@ -65,7 +75,11 @@ object TreeSnapshot {
                             text = label,
                             bounds = "${bounds.left},${bounds.top} ${bounds.width()}×${bounds.height()}",
                             clickable = node.isClickable,
-                            kind = node.className?.toString()?.substringAfterLast('.') ?: ""
+                            kind = node.className?.toString()?.substringAfterLast('.') ?: "",
+                            left = bounds.left,
+                            top = bounds.top,
+                            width = bounds.width(),
+                            height = bounds.height()
                         )
                     )
                 } else if (node.isClickable) {
@@ -101,6 +115,34 @@ object TreeSnapshot {
         takenAt = at
         visited = found.size
         clickableCount = found.count { it.clickable }
+    }
+
+    /**
+     * The label of the control at a point on the screen, or "" when nothing there says anything.
+     *
+     * This is how a taught step learns the words on the control he pressed: the tree the service
+     * already keeps is at most a second and a half old at teach time, and a point test against it
+     * costs a walk of at most 400 nodes, with no pixels read at all. The smallest node that covers
+     * the point wins - a button sits inside the row that contains it, and the button is the thing
+     * he pressed.
+     *
+     * [freshMs] is a refusal, not a preference: a tree from before the screen changed describes
+     * controls that are no longer there, and a label recorded from it would send a later run to the
+     * wrong place.
+     */
+    fun labelAt(x: Float, y: Float, freshMs: Long = 3000L): String {
+        if (nodes.isEmpty()) return ""
+        if (takenAt <= 0L || System.currentTimeMillis() - takenAt > freshMs) return ""
+        var best: Node? = null
+        for (n in nodes) {
+            if (n.text.isBlank() || n.width <= 0 || n.height <= 0) continue
+            if (x < n.left || y < n.top || x >= n.left + n.width || y >= n.top + n.height) continue
+            val current = best
+            if (current == null || n.width.toLong() * n.height < current.width.toLong() * current.height) {
+                best = n
+            }
+        }
+        return best?.text?.trim().orEmpty()
     }
 
     fun clear() {

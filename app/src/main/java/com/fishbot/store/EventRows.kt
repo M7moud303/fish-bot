@@ -215,6 +215,7 @@ object EventRows {
                     // separates a bad teach from a screen that changed.
                     .put("x", step.pressX.toDouble())
                     .put("y", step.pressY.toDouble())
+                    .put("label", step.label)
                     .put("proof", step.proofScore)
                     .put("mask", if (mask != null) maskFile.absolutePath else "")
             )
@@ -649,6 +650,7 @@ object EventRows {
         matchY = o.optDouble("matchY", 0.0).toFloat(),
         pressX = o.optDouble("x", 0.0).toFloat(),
         pressY = o.optDouble("y", 0.0).toFloat(),
+        label = o.optString("label"),
         mask = o.optString("mask").takeIf { it.isNotBlank() }
     )
 

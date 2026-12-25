@@ -46,7 +46,12 @@ data class FlowStep(
      * whole picture is worth looking at. It is what lets a step be taught on a button that carries a
      * count or a timer: the number is different on every run, the button is not.
      */
-    val mask: String? = null
+    val mask: String? = null,
+    /**
+     * The words on the control this step presses, recorded at teach time, or empty when the tree had
+     * nothing there. The matcher's text route uses it when the picture does not match.
+     */
+    val label: String = ""
 )
 
 /**
