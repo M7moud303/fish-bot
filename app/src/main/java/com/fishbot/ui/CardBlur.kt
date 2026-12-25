@@ -619,7 +619,6 @@ object CardBlur {
         /** The page's own colour, the same floor the rows lay under their glass. */
         private val FLOOR = 0xFF14171C.toInt()
         private val plate = GoldPlate(density, bodyAlpha)
-        private val solid = GoldPlate(density, 1f)
 
         /** True when there is no honest blur to show: the card is plain metal. */
         var opaque: Boolean = true
@@ -634,11 +633,9 @@ object CardBlur {
             // setBounds(left, top, right, bottom), never bounds.set(...): mutating the rect in place
             // does not fire onBoundsChange, which is how the plate's own rect stayed empty.
             plate.setBounds(0, 0, w, h)
-            solid.setBounds(0, 0, w, h)
             // Assigning bounds only marks the shape stale; rebuild it here or the card draws an
             // empty face and shows the page's floor instead of its gold.
             plate.refresh()
-            solid.refresh()
         }
 
         /** The card's own floor, under the gold: the page's colour, opaque. */
