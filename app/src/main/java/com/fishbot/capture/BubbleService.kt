@@ -524,28 +524,6 @@ class BubbleService : Service() {
             CaptureService.pause()
             refreshPanel()
         }
-        rowRecord = actionRow(body, R.drawable.ic_line_record, getString(R.string.bubble_record), LABEL) {
-            if (!CaptureService.running) {
-                toast(getString(R.string.msg_start_first))
-            } else {
-                if (CaptureService.paused) CaptureService.resume()
-                CaptureService.toggleRecording()
-                refreshPanel()
-            }
-        }.also { row ->
-            rowRecordState = TextView(this).apply {
-                textSize = 12f
-                setTextColor(SECONDARY)
-                gravity = Gravity.START
-            }
-            row.addView(
-                rowRecordState,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).also { it.marginStart = dp(6) }
-            )
-        }
         rowSnapshot = actionRow(body, R.drawable.ic_line_camera, getString(R.string.bubble_snapshot), LABEL) {
             if (CaptureService.snapshot()) toast(getString(R.string.bubble_snapshot_queued))
             else toast(getString(R.string.msg_start_first))
@@ -694,16 +672,8 @@ class BubbleService : Service() {
             isEnabled = runningNow
             alpha = if (runningNow) 1f else 0.35f
         }
-        rowRecordState?.text = when {
-            !runningNow -> getString(R.string.bubble_off)
-            CaptureService.recording -> getString(R.string.bubble_on)
-            else -> getString(R.string.bubble_off)
-        }
-        rowRecordState?.setTextColor(if (runningNow && CaptureService.recording) GREEN else SECONDARY)
         val captureRate = String.format(Locale.US, "%.1f", CaptureService.measuredCaptureRate())
-        val saveRate = String.format(Locale.US, "%.1f", CaptureService.measuredSaveRate())
-        panelRates?.text = getString(R.string.bubble_capture_rate, captureRate) +
-            "  ·  " + getString(R.string.bubble_saved_rate, saveRate)
+        panelRates?.text = getString(R.string.bubble_capture_rate, captureRate)
         panelState?.text = when {
             !runningNow -> getString(R.string.state_stopped)
             paused -> getString(R.string.state_paused)
@@ -722,7 +692,6 @@ class BubbleService : Service() {
         bubble?.state = when {
             !CaptureService.running -> BubbleView.IDLE
             CaptureService.paused -> BubbleView.PAUSED
-            CaptureService.recording -> BubbleView.RECORDING
             else -> BubbleView.CAPTURING
         }
         if (expanded) refreshPanel()

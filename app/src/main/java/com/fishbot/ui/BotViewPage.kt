@@ -57,15 +57,27 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         // The app's one floating back button: same place, same size, same material everywhere.
         addView(FloatingBack.button(context) { onBack?.invoke() })
 
-        // The title floats with the button: centred on the page, one size up, its own fog, and at
-        // the button's level rather than on a row of its own.
+        // «اعمل العنوان عادي من غير اي كارت و خليه عائم و خلي وراه ضباب و كبره شويه و خليه ف نص
+        // الصفحه قريب من مستوي الزرار»: no card behind it. The fog is a soft pool of light drawn
+        // behind the text, and the text itself carries a glow so it floats over it.
+        val titleFog = View(context).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x00FFFFFF, 0x24FFFFFF, 0x00FFFFFF)
+            )
+            layoutParams = LayoutParams(dp(240), dp(56)).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                topMargin = dp(FloatingBack.MARGIN_TOP_DP - 6)
+            }
+        }
+        addView(titleFog)
         val title = TextView(context).apply {
             text = "اللي البوت شايفه"
             setTextColor(0xFFFFFFFF.toInt())
-            textSize = 18f
+            textSize = 22f
             gravity = Gravity.CENTER
-            setPadding(dp(22), dp(12), dp(22), dp(12))
-            background = FloatingBack.background(context)
+            setPadding(dp(16), 0, dp(16), 0)
+            setShadowLayer(18f, 0f, 0f, 0x66FFFFFF)
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(44)).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 topMargin = dp(FloatingBack.MARGIN_TOP_DP)
@@ -123,7 +135,8 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             text = "مفيش قراءات لسه — البوت لسه ما قريش حاجة في الجلسة دي"
             setTextColor(0x99FFFFFF.toInt())
             textSize = 13f
-            setPadding(dp(6), dp(6), dp(6), dp(6))
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = FloatingBack.panel(context, 18f)
         }
         addView(column)
     }

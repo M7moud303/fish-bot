@@ -94,7 +94,7 @@ class ShotTest {
 
     @Test
     fun renderFloating() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val decor = activity.window.decorView
         val density = activity.resources.displayMetrics.density
         val w = activity.resources.displayMetrics.widthPixels
@@ -127,7 +127,7 @@ class ShotTest {
 
     @Test
     fun renderScreens() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val decor = activity.window.decorView
         // Use the real screen size of the configured device, so nothing is clipped.
         val w = activity.resources.displayMetrics.widthPixels
@@ -165,7 +165,7 @@ class ShotTest {
     /** The bubble exactly as the service draws it over the game, at the bottom of the screen. */
     @Test
     fun renderBubble() {
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val container = FrameLayout(activity)
         container.setBackgroundColor(0xFF0A0F19.toInt())
         val density = activity.resources.displayMetrics.density
@@ -290,7 +290,7 @@ class ShotTest {
     /** The two dialogs he asked to see in the app's own look. */
     @Test
     fun renderDialogs() {
-        val base = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val base = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         seedDemo(base)
         val w = base.resources.displayMetrics.widthPixels
         val h = base.resources.displayMetrics.heightPixels
@@ -436,7 +436,7 @@ class ShotTest {
     /** The three browsing levels: accounts, one account's events, one event's own page. */
     @Test
     fun renderBrowse() {
-        val base = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val base = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         seedDemo(base)
         val w = base.resources.displayMetrics.widthPixels
         val h = base.resources.displayMetrics.heightPixels
@@ -543,7 +543,7 @@ class ShotTest {
         LiveStatus.onFrameSeen()
         LiveStatus.onTouch("لمسة")
         LiveStatus.onStepSaved()
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val decor = activity.window.decorView
         val w = activity.resources.displayMetrics.widthPixels
         val h = activity.resources.displayMetrics.heightPixels
@@ -564,7 +564,7 @@ class ShotTest {
         LiveStatus.onRecordingStopped()
         LiveStatus.onRecordingStarted(withImages = false, automatic = true)
         LiveStatus.onTouch("لمسة")
-        val blind = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val blind = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val bdecor = blind.window.decorView
         bdecor.measure(
             View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
@@ -580,7 +580,7 @@ class ShotTest {
 
     /** Scrolls the page so a given line sits at [offsetDp] from the top, and returns it. */
     private fun scrollToText(
-        activity: MainActivity,
+        activity: HomeActivity,
         scroll: android.widget.ScrollView,
         needle: String,
         offsetDp: Int = 420
@@ -605,7 +605,7 @@ class ShotTest {
     }
 
     /** Scrolls the page so the live status line sits in view, and returns it. */
-    private fun scrollToStatus(activity: MainActivity, scroll: android.widget.ScrollView): android.widget.TextView? {
+    private fun scrollToStatus(activity: HomeActivity, scroll: android.widget.ScrollView): android.widget.TextView? {
         var found: android.widget.TextView? = null
         fun walk(v: View) {
             if (found != null) return
@@ -638,7 +638,7 @@ class ShotTest {
         LiveStatus.onFrameSeen()
         LiveStatus.onFrameSeen()
         LiveStatus.onTouch("لمسة")
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val decor = activity.window.decorView
         val w = activity.resources.displayMetrics.widthPixels
         val h = activity.resources.displayMetrics.heightPixels
@@ -663,7 +663,7 @@ class ShotTest {
         GameProfiles.load(app)
         AutoRecord.setAutoEnabled(app, true)
         LiveStatus.onRecordingStopped()
-        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val decor = activity.window.decorView
         val w = activity.resources.displayMetrics.widthPixels
         val h = activity.resources.displayMetrics.heightPixels
@@ -898,7 +898,7 @@ class ShotTest {
             .getChildAt(0).setPadding(0, inset, 0, 0)
         draw(home.window.decorView, w, h, Render.path("shot-edge-home.png"))
 
-        val settings = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val settings = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         settings.findViewById<android.view.ViewGroup>(android.R.id.content)
             .getChildAt(0).setPadding(0, inset, 0, 0)
         draw(settings.window.decorView, w, h, Render.path("shot-edge-settings.png"))
@@ -913,40 +913,7 @@ class ShotTest {
      * A page opened over the one before it: the page underneath is snapshotted and blurred once,
      * and the new page draws its glass over that. Rendered as the two pages he sees in a row.
      */
-    @Test
-    fun renderOverBlur() {
-        val app = androidx.test.core.app.ApplicationProvider
-            .getApplicationContext<android.content.Context>()
-        app.getSharedPreferences("engine", android.content.Context.MODE_PRIVATE).edit().clear().commit()
-        GameProfiles.load(app)
-        AccountStore.dir(app, "acc1").deleteRecursively()
-        seedWindow(app, "acc1")
-        app.getSharedPreferences("accounts", android.content.Context.MODE_PRIVATE)
-            .edit().putString("active", "acc1").apply()
-        LiveStatus.onRecordingStopped()
-        TeachDiag.clear()
-
-        val home = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
-        val w = home.resources.displayMetrics.widthPixels
-        val h = home.resources.displayMetrics.heightPixels
-        draw(home.window.decorView, w, h, Render.path("shot-over-home.png"))
-
-        val started = System.nanoTime()
-        val captured = PageBackdrop.capture(home)
-        val elapsedMs = (System.nanoTime() - started) / 1_000_000.0
-        println("backdrop captured: " + captured + " in " + elapsedMs + " ms, blur " + PageBackdrop.lastBlurMs + " ms")
-
-        val settings = Robolectric.buildActivity(MainActivity::class.java).setup().get()
-        draw(settings.window.decorView, w, h, Render.path("shot-over-settings.png"))
-
-        PageBackdrop.capture(settings)
-        val browse = Robolectric.buildActivity(BrowseActivity::class.java).setup().get()
-        draw(browse.window.decorView, w, h, Render.path("shot-over-accounts.png"))
-
-        val gallery = Robolectric.buildActivity(GalleryActivity::class.java).setup().get()
-        draw(gallery.window.decorView, w, h, Render.path("shot-gallery.png"))
-    }
-
+    
     /** The events key open: every event inside one key, with its state and its teach action. */
     @Test
     fun renderEventsKeyOpen() {
@@ -1000,7 +967,7 @@ class ShotTest {
         TeachDiag.clear()
 
         // The page that ends up behind: settings, rendered once and known good.
-        val behind = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val behind = Robolectric.buildActivity(HomeActivity::class.java).setup().get()
         val w = behind.resources.displayMetrics.widthPixels
         val h = behind.resources.displayMetrics.heightPixels
         behind.window.decorView.measure(

@@ -405,9 +405,6 @@ class ShotWindowTest {
 
         for ((activityClass, extra, name) in listOf(
             Triple(
-                com.fishbot.ui.GalleryActivity::class.java, null, "window-gallery-day.png"
-            ),
-            Triple(
                 com.fishbot.ui.BrowseActivity::class.java,
                 android.content.Intent(app, com.fishbot.ui.BrowseActivity::class.java)
                     .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowsePage.LEVEL_EVENT)
@@ -469,7 +466,13 @@ class ShotWindowTest {
             drawCircle(360f, 96f, 64f, android.graphics.Paint().apply { color = 0xFFF2C46B.toInt() })
             drawRect(0f, 470f, 480f, 800f, android.graphics.Paint().apply { color = 0xFF2E4A2A.toInt() })
         }
-        Thread.sleep(700)
+        // The ledger writes on its own thread: wait for the line to be readable before the page
+        // builds, or the frame shows an empty list and proves nothing.
+        var tries = 0
+        while (com.fishbot.record.RunLedger.read(app, 5).isEmpty() && tries < 40) {
+            Thread.sleep(50); tries++
+        }
+        println("LEDGER_LINES=" + com.fishbot.record.RunLedger.read(app, 5).size)
 
         val page = com.fishbot.ui.BotViewPage(app)
         page.refresh()

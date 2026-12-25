@@ -22,7 +22,6 @@ object Surface {
     fun state(): State = when {
         !com.fishbot.capture.CaptureService.running -> State.REST
         com.fishbot.capture.CaptureService.paused -> State.PAUSED
-        com.fishbot.capture.CaptureService.recording -> State.RECORDING
         else -> State.RUNNING
     }
 

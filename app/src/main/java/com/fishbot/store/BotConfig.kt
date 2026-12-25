@@ -17,7 +17,6 @@ data class BotConfig(
     val seats: Int = 5,
     val tapDurationMs: Long = 60L,
     val swipeDurationMs: Long = 300L,
-    val frameSaveEveryMs: Long = 3000L,
     val matchThreshold: Double = 0.82,
     /** Runs the profile's event flow. Off until the profile has real step images. */
     val autopilot: Boolean = false,
@@ -85,7 +84,6 @@ object BotConfigLoader {
             seats = o.optInt("seats", d.seats),
             tapDurationMs = o.optLong("tapDurationMs", d.tapDurationMs),
             swipeDurationMs = o.optLong("swipeDurationMs", d.swipeDurationMs),
-            frameSaveEveryMs = o.optLong("frameSaveEveryMs", d.frameSaveEveryMs),
             matchThreshold = o.optDouble("matchThreshold", d.matchThreshold),
             autopilot = o.optBoolean("autopilot", d.autopilot),
             runEvent = o.optString("runEvent", d.runEvent),
@@ -95,17 +93,6 @@ object BotConfigLoader {
         )
     }
 
-    /**
-     * Save a supported image interval and remember that the user chose it.
-     *
-     * The five the «سرعة الحفظ» tile cycles through are 1, 2, 3, 4 and 5 pictures a second, which is
-     * 1000, 500, 333, 250 and 200 ms. The older slower intervals stay accepted so a config written
-     * before this change still loads and still saves.
-     */
-    fun setImageSaveInterval(context: Context, intervalMs: Long): Boolean {
-        if (intervalMs !in setOf(200L, 250L, 333L, 500L, 1000L, 2000L, 3000L, 5000L)) return false
-        return writeConfigValue(context, "frameSaveEveryMs", intervalMs)
-    }
 
     /**
      * The one row he picked to run on its own, or blank for the normal flow.

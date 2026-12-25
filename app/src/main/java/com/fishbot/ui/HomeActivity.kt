@@ -77,7 +77,7 @@ class HomeActivity : Activity(), PageHost {
 
     /** The gallery, as its own window over home. */
     private fun openGalleryWindow() {
-        startActivity(android.content.Intent(this, GalleryActivity::class.java))
+
     }
 
 
@@ -254,9 +254,7 @@ class HomeActivity : Activity(), PageHost {
         // Every page still in the deck goes with the window, and each one shuts itself down.
         deck?.releasePages()
         dropPage(preparedTree)
-        dropPage(preparedGallery)
         preparedTree = null
-        preparedGallery = null
         handler.removeCallbacksAndMessages(null)
         io.shutdownNow()
     }
@@ -1120,11 +1118,9 @@ class HomeActivity : Activity(), PageHost {
      * and never paused when it was not live.
      */
     private var browsePage: BrowsePage? = null
-    private var galleryPage: GalleryPage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
     // forward, and on a tap it lands on the frame that has to move.
     private var preparedTree: android.widget.FrameLayout? = null
-    private var preparedGallery: android.widget.FrameLayout? = null
     /**
      * The page a move is already heading to.
      *
@@ -1420,26 +1416,9 @@ class HomeActivity : Activity(), PageHost {
                 if (browsePage === page) browsePage = null
                 page.detach()
             }
-            is GalleryPage -> {
-                if (galleryPage === page) galleryPage = null
-                page.detach()
-            }
         }
     }
 
-    private fun buildGalleryPage(): android.widget.FrameLayout? {
-        val holder = android.widget.FrameLayout(this)
-        val page = GalleryPage(this)
-        holder.addView(page, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        page.attach()
-        // Built, not loaded: the gallery lists every recorded frame on its loader thread, and doing
-        // that while he is still on settings is I/O and memory for a page he may never open. It
-        // lists when it lands, in onDeckSettled.
-        galleryPage = page
-        return holder
-    }
 
     /**
      * Once the deck is at rest on settings, the two pages it can go deeper to are built here.
@@ -1458,8 +1437,7 @@ class HomeActivity : Activity(), PageHost {
     private fun prepareDeeperPages() {
         val d = deck ?: return
         if (!d.ready || d.currentPage < 1 || isFinishing) return
-        // The tree is the deck's own second page now, so only the gallery is prepared here.
-        if (preparedGallery == null && galleryPage == null) preparedGallery = buildGalleryPage()?.also { layOut(it, d) }
+        // The tree is the deck's own second page; there is nothing left to prepare behind it.
     }
 
     /**
@@ -1475,33 +1453,6 @@ class HomeActivity : Activity(), PageHost {
         page.layout(0, 0, deck.width, deck.height)
     }
 
-    /** The gallery, as a deck page: the same move as everything else. */
-    fun openGalleryPage() {
-        val d = deck ?: return
-        if (!d.ready) return
-        // Same guard as the tree: one move, one page, however fast the taps come.
-        if (d.settlingNow) return
-        // The deck has three base pages now - home, الأحداث, الأحداث والأوضاع - so the gallery is
-        // page 3. It used to assume two and never landed at all.
-        d.removePagesAbove(2)
-        if (d.currentPage >= 3) return
-        val holder = preparedGallery ?: buildGalleryPage()?.also { preparedGallery = it } ?: return
-        preparedGallery = null
-        val slot = d.addPage { dropPage(holder) }
-        slot.addView(holder, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        // The surface blurs the page this one is covering.
-        d.pageUnder()?.let { under ->
-            browsePage?.blurSource = under
-            galleryPage?.blurSource = under
-        }
-        movingToPage = 3
-        // One jump to the last base page, then the deck's own animated move onto the gallery: two
-        // animated steps would show him a screen he did not ask for, twice.
-        d.restore(2)
-        d.post { d.open() }
-    }
 
     /** The render harness asks for the second page directly, without a finger. */
     fun buildEventsPageForTest() = buildEventsPage()
@@ -1510,7 +1461,7 @@ class HomeActivity : Activity(), PageHost {
     fun prepareDeeperPagesForTest() = prepareDeeperPages()
 
     /** How many pages the activity is holding, so a drift test can see one being kept. */
-    fun debugPageCount(): Int = listOf(browsePage, galleryPage).count { it != null }
+    fun debugPageCount(): Int = listOf(browsePage).count { it != null }
 
     /**
      * Builds «الأحداث والأوضاع» into the deck's second slot, once, after home's first frame.
@@ -1591,13 +1542,6 @@ class HomeActivity : Activity(), PageHost {
     private fun onDeckSettled(page: Int) {
         val d = deck ?: return
         d.removePagesAbove(page.coerceAtLeast(1))
-        // Landing back on home or on the events page drops the gallery and anything prepared for it.
-        if (page < 3) {
-            dropPage(preparedGallery)
-            galleryPage = null
-            preparedGallery = null
-        }
-        (d.pageOnTop() as? GalleryPage)?.resume()
         backUnregister?.invoke()
         backUnregister = null
         syncBackCallback()
@@ -1788,7 +1732,7 @@ class HomeActivity : Activity(), PageHost {
             })
             if (switch) {
                 t.addView(dev.glasskit.GlassSwitch(this).apply {
-                    isChecked = CaptureService.recording
+                    isChecked = false
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { topMargin = dp(6) }
@@ -1822,23 +1766,18 @@ class HomeActivity : Activity(), PageHost {
             return r
         }
 
-        val rateMs = com.fishbot.store.BotConfigLoader.load(this).frameSaveEveryMs
-        val rateText = saveRates.firstOrNull { it.first == rateMs }?.second
-            ?: "${rateMs / 1000} ثانية"
+        // «اللي البوت شايفه» takes the whole row now: the image tiles that used to sit beside it
+        // are gone - «انسي تسجيل الصور هو كمان».
         grid.addView(
-            gridRow(
-                tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
-                    openGalleryPage()
-                },
-                // Nothing measured yet is a dash, not a zero: the app has no number for what the
-                // tree last cost until a tree has been built this session.
-                // «اللي البوت شايفه» opens the page that shows the live frame and the reads.
-                tile("اللي البوت شايفه", getString(R.string.value_none)) {
-                    startActivity(
-                        android.content.Intent(this, com.fishbot.ui.BotViewActivity::class.java)
-                    )
-                }
-            )
+            tile("اللي البوت شايفه", getString(R.string.value_none)) {
+                startActivity(
+                    android.content.Intent(this, com.fishbot.ui.BotViewActivity::class.java)
+                )
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(Rows.GAP_DP) }
+            }
         )
         // «حط هنا ضباب»: fog under the tiles rectangle, between it and the row beneath - a soft
         // band that fades out downward, drawn rather than blurred so a software render shows it.
@@ -1849,68 +1788,10 @@ class HomeActivity : Activity(), PageHost {
                 intArrayOf(0x66000000, 0x2E000000, 0x00000000)
             )
         })
-        grid.addView(
-            gridRow(
-                tile("تسجيل الصور", null, switch = true) {
-                    if (!CaptureService.running) {
-                        // Recording is a thing a running session does. With no session there is
-                        // nothing to record into, so the press starts one and says so rather than
-                        // lighting a control that has nothing behind it.
-                        Say.show(this, getString(R.string.msg_rec_starting))
-                        onBadgeTap()
-                    } else {
-                        if (CaptureService.paused) CaptureService.resume()
-                        val on = CaptureService.toggleRecording()
-                        Say.show(
-                            this,
-                            if (on) getString(R.string.msg_rec_on)
-                            else getString(R.string.msg_rec_off, CaptureService.savedFrames)
-                        )
-                    }
-                    build()
-                },
-                // «كل ما اضغط عليه مره يغير السرعه»: a tap moves to the next speed and the tile
-                // shows it. The list is the one the save path already offers, in the same order,
-                // and it is circular: after the last, the first.
-                tile("سرعة الحفظ", rateText) {
-                    val i = saveRates.indexOfFirst { it.first == rateMs }
-                    val next = saveRates[if (i < 0) 0 else (i + 1) % saveRates.size]
-                    if (!CaptureService.setImageSaveInterval(this, next.first)) {
-                        Say.show(this, getString(R.string.save_rate_failed))
-                    }
-                    build()
-                }
-            )
-        )
         return grid
     }
 
     /** The save rate, the same five intervals the settings row offers. */
-    /**
-     * The save speeds, slowest first, exactly what the save path supports. The «سرعة الحفظ» tile
-     * cycles through this list and wraps; [pickSaveRate] lists the same entries.
-     */
-    private val saveRates = listOf(
-        1000L to "كل ثانية",
-        500L to "٢ صورة/ث",
-        333L to "٣ صورة/ث",
-        250L to "٤ صورة/ث",
-        200L to "٥ صورة/ث"
-    )
-
-    private fun pickSaveRate() {
-        val rates = saveRates
-        com.fishbot.ui.GlassDialog.menu(
-            this,
-            "سرعة حفظ الصور",
-            rates.map { it.second }
-        ) { index ->
-            val ms = rates[index].first
-            if (!CaptureService.setImageSaveInterval(this, ms)) {
-                Say.show(this, getString(R.string.save_rate_failed))
-            }
-        }
-    }
 
     /**
      * «الأحداث» as its own page: the full log, with the record control floating at the bottom.
@@ -2654,10 +2535,9 @@ class HomeActivity : Activity(), PageHost {
             // A dash where nothing has been recorded yet: a zero there reads as a measurement, and
             // nothing has been measured.
             val steps = rows.sumOf { it.path.size + it.play.size }
-            val images = CaptureService.savedFrames
             countValues[0]?.text = rows.size.toString()
             countValues[1]?.text = steps.toString()
-            countValues[2]?.text = if (images > 0) images.toString() else "—"
+            countValues[2]?.text = "—"
         }
         val lines = LiveStatus.lines()
         val flow = CaptureService.flowStatus
@@ -2684,7 +2564,6 @@ class HomeActivity : Activity(), PageHost {
         // Island behaviour: the capsule widens by one word while the bot is working, and settles
         // back to the digits alone when it stops. A still render can only show the resting shape.
         val live = when {
-            CaptureService.recording -> "بيسجل"
             CaptureService.running -> "بيصور"
             CaptureService.paused -> "متوقف مؤقت"
             else -> ""
@@ -2915,7 +2794,6 @@ class HomeActivity : Activity(), PageHost {
         super.onActivityResult(requestCode, resultCode, data)
         when (val top = deck?.pageOnTop()) {
             is BrowsePage -> top.onResult(requestCode, resultCode, data)
-            is GalleryPage -> top.onResult(requestCode, resultCode, data)
         }
         if (requestCode != REQUEST_PROJECTION) return
         if (pendingBadgeStart) {
