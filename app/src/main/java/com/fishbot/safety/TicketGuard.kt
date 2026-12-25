@@ -137,14 +137,18 @@ object TicketGuard {
             }
             TicketRule.decide(held, TicketRule.Look.NOT_SEEN, store = read.store)
         } else {
-            // The element slots are read whether or not the exception is on, so the day it is
-            // turned on there is already a reading behind it rather than a new code path nobody
-            // has seen.
+            // Read here, not passed in: the switch is his, and a caller that forgot to pass it must
+            // not be able to arm the exception. It is off unless he turned it on in the app, and off
+            // if the file merely says so without the marker that he did.
+            val exception = BotConfigLoader.elementExceptionOn(context)
+            // The element slots are read only when he has armed the exception, and the reading is
+            // still UNKNOWN: the reader cannot answer yet.
             TicketRule.decide(
                 held,
                 look(context, screen, x, y, scale),
-                ElementSlots.read(context, screen),
-                store = read.store
+                ElementSlots.read(context, screen, exception),
+                store = read.store,
+                exception = exception
             )
         }
         if (verdict.refused) {

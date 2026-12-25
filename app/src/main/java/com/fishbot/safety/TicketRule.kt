@@ -15,15 +15,36 @@ package com.fishbot.safety
  */
 object TicketRule {
 
-    /**
-     * Whether the ticket button may be pressed when three elements are in use.
+    /*
+     * The element exception, and the rule that governs it. 25 December 2026.
      *
-     * That is his rule: a gold ticket is spent only when the bot is using three elements. Off, and
-     * it stays off until the three slots can be read from the screen with confidence - a refusal
-     * costs him one step he can do himself, a wrongly allowed press costs him something real. This
-     * constant is the one place the exception can be turned on, so it cannot drift on by accident.
+     * His rule: a gold ticket may be spent only when the bot is using three elements. That exception
+     * shipped closed, and it used to be closed by a constant in this file - which was the wrong shape
+     * for it in both directions. Dead, the constant read like a live policy nobody could see was
+     * inert; live, it would have been a decision made by whoever edited the file, spending his
+     * tickets on a screen he never saw.
+     *
+     * So the source may only ever OFFER the exception, never spend. It is armed by two things at
+     * once, and neither of them is here:
+     *   - a switch he turns on himself in the app, off unless he sets it (BotConfigLoader
+     *     .elementExceptionOn, read together with the marker that says he set it);
+     *   - a confident reading of three slots in use from the screen, which nothing can do yet.
+     *
+     * What this forbids: a build, a patch, a restored config or a hand-edited config.json turning the
+     * exception on. The key alone does not arm it; only the switch he flips writes the marker that
+     * does. With no switch and no reading, three elements in use is refused like everything else.
      */
-    const val ELEMENT_EXCEPTION_ENABLED = false
+
+    /**
+     * Whether the stored switch arms the exception: the key is set, and so is the marker that says he
+     * set it.
+     *
+     * Two booleans rather than a Context, so the decision is testable without a file and so nobody
+     * reading this can pass the key alone and believe it is a decision. A config restored from a
+     * backup, hand-edited, or written by a build that never asked him has the first without the
+     * second, and reads as off.
+     */
+    fun armed(keySet: Boolean, heSetIt: Boolean): Boolean = keySet && heSetIt
 
     /** How many element slots have to be in use for the exception to apply. */
     const val ELEMENTS_REQUIRED = 3
@@ -106,8 +127,8 @@ object TicketRule {
      *
      * A picture under the finger that matches one of the guard's pictures is refused in every flow,
      * every mode and every way of starting a run: nothing he taught can reach this check to turn it
-     * off. The one exception is his own: three elements in use, and only once [ELEMENT_EXCEPTION_ENABLED]
-     * is on and [Slots.confident] is true.
+     * off. The one exception is his own, and it needs all three: [exception] - the switch he turned
+     * on himself - a confident reading, and three slots in use. Any of the three missing refuses.
      *
      * Fail closed: once the guard holds a picture of the button, a tap it cannot judge - because the
      * screen could not be read at that point - does not happen. The only case that allows a tap it
@@ -119,7 +140,9 @@ object TicketRule {
         look: Look,
         slots: Slots = Slots.UNKNOWN,
         /** What the guard's own store says. Everything except READY refuses. */
-        store: Store = Store.READY
+        store: Store = Store.READY,
+        /** True only when he turned the exception on himself in the app. */
+        exception: Boolean = false
     ): Verdict {
         // The state of the guard's own file comes before anything else. A guard that cannot read
         // itself is not a guard with nothing to do, and it must never be mistaken for one.
@@ -135,7 +158,7 @@ object TicketRule {
         if (pictures.isEmpty()) return Verdict(true, REASON_BLIND)
         if (!look.seen) return Verdict(true, "مش قادر أشوف الشاشة عند نقطة الدوس — مش هدوس")
         if (!look.button) return Verdict.ALLOW
-        if (ELEMENT_EXCEPTION_ENABLED && slots.confident && (slots.used ?: 0) >= ELEMENTS_REQUIRED) {
+        if (exception && slots.confident && (slots.used ?: 0) >= ELEMENTS_REQUIRED) {
             return Verdict(false, "التلات عناصر مستخدمة — مسموح")
         }
         return Verdict(true, REASON)

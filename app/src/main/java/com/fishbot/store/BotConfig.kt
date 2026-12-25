@@ -119,6 +119,40 @@ object BotConfigLoader {
     fun setRunEvent(context: Context, rowId: String): Boolean =
         writeConfigValue(context, "runEvent", rowId)
 
+    /**
+     * Whether the element exception is armed: he turned it on in the app, and the file agrees.
+     *
+     * Both halves are needed, and this is the function the guard asks. The key alone is not a
+     * decision: config.json is a plain file he can edit, a backup can restore an old one, and a
+     * future build could write the key without ever asking him. `_userEdited.elementException` is
+     * only ever written by [setElementException], so this answers "did he decide this", not "does
+     * the file say so". A config with the key set and no marker reads as off.
+     *
+     * There was never an older key for this - the exception used to be a constant in the source, so
+     * no shipped config carries anything to migrate. Every existing config reads as off. It is also
+     * deliberately not a field on BotConfig: the one setting whose key must never be read as the
+     * decision has no plain value to reach for by accident.
+     */
+    fun elementExceptionOn(context: Context): Boolean = try {
+        val json = readWritableConfig(context)?.let(::JSONObject)
+        if (json == null) {
+            false
+        } else {
+            val set = json.optBoolean("elementException", false)
+            val chosen = json.optJSONObject("_userEdited")?.optBoolean("elementException", false) ?: false
+            TicketRule.armed(set, chosen)
+        }
+    } catch (_: Throwable) {
+        false
+    }
+
+    /**
+     * Turn the element exception on or off. Only this writes the marker that arms it, and only the
+     * settings page calls it, so the decision is his rather than a build's.
+     */
+    fun setElementException(context: Context, on: Boolean): Boolean =
+        writeConfigValue(context, "elementException", on)
+
     /** True until the user has changed this value through the app. */
     fun isSettingDefault(context: Context, key: String): Boolean {
         return try {

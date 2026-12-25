@@ -33,9 +33,9 @@ class TicketRuleTest {
 
     @Test
     fun theElementExceptionIsOffSoEvenThreeSlotsInUseAreRefused() {
-        // His rule allows the button when three elements are in use, and that exception ships closed:
-        // a confident reading of three slots is not enough while the constant is off.
-        assertFalse(TicketRule.ELEMENT_EXCEPTION_ENABLED)
+        // His rule allows the button when three elements are in use, and that exception ships closed.
+        // A confident reading of three slots is not enough on its own: the switch he would have to
+        // turn on does not exist in the settings page yet, so this is the state of the app.
         val threeInUse = TicketRule.Slots(used = 3, confident = true)
         assertTrue(TicketRule.decide(listOf(button()), atTheButton, threeInUse).refused)
     }
@@ -102,6 +102,42 @@ class TicketRuleTest {
     fun aReadyGuardStillAllowsAPressSomewhereElse() {
         // The four states must not turn a working guard into one that refuses everything.
         assertFalse(TicketRule.decide(listOf(button()), somewhereElse, store = TicketRule.Store.READY).refused)
+    }
+
+
+    @Test
+    fun hisSwitchAloneIsNotEnough() {
+        // He can turn the exception on; a reading that is not confident still refuses, and so does a
+        // confident reading of two slots. The switch offers the exception, the screen earns it.
+        assertTrue(TicketRule.decide(listOf(button()), atTheButton, TicketRule.Slots.UNKNOWN, exception = true).refused)
+        assertTrue(
+            TicketRule.decide(listOf(button()), atTheButton, TicketRule.Slots(used = 2, confident = true), exception = true).refused
+        )
+        assertTrue(
+            TicketRule.decide(listOf(button()), atTheButton, TicketRule.Slots(used = 3, confident = false), exception = true).refused
+        )
+    }
+
+    @Test
+    fun threeConfidentSlotsAndHisSwitchAllowIt() {
+        val allowed = TicketRule.decide(
+            listOf(button()),
+            atTheButton,
+            TicketRule.Slots(used = 3, confident = true),
+            exception = true
+        )
+        assertFalse(allowed.refused)
+    }
+
+    @Test
+    fun theStoredSwitchNeedsBothHalves() {
+        // The key in the file is not his decision. Only the switch he flips writes the marker, so a
+        // hand-edited config, a restored backup, or a build that wrote the key without asking reads
+        // as off.
+        assertFalse(TicketRule.armed(keySet = true, heSetIt = false))
+        assertFalse(TicketRule.armed(keySet = false, heSetIt = true))
+        assertFalse(TicketRule.armed(keySet = false, heSetIt = false))
+        assertTrue(TicketRule.armed(keySet = true, heSetIt = true))
     }
 
     @Test

@@ -86,12 +86,16 @@ object ElementSlots {
      * How many slots are in use, and whether that is known. Unknown until the in-use state can be
      * read: four slots seen is not four slots in use.
      */
-    fun read(context: Context, screen: Bitmap?): TicketRule.Slots {
-        // The seam: when this can answer confidently, turning the exception on is one constant in
-        // TicketRule and nothing else changes. Until then the reading is not taken at all - it
-        // returned UNKNOWN either way, so every tap was paying four decodes and four full-screen
-        // searches for a value nobody read.
-        if (!TicketRule.ELEMENT_EXCEPTION_ENABLED) return TicketRule.Slots.UNKNOWN
+    fun read(context: Context, screen: Bitmap?, exception: Boolean): TicketRule.Slots {
+        // Nothing here is read unless he has turned the exception on himself. It answers UNKNOWN
+        // either way today, so with the switch off every tap would pay four decodes and four
+        // full-screen searches for a value nobody reads.
+        //
+        // The switch is not enough on its own, and this is the line that must change when the reader
+        // works: today the reading below is thrown away, so turning the switch on would look broken
+        // rather than doing nothing. The three belong together - a reader that returns a real count,
+        // his switch, and no constant in the source.
+        if (!exception) return TicketRule.Slots.UNKNOWN
         seen(context, screen)
         return TicketRule.Slots.UNKNOWN
     }
