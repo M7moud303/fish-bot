@@ -913,14 +913,8 @@ class HomeActivity : Activity(), PageHost {
         }
         val labels = arrayOf("أحداث", "خطوات", "صور")
         for (i in 0 until 3) {
-            if (i > 0) {
-                countsRow.addView(View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(14)).apply {
-                        marginStart = dp(10); marginEnd = dp(10)
-                    }
-                    setBackgroundColor(0x4D3A2C0E)
-                })
-            }
+            // No dividers: one gold tone across the card, and the text is what tells the three
+            // apart («خلي كله لون واحد»).
             val column = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -928,7 +922,7 @@ class HomeActivity : Activity(), PageHost {
             }
             val value = TextView(this).apply {
                 text = "—"
-                setTextColor(0xFF3A2C0E.toInt())
+                setTextColor(0xFFFFFFFF.toInt())
                 textSize = 15f
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
@@ -937,7 +931,7 @@ class HomeActivity : Activity(), PageHost {
             column.addView(value)
             column.addView(TextView(this).apply {
                 text = labels[i]
-                setTextColor(0xFF4A3A12.toInt())
+                setTextColor(0xFFFFFFFF.toInt())
                 textSize = 9f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(1), 0, 0)
