@@ -203,18 +203,6 @@ class HomeActivity : Activity(), PageHost {
         // a different background from settings, browse and gallery. It is transparent now, so the
         // same colour carries from page to page instead of changing when he moves.
         scroll.background = null
-        // The settings page is one swipe away, in either direction, and an open panel or a running
-        // capture never takes the gesture away from him.
-        swipe = SwipeBetween.detector(
-            this,
-            // Once the deck is ready it owns the horizontal gesture, finger and release together.
-            // Before, both of them took the same swipe: the deck followed the finger while the
-            // detector fired a settle at 48dp, so one drag started two moves. The detector is only
-            // the fallback for the moment before the settings page exists.
-            canGo = { deck?.ready != true },
-            onForward = { openEvents(NavTrace.Source.SWIPE) },
-            onBack = { closeTopPanel() }
-        )
         handleStartIntent(intent)
         // The launch build is not timed here: it draws home with no rows yet, and refresh() only
         // hands the load to a thread. The number that page shows is the build that renders his
@@ -365,19 +353,7 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
-    private var backPressedAt = 0L
-    private var swipe: android.view.GestureDetector? = null
-
-    /**
-     * Every touch passes the page detector first, so a swipe works over anything on the page,
-     * including a row inside an open panel.
-     */
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        swipe?.onTouchEvent(ev)
-        return super.dispatchTouchEvent(ev)
-    }
-
-    /**
+    private var backPressedAt = 0L    /**
      * On the main screen back never leaves by accident: it says so once, then closes.
      *
      * Below 13 this is the only route back; from 13 the platform calls the installed callback
