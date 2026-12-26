@@ -223,9 +223,14 @@ class EventsSection(private val activity: Activity) {
         row.addView(column)
 
         val toggle = GlassSwitch(activity)
+        // A read-out, not a second writer: «مراقبة فقط» has one control and one source - the cell on
+        // the home screen. This shows what that switch says and cannot change it.
         toggle.isChecked = FlowPrefs.monitorOnly(activity)
+        toggle.isClickable = false
+        toggle.isFocusable = false
+        toggle.isEnabled = false
+        toggle.alpha = 0.85f
         toggle.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
-        toggle.onCheckedChange { on -> FlowPrefs.setMonitorOnly(activity, on) }
         row.addView(toggle)
         return row
     }

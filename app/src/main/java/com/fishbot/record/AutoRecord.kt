@@ -138,6 +138,16 @@ object AutoRecord {
 
     /** Records a session that will be saved as one events-window row's path or inside steps. */
     fun startRowRecord(context: Context, rowId: String, rowName: String, side: String) {
+        // The teach path is wrapped the same way the start is: nothing on it may take the app down.
+        try {
+            startRowRecordChecked(context, rowId, rowName, side)
+        } catch (e: Throwable) {
+            com.fishbot.ui.Crash.note(context, e)
+            TeachDiag.report(context, TeachDiag.Cause.FAILED)
+        }
+    }
+
+    private fun startRowRecordChecked(context: Context, rowId: String, rowName: String, side: String) {
         if (EventRecorder.active) {
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
@@ -152,6 +162,15 @@ object AutoRecord {
     }
 
     fun start(context: Context) {
+        try {
+            startChecked(context)
+        } catch (e: Throwable) {
+            com.fishbot.ui.Crash.note(context, e)
+            TeachDiag.report(context, TeachDiag.Cause.FAILED)
+        }
+    }
+
+    private fun startChecked(context: Context) {
         if (EventRecorder.active) return
         learnGamePackage(context, FishAccessibilityService.instance?.lastForegroundPackage)
         if (!CaptureService.running) {
@@ -245,6 +264,15 @@ object AutoRecord {
     }
 
     fun stopAndSave(context: Context) {
+        try {
+            stopAndSaveChecked(context)
+        } catch (e: Throwable) {
+            com.fishbot.ui.Crash.note(context, e)
+            TeachDiag.report(context, TeachDiag.Cause.SAVE_FAILED)
+        }
+    }
+
+    private fun stopAndSaveChecked(context: Context) {
         if (!EventRecorder.active) return
         val steps = EventRecorder.stop()
         FishAccessibilityService.instance?.stopTapCapture()

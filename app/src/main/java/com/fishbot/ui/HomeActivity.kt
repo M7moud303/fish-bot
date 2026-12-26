@@ -305,6 +305,11 @@ class HomeActivity : Activity(), PageHost {
         // lets a page go (the gallery detaches itself there, and a page that is only removed leaves
         // its back callback on the dispatcher, shadowing home's own).
         val decor = window?.decorView as? android.view.ViewGroup ?: return false
+        // Any page over home that can start a teach stops it when it goes: the events list has no
+        // detach path of its own, so a teach started from it outlived the page and kept recording.
+        if (com.fishbot.record.EventRecorder.active) {
+            com.fishbot.record.AutoRecord.stopAndSave(this)
+        }
         // The door that closes is the one on top, and on top means added last. Walking the tag list
         // in its own order closed the wrong page when two stood: the event page is opened from a row
         // on the events list, so both doors are in the decor, and back closed the list underneath
@@ -505,6 +510,15 @@ class HomeActivity : Activity(), PageHost {
         // «الاشعارات» is the app's own voice: the toasts and the standing lines. The capture
         // notification is a foreground-service notification and stays whatever this says.
         val notif = Say.enabled(this)
+        // A switch that is on while something outside the app blocks it says so, rather than sitting
+        // there looking on: the permission, or the system's own notification setting.
+        cellBlocked.clear()
+        if (overlayStored && !overlayPerm) {
+            cellBlocked["فوق التطبيقات"] = "محتاج إذن النظام"
+        }
+        if (notif && !notificationsOn()) {
+            cellBlocked["الاشعارات"] = "إشعارات النظام مقفولة"
+        }
         val bubble = com.fishbot.capture.BubbleControl.isOn(this)
         val auto = AutoRecord.autoEnabled(this)
         val monitor = FlowPrefs.monitorOnly(this)
@@ -671,7 +685,10 @@ class HomeActivity : Activity(), PageHost {
      * What each cell governs, in his words where he has them. A switch that does not say what it
      * turns off is the thing he called decorative, so every cell carries its own line.
      */
-    private fun switchHint(label: String): String? = when (label) {
+    /** Set per build when a switch is on but something outside the app is blocking it. */
+    private val cellBlocked = HashMap<String, String>()
+
+    private fun switchHint(label: String): String? = cellBlocked[label] ?: when (label) {
         "أوتوبايليت" -> "البوت يدوس لوحده"
         "تسجيل تلقائي" -> "يبدأ لما اللعبة تفتح"
         "مراقبة فقط" -> "البوت يشوف ومش يدوس"
@@ -2569,7 +2586,10 @@ class HomeActivity : Activity(), PageHost {
             })
         }
         for (step in steps) {
-            val file = java.io.File(step.image!!)
+            // A step with no picture is a supported state - a tap with no frame, or a teach without
+            // pictures. This used to dereference it for every step on the page and take the app down
+            // the moment the page was built.
+            val image = step.image ?: continue
             card.addView(TextView(this).apply {
                 text = "خلّيها زرار تذكرة — ${step.id}"
                 IosTypography.apply(this, Style.BODY)
@@ -2580,7 +2600,7 @@ class HomeActivity : Activity(), PageHost {
                 isClickable = true
                 setOnClickListener {
                     val added = com.fishbot.safety.TicketGuard.add(
-                        this@HomeActivity, "${row.name} · ${step.id}", file
+                        this@HomeActivity, "${row.name} · ${step.id}", java.io.File(image)
                     )
                     Say.show(
                         this@HomeActivity,
@@ -2756,7 +2776,7 @@ class HomeActivity : Activity(), PageHost {
                 EventStore.clearBench(this, row.id)
                 Say.show(this, "الخطوة بقت على الصورة الجديدة")
             } else {
-                Say.show(this, "مش قدرت أستبدل الصورة — الصف زي ما هو")
+                Say.refuse(this, "مش قدرت أستبدل الصورة — الصف زي ما هو")
             }
             com.fishbot.record.FailedFrame.forget(this, row.id, pending.stepId)
             openEventId = row.id
@@ -3075,20 +3095,30 @@ class HomeActivity : Activity(), PageHost {
         if (!PageTransition.enabled) {
             // No animator running (the render harness): land on the final width so the shape is
             // still the truth of what the capsule looks like expanded.
-            badge.layoutParams = (badge.layoutParams as LinearLayout.LayoutParams).apply { width = to }
+            setBadgeWidth(to)
             return
         }
         android.animation.ValueAnimator.ofInt(from, to).apply {
             duration = 240L
             interpolator = android.view.animation.OvershootInterpolator(1.2f)
-            addUpdateListener { anim ->
-                badge.layoutParams = (badge.layoutParams as LinearLayout.LayoutParams).apply {
-                    width = anim.animatedValue as Int
-                }
-            }
+            addUpdateListener { anim -> setBadgeWidth(anim.animatedValue as Int) }
             start()
         }
         com.iosfeel.IosHaptics.tick(badge)
+    }
+
+    /**
+     * The badge's width, whatever layout parameters it currently wears.
+     *
+     * The cast to LinearLayout.LayoutParams here is what took the app down one to two seconds after
+     * he pressed the 303 card: hoistCard replaces the card's parameters with FrameLayout's when it
+     * lifts the badge into cardOverlay, and the animator then threw ClassCastException on its first
+     * frame. Setting the width on whatever parameters are there cannot fail.
+     */
+    private fun setBadgeWidth(w: Int) {
+        val lp = badge.layoutParams ?: return
+        lp.width = w
+        badge.layoutParams = lp
     }
 
     // ---------------------------------------------------------------- actions
@@ -3166,7 +3196,7 @@ class HomeActivity : Activity(), PageHost {
         ) {
             val name = input.text?.toString()?.trim().orEmpty()
             if (name.isBlank()) {
-                Say.show(this, "الاسم فاضي — مش هعمل صف من غير اسم")
+                Say.refuse(this, "الاسم فاضي — مش هعمل صف من غير اسم")
                 false
             } else {
                 startRow(name)
@@ -3176,8 +3206,15 @@ class HomeActivity : Activity(), PageHost {
     }
 
     private fun teachRow(row: EventRow) {
-        AutoRecord.startRowRecord(this, row.id, row.name, EventRows.KIND_PATH)
-        Say.show(this, getString(R.string.home_teach_hint))
+        // The teach path is where it threw for him: «بذات عشان تشغل البوت و يتعلم». The record of a
+        // failure goes to the app's own file, and the screen gets one plain line, never the exit.
+        try {
+            AutoRecord.startRowRecord(this, row.id, row.name, EventRows.KIND_PATH)
+            Say.show(this, getString(R.string.home_teach_hint))
+        } catch (e: Throwable) {
+            Crash.note(this, e)
+            Say.refuse(this, getString(R.string.msg_teach_failed))
+        }
     }
 
     /**
@@ -3212,7 +3249,7 @@ class HomeActivity : Activity(), PageHost {
             // A hand-started run never arms the automatic path. The autopilot is the switch's alone,
             // so with it off this says so instead of quietly turning it on to make the row work.
             if (!CaptureService.isAutopilotOn()) {
-                Say.show(this, "الأوتوبايلوت مقفول — شغّله من المفتاح")
+                Say.refuse(this, "الأوتوبايلوت مقفول — شغّله من المفتاح")
                 return
             }
             ModeRun.requestRow(row.id)
@@ -3234,7 +3271,7 @@ class HomeActivity : Activity(), PageHost {
         handleActivityResult(requestCode, resultCode, data)
     } catch (e: Throwable) {
         Crash.note(this, e)
-        Say.show(this, getString(R.string.msg_capture_failed))
+        Say.refuse(this, getString(R.string.msg_capture_failed))
         renderStatus()
     }
 
@@ -3254,7 +3291,7 @@ class HomeActivity : Activity(), PageHost {
                     i.putExtra("code", resultCode)
                     i.putExtra("data", data)
                     if (runCatching { startForegroundService(i) }.isFailure) {
-                        Say.show(this, "النظام رفض تشغيل الخدمة — جرّب تاني")
+                        Say.refuse(this, "النظام رفض تشغيل الخدمة — جرّب تاني")
                     }
                 }
                 if (AutoRecord.awaitingConsent) AutoRecord.onConsentGranted(this)
@@ -3272,9 +3309,9 @@ class HomeActivity : Activity(), PageHost {
                 if (AutoRecord.awaitingConsent) AutoRecord.onConsentDenied(this)
                 if (pendingAutopilot) {
                     pendingAutopilot = false
-                    Say.show(this, "الأوتوبايلوت مش شغال — الإذن مرفوض")
+                    Say.refuse(this, "الأوتوبايلوت مش شغال — الإذن مرفوض")
                 } else {
-                    Say.show(this, "الالتقاط ما بدأش — الإذن مرفوض")
+                    Say.refuse(this, "الالتقاط ما بدأش — الإذن مرفوض")
                 }
             }
             // This answer was for the badge, so any row that was armed before it is not what the
@@ -3298,7 +3335,7 @@ class HomeActivity : Activity(), PageHost {
         i.putExtra("data", data)
         i.putExtra("forMode", true)
         if (runCatching { startForegroundService(i) }.isFailure) {
-            Say.show(this, "النظام رفض تشغيل التقاط الشاشة")
+            Say.refuse(this, "النظام رفض تشغيل التقاط الشاشة")
             return
         }
         ModeRun.requestRow(row)
@@ -3354,7 +3391,7 @@ class HomeActivity : Activity(), PageHost {
         // He must never lose the app to a button press. The failure says so in one line, and the
         // record goes to the file the crash line reads.
         Crash.note(this, e)
-        Say.show(this, getString(R.string.msg_capture_failed))
+        Say.refuse(this, getString(R.string.msg_capture_failed))
         renderStatus()
         false
     }
@@ -3384,14 +3421,14 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun startAllowed(): Boolean {
         if (FishAccessibilityService.instance == null) {
-            Say.show(this, getString(R.string.msg_a11y_off))
+            Say.refuse(this, getString(R.string.msg_a11y_off))
             return false
         }
         // The stop control he uses mid-game is the bubble, and without this permission it never
         // appears: a session he cannot stop with his thumb is worse than one that did not start.
         // It was warned about on the page and never gated the start.
         if (!android.provider.Settings.canDrawOverlays(this)) {
-            Say.show(this, "الظهور فوق التطبيقات مش مفعّل — من غيره زرار الإيقاف مش هيظهر")
+            Say.refuse(this, "الظهور فوق التطبيقات مش مفعّل — من غيره زرار الإيقاف مش هيظهر")
             com.fishbot.capture.BubbleControl.askFor(
                 this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
             )
@@ -3401,7 +3438,7 @@ class HomeActivity : Activity(), PageHost {
             // Safe mode is cleared only by a check that actually passes, never by a tap alone.
             val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
             if (!result.passed) {
-                Say.show(this, "مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
+                Say.refuse(this, "مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
                 renderStatus()
                 return false
             }

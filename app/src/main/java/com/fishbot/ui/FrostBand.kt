@@ -26,6 +26,14 @@ class FrostBand(context: Context, private val scrim: Int, private val hairlineAt
 
     /** The view the band photographs: the page's own content. */
     var source: View? = null
+        set(value) {
+            field = value
+            // The band photographs the page under it; without this it kept the first frame and the
+            // blur froze while the list scrolled past. Anything scrollable tells it to shoot again.
+            (value as? android.widget.ScrollView)?.setOnScrollChangeListener { _, _, _, _, _ ->
+                invalidateCapture()
+            }
+        }
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint()

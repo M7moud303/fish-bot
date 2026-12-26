@@ -33,4 +33,16 @@ object Say {
         if (!enabled(context)) return
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }
+
+    /**
+     * A line that explains why something did not happen.
+     *
+     * «الاشعارات» is the app's own chatter and he may turn it off. It is not allowed to silence a
+     * refusal: with the switch off, a press that does nothing and says nothing is the worst state
+     * the app can be in, so anything that explains a failure ignores the switch.
+     */
+    fun refuse(context: Context, text: String) {
+        if (text.isBlank()) return
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    }
 }

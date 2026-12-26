@@ -577,13 +577,22 @@ class CaptureService : Service() {
         }
         r.setOnImageAvailableListener({ rd ->
             recordCaptureCallback()
-            val img = rd.acquireLatestImage() ?: return@setOnImageAvailableListener
+            // acquireLatestImage throws once the reader is closed, so it sits inside the guard too.
+            var img: android.media.Image? = null
             try {
+                img = rd.acquireLatestImage() ?: return@setOnImageAvailableListener
                 handleFrame(img, cw, chh)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Every frame allocates a full-size bitmap plus a diff sample plus a teach copy, so
+                // an OutOfMemoryError is a real outcome here. Caught as Throwable, it stops the run
+                // with a reason instead of walking out of the listener on the cap thread.
                 log("frame error: ${e.message}")
+                if (e is OutOfMemoryError) {
+                    System.gc()
+                    runCatching { stopSelf() }
+                }
             } finally {
-                img.close()
+                runCatching { img?.close() }
             }
         }, h)
         reader = r
@@ -929,7 +938,9 @@ class CaptureService : Service() {
             return
         }
         TapGate.runActive = true
-        if (flowScreenWidth == 0) flowScreenWidth = screenSizeCached().first
+        // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
+        // stale width makes every tap and the ticket guard use the wrong scale.
+        flowScreenWidth = screenSizeCached().first
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
         // The runner gets the monotonic clock: every duration it measures is an elapsed time, and
         // the gate it feeds stamps its last dispatch from the same clock. It used to get wall
@@ -1004,7 +1015,9 @@ class CaptureService : Service() {
             return
         }
         TapGate.runActive = true
-        if (flowScreenWidth == 0) flowScreenWidth = screenSizeCached().first
+        // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
+        // stale width makes every tap and the ticket guard use the wrong scale.
+        flowScreenWidth = screenSizeCached().first
         live.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
         live.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance

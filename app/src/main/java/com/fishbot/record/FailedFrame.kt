@@ -63,6 +63,9 @@ object FailedFrame {
         // instant a step timed out, which is the worst moment to spend ten megabytes and an encode
         // on the thread that feeds the runner.
         ENCODER.execute {
+            // An exception out of an executor task kills the process, and createBitmap throws on a
+            // box that does not fit or an allocation failure. The whole runnable is guarded.
+            try {
             val file = File(dir, safe(stepId) + ".png")
             val crop = Bitmap.createBitmap(
                 candidate.pixels, candidate.box.width, candidate.box.height, Bitmap.Config.ARGB_8888
@@ -78,6 +81,9 @@ object FailedFrame {
             runCatching {
                 record(context, eventId, stepId, file, candidate.look, candidate.box)
                 prune(dir)
+            }
+            } catch (e: Throwable) {
+                com.fishbot.safety.SafetyLog.write(context, "failed-frame encode threw: ${e.message}")
             }
         }
         return true

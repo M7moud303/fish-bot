@@ -52,9 +52,13 @@ object FrameStore {
     fun delete(context: Context, frames: List<Frame>): FrameDeleteResult {
         if (frames.isEmpty()) return FrameDeleteResult.Completed(0, 0)
         if (Build.VERSION.SDK_INT >= 30) {
-            val request = MediaStore.createDeleteRequest(
-                context.contentResolver, frames.map { it.uri }
-            )
+            // Called off the main thread; anything it throws used to kill the process instead of
+            // letting the system sheet appear.
+            val request = try {
+                MediaStore.createDeleteRequest(context.contentResolver, frames.map { it.uri })
+            } catch (e: Throwable) {
+                return FrameDeleteResult.Completed(0, 0)
+            }
             return FrameDeleteResult.NeedsApproval(request.intentSender, retryAfterApproval = false)
         }
 

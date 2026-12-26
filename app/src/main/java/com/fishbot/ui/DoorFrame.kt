@@ -112,7 +112,9 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
             MotionEvent.ACTION_MOVE -> {
                 // The page follows the finger, in the closing direction only: dragging the other way
                 // would open a gap on the wrong edge.
-                translationX = closeDirection() * (ev.rawX - downRawX).coerceAtLeast(0f)
+                // Clamp the travel in the closing direction, not the raw finger delta: clamping
+                // first left a left-to-right layout with a negative delta that never moved.
+                translationX = (closeDirection() * (ev.rawX - downRawX)).coerceAtLeast(0f)
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 val travel = closeDirection() * translationX
@@ -154,11 +156,12 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
     }
 
     /**
-     * The inset note.
+     * The gesture, as he asked for it.
      *
-     * The sideways drag was a second way out that he never asked for, and the rule he set for the
-     * app is that the controls he can see are the ones that run it: a page that can be dismissed by
-     * a gesture has an exit with no control behind it. The door still holds the page, the glass and
-     * the button; it just no longer listens for a finger.
+     * «ايوا عايز السحب شغال ف كله»: the sideways drag closes a page on every page, and it is not a
+     * replacement for the button - the button and the system back are unchanged. It works from
+     * anywhere on the page, decides once from the dominant axis so a vertical scroll is never
+     * mistaken for it, and needs distance or speed. The direction is the layout's own, because his
+     * phone is Arabic and a hardcoded sign closed the page towards the edge it came from.
      */
 }

@@ -48,11 +48,12 @@ fun File.updateJsonAtomic(change: (org.json.JSONObject) -> Unit): Boolean = sync
     } catch (e: Exception) {
         return@synchronized false
     }
-    change(current)
     try {
+        // The mutation used to run outside the guard, so anything it threw landed on the caller.
+        change(current)
         writeJsonAtomic(current.toString(2))
         true
-    } catch (e: Exception) {
+    } catch (e: Throwable) {
         false
     }
 }

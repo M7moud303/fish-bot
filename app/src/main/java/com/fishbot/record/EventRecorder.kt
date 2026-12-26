@@ -138,6 +138,8 @@ object EventRecorder {
     fun cancel() {
         identityTarget = null
         active = false
+        // Stopping the flag alone left the tap capture on and the markers attached.
+        runCatching { com.fishbot.capture.FishAccessibilityService.instance?.stopTapCapture() }
         taps.clear()
         clearFrames()
     }
@@ -166,7 +168,9 @@ object EventRecorder {
             autoStopped = true
             return
         }
-        val copy = frame.copy(Bitmap.Config.RGB_565, false)
+        // copy() is documented to return null. The result used to be kept and later recycled
+        // unchecked, which is the crash on stop after a teach.
+        val copy = frame.copy(Bitmap.Config.RGB_565, false) ?: return
         synchronized(frames) {
             // The session can stop between the check above and this line. A frame added to a ring
             // that was just cleared was never owned by anybody: it sat there until the next start,
@@ -225,7 +229,7 @@ object EventRecorder {
             if (account == null) return false
             return AccountStore.saveIdentityAt(context, account, out, tap.x.toInt(), tap.y.toInt())
         } finally {
-            ring.forEach { it.second.recycle() }
+            ring.forEach { it.second?.recycle() }
             taps.clear()
         }
     }
@@ -310,7 +314,7 @@ object EventRecorder {
                 lastY = tap.y
             }
         } finally {
-            ring.forEach { it.second.recycle() }
+            ring.forEach { it.second?.recycle() }
         }
         taps.clear()
         return steps

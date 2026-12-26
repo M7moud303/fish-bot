@@ -117,7 +117,11 @@ object GlassDialog {
                 WindowManager.LayoutParams.MATCH_PARENT
             )
         }
-        dialog.show()
+        // A delete or a pick that finishes after the page closed threw BadToken here. A dialog on a
+        // dead activity is never what he wants, so it is simply not shown.
+        val host = context as? android.app.Activity
+        if (host != null && (host.isFinishing || host.isDestroyed)) return dialog
+        runCatching { dialog.show() }
         // The card arrives from 0.96 with a fade, the spec's entry, instead of popping.
         Motion.scaleIn(content)
         return dialog

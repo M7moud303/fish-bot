@@ -264,7 +264,17 @@ class BubbleService : Service() {
             addAction(android.content.Intent.ACTION_SCREEN_ON)
             addAction(android.content.Intent.ACTION_USER_PRESENT)
         }
-        runCatching { registerReceiver(receiver, filter) }
+        // Android 14 refuses an unexported-flag registration for a runtime receiver, and inside a
+        // runCatching that refusal was silent: the bubble just stopped reacting to the screen.
+        val ok = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(receiver, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, filter)
+            }
+        }.isSuccess
+        if (!ok) com.fishbot.safety.SafetyLog.write(this, "bubble: screen receiver did not register")
         screenReceiver = receiver
     }
 

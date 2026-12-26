@@ -1,0 +1,110 @@
+package com.fishbot
+
+import android.content.Context
+import com.fishbot.capture.BubbleControl
+import com.fishbot.record.AutoRecord
+import com.fishbot.record.FlowPrefs
+import com.fishbot.store.BotConfigLoader
+import com.fishbot.ui.Say
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * One test per switch: flip it, and the stored value the behaviour reads changes with it.
+ *
+ * These are the cheap half of the proof - that each switch is a stored source and that flipping it
+ * flips the thing the rest of the app reads. The source invariants at the bottom are the other half:
+ * they fail if anyone adds a second writer, which is how the switches came to be decorative.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SwitchesTest {
+
+    private val ctx: Context = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun theNotificationsSwitchStopsTheAppTalking() {
+        Say.set(ctx, false)
+        assertFalse("with the switch off the app must not talk", Say.enabled(ctx))
+        Say.set(ctx, true)
+        assertTrue("with it on it may", Say.enabled(ctx))
+    }
+
+    @Test
+    fun theOverlaySwitchIsTheAppsOwnChoiceAndCanBeOffWithThePermissionGranted() {
+        BubbleControl.setOverlay(ctx, false)
+        assertFalse("off is stored even when the permission is there", BubbleControl.overlayOn(ctx))
+        // Turning it on needs the system permission, and Robolectric has not granted it: the switch
+        // refuses rather than storing an on it cannot honour.
+        assertFalse("on is refused without the permission", BubbleControl.setOverlay(ctx, true))
+        assertFalse("and it is not stored as on", BubbleControl.overlayOn(ctx))
+    }
+
+    @Test
+    fun monitorOnlyIsOneStoredValue() {
+        FlowPrefs.setMonitorOnly(ctx, false)
+        assertFalse("off is stored", FlowPrefs.monitorOnly(ctx))
+        FlowPrefs.setMonitorOnly(ctx, true)
+        assertTrue("on is stored", FlowPrefs.monitorOnly(ctx))
+    }
+
+    @Test
+    fun theAutoRecordSwitchIsStored() {
+        AutoRecord.setAutoEnabled(ctx, false)
+        assertFalse(AutoRecord.autoEnabled(ctx))
+        AutoRecord.setAutoEnabled(ctx, true)
+        assertTrue(AutoRecord.autoEnabled(ctx))
+    }
+
+    @Test
+    fun theAutopilotSwitchIsStored() {
+        BotConfigLoader.setAutopilot(ctx, false)
+        assertFalse(BotConfigLoader.load(ctx).autopilot)
+        BotConfigLoader.setAutopilot(ctx, true)
+        assertTrue(BotConfigLoader.load(ctx).autopilot)
+    }
+
+    /**
+     * The autopilot is written in one place: the cell. Two calls, both inside the cell's tap - the
+     * runtime flag and the config. Anything else that sets it is a second writer, and a second
+     * writer is what let a hand-started run arm the automatic path.
+     */
+    @Test
+    fun theAutopilotHasOneWriter() {
+        val source = File("src/main/java/com/fishbot/ui/HomeActivity.kt").readText()
+        val calls = Regex("setAutopilot\\(").findAll(source).count()
+        assertEquals("the cell's runtime and config writes, and nothing else", 2, calls)
+        val cell = source.substringAfter("\"أوتوبايليت\"").substringBefore("\"تسجيل تلقائي\"")
+        assertEquals("both writes sit in the cell's own tap", 2, Regex("setAutopilot\\(").findAll(cell).count())
+    }
+
+    /** «مراقبة فقط» has one control. The event page's toggle is a read-out, never a writer. */
+    @Test
+    fun theMonitorOnlySwitchHasOneWriter() {
+        val events = File("src/main/java/com/fishbot/ui/EventsSection.kt").readText()
+        assertFalse(
+            "the event page must not write the monitor switch",
+            events.contains("setMonitorOnly(")
+        )
+        val home = File("src/main/java/com/fishbot/ui/HomeActivity.kt").readText()
+        assertEquals(
+            "the cell is the only writer",
+            1,
+            Regex("setMonitorOnly\\(").findAll(home).count()
+        )
+    }
+
+    /** The overlay switch is the app's choice; the permission is read, never written as a choice. */
+    @Test
+    fun theOverlayChoiceHasOneWriter() {
+        val home = File("src/main/java/com/fishbot/ui/HomeActivity.kt").readText()
+        assertEquals(1, Regex("setOverlay\\(").findAll(home).count())
+    }
+}

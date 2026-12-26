@@ -42,7 +42,10 @@ class FishAccessibilityService : AccessibilityService() {
     }
 
     private fun stopFrameThread() {
-        frameThread?.quitSafely()
+        val t = frameThread
+        t?.quitSafely()
+        // Join before anything it reads is recycled: a frame still in flight touches both.
+        runCatching { t?.join(400) }
         frameThread = null
         frameHandler = null
     }
@@ -422,7 +425,10 @@ class FishAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        // The overlay outlives nothing: the service dying used to leave its marker window attached.
+        runCatching { hideMarkers() }
         stopFrameThread()
+        // The frame thread read pendingDiffFrom; it is joined before that bitmap is recycled.
         pendingDiffFrom?.recycle()
         pendingDiffFrom = null
         if (instance === this) instance = null

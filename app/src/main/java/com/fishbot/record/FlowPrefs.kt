@@ -84,7 +84,15 @@ object FlowPrefs {
 
     fun monitorOnly(context: Context): Boolean {
         val p = prefs(context)
-        if (!p.contains(MONITOR_ONLY)) p.edit().putBoolean(MONITOR_ONLY, true).apply()
+        if (!p.contains(MONITOR_ONLY)) {
+            // Migration, and it is not optional: before this key existed the value was stored per
+            // event profile, and the profile he set is the one he expects after the update. Take it
+            // from there first; only a fresh install with no old value gets the safe default, which
+            // is monitor-only - a bot that watches and does not tap until he says otherwise.
+            val old = key(GameProfiles.current().id, "monitor")
+            val value = if (p.contains(old)) p.getBoolean(old, true) else true
+            p.edit().putBoolean(MONITOR_ONLY, value).apply()
+        }
         return p.getBoolean(MONITOR_ONLY, true)
     }
 

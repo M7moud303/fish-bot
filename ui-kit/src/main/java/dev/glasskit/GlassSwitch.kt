@@ -104,21 +104,12 @@ class GlassSwitch @JvmOverloads constructor(
     private fun buildTrackShaders(h: Float) {
         builtForH = height
         builtForState = checkedState
-        // Off is a light white frost; on is the app's own gold, lit at the top and turning away at
-        // the bottom like every other solid in the material. It used to be a harder white frost, and
-        // near-white on a near-black page is the one thing on the screen that belonged to no other
-        // material - the switch is the mark, so it wears the mark's gold when it is on.
+        // «مفيش لون خالص»: one material everywhere, achromatic, with the 303 card and its mark as
+        // the single named exception. A switch is not the mark. The on-state reads by fill and by
+        // the knob's position - a solid white track against the off-state's frost - never by hue.
+        // This was gold for a while, on the reasoning that the switch was the mark; that reasoning
+        // is what he kept catching as leftover colour, so it is gone and should not come back.
         val on = checkedState
-        // The on-state is the card's gold, not a brighter one: measured against the card beside it,
-        // the first gold came out at (183,158,82) against the card's brightest edge line at
-        // (111,88,29) - nearly three times it, which reads as plastic next to metal. It is now built
-        // around (120,100,45) at the seam and darker at the bottom, so it is brighter than the
-        // card's face and never brighter than the card's own metal.
-        // The on-track is the locked gold, #BE9335, with its own darker underside so the pill still
-        // turns away from the light; the off-track is untouched.
-        // Daylight: the off track is a light grey pill with its own rim, and the on track is the
-        // lighter gold. The night off-track is a white frost, which on a light page is invisible -
-        // the knob would be a white disc on the card.
         val (top, bottom) = trackColours(on)
         trackPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
@@ -128,13 +119,13 @@ class GlassSwitch @JvmOverloads constructor(
         )
         rimPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
-            if (checkedState) intArrayOf(0xCC9C8446.toInt(), 0x66503C12.toInt(), 0x999C8446.toInt())
+            if (checkedState) intArrayOf(0xFFFFFFFF.toInt(), 0x99C9CFD8.toInt(), 0xCCFFFFFF.toInt())
             else if (dayMode) intArrayOf(0xFFB9BFC8.toInt(), 0xFFB9BFC8.toInt(), 0xFFB9BFC8.toInt())
             else intArrayOf(0xAFFFFFFF.toInt(), 0x33FFFFFF, 0x59FFFFFF),
             floatArrayOf(0f, 0.5f, 1f),
             android.graphics.Shader.TileMode.CLAMP
         )
-        trackWash.color = if (checkedState) 0x66D4AF37 else Color.TRANSPARENT
+        trackWash.color = if (checkedState) 0x33FFFFFF else Color.TRANSPARENT
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -148,6 +139,9 @@ class GlassSwitch @JvmOverloads constructor(
         canvas.drawRoundRect(rect, r, r, trackPaint)
         canvas.drawRoundRect(rect, r, r, rimPaint)
 
+        // The knob follows the track: white on the frost when off, near-black on the solid white
+        // track when on. Achromatic both ways, and the state reads by fill and by where the knob is.
+        thumbPaint.color = if (checkedState) 0xFF15171B.toInt() else 0xF2FFFFFF.toInt()
         val radius = (r * THUMB_FRACTION) * if (isPressed) 1.07f else 1f
         val cx = r + travel * (w - 2 * r)
         canvas.drawCircle(cx, r + r * 0.05f, radius, shadowPaint)
@@ -198,7 +192,8 @@ class GlassSwitch @JvmOverloads constructor(
      * inside onDraw cannot be asserted, and a flag nobody sets cannot be caught.
      */
     fun trackColours(on: Boolean): Pair<Int, Int> = when {
-        on -> 0xF2BE9335.toInt() to 0xF29A7429.toInt()
+        // On is a solid, bright white against the off-state's frost: the fill and the knob carry it.
+        on -> 0xF2FFFFFF.toInt() to 0xE6D8DDE4.toInt()
         dayMode -> 0xFFECEFF3.toInt() to 0xFFE3E7EC.toInt()
         else -> 0x2EFFFFFF to 0x14FFFFFF
     }

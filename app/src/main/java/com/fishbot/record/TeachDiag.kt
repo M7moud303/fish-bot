@@ -26,7 +26,10 @@ object TeachDiag {
         GAME_NOT_IN_FRONT,
         STOPPED_EARLY,
         ALREADY_RECORDING,
-        SAVE_FAILED
+        SAVE_FAILED,
+
+        /** Something on the teach path threw. The record of it is in the app's own log. */
+        FAILED
     }
 
     @Volatile
@@ -53,6 +56,7 @@ object TeachDiag {
         Cause.GAME_NOT_IN_FRONT -> com.fishbot.R.string.cause_game_not_front
         Cause.STOPPED_EARLY -> com.fishbot.R.string.cause_stopped_early
         Cause.ALREADY_RECORDING -> com.fishbot.R.string.cause_already_recording
+        Cause.FAILED -> com.fishbot.R.string.cause_failed
         Cause.SAVE_FAILED -> com.fishbot.R.string.cause_save_failed
         }
     )
