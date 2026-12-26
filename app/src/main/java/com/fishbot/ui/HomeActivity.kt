@@ -195,7 +195,7 @@ class HomeActivity : Activity(), PageHost {
             }.start()
         }
         // The field runs from the top edge to the bottom edge, status bar included.
-        EdgeToEdge.setup(this, scroll)
+        EdgeToEdge.setup(this, scroll, bottomBand = false)
         // The two edges fade, so cards slide under the bars instead of being cut at them.
         Surface.applyTo(this, scroll)
         // One field for the whole app: the backdrop installed on the window is what shows here too.
@@ -304,13 +304,28 @@ class HomeActivity : Activity(), PageHost {
 
     /** The page standing over home, if there is one: the bot page is added last, so it is on top. */
     private fun closeTopOverHome(): Boolean {
-        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return false
+        // The door is a child of the window's decor, not of the content area: it is added there so
+        // its glass reaches the status bar. This searched inside content, found nothing, and every
+        // back with a page standing over home fell through to the exit prompt with the page still
+        // there. It also removes the view directly, which skips closeOverHome - the one path that
+        // lets a page go (the gallery detaches itself there, and a page that is only removed leaves
+        // its back callback on the dispatcher, shadowing home's own).
+        val decor = window?.decorView as? android.view.ViewGroup ?: return false
         for (tag in listOf(BOT_VIEW_TAG, GALLERY_TAG, EVENTS_LIST_TAG)) {
-            val page = host.findViewWithTag<android.view.View>(tag) ?: continue
-            host.removeView(page)
+            if (decor.findViewWithTag<android.view.View>(tag) == null) continue
+            closeOverHome(tag)
             return true
         }
         return false
+    }
+
+    /** The page standing over home, if there is one, for a test that needs to see it go. */
+    fun pageOverHomeForTest(): android.view.View? {
+        val decor = window?.decorView as? android.view.ViewGroup ?: return null
+        for (tag in listOf(BOT_VIEW_TAG, GALLERY_TAG, EVENTS_LIST_TAG)) {
+            decor.findViewWithTag<android.view.View>(tag)?.let { return it }
+        }
+        return null
     }
 
     /**

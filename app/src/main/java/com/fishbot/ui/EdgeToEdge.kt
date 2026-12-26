@@ -36,7 +36,7 @@ object EdgeToEdge {
     private const val BOTTOM_MID = 0.55f
 
     /** Bars transparent, page behind them, haze strips at both edges, one insets listener. */
-    fun setup(activity: Activity, scroll: View, topBand: Boolean = true) {
+    fun setup(activity: Activity, scroll: View, topBand: Boolean = true, bottomBand: Boolean = true) {
         if (!enabled) return
         val window = activity.window
         window.statusBarColor = Color.TRANSPARENT
@@ -94,12 +94,17 @@ object EdgeToEdge {
                 }
             )
         }
-        frame.addView(
-            bottom,
-            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_EXTRA_DP)).apply {
-                gravity = android.view.Gravity.BOTTOM
-            }
-        )
+        // One fog per edge, one owner. Home graduates into black at the screen's bottom edge with
+        // its own band, so this one is skipped there rather than stacked on top of it: two depths
+        // of two materials over the same pixels read as a black bar, not a fade.
+        if (bottomBand) {
+            frame.addView(
+                bottom,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BOTTOM_EXTRA_DP)).apply {
+                    gravity = android.view.Gravity.BOTTOM
+                }
+            )
+        }
 
         // Direct, no reflection: the page keeps drawing behind the strips instead of being cut at
         // the padding edge. The setter that is public API lives on ViewGroup - on View it is hidden
