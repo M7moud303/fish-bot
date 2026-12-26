@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.GridView
+import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -47,6 +48,9 @@ class GalleryPage(private val host: PageHost) :
     private lateinit var btnDeleteSelected: TextView
     private lateinit var btnCancelSelection: TextView
     private lateinit var grid: GridView
+
+    /** The frames, in day sections: «النهاردة», «امبارح», then the day itself. */
+    private var sections: LinearLayout? = null
 
     /**
      * The grid scrolls up and down only: a sideways drag is the deck's, at any scroll position.
@@ -149,6 +153,26 @@ class GalleryPage(private val host: PageHost) :
         btnDeleteSelected = findViewById(R.id.btnDeleteSelected)
         btnCancelSelection = findViewById(R.id.btnCancelSelection)
         grid = findViewById(R.id.gridFrames)
+        // The tiles are laid out here rather than by the GridView: his page groups them by day, and
+        // a grid cannot carry a heading between its rows. The GridView stays in the layout, hidden,
+        // so nothing that still looks for it has to change.
+        grid.visibility = View.GONE
+        val parent = grid.parent as? android.view.ViewGroup
+        if (parent != null) {
+            val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            val scroll = android.widget.ScrollView(context).apply {
+                isVerticalScrollBarEnabled = false
+                isFillViewport = true
+                addView(column, android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+                ))
+            }
+            parent.addView(scroll, parent.indexOfChild(grid) + 1, LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+            ))
+            sections = column
+        }
         Surface.applyTo(context, findViewById(R.id.galleryRoot))
         // The two edges fade here too, over the grid, so tiles slide under the bars instead of
         // being cut off at them.
@@ -313,6 +337,18 @@ class GalleryPage(private val host: PageHost) :
         // The page is gone: detach() has shut the loader down, and a load that arrives afterwards
         // - a delete finishing, a result coming back, a resume - has no page left to fill in.
         if (loader.isShutdown) return
+        // The harness has the frames already and no thread to drain, so it gets them straight
+        // through: a render that has to wait for an executor draws an empty page.
+        val harnessFrames = previewFrames
+        if (harnessFrames != null) {
+            frames.clear()
+            frames.addAll(harnessFrames)
+            tvCount.text = context.getString(R.string.gallery_count, frames.size)
+            tvEmpty.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
+            renderSections()
+            updateSelectionUi()
+            return
+        }
         submit {
             // Clear-all must include every saved image, not only the display-page limit.
             // Harness hook: a render run can show the grid without a real MediaStore behind it.
@@ -323,9 +359,96 @@ class GalleryPage(private val host: PageHost) :
                 selected.retainAll(frames.map { it.uri }.toSet())
                 tvCount.text = context.getString(R.string.gallery_count, frames.size)
                 tvEmpty.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
-                grid.visibility = if (frames.isEmpty()) View.GONE else View.VISIBLE
                 adapter?.notifyDataSetChanged()
+                renderSections()
                 updateSelectionUi()
+            }
+        }
+    }
+
+    /** The day a frame belongs to, in the words the page uses: today, yesterday, or the date. */
+    private fun dayLabel(at: Long): String {
+        val then = java.util.Calendar.getInstance().apply { timeInMillis = at }
+        val today = java.util.Calendar.getInstance()
+        fun sameDay(a: java.util.Calendar, b: java.util.Calendar) =
+            a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
+                a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+        if (sameDay(then, today)) return "النهاردة"
+        today.add(java.util.Calendar.DAY_OF_YEAR, -1)
+        if (sameDay(then, today)) return "امبارح"
+        return java.text.SimpleDateFormat("d MMMM", java.util.Locale("ar")).format(java.util.Date(at))
+    }
+
+    /** Rebuilds the day sections from the list the page is holding. */
+    private fun renderSections() {
+        val column = sections ?: return
+        column.removeAllViews()
+        val d = resources.displayMetrics.density
+        fun px(v: Int) = (v * d).toInt()
+        // 15dp of side padding, 8.8dp between tiles, three to a row: his own numbers.
+        val side = px(15)
+        val gap = (8.8f * d).toInt()
+        for ((label, list) in frames.groupBy { dayLabel(it.addedAt) }) {
+            column.addView(TextView(context).apply {
+                text = label
+                setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+                textSize = 12f
+                gravity = android.view.Gravity.END
+                setPadding(side, px(12), side, px(6))
+            })
+            var i = 0
+            while (i < list.size) {
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding(side, 0, side, 0)
+                }
+                for (k in 0 until 3) {
+                    val frame = list.getOrNull(i + k)
+                    if (frame == null) {
+                        row.addView(View(context), LinearLayout.LayoutParams(0, px(73), 1f).apply {
+                            if (k > 0) marginStart = gap
+                        })
+                    } else {
+                        val tile = android.view.LayoutInflater.from(context)
+                            .inflate(R.layout.item_frame, row, false)
+                        bindTile(tile, frame)
+                        row.addView(tile, LinearLayout.LayoutParams(0, px(73), 1f).apply {
+                            if (k > 0) marginStart = gap
+                        })
+                    }
+                }
+                column.addView(row, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = if (i == 0) 0 else gap })
+                i += 3
+            }
+        }
+    }
+
+    /** One tile: its picture, its time, and its tick when it is selected. */
+    private fun bindTile(view: View, frame: Frame) {
+        val thumb = view.findViewById<ImageView>(R.id.ivThumb)
+        val check = view.findViewById<TextView>(R.id.tvSelected)
+        view.findViewById<TextView>(R.id.tvTime)?.text =
+            java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(frame.addedAt))
+        val isSelected = frame.uri in selected
+        check.visibility = if (isSelected) View.VISIBLE else View.GONE
+        thumb.background = null
+        roundTile(thumb)
+        roundTile(view)
+        view.setOnClickListener { toggleSelected(frame) }
+        val key = frame.uri.toString()
+        thumb.tag = key
+        val cached = thumbCache.get(key)
+        if (cached != null) {
+            thumb.setImageBitmap(cached)
+        } else {
+            thumb.setImageDrawable(null)
+            submit {
+                val bmp: Bitmap? = thumbCache.get(key) ?: FrameStore.decode(context, frame, 320)?.also {
+                    thumbCache.put(key, it)
+                }
+                if (bmp != null) post { if (thumb.tag == key) thumb.setImageBitmap(bmp) }
             }
         }
     }
