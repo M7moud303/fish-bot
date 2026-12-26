@@ -1719,6 +1719,25 @@ class HomeActivity : Activity(), PageHost {
         else -> null
     }
 
+    /** Hides the system bars for a page that fills the screen, and puts them back afterwards. */
+    private fun hideSystemBars(hide: Boolean) {
+        val w = window ?: return
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val c = w.insetsController ?: return
+            if (hide) c.hide(android.view.WindowInsets.Type.statusBars())
+            else c.show(android.view.WindowInsets.Type.statusBars())
+        } else {
+            @Suppress("DEPRECATION")
+            w.decorView.systemUiVisibility = if (hide) {
+                android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+            } else {
+                android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            }
+        }
+    }
+
     private fun closeOverHome(tag: String) {
         val window = window?.decorView as? android.view.ViewGroup
         val host = window ?: findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
@@ -1728,6 +1747,7 @@ class HomeActivity : Activity(), PageHost {
         // bitmap. Removing the view alone left all of it behind, and at equal priority the
         // platform calls the most recently registered callback - so a closed gallery's dead
         // callback shadowed home's own and back stopped working for the rest of the session.
+        if (tag == EVENTS_LIST_TAG) hideSystemBars(false)
         if (door is android.view.ViewGroup) {
             for (i in 0 until door.childCount) {
                 (door.getChildAt(i) as? com.fishbot.ui.GalleryPage)?.detach()
@@ -1763,6 +1783,10 @@ class HomeActivity : Activity(), PageHost {
         // One line, the count with it: the band carries «الأحداث (10)» and the list no longer
         // repeats the word underneath it. The count is the rows home already loaded, so the two
         // screens cannot disagree about how many there are.
+        // Full screen: nothing of the system sits on this page. The bars are hidden while it is
+        // open and put back when it closes, and the list's inset is the cutout's, not a status
+        // bar's.
+        hideSystemBars(true)
         // Its own surface is the glass now: home stays visible behind it, blurred by the one
         // capture the door takes when the page opens. No black layer, no band.
         openOverHome(EVENTS_LIST_TAG, glassLayer = true, band = false) { buildEventsListPage() }
@@ -2280,7 +2304,7 @@ class HomeActivity : Activity(), PageHost {
             setPadding(
                 dp(18),
                 com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) + dp(84),
-                dp(18), dp(150)
+                dp(18), dp(200)
             )
         }
         // No section label: the band's title already carries the word and the count, and printing
@@ -2308,6 +2332,18 @@ class HomeActivity : Activity(), PageHost {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        // The top fog goes in before the title, so it is painted behind the words and never over
+        // them: short, from the page's top edge downward, fading to nothing - home's bottom fog,
+        // turned round.
+        holder.addView(android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xE6000000.toInt(), 0x99000000.toInt(), 0x00000000)
+            )
+            isClickable = false
+        }, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(120)
+        ).apply { gravity = android.view.Gravity.TOP })
         // The title, floating: text over the list, no bar and no surface behind it, on the same line
         // as the back button - the button is at the top right, so the word takes the left of that
         // line. A soft shadow is what keeps it readable when a row passes under it; a band is what
@@ -2349,7 +2385,7 @@ class HomeActivity : Activity(), PageHost {
             // over a row passing under it without anything spanning the screen. He asked for the
             // words as they are "with their own body if they need one to read" - and they do: without
             // it the row underneath reads straight through the words.
-            background = SlabFace(resources.displayMetrics.density, 28f)
+            background = SlabFace(resources.displayMetrics.density, 28f, opaque = true)
             layoutParams = android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
@@ -2380,6 +2416,12 @@ class HomeActivity : Activity(), PageHost {
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
         // rather than as the page's own action.
+        // The pool goes in first, so it is painted under the control and never on top of it: a
+        // radial falloff has no straight edge, so it reads as fog gathering under the control rather
+        // than as the bar he had removed.
+        holder.addView(com.fishbot.ui.FogPool(this), android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(260)
+        ).apply { gravity = android.view.Gravity.BOTTOM })
         holder.addView(wrap, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {

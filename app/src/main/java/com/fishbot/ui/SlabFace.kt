@@ -30,7 +30,14 @@ import android.graphics.drawable.Drawable
 class SlabFace(
     private val density: Float,
     /** The corner, in dp. The rows and the tiles both use the row radius. */
-    private val radiusDp: Float = Surface.ROW_RADIUS_DP
+    private val radiusDp: Float = Surface.ROW_RADIUS_DP,
+    /**
+     * True for a body that must not show what is under it.
+     *
+     * A card over a page can afford its face to be slightly see-through - the page behind it is the
+     * page. A control floating over a scrolling list cannot: a row reads straight through the words.
+     */
+    private val opaque: Boolean = false
 ) : Drawable() {
 
     private companion object {
@@ -84,9 +91,12 @@ class SlabFace(
         builtH = h
         val top = rect.top
         val bottom = rect.bottom
+        val faceTop = if (opaque) FACE_TOP or 0xFF000000.toInt() else FACE_TOP
+        val faceMid = if (opaque) FACE_MID or 0xFF000000.toInt() else FACE_MID
+        val faceBottom = if (opaque) FACE_BOTTOM or 0xFF000000.toInt() else FACE_BOTTOM
         face.shader = LinearGradient(
             rect.left, top, rect.left, bottom,
-            intArrayOf(FACE_TOP, FACE_MID, FACE_BOTTOM),
+            intArrayOf(faceTop, faceMid, faceBottom),
             floatArrayOf(0f, 0.52f, 1f),
             Shader.TileMode.CLAMP
         )
