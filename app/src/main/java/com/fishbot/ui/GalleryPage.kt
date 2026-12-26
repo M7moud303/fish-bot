@@ -644,7 +644,13 @@ class GalleryPage(private val host: PageHost) :
         // No rim, by his word for this page: this line set the button material back on every
         // update, so the bar kept the one bright edge he circled even after the bar was built
         // without it.
-        selectionBar?.background = floatingSurface()
+        // The floating pill, like every other control in the app: its own opaque slab body, hugging
+        // its chips, centred - not a bar spanning the page.
+        selectionBar?.background = SlabFace(dm(), 28f, opaque = true)
+        selectionBar?.layoutParams = (selectionBar?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.apply {
+            width = android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
+            gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL
+        } ?: selectionBar?.layoutParams
         tvSelectionCount.visibility = if (selecting) View.VISIBLE else View.GONE
         btnDeleteSelected.visibility = if (selecting) View.VISIBLE else View.GONE
         btnCancelSelection.visibility = if (selecting) View.VISIBLE else View.GONE
@@ -653,6 +659,8 @@ class GalleryPage(private val host: PageHost) :
         // the kind of control he asked not to have floating over the content.
         btnClearAll.visibility = if (frames.isNotEmpty() && !selecting) View.VISIBLE else View.GONE
     }
+
+    private fun dm(): Float = resources.displayMetrics.density
 
     private fun leaveSelectionMode() {
         selected.clear()
