@@ -278,7 +278,7 @@ class GalleryPage(private val host: PageHost) :
             // Below the header, not on the button line: on the button line it sat under the back
             // circle and was clipped by it.
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            topMargin = ((58 + 76 + 10) * d).toInt()
+            topMargin = ((58 + 108 + 10) * d).toInt()
             marginStart = (16 * d).toInt()
         })
     }
@@ -308,7 +308,7 @@ class GalleryPage(private val host: PageHost) :
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { gravity = android.view.Gravity.CENTER })
         addView(unit, LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, (76 * d).toInt()
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, (108 * d).toInt()
         ).apply {
             // The buttons own the top row; the title starts under them with a small gap.
             gravity = android.view.Gravity.TOP
@@ -319,7 +319,9 @@ class GalleryPage(private val host: PageHost) :
         // column, so nothing in the layout was reserving its height any more and the caption ran
         // under the first row of tiles.
         val headerTop = (58 * d).toInt()
-        val headerHeight = (76 * d).toInt()
+        // The header's own height: title, count and the caption's two lines. At 76 the caption was
+        // clipped mid-sentence and its second line overlapped the first.
+        val headerHeight = (108 * d).toInt()
         grid.setPadding(grid.paddingLeft, headerTop + headerHeight, grid.paddingRight, grid.paddingBottom)
         grid.clipToPadding = false
     }
