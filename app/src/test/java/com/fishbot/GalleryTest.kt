@@ -59,5 +59,14 @@ class GalleryTest {
         FileOutputStream(Render.file("v161-gallery.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        // A render test that cannot fail is worse than no test: this one says the page actually
+        // painted something. A blank frame is one or two colours; the gallery with its window, its
+        // header and six tiles is dozens.
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val distinct = px.toHashSet().size
+        org.junit.Assert.assertTrue(
+            "the gallery drew only $distinct distinct colours - nothing was painted", distinct > 40
+        )
     }
 }

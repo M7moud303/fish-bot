@@ -88,6 +88,13 @@ class GalleryShotTest {
         FileOutputStream(Render.file("gallery-pictures.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val distinct = px.toHashSet().size
+        org.junit.Assert.assertTrue(
+            "the gallery with pictures drew only $distinct distinct colours - nothing was painted",
+            distinct > 40
+        )
         println("GALLERYSHOT done")
     }
 }

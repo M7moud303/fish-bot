@@ -126,6 +126,15 @@ class LayoutDumpTest {
             open.finish()
         }
 
+        // The dump has to carry the page, not an empty file: a header row and no elements means the
+        // walk found nothing and every number a diagram is drawn from would be missing.
+        val dump = Render.file("layout-home.tsv")
+        val rows = dump.readLines().filter { it.isNotBlank() }
+        org.junit.Assert.assertTrue("the dump wrote ${rows.size} rows - nothing was walked", rows.size > 20)
+        val classes = rows.drop(1).map { it.split("\t").getOrNull(3) }.filterNotNull().toSet()
+        org.junit.Assert.assertTrue(
+            "the dump names only ${classes.size} kinds of view, so it is not the page", classes.size > 3
+        )
         // The sub-screens are not deck pages any more: they are windows opened from doors on home,
         // so there is nothing in the deck to walk. Their own dumps come with their own pages.
         activity.finish()
