@@ -1565,6 +1565,8 @@ class HomeActivity : Activity(), PageHost {
         title: String? = null,
         /** One opaque pure black layer behind everything the page draws, instead of the wash. */
         opaqueBlack: Boolean = false,
+        /** False for a page that draws no band at all: no body, no fade, no title. */
+        band: Boolean = true,
         build: (android.view.ViewGroup) -> android.view.View
     ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
@@ -1622,14 +1624,17 @@ class HomeActivity : Activity(), PageHost {
         // none and keeps the blur: the blur is what stops the tiles cutting through the title.
         val bandScrim = if (opaqueBlack) com.fishbot.ui.PageBands.NO_SCRIM
         else com.fishbot.ui.PageBands.SCRIM
-        door.addView(com.fishbot.ui.PageBands.top(this, bandScrim).apply {
+        // No band on a page that asks for none: «شيل أي بار على الشاشة». The page is on the door and
+        // nothing is drawn over it, so the list runs from the status bar down and the chevron floats
+        // over it with nothing behind it; the page's own top inset keeps the first row clear of both.
+        if (band) door.addView(com.fishbot.ui.PageBands.top(this, bandScrim).apply {
             source = scrollUnder
             elevation = 24f * d0
         }, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
-        door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
+        if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
             source = scrollUnder
             elevation = 24f * d0
         }, FrameLayout.LayoutParams(
@@ -1744,7 +1749,10 @@ class HomeActivity : Activity(), PageHost {
         // The black layer, as on the gallery: the page's own sheet was the glass over home, which
         // over a black field reads as a grey panel - a background of the page's own, which the spec
         // does not allow. With the layer the page is black and only its cards are surfaces.
-        openOverHome(EVENTS_LIST_TAG, title = "الأحداث", opaqueBlack = true) { buildEventsListPage() }
+        // One line, the count with it: the band carries «الأحداث (10)» and the list no longer
+        // repeats the word underneath it. The count is the rows home already loaded, so the two
+        // screens cannot disagree about how many there are.
+        openOverHome(EVENTS_LIST_TAG, opaqueBlack = true, band = false) { buildEventsListPage() }
     }
 
     /**
@@ -2251,13 +2259,16 @@ class HomeActivity : Activity(), PageHost {
             orientation = LinearLayout.VERTICAL
             // Below the floating title, and clear of the bottom fade.
             // Under the shell's band: the title lives in the band, so the list starts below it.
-            // The list starts at the band's bottom edge now: the scroll is placed below the band, so
-            // a row can never travel behind the title. Only the page's own 12dp of air is left here.
-            setPadding(dp(18), dp(12), dp(18), dp(150))
+            // No band on this page: the list starts under the status bar, and its first row clears
+            // the floating chevron - the status bar inset plus the chevron's own row.
+            setPadding(
+                dp(18),
+                com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) + dp(64),
+                dp(18), dp(150)
+            )
         }
-        column.addView(sectionLabel("الأحداث (${rows.size})").apply {
-            setPadding(dp(4), 0, dp(4), dp(8))
-        })
+        // No section label: the band's title already carries the word and the count, and printing
+        // it twice four lines apart was the one thing he circled on this page.
         if (rows.isEmpty()) {
             column.addView(TextView(this).apply {
                 text = "لسه مفيش أحداث — سجّل أول حدث من الزرار تحت"
@@ -2280,11 +2291,7 @@ class HomeActivity : Activity(), PageHost {
         holder.addView(scroll, android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
-        ).apply {
-            // The band ends the content: the list's own top edge is the band's bottom edge, so
-            // nothing reads behind the title at rest or while scrolling.
-            topMargin = dp(com.fishbot.ui.PageBands.TOP_DP)
-        })
+        ))
         // No title of its own: the shell draws it in the frosted band, so it cannot scroll away
         // with the list. The page used to draw one here, and that is the one he circled.
         // The floating control: the gold button in its own pool of light, pinned above the bottom.
@@ -2319,6 +2326,21 @@ class HomeActivity : Activity(), PageHost {
         }, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(140)
         ).apply { gravity = android.view.Gravity.BOTTOM })
+        // The two hard cuts, softened. A row sliced by the band's edge or by the bar's black edge
+        // ended in a straight line across the card; a 12dp fade takes the edge off without letting
+        // anything read behind the title or under the bar.
+        holder.addView(android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xFF000000.toInt(), 0x00000000)
+            )
+            isClickable = false
+        }, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(12)
+        ).apply {
+            gravity = android.view.Gravity.BOTTOM
+            bottomMargin = dp(140)
+        })
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
         // rather than as the page's own action.
