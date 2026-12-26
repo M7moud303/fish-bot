@@ -27,6 +27,12 @@ class Shot213Test {
         val bmp = Bitmap.createBitmap(dm.widthPixels, dm.heightPixels, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
         FileOutputStream(File(path)).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // A shot that cannot fail is worse than no shot: this one says the frame was painted.
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val distinct = px.toHashSet().size
+        org.junit.Assert.assertTrue("$path drew only $distinct distinct colours", distinct > 20)
+
         println("SHOT $path")
     }
 

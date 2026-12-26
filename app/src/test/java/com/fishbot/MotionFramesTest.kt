@@ -39,6 +39,11 @@ class MotionFramesTest {
 
     private fun save(bmp: Bitmap, name: String) {
         FileOutputStream(Render.file(name)).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        // A motion frame that drew nothing proves nothing about motion.
+        val px = IntArray(bmp.width * bmp.height)
+        bmp.getPixels(px, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+        val distinct = px.toHashSet().size
+        org.junit.Assert.assertTrue("$name drew only $distinct distinct colours", distinct > 20)
     }
 
     /** The frames side by side, half size, on the page's own colour, so the move reads in one look. */
