@@ -275,9 +275,10 @@ class GalleryPage(private val host: PageHost) :
         addView(pill, LayoutParams(
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (40 * d).toInt()
         ).apply {
-            // The same vertical centre as the circle: both sit on one button line at the top.
+            // Below the header, not on the button line: on the button line it sat under the back
+            // circle and was clipped by it.
             gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            topMargin = (28 * d).toInt()
+            topMargin = ((58 + 76 + 10) * d).toInt()
             marginStart = (16 * d).toInt()
         })
     }
@@ -314,6 +315,13 @@ class GalleryPage(private val host: PageHost) :
             topMargin = (58 * d).toInt()
         })
         unit.post { haze.refresh(host.activity) }
+        // The tiles start under the floating header instead of behind it: the header left the
+        // column, so nothing in the layout was reserving its height any more and the caption ran
+        // under the first row of tiles.
+        val headerTop = (58 * d).toInt()
+        val headerHeight = (76 * d).toInt()
+        grid.setPadding(grid.paddingLeft, headerTop + headerHeight, grid.paddingRight, grid.paddingBottom)
+        grid.clipToPadding = false
     }
 
     /**
