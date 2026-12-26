@@ -69,6 +69,19 @@ class ShotWindowTest {
         while (com.fishbot.record.RunLedger.read(app, 5).isEmpty() && tries < 40) {
             Thread.sleep(50); tries++
         }
+        // Rows, not the empty state: the page he is judging is the page with his events on it.
+        fun seed(id: String, name: String, steps: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                (0 until steps).map { i ->
+                    com.fishbot.record.EventRecorder.Step("$id-step-$i", null, 1)
+                }
+            )
+        }
+        seed("log-a", "حدث كامل", 7)
+        seed("log-b", "حدث نصفه", 3)
+        seed("log-c", "حدث من غير مسار", 0)
         val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
             .create().start().resume().get()
         val root = activity.window.decorView

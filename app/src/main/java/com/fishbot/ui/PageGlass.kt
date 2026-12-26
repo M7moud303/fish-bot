@@ -26,7 +26,7 @@ object PageGlass {
      * back - it reads as a smear. Half scale is four times the pixels and keeps enough of the page
      * for the blur to read as glass. It is paid once per capture, not per frame.
      */
-    const val SCALE = 0.4f
+    const val SCALE = 0.5f
 
     /**
      * The radius every surface on the page is blurred at, in the capture's own pixels: 8 at half
@@ -35,7 +35,7 @@ object PageGlass {
      * so the harness can render a step without a rebuild.
      */
     @JvmField
-    var BLUR: Int = 8
+    var BLUR: Int = 16
 
     /** How long a capture stays good. The bands use the same number. */
     private const val MIN_GAP_MS = 250L

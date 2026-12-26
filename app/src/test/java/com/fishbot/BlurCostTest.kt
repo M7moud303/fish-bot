@@ -52,6 +52,15 @@ class BlurCostTest {
                 "${com.fishbot.ui.PageGlass.SCALE}, so the readers and the capture disagree",
             kotlin.math.abs(shot.width - expected) <= 2
         )
+        // The bottom of the page has to be inside the bitmap too: a rectangle mapped into a capture
+        // that is too small runs out part-way down and every surface below falls back to a plain
+        // fill, which is what the lower half of his page looked like.
+        val expectedH = (list.height * com.fishbot.ui.PageGlass.SCALE).toInt()
+        assertTrue(
+            "the capture is ${shot.height}px tall for a ${list.height}px page - the lower half of " +
+                "the page maps outside it",
+            kotlin.math.abs(shot.height - expectedH) <= 2
+        )
 
         val times = ArrayList<Long>()
         repeat(5) {
