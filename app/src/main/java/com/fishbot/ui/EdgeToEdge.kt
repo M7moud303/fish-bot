@@ -135,11 +135,13 @@ object EdgeToEdge {
                 @Suppress("DEPRECATION")
                 bottomInset = insets.systemWindowInsetBottom
             }
-            if (topBand) top.layoutParams = (top.layoutParams as FrameLayout.LayoutParams).apply {
-                height = topInset + dp(TOP_EXTRA_DP)
+            // Only a band that was added has layout params: with bottomBand off the view was never
+            // attached, and casting its null params threw on every inset pass.
+            if (topBand) (top.layoutParams as? FrameLayout.LayoutParams)?.let {
+                top.layoutParams = it.apply { height = topInset + dp(TOP_EXTRA_DP) }
             }
-            bottom.layoutParams = (bottom.layoutParams as FrameLayout.LayoutParams).apply {
-                height = bottomInset + dp(BOTTOM_EXTRA_DP)
+            if (bottomBand) (bottom.layoutParams as? FrameLayout.LayoutParams)?.let {
+                bottom.layoutParams = it.apply { height = bottomInset + dp(BOTTOM_EXTRA_DP) }
             }
             top.requestLayout()
             bottom.requestLayout()

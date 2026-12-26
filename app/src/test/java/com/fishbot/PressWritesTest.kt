@@ -140,6 +140,10 @@ class PressWritesTest {
      */
     @Test
     fun thePlayMarkWritesThePick() {
+        // A start now needs the overlay permission, because the bubble is the stop he uses mid-game
+        // and without it a session has no thumb-stop. This test is about the pick being written, so
+        // the permission is granted the way a real phone would have it.
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
         val row = taughtRow("press-writes-pick", "صف بيتكتب اختياره")
         val connected = runCatching {
             Robolectric.buildService(FishAccessibilityService::class.java).create().get()

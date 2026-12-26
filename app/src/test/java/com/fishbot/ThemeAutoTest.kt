@@ -22,6 +22,11 @@ class ThemeAutoTest {
 
     @Test
     fun autoFollowsThePhoneBetweenCalls() {
+        // The night pin is his own decision («الغي الوضع النهاري خالص لحد ما التطبيق يستقر»), so it
+        // is off here: this test is about the mechanism following the phone, not about the pin.
+        val wasPinned = com.fishbot.ui.Theme.pinned
+        com.fishbot.ui.Theme.pinned = false
+        try {
         val ctx = RuntimeEnvironment.getApplication()
         assertEquals("the stored choice is auto by default", "auto", com.fishbot.ui.Theme.stored(ctx))
         assertTrue("a light phone is day", com.fishbot.ui.Theme.isDay(ctx))
@@ -31,5 +36,8 @@ class ThemeAutoTest {
 
         RuntimeEnvironment.setQualifiers("+notnight")
         assertTrue("and back again", com.fishbot.ui.Theme.isDay(ctx))
+        } finally {
+            com.fishbot.ui.Theme.pinned = wasPinned
+        }
     }
 }

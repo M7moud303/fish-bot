@@ -37,7 +37,8 @@ object Theme {
      */
     @Volatile
     var pinned: Boolean = true
-        private set
+        // The tests drive the mechanism with the pin off; nothing in the app writes it.
+        internal set
 
     fun isDay(context: Context): Boolean {
         if (pinned) return false

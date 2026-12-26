@@ -8,17 +8,13 @@ BubblePanelTest
 BubblePreviewTest
 BubbleTest
 DeckAloneTest
-DeckDriftTest
 DeckHangTest
-DeckStepTest
-DeckTimeTest
 DialogShotsTest
 EventsListTest
 FrameCostTest
 MotionTest
 PanelGeometryTest
 RadiusTest
-ShotDeckTest
 ShotGoldTest
 ShotHomeTest
 ShotSwitchTest
