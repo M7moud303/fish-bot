@@ -91,7 +91,7 @@ class DialogShotsTest {
         }
         for ((name, value) in listOf(
             "packageName" to com.fishbot.record.AutoRecord.gamePackage(app).ifBlank { "com.fishbot.test.game" },
-            "takenAt" to System.currentTimeMillis(),
+            "takenAt" to 1798286400000L,
             "nodes" to nodes
         )) {
             cls.getDeclaredField(name).apply { isAccessible = true }.set(inst, value)

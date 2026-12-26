@@ -114,7 +114,7 @@ class ShotCandidateTest {
                 .put("step", "path-1")
                 .put("file", candidate.absolutePath)
                 .put("look", 0.61)
-                .put("at", System.currentTimeMillis())
+                .put("at", 1798286400000L)
         )
         rowFile.writeText(json.toString(2))
 

@@ -20,7 +20,7 @@ import com.fishbot.render.Render
 class ShotHomeTest {
 
     private fun mark(label: String, since: Long): Long {
-        val now = System.currentTimeMillis()
+        val now = 1798286400000L
         println("STAGE $label ${now - since}ms")
         return now
     }
@@ -28,7 +28,7 @@ class ShotHomeTest {
     @Test
     fun home() {
         com.fishbot.ui.PageTransition.enabled = false
-        var t = System.currentTimeMillis()
+        var t = 1798286400000L
         val controller = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create()
         t = mark("create", t)
         controller.start()

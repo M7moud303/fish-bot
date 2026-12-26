@@ -262,8 +262,14 @@ object EventRecorder {
                 // will look for it on a run is the one that looks for it here, so a step that cannot
                 // find itself now would never match later, and it is better to know at teach time
                 // than to blame the screen afterwards.
+                // At the step's own threshold, not at zero: a search that accepts anything always
+                // returns something, so the number behind the note could never fail and a step that
+                // cannot find itself at the threshold it will run at still read as fine.
+                val proofThreshold = MatchThreshold.STEP
                 val proof = if (frame != null && anchor != null) {
-                    runCatching { TemplateMatcher.find(frame.second, anchor.picture, 0.0, anchor.mask) }.getOrNull()
+                    runCatching {
+                        TemplateMatcher.find(frame.second, anchor.picture, proofThreshold, anchor.mask)
+                    }.getOrNull()
                 } else {
                     null
                 }
@@ -271,7 +277,8 @@ object EventRecorder {
                 // was computed, stored and never read. Saying it at teach time is the cheapest
                 // quality signal the app has: a step that cannot find itself will never match on a
                 // run, and he can re-teach that one step instead of blaming the game afterwards.
-                val weakProof = proof != null && proof.score < MatchThreshold.STEP
+                // No match at the threshold is the weakest case of all, not a pass.
+                val weakProof = proof == null || proof.score < proofThreshold
                 steps.add(
                     Step(
                         id = "step-${index++}",

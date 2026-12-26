@@ -66,7 +66,7 @@ class WindowNamesTest {
         TreeSnapshot.seedForTest(
             AutoRecord.gamePackage(context),
             listOf(node("مصفوفة الخفافيش")),
-            at = System.currentTimeMillis() - 10 * 60_000L
+            at = 1798286400000L - 10 * 60_000L
         )
         assertTrue(WindowNames.recent(context).isEmpty())
     }

@@ -44,7 +44,7 @@ class TreeSnapshotLabelTest {
         TreeSnapshot.seedForTest(
             "game",
             listOf(node("Start", 100, 200, 200, 80)),
-            at = System.currentTimeMillis() - 60_000L
+            at = 1798286400000L - 60_000L
         )
         assertEquals(
             "a tree from before the screen changed must not name a control",
