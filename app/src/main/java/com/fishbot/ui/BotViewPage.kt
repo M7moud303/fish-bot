@@ -45,9 +45,11 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         // opaque. Until a source is attached it is the plain field.
         // The glass and the back button belong to the door that holds this page, not to the page:
         // one shell for every page over home.
-        buildChrome()
+        // The title is added last: it floats over the rows, and a view added after it would cover
+        // the words he asked to have «عايمه عالكل».
         buildLive()
         buildReads()
+        buildChrome()
     }
 
     /** The floating pair: the back button on one side, the title centred at the same level. */

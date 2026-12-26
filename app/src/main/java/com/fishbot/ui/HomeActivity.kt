@@ -585,23 +585,10 @@ class HomeActivity : Activity(), PageHost {
         // Accessibility is not listed here: it has one row in the «متقدم» card that carries its
         // state and opens the setting. Two rows leading to the same screen said the same thing
         // twice and made it look like two different problems.
-        if (!android.provider.Settings.canDrawOverlays(this)) {
-            missing.add(
-                Missing("الظهور فوق التطبيقات مش مفعّل — دوس تفتحه") {
-                    com.fishbot.capture.BubbleControl.askFor(
-                        this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
-                    )
-                }
-            )
-        }
-        // The confirm is gone, but the check that the account has ever been identified stays - and
-        // this is the only place that says so before a run: without it, on a fresh install the app
-        // only told him after he pressed play, from inside a stopped run.
-        if (!com.fishbot.store.AccountStore.identityKnown(this)) {
-            missing.add(
-                Missing("الحساب مش معروف من الشاشة — علّمه من «اللي البوت شايفه»") { openTreePage() }
-            )
-        }
+        // «لتنين دول اشتالهم»: the two standing notices are gone from the page. The gates they
+        // announced are not: a start still refuses without the overlay permission and still refuses
+        // with no known account, and the refusal says what to do at the moment he tries to run.
+        // A notice he has already read is not protection; it is a row that sits there for ever.
         if (missing.isEmpty()) return null
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1928,22 +1915,6 @@ class HomeActivity : Activity(), PageHost {
         // is exactly what he saw.
         // The glass and the back button come from the door that holds this page - one shell, not
         // one per page.
-        holder.addView(TextView(this).apply {
-            text = "الأحداث"
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setPadding(dp(16), 0, dp(16), 0)
-            setShadowLayer(22f, 0f, 0f, 0xE6000000.toInt())
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(44)
-            ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP) +
-                    FloatingBack.statusBarInset(this@HomeActivity)
-            }
-        })
         val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1976,6 +1947,24 @@ class HomeActivity : Activity(), PageHost {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        // «انا عايز دي عايمه عالكل»: the title is added after the list, so it draws over it and the
+        // rows scroll under the words instead of the words scrolling away with them.
+        holder.addView(TextView(this).apply {
+            text = "الأحداث"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setPadding(dp(16), 0, dp(16), 0)
+            setShadowLayer(22f, 0f, 0f, 0xE6000000.toInt())
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(44)
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP) +
+                    FloatingBack.statusBarInset(this@HomeActivity)
+            }
+        })
 
         // The floating control: the gold button in its own pool of light, pinned above the bottom.
         val wrap = android.widget.FrameLayout(this).apply {
