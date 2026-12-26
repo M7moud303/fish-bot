@@ -1567,6 +1567,8 @@ class HomeActivity : Activity(), PageHost {
         opaqueBlack: Boolean = false,
         /** False for a page that draws no band at all: no body, no fade, no title. */
         band: Boolean = true,
+        /** True for a page whose own surface is the glass: no black, no wash, the page shows home. */
+        glassLayer: Boolean = false,
         build: (android.view.ViewGroup) -> android.view.View
     ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
@@ -1598,8 +1600,13 @@ class HomeActivity : Activity(), PageHost {
         // have not been converted still carry the low white wash.
         val layer = android.view.View(this).apply {
             setBackgroundColor(
-                if (opaqueBlack) 0xFF000000.toInt()
-                else android.graphics.Color.argb((255 * pageWash).toInt(), 255, 255, 255)
+                when {
+                    // The page's own surface is the glass: nothing is painted here, so the blurred
+                    // home underneath is what the page's cards stand on.
+                    glassLayer -> 0x00000000
+                    opaqueBlack -> 0xFF000000.toInt()
+                    else -> android.graphics.Color.argb((255 * pageWash).toInt(), 255, 255, 255)
+                }
             )
             // No elevation: elevation decides the draw order among siblings, and at 1f this layer
             // painted over the page it is supposed to sit behind - the first frame with the black
@@ -1752,7 +1759,9 @@ class HomeActivity : Activity(), PageHost {
         // One line, the count with it: the band carries «الأحداث (10)» and the list no longer
         // repeats the word underneath it. The count is the rows home already loaded, so the two
         // screens cannot disagree about how many there are.
-        openOverHome(EVENTS_LIST_TAG, opaqueBlack = true, band = false) { buildEventsListPage() }
+        // Its own surface is the glass now: home stays visible behind it, blurred by the one
+        // capture the door takes when the page opens. No black layer, no band.
+        openOverHome(EVENTS_LIST_TAG, glassLayer = true, band = false) { buildEventsListPage() }
     }
 
     /**
@@ -2261,9 +2270,12 @@ class HomeActivity : Activity(), PageHost {
             // Under the shell's band: the title lives in the band, so the list starts below it.
             // No band on this page: the list starts under the status bar, and its first row clears
             // the floating chevron - the status bar inset plus the chevron's own row.
+            // The chevron is 44dp tall and sits at the inset plus its own top margin; the list
+            // starts just under it, so the first row is clear of the chevron and the empty band
+            // above it is not a hole in the page.
             setPadding(
                 dp(18),
-                com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) + dp(64),
+                com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) + dp(84),
                 dp(18), dp(150)
             )
         }
@@ -2292,6 +2304,27 @@ class HomeActivity : Activity(), PageHost {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        // The title, floating: text over the list, no bar and no surface behind it, on the same line
+        // as the back button - the button is at the top right, so the word takes the left of that
+        // line. A soft shadow is what keeps it readable when a row passes under it; a band is what
+        // he removed.
+        val inset = com.fishbot.ui.FloatingBack.statusBarInset(this)
+        holder.addView(TextView(this).apply {
+            text = "الأحداث"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 22f
+            setTypeface(typeface, Typeface.BOLD)
+            setShadowLayer(dp(10).toFloat(), 0f, dp(2).toFloat(), 0xE6000000.toInt())
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(24), 0, dp(24), 0)
+            isClickable = false
+        }, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)
+        ).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT
+            topMargin = inset + dp(24)
+            leftMargin = dp(4)
+        })
         // No title of its own: the shell draws it in the frosted band, so it cannot scroll away
         // with the list. The page used to draw one here, and that is the one he circled.
         // The floating control: the gold button in its own pool of light, pinned above the bottom.
@@ -2306,12 +2339,10 @@ class HomeActivity : Activity(), PageHost {
             // 72dp is a floor, not a cap: at a fixed 72 the third line of his hint was sliced by the
             // bottom edge of the card.
             minimumHeight = dp(72)
-            // Opaque, like the gallery's bar: the glass material let the row behind it read through
-            // the bar's top edge, so the list looked like it ran under a hole.
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(28).toFloat()
-                setColor(0xFF141416.toInt())
-            }
+            // The locked body, at the bar's own radius: the same lit top, specular, 3dp side and
+            // brighter rim as every card on the page. Full width, floating a small gap off the
+            // bottom edge - detached from the edge, not narrower.
+            background = SlabFace(resources.displayMetrics.density, 28f)
             layoutParams = android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 0 }

@@ -29,19 +29,17 @@ object FloatingBack {
     const val MARGIN_START_DP = 18
     const val MARGIN_TOP_DP = 24
 
-    /** Zero tint: no fill, a lit top rim, a dark bottom rim, and the specular band. */
-    fun background(context: Context) = RowDrawable(
-        0x00000000,
-        0x00000000,
-        0f,
-        0xB3FFFFFF.toInt(),
-        0x4D000000,
-        context.resources.displayMetrics.density * 1.5f,
-        0x2EFFFFFF,
-        false,
+    /**
+     * The button's body: the app's locked card material at button scale.
+     *
+     * It was a rim with no fill, which read as a drawn circle on the page rather than as a control
+     * standing on it. It now wears the same four parts every card wears - the lit top ramp, the
+     * specular, a 3dp side along its bottom edge and a brighter top rim - at the button's own
+     * radius, which for a 44dp box is a circle. No capture and no blur: it is the body only.
+     */
+    fun background(context: Context) = SlabFace(
         context.resources.displayMetrics.density,
-        radiusFraction = 0.5f,
-        maxRadiusPx = 34f * context.resources.displayMetrics.density
+        SIZE_DP / 2f
     )
 
     /**
