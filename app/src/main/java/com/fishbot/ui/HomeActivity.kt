@@ -1497,7 +1497,9 @@ class HomeActivity : Activity(), PageHost {
                 if (opaqueBlack) 0xFF000000.toInt()
                 else android.graphics.Color.argb((255 * pageWash).toInt(), 255, 255, 255)
             )
-            elevation = 1f
+            // No elevation: elevation decides the draw order among siblings, and at 1f this layer
+            // painted over the page it is supposed to sit behind - the first frame with the black
+            // page showed the title and the chevron and nothing else.
         }
         door.addView(layer, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
@@ -1514,14 +1516,18 @@ class HomeActivity : Activity(), PageHost {
         // over them: elevation decides the order among siblings here, and a card inside the page
         // that sets one used to paint over the band and leave the title looking like it sat inside
         // the list. The band and the title are the topmost things on the page, always.
-        door.addView(com.fishbot.ui.PageBands.top(this).apply {
+        // A page with its own opaque black layer has nothing for the scrim to darken, so it asks for
+        // none and keeps the blur: the blur is what stops the tiles cutting through the title.
+        val bandScrim = if (opaqueBlack) com.fishbot.ui.PageBands.NO_SCRIM
+        else com.fishbot.ui.PageBands.SCRIM
+        door.addView(com.fishbot.ui.PageBands.top(this, bandScrim).apply {
             source = scrollUnder
             elevation = 24f * d0
         }, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
-        door.addView(com.fishbot.ui.PageBands.bottom(this).apply {
+        door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
             source = scrollUnder
             elevation = 24f * d0
         }, FrameLayout.LayoutParams(
@@ -1533,6 +1539,11 @@ class HomeActivity : Activity(), PageHost {
         })
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
         back.elevation = 28f * d0
+        if (opaqueBlack) {
+            // The shell's circle is a surface with a rim, and on this page the only lines allowed
+            // are the floating bar, the pictures, the date and the title. The chevron stands alone.
+            back.background = null
+        }
         door.addView(back)
         // A page that draws itself inside a WindowFrame wears the button on the window's corner,
         // not the screen's: on the gallery it sat half outside the glass.
@@ -2238,9 +2249,24 @@ class HomeActivity : Activity(), PageHost {
             val where = runCatching { NavTrace.export(this) }.getOrElse { "مقدرتش أكتب الملف" }
             android.widget.Toast.makeText(this, "السجل اتحفظ في $where", android.widget.Toast.LENGTH_LONG).show()
         })
-        card.addView(Rows.action(this, "شارك سجل التشغيل", "ملف كل محاولة: النتيجة وأفضل نتيجة وحجم الصورة") {
-            val shared = runCatching { com.fishbot.record.LedgerShare.share(this) }.getOrElse { false }
-            if (!shared) android.widget.Toast.makeText(this, "مفيش سجل تشغيل لسه", android.widget.Toast.LENGTH_LONG).show()
+        card.addView(Rows.action(this, "شارك سجل التشغيل", "ملف اليوم: الأحداث والنتايج والانهيارات") {
+            // The report reads the whole ledger and two files per row: on this thread that is a
+            // visible freeze on a tap. It is built on a worker; only the share sheet comes back.
+            android.widget.Toast.makeText(this, "بجهّز الملف…", android.widget.Toast.LENGTH_SHORT).show()
+            val app = applicationContext
+            Thread {
+                val file = runCatching { com.fishbot.record.LedgerShare.report(app) }.getOrNull()
+                runOnUiThread {
+                    val said = when {
+                        file == null -> "مفيش سجل تشغيل لسه"
+                        com.fishbot.record.LedgerShare.shareFile(this, file) -> null
+                        else -> "مقدرتش أفتح المشاركة — الملف في مجلد runledger"
+                    }
+                    if (said != null) {
+                        android.widget.Toast.makeText(this, said, android.widget.Toast.LENGTH_LONG).show()
+                    }
+                }
+            }.start()
         })
         // One row, and it carries the state: «مقفولة» is the thing he needs to see, not a second
         // row saying the same thing somewhere else. Pressing it goes where both rows used to go.

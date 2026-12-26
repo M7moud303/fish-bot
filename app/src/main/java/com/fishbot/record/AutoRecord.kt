@@ -319,6 +319,38 @@ object AutoRecord {
 
     internal fun draftFile(context: Context) = java.io.File(context.filesDir, "teach-draft.json")
 
+    /** The id the events-section teach writes its draft under. It saves into the profile, not a row. */
+    internal const val PROFILE_DRAFT_ID = "profile"
+
+    /**
+     * The draft for the events-section teach.
+     *
+     * That path saves into the profile rather than into a row, so it had no draft at all: a kill
+     * between the press and the save lost the whole session - the exact gap the row path closed
+     * with its own draft. The taps are written the moment he presses stop; the pictures are not,
+     * and a recovered draft of this kind is a record of what he pressed rather than a runnable
+     * event. It is dropped when the save lands.
+     */
+    internal fun writeProfileDraft(context: Context, taps: List<EventRecorder.Tap>) {
+        try {
+            val json = org.json.JSONObject().apply {
+                put("isRow", false)
+                put("id", PROFILE_DRAFT_ID)
+                put("side", PROFILE_DRAFT_ID)
+                put("name", "تسجيل من صفحة الأحداث")
+                put("at", System.currentTimeMillis())
+                put("taps", org.json.JSONArray().apply {
+                    taps.forEach { t ->
+                        put(org.json.JSONArray().apply { put(t.ts); put(t.x.toDouble()); put(t.y.toDouble()) })
+                    }
+                })
+            }
+            draftFile(context).writeText(json.toString())
+        } catch (e: Throwable) {
+            com.fishbot.safety.SafetyLog.write(context, "profile draft not written: ${e.message}")
+        }
+    }
+
     /** Drops the draft. Called when the real save lands, and by the test that proves it. */
     internal fun discardDraft(context: Context) {
         draftFile(context).delete()
@@ -373,6 +405,14 @@ object AutoRecord {
             val isRow = json.optBoolean("isRow", true)
             if (taps.length() == 0 || rowId.isBlank()) {
                 lastDraftNote = "empty"
+                return 0
+            }
+            if (rowId == PROFILE_DRAFT_ID) {
+                // The events-section teach saves into the profile, and a draft has no pictures, so
+                // there is nothing here that could be restored as a runnable event. The taps stay
+                // on disk and the note says what they are, instead of the file being deleted or a
+                // pictureless event being invented from them.
+                lastDraftNote = "profile taps=" + taps.length()
                 return 0
             }
 

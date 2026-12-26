@@ -101,6 +101,20 @@ class GalleryPage(private val host: PageHost) :
         tvEmpty.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
     }
 
+    /**
+     * The bar's body: full round on the short side, lifted off the page, and no rim.
+     *
+     * Every other surface in the app carries a rim; this one may not, by his word for this page. The
+     * fill is one shade above the black page so the bar reads as something floating rather than a
+     * hole, and nothing is drawn around it.
+     */
+    private fun floatingSurface(): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 28 * resources.displayMetrics.density
+            setColor(0xFF141416.toInt())
+        }
+
     /** A tile is the same rounded rectangle as every other surface, with its picture inside it. */
     private fun roundTile(view: View) {
         // The same corner as every other card: 28dp, circular.
@@ -305,8 +319,10 @@ class GalleryPage(private val host: PageHost) :
         systemChip.setOnClickListener { FrameStore.openInSystemGallery(host.activity) }
         // It floats now, as he asked: out of the header's flow and over the page, in the same
         // corner it sat in. The chip stays in the layout, invisible, so the title does not move.
+        // «ما فيها اي خط واحد غير العايم و الصور و التاريح و العنوان»: the square mark that sat
+        // beside the title is gone from this page, not hidden behind a pill. The chip stays in the
+        // layout, invisible, so the title does not move - and nothing is drawn in its place.
         systemChip.visibility = android.view.View.INVISIBLE
-        installFloatingPill(systemChip.text.toString()) { FrameStore.openInSystemGallery(host.activity) }
         hideXmlHeader()
         // One drawn frame means no second loop: the tiles decode on the spot, or every one of them
         // comes out empty in a still.
@@ -322,7 +338,10 @@ class GalleryPage(private val host: PageHost) :
                 orientation = android.widget.LinearLayout.HORIZONTAL
                 layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
                 gravity = android.view.Gravity.CENTER_VERTICAL
-                background = Surface.button(context)
+                // A floating surface with no edge line: the material's rim is a drawn line, and on
+                // this page the only lines are the bar, the pictures, the date and the title. Same
+                // shape and same lift, drawn as a body without an outline.
+                background = floatingSurface()
                 setPadding((16 * resources.displayMetrics.density).toInt(), 0,
                     (16 * resources.displayMetrics.density).toInt(), 0)
                 addView(tvSelectionCount)

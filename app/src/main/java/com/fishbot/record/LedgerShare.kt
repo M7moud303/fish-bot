@@ -1,8 +1,8 @@
 package com.fishbot.record
 
-import android.app.Activity
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
@@ -39,16 +39,16 @@ object LedgerShare {
      * it is محل نظر), every ledger line, and the crash record. It is capped and rotated, because a
      * heavy day must never produce a file the share sheet cannot hand over.
      */
-    fun report(activity: Activity): File? {
-        val dir = File(activity.filesDir, "runledger").apply { mkdirs() }
-        val ledger = RunLedger.file(activity)
+    fun report(context: Context): File? {
+        val dir = File(context.filesDir, "runledger").apply { mkdirs() }
+        val ledger = RunLedger.file(context)
         val ledgerLines = if (ledger.isFile) ledger.readLines() else emptyList()
-        if (ledgerLines.isEmpty() && !File(activity.filesDir, "last-crash.txt").isFile) return null
+        if (ledgerLines.isEmpty() && !File(context.filesDir, "last-crash.txt").isFile) return null
 
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
             .format(java.util.Date())
         val head = StringBuilder()
-        head.appendLine("fishbot 303 · " + versionName(activity))
+        head.appendLine("fishbot 303 · " + versionName(context))
         head.appendLine(
             "device " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL +
                 " · Android " + android.os.Build.VERSION.RELEASE +
@@ -56,18 +56,18 @@ object LedgerShare {
         )
         head.appendLine("day " + day + " · now " + System.currentTimeMillis())
 
-        val rows = runCatching { com.fishbot.store.EventRows.list(activity) }.getOrDefault(emptyList())
+        val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrDefault(emptyList())
         var done = 0
         var benched = 0
         var review = 0
-        val state = FlowState(activity)
+        val state = FlowState(context)
         val events = StringBuilder()
         for (row in rows) {
             val status = state.status(row.id)
             if (status == FlowState.DONE) done++
-            val streak = com.fishbot.store.EventStore.consecutiveFailures(activity, row.id)
+            val streak = com.fishbot.store.EventStore.consecutiveFailures(context, row.id)
             if (streak >= 3) benched++
-            val reason = com.fishbot.store.EventStore.reviewReason(activity, row.id)
+            val reason = com.fishbot.store.EventStore.reviewReason(context, row.id)
             if (reason.isNotBlank()) review++
             events.appendLine(
                 "row " + row.name + " · path " + row.path.size + " · play " + row.play.size +
@@ -81,7 +81,7 @@ object LedgerShare {
         val tail = StringBuilder()
         tail.appendLine("--- ledger ---")
         ledgerLines.forEach { tail.appendLine(it) }
-        val crash = File(activity.filesDir, "last-crash.txt")
+        val crash = File(context.filesDir, "last-crash.txt")
         tail.appendLine("--- crashes ---")
         if (crash.isFile) tail.append(crash.readText().take(20000)) else tail.appendLine("none")
 
@@ -101,8 +101,8 @@ object LedgerShare {
         }
     }
 
-    private fun versionName(activity: Activity): String = try {
-        activity.packageManager.getPackageInfo(activity.packageName, 0).versionName ?: "?"
+    private fun versionName(context: Context): String = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
     } catch (e: Exception) {
         "?"
     }
@@ -118,8 +118,8 @@ object LedgerShare {
     }
 
     /** What the share sheet is given, or null when there is nothing worth sharing. */
-    fun uri(activity: Activity): Uri? {
-        val file = report(activity) ?: return null
+    fun uri(context: Context): Uri? {
+        val file = report(context) ?: return null
         return Uri.Builder()
             .scheme("content")
             .authority(AUTHORITY)
@@ -127,17 +127,35 @@ object LedgerShare {
             .build()
     }
 
-    /** Returns false when there is no ledger to share, so the caller can say so instead of sharing nothing. */
-    fun share(activity: Activity): Boolean {
-        val uri = uri(activity) ?: return false
+    /**
+     * Hands an already-built day file to the share sheet.
+     *
+     * The build reads the whole ledger and two files per row, so it happens on a worker and only
+     * this part - one intent - comes back to the main thread. A share button that froze the page
+     * for a second was the same defect the stop paths had.
+     */
+    fun shareFile(context: Context, file: File): Boolean = try {
+        val uri = Uri.Builder()
+            .scheme("content")
+            .authority(AUTHORITY)
+            .appendPath(file.name)
+            .build()
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "application/octet-stream"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, "fishbot run ledger")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        activity.startActivity(Intent.createChooser(send, "شارك سجل التشغيل"))
-        return true
+        context.startActivity(Intent.createChooser(send, "شارك سجل التشغيل"))
+        true
+    } catch (e: Throwable) {
+        false
+    }
+
+    /** Returns false when there is no ledger to share, so the caller can say so instead of sharing nothing. */
+    fun share(context: Context): Boolean {
+        val file = report(context) ?: return false
+        return shareFile(context, file)
     }
 }
 

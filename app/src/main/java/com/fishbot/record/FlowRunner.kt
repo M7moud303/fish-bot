@@ -480,6 +480,11 @@ class FlowRunner(
      *
      * No picture from before the press, or no frame to compare against, means nothing was measured:
      * the event is taken as ended rather than failed on evidence that was never taken.
+     *
+     * The comparison is [com.fishbot.capture.ScreenDiff.anyChange], not the tap reading: leaving a
+     * stage is a full-screen transition, which the tap reading refuses as ambiguous - so the tap
+     * reading called a closed stage open and blamed a row that had behaved, and a small results
+     * overlay closed. One predicate cannot answer both questions.
      */
     private fun watchStageEnd(screen: Bitmap) {
         val event = current ?: run { awaitingStageEnd = false; return }
@@ -500,7 +505,7 @@ class FlowRunner(
             finishEvent(event)
             return
         }
-        val changed = ScreenDiff.changedCentre(before, after).ok
+        val changed = ScreenDiff.anyChange(before, after)
         if (after !== screen) after.recycle()
         when {
             changed -> {
@@ -510,7 +515,11 @@ class FlowRunner(
             }
             System.currentTimeMillis() >= stageEndAt -> {
                 awaitingStageEnd = false
-                abort("المرحلة ما اتقفلتش — آخر دوسة مش غيّرت الشاشة")
+                // A stage that did not close and a screen that simply did not move look the same
+                // from one pair of frames, and a false failure streak benches a row that worked.
+                // So this is said and the event ends; it is not counted as a failure.
+                log("المرحلة مش متأكدة إنها قفلت — مش هحسبها فشل")
+                finishEvent(event)
             }
             else -> status = "${event.name} • بستنى المرحلة تقفل"
         }

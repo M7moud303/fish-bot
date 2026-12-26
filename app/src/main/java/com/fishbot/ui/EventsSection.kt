@@ -336,6 +336,12 @@ class EventsSection(private val activity: Activity) {
 
     private fun stopRecording() {
         FishAccessibilityService.instance?.stopTapCapture()
+        // The taps are on disk before the crops start, for the same reason the row path does it: a
+        // kill between the press and the save must not take the session with it. This path saves
+        // into the profile, so the draft is dropped when the save lands.
+        com.fishbot.record.AutoRecord.writeProfileDraft(
+            activity.applicationContext, EventRecorder.tapsSnapshot()
+        )
         // The crops and the matching are seconds of work on a long teach, and they ran on this
         // thread - the page froze at the moment he pressed stop. Same worker path the bubble uses.
         EventRecorder.stopAsync { steps ->
@@ -439,6 +445,7 @@ class EventsSection(private val activity: Activity) {
                 val saved = EventRecorder.save(app, profile, id, "حدث $number", steps, entryIndex)
                 live.runOnUiThread {
                     if (saved) {
+                        com.fishbot.record.AutoRecord.discardDraft(app)
                         toast("اتحفظ في البروفايل")
                     } else {
                         toast("الحفظ فشل")

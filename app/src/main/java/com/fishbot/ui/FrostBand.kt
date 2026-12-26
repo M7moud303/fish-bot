@@ -179,25 +179,37 @@ object PageBands {
     const val TOP_DP = 96
     const val BOTTOM_DP = 84
 
+    /** The band's darkness at its peak, when the page has not asked for none. */
+    const val SCRIM = 0x4D000000
+
     /**
      * The band's darkness: 30% at its peak, 13% at its top edge, nothing at its bottom edge.
      *
      * It used to be a flat 55% fill with a 1dp hairline under it, which is the black bar he rejected.
      * There is no hairline now: the band ends where its blur and its gradient have faded out.
      */
-    fun top(context: Context): FrostBand = FrostBand(
+    fun top(context: Context, scrim: Int = SCRIM): FrostBand = FrostBand(
         context,
-        scrim = 0x4D000000,
+        scrim = scrim,
         hairlineAt = 0,
         peakAt = 0.62f
     )
 
-    fun bottom(context: Context): FrostBand = FrostBand(
+    fun bottom(context: Context, scrim: Int = SCRIM): FrostBand = FrostBand(
         context,
-        scrim = 0x4D000000,
+        scrim = scrim,
         hairlineAt = 0,
         peakAt = 1f
     )
+
+    /**
+     * Nothing at all: the blur, no darkness.
+     *
+     * A page that paints its own opaque pure black layer has nothing left for the scrim to darken -
+     * it darkens black and does nothing. The blur is what still earns its place there: the tiles
+     * scroll under the title, and the blur is what keeps them from cutting through it.
+     */
+    const val NO_SCRIM = 0
 
     /**
      * The title, sitting low in the band. It is drawn by the shell, not by the page, because a title

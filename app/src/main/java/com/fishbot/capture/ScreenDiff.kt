@@ -28,6 +28,46 @@ object ScreenDiff {
     private const val MAX_CHANGED_FRACTION = 0.30f
     private const val MAX_BOX_FRACTION = 0.45f
 
+    /**
+     * Did anything on this screen change at all?
+     *
+     * Not the tap question. [changedCentre] answers "was there a change the size of a tap, in one
+     * place" and refuses a full-screen transition as ambiguous - and leaving a stage is exactly a
+     * full-screen transition. This answers only the other question, over the whole frame: a low
+     * floor, no box, no size ceiling, no heuristics.
+     *
+     * One predicate cannot answer both. Using the tap one for the stage question called a closed
+     * stage open (the run then blamed a row that had behaved) and a tiny results overlay closed.
+     */
+    fun anyChange(before: Bitmap, after: Bitmap): Boolean {
+        if (before.width != after.width || before.height != after.height) return true
+        val w = before.width
+        val h = after.height
+        if (w <= 0 || h <= 0) return false
+        val cw = (w / COLS).coerceAtLeast(1)
+        val ch = (h / ROWS).coerceAtLeast(1)
+        val limit = NoiseFloor.threshold()
+        var changed = 0
+        for (row in 0 until ROWS) {
+            val y = (row * ch + ch / 2).coerceIn(0, h - 1)
+            for (col in 0 until COLS) {
+                val x = (col * cw + cw / 2).coerceIn(0, w - 1)
+                val p = before.getPixel(x, y)
+                val q = after.getPixel(x, y)
+                val dr = kotlin.math.abs((p shr 16 and 0xFF) - (q shr 16 and 0xFF))
+                val dg = kotlin.math.abs((p shr 8 and 0xFF) - (q shr 8 and 0xFF))
+                val db = kotlin.math.abs((p and 0xFF) - (q and 0xFF))
+                if (dr + dg + db > limit) {
+                    changed++
+                    // Two cells, not one: a blinking cursor or a single changed glyph is not the
+                    // game leaving the stage, and a transition covers the frame.
+                    if (changed >= 2) return true
+                }
+            }
+        }
+        return false
+    }
+
     fun changedCentre(before: Bitmap, after: Bitmap): Result {
         if (before.width != after.width || before.height != after.height) {
             return Result(0, 0, 0, 0, "الأبعاد مختلفة")
