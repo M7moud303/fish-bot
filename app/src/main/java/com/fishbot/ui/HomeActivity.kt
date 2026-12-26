@@ -299,6 +299,10 @@ class HomeActivity : Activity(), PageHost {
      * now, so there is one way back and not two.
      */
     private fun backOnce() {
+        // A page standing over home is the top of the stack: back closes it before anything else,
+        // and before the press that asks for a second one. Home has no page beside it any more, so
+        // this is the only thing between the page and leaving the app.
+        if (closeTopOverHome()) return
         val d = deck
         if (d != null && (d.currentPage > 0 || d.progress > 0f)) {
             d.close()
@@ -306,6 +310,17 @@ class HomeActivity : Activity(), PageHost {
             // The panel first, then the exit that asks for a second press.
             pressBack()
         }
+    }
+
+    /** The page standing over home, if there is one: the bot page is added last, so it is on top. */
+    private fun closeTopOverHome(): Boolean {
+        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return false
+        for (tag in listOf(BOT_VIEW_TAG, EVENTS_LIST_TAG)) {
+            val page = host.findViewWithTag<android.view.View>(tag) ?: continue
+            host.removeView(page)
+            return true
+        }
+        return false
     }
 
     /**
@@ -1320,9 +1335,12 @@ class HomeActivity : Activity(), PageHost {
     private fun openOverHome(tag: String, build: () -> android.view.View) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
         if (host.findViewWithTag<android.view.View>(tag) != null) return
-        val page = build()
-        page.tag = tag
-        host.addView(page, FrameLayout.LayoutParams(
+        val door = com.fishbot.ui.DoorFrame(this) { closeOverHome(tag) }
+        door.tag = tag
+        door.addView(build(), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        host.addView(door, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
     }

@@ -1,0 +1,84 @@
+package com.fishbot.ui
+
+import android.content.Context
+import android.view.MotionEvent
+import android.view.ViewConfiguration
+import android.widget.FrameLayout
+import kotlin.math.abs
+
+/**
+ * A page that stands over home, and the swipe that takes it away.
+ *
+ * A door is opened from home and closed by dragging it aside: the same gesture family as opening
+ * it, so he does not have to find a button to get out of a page he just opened. The drag follows
+ * the finger, and it lands one of two ways - past half the width, or a flick - otherwise the page
+ * goes back where it was.
+ *
+ * Vertical drags are never touched: a page's list scrolls, and a page that stole every diagonal
+ * drag would feel stuck.
+ */
+class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout(context) {
+
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val minFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity.toFloat()
+    private var downX = 0f
+    private var downY = 0f
+    private var downAt = 0L
+    private var claiming = false
+    private var dragging = false
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = ev.x
+                downY = ev.y
+                downAt = System.currentTimeMillis()
+                claiming = true
+                dragging = false
+            }
+            MotionEvent.ACTION_MOVE -> if (claiming && !dragging) {
+                val dx = ev.x - downX
+                val dy = ev.y - downY
+                // The deck's own rule: sideways has to beat the slop and beat the vertical travel,
+                // or the list under the finger keeps the drag.
+                if (abs(dx) > slop * 2 && abs(dx) > abs(dy) * 1.5f) {
+                    dragging = true
+                    return true
+                }
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                claiming = false
+                dragging = false
+            }
+        }
+        return false
+    }
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging) return false
+                translationX = ev.x - downX
+                return true
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!dragging) return false
+                val travel = ev.x - downX
+                val elapsed = (System.currentTimeMillis() - downAt).coerceAtLeast(1)
+                val speed = abs(travel) / elapsed * 1000f
+                if (abs(travel) > width * 0.5f || speed > minFling) {
+                    animate().translationX(if (travel > 0) width.toFloat() else -width.toFloat())
+                        .setDuration(160L)
+                        .withEndAction { onClose() }
+                        .start()
+                } else {
+                    animate().translationX(0f).setDuration(160L).start()
+                }
+                dragging = false
+                claiming = false
+                return true
+            }
+        }
+        return dragging
+    }
+}
