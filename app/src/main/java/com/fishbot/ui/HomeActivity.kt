@@ -1164,7 +1164,21 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** Three figures, all of them counted: taught rows, taught steps, and whether capture is live. */
-    private fun surface(): android.graphics.drawable.Drawable = Surface.row(this)
+    /**
+     * Home's card material: the app's row glass, with the page's one blurred capture under it.
+     *
+     * Home only, on purpose. The shared [Surface.row] is used by every page, and he asked for home
+     * to be finished before any other page is touched - so the frost is put on here, at the one
+     * place home asks for its surfaces, and the other pages keep the material they have today.
+     */
+    private fun surface(): android.graphics.drawable.Drawable = FrostCard(
+        Surface.row(this), Surface.ROW_RADIUS_DP * resources.displayMetrics.density
+    )
+
+    /** The same frost at the card radius, for home's larger cards. */
+    private fun glassCard(): android.graphics.drawable.Drawable = FrostCard(
+        Surface.card(this), Surface.CARD_RADIUS_DP * resources.displayMetrics.density
+    )
 
     /** A control: one step lighter than a readout, so "this opens something" reads at a glance. */
     private fun control(): android.graphics.drawable.Drawable = Surface.control(this)
@@ -2302,7 +2316,7 @@ class HomeActivity : Activity(), PageHost {
     private fun advancedCard(): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Surface.card(this@HomeActivity)
+            background = glassCard()
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(Rows.GAP_DP) }

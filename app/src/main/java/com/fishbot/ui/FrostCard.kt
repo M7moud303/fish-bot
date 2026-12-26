@@ -1,0 +1,112 @@
+package com.fishbot.ui
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.view.View
+import android.widget.ScrollView
+
+/**
+ * A card's face as glass, at one blur for the whole page.
+ *
+ * He wants every card to read the same way the 303 card does: frosted, with its edge lit and its
+ * face standing off the page. The expensive way to do that is a blur per card, and a page of twenty
+ * cards would be twenty captures - the exact stutter he already told me about («شكل البلور
+ * بيتأخر»). So a card does not photograph anything: the page is photographed once, blurred once, by
+ * [PageGlass], and every card draws its own rectangle of that one bitmap under its own material.
+ *
+ * The material itself is unchanged and still comes from [Surface] - this only puts the frost
+ * underneath it. That is deliberate: the body, the lit top rim and the specular are what he said he
+ * likes, and they are not being redrawn here.
+ */
+class FrostCard(
+    private val body: Drawable,
+    private val radiusPx: Float
+) : Drawable() {
+
+    private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val src = Rect()
+    private val dst = RectF()
+    private val clip = Path()
+
+    /** How much of the blurred page shows through the card's own fill. */
+    private val frostAlpha = 235
+
+    override fun draw(canvas: Canvas) {
+        val view = callback as? View
+        val bmp = if (view != null) captureFor(view) else null
+        val b = bounds
+        if (bmp == null || b.width() <= 0 || b.height() <= 0) {
+            body.draw(canvas)
+            return
+        }
+        val host = hostOf(view)
+        val loc = IntArray(2)
+        view!!.getLocationInWindow(loc)
+        val origin = IntArray(2)
+        (host ?: view).getLocationInWindow(origin)
+        val scrollY = (host as? ScrollView)?.scrollY ?: 0
+        val scrollX = (host as? ScrollView)?.scrollX ?: 0
+        val scale = PageGlass.SCALE
+        val left = ((loc[0] - origin[0] + scrollX) * scale).toInt()
+        val top = ((loc[1] - origin[1] + scrollY) * scale).toInt()
+        src.set(
+            left.coerceIn(0, (bmp.width - 1).coerceAtLeast(0)),
+            top.coerceIn(0, (bmp.height - 1).coerceAtLeast(0)),
+            (left + (b.width() * scale).toInt()).coerceIn(1, bmp.width),
+            (top + (b.height() * scale).toInt()).coerceIn(1, bmp.height)
+        )
+        dst.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+        // The frost is the card's own shape, not a rectangle: the same radius the material draws.
+        val r = radiusPx.coerceAtMost(b.height() / 2f)
+        clip.reset()
+        clip.addRoundRect(dst, r, r, Path.Direction.CW)
+        val layer = canvas.save()
+        canvas.clipPath(clip)
+        paint.alpha = frostAlpha
+        canvas.drawBitmap(bmp, src, dst, paint)
+        canvas.restoreToCount(layer)
+        // The material goes on top, unchanged: fill, lit rim, specular.
+        body.draw(canvas)
+    }
+
+    /** The page's capture, if this card has one above it. Nothing is captured here. */
+    private fun captureFor(view: View): Bitmap? {
+        if (PageGlass.capturing) return null
+        val host = hostOf(view) ?: return null
+        val bmp = PageGlass.of(host)?.bitmap ?: return null
+        return if (bmp.isRecycled) null else bmp
+    }
+
+    private fun hostOf(view: View?): View? {
+        var v: View? = view
+        var depth = 0
+        while (v != null && depth < 24) {
+            if (PageGlass.of(v) != null) return v
+            v = v.parent as? View
+            depth++
+        }
+        return null
+    }
+
+    override fun setAlpha(alpha: Int) {
+        body.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        body.colorFilter = colorFilter
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    override fun onBoundsChange(bounds: Rect) {
+        body.bounds = bounds
+    }
+}

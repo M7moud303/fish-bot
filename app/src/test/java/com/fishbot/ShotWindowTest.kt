@@ -934,6 +934,11 @@ class ShotWindowTest {
         )
         root.layout(0, 0, 1080, full)
         ShotWait.forCovers(root)
+        // The cards' frost comes from the page's own capture. Without forcing it here the harness
+        // draws every card flat, which is not the app - the phone captures on settle.
+        scroll?.let { com.fishbot.ui.PageGlass.of(it)?.captureNow(force = true) }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.layout(0, 0, 1080, full)
         shot(root, "home-full.png")
         activity.finish()
     }
