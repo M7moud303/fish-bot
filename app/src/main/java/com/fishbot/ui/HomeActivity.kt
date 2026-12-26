@@ -1961,7 +1961,13 @@ class HomeActivity : Activity(), PageHost {
                 setPadding(dp(4), dp(8), dp(4), 0)
             })
         }
-        for (row in rows) column.addView(eventOption(row))
+        for (row in rows) {
+            column.addView(eventOption(row))
+            // The row he pressed, and only that one, offers the picture the run kept when its step
+            // failed: the card used to sit on home and the row's tap opened this page instead, which
+            // left the card unreachable and openEventId with no reader at all.
+            if (row.id == openEventId) candidateCard(row)?.let { column.addView(it) }
+        }
         scroll.addView(column)
         holder.addView(scroll, android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
@@ -2412,6 +2418,14 @@ class HomeActivity : Activity(), PageHost {
      * thumbnails: a question asked with two pictures too small to judge is a guess wearing a
      * question's clothes.
      */
+    /** The card lives in the log page now, so answering it has to rebuild that page, not home. */
+    private fun refreshLogPageIfOpen() {
+        val window = window?.decorView as? android.view.ViewGroup ?: return
+        if (window.findViewWithTag<android.view.View>(EVENTS_LIST_TAG) == null) return
+        closeOverHome(EVENTS_LIST_TAG)
+        openEventsListPage()
+    }
+
     private fun candidateCard(row: EventRow): LinearLayout? {
         val pending = com.fishbot.record.FailedFrame.pending(this, row.id) ?: return null
         val side = if (pending.stepId.startsWith(EventRows.KIND_PLAY)) row.play else row.path
@@ -2569,12 +2583,14 @@ class HomeActivity : Activity(), PageHost {
             com.fishbot.record.FailedFrame.forget(this, row.id, pending.stepId)
             openEventId = row.id
             refresh()
+            refreshLogPageIfOpen()
         }
         press("لا، سيبها", false) {
             com.fishbot.record.FailedFrame.forget(this, row.id, pending.stepId)
             Say.show(this, "سبتها زي ما علّمتها")
             openEventId = row.id
             refresh()
+            refreshLogPageIfOpen()
         }
         card.addView(presses)
         return card
