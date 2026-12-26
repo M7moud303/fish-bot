@@ -13,4 +13,18 @@ object MatchThreshold {
 
     /** What a step's picture has to score to count as found. */
     const val STEP = 0.86
+
+    /**
+     * The number a step may actually run at, given whatever its row holds.
+     *
+     * Every place that reads a stored threshold used to accept anything in 0.5..0.99, so a row
+     * written below what he taught - by an older build, by a hand edit, by a bug - ran below it. The
+     * measurement that matters: after a reskin a shipped picture scored 0.53 to 0.59, and at 0.5 the
+     * bot matched a different item and clicked it. A stored number under his is not a decision he
+     * made, and the picture that stopped matching is a picture to replace, not a line to lower.
+     *
+     * So the floor is here, at the read, and not only in the proposal path: whatever the file says,
+     * a step runs at his number or above it.
+     */
+    fun taught(stored: Double): Double = if (stored < STEP) STEP else stored.coerceAtMost(0.99)
 }

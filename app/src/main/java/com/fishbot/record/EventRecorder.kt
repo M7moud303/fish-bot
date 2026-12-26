@@ -267,6 +267,11 @@ object EventRecorder {
                 } else {
                     null
                 }
+                // The proof is the answer to "can this step find its own picture", and until now it
+                // was computed, stored and never read. Saying it at teach time is the cheapest
+                // quality signal the app has: a step that cannot find itself will never match on a
+                // run, and he can re-teach that one step instead of blaming the game afterwards.
+                val weakProof = proof != null && proof.score < MatchThreshold.STEP
                 steps.add(
                     Step(
                         id = "step-${index++}",
@@ -284,6 +289,7 @@ object EventRecorder {
                         mask = anchor?.mask,
                         fragile = anchor == null || anchor.stable < STABLE_MIN,
                         anchorNote = when {
+                            weakProof -> "الصورة دي مش لاقية نفسها على الشاشة اللي اتعلّمت منها — علّم الخطوة تاني"
                             anchor == null -> "مفيش صورة للخطوة"
                             anchor.stable < STABLE_MIN -> "الجزء اللي دُس عليه بيتغير — خطوة هشة"
                             anchor.stable >= 0.85f -> "الجزء الثابت: الصورة كلها تقريبًا"

@@ -642,7 +642,7 @@ object EventRows {
             else -> StepFallback.RETRY
         },
         repeat = o.optBoolean("repeat", false),
-        threshold = o.optDouble("threshold", MatchThreshold.STEP).coerceIn(0.5, 0.99),
+        threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
         ref = ref,
         // Written since the proof work landed, and dropped on read until now: a row lost the point
         // it was pressed at every time it was loaded again.

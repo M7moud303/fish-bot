@@ -248,7 +248,7 @@ object FlowLoader {
             timeoutMs = step.optLong("timeoutMs", 12000L).coerceIn(1000L, 120000L),
             fallback = fallback,
             repeat = step.optBoolean("repeat", false),
-            threshold = step.optDouble("threshold", MatchThreshold.STEP).coerceIn(0.5, 0.99),
+            threshold = MatchThreshold.taught(step.optDouble("threshold", MatchThreshold.STEP)),
             ref = ref,
             // A mask whose file is gone is no mask: the picture is searched whole, as before.
             mask = mask
