@@ -509,7 +509,14 @@ class FlowRunner(
             }
             awaitingSelection = false
         }
-        val step = step() ?: run { finishEvent(event); return }
+        var step = step() ?: run { finishEvent(event); return }
+        // A step recovered from a cut-off teach has no picture: it cannot be matched, so the run
+        // passes over it rather than counting it as a failure and benching the row.
+        var guard = 0
+        while (step.image.isNullOrBlank() && guard++ < 64) {
+            advanceStep()
+            step = step() ?: run { finishEvent(event); return }
+        }
         if (stepStartedAt == 0L) {
             stepStartedAt = nowMs
             stepFrames = 0

@@ -294,9 +294,14 @@ object AutoRecord {
         EventRecorder.stopAsync { steps -> saveSteps(app, target, steps) }
     }
 
-    private fun draftFile(context: Context) = java.io.File(context.filesDir, "teach-draft.json")
+    internal fun draftFile(context: Context) = java.io.File(context.filesDir, "teach-draft.json")
 
-    private fun writeDraft(context: Context, target: RecordTarget?, taps: List<EventRecorder.Tap>) {
+    /** Drops the draft. Called when the real save lands, and by the test that proves it. */
+    internal fun discardDraft(context: Context) {
+        draftFile(context).delete()
+    }
+
+    internal fun writeDraft(context: Context, target: RecordTarget?, taps: List<EventRecorder.Tap>) {
         if (target == null) return
         try {
             val json = org.json.JSONObject().apply {
@@ -321,13 +326,46 @@ object AutoRecord {
      * A draft left by a stop that never finished - the app was killed between the press and the
      * save. Its taps come back as steps with no pictures, which is a path he can re-teach step by
      * step instead of five minutes that vanished.
+     *
+     * Three rules, each of them a way this could do harm instead of good:
+     *  - it never deletes the draft unless the steps actually landed, so a failure leaves it waiting;
+     *  - it never overwrites a side that already has steps: a row he can run is worth more than a
+     *    dead session's taps, and a silent overwrite of a taught path is the worst outcome here;
+     *  - a mode's draft is left alone rather than half-recovered: the mode save path drops a step
+     *    with no picture, so recovering one there would lose it silently.
      */
+    /** Why the last recovery did what it did. Read by the test that proves the path. */
+    @JvmField
+    var lastDraftNote: String = ""
+
     fun recoverDraft(context: Context): Int {
+        lastDraftNote = "started"
         val f = draftFile(context)
         if (!f.isFile) return 0
         return try {
             val json = org.json.JSONObject(f.readText())
             val taps = json.optJSONArray("taps") ?: org.json.JSONArray()
+            val rowId = json.optString("id")
+            val side = json.optString("side")
+            val isRow = json.optBoolean("isRow", true)
+            if (taps.length() == 0 || rowId.isBlank()) {
+                lastDraftNote = "empty"
+                return 0
+            }
+            if (!isRow) {
+                lastDraftNote = "mode draft left in place"
+                return 0
+            }
+            val existing = com.fishbot.store.EventRows.get(context, rowId)
+            val already = if (side == com.fishbot.store.EventRows.KIND_PATH) {
+                existing?.path?.isNotEmpty() == true
+            } else {
+                existing?.play?.isNotEmpty() == true
+            }
+            if (already) {
+                lastDraftNote = "row already has steps; draft left in place"
+                return 0
+            }
             val steps = (0 until taps.length()).map { i ->
                 val t = taps.getJSONArray(i)
                 EventRecorder.Step(
@@ -339,24 +377,16 @@ object AutoRecord {
                     anchorNote = "من مسودة التعليم — من غير صورة"
                 )
             }
-            if (steps.isEmpty()) {
-                f.delete()
-                return 0
-            }
-            val saved = if (json.optBoolean("isRow", true)) {
-                com.fishbot.store.EventRows.saveSteps(
-                    context, json.getString("id"), json.getString("name"), json.getString("side"), steps
-                )
-            } else {
-                com.fishbot.record.ModeCatalogue.saveSteps(
-                    context, json.getString("id"), json.getString("side"), steps
-                )
-            }
-            f.delete()
+            val saved = com.fishbot.store.EventRows.saveDraftSteps(
+                context, rowId, json.optString("name"), side, steps
+            )
+            if (saved) discardDraft(context)
             com.fishbot.safety.SafetyLog.write(context, "teach draft recovered: ${steps.size} steps, saved=$saved")
+            lastDraftNote = "steps=" + steps.size + " saved=" + saved
             if (saved) steps.size else 0
         } catch (e: Throwable) {
             com.fishbot.safety.SafetyLog.write(context, "teach draft not recovered: ${e.message}")
+            lastDraftNote = "threw: " + e.javaClass.simpleName + ": " + e.message
             0
         }
     }
@@ -383,7 +413,7 @@ object AutoRecord {
                 if (saved) "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} saved (${steps.size} steps)"
                 else "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} save failed (${steps.size} steps)"
             )
-            if (saved) draftFile(context).delete()
+            if (saved) discardDraft(context)
             if (saved) {
                 TeachDiag.clear()
                 // Said at the moment he stops, not three runs later: a stage recording that never

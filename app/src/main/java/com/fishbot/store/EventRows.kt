@@ -172,6 +172,53 @@ object EventRows {
     }
 
     /** Saves one taught sequence for a row. A row with no name yet takes the name it is given. */
+    /**
+     * Saves a teach that was cut off before its pictures were cut: the taps, without images.
+     *
+     * A step with no picture cannot be matched, so the run passes over these rather than failing
+     * them - they are a record of what he pressed, kept so five minutes of his work is not gone,
+     * and each one is meant to be re-taught with its picture.
+     */
+    fun saveDraftSteps(
+        context: Context,
+        rowId: String,
+        name: String,
+        kind: String,
+        steps: List<EventRecorder.Step>,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        if (steps.isEmpty()) return false
+        val array = JSONArray()
+        for ((i, step) in steps.withIndex()) {
+            array.put(
+                JSONObject()
+                    .put("id", "draft-$i")
+                    .put("image", "")
+                    .put("draft", true)
+                    .put("action", "tap")
+                    .put("repeat", false)
+                    .put("timeoutMs", 15000)
+                    .put("fallback", "skip")
+                    .put("stable", 0.0)
+                    .put("fragile", true)
+                    .put("anchor", step.anchorNote)
+                    .put("x", step.pressX.toDouble())
+                    .put("y", step.pressY.toDouble())
+                    .put("label", step.label)
+                    .put("proof", 0.0)
+                    .put("mask", "")
+            )
+        }
+        val current = get(context, rowId, accountId)
+        val json = JSONObject()
+            .put("id", rowId)
+            .put("name", name.ifBlank { current?.name ?: rowId })
+            .put("updatedAt", System.currentTimeMillis())
+            .put("autoPlay", if (current?.autoPlayChosen == true) current.autoPlay else true)
+            .put(if (kind == KIND_PATH) "path" else "play", array)
+        return write(context, rowId, json, accountId)
+    }
+
     fun saveSteps(
         context: Context,
         rowId: String,
@@ -627,7 +674,7 @@ object EventRows {
     private fun dir(context: Context, accountId: String) = File(AccountStore.dir(context, accountId), "window")
 
     /** One step out of a row file, with the point it was taught and pressed at. */
-    private fun readStep(o: JSONObject, i: Int, image: String, ref: String?): FlowStep = FlowStep(
+    private fun readStep(o: JSONObject, i: Int, image: String?, ref: String?): FlowStep = FlowStep(
         id = o.optString("id", "step-$i"),
         image = image,
         action = when (o.optString("action", "tap").lowercase()) {
@@ -672,7 +719,9 @@ object EventRows {
                 out.add((own?.withSharedPicture(shared) ?: shared).copy(id = o.optString("id", shared.id)))
                 continue
             }
-            val image = o.optString("image").takeIf { it.isNotBlank() } ?: continue
+            // A step with no picture is a recovered draft step, not a broken one: it is read back
+            // with a null image so the page can show it and the runner can pass over it.
+            val image = o.optString("image").takeIf { it.isNotBlank() }
             out.add(readStep(o, i, image, ref))
         }
         return out
