@@ -67,3 +67,52 @@ class TicketGuardSecondPictureTest {
         // not about the guard. It needs a real screen grab from his phone.
     }
 }
+
+/**
+ * Taking a picture back out again.
+ *
+ * Adding with no way back is a trap: one wrong press on a normal button makes the guard refuse every
+ * press on that button for good, short of clearing the app's data.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
+class TicketGuardRemoveTest {
+
+    private fun picture(tint: Int): File {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val crop = Bitmap.createBitmap(80, 40, Bitmap.Config.ARGB_8888)
+        Canvas(crop).drawColor(tint)
+        val f = File(ctx.cacheDir, "ticket-remove-$tint.png")
+        FileOutputStream(f).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return f
+    }
+
+    @Test
+    fun aPictureCanBeTakenBackOut() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val before = TicketGuard.count(context)
+        val file = picture(0xFF3355AA.toInt())
+        assertTrue(TicketGuard.add(context, "a button", file))
+        assertEquals(before + 1, TicketGuard.count(context))
+
+        assertTrue("the guard refused to let go of a picture it was taught", TicketGuard.remove(context, file))
+        assertEquals("the guard holds what it held before", before, TicketGuard.count(context))
+        assertTrue("the file it owned is gone", !file.exists())
+    }
+
+    @Test
+    fun theLastPictureCannotBeRemoved() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        for (picture in TicketGuard.marked(context)) {
+            if (TicketGuard.count(context) <= 1) break
+            TicketGuard.remove(context, picture)
+        }
+        assertEquals("the guard is down to the picture it ships with", 1, TicketGuard.count(context))
+        val last = TicketGuard.marked(context).single()
+        assertTrue(
+            "a guard with nothing to judge by is not a guard, so the last picture stays",
+            !TicketGuard.remove(context, last)
+        )
+        assertEquals(1, TicketGuard.count(context))
+    }
+}

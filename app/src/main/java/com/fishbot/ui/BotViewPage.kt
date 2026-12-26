@@ -66,15 +66,8 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             // shadow on the text, never a band behind the whole title.
             setShadowLayer(22f, 0f, 0f, 0xE6000000.toInt())
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-            // A pool of fog behind the letters, not just around them: the page is glass over home,
-            // and home's own switches sat right under these words and read through them. The fog
-            // is what the title stands on, so the words are the only thing there.
-            background = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                cornerRadius = dp(26).toFloat()
-                colors = intArrayOf(0x00000000, 0xCC000000.toInt(), 0xE6000000.toInt())
-                orientation = android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT
-            }
+            // «حط العنوان من غير اي حاجه»: no card, no pill, no band behind the words - only the
+            // black glow that hugs the letters. Nothing else is drawn behind a page title.
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(44)).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 // The title's top edge sits level with the floating button's bottom edge.

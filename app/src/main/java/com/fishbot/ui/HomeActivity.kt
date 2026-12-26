@@ -2454,6 +2454,30 @@ class HomeActivity : Activity(), PageHost {
             setTextColor(getColor(dev.glasskit.R.color.secondary))
             setPadding(0, dp(4), 0, dp(8))
         })
+        // What is already marked, with a way to take it back out: adding alone is a trap, because a
+        // wrong press on a normal button would refuse every press on that button for good.
+        for (picture in com.fishbot.safety.TicketGuard.marked(this)) {
+            card.addView(TextView(this).apply {
+                text = "شيل — ${picture.name}"
+                IosTypography.apply(this, Style.CAPTION)
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
+                background = surface()
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(8), dp(12), dp(8))
+                isClickable = true
+                setOnClickListener {
+                    val gone = com.fishbot.safety.TicketGuard.remove(this@HomeActivity, picture)
+                    Say.show(
+                        this@HomeActivity,
+                        if (gone) "شيلتها — مش هتتحسب زرار تذكرة" else "مش قدرت أشيلها"
+                    )
+                    refreshLogPageIfOpen()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            })
+        }
         for (step in steps) {
             val file = java.io.File(step.image!!)
             card.addView(TextView(this).apply {

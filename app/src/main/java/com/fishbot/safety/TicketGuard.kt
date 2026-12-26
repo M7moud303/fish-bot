@@ -95,6 +95,42 @@ object TicketGuard {
         }
     }
 
+    /** The pictures the guard holds now, as files, in the order its own file lists them. */
+    fun marked(context: Context): List<File> =
+        read(context).paths.map { File(it) }.filter { it.isFile }
+
+    /**
+     * Takes one picture back out.
+     *
+     * Adding was one-way, and that is a trap: one wrong press on a normal button made the guard
+     * refuse every press on that button from then on, with no way back short of clearing the app's
+     * data. Removing the last picture is refused - a guard with nothing to judge by is not the same
+     * thing as no guard, and the shipped picture is what makes a first run safe.
+     */
+    fun remove(context: Context, picture: File): Boolean {
+        return try {
+            val read = read(context)
+            if (read.store == TicketRule.Store.UNREADABLE) {
+                SafetyLog.write(context, "ticket guard remove refused: the guard's file will not parse")
+                return false
+            }
+            val keep = read.paths.filter { it != picture.absolutePath }
+            if (keep.size == read.paths.size) return false
+            if (keep.isEmpty()) {
+                SafetyLog.write(context, "ticket guard remove refused: it would leave nothing to judge by")
+                return false
+            }
+            write(context, keep, "removed ${picture.name}")
+            picture.delete()
+            cache.remove(key(context))
+            bitmapsCache.remove(key(context))
+            true
+        } catch (e: Exception) {
+            SafetyLog.write(context, "ticket guard remove failed: ${e.message}")
+            false
+        }
+    }
+
     /**
      * Looks at the screen around one tap and says whether the touch may leave.
      *
