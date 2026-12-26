@@ -103,7 +103,12 @@ object FrameStore {
     }
 
     /** Decodes a frame scaled down to about [reqSize] pixels on its long side. */
-    fun decode(context: Context, frame: Frame, reqSize: Int): Bitmap? = try {
+    fun decode(context: Context, frame: Frame, reqSize: Int): Bitmap? {
+        // A file: URI is a picture too. The resolver only answers content://, so a frame that is a
+        // plain file decoded to null and its tile drew empty.
+        val path = if (frame.uri.scheme == "file") frame.uri.path else null
+        if (path != null) return decodePath(path, reqSize)
+        return try {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         context.contentResolver.openInputStream(frame.uri)?.use {
             BitmapFactory.decodeStream(it, null, bounds)
@@ -112,8 +117,9 @@ object FrameStore {
         context.contentResolver.openInputStream(frame.uri)?.use {
             BitmapFactory.decodeStream(it, null, opts)
         }
-    } catch (e: Throwable) {
-        null
+        } catch (e: Throwable) {
+            null
+        }
     }
 
     /**

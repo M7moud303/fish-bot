@@ -1299,7 +1299,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private fun sectionHeader(text: String): TextView = TextView(context).apply {
         this.text = text
-        setTextColor(context.getColor(dev.glasskit.R.color.accent_light))
+        // «مفيش لون خالص»: a heading is not the 303 mark, so it wears the neutral label colour.
+        setTextColor(context.getColor(dev.glasskit.R.color.label))
         IosTypography.apply(this, Style.CAPTION)
         setTypeface(typeface, Typeface.BOLD)
         setPadding(0, dp(18), 0, dp(2))

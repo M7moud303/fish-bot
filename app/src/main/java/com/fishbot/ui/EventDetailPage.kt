@@ -58,7 +58,14 @@ class EventDetailPage(
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             // Clear of the floating title and the bottom pill.
-            setPadding(dp(18), dp(PageBands.TOP_DP + 16), dp(18), dp(24))
+            // The bottom space is the frosted zone plus the pinned pill plus a gap: the last row
+            // used to run under both, and the pill sat on top of it.
+            setPadding(
+                dp(18),
+                dp(PageBands.TOP_DP + 16),
+                dp(18),
+                dp(PageBands.BOTTOM_DP + PILL_DP + PILL_GAP_DP + 20)
+            )
         }
 
         column.addView(PageHeader.section(activity, "الحالة"))

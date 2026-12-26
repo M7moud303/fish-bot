@@ -93,8 +93,9 @@ class GalleryPage(private val host: PageHost) :
             com.iosfeel.IosMotion.applyPressEffect(c, pressedScale = 0.97f)
         }
         // The destructive pair keeps its words, but wears the same material as everything else.
-        findViewById<TextView>(R.id.btnDeleteSelected).setTextColor(context.getColor(dev.glasskit.R.color.red))
-        findViewById<TextView>(R.id.btnClearAll).setTextColor(context.getColor(dev.glasskit.R.color.red))
+        // «مفيش لون خالص»: a destructive action says so in words, not in colour.
+        findViewById<TextView>(R.id.btnDeleteSelected).setTextColor(context.getColor(dev.glasskit.R.color.label))
+        findViewById<TextView>(R.id.btnClearAll).setTextColor(context.getColor(dev.glasskit.R.color.label))
         tvCount.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
         tvSelectionCount.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
         tvEmpty.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
@@ -149,96 +150,21 @@ class GalleryPage(private val host: PageHost) :
      * title a page draws scrolls with the page and this one used to sit over the empty card as well.
      * What is left here is the page's own two lines.
      */
-    private fun installHeaderLine() {
-        val d = resources.displayMetrics.density
+    /**
+     * The page's own header block leaves; the band carries the title.
+     *
+     * He rejected the stack under it - title, count, then the long explanation - so the page keeps
+     * no header of its own at all. The count still exists in the XML for the selection bar to read.
+     */
+    private fun hideXmlHeader() {
         val block = (findViewById<TextView>(R.id.tvCount).parent as? android.view.ViewGroup)
         val header = block?.parent as? android.view.ViewGroup
         header?.visibility = View.GONE
-        val line = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
-            setPadding((24 * d).toInt(), 0, (24 * d).toInt(), 0)
-        }
-        line.addView(TextView(context).apply {
-            text = context.getString(R.string.gallery_count, 0)
-            id = R.id.tvCount
-            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
-            setTextColor(0xFF9AA0A6.toInt())
-            gravity = android.view.Gravity.CENTER
-        })
-        line.addView(TextView(context).apply {
-            text = context.getString(R.string.gallery_lead)
-            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
-            setTextColor(0xFF9AA0A6.toInt())
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, (6 * d).toInt(), 0, 0)
-        })
-        tvCount = line.getChildAt(0) as TextView
-        (windowFrame?.content ?: this).addView(line, LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            gravity = android.view.Gravity.TOP
-            topMargin = ((com.fishbot.ui.PageBands.TOP_DP + 10) * d).toInt()
-        })
-        headerLine = line
-    }
-
-    /**
-     * The empty gallery: a card on the page, not a grey line in the middle of a blurred field.
-     *
-     * It is a page he sees on the first run, so it has to hold up like the pages with pictures in
-     * them: the same material as every card, a mark, one line, and one control that takes him
-     * somewhere. The control goes home, because a gallery with nothing in it has nothing to start.
-     */
-    private fun installEmptyState() {
+        tvCount = findViewById(R.id.tvCount)
+        // The grid starts under the band and nothing else.
         val d = resources.displayMetrics.density
-        val card = android.widget.LinearLayout(context).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            gravity = android.view.Gravity.CENTER
-            background = Surface.card(context)
-            setPadding((24 * d).toInt(), (28 * d).toInt(), (24 * d).toInt(), (24 * d).toInt())
-            visibility = View.GONE
-        }
-        card.addView(android.widget.ImageView(context).apply {
-            setImageDrawable(PictureMark(context))
-            layoutParams = android.widget.LinearLayout.LayoutParams((46 * d).toInt(), (46 * d).toInt())
-        })
-        card.addView(TextView(context).apply {
-            text = "مفيش صور محفوظة لسه"
-            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.BODY)
-            setTextColor(android.graphics.Color.WHITE)
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, (12 * d).toInt(), 0, (4 * d).toInt())
-        })
-        card.addView(TextView(context).apply {
-            text = "أي صورة البوت يسجلها هتظهر هنا مع وقتها"
-            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
-            setTextColor(0xFF9AA0A6.toInt())
-            gravity = android.view.Gravity.CENTER
-        })
-        card.addView(TextView(context).apply {
-            text = "ارجع للرئيسية"
-            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.BODY)
-            setTextColor(android.graphics.Color.WHITE)
-            gravity = android.view.Gravity.CENTER
-            background = Surface.button(context)
-            isClickable = true
-            setOnClickListener { closePage() }
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT, (48 * d).toInt()
-            ).apply { topMargin = (20 * d).toInt() }
-        })
-        emptyCard = card
-        val host = (windowFrame?.content ?: this)
-        host.addView(card, LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            gravity = android.view.Gravity.CENTER
-            marginStart = (24 * d).toInt()
-            marginEnd = (24 * d).toInt()
-        })
+        val topSpace = ((com.fishbot.ui.PageBands.TOP_DP + 8) * d).toInt()
+        gridScroll?.setPadding(0, topSpace, 0, 0)
     }
 
     /** A picture mark for the empty state: drawn, so it needs no asset and no colour. */
@@ -268,7 +194,7 @@ class GalleryPage(private val host: PageHost) :
     private var selectionBar: android.view.ViewGroup? = null
 
     /** The card the empty gallery wears, shown only when there is nothing to show. */
-    private var emptyCard: android.view.ViewGroup? = null
+    // The empty state is the page's own one line, as it was: no card, no icon block, no button.
 
     /** The scroll the day sections live in, so the title block's measured height can clear it. */
     private var gridScroll: android.widget.ScrollView? = null
@@ -379,9 +305,11 @@ class GalleryPage(private val host: PageHost) :
         // corner it sat in. The chip stays in the layout, invisible, so the title does not move.
         systemChip.visibility = android.view.View.INVISIBLE
         installFloatingPill(systemChip.text.toString()) { FrameStore.openInSystemGallery(host.activity) }
-        installHeaderLine()
+        hideXmlHeader()
+        // One drawn frame means no second loop: the tiles decode on the spot, or every one of them
+        // comes out empty in a still.
+        if (!PageTransition.enabled) inlineDecode = true
         btnClearAll.setOnClickListener { confirmClearAll() }
-        installEmptyState()
         // His frame has no chip over the content: the destructive controls live in one bar at the
         // bottom, over the grid, and only while something is selected. The row was in the page's
         // flow under the header - and with the header collapsed to a floating title, that row rode
@@ -504,60 +432,6 @@ class GalleryPage(private val host: PageHost) :
      * The title and its count, floating as one unit over a light haze. They leave the header's
      * column but the column keeps its height, so the grid below does not move.
      */
-    private fun installFloatingTitle() {
-        val d = resources.displayMetrics.density
-        val count = findViewById<TextView>(R.id.tvCount)
-        val block = count.parent as? android.view.ViewGroup ?: return
-        val header = block.parent as? android.view.ViewGroup ?: return
-        // The header collapses: a floating pill must not leave a hole where it used to sit.
-        header.visibility = android.view.View.GONE
-        header.removeView(block)
-        // The title sits between the floating pill and the circle, so it is inset past both.
-        block.setPadding((100 * d).toInt(), 0, (100 * d).toInt(), 0)
-        val haze = com.fishbot.ui.HazePatch(context).apply { source = findViewById(R.id.galleryRoot) }
-        // The title block keeps the page rhythm: the event page's title size, the count under it and
-        // the caption with room to wrap. It used to be a fixed 108dp box with a 20sp title, so the
-        // caption was clipped mid-sentence and the title sat smaller and higher than every other
-        // page - his screenshot of the empty gallery showed exactly that.
-        (block.getChildAt(0) as? TextView)?.apply {
-            textSize = 26f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(android.graphics.Color.WHITE)
-            setShadowLayer(22f, 0f, 0f, 0xE6000000.toInt())
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        }
-        val unit = android.widget.FrameLayout(context)
-        unit.addView(haze, LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        unit.addView(block, LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = android.view.Gravity.CENTER })
-        addView(unit, LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            // The buttons own the top row; the title starts under them with a small gap.
-            gravity = android.view.Gravity.TOP
-            topMargin = (58 * d).toInt()
-        })
-        unit.post { haze.refresh(host.activity) }
-        // The tiles start under the floating header instead of behind it: the header left the
-        // column, so nothing in the layout was reserving its height any more and the caption ran
-        // under the first row of tiles.
-        val headerTop = (58 * d).toInt()
-        grid.clipToPadding = false
-        // The list starts under the title block's real height, measured: a fixed number either
-        // clipped the caption or left a dead band above the first row.
-        unit.post {
-            val topSpace = headerTop + unit.height + (12 * d).toInt()
-            gridScroll?.setPadding(0, topSpace, 0, 0)
-            grid.setPadding(grid.paddingLeft, topSpace, grid.paddingRight, grid.paddingBottom)
-        }
-    }
-
     /**
      * Runs [work] on the loader, unless the page has already been shut down.
      *
@@ -588,8 +462,7 @@ class GalleryPage(private val host: PageHost) :
             frames.addAll(harnessFrames)
             tvCount.text = context.getString(R.string.gallery_count, frames.size)
             // One empty state, the card - never the XML text line as well.
-            tvEmpty.visibility = View.GONE
-            emptyCard?.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
+            tvEmpty.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
             renderSections()
             updateSelectionUi()
             return
@@ -603,8 +476,7 @@ class GalleryPage(private val host: PageHost) :
                 frames.addAll(found)
                 selected.retainAll(frames.map { it.uri }.toSet())
                 tvCount.text = context.getString(R.string.gallery_count, frames.size)
-                tvEmpty.visibility = View.GONE
-                emptyCard?.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
+                tvEmpty.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
                         renderSections()
                 updateSelectionUi()
             }
@@ -710,7 +582,15 @@ class GalleryPage(private val host: PageHost) :
                 val bmp: Bitmap? = thumbCache.get(key) ?: FrameStore.decode(context, frame, 320)?.also {
                     thumbCache.put(key, it)
                 }
-                if (bmp != null) post { if (thumb.tag == key) thumb.setImageBitmap(bmp) }
+                if (bmp != null) {
+                    // In the harness the page is drawn once, so a post would never run and every
+                    // tile came out empty black. On the phone this stays off the drawing thread.
+                    if (inlineDecode) {
+                        if (thumb.tag == key) thumb.setImageBitmap(bmp)
+                    } else {
+                        post { if (thumb.tag == key) thumb.setImageBitmap(bmp) }
+                    }
+                }
             }
             if (inlineDecode) decode() else submit(decode)
         }
