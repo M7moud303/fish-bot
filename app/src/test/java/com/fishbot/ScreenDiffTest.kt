@@ -58,4 +58,29 @@ class ScreenDiffTest {
         val result = ScreenDiff.changedCentre(before, after)
         assertFalse(result.ok)
     }
+
+    /**
+     * The stage question, which is not the tap question.
+     *
+     * Leaving a stage is a full-screen transition: the tap reading refuses that as ambiguous, which
+     * is why a row that closed its stage properly was blamed. anyChange answers only "did anything
+     * move", and these cases are the boundary it must hold.
+     */
+    @Test
+    fun anyChangeSeesATransitionAndIgnoresACursor() {
+        val black = screen()
+        val same = screen()
+        assertFalse("two identical frames have not changed", ScreenDiff.anyChange(black, same))
+
+        val dotOnly = screen()
+        dot(dotOnly, 40, 40, radius = 4)
+        assertFalse("a single small change is not a transition", ScreenDiff.anyChange(black, dotOnly))
+
+        val white = screen(Color.WHITE)
+        assertTrue("a full-screen change is a change", ScreenDiff.anyChange(black, white))
+
+        val half = screen()
+        for (x in 0 until half.width) for (y in 0 until half.height / 2) half.setPixel(x, y, Color.WHITE)
+        assertTrue("half the screen changed", ScreenDiff.anyChange(black, half))
+    }
 }

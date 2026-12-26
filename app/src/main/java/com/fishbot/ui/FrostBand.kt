@@ -27,7 +27,11 @@ class FrostBand(
     private val scrim: Int,
     private val hairlineAt: Int,
     /** Where in the band the darkness peaks: 0 at its top edge, 1 at its bottom edge. */
-    private val peakAt: Float = 0.62f
+    private val peakAt: Float = 0.62f,
+    /** Whether the band owns a body of its own, or is only darkness over what is under it. */
+    private val body: Boolean = true,
+    /** Whether it photographs what passes under it. The bottom strip is only a gradient. */
+    private val blurred: Boolean = true
 ) : View(context) {
 
     /** The view the band photographs: the page's own content. */
@@ -43,6 +47,8 @@ class FrostBand(
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint()
+    /** The band's own fill: one shade off the page, so the band is a surface and not a word. */
+    private val bodyPaint = Paint().apply { color = BODY_COLOR }
     private val hairline = Paint().apply { color = 0x1AFFFFFF }
     private val src = Rect()
     private val dst = RectF()
@@ -83,12 +89,21 @@ class FrostBand(
             colors = intArrayOf(light, peak, clear)
         }
         scrimPaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, colors, stops, android.graphics.Shader.TileMode.CLAMP)
+        // The body fades out at the bottom edge only: solid from the top of the band to just above
+        // its edge, then nothing, so the band ends in the page instead of on a line.
+        bodyPaint.shader = android.graphics.LinearGradient(
+            0f, 0f, 0f, h,
+            intArrayOf(BODY_COLOR, BODY_COLOR, android.graphics.Color.argb(0, 16, 16, 18)),
+            floatArrayOf(0f, 0.74f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         // The gradient is built for one height; a rotation or a different page height must rebuild it.
         scrimPaint.shader = null
+        bodyPaint.shader = null
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -96,7 +111,7 @@ class FrostBand(
         val h = height
         if (w <= 0 || h <= 0) return
         if (scrimPaint.shader == null) buildScrim(h.toFloat())
-        val host = source
+        val host = if (blurred) source else null
         val now = android.os.SystemClock.uptimeMillis()
         val moved = host != null && host is android.widget.ScrollView && host.scrollY != lastY
         // While a fling is running this is asked for every frame, and there are two bands on a page.
@@ -109,6 +124,13 @@ class FrostBand(
             capturedAt = now
             if (host is android.widget.ScrollView) lastY = host.scrollY
         }
+        // The band's own body, first: a surface a shade off the page.
+        //
+        // Without it the band had nothing of its own on a black page - the blur of black is black
+        // and a black scrim on black is black - so the title read as a word dropped on top of the
+        // list, with the cells and their labels running through it. One shade off pure black is
+        // enough to separate it and still colourless.
+        if (body) canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bodyPaint)
         val bmp = captured
         if (bmp != null && !bmp.isRecycled && bmp.width > 1 && bmp.height > 1) {
             // The band's own place in the capture, so it shows the pixels that are actually under it.
@@ -156,6 +178,13 @@ class FrostBand(
     }
 
     private companion object {
+
+        /**
+         * The band's body: one step off the page's black, so the band reads as a surface on a page
+         * that is pure black instead of as a word dropped on top of the list.
+         */
+        const val BODY_COLOR = 0xFF101012.toInt()
+
         const val BLUR = 14
         const val FRESH_MS = 120L
 
@@ -177,7 +206,7 @@ object PageBands {
      * the top. 96dp holds the title and the air above it and is a tenth of the screen.
      */
     const val TOP_DP = 96
-    const val BOTTOM_DP = 84
+    const val BOTTOM_DP = 56
 
     /** The band's darkness at its peak, when the page has not asked for none. */
     const val SCRIM = 0x4D000000
@@ -195,11 +224,20 @@ object PageBands {
         peakAt = 0.62f
     )
 
+    /**
+     * The bottom strip: short, black at the edge, a gradient up into the page.
+     *
+     * It was a tall frosted zone with a body of its own. It is now only darkness - no body, no blur
+     * of what passes under it - so it reads as the page fading to black at its edge rather than as a
+     * surface sitting on top of it.
+     */
     fun bottom(context: Context, scrim: Int = SCRIM): FrostBand = FrostBand(
         context,
         scrim = scrim,
         hairlineAt = 0,
-        peakAt = 1f
+        peakAt = 1f,
+        body = false,
+        blurred = false
     )
 
     /**

@@ -989,6 +989,15 @@ class ShotWindowTest {
             if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
         }
         find(root)
+        // The card is hoisted into its floating overlay from a posted runnable: without draining the
+        // looper the harness photographs a page where the card was never hoisted, which is not the
+        // app - the real one pins it on the first frame.
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
         scroll?.scrollTo(0, 620)
         root.measure(
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
