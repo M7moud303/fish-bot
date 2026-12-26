@@ -391,6 +391,7 @@ class ShotWindowTest {
         }
 
         renderWash(0.04f, "gallery-wash-4.png")
+        renderWash(0.06f, "gallery-wash-6.png")
         renderWash(0.08f, "gallery-wash-8.png")
         com.fishbot.ui.HomeActivity.pageWash = 0.06f
         com.fishbot.ui.GalleryPage.previewFrames = null

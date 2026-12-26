@@ -336,12 +336,15 @@ class EventsSection(private val activity: Activity) {
 
     private fun stopRecording() {
         FishAccessibilityService.instance?.stopTapCapture()
-        val steps = EventRecorder.stop()
-        if (steps.isEmpty()) {
-            toast("مفيش خطوات اتسجلت")
-            return
+        // The crops and the matching are seconds of work on a long teach, and they ran on this
+        // thread - the page froze at the moment he pressed stop. Same worker path the bubble uses.
+        EventRecorder.stopAsync { steps ->
+            if (steps.isEmpty()) {
+                toast("مفيش خطوات اتسجلت")
+                return@stopAsync
+            }
+            showReview(steps)
         }
-        showReview(steps)
     }
 
     /** The review: a thumbnail per step, delete what is wrong, then save into the profile. */
@@ -427,8 +430,24 @@ class EventsSection(private val activity: Activity) {
         ) {
             val id = "event-" + System.currentTimeMillis() / 1000
             val number = FlowLoader.load(activity, profile).events.size + 1
-            val saved = EventRecorder.save(activity, profile, id, "حدث $number", steps, entryIndex)
-            toast(if (saved) "اتحفظ في البروفايل" else "الحفظ فشل")
+            // The save encodes a PNG per step on disk; on this thread it froze the dialog he was
+            // looking at. It goes to a worker and the word comes back here.
+            toast("بستنى الحفظ…")
+            val app = activity.applicationContext
+            val live = activity
+            Thread {
+                val saved = EventRecorder.save(app, profile, id, "حدث $number", steps, entryIndex)
+                live.runOnUiThread {
+                    if (saved) {
+                        toast("اتحفظ في البروفايل")
+                    } else {
+                        toast("الحفظ فشل")
+                        com.fishbot.ui.Say.refuse(
+                            live, "الحفظ ما تمّش — الخطوات لسه على الشاشة، جرّب احفظ تاني"
+                        )
+                    }
+                }
+            }.start()
             bind(activity.findViewById(R.id.eventsSection))
             true
         }

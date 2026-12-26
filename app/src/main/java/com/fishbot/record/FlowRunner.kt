@@ -236,6 +236,12 @@ class FlowRunner(
     /** True when the event that is starting has not had its cover taken yet. */
     private var coverWanted = false
     private var unchangedTaps = 0
+    /**
+     * A stage's last button has been pressed and the game has not been seen to leave that screen
+     * yet. See [watchStageEnd] for why the run waits instead of ending there.
+     */
+    private var awaitingStageEnd = false
+    private var stageEndAt = 0L
     private val actionTimes = ArrayDeque<Long>()
     private var aborted = false
 
@@ -244,6 +250,12 @@ class FlowRunner(
     private val repeatGapMs = 250L
     private val maxRepeatsPerStep = 12
     private val unchangedTapsToAbort = 3
+
+    /**
+     * How long the game is given to leave a stage's last screen after its last button is pressed.
+     * A screen transition is not instant, and the frame rate under a capture is not a phone's.
+     */
+    private val stageEndMs = 3_000L
 
     /** How far outside the step's own picture a change still counts as that step's change. */
     private val tapRegionPad = 8f
@@ -370,6 +382,7 @@ class FlowRunner(
         // first one's last screen signature and its tap count, so it could abort on its first tap
         // for "the screen has not changed" when the screen had changed all along.
         unchangedTaps = 0
+        awaitingStageEnd = false
         beforeTouch?.recycle()
         beforeTouch = null
         lastTapAt = 0L
@@ -444,8 +457,62 @@ class FlowRunner(
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
+        } else if (event.mustFinish && event.steps.lastOrNull()?.action == StepAction.TAP && !monitorOnly) {
+            // A stage is not over because its last button was pressed: it is over when the game
+            // leaves that screen. Ending the event on the press marked a stage finished while the
+            // game still held it, and the game refuses the next entry until it is let go.
+            awaitingStageEnd = true
+            stageEndAt = System.currentTimeMillis() + stageEndMs
+            status = "${event.name} • آخر دوسة — بستنى المرحلة تقفل"
         } else {
             finishEvent(event)
+        }
+    }
+
+    /**
+     * Waits for the game to leave a stage's last screen, after that stage's last button was pressed.
+     *
+     * This is the guard the old refusal carried, in the form the last-step change left it: a stage
+     * path used to have to teach a «شاشة النهاية» step, and it was refused when it did not, because
+     * a stage left half-played holds the game. The last step is pressed now, so the end screen is no
+     * longer a step - it is what the screen does after the press. The run waits for that change; if
+     * it does not come, the stage is still open and the run stops instead of claiming it finished.
+     *
+     * No picture from before the press, or no frame to compare against, means nothing was measured:
+     * the event is taken as ended rather than failed on evidence that was never taken.
+     */
+    private fun watchStageEnd(screen: Bitmap) {
+        val event = current ?: run { awaitingStageEnd = false; return }
+        val before = beforeTouch
+        if (before == null) {
+            awaitingStageEnd = false
+            finishEvent(event)
+            return
+        }
+        val after = try {
+            if (before.width == screen.width && before.height == screen.height) screen
+            else Bitmap.createScaledBitmap(screen, before.width, before.height, false)
+        } catch (e: Throwable) {
+            null
+        }
+        if (after == null) {
+            awaitingStageEnd = false
+            finishEvent(event)
+            return
+        }
+        val changed = ScreenDiff.changedCentre(before, after).ok
+        if (after !== screen) after.recycle()
+        when {
+            changed -> {
+                awaitingStageEnd = false
+                log("آخر دوسة غيّرت الشاشة — المرحلة قفلت")
+                finishEvent(event)
+            }
+            System.currentTimeMillis() >= stageEndAt -> {
+                awaitingStageEnd = false
+                abort("المرحلة ما اتقفلتش — آخر دوسة مش غيّرت الشاشة")
+            }
+            else -> status = "${event.name} • بستنى المرحلة تقفل"
         }
     }
 
@@ -454,6 +521,12 @@ class FlowRunner(
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
         stopFn = stop
+        if (awaitingStageEnd) {
+            // Nothing else may look at this frame: the step is done, and the only question left is
+            // whether the game left the stage.
+            watchStageEnd(screen)
+            return
+        }
         if (runStartedAt == 0L) runStartedAt = nowMs
         // Watchdog: a run has a ceiling, so a stuck screen can never become an all-night session.
         if (nowMs - runStartedAt > maxRunMs) {

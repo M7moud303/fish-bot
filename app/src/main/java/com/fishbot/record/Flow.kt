@@ -72,10 +72,15 @@ data class FlowEvent(
     /**
      * True when this event is a stage being played, not the doorway that opens it.
      *
-     * A stage has to be seen to its end screen before the next one may start - that is the game's
-     * rule, not a preference - so an event that teaches no end screen is one that can never finish.
-     * A path event is a doorway: it ends where the stage begins, and it is not expected to finish
-     * anything.
+     * A stage has to be seen to its end before the next one may start - that is the game's rule,
+     * not a preference - because a stage left half-played holds the game and it refuses the next
+     * entry until it is let go. This flag is what the runner reads for that, and it is the whole
+     * reason it exists: it was written by [com.fishbot.store.EventRows] and read by nothing.
+     *
+     * It no longer means "teaches a شاشة النهاية step". The last step of a stage is pressed now, so
+     * the end is what the screen does after that press: the run waits for the game to leave the
+     * stage's last screen and stops if it does not. A path event is a doorway: it ends where the
+     * stage begins, and it is not expected to finish anything.
      */
     val mustFinish: Boolean = false,
     /**

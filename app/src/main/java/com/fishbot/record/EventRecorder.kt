@@ -598,7 +598,10 @@ object EventRecorder {
                     // An empty image means "this step was never seen": the loader drops it rather
                     // than letting anything tap on a guess.
                     .put("image", if (crop != null) file.absolutePath else "")
-                    .put("action", if (i == steps.size - 1) "finished" else "tap")
+                    // The last step keeps its real action, exactly as the row writer does now. It
+                    // used to be written as "finished", which the runner reads as «seen it, end the
+                    // event» with no tap - so the last thing he pressed was never pressed.
+                    .put("action", "tap")
                     .put("repeat", step.taps > 1)
                     .put("stable", step.stable.toDouble())
                     .put("fragile", step.fragile)

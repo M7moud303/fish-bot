@@ -291,7 +291,30 @@ object AutoRecord {
         // Written before the worker starts: a teach is five minutes of his time, and until now
         // nothing was on disk until the crops finished. A kill in that window lost all of it.
         writeDraft(app, target, EventRecorder.tapsSnapshot())
-        EventRecorder.stopAsync { steps -> saveSteps(app, target, steps) }
+        EventRecorder.stopAsync { steps ->
+            // The save writes one PNG per step and one mask per step, and a long teach is a hundred
+            // of them. The crops moved to a worker and the pictures follow them here: encoding them
+            // on the main thread is what froze the screen at the moment he pressed stop.
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            val aimed = target
+            Thread {
+                val saved = try {
+                    when {
+                        aimed == null -> false
+                        aimed.isRow -> EventRows.saveSteps(
+                            app, aimed.id, aimed.name, aimed.side, steps
+                        )
+                        else -> ModeCatalogue.saveSteps(app, aimed.id, aimed.side, steps)
+                    }
+                } catch (e: Throwable) {
+                    com.fishbot.safety.SafetyLog.write(
+                        app, "teach save threw: ${e.javaClass.simpleName}: ${e.message}"
+                    )
+                    false
+                }
+                main.post { saveSteps(app, target, steps, saved) }
+            }.start()
+        }
     }
 
     internal fun draftFile(context: Context) = java.io.File(context.filesDir, "teach-draft.json")
@@ -395,7 +418,12 @@ object AutoRecord {
     }
 
     /** The save and everything he is told about it, on the main thread. */
-    private fun saveSteps(context: Context, target: RecordTarget?, steps: List<EventRecorder.Step>) {
+    private fun saveSteps(
+        context: Context,
+        target: RecordTarget?,
+        steps: List<EventRecorder.Step>,
+        savedOnWorker: Boolean
+    ) {
         if (target == null) {
             // A session with no target saves nothing, and it used to say so only in the log. One
             // plain line, because a teach that vanishes silently is the thing he cannot diagnose.
@@ -406,11 +434,8 @@ object AutoRecord {
             )
         }
         if (target != null) {
-            val saved = if (target.isRow) {
-                EventRows.saveSteps(context, target.id, target.name, target.side, steps)
-            } else {
-                ModeCatalogue.saveSteps(context, target.id, target.side, steps)
-            }
+            // Written on a worker already: this only reports what it found.
+            val saved = savedOnWorker
             SafetyLog.write(
                 context,
                 if (saved) "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} saved (${steps.size} steps)"
@@ -441,6 +466,14 @@ object AutoRecord {
                 }
                 SafetyLog.write(context, "teach ${target.id}/${target.side}: nothing saved — $cause ${RecordDiag.summary()}")
                 TeachDiag.report(context, cause)
+                if (cause == TeachDiag.Cause.SAVE_FAILED) {
+                    // The toast goes; this stays. A teach is five minutes of his time and the draft
+                    // is still on disk, so the line says both instead of leaving him with a flash.
+                    com.fishbot.ui.Say.refuse(
+                        context,
+                        "التعليم ما اتحفظش — الخطوات لسه في المسودة، جرّب تقفل التسجيل تاني"
+                    )
+                }
             }
             return
         }

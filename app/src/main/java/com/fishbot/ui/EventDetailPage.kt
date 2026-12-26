@@ -80,6 +80,13 @@ class EventDetailPage(
             }
         }
         column.addView(sectionTitle("جو الحدث (${row.play.size})"))
+        // Two kinds of row live in one list. A row taught before the last step was allowed to be
+        // pressed still ends on an end screen: the bot sees that screen and does not press it.
+        // Anything taught from now on presses its last step. Saying which one this row is here
+        // keeps him from finding out by watching one stop where another taps.
+        if (row.play.lastOrNull()?.action == StepAction.FINISHED) {
+            column.addView(emptyLine("آخر خطوة: شاشة النهاية — البوت بيشوفها ومش بيدوسها"))
+        }
         if (row.play.isEmpty()) {
             column.addView(emptyLine("مفيش خطوات لعب متعلمة للحدث ده"))
         } else {

@@ -1461,6 +1461,8 @@ class HomeActivity : Activity(), PageHost {
     private fun openOverHome(
         tag: String,
         title: String? = null,
+        /** One opaque pure black layer behind everything the page draws, instead of the wash. */
+        opaqueBlack: Boolean = false,
         build: (android.view.ViewGroup) -> android.view.View
     ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
@@ -1483,13 +1485,21 @@ class HomeActivity : Activity(), PageHost {
             post { refresh(this@HomeActivity) }
         }
         door.addView(glass)
-        // «خلفيه شفافه»: over a black home a transparent page reads black, so the page carries a
-        // low white wash of its own - a lit pane, not a hole. No colour: white at low alpha.
-        val wash = android.view.View(this).apply {
-            setBackgroundColor(android.graphics.Color.argb((255 * pageWash).toInt(), 255, 255, 255))
+        // The page's own layer, under everything it draws.
+        //
+        // «خلفيه شفافه» was the ask, and over a black home a transparent page reads black; the wash
+        // that followed it moved the page by 3/255 a step and he rejected it - «دي متنفعش». What he
+        // asked for instead is one opaque pure black layer for the whole page: not glass, not a
+        // wash, not a tint over something else, and not several stacked surfaces. The pages that
+        // have not been converted still carry the low white wash.
+        val layer = android.view.View(this).apply {
+            setBackgroundColor(
+                if (opaqueBlack) 0xFF000000.toInt()
+                else android.graphics.Color.argb((255 * pageWash).toInt(), 255, 255, 255)
+            )
             elevation = 1f
         }
-        door.addView(wash, FrameLayout.LayoutParams(
+        door.addView(layer, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         door.addView(page, FrameLayout.LayoutParams(
@@ -1629,7 +1639,7 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openGalleryPage() {
         if (isFinishing) return
-        openOverHome(GALLERY_TAG, title = "الصور المسجلة") { host ->
+        openOverHome(GALLERY_TAG, title = "الصور المسجلة", opaqueBlack = true) { host ->
             com.fishbot.ui.GalleryPage(this).apply {
                 // The glass blurs the page underneath: home, which is what this page stands on.
                 blurSource = host.getChildAt(0)
@@ -2252,9 +2262,29 @@ class HomeActivity : Activity(), PageHost {
                 }
             }
         )
-        // «الظهور فوق التطبيقات» and «الحساب» live in this card now, next to the accessibility row
-        // they belong with: they are the same kind of thing - what is missing before anything can
-        // run - and they were sitting under the card as a separate block of the page.
+        // The permission the bubble needs, as a row that carries its state and opens the system
+        // screen for it. He went looking for «الظهور فوق التطبيقات» and there was no row: the
+        // notice that used to be here was removed by his own word, and the switch cell only says
+        // «محتاج إذن النظام». A gate the app needs and cannot point at is a gate it does not have.
+        val overlayGranted = android.provider.Settings.canDrawOverlays(this)
+        card.addView(
+            Rows.action(
+                this,
+                "الظهور فوق التطبيقات",
+                if (overlayGranted) "مفتوح — الفقاعة تقدر تظهر فوق اللعبة" else "مقفول — دوس تفتحه"
+            ) {
+                val said = openSystemScreen(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        android.net.Uri.parse("package:$packageName")
+                    ),
+                    "فتحت صفحة الظهور فوق التطبيقات — فعّلها وارجع"
+                )
+                android.widget.Toast.makeText(this, said, android.widget.Toast.LENGTH_LONG).show()
+            }
+        )
+        // «الحساب» lives in this card now, next to the accessibility row it belongs with: they are
+        // the same kind of thing - what is missing before anything can run.
         preconditions()?.let { card.addView(it) }
         return card
     }
@@ -2294,6 +2324,27 @@ class HomeActivity : Activity(), PageHost {
             }
             .setNegativeButton("إلغاء", null)
             .show()
+    }
+
+    /**
+     * A system screen, opened in one tap, with a sentence saying which one actually opened.
+     *
+     * The direct screen is the one he needs - this app's own permission page, not the list of every
+     * app on the phone, which is where he got lost. An OEM that does not answer it gets the app's
+     * detail page instead, and the word he reads names the one he is looking at, so a page that is
+     * not the one he expected is still a page he can use.
+     */
+    private fun openSystemScreen(primary: Intent, said: String): String {
+        if (runCatching { startActivity(primary) }.isSuccess) return said
+        val details = Intent(
+            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            android.net.Uri.parse("package:$packageName")
+        )
+        return if (runCatching { startActivity(details) }.isSuccess) {
+            "الشاشة المباشرة مش موجودة عندك — فتحت صفحة التطبيق: الأذونات ← الظهور فوق التطبيقات"
+        } else {
+            "مقدرتش أفتح الإعدادات — افتحها من إعدادات النظام: التطبيقات ← fishbot ← الأذونات"
+        }
     }
 
     private fun trimNumber(v: Double): String =
@@ -3491,6 +3542,23 @@ class HomeActivity : Activity(), PageHost {
             com.fishbot.capture.BubbleControl.askFor(
                 this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
             )
+            return false
+        }
+        // The session's own notification is the run's stop control, and the lines that say a save
+        // did not land arrive through the shade. He asked for this to be gated at the start rather
+        // than warned about on a page: a run he cannot see or stop is not one worth starting.
+        if (!notificationsOn()) {
+            Say.refuse(this, "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف ولا سطر بيقول إيه حصل")
+            if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsGranted()) {
+                runCatching {
+                    requestPermissions(
+                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                        REQUEST_NOTIFICATIONS
+                    )
+                }
+            } else {
+                openNotificationSettings()
+            }
             return false
         }
         if (SafetyGuard.safeMode(this)) {
