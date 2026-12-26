@@ -1638,6 +1638,51 @@ class HomeActivity : Activity(), PageHost {
         // No band on a page that asks for none: «شيل أي بار على الشاشة». The page is on the door and
         // nothing is drawn over it, so the list runs from the status bar down and the chevron floats
         // over it with nothing behind it; the page's own top inset keeps the first row clear of both.
+        if (!band) {
+            // The system every page without a band wears, in one place so the pages cannot drift:
+            // a light fog at the top edge and its mirror at the bottom edge, both behind everything
+            // the page draws, and the title floating centred on the chevron's line with no bar and
+            // no surface behind it.
+            val df = resources.displayMetrics.density
+            fun dpf(v: Int) = (v * df).toInt()
+            door.addView(android.view.View(this).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+                )
+                isClickable = false
+            }, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dpf(96)
+            ).apply { gravity = android.view.Gravity.TOP })
+            door.addView(android.view.View(this).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                    intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+                )
+                isClickable = false
+            }, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dpf(96)
+            ).apply { gravity = android.view.Gravity.BOTTOM })
+            if (title != null) {
+                door.addView(TextView(this).apply {
+                    text = title
+                    setTextColor(0xFFFFFFFF.toInt())
+                    textSize = 22f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setShadowLayer(dpf(10).toFloat(), 0f, dpf(2).toFloat(), 0xE6000000.toInt())
+                    gravity = android.view.Gravity.CENTER
+                    setPadding(dpf(24), 0, dpf(24), 0)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    isClickable = false
+                }, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, dpf(44)
+                ).apply {
+                    gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+                    topMargin = com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) + dpf(24)
+                })
+            }
+        }
         if (band) door.addView(com.fishbot.ui.PageBands.top(this, bandScrim).apply {
             source = scrollUnder
             elevation = 24f * d0
@@ -1652,7 +1697,9 @@ class HomeActivity : Activity(), PageHost {
             FrameLayout.LayoutParams.MATCH_PARENT,
             (com.fishbot.ui.PageBands.BOTTOM_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.BOTTOM })
-        if (title != null) door.addView(com.fishbot.ui.PageBands.title(this, title).apply {
+        // The band's title is part of the band: on a page without one the door draws the floating
+        // title instead, and drawing both put the name on the page twice, one over the other.
+        if (band && title != null) door.addView(com.fishbot.ui.PageBands.title(this, title).apply {
             elevation = 26f * d0
         })
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
@@ -1765,7 +1812,7 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openEventDetailPage(row: com.fishbot.store.EventRow) {
         if (isFinishing) return
-        openOverHome(EVENT_DETAIL_TAG, title = row.name) {
+        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = false) {
             com.fishbot.ui.EventDetailPage(this, row) {
                 closeOverHome(EVENT_DETAIL_TAG)
                 openEventId = null
@@ -1789,7 +1836,9 @@ class HomeActivity : Activity(), PageHost {
         hideSystemBars(true)
         // Its own surface is the glass now: home stays visible behind it, blurred by the one
         // capture the door takes when the page opens. No black layer, no band.
-        openOverHome(EVENTS_LIST_TAG, glassLayer = true, band = false) { buildEventsListPage() }
+        openOverHome(EVENTS_LIST_TAG, title = "الأحداث", glassLayer = true, band = false) {
+            buildEventsListPage()
+        }
     }
 
     /**
@@ -2332,68 +2381,24 @@ class HomeActivity : Activity(), PageHost {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        // The top fog goes in before the title, so it is painted behind the words and never over
-        // them: short, from the page's top edge downward, fading to nothing - home's bottom fog,
-        // turned round.
-        holder.addView(android.view.View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                // Light enough that it is a fog and not a band: the page's own surface has to reach
-                // the top edge, and a near-opaque strip above the title reads as a black bar.
-                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
-            )
-            isClickable = false
-        }, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
-        ).apply { gravity = android.view.Gravity.TOP })
-        // The title, floating: text over the list, no bar and no surface behind it, on the same line
-        // as the back button - the button is at the top right, so the word takes the left of that
-        // line. A soft shadow is what keeps it readable when a row passes under it; a band is what
-        // he removed.
-        val inset = com.fishbot.ui.FloatingBack.statusBarInset(this)
-        holder.addView(TextView(this).apply {
-            text = "الأحداث"
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 22f
-            setTypeface(typeface, Typeface.BOLD)
-            setShadowLayer(dp(10).toFloat(), 0f, dp(2).toFloat(), 0xE6000000.toInt())
-            // Centred on the line, not pushed to one side: the back button keeps its side, the word
-            // takes the middle.
-            gravity = Gravity.CENTER
-            setPadding(dp(24), 0, dp(24), 0)
-            isClickable = false
-        }, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-        ).apply {
-            gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
-            topMargin = inset + dp(24)
-        })
-        // No title of its own: the shell draws it in the frosted band, so it cannot scroll away
-        // with the list. The page used to draw one here, and that is the one he circled.
-        // The floating control: the gold button in its own pool of light, pinned above the bottom.
+        // The control: the words and the circle with their own body, floating over the list. No bar
+        // and no full-width surface - he removed both - and the two fogs at the page's edges are the
+        // door's, not this page's.
         val wrap = android.widget.FrameLayout(this).apply {
-            // Nothing spanning the screen behind the control: no halo, no bar, no black edge. The
-            // text and its circle float over the list on their own.
             clipChildren = false
         }
-        val button = action(
+        val button = Rows.action(
+            this,
             "سجّل حدث جديد",
             getString(R.string.home_action_teach_hint)
         ) { askRowName() }.apply {
-            // 72dp is a floor, not a cap: at a fixed 72 the third line of his hint was sliced by the
-            // bottom edge of the card.
             minimumHeight = dp(72)
-            // Its own body, not a bar: a pill that hugs the text and the circle, so the control reads
-            // over a row passing under it without anything spanning the screen. He asked for the
-            // words as they are "with their own body if they need one to read" - and they do: without
-            // it the row underneath reads straight through the words.
+            // Its own body, not a bar: a pill that hugs the text and the circle, opaque so a row
+            // passing under it cannot read through the words.
             background = SlabFace(resources.displayMetrics.density, 28f, opaque = true)
             layoutParams = android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 0 }
         }
         // A shadow under every word in the control: it floats over the list now, so a row passing
         // under it must not eat the text.
@@ -2406,30 +2411,9 @@ class HomeActivity : Activity(), PageHost {
         }
         shade(button)
         wrap.addView(button)
-        // The list ends at the bar, not under it. The bar floats 14dp off the bottom edge, and a row
-        // scrolling past showed in that strip and in the bar's corners - he read it as the list
-        // running under a hole. This is the page's own bottom edge behind the bar: black, full
-        // width, drawn over the list and under the bar, so nothing of the list is visible below it.
-
-        // The two hard cuts, softened. A row sliced by the band's edge or by the bar's black edge
-        // ended in a straight line across the card; a 12dp fade takes the edge off without letting
-        // anything read behind the title or under the bar.
-
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
         // rather than as the page's own action.
-        // The bottom fog: the top one mirrored - a gradient from the page's bottom edge fading
-        // upward. No pool around the control: he called that garbage, and he is right - a radial
-        // spread under a pill reads as a stain, not as the page ending.
-        holder.addView(android.view.View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
-            )
-            isClickable = false
-        }, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
-        ).apply { gravity = android.view.Gravity.BOTTOM })
         holder.addView(wrap, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
