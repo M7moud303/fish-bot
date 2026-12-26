@@ -1035,7 +1035,11 @@ class CaptureService : Service() {
                 endMode()
                 return
             }
-            TapGate.monitorOnly = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
+            // A run he started by hand is not a monitor run: pressing play means "run this", and a
+            // monitor run presses nothing. His «مراقبة فقط» switch still governs the automatic path.
+            TapGate.monitorOnly =
+                if (ModeRun.handStarted) false
+                else FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
             TapGate.runActive = true
             runner = buildModeRunner(pathEvent) { afterPath(id) }
             modeRunner = runner

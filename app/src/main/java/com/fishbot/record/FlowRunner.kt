@@ -101,8 +101,21 @@ class FlowRunner(
     private fun targetsFor(label: String): List<TemplateMatcher.Target> {
         if (label.isBlank()) return emptyList()
         val wanted = label.trim().lowercase()
-        val hits = TreeSnapshot.nodes.filter {
-            it.width > 0 && it.height > 0 && it.text.trim().lowercase().contains(wanted)
+        val nodes = TreeSnapshot.nodes.filter {
+            it.width > 0 && it.height > 0 && it.text.isNotBlank()
+        }
+        // Exactly the word first.
+        var hits = nodes.filter { it.text.trim().lowercase() == wanted }
+        if (hits.isEmpty()) {
+            // Then containment, but only when what the control adds is decoration: a space, a
+            // punctuation mark, a number. «موافق» sits inside «غير موافق», and pressing the
+            // opposite control of a purchase dialog is worse than a step that waits.
+            hits = nodes.filter {
+                val t = it.text.trim().lowercase()
+                if (!t.contains(wanted)) return@filter false
+                val rest = t.replace(wanted, "")
+                rest.isEmpty() || DECORATION.matches(rest)
+            }
         }
         if (hits.size != 1) return emptyList()
         return hits.map { TemplateMatcher.Target(it.text, it.left, it.top, it.width, it.height) }
@@ -142,11 +155,20 @@ class FlowRunner(
         }
         val target = targets.first()
         lastRoute = "text"
+        // The tree reports getBoundsInScreen - real screen pixels - while a Match from the picture
+        // is in capture-bitmap pixels, and every caller multiplies a Match by screenScale. Left in
+        // screen pixels, a text tap at x=300 was pressed at x=600, and the "did the tap land" check
+        // looked at the wrong part of the screen for the same reason.
+        val s = if (screenScale > 0f) screenScale else 1f
         return Match(
-            x = target.left, y = target.top, width = target.width, height = target.height,
+            x = (target.left / s).toInt(), y = (target.top / s).toInt(),
+            width = (target.width / s).toInt(), height = (target.height / s).toInt(),
             score = 1.0, runnerUp = -1.0, templateScale = 1f
         )
     }
+
+    /** What a control may add to a label and still be that label: spacing, punctuation, digits. */
+    private val DECORATION = Regex("[\\s\\p{Punct}\\d\u0660-\u0669]+")
 
     private enum class Phase { DISCOVER, PLAY, RESCAN }
 
@@ -154,6 +176,8 @@ class FlowRunner(
     private var directStarted = false
     private var finished = false
     private var stepRetries = 0
+    /** One sentence per run when monitor mode is why nothing is being pressed. */
+    private var monitorSaid = false
     private var awaitingSelection = false
 
     /**
@@ -534,6 +558,14 @@ class FlowRunner(
                 StepAction.TAP -> {
                     if (monitorOnly) {
                         // Monitor mode: this line is the only thing that happens. No touch leaves.
+                        // Said out loud once per run: the silent version is what left him watching
+                        // a run that matched, logged and moved nothing, with no sentence anywhere.
+                        if (!monitorSaid) {
+                            monitorSaid = true
+                            com.fishbot.ui.Say.show(
+                                context, "مراقبة فقط شغالة — مش هيدوس"
+                            )
+                        }
                         log("مراقبة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})")
                         if (!step.repeat) advanceStep()
                         return

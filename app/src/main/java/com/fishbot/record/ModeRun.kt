@@ -21,6 +21,16 @@ object ModeRun {
     var running: String? = null
         private set
 
+    /**
+     * He pressed play. A row's mark, a mode on the tree page and the banner are all him saying "run
+     * this", so the session they start is not a monitor run however «مراقبة فقط» is set: a monitor
+     * run presses nothing, which is the opposite of what he asked for. The automatic path keeps his
+     * default untouched.
+     */
+    @Volatile
+    var handStarted: Boolean = false
+        private set
+
     @Volatile
     var status: String = ""
         private set
@@ -28,12 +38,14 @@ object ModeRun {
     fun request(modeId: String) {
         requested = modeId
         requestedIsRow = false
+        handStarted = true
         status = "مستني التشغيل"
     }
 
     fun requestRow(rowId: String) {
         requested = rowId
         requestedIsRow = true
+        handStarted = true
         status = "مستني التشغيل"
     }
 

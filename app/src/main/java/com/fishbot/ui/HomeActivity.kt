@@ -1370,7 +1370,11 @@ class HomeActivity : Activity(), PageHost {
         build: (android.view.ViewGroup) -> android.view.View
     ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-        if (host.findViewWithTag<android.view.View>(tag) != null) return
+        // The guard has to look where the door goes. It searched the content area while the door is
+        // added to the decor view, so two taps on «الأحداث» stacked two doors, two glasses and two
+        // back buttons, and closing removed only the top one.
+        val windowNow = window.decorView as? android.view.ViewGroup
+        if (windowNow?.findViewWithTag<android.view.View>(tag) != null) return
         val door = com.fishbot.ui.DoorFrame(this) { closeOverHome(tag) }
         door.tag = tag
         // The shared shell: every page over home is built here, so every page gets the same glass
