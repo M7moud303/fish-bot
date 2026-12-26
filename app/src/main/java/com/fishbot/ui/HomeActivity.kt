@@ -2232,14 +2232,17 @@ class HomeActivity : Activity(), PageHost {
             minimumHeight = dp(72)
             layoutParams = android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = dp(16); marginStart = dp(8); marginEnd = dp(8) }
+            ).apply { bottomMargin = 0 }
         }
         wrap.addView(button)
+        // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
+        // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
+        // rather than as the page's own action.
         holder.addView(wrap, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = android.view.Gravity.BOTTOM
-            marginStart = dp(10); marginEnd = dp(10); bottomMargin = dp(18)
+            bottomMargin = dp(14)
         })
         return holder
     }
