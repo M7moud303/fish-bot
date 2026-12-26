@@ -98,7 +98,7 @@ class EventsSection(private val activity: Activity) {
         // surface, colours, type and padding as every row above it - only the string is his.
         eventList.addView(android.widget.TextView(activity).apply {
             text = "إضافة حدث"
-            setTextColor(activity.getColor(dev.glasskit.R.color.gold))
+            setTextColor(activity.getColor(dev.glasskit.R.color.label))
             IosTypography.apply(this, Style.BODY)
             gravity = Gravity.CENTER
             background = Surface.row(activity)

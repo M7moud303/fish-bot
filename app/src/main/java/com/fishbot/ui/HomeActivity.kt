@@ -2591,7 +2591,7 @@ class HomeActivity : Activity(), PageHost {
         card.addView(TextView(this).apply {
             text = "زرار التذكرة"
             IosTypography.apply(this, Style.CAPTION)
-            setTextColor(getColor(dev.glasskit.R.color.gold_light))
+            setTextColor(getColor(dev.glasskit.R.color.secondary))
         })
         card.addView(TextView(this).apply {
             text = "لو الحدث ده فيه زرار تذكرة، علّمه هنا: صورة الخطوة اللي دُست عليها بقت صورة التذكرة"
@@ -2691,7 +2691,7 @@ class HomeActivity : Activity(), PageHost {
                 TextView(this).apply {
                     text = "امسح الإشعار"
                     IosTypography.apply(this, Style.BODY)
-                    setTextColor(getColor(dev.glasskit.R.color.gold_light))
+                    setTextColor(getColor(dev.glasskit.R.color.label))
                     gravity = Gravity.CENTER
                     background = surface()
                     setPadding(dp(16), dp(10), dp(16), dp(10))

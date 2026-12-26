@@ -440,8 +440,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             text = if (taught) "علّم الحساب تاني من الشاشة" else "علّم الحساب من الشاشة"
             IosTypography.apply(this, Style.HEADLINE)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setTextColor(context.getColor(dev.glasskit.R.color.gold))
-            background = Surface.gold(context)
+            // «مفيش لون خالص»: the one gold thing is the 303 card and its mark. An action button is
+            // not the mark, so this is the same neutral every other button wears.
+            setTextColor(context.getColor(dev.glasskit.R.color.label))
+            background = Surface.button(context)
             minWidth = 0
             minHeight = 0
             layoutParams = LinearLayout.LayoutParams(
