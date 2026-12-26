@@ -2967,6 +2967,9 @@ class HomeActivity : Activity(), PageHost {
             return
         }
         if (CaptureService.running) {
+            // The session is already up, so it can be armed right here: a row that runs while the
+            // autopilot is off matches and presses nothing.
+            CaptureService.setAutopilot(true)
             ModeRun.requestRow(row.id)
             Say.show(this, "رايح ${row.name}")
             return
@@ -3036,6 +3039,7 @@ class HomeActivity : Activity(), PageHost {
         i.putExtra("code", resultCode)
         i.putExtra("data", data)
         i.putExtra("forMode", true)
+        i.putExtra(com.fishbot.capture.CaptureService.EXTRA_ARM_AUTOPILOT, true)
         if (runCatching { startForegroundService(i) }.isFailure) {
             Say.show(this, "النظام رفض تشغيل التقاط الشاشة")
             return

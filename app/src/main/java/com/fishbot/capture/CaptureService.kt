@@ -86,6 +86,13 @@ class CaptureService : Service() {
 
         @JvmStatic
         fun isAutopilotOn(): Boolean = autopilotEnabled
+
+        /**
+         * A session started by a control that means "run this now" - a row's play mark, a mode, the
+         * banner - carries this. The control he pressed is the consent, so the session is armed for
+         * as long as it lasts and his own switch is not touched.
+         */
+        const val EXTRA_ARM_AUTOPILOT = "armAutopilot"
         const val ACTION_STOP = "com.fishbot.STOP"
 
         /** His hand on the screen, or a hardware stop: end the run now and do not resume. */
@@ -520,6 +527,12 @@ class CaptureService : Service() {
         // Autopilot as he left it: the switch writes the config now, and this is where the record
         // is read back, so the choice survives the process dying.
         autopilotEnabled = config.autopilot
+        // onCreate is the only place that can arm it without a race: anything a caller sets before
+        // the service exists is overwritten by the line above. A row's play mark used to start a
+        // session that matched the screen, passed the ticket guard and pressed nothing, because
+        // every tap is refused while the autopilot is off - and the row then read as broken and
+        // could be benched for failing.
+        if (intent?.getBooleanExtra(EXTRA_ARM_AUTOPILOT, false) == true) setAutopilot(true)
         frameSaveEveryMs = config.frameSaveEveryMs
         activeService = this
         log("config: maxDepth=${config.maxDepth} seats=${config.seats} frameSaveEveryMs=${config.frameSaveEveryMs}")

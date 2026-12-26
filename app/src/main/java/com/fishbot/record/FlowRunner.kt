@@ -381,9 +381,16 @@ class FlowRunner(
     }
 
     private fun finishEvent(event: FlowEvent) {
-        state.mark(event.id, FlowState.DONE)
-        EventStore.noteSuccess(context, event.id)
-        log("خلص ${event.name} ✅")
+        if (monitorOnly) {
+            // A monitor run touches nothing, so it records nothing: no done-today, no success and
+            // no failure streak change. It used to do all three, so a dry run left the bot
+            // believing the day was finished and every event healthy, having pressed nothing.
+            log("مراقبة: خلص ${event.name} — ولا حاجة اتسجلت")
+        } else {
+            state.mark(event.id, FlowState.DONE)
+            EventStore.noteSuccess(context, event.id)
+            log("خلص ${event.name} ✅")
+        }
         if (directEvent != null) {
             // A direct run ends here, cleanly: nothing else is queued and nothing else may run.
             finished = true

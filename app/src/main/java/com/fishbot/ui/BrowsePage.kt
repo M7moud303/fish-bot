@@ -340,6 +340,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             i.putExtra("data", data)
             // Started for this run alone: it stops itself when the run ends.
             i.putExtra("forMode", true)
+            // And armed for this run alone: the mode he started is the consent, and a session
+            // with the autopilot off matches the screen and presses nothing.
+            i.putExtra(com.fishbot.capture.CaptureService.EXTRA_ARM_AUTOPILOT, true)
             if (runCatching { context.startForegroundService(i) }.isFailure) {
                 toast("النظام رفض تشغيل التقاط الشاشة")
                 return
