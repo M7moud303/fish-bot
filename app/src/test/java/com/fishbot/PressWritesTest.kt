@@ -211,7 +211,7 @@ class PressWritesTest {
      */
     @Test
     fun theBubbleRowWritesTheOverlayPreference() {
-        val root = laid(Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).create().get())
+        val root = laid(Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create().get())
         val prefs = context.getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE)
         assertFalse(
             "the overlay gate should have left the bubble off before the press",

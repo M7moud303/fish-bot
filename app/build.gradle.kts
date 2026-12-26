@@ -95,7 +95,13 @@ android {
         // 420m was not enough for the off-device render tests: the settings, browse and gallery
         // pages build real views and draw them, and the harness was being killed mid-draw. Home
         // fitted in 420m, which is why only home ever rendered.
-        unitTests.all { it.maxHeapSize = "1g" }
+        unitTests.all {
+            it.maxHeapSize = "1g"
+            // A fresh JVM every 25 classes: the whole suite in one process ran the sandbox out of
+            // memory and was killed with 137 before it could report, which reads exactly like a
+            // hang. A restart costs a few seconds and makes the result honest.
+            it.forkEvery = 25
+        }
         // The eleven render classes draw real pages and write PNGs to /tmp/render. They are the
         // proof a human looks at, not a pass/fail gate: they need a warm JVM, a lot of heap and a
         // filesystem, and on a CI runner they fail for those reasons rather than for the app's.

@@ -46,7 +46,7 @@ class FrameCostTest {
 
     private fun settings(): View {
         com.fishbot.ui.PageTransition.enabled = false
-        val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
         return a.window.decorView
     }
 
