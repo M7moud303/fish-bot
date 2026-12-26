@@ -255,6 +255,9 @@ object EventRecorder {
      * per-tap anchor search and the matcher runs - seconds of work for a long teach - happen on a
      * worker, because doing them here is what froze the screen when he pressed stop.
      */
+    /** The taps as they stand. A draft is written from this the moment he presses stop. */
+    fun tapsSnapshot(): List<Tap> = synchronized(tapsLock) { ArrayList(taps) }
+
     fun stopAsync(onMain: (List<Step>) -> Unit) {
         val mine = session
         active = false

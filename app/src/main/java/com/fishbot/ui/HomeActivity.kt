@@ -159,6 +159,13 @@ class HomeActivity : Activity(), PageHost {
         // its own panels is open (see syncBackCallback), so with nothing open the system's own
         // predictive back takes the gesture and goes to the launcher, as it should.
         Crash.install(this)
+        // A teach stopped by a kill comes back as far as its taps go, off the main thread.
+        Thread {
+            val n = runCatching { com.fishbot.record.AutoRecord.recoverDraft(applicationContext) }.getOrDefault(0)
+            if (n > 0) runOnUiThread {
+                Say.refuse(this, "التعليم اللي اتقطع اتحفظ: $n خطوة من غير صور — علّمهم تاني بالصور")
+            }
+        }.start()
         // Android 13+ will not show a notification without this, and the capture session's
         // notification is the stop control: without it a run can be started with nothing on screen
         // to end it. Asked once, with the app's own sentence, never blocking anything.

@@ -288,7 +288,77 @@ object AutoRecord {
         LiveStatus.onRecordingStopped()
         val target = recordTarget
         recordTarget = null
+        // Written before the worker starts: a teach is five minutes of his time, and until now
+        // nothing was on disk until the crops finished. A kill in that window lost all of it.
+        writeDraft(app, target, EventRecorder.tapsSnapshot())
         EventRecorder.stopAsync { steps -> saveSteps(app, target, steps) }
+    }
+
+    private fun draftFile(context: Context) = java.io.File(context.filesDir, "teach-draft.json")
+
+    private fun writeDraft(context: Context, target: RecordTarget?, taps: List<EventRecorder.Tap>) {
+        if (target == null) return
+        try {
+            val json = org.json.JSONObject().apply {
+                put("isRow", target.isRow)
+                put("id", target.id)
+                put("side", target.side)
+                put("name", target.name)
+                put("at", System.currentTimeMillis())
+                put("taps", org.json.JSONArray().apply {
+                    taps.forEach { t ->
+                        put(org.json.JSONArray().apply { put(t.ts); put(t.x.toDouble()); put(t.y.toDouble()) })
+                    }
+                })
+            }
+            draftFile(context).writeText(json.toString())
+        } catch (e: Throwable) {
+            com.fishbot.safety.SafetyLog.write(context, "teach draft not written: ${e.message}")
+        }
+    }
+
+    /**
+     * A draft left by a stop that never finished - the app was killed between the press and the
+     * save. Its taps come back as steps with no pictures, which is a path he can re-teach step by
+     * step instead of five minutes that vanished.
+     */
+    fun recoverDraft(context: Context): Int {
+        val f = draftFile(context)
+        if (!f.isFile) return 0
+        return try {
+            val json = org.json.JSONObject(f.readText())
+            val taps = json.optJSONArray("taps") ?: org.json.JSONArray()
+            val steps = (0 until taps.length()).map { i ->
+                val t = taps.getJSONArray(i)
+                EventRecorder.Step(
+                    id = "draft-$i",
+                    crop = null,
+                    taps = 1,
+                    pressX = t.getDouble(1).toFloat(),
+                    pressY = t.getDouble(2).toFloat(),
+                    anchorNote = "من مسودة التعليم — من غير صورة"
+                )
+            }
+            if (steps.isEmpty()) {
+                f.delete()
+                return 0
+            }
+            val saved = if (json.optBoolean("isRow", true)) {
+                com.fishbot.store.EventRows.saveSteps(
+                    context, json.getString("id"), json.getString("name"), json.getString("side"), steps
+                )
+            } else {
+                com.fishbot.record.ModeCatalogue.saveSteps(
+                    context, json.getString("id"), json.getString("side"), steps
+                )
+            }
+            f.delete()
+            com.fishbot.safety.SafetyLog.write(context, "teach draft recovered: ${steps.size} steps, saved=$saved")
+            if (saved) steps.size else 0
+        } catch (e: Throwable) {
+            com.fishbot.safety.SafetyLog.write(context, "teach draft not recovered: ${e.message}")
+            0
+        }
     }
 
     /** The save and everything he is told about it, on the main thread. */
@@ -313,6 +383,7 @@ object AutoRecord {
                 if (saved) "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} saved (${steps.size} steps)"
                 else "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} save failed (${steps.size} steps)"
             )
+            if (saved) draftFile(context).delete()
             if (saved) {
                 TeachDiag.clear()
                 // Said at the moment he stops, not three runs later: a stage recording that never
