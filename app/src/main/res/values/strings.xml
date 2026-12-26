@@ -213,4 +213,5 @@
     <string name="cause_already_recording">فيه تسجيل شغال — اقف الأول</string>
     <string name="cause_save_failed">الخطوات اتسجلت بس مش قادر أكتبها على الجهاز — المساحة أو صلاحية التخزين</string>
     <string name="back_home">رجوع</string>
+    <string name="gallery_lead">كل صورة اتسجلت وقت تشغيل، ومربوطة باليوم اللي اتاخدت فيه</string>
 </resources>

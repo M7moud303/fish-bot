@@ -84,6 +84,16 @@
                 android:fontFeatureSettings="tnum"
                 android:textColor="@color/secondary"
                 android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvLead"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="@string/gallery_lead"
+                android:textColor="@color/muted"
+                android:textSize="11sp" />
         </LinearLayout>
 
     </LinearLayout>
