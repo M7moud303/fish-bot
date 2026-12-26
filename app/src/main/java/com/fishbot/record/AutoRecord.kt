@@ -118,7 +118,10 @@ object AutoRecord {
                 startedAutomatically = true
                 start(context)
             }
-        } else if (startedAutomatically) {
+        } else if (startedAutomatically && recordTarget == null) {
+            // Only an automatic session ends when he leaves the game. A teach he started from a page
+            // carries a target and is meant to run while he is out in the game - ending it here is
+            // why «علّم» saved nothing.
             startedAutomatically = false
             stopAndSave(context)
             stopCaptureIfOurs(context)
@@ -137,6 +140,9 @@ object AutoRecord {
     }
 
     /** Records a session that will be saved as one events-window row's path or inside steps. */
+    /** True while a recording is aimed at a row or a mode, rather than a free session. */
+    fun hasTarget(): Boolean = recordTarget != null
+
     fun startRowRecord(context: Context, rowId: String, rowName: String, side: String) {
         // The teach path is wrapped the same way the start is: nothing on it may take the app down.
         try {
@@ -287,6 +293,15 @@ object AutoRecord {
 
     /** The save and everything he is told about it, on the main thread. */
     private fun saveSteps(context: Context, target: RecordTarget?, steps: List<EventRecorder.Step>) {
+        if (target == null) {
+            // A session with no target saves nothing, and it used to say so only in the log. One
+            // plain line, because a teach that vanishes silently is the thing he cannot diagnose.
+            com.fishbot.ui.Say.refuse(
+                context,
+                if (steps.isEmpty()) "التسجيل خلص من غير هدف — مفيش حاجة اتحفظت"
+                else "التسجيل خلص من غير هدف — ابدأ التعليم من صفحة الحدث"
+            )
+        }
         if (target != null) {
             val saved = if (target.isRow) {
                 EventRows.saveSteps(context, target.id, target.name, target.side, steps)

@@ -85,6 +85,12 @@ class FrostBand(
         scrimPaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, colors, stops, android.graphics.Shader.TileMode.CLAMP)
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        // The gradient is built for one height; a rotation or a different page height must rebuild it.
+        scrimPaint.shader = null
+    }
+
     override fun onDraw(canvas: Canvas) {
         val w = width
         val h = height

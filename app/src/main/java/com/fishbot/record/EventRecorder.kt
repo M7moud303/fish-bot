@@ -97,6 +97,10 @@ object EventRecorder {
     private val taps = ArrayList<Tap>()
     private val tapsLock = Any()
 
+    /** Which session is live. A stop worker only ever finishes the session it was started for. */
+    @Volatile
+    private var session = 0
+
     private val STOP_WORKER = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "fishbot-teach-stop").apply { isDaemon = true }
     }
@@ -139,6 +143,9 @@ object EventRecorder {
         startedAt = System.currentTimeMillis()
         autoStopped = false
         active = true
+        // A new session. A stop that is still working on the previous one sees this and stands down
+        // instead of touching the new session's frames.
+        session++
     }
 
     fun cancel() {
@@ -249,10 +256,15 @@ object EventRecorder {
      * worker, because doing them here is what froze the screen when he pressed stop.
      */
     fun stopAsync(onMain: (List<Step>) -> Unit) {
+        val mine = session
         active = false
         STOP_WORKER.execute {
+            // He can start a new teach before this worker is done - it takes seconds on a long one.
+            // Without this the old worker cleared the new session's frames and left it recording
+            // nothing, silently.
+            if (session != mine) return@execute
             val steps = try {
-                stop()
+                drainSteps()
             } catch (e: Throwable) {
                 emptyList()
             }
@@ -262,6 +274,11 @@ object EventRecorder {
 
     fun stop(): List<Step> {
         active = false
+        return drainSteps()
+    }
+
+    /** The crops and the matching, with no say over whether a session is live. */
+    private fun drainSteps(): List<Step> {
         val recorded = synchronized(tapsLock) { ArrayList(taps) }
         val ring = ArrayList<Pair<Long, Bitmap>>()
         synchronized(frames) {

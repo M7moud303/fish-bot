@@ -698,7 +698,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     fun detach() {
         // A teach that outlives its page keeps recording his taps over the game and leaves the
         // accessibility service in teach mode, so the next run is a recording he never asked for.
-        if (com.fishbot.record.EventRecorder.active) {
+        if (com.fishbot.record.EventRecorder.active && com.fishbot.record.AutoRecord.hasTarget()) {
             com.fishbot.record.AutoRecord.stopAndSave(context)
         }
         backUnregister?.invoke()

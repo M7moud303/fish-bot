@@ -40,6 +40,24 @@ class BrowseActivity : Activity(), PageHost {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+        // The one band every page wears: the same FrostBand, the same 96dp, the same gradient scrim
+        // and the same soft edge as the pages over home. This window had its own two fog strips and
+        // its own title, which is how two pages end up looking like two apps.
+        val d = resources.displayMetrics.density
+        val title = when (intent?.getStringExtra(EXTRA_LEVEL)) {
+            LEVEL_TREE -> "الأحداث والأوضاع"
+            else -> "التصفح"
+        }
+        frame.content.addView(com.fishbot.ui.PageBands.top(this).apply {
+            source = p
+            elevation = 24f * d
+        }, android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
+        ).apply { gravity = android.view.Gravity.TOP })
+        frame.content.addView(com.fishbot.ui.PageBands.title(this, title).apply {
+            elevation = 26f * d
+        })
         setContentView(frame)
         p.attach()
         PageTransition.rise(this)

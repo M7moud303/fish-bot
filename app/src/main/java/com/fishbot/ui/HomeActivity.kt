@@ -145,6 +145,11 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
+    private fun notificationsGranted(): Boolean =
+        android.os.Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // A theme change recreates this activity. The page he was on is part of what he asked to
@@ -157,13 +162,17 @@ class HomeActivity : Activity(), PageHost {
         // Android 13+ will not show a notification without this, and the capture session's
         // notification is the stop control: without it a run can be started with nothing on screen
         // to end it. Asked once, with the app's own sentence, never blocking anything.
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            Say.refuse(this, "محتاج إذن الإشعارات — من غيره زرار الإيقاف مش بيظهر")
-            runCatching {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+        if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsGranted()) {
+            val asked = getSharedPreferences("fishbot", MODE_PRIVATE)
+                .getBoolean("notif_asked", false)
+            // Once. After that the line is enough - a dialog he already denied twice is not a
+            // dialog any more, and asking again on every launch is nagging.
+            if (!asked) {
+                Say.refuse(this, "محتاج إذن الإشعارات — من غيره زرار الإيقاف مش بيظهر")
+                getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean("notif_asked", true).apply()
+                runCatching {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+                }
             }
         }
         val scroll = ScrollView(this)
@@ -229,6 +238,11 @@ class HomeActivity : Activity(), PageHost {
 
     override fun onResume() {
         super.onResume()
+        // He may have granted the notification permission in the system screen; the stored "asked"
+        // flag is cleared so the next launch does not repeat a line that is no longer true.
+        if (notificationsGranted()) {
+            getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean("notif_asked", false).apply()
+        }
         build()
         refresh()
         handler.post(ticker)
@@ -317,11 +331,6 @@ class HomeActivity : Activity(), PageHost {
         // lets a page go (the gallery detaches itself there, and a page that is only removed leaves
         // its back callback on the dispatcher, shadowing home's own).
         val decor = window?.decorView as? android.view.ViewGroup ?: return false
-        // Any page over home that can start a teach stops it when it goes: the events list has no
-        // detach path of its own, so a teach started from it outlived the page and kept recording.
-        if (com.fishbot.record.EventRecorder.active) {
-            com.fishbot.record.AutoRecord.stopAndSave(this)
-        }
         // The door that closes is the one on top, and on top means added last. Walking the tag list
         // in its own order closed the wrong page when two stood: the event page is opened from a row
         // on the events list, so both doors are in the decor, and back closed the list underneath
@@ -329,6 +338,12 @@ class HomeActivity : Activity(), PageHost {
         for (i in decor.childCount - 1 downTo 0) {
             val tag = decor.getChildAt(i).tag as? String ?: continue
             if (tag !in OVER_HOME_TAGS) continue
+            // A teach that belongs to the page being closed stops with it - and only then. This used
+            // to run before the search, so any back press closed and saved a recording even with no
+            // page open, and the session he needs while he is out in the game died with it.
+            if (com.fishbot.record.EventRecorder.active && com.fishbot.record.AutoRecord.hasTarget()) {
+                com.fishbot.record.AutoRecord.stopAndSave(this)
+            }
             closeOverHome(tag)
             return true
         }
