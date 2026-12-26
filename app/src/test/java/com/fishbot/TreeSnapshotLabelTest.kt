@@ -44,7 +44,9 @@ class TreeSnapshotLabelTest {
         TreeSnapshot.seedForTest(
             "game",
             listOf(node("Start", 100, 200, 200, 80)),
-            at = 1798286400000L - 60_000L
+            // Relative to now: this test is about a tree being too old to speak for the screen, so
+            // its age is the subject. A pinned instant made it a tree from the future instead.
+            at = System.currentTimeMillis() - 60_000L
         )
         assertEquals(
             "a tree from before the screen changed must not name a control",
