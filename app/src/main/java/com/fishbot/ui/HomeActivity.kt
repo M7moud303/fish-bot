@@ -1366,6 +1366,7 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun openOverHome(
         tag: String,
+        title: String? = null,
         build: (android.view.ViewGroup) -> android.view.View
     ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
@@ -1391,6 +1392,22 @@ class HomeActivity : Activity(), PageHost {
         door.addView(page, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
+        // The bands: a fixed frosted top band with the page's title in it, and a frosted bottom
+        // zone, both photographing the page under them. His rule, on every page over home: nothing
+        // is drawn over the list unblurred, and the title never scrolls away with the content.
+        val scrollUnder = findScrollIn(page)
+        val d0 = resources.displayMetrics.density
+        door.addView(com.fishbot.ui.PageBands.top(this).apply { source = scrollUnder },
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
+            ).apply { gravity = android.view.Gravity.TOP })
+        door.addView(com.fishbot.ui.PageBands.bottom(this).apply { source = scrollUnder },
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                (com.fishbot.ui.PageBands.BOTTOM_DP * d0).toInt()
+            ).apply { gravity = android.view.Gravity.BOTTOM })
+        if (title != null) door.addView(com.fishbot.ui.PageBands.title(this, title))
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
         door.addView(back)
         // A page that draws itself inside a WindowFrame wears the button on the window's corner,
@@ -1402,6 +1419,8 @@ class HomeActivity : Activity(), PageHost {
         // it ended up half outside in the first place.
         val seatBack = Runnable {
             findWindowFrame(page)?.let { frame ->
+                // «خلي الصفحه دي من غير الحواف»: no rim on any page standing over home.
+                frame.showRim = false
                 val d = resources.displayMetrics.density
                 (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                     // Only the button's own margin: the window's inset is the door's, applied as a
@@ -1427,6 +1446,14 @@ class HomeActivity : Activity(), PageHost {
         window.addView(door, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
+    }
+
+    /** The scroll a page's content lives in, so the bands can photograph what passes under them. */
+    private fun findScrollIn(v: android.view.View): android.view.View? = when (v) {
+        is android.widget.ScrollView -> v
+        is android.view.ViewGroup -> (0 until v.childCount)
+            .firstNotNullOfOrNull { findScrollIn(v.getChildAt(it)) }
+        else -> null
     }
 
     /** The window a page draws itself in, if it has one. */
@@ -1463,7 +1490,7 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openEventDetailPage(row: com.fishbot.store.EventRow) {
         if (isFinishing) return
-        openOverHome(EVENT_DETAIL_TAG) {
+        openOverHome(EVENT_DETAIL_TAG, title = row.name) {
             com.fishbot.ui.EventDetailPage(this, row) {
                 closeOverHome(EVENT_DETAIL_TAG)
                 openEventId = null
@@ -1475,7 +1502,7 @@ class HomeActivity : Activity(), PageHost {
     /** «الأحداث»: the log and the record control, over home. */
     fun openEventsListPage() {
         if (isFinishing) return
-        openOverHome(EVENTS_LIST_TAG) { buildEventsListPage() }
+        openOverHome(EVENTS_LIST_TAG, title = "الأحداث") { buildEventsListPage() }
     }
 
     /**
@@ -1486,7 +1513,7 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openGalleryPage() {
         if (isFinishing) return
-        openOverHome(GALLERY_TAG) { host ->
+        openOverHome(GALLERY_TAG, title = "الصور المسجلة") { host ->
             com.fishbot.ui.GalleryPage(this).apply {
                 // The glass blurs the page underneath: home, which is what this page stands on.
                 blurSource = host.getChildAt(0)
@@ -1948,7 +1975,7 @@ class HomeActivity : Activity(), PageHost {
         // The same door as «الأحداث»: a DoorFrame over home, so the swipe that takes one page away
         // takes this one away too. It used to be added straight to the content view, which is why
         // the gesture worked on one page and did nothing on the other.
-        openOverHome(BOT_VIEW_TAG) {
+        openOverHome(BOT_VIEW_TAG, title = "اللي البوت شايفه") {
             com.fishbot.ui.BotViewPage(this).apply {
                 refresh()
                 post { refresh() }
@@ -1969,7 +1996,8 @@ class HomeActivity : Activity(), PageHost {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Below the floating title, and clear of the bottom fade.
-            setPadding(dp(18), dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP + 44), dp(18), dp(140))
+            // Under the shell's band: the title lives in the band, so the list starts below it.
+            setPadding(dp(18), dp(com.fishbot.ui.PageBands.TOP_DP + 12), dp(18), dp(150))
         }
         column.addView(sectionLabel("الأحداث (${rows.size})").apply {
             setPadding(dp(4), 0, dp(4), dp(8))
@@ -1997,25 +2025,8 @@ class HomeActivity : Activity(), PageHost {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        // «انا عايز دي عايمه عالكل»: the title is added after the list, so it draws over it and the
-        // rows scroll under the words instead of the words scrolling away with them.
-        holder.addView(TextView(this).apply {
-            text = "الأحداث"
-            setTextColor(0xFFFFFFFF.toInt())
-            textSize = 22f
-            gravity = Gravity.CENTER
-            setPadding(dp(16), 0, dp(16), 0)
-            setShadowLayer(22f, 0f, 0f, 0xE6000000.toInt())
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, dp(44)
-            ).apply {
-                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP) +
-                    FloatingBack.statusBarInset(this@HomeActivity)
-            }
-        })
-
+        // No title of its own: the shell draws it in the frosted band, so it cannot scroll away
+        // with the list. The page used to draw one here, and that is the one he circled.
         // The floating control: the gold button in its own pool of light, pinned above the bottom.
         val wrap = android.widget.FrameLayout(this).apply {
             background = GoldHalo(resources.displayMetrics.density)
@@ -3176,7 +3187,15 @@ class HomeActivity : Activity(), PageHost {
         startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
     }
 
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = try {
+        handleActivityResult(requestCode, resultCode, data)
+    } catch (e: Throwable) {
+        Crash.note(this, e)
+        Say.show(this, getString(R.string.msg_capture_failed))
+        renderStatus()
+    }
+
+    private fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         when (val top = deck?.pageOnTop()) {
             is BrowsePage -> top.onResult(requestCode, resultCode, data)
@@ -3282,7 +3301,18 @@ class HomeActivity : Activity(), PageHost {
      * which a session can start. Every early return says why it could not, and returns false so a
      * caller never claims a start that did not happen.
      */
-    private fun onBadgeTap(): Boolean {
+    private fun onBadgeTap(): Boolean = try {
+        startCaptureChecked()
+    } catch (e: Throwable) {
+        // He must never lose the app to a button press. The failure says so in one line, and the
+        // record goes to the file the crash line reads.
+        Crash.note(this, e)
+        Say.show(this, getString(R.string.msg_capture_failed))
+        renderStatus()
+        false
+    }
+
+    private fun startCaptureChecked(): Boolean {
         if (CaptureService.running) {
             stopService(Intent(this, CaptureService::class.java))
             Say.show(this, getString(R.string.msg_stopped_final))

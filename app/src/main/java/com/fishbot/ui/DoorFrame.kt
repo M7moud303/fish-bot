@@ -1,8 +1,10 @@
 package com.fishbot.ui
 
 import android.content.Context
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
+import kotlin.math.abs
 
 /**
  * A page that stands over home, and the swipe that takes it away.
@@ -16,6 +18,23 @@ import android.widget.FrameLayout
  * drag would feel stuck.
  */
 class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout(context) {
+
+    private val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+    private val minFling = android.view.ViewConfiguration.get(context).scaledMinimumFlingVelocity.toFloat()
+
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var downAt = 0L
+    /** The gesture is decided once, from the dominant axis of the first movement. */
+    private var decided = false
+    private var dragging = false
+    private var closing = false
+
+    private companion object {
+        /** How far a slow drag has to travel before it counts as closing. */
+        const val CLOSE_FRACTION = 0.35f
+        const val SLIDE_MS = 140L
+    }
 
     // The raw pair: a MotionEvent's x/y are in the view's own coordinates, and this view is moving
     // under the finger, so ev.x shrinks by exactly the distance already travelled and the page
@@ -46,8 +65,96 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
         else -> null
     }
 
+
     /**
-     * No swipe. A page is closed by its button and by nothing else.
+     * The sideways drag that closes the page.
+     *
+     * He asked for it back «عايز السحب شغال ف كله», and the reason it never worked is here: the page
+     * holds a scroll view, and a scroll view calls requestDisallowInterceptTouchEvent the moment it
+     * starts scrolling, so the door stopped being offered the move events and only ever saw the
+     * press. That request is ignored until the gesture has been decided, which is what makes the
+     * drag work from anywhere on the page and not only from the screen edge.
+     */
+    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+        if (!decided) return
+        super.requestDisallowInterceptTouchEvent(disallowIntercept)
+    }
+
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downRawX = ev.rawX
+                downRawY = ev.rawY
+                downAt = System.currentTimeMillis()
+                decided = false
+                dragging = false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (decided) return dragging
+                val dx = ev.rawX - downRawX
+                val dy = ev.rawY - downRawY
+                if (abs(dx) < slop && abs(dy) < slop) return false
+                // Decided once: the dominant axis wins, and the other one is left to the page.
+                decided = true
+                dragging = abs(dx) > abs(dy) * 1.2f
+                return dragging
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (!dragging) reset()
+            }
+        }
+        return dragging
+    }
+
+    override fun onTouchEvent(ev: MotionEvent): Boolean {
+        if (!dragging) return super.onTouchEvent(ev)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_MOVE -> {
+                // The page follows the finger, in the closing direction only: dragging the other way
+                // would open a gap on the wrong edge.
+                translationX = closeDirection() * (ev.rawX - downRawX).coerceAtLeast(0f)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                val travel = closeDirection() * translationX
+                val elapsed = (System.currentTimeMillis() - downAt).coerceAtLeast(1)
+                val speed = travel / elapsed * 1000f
+                if (travel > width * CLOSE_FRACTION || speed > minFling) slideOut() else settleBack()
+            }
+        }
+        return true
+    }
+
+    /**
+     * Which way is "away": the layout's own direction, because his phone is Arabic and a hardcoded
+     * sign closed the page towards the edge it came from.
+     */
+    private fun closeDirection(): Float =
+        if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 1f else -1f
+
+    private fun slideOut() {
+        if (closing) return
+        closing = true
+        val target = closeDirection() * width.toFloat()
+        animate().translationX(target).setDuration(SLIDE_MS).withEndAction { onClose() }.start()
+        // A page that is not animating - no window, no animator, a test with a paused looper - still
+        // has to close: the drag said so, and the button is not the only way out any more.
+        postDelayed({ if (closing) onClose() }, SLIDE_MS + 40L)
+    }
+
+    private fun settleBack() {
+        animate().translationX(0f).setDuration(SLIDE_MS).start()
+        reset()
+    }
+
+    private fun reset() {
+        decided = false
+        dragging = false
+        downRawX = 0f
+        downRawY = 0f
+    }
+
+    /**
+     * The inset note.
      *
      * The sideways drag was a second way out that he never asked for, and the rule he set for the
      * app is that the controls he can see are the ones that run it: a page that can be dismissed by

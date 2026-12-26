@@ -45,6 +45,35 @@ object Crash {
         }
     }
 
+    /**
+     * Records an error that was caught rather than thrown out of the process - a start that failed
+     * on his phone. Same file, same shape as a real crash, so one read covers both.
+     */
+    fun note(context: Context, error: Throwable) {
+        try {
+            val app = context.applicationContext
+            val trace = error.stackTraceToString()
+            val where = error.stackTrace.firstOrNull { it.className.startsWith("com.fishbot") }
+            val line = buildString {
+                append(error.javaClass.simpleName)
+                if (error.message != null) append(": ${error.message}")
+                if (where != null) append(" — ${where.fileName}:${where.lineNumber}")
+            }
+            lastLine = line
+            file(app).writeJsonAtomic(line + "\n\n" + trace.take(4000))
+            SafetyLog.write(app, "caught: $line")
+        } catch (ignored: Throwable) {
+        }
+    }
+
+    /** The whole record, for a copy to the clipboard. Empty when nothing was recorded. */
+    fun full(context: Context): String = try {
+        val f = file(context)
+        if (!f.isFile) lastLine else f.readText()
+    } catch (e: Exception) {
+        lastLine
+    }
+
     /** What the last crash was, read from disk the first time after it happened. */
     fun last(context: Context): String {
         if (lastLine.isNotBlank()) return lastLine

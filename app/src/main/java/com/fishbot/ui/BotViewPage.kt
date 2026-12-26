@@ -49,7 +49,7 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         // the words he asked to have «عايمه عالكل».
         buildLive()
         buildReads()
-        buildChrome()
+        // No title of its own: the shell draws it in the frosted band, above the list.
     }
 
     /** The floating pair: the back button on one side, the title centred at the same level. */

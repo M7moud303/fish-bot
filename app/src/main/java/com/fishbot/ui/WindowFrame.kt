@@ -89,6 +89,9 @@ class WindowFrame(context: Context) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private fun dp(v: Number): Float = v.toFloat() * density
 
+    /** Whether this window draws its rim. Pages over home do not: he asked for no edges on them. */
+    var showRim = true
+
     private val face = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fog = FogBand(context)
@@ -178,6 +181,7 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         // The rim: one hairline, brighter at the top and fading down, so the edge catches light the
         // way a real pane does. The old 2.6dp stroke read as a drawn border, not as glass.
         val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            alpha = if (showRim) 255 else 0
             style = Paint.Style.STROKE
             strokeWidth = dp(1.0)
             shader = LinearGradient(
@@ -193,6 +197,7 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         // A soft inner highlight under the top edge: thickness, not a line. Low alpha, and it dies
         // out well before the middle so it never sits behind text.
         val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            alpha = if (showRim) 255 else 0
             style = Paint.Style.STROKE
             strokeWidth = dp(6)
             shader = LinearGradient(
@@ -207,6 +212,7 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         )
 
         val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            alpha = if (showRim) 255 else 0
             style = Paint.Style.STROKE
             strokeWidth = dp(2.2)
             shader = LinearGradient(

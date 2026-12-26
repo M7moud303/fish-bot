@@ -220,6 +220,41 @@ class ShotWindowTest {
         activity.finish()
     }
 
+
+    /**
+     * The gallery with nothing in it - the page he screenshotted from his own phone.
+     *
+     * It is what a first run shows, so it gets the same header rhythm as the event page and a card
+     * in the page's own material, not a line floating in a blurred field.
+     */
+    @Test
+    fun theEmptyGallery() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        com.fishbot.ui.GalleryPage.previewFrames = emptyList()
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        activity.openGalleryPage()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "gallery-empty.png")
+        activity.finish()
+    }
+
     @Test
     fun theGalleryCornerWithGlass() {
         val app = RuntimeEnvironment.getApplication()

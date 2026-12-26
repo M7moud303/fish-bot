@@ -179,6 +179,9 @@
     <string name="home_teach_hint">افتح اللعبة: الصندوق، بعدين الحدث، بعدين متابعة، وبعدين اقف من الفقاعة</string>
     <string name="home_names_read">الأسماء اللي اتقرت من الشاشة %1$s — دوس على الاسم زي ما هو</string>
     <string name="home_run_row">شغّل %1$s</string>
+    <string name="home_crash_line_plain">قفل آخر مرة — دوس عشان تنسخ السبب</string>
+    <string name="crash_copied">السبب اتنسخ</string>
+    <string name="msg_capture_failed">مش قادر أبدأ الالتقاط — السبب اتسجل، دوس على السطر اللي فوق</string>
     <string name="home_crash_line">قفل آخر مرة: %1$s — دوس عشان تمشي</string>
     <string name="home_row_playing">مسار متعلم (%1$s) • جوه الحدث شغال</string>
     <string name="home_row_learned">مسار متعلم (%1$s)</string>

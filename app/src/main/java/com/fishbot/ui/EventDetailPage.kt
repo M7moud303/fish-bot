@@ -58,7 +58,7 @@ class EventDetailPage(
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             // Clear of the floating title and the bottom pill.
-            setPadding(dp(18), dp(PageHeader.TITLE_TOP_DP + 84), dp(18), dp(24))
+            setPadding(dp(18), dp(PageBands.TOP_DP + 16), dp(18), dp(24))
         }
 
         column.addView(PageHeader.section(activity, "الحالة"))
@@ -88,19 +88,7 @@ class EventDetailPage(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ).apply { bottomMargin = dp(PILL_DP + PILL_GAP_DP + 26) })
 
-        // The header last, so it draws over the rows as they scroll under it - the same rule as
-        // every other page. No action of its own: the back button is the shell's, and this page has
-        // nothing else it can do that the pill at the bottom does not.
-        view.addView(PageHeader.build(
-            activity,
-            title = row.name,
-            subtitle = if (row.pathTaught) "اتعلم من الشاشة · ${row.names.size} اسم" else "لسه ماتعلمش",
-            onBack = null,
-            action = null
-        ), FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
-        ).apply { gravity = Gravity.TOP })
-
+        // The title is the shell's, in the frosted band. The line under it belongs to the page.
         // «شغل الحدث»: the one action, pinned, gold, with the same pool of light the events page's
         // control has.
         val wrap = FrameLayout(activity).apply { background = GoldHalo(d); clipChildren = false }
@@ -199,7 +187,11 @@ class EventDetailPage(
             ).apply { topMargin = dp(12) }
             setPadding(dp(18), dp(16), dp(18), dp(18))
         }
-        val ran = row.updatedAt > 0L
+        // A row with no steps cannot have run, whatever its modified time says: updatedAt is written
+        // when the row is taught or edited, and his screenshot showed «آخر تشغيل 01:20» and «تمام،
+        // 0 خطوات» on a row that had never played. A card that claims a run he never had is worse
+        // than a card that says nothing.
+        val ran = row.updatedAt > 0L && (row.path.isNotEmpty() || row.play.isNotEmpty())
         card.addView(TextView(activity).apply {
             text = if (ran) "آخر تشغيل " + stamp(row.updatedAt) else "لسه ماتشغّلش"
             IosTypography.apply(this, IosTypography.Style.BODY)
