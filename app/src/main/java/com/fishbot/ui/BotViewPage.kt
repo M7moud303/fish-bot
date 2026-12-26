@@ -144,60 +144,51 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         val lines = runCatching {
             com.fishbot.record.RunLedger.read(context, 40)
         }.getOrElse { emptyList() }
-        // One reader for the ledger: the one in learn/ that the threshold policy reads too. This page
-        // used to cut the line up with its own regex, which is the same format read twice by two
-        // readers that can disagree - and the one that disagrees shows him a number the ledger does
-        // not say, with nothing to catch it.
-        val attempts = com.fishbot.learn.AttemptHistory.parseAll(lines.joinToString("\n"))
         reads.removeAllViews()
-        for (attempt in attempts.asReversed()) {
-            reads.addView(readRow(attempt))
+        for (line in lines.asReversed()) {
+            reads.addView(readRow(line))
         }
-        if (attempts.isEmpty()) reads.addView(readsEmpty)
+        if (lines.isEmpty()) reads.addView(readsEmpty)
     }
 
     /** One read: the sentence the runner wrote, in a glass row, with its time. */
-    private fun readRow(attempt: com.fishbot.learn.AttemptHistory.Attempt): View {
-        val when_ = if (attempt.at > 0L) {
-            java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
-                .format(java.util.Date(attempt.at))
-        } else {
-            "--:--:--"
-        }
+    private fun readRow(line: String): View {
+        // A value can hold spaces (the event name does), so the line is cut at key= boundaries
+        // rather than on every space - splitting on spaces turned the name into its first word.
+        val fields = Regex("(\\w+)=([^=]*?)(?= \\w+=|$)").findAll(line)
+            .associate { it.groupValues[1] to it.groupValues[2].trim() }
+        val when_ = fields["t"]?.toLongOrNull()?.let { ms ->
+            java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(ms))
+        } ?: "--:--:--"
         // The headline: what happened, in one line. Everything the line carries - the score, the
         // runner-up, the size that found it, where on the screen it was, how long it waited - is a
         // tap away in the detail, which is the shape he asked for: «بكم فريم و امتي و ازاي و ف اي
         // مكان و ايه الي كان موجود».
         val what = buildString {
-            if (attempt.event.isNotBlank()) append(attempt.event)
-            if (attempt.stepId.isNotBlank()) append(" · ").append(attempt.stepId)
-            if (attempt.outcome.isNotBlank()) append(" · ").append(attempt.outcome)
-        }.ifBlank { attempt.raw }
+            fields["event"]?.let { append(it) }
+            fields["step"]?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+            fields["outcome"]?.let { append(" · ").append(it) }
+        }.ifBlank { line }
         val detail = buildString {
-            fun three(value: Double?) {
-                if (value == null) return
-                append(String.format(java.util.Locale.US, "%.3f", value))
-            }
             fun row(label: String, value: String?) {
                 if (value.isNullOrBlank() || value == "-") return
                 append(label).append(": ").append(value).append("\n")
             }
             row("الوقت", when_)
-            row("الحدث", attempt.event)
-            row("الخطوة", attempt.stepId)
-            if (attempt.attempt > 0) row("المحاولة", attempt.attempt.toString())
-            row("النتيجة", attempt.outcome)
-            if (attempt.frames >= 0) row("الفريمات", attempt.frames.toString())
-            row("الطريقة", attempt.how)
-            row("المكان", attempt.where)
-            row("التطابق", attempt.score?.let { String.format(java.util.Locale.US, "%.3f", it) })
-            row("أقرب منافس", attempt.second?.let { String.format(java.util.Locale.US, "%.3f", it) })
-            row("النسبة", attempt.ratio?.let { String.format(java.util.Locale.US, "%.3f", it) })
-            row("حجم القالب", attempt.size?.let { String.format(java.util.Locale.US, "%.3f", it) })
-            row("الحد", attempt.threshold.takeIf { it > 0.0 }
-                ?.let { String.format(java.util.Locale.US, "%.3f", it) })
-            if (attempt.waitedMs > 0) row("الانتظار", "${attempt.waitedMs} مللي ثانية")
-        }.ifBlank { attempt.raw }
+            row("الحدث", fields["event"])
+            row("الخطوة", fields["step"])
+            row("المحاولة", fields["attempt"])
+            row("النتيجة", fields["outcome"])
+            row("الفريمات", fields["frames"])
+            row("الطريقة", fields["how"])
+            row("المكان", fields["at"])
+            row("التطابق", fields["score"])
+            row("أقرب منافس", fields["second"])
+            row("النسبة", fields["ratio"])
+            row("حجم القالب", fields["size"])
+            row("الحد", fields["threshold"])
+            row("الانتظار", fields["waited"]?.let { "$it مللي ثانية" })
+        }.ifBlank { line }
         return TextView(context).apply {
             text = "$when_  $what"
             isClickable = true
