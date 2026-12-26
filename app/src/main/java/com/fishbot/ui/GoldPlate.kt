@@ -57,7 +57,7 @@ class GoldPlate(
         // bottom, and at the bottom corners that band is where the dark wedge came from - the
         // face's curve stopped above the card's outline. He asked for the gold to reach the
         // outline at all four corners, so the face IS the card now.
-        var thicknessDp: Float = 0f
+        var thicknessDp: Float = 3f
 
         /** The thickness in pixels for a density, at least 2px so it survives a low-density screen. */
         @JvmStatic
@@ -89,6 +89,13 @@ class GoldPlate(
     private val thicknessPx: Float get() = thicknessPx(density)
 
     private val body = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /**
+     * The light across the face: a soft band of it sweeping from one side to the other, drawn over
+     * the gold ramp. A vertical ramp alone reads as a printed gradient; metal reads as metal when
+     * the highlight crosses it, which is the "realistic body" he asked for.
+     */
+    private val brushed = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -278,6 +285,18 @@ class GoldPlate(
         // software render draws the same thing a phone does. This supersedes the earlier
         // one-colour instruction, which came before he compared the frame with the mock.
         body.color = 0xFFFFFFFF.toInt()
+        brushed.shader = LinearGradient(
+            faceRect.left, faceRect.top, faceRect.right, faceRect.top,
+            intArrayOf(
+                0x00FFFFFF,
+                0x2AFFFFFF,
+                0x0AFFFFFF,
+                0x1EFFFFFF,
+                0x00FFFFFF
+            ),
+            floatArrayOf(0f, 0.18f, 0.46f, 0.72f, 1f),
+            Shader.TileMode.CLAMP
+        )
         body.shader = LinearGradient(
             rect.left, faceRect.top, rect.left, faceRect.bottom,
             intArrayOf(
@@ -498,6 +517,7 @@ class GoldPlate(
         val save = canvas.save()
         canvas.clipPath(faceShape)
         canvas.drawPath(faceShape, body)
+        canvas.drawPath(faceShape, brushed)
         // The gradient carries the gold's alphas; the paint's own alpha only carries the view's.
         tint.alpha = alphaValue.coerceIn(0, 255)
         canvas.drawPath(faceShape, tint)

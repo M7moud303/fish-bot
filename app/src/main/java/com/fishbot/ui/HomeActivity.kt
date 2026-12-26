@@ -565,7 +565,7 @@ class HomeActivity : Activity(), PageHost {
     private fun behaviourSwitches(): LinearLayout {
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = Surface.row(this@HomeActivity)
+            background = surface()
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(Rows.GAP_DP) }
@@ -1170,12 +1170,21 @@ class HomeActivity : Activity(), PageHost {
      * to be finished before any other page is touched - so the frost is put on here, at the one
      * place home asks for its surfaces, and the other pages keep the material they have today.
      */
+    /**
+     * Home's card body.
+     *
+     * He pointed at the four tiles and said the rest should be like them, then extended it: their
+     * bodies have to be real too. So every card on home is one object - the tiles, the permission
+     * box, the events box, the event rows and the «متقدم» block - with the same body, the same
+     * thickness along its bottom edge and the same rim, in the dark metal. The gold card keeps its
+     * own body; that one is the exception by his word.
+     */
     private fun surface(): android.graphics.drawable.Drawable =
-        Surface.glassCardBody(this, Surface.ROW_RADIUS_DP)
+        SlabFace(resources.displayMetrics.density, Surface.ROW_RADIUS_DP)
 
     /** The same frost at the card radius, for home's larger cards. */
     private fun glassCard(): android.graphics.drawable.Drawable =
-        Surface.glassCardBody(this, Surface.CARD_RADIUS_DP)
+        SlabFace(resources.displayMetrics.density, Surface.CARD_RADIUS_DP)
 
     /**
      * One of home's action rows, in the card's material instead of the row's.
@@ -1191,7 +1200,7 @@ class HomeActivity : Activity(), PageHost {
         onClick: () -> Unit
     ): LinearLayout {
         val row = com.fishbot.ui.Rows.action(this, label, subtitle, topMarginDp, onClick)
-        row.background = Surface.glassCardBody(this, Surface.ROW_RADIUS_DP)
+        row.background = surface()
         return row
     }
 
