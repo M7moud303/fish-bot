@@ -23,11 +23,38 @@ object BubbleControl {
     private fun prefs(context: Context) =
         context.getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * «فوق التطبيقات» as a real switch: whether the app may draw over other apps at all.
+     *
+     * The permission and the choice are two different things, and he asked for the second one. Off
+     * means the app draws no overlay even when the permission is granted - the bubble included,
+     * since the bubble is an overlay. The stop control stays in the capture notification, so a run
+     * is never unstoppable.
+     */
+    fun overlayOn(context: Context): Boolean =
+        prefs(context).getBoolean(BubbleService.KEY_OVERLAY_ON, true)
+
+    /** Stores the choice. Returns false when it was asked to turn on and the permission is missing. */
+    fun setOverlay(context: Context, want: Boolean): Boolean {
+        if (!want) {
+            prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, false).apply()
+            runCatching { context.stopService(Intent(context, BubbleService::class.java)) }
+            return true
+        }
+        if (!Settings.canDrawOverlays(context)) return false
+        prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, true).apply()
+        if (prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false)) {
+            runCatching { context.startService(Intent(context, BubbleService::class.java)) }
+        }
+        return true
+    }
+
     /** The saved choice, and only when the app can actually honour it. */
     fun isOn(context: Context): Boolean =
         prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false) && canRun(context)
 
-    fun canRun(context: Context): Boolean = accessibilityOn(context) && Settings.canDrawOverlays(context)
+    fun canRun(context: Context): Boolean =
+        accessibilityOn(context) && Settings.canDrawOverlays(context) && overlayOn(context)
 
     /**
      * Turns the bubble on or off. Off is always honoured. On is honoured only when both gates are

@@ -807,6 +807,9 @@ class BubbleService : Service() {
     companion object {
         const val PREFS = "fishbot"
         const val KEY_BUBBLE_ON = "bubble_on"
+
+        /** «فوق التطبيقات»: the app's own choice, separate from the system permission. */
+        const val KEY_OVERLAY_ON = "overlay_on"
         const val KEY_X = "bubble_x"
         const val KEY_Y = "bubble_y"
         const val KEY_EXPANDED = "bubble_expanded"

@@ -497,7 +497,11 @@ class HomeActivity : Activity(), PageHost {
             ).apply { topMargin = dp(Rows.GAP_DP) }
         }
         val profile = GameProfiles.current().id
-        val overlay = android.provider.Settings.canDrawOverlays(this)
+        // The switch and the permission are separate: the cell is on only when both are, and a
+        // press with the switch on but the permission missing goes to the permission screen.
+        val overlayStored = com.fishbot.capture.BubbleControl.overlayOn(this)
+        val overlayPerm = android.provider.Settings.canDrawOverlays(this)
+        val overlay = overlayStored && overlayPerm
         val notif = notificationsOn()
         val bubble = com.fishbot.capture.BubbleControl.isOn(this)
         val auto = AutoRecord.autoEnabled(this)
@@ -561,12 +565,19 @@ class HomeActivity : Activity(), PageHost {
                     build()
                 }),
                 "فوق التطبيقات" to (overlay to {
-                    // A permission is not a switch: the tap asks the system, and the cell shows the
-                    // system's answer on the way back.
-                    if (!overlay) {
+                    if (overlayStored && !overlayPerm) {
+                        // It is on and the system is what is blocking it, so this press is the ask.
                         com.fishbot.capture.BubbleControl.askFor(
                             this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
                         )
+                    } else {
+                        val stored = com.fishbot.capture.BubbleControl.setOverlay(this, !overlayStored)
+                        if (!stored) {
+                            com.fishbot.capture.BubbleControl.askFor(
+                                this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
+                            )
+                        }
+                        build()
                     }
                 }),
                 "الاشعارات" to (notif to {
