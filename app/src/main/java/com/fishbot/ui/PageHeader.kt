@@ -30,16 +30,26 @@ class GoldBand(context: Context) : View(context) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var builtFor = -1
+    private var haze: Shader? = null
+    private var core: Shader? = null
 
     /** The light: a wide, soft, warm pool sitting above the top edge and spilling down. */
     private fun build(w: Int, h: Int) {
         val reach = h.coerceAtLeast(1).toFloat()
-        paint.shader = RadialGradient(
+        // Two passes: the haze that colours the whole band, and a warmer core behind the title.
+        // One radial alone read as a grey smear at the top of the page rather than his band.
+        haze = android.graphics.LinearGradient(
+            0f, 0f, 0f, reach,
+            intArrayOf(HAZE_TOP, HAZE_MID, Color.TRANSPARENT),
+            floatArrayOf(0f, 0.55f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        core = RadialGradient(
             w / 2f,
-            -reach * 0.55f,
-            reach * 1.55f,
-            intArrayOf(GOLD, GOLD_MID, Color.TRANSPARENT),
-            floatArrayOf(0f, 0.45f, 1f),
+            -reach * 0.35f,
+            reach * 1.25f,
+            intArrayOf(CORE, Color.TRANSPARENT),
+            floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
         )
         builtFor = w * 100000 + h
@@ -50,13 +60,17 @@ class GoldBand(context: Context) : View(context) {
         val h = height
         if (w <= 0 || h <= 0) return
         if (builtFor != w * 100000 + h) build(w, h)
+        paint.shader = haze
+        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        paint.shader = core
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
     }
 
     private companion object {
         /** The gold of his frames: a warm olive when it is this dim, not a yellow. */
-        const val GOLD = 0x8F8A6E2E.toInt()
-        const val GOLD_MID = 0x2E6E5A24
+        const val HAZE_TOP = 0xA37E6A28.toInt()
+        const val HAZE_MID = 0x4D6E5C22
+        const val CORE = 0x66C8A24A
     }
 }
 
@@ -74,7 +88,7 @@ object PageHeader {
     const val BAND_DP = 168
 
     /** Where the title block starts: below the back button, which is the page's top row. */
-    private const val TITLE_TOP_DP = FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP + 14
+    const val TITLE_TOP_DP = FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP + 14
 
     /**
      * @param action a label and a press for the page's own control, drawn at the left edge on the

@@ -1422,6 +1422,24 @@ class HomeActivity : Activity(), PageHost {
         host.removeView(door)
     }
 
+    /**
+     * The event's own page: «حدث 1» in his frame, opened by the row he taps.
+     *
+     * Built through the same shell as every other page, so it stands on home over the glass and
+     * closes by the shell's back button, the swipe and system back. The pill at the bottom is the
+     * only way a run starts from here, and it is his press.
+     */
+    fun openEventDetailPage(row: com.fishbot.store.EventRow) {
+        if (isFinishing) return
+        openOverHome(EVENT_DETAIL_TAG) {
+            com.fishbot.ui.EventDetailPage(this, row) {
+                closeOverHome(EVENT_DETAIL_TAG)
+                openEventId = null
+                pickRow(row)
+            }.view
+        }
+    }
+
     /** «الأحداث»: the log and the record control, over home. */
     fun openEventsListPage() {
         if (isFinishing) return
@@ -2727,11 +2745,9 @@ class HomeActivity : Activity(), PageHost {
             background = surface()
             setPadding(dp(14), dp(8), dp(14), dp(8))
             isClickable = true
-            // Tapping a row opens it. One at a time: opening another closes the one before it.
-            setOnClickListener {
-                openEventId = if (openEventId == row.id) null else row.id
-                build()
-            }
+            // Tapping a row opens the event's own page - the one he asked for and did not get:
+            // before this, the press only expanded the row in place and eventDetail() was dead code.
+            setOnClickListener { openEventDetailPage(row) }
             // The kit's own press: a soft scale down and a spring back, with the kit's haptic.
             com.iosfeel.IosMotion.applyPressEffect(this)
         }
@@ -3289,6 +3305,7 @@ class HomeActivity : Activity(), PageHost {
     }
 
     companion object {
+        const val EVENT_DETAIL_TAG = "event_detail"
         /** Render-harness only: opens the events list with its first row expanded. */
         @JvmField
         var forceList = -1

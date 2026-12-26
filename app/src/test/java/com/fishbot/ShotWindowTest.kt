@@ -142,6 +142,84 @@ class ShotWindowTest {
         activity.finish()
     }
 
+
+    /**
+     * The event's own page, in his frame's shape.
+     *
+     * The row is built here rather than taught, because a harness has no taught events; what it
+     * carries is the app's own data shape - step ids, actions, one fragile step, a last run that
+     * happened today - and the name is the ordinal the game itself shows («حدث 1»), which is what
+     * his own frame calls it. No invented descriptive name.
+     */
+    @Test
+    fun theEventDetailPage() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+
+        // Real pictures for the step thumbnails: a small bitmap each, written where a taught crop
+        // would be. A step row with no picture draws the placeholder, which is not what he is judging.
+        fun crop(name: String, tint: Int): String {
+            val f = File("/tmp/render/$name.png")
+            val b = Bitmap.createBitmap(100, 78, Bitmap.Config.ARGB_8888)
+            Canvas(b).drawColor(tint)
+            FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            return f.absolutePath
+        }
+        fun step(id: String, action: com.fishbot.record.StepAction, image: String?) =
+            com.fishbot.record.FlowStep(
+                id = id,
+                image = image,
+                action = action,
+                timeoutMs = 8000L,
+                fallback = com.fishbot.record.StepFallback.RETRY
+            )
+        val path = listOf(
+            step("p1", com.fishbot.record.StepAction.TAP, crop("step-p1", 0xFF3A4048.toInt())),
+            step("p2", com.fishbot.record.StepAction.TAP, crop("step-p2", 0xFF444B54.toInt())),
+            step("p3", com.fishbot.record.StepAction.WAIT, crop("step-p3", 0xFF4E5560.toInt()))
+        )
+        val play = (1..5).map {
+            step("g$it", com.fishbot.record.StepAction.TAP, crop("step-g$it", 0xFF3F464E.toInt()))
+        }
+        val row = com.fishbot.store.EventRow(
+            id = "ev-1",
+            name = "حدث 1",
+            names = listOf("حدث 1"),
+            path = path,
+            play = play,
+            pathNotes = listOf(
+                com.fishbot.record.StepNote("p2", "", true, 0.71f),
+                com.fishbot.record.StepNote("p3", "", false, 0.93f)
+            ),
+            updatedAt = System.currentTimeMillis(),
+            stopNote = ""
+        )
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        // His phone runs Arabic, so the frame is laid out right to left: the back button is on the
+        // right and the page's own control on the left, which is the rule he set. Without this the
+        // harness lays the page out left to right and the picture says the opposite of the app.
+        root.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        activity.openEventDetailPage(row)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "event-detail.png")
+        activity.finish()
+    }
+
     @Test
     fun theGalleryCornerWithGlass() {
         val app = RuntimeEnvironment.getApplication()
