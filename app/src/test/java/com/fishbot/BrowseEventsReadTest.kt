@@ -45,9 +45,22 @@ class BrowseEventsReadTest {
         while (page.readCountForTest < atLeast && System.currentTimeMillis() < deadline) Thread.sleep(10L)
     }
 
+    /**
+     * The page at the level that reads the events.
+     *
+     * The tree level lists accounts and doors; the events of an account are read at the account
+     * level, which is where the folder read happens now. The test opened the tree and asked it for a
+     * read it never does - so the read count stayed at zero and the test was the thing that was
+     * wrong, not the worker.
+     */
     private fun page(): BrowsePage {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val p = BrowsePage(Host(activity), null)
+        val args = Intent().putExtra(
+            BrowsePage.EXTRA_LEVEL, BrowsePage.LEVEL_ACCOUNT
+        ).putExtra(
+            BrowsePage.EXTRA_ACCOUNT, AccountStore.active(activity)
+        )
+        val p = BrowsePage(Host(activity), args)
         p.attach()
         return p
     }
@@ -57,10 +70,14 @@ class BrowseEventsReadTest {
         writeEvent("a.json")
         writeEvent("b.json")
         val p = page()
-        // The build asked for the events and got nothing: the read is on a worker.
-        assertEquals("the page's own build must not read the folder", 0, p.readCountForTest)
+        // The read is on a worker, and the worker can finish before this line runs - so the claim is
+        // where it ran, not how many had finished by the time the build returned.
         awaitRead(p, 1)
         assertEquals(1, p.readCountForTest)
+        assertTrue(
+            "the folder was read on «${p.lastReadThreadForTest}», which is the main thread",
+            p.lastReadThreadForTest != "main" && p.lastReadThreadForTest.isNotEmpty()
+        )
         // A second build with the folder unchanged reads nothing again.
         p.buildForTest()
         assertEquals("the same folder state is read once", 1, p.readCountForTest)

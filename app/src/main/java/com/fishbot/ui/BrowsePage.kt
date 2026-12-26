@@ -1177,8 +1177,14 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     var readCountForTest: Int = 0
         private set
 
+    /** The thread the last folder read ran on: the point of the worker is that it is not the main one. */
+    @Volatile
+    var lastReadThreadForTest: String = ""
+        private set
+
     /** The folder read itself: every file, parsed, newest name last, broken files skipped. */
     private fun readEvents(dir: File): List<JSONObject> {
+        lastReadThreadForTest = Thread.currentThread().name
         readCountForTest++
         val out = ArrayList<JSONObject>()
         dir.listFiles()?.sortedBy { it.name }?.forEach { file: File ->
