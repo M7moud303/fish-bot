@@ -125,6 +125,10 @@ object EventStore {
      * until he teaches it again: burning every run on a path that no longer matches is worse than
      * saying plainly that it needs him.
      */
+    /** Why an event is محل نظر, or "" when it is not. Read by the day report. */
+    fun reviewReason(context: Context, eventId: String): String =
+        read(context, eventId)?.optString("reviewReason").orEmpty()
+
     fun isBenched(context: Context, eventId: String): Boolean =
         consecutiveFailures(context, eventId) >= FAILS_TO_BENCH
 
