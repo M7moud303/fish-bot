@@ -654,6 +654,10 @@ class CaptureService : Service() {
     /** Long enough after a touch that the screen is settled and a change would be the game's own. */
     private val IDLE_GAP_MS = 1500L
 
+    /** How often a frame is processed while a run is live, and when nothing is running. */
+    private val RUN_FRAME_GAP_MS = 200L
+    private val IDLE_FRAME_GAP_MS = 1000L
+
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
         LiveStatus.onFrameSeen()
         // Both capture paths feed the recorder, so both must count. Counting only the accessibility
@@ -665,7 +669,13 @@ class CaptureService : Service() {
 
         val now = System.currentTimeMillis()
         val recordingDue = recording && now - lastRecordSave >= config.frameSaveEveryMs
-        if (!shot && now - lastSave < 1000 && !recordingDue) return
+        // A run needs to see the screen more than once a second. At a flat 1 Hz a 15s step timeout
+        // was fifteen looks, the dead-tap check compared a frame against one up to a second old, and
+        // a repeat step could not press faster than the gate itself. Idle, one frame a second is
+        // plenty - the gate is also what keeps the preview cheap when nothing is running.
+        val runLive = flowRunner != null || modeRunner != null
+        val gapMs = if (runLive) RUN_FRAME_GAP_MS else IDLE_FRAME_GAP_MS
+        if (!shot && now - lastSave < gapMs && !recordingDue) return
 
         val t0 = System.currentTimeMillis()
         try {

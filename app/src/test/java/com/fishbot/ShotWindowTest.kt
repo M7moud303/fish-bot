@@ -937,4 +937,66 @@ class ShotWindowTest {
         shot(root, "home-full.png")
         activity.finish()
     }
+
+    /**
+     * Home scrolled, so the three things that are invisible on a black page at rest can be seen.
+     *
+     * The band, the bottom fog zone and the 303 card's blur all need something passing under them:
+     * over empty black they are black on black, which is why he could not find them. This scrolls
+     * the page until a card is under the band and another sits in the bottom zone, with the pinned
+     * card over the moving list.
+     */
+    @Test
+    fun homeScrolled() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+
+        fun seed(id: String, name: String, pathSteps: Int, withImage: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                (0 until pathSteps).map { i ->
+                    com.fishbot.record.EventRecorder.Step(
+                        "$id-p$i",
+                        if (i < withImage) android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888) else null,
+                        1
+                    )
+                }
+            )
+        }
+        seed("scroll-one", "حدث كامل", 7, 7)
+        seed("scroll-two", "حدث نصه", 6, 3)
+
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        ShotWait.forCovers(root)
+        var scroll: android.widget.ScrollView? = null
+        fun find(v: View) {
+            if (scroll != null) return
+            if (v is android.widget.ScrollView) {
+                scroll = v
+                return
+            }
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+        }
+        find(root)
+        scroll?.scrollTo(0, 620)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        ShotWait.forCovers(root)
+        shot(root, "home-scrolled.png")
+        activity.finish()
+    }
 }

@@ -184,6 +184,8 @@ class HomeActivity : Activity(), PageHost {
         }
         val scroll = ScrollView(this)
         pageScroll = scroll
+        // No scrollbar: it draws a line down the right edge, and on this page the rule is no lines.
+        scroll.isVerticalScrollBarEnabled = false
         // This page's surfaces share one blurred capture of this scroll: the glass is installed here,
         // per page, which is also the switch that keeps it off every page that has not asked for it.
         PageGlass.install(scroll)
@@ -225,6 +227,15 @@ class HomeActivity : Activity(), PageHost {
             shell.addView(com.fishbot.ui.PageBands.title(this, getString(R.string.app_name)).apply {
                 elevation = 26f * d
             })
+            // The bottom fog zone every page over home carries. Home had none, so the last card ran to
+            // the screen's edge with nothing under it - the zone is part of the spec for every page.
+            shell.addView(com.fishbot.ui.PageBands.bottom(this).apply {
+                source = scroll
+                elevation = 24f * d
+            }, android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                (com.fishbot.ui.PageBands.BOTTOM_DP * d).toInt()
+            ).apply { gravity = android.view.Gravity.BOTTOM })
         }
         // The pinned card and its fog live in the deck's home slot, so they are created once the
         // page is in its window.
@@ -629,7 +640,8 @@ class HomeActivity : Activity(), PageHost {
                 })
             )
         )
-        bar.addView(hairline(vertical = false))
+        // No line between the two rows of cells either: the card is one surface, and the spacing
+        // says where one row ends. «مفيش خطوط ولا حدود في أي مكان».
         bar.addView(
             cells(
                 "الفقاعة العائمة" to (bubble to {
