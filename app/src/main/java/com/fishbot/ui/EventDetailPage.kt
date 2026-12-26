@@ -219,30 +219,25 @@ class EventDetailPage(
             gravity = Gravity.END
             setPadding(0, dp(4), 0, 0)
         })
-        // The bar under the run: a track and the part of it that finished clean. The share is the
-        // row's own numbers - the steps that are not marked fragile - so it reads as the run's
-        // state and not as a decoration.
-        val total = (row.path.size + row.play.size).coerceAtLeast(1)
-        val shaky = row.fragileCount.coerceAtMost(total)
-        val share = (total - shaky).toFloat() / total
+        // The bar under the run. It is drawn only when there is a run to describe, and it is full
+        // only when that run finished clean: a row that never ran drew a full bar before this, and a
+        // run that stopped on step five drew the same bar as one that ran through - both read to him
+        // as "it worked", which is the one thing this card must never say wrongly.
+        if (!ran) return card
+        val clean = row.stopNote.isBlank() && !row.benched
         val track = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(4)
             ).apply { topMargin = dp(14) }
             background = capsule(0x26FFFFFF)
         }
-        track.addView(View(activity).apply {
-            background = capsule(0xB3FFFFFF.toInt())
-            layoutParams = FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT).apply {
-                gravity = Gravity.START
-            }
-        })
-        track.post {
-            val child = track.getChildAt(0) ?: return@post
-            child.layoutParams = (child.layoutParams as FrameLayout.LayoutParams).apply {
-                width = (track.width * share).toInt()
-            }
-            child.requestLayout()
+        if (clean) {
+            track.addView(View(activity).apply {
+                background = capsule(0xB3FFFFFF.toInt())
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            })
         }
         card.addView(track)
         return card
