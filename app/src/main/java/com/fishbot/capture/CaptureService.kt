@@ -783,7 +783,10 @@ class CaptureService : Service() {
             if (flowTried) return
             flowTried = true
             // Try to settle the account from the screen before anything else. Unsure means stop.
-            if (!AccountStore.isConfirmed(this)) {
+            // This asks whether the account has ever been identified on screen, not whether one
+            // exists: removing the manual confirm row must not remove the check that the account
+            // the screen shows is the account it runs as.
+            if (!AccountStore.identityKnown(this)) {
                 val identified = AccountIdentity.resolve(this, bmp)
                 if (identified == null) {
                     // On the screen, not only in files/log.txt: the capture keeps running, the card
@@ -874,7 +877,7 @@ class CaptureService : Service() {
                 flow = flow,
                 state = FlowState(this),
                 monitorOnly = monitor,
-                accountConfirmed = AccountStore.isConfirmed(this),
+                accountConfirmed = AccountStore.identityKnown(this),
                 onlyEventId = null,
                 stopWhenQueueEmpty = oneRow != null,
                 onDirectFinished = {
@@ -973,8 +976,8 @@ class CaptureService : Service() {
                 endMode()
                 return
             }
-            if (!AccountStore.isConfirmed(this)) {
-                log("mode: الحساب مش متأكد — مش هبدأ المسار")
+            if (!AccountStore.identityKnown(this)) {
+                log("mode: الحساب مش معروف من الشاشة — مش هبدأ المسار")
                 ModeRun.report("الحساب مش متأكد — وقفت")
                 endMode()
                 return
@@ -1048,7 +1051,7 @@ class CaptureService : Service() {
             flow = Flow(emptyList()),
             state = FlowState(this),
             monitorOnly = TapGate.monitorOnly,
-            accountConfirmed = AccountStore.isConfirmed(this),
+            accountConfirmed = AccountStore.identityKnown(this),
             onlyEventId = null,
             directEvent = event,
             onDirectFinished = done,
