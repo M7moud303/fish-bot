@@ -513,8 +513,7 @@ class HomeActivity : Activity(), PageHost {
             // Nothing taught: the events list is empty, and the way to teach is the last row of
             // that list - so it is the one row here. Without it a fresh install has no way to start.
             root.addView(
-                Rows.action(
-                    this,
+                action(
                     "سجّل حدث جديد",
                     getString(R.string.home_action_teach_hint),
                     topMarginDp = Rows.GAP_DP
@@ -1171,14 +1170,30 @@ class HomeActivity : Activity(), PageHost {
      * to be finished before any other page is touched - so the frost is put on here, at the one
      * place home asks for its surfaces, and the other pages keep the material they have today.
      */
-    private fun surface(): android.graphics.drawable.Drawable = FrostCard(
-        Surface.row(this), Surface.ROW_RADIUS_DP * resources.displayMetrics.density
-    )
+    private fun surface(): android.graphics.drawable.Drawable =
+        Surface.glassCardBody(this, Surface.ROW_RADIUS_DP)
 
     /** The same frost at the card radius, for home's larger cards. */
-    private fun glassCard(): android.graphics.drawable.Drawable = FrostCard(
-        Surface.card(this), Surface.CARD_RADIUS_DP * resources.displayMetrics.density
-    )
+    private fun glassCard(): android.graphics.drawable.Drawable =
+        Surface.glassCardBody(this, Surface.CARD_RADIUS_DP)
+
+    /**
+     * One of home's action rows, in the card's material instead of the row's.
+     *
+     * The shared builder is left exactly as it is - every other page uses it, and he asked for home
+     * to be finished before anything else is touched. The row is built by it and then given home's
+     * body and frost, so the change cannot reach a page it was not meant for.
+     */
+    private fun action(
+        label: String,
+        subtitle: String? = null,
+        topMarginDp: Int = com.fishbot.ui.Rows.GAP_DP,
+        onClick: () -> Unit
+    ): LinearLayout {
+        val row = com.fishbot.ui.Rows.action(this, label, subtitle, topMarginDp, onClick)
+        row.background = Surface.glassCardBody(this, Surface.ROW_RADIUS_DP)
+        return row
+    }
 
     /** A control: one step lighter than a readout, so "this opens something" reads at a glance. */
     private fun control(): android.graphics.drawable.Drawable = Surface.control(this)
@@ -2262,8 +2277,7 @@ class HomeActivity : Activity(), PageHost {
             background = GoldHalo(resources.displayMetrics.density)
             clipChildren = false
         }
-        val button = Rows.action(
-            this,
+        val button = action(
             "سجّل حدث جديد",
             getString(R.string.home_action_teach_hint)
         ) { askRowName() }.apply {
@@ -2338,8 +2352,7 @@ class HomeActivity : Activity(), PageHost {
         // row carrying all three values, and its dialog walks through them one after another so a
         // single tap still reaches every value.
         card.addView(
-            Rows.action(
-                this,
+            action(
                 "مدة الضغط والسحب والعمق",
                 "${trimNumber(cfg.tapDurationMs.toDouble())} · " +
                     "${trimNumber(cfg.swipeDurationMs.toDouble())} مللي ثانية · " +
@@ -2356,11 +2369,11 @@ class HomeActivity : Activity(), PageHost {
         // and حد الصيد are fishing-only, so their rows are gone from this page. The keys and the
         // capture path that reads them are untouched - only the rows are removed.
 
-        card.addView(Rows.action(this, "سجل الحركة", "ملف في Download تنزله وتتبعتله") {
+        card.addView(action( "سجل الحركة", "ملف في Download تنزله وتتبعتله") {
             val where = runCatching { NavTrace.export(this) }.getOrElse { "مقدرتش أكتب الملف" }
             android.widget.Toast.makeText(this, "السجل اتحفظ في $where", android.widget.Toast.LENGTH_LONG).show()
         })
-        card.addView(Rows.action(this, "شارك سجل التشغيل", "ملف اليوم: الأحداث والنتايج والانهيارات") {
+        card.addView(action( "شارك سجل التشغيل", "ملف اليوم: الأحداث والنتايج والانهيارات") {
             // The report reads the whole ledger and two files per row: on this thread that is a
             // visible freeze on a tap. It is built on a worker; only the share sheet comes back.
             android.widget.Toast.makeText(this, "بجهّز الملف…", android.widget.Toast.LENGTH_SHORT).show()
@@ -2383,8 +2396,7 @@ class HomeActivity : Activity(), PageHost {
         // row saying the same thing somewhere else. Pressing it goes where both rows used to go.
         val a11yOn = com.fishbot.capture.BubbleControl.accessibilityOn(this)
         card.addView(
-            Rows.action(
-                this,
+            action(
                 "خدمة Accessibility",
                 if (a11yOn) "مفتوحة — البوت بيقرأ الشاشة" else "مقفولة — دوس تفتحها"
             ) {
@@ -2405,8 +2417,7 @@ class HomeActivity : Activity(), PageHost {
         // «محتاج إذن النظام». A gate the app needs and cannot point at is a gate it does not have.
         val overlayGranted = android.provider.Settings.canDrawOverlays(this)
         card.addView(
-            Rows.action(
-                this,
+            action(
                 "الظهور فوق التطبيقات",
                 if (overlayGranted) "مفتوح — الفقاعة تقدر تظهر فوق اللعبة" else "مقفول — دوس تفتحه"
             ) {

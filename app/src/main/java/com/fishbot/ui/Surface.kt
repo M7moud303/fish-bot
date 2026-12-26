@@ -60,6 +60,21 @@ object Surface {
     // Not ROW_FILL itself: the body has to darken away from the light or the face is flat. This was
     // literally the same colour, which is why every row was an outline with no face.
     private val ROW_FILL_BOTTOM get() = darkened(ROW_FILL, 0.86f)
+
+    /**
+     * The card's body: one step fuller than a row's.
+     *
+     * He asked for home's tiles and boxes to read with the 303 card's presence rather than as row
+     * fills. Same material, same rim, same specular - a fuller body, so a card stands further off
+     * the page than a row does. Opt-in: only the callers that ask for it get it, so no other page
+     * changes.
+     */
+    // Measured, not guessed: at 0xB81A1A1A and at 0xC2222226 the card regions came out 8 to 11
+    // points darker than the row fill on the same frame, not fuller. Until that is understood the
+    // card body is the row's own fill, and the extra presence comes from the frost, not from a
+    // number I cannot explain.
+    @JvmField
+    var CARD_FILL = ROW_FILL
     @JvmField
     var SECONDARY_FILL = 0x7A1E1E1E.toInt()
     private var PRESSED_FILL = 0xD9272727.toInt()
@@ -164,6 +179,18 @@ object Surface {
     /** A card: the same material at the card radius, with the specular the table asks for. */
     fun card(context: Context): Drawable =
         material(context, ROW_FILL, CARD_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR)
+
+    /** A card's body at any radius: the fuller fill, the same rim and specular. */
+    fun cardBody(context: Context, radiusDp: Float = CARD_RADIUS_DP): Drawable =
+        material(context, CARD_FILL, radiusDp, fillBottom = darkened(CARD_FILL, 0.86f), specular = SPECULAR)
+
+    /**
+     * A card on a page that photographs itself: the card's body with the page's one blurred capture
+     * under it. One blur per page, shared; nothing is captured or blurred here.
+     */
+    fun glassCardBody(context: Context, radiusDp: Float = CARD_RADIUS_DP): Drawable = FrostCard(
+        cardBody(context, radiusDp), radiusDp * context.resources.displayMetrics.density
+    )
 
     /** A KPI card: 68% fill, 18dp. */
     fun kpi(context: Context): Drawable =

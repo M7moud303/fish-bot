@@ -36,7 +36,10 @@ class FrostCard(
     private val clip = Path()
 
     /** How much of the blurred page shows through the card's own fill. */
-    private val frostAlpha = 235
+    // Measured: laid on as a normal layer, the capture under a card is darker than the page's own
+    // field, so the card came out 8 to 13 points darker than the row fill instead of fuller. Screened
+    // instead, the frost can only add light, which is what glass over a dark page actually does.
+    private val frostAlpha = 140
 
     override fun draw(canvas: Canvas) {
         val view = callback as? View
