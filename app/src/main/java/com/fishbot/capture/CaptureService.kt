@@ -142,6 +142,7 @@ class CaptureService : Service() {
         fun isBackdropWanted(): Boolean = backdropWanted
 
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
+        @Volatile var recording: Boolean = false
 
         /**
          * True while capture is paused. The MediaProjection, the VirtualDisplay and the
@@ -171,10 +172,22 @@ class CaptureService : Service() {
         /** Application context, kept so pause/resume can write the session statistics. */
         @Volatile private var appContext: Context? = null
 
+        /** How many frames recording mode has written since it was turned on. */
+        @Volatile var savedFrames: Int = 0
+
         /** Live measured callback rate and successful gallery-save rate. */
         @Volatile var fps: Double = 0.0
             private set
+        @Volatile var savedFps: Double = 0.0
+            private set
         private val captureTimes = ArrayDeque<Long>()
+        private val saveTimes = ArrayDeque<Long>()
+        @Volatile var frameSaveEveryMs: Long = 3000L
+            private set
+
+        /** How long the last recording save took, and how many were skipped because it was too slow. */
+        @Volatile private var lastSaveCostMs = 0L
+        @Volatile private var skippedSaves = 0L
         @Volatile private var activeService: CaptureService? = null
 
         /** Count ImageReader delivery callbacks in the rolling one-second window. */
@@ -195,11 +208,75 @@ class CaptureService : Service() {
             fps
         }
 
+        /** Rolling measured rate of successful saved frames; goes to zero after five quiet seconds. */
+        @JvmStatic
+        fun measuredSaveRate(now: Long = SystemClock.elapsedRealtime()): Double = synchronized(saveTimes) {
+            while (saveTimes.isNotEmpty() && now - saveTimes.peekFirst() > 5000L) saveTimes.removeFirst()
+            savedFps = if (saveTimes.size >= 2) {
+                val span = (saveTimes.peekLast() - saveTimes.peekFirst()).coerceAtLeast(1L)
+                (saveTimes.size - 1) * 1000.0 / span
+            } else 0.0
+            savedFps
+        }
 
+        private fun recordSavedFrame(now: Long) {
+            synchronized(saveTimes) {
+                saveTimes.addLast(now)
+                while (saveTimes.isNotEmpty() && now - saveTimes.peekFirst() > 5000L) saveTimes.removeFirst()
+                savedFps = if (saveTimes.size >= 2) {
+                    val span = (saveTimes.peekLast() - saveTimes.peekFirst()).coerceAtLeast(1L)
+                    (saveTimes.size - 1) * 1000.0 / span
+                } else 0.0
+            }
+        }
+
+        /** Store the selected interval and apply it to an active service immediately. */
+        @JvmStatic
+        fun setImageSaveInterval(context: Context, intervalMs: Long): Boolean {
+            if (!BotConfigLoader.setImageSaveInterval(context, intervalMs)) return false
+            frameSaveEveryMs = intervalMs
+            activeService?.let { service ->
+                service.config = service.config.copy(frameSaveEveryMs = intervalMs)
+                service.lastRecordSave = 0L
+            }
+            return true
+        }
+        /** Synchronizes a migrated default with an already-running capture service. */
+        @JvmStatic
+        fun applySaveIntervalFromConfig(context: Context) {
+            val interval = BotConfigLoader.load(context).frameSaveEveryMs
+                .takeIf { it in setOf(500L, 1000L, 2000L, 3000L, 5000L) } ?: 3000L
+            frameSaveEveryMs = interval
+            activeService?.let { service ->
+                service.config = service.config.copy(frameSaveEveryMs = interval)
+                service.lastRecordSave = 0L
+            }
+        }
 
         @Volatile var frameWidth: Int = 0
         @Volatile var frameHeight: Int = 0
         @Volatile var costMs: Long = 0L
+
+        /** Turns recording mode on and resets the saved-frame counter. */
+        @JvmStatic
+        fun startRecording() {
+            savedFrames = 0
+            synchronized(saveTimes) { saveTimes.clear(); savedFps = 0.0 }
+            recording = true
+        }
+
+        /** Turns recording mode off. Frames already saved stay in the gallery. */
+        @JvmStatic
+        fun stopRecording() {
+            recording = false
+        }
+
+        /** Flips recording mode and returns the new state. */
+        @JvmStatic
+        fun toggleRecording(): Boolean {
+            if (recording) stopRecording() else startRecording()
+            return recording
+        }
 
         /** Pauses capture: frames stop being processed, the projection stays alive. */
         @JvmStatic
@@ -253,6 +330,7 @@ class CaptureService : Service() {
     private var densityDpi = 160
 
     private var lastSave = 0L
+    private var lastRecordSave = 0L
 
     private var config: BotConfig = BotConfig()
     private var flowRunner: FlowRunner? = null
@@ -429,8 +507,11 @@ class CaptureService : Service() {
 
         densityDpi = (resources.displayMetrics.densityDpi / 2).coerceAtLeast(1)
         lastSave = 0L
+        lastRecordSave = 0L
         fps = 0.0
+        savedFps = 0.0
         synchronized(captureTimes) { captureTimes.clear() }
+        synchronized(saveTimes) { saveTimes.clear() }
         frameWidth = 0
         frameHeight = 0
         costMs = 0L
@@ -439,8 +520,9 @@ class CaptureService : Service() {
         // Autopilot as he left it: the switch writes the config now, and this is where the record
         // is read back, so the choice survives the process dying.
         autopilotEnabled = config.autopilot
+        frameSaveEveryMs = config.frameSaveEveryMs
         activeService = this
-        log("config: maxDepth=${config.maxDepth}")
+        log("config: maxDepth=${config.maxDepth} seats=${config.seats} frameSaveEveryMs=${config.frameSaveEveryMs}")
 
         try {
             buildDisplay(true)
@@ -602,7 +684,8 @@ class CaptureService : Service() {
         if (paused && !shot) return
 
         val now = System.currentTimeMillis()
-        if (!shot && now - lastSave < 1000) return
+        val recordingDue = recording && now - lastRecordSave >= config.frameSaveEveryMs
+        if (!shot && now - lastSave < 1000 && !recordingDue) return
 
         val t0 = System.currentTimeMillis()
         try {
@@ -635,7 +718,35 @@ class CaptureService : Service() {
             val cost = System.currentTimeMillis() - t0
             lastSave = now
 
-            if (shot) snapshotRequest = false
+            if (shot) {
+                snapshotRequest = false
+                if (saveFrame(bmp, now)) {
+                    savedFrames++
+                    recordSavedFrame(SystemClock.elapsedRealtime())
+                }
+            } else if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
+                // Recording has its own timer so a slow preview can never starve it.
+                // One save at a time, on this thread: nothing queues, so a rate the phone cannot
+                // hold shows up as a skipped picture, never as a backlog or a stalled capture. A
+                // save that took longer than the interval is the phone telling us it cannot hold
+                // this speed, so the next due one is skipped and counted instead of piling on.
+                if (lastSaveCostMs > config.frameSaveEveryMs) {
+                    // That frame only. The timer is advanced and the cost cleared, so the next due
+                    // save tries again: leaving both untouched made every later frame take this
+                    // branch, which is recording stopping for the rest of the session.
+                    skippedSaves++
+                    lastRecordSave = now
+                    lastSaveCostMs = 0L
+                } else {
+                    lastRecordSave = now
+                    val saveStart = System.currentTimeMillis()
+                    if (saveFrame(bmp, now)) {
+                        savedFrames++
+                        recordSavedFrame(SystemClock.elapsedRealtime())
+                    }
+                    lastSaveCostMs = System.currentTimeMillis() - saveStart
+                }
+            }
 
             if (!paused) {
                 val fpsNow = fps
@@ -1022,6 +1133,67 @@ class CaptureService : Service() {
 
     private fun loadStepTemplate(path: String): Bitmap? = FlowLoader.openImage(this, path)
 
+    private fun saveFrame(bmp: Bitmap, whenMs: Long): Boolean {
+        val d = Date(whenMs)
+        val day = dayFormat.format(d)
+        val name = timeFormat.format(d) + ".jpg"
+
+        if (Build.VERSION.SDK_INT >= 29) {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, name)
+                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "${FrameStore.RELATIVE_BASE}/$day")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            if (uri == null) {
+                noteError("مش قادر أحفظ في المعرض: MediaStore رجّع مسار فاضي")
+                return false
+            }
+            val ok = try {
+                contentResolver.openOutputStream(uri).use { out ->
+                    out != null && bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                }
+            } catch (e: Exception) {
+                noteError("الكتابة في المعرض فشلت: ${e.message}")
+                false
+            }
+            // A write that failed is not a picture: the pending entry is deleted as it stands. It
+            // used to be marked finished first and then deleted, which publishes a broken entry for
+            // as long as the delete takes, and leaves a visible one if the delete fails.
+            if (ok) {
+                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                try {
+                    contentResolver.update(uri, done, null, null)
+                } catch (e: Exception) {
+                    log("record: finish failed: ${e.message}")
+                }
+            } else {
+                try {
+                    contentResolver.delete(uri, null, null)
+                } catch (e: Exception) {
+                    // nothing else to do
+                }
+                return false
+            }
+            noteSaved(name)
+            return true
+        }
+
+        val dir = FrameStore.dayDir(this, day)
+        if (!dir.exists() && !dir.mkdirs()) {
+            noteError("مش قادر أعمل فولدر الصور: ${dir.absolutePath}")
+            return false
+        }
+        return try {
+            FileOutputStream(File(dir, name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            noteSaved(name)
+            true
+        } catch (e: Exception) {
+            noteError("كتابة الصورة فشلت: ${e.message}")
+            false
+        }
+    }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
@@ -1050,11 +1222,14 @@ class CaptureService : Service() {
         SessionStats.endSession(this)
         paused = false
         snapshotRequest = false
+        recording = false
         running = false
         AutoRecord.stopAndSave(this)
         status = "متوقف"
         fps = 0.0
+        savedFps = 0.0
         synchronized(captureTimes) { captureTimes.clear() }
+        synchronized(saveTimes) { saveTimes.clear() }
         modeRunner = null
         modeId = null
         ModeRun.finish()

@@ -138,6 +138,11 @@ class LayoutDumpTest {
 
     /** Opens a deck page and writes the same element-level dump for it. */
     private fun dumpDeckPage(activity: com.fishbot.ui.HomeActivity, name: String, index: Int, d: Float) {
+        if (index >= 3) {
+            activity.openGalleryPage()
+            org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+                .idleFor(java.time.Duration.ofMillis(1200))
+        }
         // The deck builds its second page from a post that the harness never drains, so ask for it
         // directly before reading: an empty slot is why the first attempts wrote home's tree.
         activity.buildEventsPageForTest()

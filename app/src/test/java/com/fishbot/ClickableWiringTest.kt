@@ -70,7 +70,7 @@ class ClickableWiringTest {
     )
 
     private fun settings(): View = laid(
-        Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create().get()
+        Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).create().get()
     )
 
     private fun browse(): View {
@@ -78,6 +78,10 @@ class ClickableWiringTest {
             .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowseActivity.LEVEL_TREE)
         return laid(Robolectric.buildActivity(com.fishbot.ui.BrowseActivity::class.java, i).create().get())
     }
+
+    private fun gallery(): View = laid(
+        Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).create().get()
+    )
 
     private fun name(v: View): String {
         if (v.id == View.NO_ID) return v.javaClass.simpleName
@@ -166,7 +170,9 @@ class ClickableWiringTest {
     @Test
     fun everyControlOnBrowseIsWired() = assertWired("browse", browse())
 
-    
+    @Test
+    fun everyControlOnGalleryIsWired() = assertWired("gallery", gallery())
+
     // ---- the two things a tree walk cannot see ---------------------------------------------------
 
     /**

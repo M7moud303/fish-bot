@@ -16,12 +16,13 @@ import android.view.View
 object Surface {
 
     /** The states the app can be in. Nothing draws a state it did not get from here. */
-    enum class State { REST, RUNNING, PAUSED, FAILURE }
+    enum class State { REST, RUNNING, RECORDING, PAUSED, FAILURE }
 
     /** The state the app is in right now, read from the capture service. */
     fun state(): State = when {
         !com.fishbot.capture.CaptureService.running -> State.REST
         com.fishbot.capture.CaptureService.paused -> State.PAUSED
+        com.fishbot.capture.CaptureService.recording -> State.RECORDING
         else -> State.RUNNING
     }
 
@@ -33,6 +34,7 @@ object Surface {
     fun stateColor(context: Context, state: State): Int = when (state) {
         State.REST -> com.iosfeel.IosColors.textSecondary(context)
         State.RUNNING -> com.iosfeel.IosColors.green(context)
+        State.RECORDING -> com.iosfeel.IosColors.green(context)
         State.PAUSED -> com.iosfeel.IosColors.ORANGE_DARK
         State.FAILURE -> com.iosfeel.IosColors.red(context)
     }
