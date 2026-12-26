@@ -191,6 +191,8 @@ object CardBlur {
     ) {
         var lastCaptureAt = 0L
         var hasCapture = false
+        /** One capture is queued for the next frame, so a fast scroll does not queue a hundred. */
+        var framePending = false
         /** Refreshes the capture once the page stops moving. */
         val settle = Runnable { refresh(this) }
     }
@@ -282,7 +284,14 @@ object CardBlur {
             // previous one, so a rebuild cannot stack them; the tree-observer listener beside it
             // could, and every dead card kept marking itself on every scroll.
             scrollHost.setOnScrollChangeListener { _, _, _, _, _ ->
-                holders.forEach { live -> markMoving(live) }
+                holders.forEach { live ->
+                    markMoving(live)
+                    // The card's glass is a picture of the page, so it has to be re-taken while the
+                    // page moves: holding the last capture until the scroll settles is the beat of
+                    // lag he sees between the card and the rows under it. One capture per frame,
+                    // not one per scroll event.
+                    requestFrameCapture(live)
+                }
             }
         }
         // First frame: the page is laid out, so the capture is worth taking.
@@ -298,6 +307,17 @@ object CardBlur {
     fun forceCapture(activity: Activity) {
         holders.toList().forEach { h ->
             if (h.card.get()?.context === activity) capture(h, force = true)
+        }
+    }
+
+    /** Re-takes the card's capture on the next frame, at most once per frame. */
+    private fun requestFrameCapture(holder: Holder) {
+        if (holder.framePending) return
+        val card = holder.card.get() ?: return
+        holder.framePending = true
+        card.postOnAnimation {
+            holder.framePending = false
+            capture(holder, force = false)
         }
     }
 
