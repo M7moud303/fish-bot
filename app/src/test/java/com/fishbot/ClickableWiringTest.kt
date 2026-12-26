@@ -70,7 +70,7 @@ class ClickableWiringTest {
     )
 
     private fun settings(): View = laid(
-        Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).create().get()
+        Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create().get()
     )
 
     private fun browse(): View {

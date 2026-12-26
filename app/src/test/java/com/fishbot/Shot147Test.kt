@@ -39,7 +39,7 @@ class Shot147Test {
 
     private fun settings(tag: String) {
         com.fishbot.ui.PageTransition.enabled = false
-        val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
         shot(a.window.decorView, Render.path("$tag-settings.png"))
     }
 
@@ -51,7 +51,7 @@ class Shot147Test {
         RuntimeEnvironment.getApplication()
             .getSharedPreferences("settings_page", android.content.Context.MODE_PRIVATE)
             .edit().putBoolean("advanced_open", true).commit()
-        val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
         shot(a.window.decorView, Render.path("v149-settings-advanced.png"))
     }
 
@@ -85,7 +85,7 @@ class Shot147Test {
     fun midSlide() {
         com.fishbot.ui.AppBackdrop.hue = 232f
         com.fishbot.ui.PageTransition.enabled = false
-        val a = Robolectric.buildActivity(com.fishbot.ui.MainActivity::class.java).setup().get()
+        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
         val page = a.findViewById<View>(com.fishbot.R.id.mainScrollView)
         page.translationX = -page.width * 0.55f
         shot(a.window.decorView, Render.path("v147-midslide.png"))

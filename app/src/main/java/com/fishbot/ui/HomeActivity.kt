@@ -1338,6 +1338,12 @@ class HomeActivity : Activity(), PageHost {
         openOverHome(EVENTS_LIST_TAG) { buildEventsListPage() }
     }
 
+    /** «الصور المسجلة»: the gallery, as its own window over home. */
+    fun openGalleryPage() {
+        if (isFinishing) return
+        startActivity(android.content.Intent(this, com.fishbot.ui.GalleryActivity::class.java))
+    }
+
     /** «الأحداث والأوضاع»: the tree, as its own window over home. */
     fun openTreePage() {
         if (isFinishing) return
