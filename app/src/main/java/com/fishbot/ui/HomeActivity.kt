@@ -3146,6 +3146,16 @@ class HomeActivity : Activity(), PageHost {
             Say.show(this, getString(R.string.msg_a11y_off))
             return false
         }
+        // The stop control he uses mid-game is the bubble, and without this permission it never
+        // appears: a session he cannot stop with his thumb is worse than one that did not start.
+        // It was warned about on the page and never gated the start.
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            Say.show(this, "الظهور فوق التطبيقات مش مفعّل — من غيره زرار الإيقاف مش هيظهر")
+            com.fishbot.capture.BubbleControl.askFor(
+                this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
+            )
+            return false
+        }
         if (SafetyGuard.safeMode(this)) {
             // Safe mode is cleared only by a check that actually passes, never by a tap alone.
             val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
