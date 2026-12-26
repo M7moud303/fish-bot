@@ -1389,7 +1389,18 @@ class HomeActivity : Activity(), PageHost {
         door.addView(page, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        door.addView(com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) })
+        val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
+        door.addView(back)
+        // A page that draws itself inside a WindowFrame wears the button on the window's corner,
+        // not the screen's: on the gallery it sat half outside the glass.
+        findWindowFrame(page)?.let {
+            val d = resources.displayMetrics.density
+            (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                lp.marginStart += (com.fishbot.ui.WindowFrame.Metrics.INSET_START * d).toInt()
+                lp.topMargin += (com.fishbot.ui.WindowFrame.Metrics.INSET_TOP * d).toInt()
+                back.layoutParams = lp
+            }
+        }
         // The window's own view, not the content area: content sits below the status bar, so a page
         // added there left the bar's strip showing black above the glass. The page's own chrome
         // clears the bar through FloatingBack.statusBarInset().
@@ -1397,6 +1408,14 @@ class HomeActivity : Activity(), PageHost {
         window.addView(door, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
+    }
+
+    /** The window a page draws itself in, if it has one. */
+    private fun findWindowFrame(v: android.view.View): com.fishbot.ui.WindowFrame? = when (v) {
+        is com.fishbot.ui.WindowFrame -> v
+        is android.view.ViewGroup -> (0 until v.childCount)
+            .firstNotNullOfOrNull { findWindowFrame(v.getChildAt(it)) }
+        else -> null
     }
 
     private fun closeOverHome(tag: String) {
