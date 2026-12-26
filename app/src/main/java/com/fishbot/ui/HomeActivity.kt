@@ -2117,7 +2117,10 @@ class HomeActivity : Activity(), PageHost {
         }
         for (row in rows) {
             val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+                // Horizontal, because the row is a press and its words side by side: as a vertical
+                // column the mark sat above the labels and the label column had no width.
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
                 background = android.graphics.drawable.GradientDrawable().apply {
                     cornerRadius = dp(18).toFloat()
                     setColor(0x0DFFFFFF)
