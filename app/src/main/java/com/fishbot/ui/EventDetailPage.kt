@@ -105,18 +105,20 @@ class EventDetailPage(
         // The title is the shell's, in the frosted band. The line under it belongs to the page.
         // «شغل الحدث»: the one action, pinned, gold, with the same pool of light the events page's
         // control has.
-        val wrap = FrameLayout(activity).apply { background = GoldHalo(d); clipChildren = false }
+        val wrap = FrameLayout(activity).apply { clipChildren = false }
         val pill = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER
-            background = clearPill()
+            // Its own body, like the record control on the events page: the locked slab, opaque, so
+            // a row passing under it cannot read through the words.
+            background = SlabFace(d, 28f, opaque = true)
             isClickable = row.pathTaught
             alpha = if (row.pathTaught) 1f else 0.45f
             setOnClickListener { if (row.pathTaught) onRun() }
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(PILL_DP)
-            ).apply { marginStart = dp(10); marginEnd = dp(10) }
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(PILL_DP)
+            ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         }
         pill.addView(TextView(activity).apply {
             text = "شغل الحدث"
@@ -176,14 +178,6 @@ class EventDetailPage(
                     gravity = Gravity.CENTER
                 })
             })
-            if (label != "خطوة هشة") {
-                card.addView(View(activity).apply {
-                    setBackgroundColor(0x1AFFFFFF)
-                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(56)).apply {
-                        gravity = Gravity.CENTER_VERTICAL
-                    }
-                })
-            }
         }
         cell(row.path.size, "خطوات المسار")
         cell(row.play.size, "خطوات اللعب")
@@ -231,6 +225,9 @@ class EventDetailPage(
         // as "it worked", which is the one thing this card must never say wrongly.
         if (!ran) return card
         val clean = row.stopNote.isBlank() && !row.benched
+        // A complete run carries no line at all. Full-width white under a row that is done reads as
+        // an underline and says nothing; the line is only there to show how far a run got.
+        if (clean) return card
         val track = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(4)
@@ -298,8 +295,11 @@ class EventDetailPage(
             IosTypography.apply(this, IosTypography.Style.BODY)
             typeface = Typeface.DEFAULT_BOLD
         })
+        body.addView(titleRow)
         if (note?.fragile == true) {
-            titleRow.addView(TextView(activity).apply {
+            // On its own line, under the name: in the row it sat on top of «الخطوة 2» instead of
+            // beside it, and a chip over the words it belongs to is worse than no chip.
+            body.addView(TextView(activity).apply {
                 text = "هش"
                 IosTypography.apply(this, IosTypography.Style.CAPTION)
                 setTextColor(0xFFE8D48A.toInt())
@@ -308,10 +308,9 @@ class EventDetailPage(
                 setPadding(dp(8), dp(2), dp(8), dp(2))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = dp(8) }
+                ).apply { topMargin = dp(4) }
             })
         }
-        body.addView(titleRow)
         body.addView(TextView(activity).apply {
             text = subtitle(step, note)
             IosTypography.apply(this, IosTypography.Style.CAPTION)
