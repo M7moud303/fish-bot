@@ -41,7 +41,7 @@ class FlowRunner(
      * Told about every attempt at a step, found or not: the score, the best score elsewhere, the
      * size that found it, the wait and what came of it. Nothing in the run reads the answer.
      */
-    private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String) -> Unit)? = null,
+    private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String, frames: Int, how: String) -> Unit)? = null,
     /**
      * Told the frame a step failed on, with the best placement that was on it: where the control
      * probably is, what it scored, and the frame itself. It is handed over rather than kept because
@@ -169,6 +169,16 @@ class FlowRunner(
     private var current: FlowEvent? = null
     private var stepIndex = 0
     private var stepStartedAt = 0L
+    /** Frames this step has been looked at since it started. */
+    private var stepFrames = 0
+
+    /** What the step asks for, in one word for the ledger. */
+    private fun howOf(step: FlowStep): String = when (step.action) {
+        StepAction.TAP -> "دوس"
+        StepAction.WAIT -> "استنى"
+        StepAction.FINISHED -> "خلص"
+        else -> step.action.name
+    }
     private var lastScanAt = 0L
     private var scanRound = 0
 
@@ -469,7 +479,10 @@ class FlowRunner(
             awaitingSelection = false
         }
         val step = step() ?: run { finishEvent(event); return }
-        if (stepStartedAt == 0L) stepStartedAt = nowMs
+        if (stepStartedAt == 0L) {
+            stepStartedAt = nowMs
+            stepFrames = 0
+        }
 
         val image = step.image
         if (image == null) {
@@ -488,6 +501,9 @@ class FlowRunner(
         // The chain's text route needs the words on the control, which the step carries from teach
         // time. A step taught where the tree had nothing carries "" and the route is skipped.
         labelForLook = step.label
+        // How many frames this step has been looked at: the ledger's «بكم فريم», which is the
+        // difference between a step that missed once and one that missed for two seconds.
+        stepFrames++
         val match = look(TemplateMatcher.Screen(screen), reference, mask, step.threshold)
         if (match != null) {
             onStepScore?.invoke(event.id, step.id, match.score)
@@ -496,7 +512,8 @@ class FlowRunner(
                 // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
                 // tree did. A flow that only ever reads "scaled" is one that will miss at another
                 // resolution, and now the log says so instead of it being a coin flip.
-                if (lastRoute.isEmpty()) "found" else "found:$lastRoute"
+                if (lastRoute.isEmpty()) "found" else "found:$lastRoute",
+                stepFrames, howOf(step)
             )
             val x = match.centerX * screenScale
             val y = match.centerY * screenScale
@@ -588,7 +605,8 @@ class FlowRunner(
                                 diff.changed == 0 -> "tap-no-change"
                                 atTap -> "tap-changed-where-tapped"
                                 else -> "tap-changed-elsewhere"
-                            }
+                            },
+                            stepFrames, howOf(step)
                         )
                         when {
                             diff.ok -> unchangedTaps = 0
@@ -660,7 +678,8 @@ class FlowRunner(
                 StepFallback.RETRY -> {
                     onAttempt?.invoke(
                         event.id, step.id, stepRetries + 1, near, step.threshold,
-                        nowMs - stepStartedAt, if (probeFailed) "unmeasured" else "timeout"
+                        nowMs - stepStartedAt, if (probeFailed) "unmeasured" else "timeout",
+                        stepFrames, howOf(step)
                     )
                     stepRetries++
                     if (stepRetries > MAX_STEP_RETRIES) {

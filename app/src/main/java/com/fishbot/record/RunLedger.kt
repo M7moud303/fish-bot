@@ -42,7 +42,9 @@ object RunLedger {
         match: Match?,
         threshold: Double,
         waitedMs: Long,
-        outcome: String
+        outcome: String,
+        frames: Int = -1,
+        how: String = ""
     ): String {
         val score = match?.score?.let { round(it) } ?: "-"
         val second = match?.runnerUp?.takeIf { it >= 0.0 }?.let { round(it) } ?: "-"
@@ -65,7 +67,9 @@ object RunLedger {
             "at=$at_",
             "threshold=${round(threshold)}",
             "waited=$waitedMs",
-            "outcome=${clean(outcome)}"
+            "outcome=${clean(outcome)}",
+            "frames=${if (frames < 0) "-" else frames}",
+            "how=${clean(how)}"
         ).joinToString(" ")
     }
 

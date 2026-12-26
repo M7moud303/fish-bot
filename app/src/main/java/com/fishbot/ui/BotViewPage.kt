@@ -150,16 +150,45 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         val when_ = fields["t"]?.toLongOrNull()?.let { ms ->
             java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(ms))
         } ?: "--:--:--"
+        // The headline: what happened, in one line. Everything the line carries - the score, the
+        // runner-up, the size that found it, where on the screen it was, how long it waited - is a
+        // tap away in the detail, which is the shape he asked for: «بكم فريم و امتي و ازاي و ف اي
+        // مكان و ايه الي كان موجود».
         val what = buildString {
             fields["event"]?.let { append(it) }
             fields["step"]?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
-            fields["attempt"]?.takeIf { it.isNotBlank() }?.let { append(" · محاولة ").append(it) }
-            fields["score"]?.takeIf { it != "-" }?.let { append(" · تطابق ").append(it) }
-            fields["at"]?.takeIf { it != "-" }?.let { append(" · عند ").append(it) }
             fields["outcome"]?.let { append(" · ").append(it) }
+        }.ifBlank { line }
+        val detail = buildString {
+            fun row(label: String, value: String?) {
+                if (value.isNullOrBlank() || value == "-") return
+                append(label).append(": ").append(value).append("\n")
+            }
+            row("الوقت", when_)
+            row("الحدث", fields["event"])
+            row("الخطوة", fields["step"])
+            row("المحاولة", fields["attempt"])
+            row("النتيجة", fields["outcome"])
+            row("الفريمات", fields["frames"])
+            row("الطريقة", fields["how"])
+            row("المكان", fields["at"])
+            row("التطابق", fields["score"])
+            row("أقرب منافس", fields["second"])
+            row("النسبة", fields["ratio"])
+            row("حجم القالب", fields["size"])
+            row("الحد", fields["threshold"])
+            row("الانتظار", fields["waited"]?.let { "$it مللي ثانية" })
         }.ifBlank { line }
         return TextView(context).apply {
             text = "$when_  $what"
+            isClickable = true
+            setOnClickListener {
+                android.app.AlertDialog.Builder(context)
+                    .setTitle("تفاصيل القراءة")
+                    .setMessage(detail)
+                    .setPositiveButton("تمام", null)
+                    .show()
+            }
             setTextColor(0xE6FFFFFF.toInt())
             gravity = Gravity.CENTER_VERTICAL
             textSize = 13f

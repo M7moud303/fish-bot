@@ -927,12 +927,12 @@ class CaptureService : Service() {
                 },
                 // The ledger was wired only on the mode runner, so the loop that actually runs -
                 // the autopilot - wrote nothing. It is the one place the numbers are worth having.
-                onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome ->
+                onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how ->
                     RunLedger.append(
                         this,
                         RunLedger.line(
                             System.currentTimeMillis(), eventId, stepId, attempt,
-                            match, threshold, waitedMs, outcome
+                            match, threshold, waitedMs, outcome, frames, how
                         )
                     )
                 },
@@ -1098,12 +1098,12 @@ class CaptureService : Service() {
                 }
             },
             // The ledger is written, never read: it is what makes a threshold arguable later.
-            onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome ->
+            onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how ->
                 RunLedger.append(
                     this,
                     RunLedger.line(
                         System.currentTimeMillis(), eventId, stepId, attempt,
-                        match, threshold, waitedMs, outcome
+                        match, threshold, waitedMs, outcome, frames, how
                     )
                 )
             },
