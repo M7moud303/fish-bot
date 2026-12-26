@@ -23,6 +23,11 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
     private val minFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity.toFloat()
     private var downX = 0f
     private var downY = 0f
+    // The raw pair: a MotionEvent's x/y are in the view's own coordinates, and this view is moving
+    // under the finger, so ev.x shrinks by exactly the distance already travelled and the page
+    // advanced at half the finger's speed. SheetDrag and BubbleService track rawX for this reason.
+    private var downRawX = 0f
+    private var downRawY = 0f
     private var downAt = 0L
     private var claiming = false
     private var dragging = false
@@ -32,13 +37,15 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
             MotionEvent.ACTION_DOWN -> {
                 downX = ev.x
                 downY = ev.y
+                downRawX = ev.rawX
+                downRawY = ev.rawY
                 downAt = System.currentTimeMillis()
                 claiming = true
                 dragging = false
             }
             MotionEvent.ACTION_MOVE -> if (claiming && !dragging) {
-                val dx = ev.x - downX
-                val dy = ev.y - downY
+                val dx = ev.rawX - downRawX
+                val dy = ev.rawY - downRawY
                 // The deck's own rule: sideways has to beat the slop and beat the vertical travel,
                 // or the list under the finger keeps the drag.
                 if (abs(dx) > slop * 2 && abs(dx) > abs(dy) * 1.5f) {
@@ -58,12 +65,12 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
         when (ev.actionMasked) {
             MotionEvent.ACTION_MOVE -> {
                 if (!dragging) return false
-                translationX = ev.x - downX
+                translationX = ev.rawX - downRawX
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!dragging) return false
-                val travel = ev.x - downX
+                val travel = ev.rawX - downRawX
                 val elapsed = (System.currentTimeMillis() - downAt).coerceAtLeast(1)
                 val speed = abs(travel) / elapsed * 1000f
                 if (abs(travel) > width * 0.5f || speed > minFling) {

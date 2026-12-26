@@ -126,6 +126,8 @@ class HomeActivity : Activity(), PageHost {
     private var eventsOpen = true
     /** Which event row is open. One at a time: opening another closes the one before it. */
     private var openEventId: String? = null
+    /** The row whose «امسح» has been pressed once and is waiting for the second press. */
+    private var deleteArmedFor: String? = null
     /** The one field behind the page. */
     private var field: AppBackdrop? = null
     /** The capsule's resting width, so the live word grows it and never moves what is below. */
@@ -1883,7 +1885,7 @@ class HomeActivity : Activity(), PageHost {
      * «اللي البوت شايفه» stands on home rather than replacing it: the page is added over the home
      * content, and its glass blurs that content instead of sitting on black.
      */
-    private fun showBotView() {
+    internal fun showBotView() {
         // The same door as «الأحداث»: a DoorFrame over home, so the swipe that takes one page away
         // takes this one away too. It used to be added straight to the content view, which is why
         // the gesture worked on one page and did nothing on the other.
@@ -2354,7 +2356,17 @@ class HomeActivity : Activity(), PageHost {
             openEventId = null
             teachRow(row)
         }
-        action("امسح", false) {
+        // Two presses, not one: «امسح» used to delete a taught event the first time it was touched,
+        // with no way back. The first press arms it and says so, the second removes it, and any
+        // other press in between disarms it.
+        action(if (deleteArmedFor == row.id) "متأكد؟ امسح" else "امسح", false) {
+            if (deleteArmedFor != row.id) {
+                deleteArmedFor = row.id
+                Say.show(this, "دوسة تانية تمسح «${row.name}»")
+                refresh()
+                return@action
+            }
+            deleteArmedFor = null
             EventRows.remove(this, row.id)
             openEventId = null
             refresh()

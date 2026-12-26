@@ -66,6 +66,15 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             // shadow on the text, never a band behind the whole title.
             setShadowLayer(22f, 0f, 0f, 0xE6000000.toInt())
             setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            // A pool of fog behind the letters, not just around them: the page is glass over home,
+            // and home's own switches sat right under these words and read through them. The fog
+            // is what the title stands on, so the words are the only thing there.
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                cornerRadius = dp(26).toFloat()
+                colors = intArrayOf(0x00000000, 0xCC000000.toInt(), 0xE6000000.toInt())
+                orientation = android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT
+            }
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(44)).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 // The title's top edge sits level with the floating button's bottom edge.
@@ -94,7 +103,12 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             text = "اللي قراه و امتى"
             setTextColor(0xCCFFFFFF.toInt())
             textSize = 13f
+            // Clear of the page's edge: the heading ran into it and its last word was clipped.
             setPadding(dp(6), 0, dp(6), dp(10))
+            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(10)
+                marginEnd = dp(10)
+            }
         }
         column.addView(heading)
 

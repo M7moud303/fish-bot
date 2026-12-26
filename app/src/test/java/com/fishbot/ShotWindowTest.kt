@@ -563,12 +563,19 @@ class ShotWindowTest {
         root.layout(0, 0, 1080, 1920)
         val host = activity.findViewById<android.view.ViewGroup>(android.R.id.content)
             ?: error("no content view to stand the page on")
-        val page = com.fishbot.ui.BotViewPage(activity) { }
-        page.standOn(host.getChildAt(0))
-        host.addView(page, android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-        ))
+        // Through the activity's own door, not built by hand: the shell that welds the glass and the
+        // back button into every page is part of what he is judging, and a page built straight onto
+        // the content view showed neither.
+        activity.showBotView()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        fun findBotView(v: android.view.View): com.fishbot.ui.BotViewPage? = when (v) {
+            is com.fishbot.ui.BotViewPage -> v
+            is android.view.ViewGroup -> (0 until v.childCount)
+                .firstNotNullOfOrNull { findBotView(v.getChildAt(it)) }
+            else -> null
+        }
+        val page = findBotView(root)
+            ?: error("the door did not put the bot page on the window")
         // refresh() rebuilds the rows, and a rebuild needs a measure before it needs a layout:
         // laying out without measuring left every new row at 0x0, which is exactly the "rows never
         // paint" this frame kept showing.
