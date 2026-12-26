@@ -1409,8 +1409,10 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openGalleryPage() {
         if (isFinishing) return
-        openOverHome(GALLERY_TAG) {
+        openOverHome(GALLERY_TAG) { host ->
             com.fishbot.ui.GalleryPage(this).apply {
+                // The glass blurs the page underneath: home, which is what this page stands on.
+                blurSource = host.getChildAt(0)
                 attach()
                 resume()
             }

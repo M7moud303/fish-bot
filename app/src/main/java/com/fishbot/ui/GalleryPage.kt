@@ -153,7 +153,9 @@ class GalleryPage(private val host: PageHost) :
         // The two edges fade here too, over the grid, so tiles slide under the bars instead of
         // being cut off at them.
         btnBack = findViewById(R.id.btnBackGallery)
-        Chrome.back(btnBack)
+        // The one floating button, not a chip: same place, same size, same material as the button
+        // on every other page. FloatingBack.style() is the layout-sourced path for exactly this.
+        FloatingBack.style(context, btnBack)
 
         // The way back is a control on the page first, and the pull on the window's chrome as well -
         // a gesture is never the only route out of a page. The page wears the same field and the same material as the rest.
