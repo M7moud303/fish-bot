@@ -69,6 +69,10 @@ object FloatingBack {
         // chevron is centred by construction, at every size the button takes.
         text = ""
         gravity = Gravity.CENTER
+        // One place, whatever the page: START is the right edge in a right-to-left button, and the
+        // button says so itself instead of inheriting its parent's direction. It was top-right on
+        // one page and top-left on the other for exactly that reason.
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
         foreground = Chevron(context)
         background = background(context)
         isClickable = true
@@ -77,11 +81,23 @@ object FloatingBack {
         layoutParams = layoutParams(context)
     }
 
+    /**
+     * The status bar's height, which a page over home has to clear.
+     *
+     * A page added to the window covers the bar's strip too - that is what makes the glass reach
+     * the top edge - so everything floating on it starts below the bar, and every page does it the
+     * same way instead of each one guessing a number.
+     */
+    fun statusBarInset(context: Context): Int {
+        val id = context.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) context.resources.getDimensionPixelSize(id) else 0
+    }
+
     fun layoutParams(context: Context): FrameLayout.LayoutParams {
         val d = context.resources.displayMetrics.density
         return FrameLayout.LayoutParams((SIZE_DP * d).toInt(), (SIZE_DP * d).toInt()).apply {
             marginStart = (MARGIN_START_DP * d).toInt()
-            topMargin = (MARGIN_TOP_DP * d).toInt()
+            topMargin = (MARGIN_TOP_DP * d).toInt() + statusBarInset(context)
             gravity = Gravity.TOP or Gravity.START
         }
     }
@@ -122,6 +138,7 @@ object FloatingBack {
     fun style(context: Context, view: TextView) {
         view.background = background(context)
         view.text = ""
+        view.layoutDirection = View.LAYOUT_DIRECTION_RTL
         view.foreground = Chevron(context)
         view.setTextColor(0xFFFFFFFF.toInt())
         val old = view.layoutParams

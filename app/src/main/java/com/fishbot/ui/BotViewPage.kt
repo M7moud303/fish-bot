@@ -29,7 +29,6 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
     private val density = resources.displayMetrics.density
     private fun dp(v: Int): Int = (v * density).toInt()
 
-    private lateinit var blur: BlurPageSurface
     private lateinit var reads: LinearLayout
     private lateinit var readsEmpty: TextView
 
@@ -44,10 +43,8 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         // «المفروض هيا واقفه علي شاشه الرئيسية»: this page is an overlay standing on home, so its
         // background is the glass blur of the page underneath - zero darkening tint, nothing
         // opaque. Until a source is attached it is the plain field.
-        blur = BlurPageSurface(context).apply {
-            layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
-        }
-        addView(blur)
+        // The glass and the back button belong to the door that holds this page, not to the page:
+        // one shell for every page over home.
         buildChrome()
         buildLive()
         buildReads()
@@ -55,8 +52,6 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
 
     /** The floating pair: the back button on one side, the title centred at the same level. */
     private fun buildChrome() {
-        // The app's one floating back button: same place, same size, same material everywhere.
-        addView(FloatingBack.button(context) { onBack?.invoke() })
 
         // «اعمل العنوان عادي من غير اي كارت و خليه عائم و خلي وراه ضباب و كبره شويه و خليه ف نص
         // الصفحه قريب من مستوي الزرار»: no card behind it. The fog is a soft pool of light drawn
@@ -74,7 +69,8 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             layoutParams = LayoutParams(LayoutParams.WRAP_CONTENT, dp(44)).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 // The title's top edge sits level with the floating button's bottom edge.
-                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP)
+                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP) +
+                    FloatingBack.statusBarInset(context)
             }
         }
         addView(title)
@@ -206,16 +202,14 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
     }
 
     /** The home content this page stands on: the glass blurs it. */
-    fun standOn(source: View) {
-        blur.source = source
-        (context as? android.app.Activity)?.let { a -> blur.post { blur.refresh(a) } }
-    }
+    /** Kept for the host: the door owns the glass, so the page has nothing to point at it. */
+    @Suppress("UNUSED_PARAMETER")
+    fun standOn(source: View) { }
 
     /** Publish the newest frame, or the empty state when the capture has not produced one. */
     fun refresh() {
         buildReads()
     }
 
-    /** Where the back button lives, so the page host can wire it. */
-    val backButton: View get() = getChildAt(2)
+
 }

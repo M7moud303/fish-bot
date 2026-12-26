@@ -1358,23 +1358,52 @@ class HomeActivity : Activity(), PageHost {
         if (host.findViewWithTag<android.view.View>(tag) != null) return
         val door = com.fishbot.ui.DoorFrame(this) { closeOverHome(tag) }
         door.tag = tag
-        door.addView(build(host), FrameLayout.LayoutParams(
+        // The shared shell: every page over home is built here, so every page gets the same glass
+        // standing on home, the same floating back button in the same place, and the same swipe
+        // away. A page cannot be added without them because there is no other way to add one.
+        val page = build(host)
+        val glass = com.fishbot.ui.BlurPageSurface(this).apply {
+            source = host.getChildAt(0)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            post { refresh(this@HomeActivity) }
+        }
+        door.addView(glass)
+        door.addView(page, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        host.addView(door, FrameLayout.LayoutParams(
+        door.addView(com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) })
+        // The window's own view, not the content area: content sits below the status bar, so a page
+        // added there left the bar's strip showing black above the glass. The page's own chrome
+        // clears the bar through FloatingBack.statusBarInset().
+        val window = window.decorView as? android.view.ViewGroup ?: host
+        window.addView(door, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
     }
 
     private fun closeOverHome(tag: String) {
-        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-        host.findViewWithTag<android.view.View>(tag)?.let { host.removeView(it) }
+        val window = window?.decorView as? android.view.ViewGroup
+        val host = window ?: findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val door = host.findViewWithTag<android.view.View>(tag) ?: return
+        // Let the page go before the view goes: the gallery installs a back callback on this
+        // activity's dispatcher and holds a two-thread pool, an image cache and a quarter-scale
+        // bitmap. Removing the view alone left all of it behind, and at equal priority the
+        // platform calls the most recently registered callback - so a closed gallery's dead
+        // callback shadowed home's own and back stopped working for the rest of the session.
+        if (door is android.view.ViewGroup) {
+            for (i in 0 until door.childCount) {
+                (door.getChildAt(i) as? com.fishbot.ui.GalleryPage)?.detach()
+            }
+        }
+        host.removeView(door)
     }
 
     /** «الأحداث»: the log and the record control, over home. */
     fun openEventsListPage() {
         if (isFinishing) return
-        openOverHome(EVENTS_LIST_TAG) { host -> buildEventsListPage(host.getChildAt(0)) }
+        openOverHome(EVENTS_LIST_TAG) { buildEventsListPage() }
     }
 
     /**
@@ -1852,33 +1881,23 @@ class HomeActivity : Activity(), PageHost {
         // The same door as «الأحداث»: a DoorFrame over home, so the swipe that takes one page away
         // takes this one away too. It used to be added straight to the content view, which is why
         // the gesture worked on one page and did nothing on the other.
-        openOverHome(BOT_VIEW_TAG) { host ->
-            com.fishbot.ui.BotViewPage(this) { closeOverHome(BOT_VIEW_TAG) }.apply {
-                // The blur stands on the home content, which is what the glass is a blur of.
-                standOn(host.getChildAt(0))
+        openOverHome(BOT_VIEW_TAG) {
+            com.fishbot.ui.BotViewPage(this).apply {
                 refresh()
                 post { refresh() }
             }
         }
     }
 
-    private fun buildEventsListPage(under: View? = null): android.widget.FrameLayout {
+    private fun buildEventsListPage(): android.widget.FrameLayout {
         val holder = android.widget.FrameLayout(this)
         holder.setBackgroundColor(0x00000000)
         // The same page as «اللي البوت شايفه»: a glass surface standing on home under everything,
         // the floating back button, a floating title, and the rows in a list of its own. Without
         // the surface the rows read as cards floating over home with no page holding them, which
         // is exactly what he saw.
-        val glass = com.fishbot.ui.BlurPageSurface(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-            )
-            // The glass blurs the page underneath: home, which is what this page stands on.
-            source = under
-            post { refresh(this@HomeActivity) }
-        }
-        holder.addView(glass)
-        holder.addView(com.fishbot.ui.FloatingBack.button(this) { closeOverHome(EVENTS_LIST_TAG) })
+        // The glass and the back button come from the door that holds this page - one shell, not
+        // one per page.
         holder.addView(TextView(this).apply {
             text = "الأحداث"
             setTextColor(0xFFFFFFFF.toInt())
@@ -1891,7 +1910,8 @@ class HomeActivity : Activity(), PageHost {
                 FrameLayout.LayoutParams.WRAP_CONTENT, dp(44)
             ).apply {
                 gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP)
+                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP) +
+                    FloatingBack.statusBarInset(this@HomeActivity)
             }
         })
         val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
@@ -2217,6 +2237,10 @@ class HomeActivity : Activity(), PageHost {
             // The list moves under the finger: a vertical drag inside the card scrolls the rows.
             isNestedScrollingEnabled = true
             overScrollMode = View.OVER_SCROLL_NEVER
+            // Room at the bottom for the fade band: without it the last row's last line sat under
+            // a fully opaque edge at the end of the scroll and could never be read.
+            setPadding(0, 0, 0, dp(34))
+            clipToPadding = false
             addView(list)
         })
         holder.addView(View(this).apply {
