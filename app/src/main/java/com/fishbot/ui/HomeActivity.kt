@@ -2251,7 +2251,9 @@ class HomeActivity : Activity(), PageHost {
             orientation = LinearLayout.VERTICAL
             // Below the floating title, and clear of the bottom fade.
             // Under the shell's band: the title lives in the band, so the list starts below it.
-            setPadding(dp(18), dp(com.fishbot.ui.PageBands.TOP_DP + 12), dp(18), dp(150))
+            // The list starts at the band's bottom edge now: the scroll is placed below the band, so
+            // a row can never travel behind the title. Only the page's own 12dp of air is left here.
+            setPadding(dp(18), dp(12), dp(18), dp(150))
         }
         column.addView(sectionLabel("الأحداث (${rows.size})").apply {
             setPadding(dp(4), 0, dp(4), dp(8))
@@ -2278,7 +2280,11 @@ class HomeActivity : Activity(), PageHost {
         holder.addView(scroll, android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
-        ))
+        ).apply {
+            // The band ends the content: the list's own top edge is the band's bottom edge, so
+            // nothing reads behind the title at rest or while scrolling.
+            topMargin = dp(com.fishbot.ui.PageBands.TOP_DP)
+        })
         // No title of its own: the shell draws it in the frosted band, so it cannot scroll away
         // with the list. The page used to draw one here, and that is the one he circled.
         // The floating control: the gold button in its own pool of light, pinned above the bottom.

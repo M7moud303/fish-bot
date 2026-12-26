@@ -174,11 +174,18 @@ object Surface {
     }
 
     fun row(context: Context): Drawable =
-        material(context, ROW_FILL, ROW_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR)
+        SlabFace(context.resources.displayMetrics.density, ROW_RADIUS_DP)
 
-    /** A card: the same material at the card radius, with the specular the table asks for. */
+    /**
+     * A card: the locked body at the card radius.
+     *
+     * The slab is now the app's one card material - the same four parts home was signed off with
+     * (lit top ramp, specular, a 3dp side along the bottom edge, a brighter top rim), dark metal,
+     * so a page that draws a card does not have to invent its own body. Gold stays the 303 card's
+     * own, and is not asked for here.
+     */
     fun card(context: Context): Drawable =
-        material(context, ROW_FILL, CARD_RADIUS_DP, fillBottom = ROW_FILL_BOTTOM, specular = SPECULAR)
+        SlabFace(context.resources.displayMetrics.density, CARD_RADIUS_DP)
 
     /** A card's body at any radius: the fuller fill, the same rim and specular. */
     fun cardBody(context: Context, radiusDp: Float = CARD_RADIUS_DP): Drawable =
