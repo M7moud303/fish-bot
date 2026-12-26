@@ -142,6 +142,9 @@ class GalleryPage(private val host: PageHost) :
     /** The window this page is drawn in: its chrome belongs inside it, not on the screen. */
     private var windowFrame: WindowFrame? = null
 
+    /** The selection bar: bottom of the page, over the grid, only while something is selected. */
+    private var selectionBar: android.view.ViewGroup? = null
+
     fun attach() {
         // The content first: the back gesture needs the page's own root, and a view looked up
         // before the layout is set is null. This page crashed on open because of that order.
@@ -163,6 +166,27 @@ class GalleryPage(private val host: PageHost) :
             setMargins((12 * dm).toInt(), (24 * dm).toInt(), (12 * dm).toInt(), (34 * dm).toInt())
         })
         moved.forEach { frame.content.addView(it) }
+        // The shell's back button is added before this page builds its window, so the shell could
+        // not know the page stands inside one: the circle ended up half outside the glass. The page
+        // knows, so it seats the button itself, by the same inset the shell uses elsewhere.
+        // Posted: the door adds its back button after it adds this page, so at attach time the
+        // button is not in the tree yet and the search found nothing.
+        post { runCatching {
+            var p: android.view.ViewParent? = parent
+            while (p != null) {
+                val v = p as? android.view.ViewGroup ?: break
+                val back = v.findViewWithTag<android.view.View>(com.fishbot.ui.FloatingBack.TAG)
+                if (back != null) {
+                    (back.layoutParams as? LayoutParams)?.let { lp ->
+                        lp.marginEnd += (WindowFrame.Metrics.INSET_START * dm).toInt()
+                        lp.topMargin += (WindowFrame.Metrics.INSET_TOP * dm).toInt()
+                        back.layoutParams = lp
+                    }
+                    break
+                }
+                p = v.parent
+            }
+        } }
         backUnregister = Back.install(host.activity) { closePage() }
         // The deck is the transition.
 
@@ -178,7 +202,10 @@ class GalleryPage(private val host: PageHost) :
         // so nothing that still looks for it has to change.
         // The grid draws. It was set GONE when the day sections were built over it, and when those
         // were reverted the grid stayed hidden - so the page counted nine pictures and drew none.
-        grid.visibility = View.VISIBLE
+        // The sections below draw the tiles; the grid is what they replaced. Leaving it visible put
+        // a second, unlabelled grid over the sections, and the day label sat behind it - which is
+        // exactly the empty band he saw above the first row.
+        grid.visibility = View.GONE
         val parent = grid.parent as? android.view.ViewGroup
         if (parent != null) {
             val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -190,9 +217,27 @@ class GalleryPage(private val host: PageHost) :
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT
                 ))
             }
-            parent.addView(scroll, parent.indexOfChild(grid) + 1, LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-            ))
+            // The grid's parent is a FrameLayout, not the page's LinearLayout: a LinearLayout
+            // params with weight 1 asked for a height of zero there, so the day sections were laid
+            // out at no height at all - the tiles he saw came from the grid underneath, and the day
+            // label had nowhere to be. The params have to match the parent that receives them.
+            val scrollParams = if (parent is android.widget.FrameLayout) {
+                android.widget.FrameLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT
+                )
+            } else {
+                LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+                )
+            }
+            parent.addView(scroll, parent.indexOfChild(grid) + 1, scrollParams)
+            // The title floats over the page, so nothing in the layout reserves its height: the
+            // sections started at the top of the window and the day label landed under the back
+            // circle. The same top space installFloatingTitle gives the grid.
+            val topSpace = ((58 + 108) * resources.displayMetrics.density).toInt()
+            scroll.setPadding(0, topSpace, 0, 0)
+            scroll.clipToPadding = false
             sections = column
         }
         Surface.applyTo(context, findViewById(R.id.galleryRoot))
@@ -213,12 +258,6 @@ class GalleryPage(private val host: PageHost) :
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ))
         surface.post { surface.refresh(host.activity) }
-        // The band his three frames share. Inside the window, not on the screen: added to the page
-        // it drew above the window's top edge, a gold strip floating outside the glass.
-        (windowFrame?.content ?: this).addView(com.fishbot.ui.GoldBand(context), 0, LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageHeader.BAND_DP * resources.displayMetrics.density).toInt()
-        ).apply { gravity = android.view.Gravity.TOP })
         AppBackdrop.install(host.activity)
         EdgeToEdge.setup(host.activity, findViewById(R.id.galleryRoot))
         // The deck owns the horizontal gesture on this page.
@@ -236,6 +275,34 @@ class GalleryPage(private val host: PageHost) :
         installFloatingPill(systemChip.text.toString()) { FrameStore.openInSystemGallery(host.activity) }
         installFloatingTitle()
         btnClearAll.setOnClickListener { confirmClearAll() }
+        // His frame has no chip over the content: the destructive controls live in one bar at the
+        // bottom, over the grid, and only while something is selected. The row was in the page's
+        // flow under the header - and with the header collapsed to a floating title, that row rode
+        // up to the top of the page and read as a chip floating over the band.
+        (tvSelectionCount.parent as? android.view.ViewGroup)?.let { row ->
+            row.removeAllViews()
+            val bar = android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                background = Surface.button(context)
+                setPadding((16 * resources.displayMetrics.density).toInt(), 0,
+                    (16 * resources.displayMetrics.density).toInt(), 0)
+                addView(tvSelectionCount)
+                addView(btnCancelSelection)
+                addView(btnDeleteSelected)
+                addView(btnClearAll)
+            }
+            selectionBar = bar
+            (windowFrame?.content ?: this).addView(bar, LayoutParams(
+                LayoutParams.MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()
+            ).apply {
+                gravity = android.view.Gravity.BOTTOM
+                marginStart = (16 * resources.displayMetrics.density).toInt()
+                marginEnd = (16 * resources.displayMetrics.density).toInt()
+                bottomMargin = (18 * resources.displayMetrics.density).toInt()
+            })
+        }
         btnDeleteSelected.setOnClickListener { deleteSelected() }
         btnCancelSelection.setOnClickListener { leaveSelectionMode() }
 
@@ -452,19 +519,25 @@ class GalleryPage(private val host: PageHost) :
         // 15dp of side padding, 8.8dp between tiles, three to a row: his own numbers.
         val side = px(15)
         val gap = (8.8f * d).toInt()
-        for ((label, list) in frames.groupBy { dayLabel(it.addedAt) }) {
-            column.addView(TextView(context).apply {
+        val grouped = frames.groupBy { dayLabel(it.addedAt) }
+        println("GALLERYSECTIONS groups=" + grouped.keys + " frames=" + frames.size)
+        for ((label, list) in grouped) {
+            val head = TextView(context).apply {
                 text = label
-                // His frames put the day label in gold on the right edge. Gravity.END alone put it
-                // on the left, because the column is laid out left to right: the label says its own
-                // direction so it lands where his does whatever the page's direction is.
-                setTextColor(com.fishbot.ui.PageHeader.GOLD_TEXT)
-                textSize = 12f
+                setTextColor(com.fishbot.ui.PageHeader.LABEL_TEXT)
+                textSize = 13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                // The label says its own direction: the column under it is laid out left to right,
+                // and Gravity.END there put the words on the left edge, against his frame.
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 textDirection = View.TEXT_DIRECTION_RTL
                 gravity = android.view.Gravity.START
                 setPadding(side, px(12), side, px(6))
-            })
+            }
+            column.addView(head, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ))
+            println("GALLERYSECTIONS label=" + label + " h=" + head.height + " w=" + head.width)
             var i = 0
             while (i < list.size) {
                 val row = LinearLayout(context).apply {
@@ -532,10 +605,14 @@ class GalleryPage(private val host: PageHost) :
     private fun updateSelectionUi() {
         val selecting = selected.isNotEmpty()
         tvSelectionCount.text = context.getString(R.string.gallery_selected_count, selected.size)
+        selectionBar?.visibility = if (selecting) View.VISIBLE else View.GONE
         tvSelectionCount.visibility = if (selecting) View.VISIBLE else View.GONE
         btnDeleteSelected.visibility = if (selecting) View.VISIBLE else View.GONE
         btnCancelSelection.visibility = if (selecting) View.VISIBLE else View.GONE
-        btnClearAll.visibility = if (frames.isNotEmpty() && !selecting) View.VISIBLE else View.GONE
+        // «مسح الكل» is destructive of everything, so it sits in the same bar and only while he is
+        // already handling pictures: a chip on the page that wipes the whole gallery in one press is
+        // the kind of control he asked not to have floating over the content.
+        btnClearAll.visibility = if (selecting) View.VISIBLE else View.GONE
     }
 
     private fun leaveSelectionMode() {

@@ -62,8 +62,12 @@ object FloatingBack {
         maxRadiusPx = radiusDp * context.resources.displayMetrics.density
     )
 
+    /** The tag the shell's button carries, so a page can find it and seat it inside its window. */
+    const val TAG = "floating-back"
+
     /** The button itself, placed by [layoutParams]. */
     fun button(context: Context, onBack: () -> Unit): TextView = TextView(context).apply {
+        tag = TAG
         // The chevron is drawn, not typed: the «‹» glyph carries the font's own side bearings and
         // sits high and right inside its box, so gravity CENTER still looked off-centre. A drawn
         // chevron is centred by construction, at every size the button takes.
@@ -96,9 +100,13 @@ object FloatingBack {
     fun layoutParams(context: Context): FrameLayout.LayoutParams {
         val d = context.resources.displayMetrics.density
         return FrameLayout.LayoutParams((SIZE_DP * d).toInt(), (SIZE_DP * d).toInt()).apply {
-            marginStart = (MARGIN_START_DP * d).toInt()
+            // The physical right edge, always. START meant the right edge only where the container
+            // happened to be laid out right to left; in a page whose root is left to right the same
+            // button landed on the left, and the gallery's own control then sat on top of it. The
+            // side he asked for is a side, not a direction.
+            marginEnd = (MARGIN_START_DP * d).toInt()
             topMargin = (MARGIN_TOP_DP * d).toInt() + statusBarInset(context)
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.RIGHT
         }
     }
 

@@ -305,8 +305,13 @@ class HomeActivity : Activity(), PageHost {
         // lets a page go (the gallery detaches itself there, and a page that is only removed leaves
         // its back callback on the dispatcher, shadowing home's own).
         val decor = window?.decorView as? android.view.ViewGroup ?: return false
-        for (tag in OVER_HOME_TAGS) {
-            if (decor.findViewWithTag<android.view.View>(tag) == null) continue
+        // The door that closes is the one on top, and on top means added last. Walking the tag list
+        // in its own order closed the wrong page when two stood: the event page is opened from a row
+        // on the events list, so both doors are in the decor, and back closed the list underneath
+        // while the page he was looking at stayed up. The order of a list must never decide this.
+        for (i in decor.childCount - 1 downTo 0) {
+            val tag = decor.getChildAt(i).tag as? String ?: continue
+            if (tag !in OVER_HOME_TAGS) continue
             closeOverHome(tag)
             return true
         }
@@ -1393,7 +1398,7 @@ class HomeActivity : Activity(), PageHost {
         findWindowFrame(page)?.let {
             val d = resources.displayMetrics.density
             (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.marginStart += (com.fishbot.ui.WindowFrame.Metrics.INSET_START * d).toInt()
+                lp.marginEnd += (com.fishbot.ui.WindowFrame.Metrics.INSET_START * d).toInt()
                 lp.topMargin += (com.fishbot.ui.WindowFrame.Metrics.INSET_TOP * d).toInt()
                 back.layoutParams = lp
             }

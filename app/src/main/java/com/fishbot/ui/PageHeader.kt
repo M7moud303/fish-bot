@@ -26,54 +26,6 @@ import android.widget.TextView
  * drawn under the floating title. A page that shows it and a page that does not is the only
  * difference between the two headers.
  */
-class GoldBand(context: Context) : View(context) {
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var builtFor = -1
-    private var haze: Shader? = null
-    private var core: Shader? = null
-
-    /** The light: a wide, soft, warm pool sitting above the top edge and spilling down. */
-    private fun build(w: Int, h: Int) {
-        val reach = h.coerceAtLeast(1).toFloat()
-        // Two passes: the haze that colours the whole band, and a warmer core behind the title.
-        // One radial alone read as a grey smear at the top of the page rather than his band.
-        haze = android.graphics.LinearGradient(
-            0f, 0f, 0f, reach,
-            intArrayOf(HAZE_TOP, HAZE_MID, Color.TRANSPARENT),
-            floatArrayOf(0f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        core = RadialGradient(
-            w / 2f,
-            -reach * 0.15f,
-            reach * 1.45f,
-            intArrayOf(CORE, Color.TRANSPARENT),
-            floatArrayOf(0f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        builtFor = w * 100000 + h
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        val w = width
-        val h = height
-        if (w <= 0 || h <= 0) return
-        if (builtFor != w * 100000 + h) build(w, h)
-        paint.shader = haze
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-        paint.shader = core
-        canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
-    }
-
-    private companion object {
-        /** The gold of his frames: a warm olive when it is this dim, not a yellow. */
-        const val HAZE_TOP = 0xA37E6A28.toInt()
-        const val HAZE_MID = 0x4D6E5C22
-        const val CORE = 0x66C8A24A
-    }
-}
-
 /**
  * The header every page over home wears: the band, the back button on the right, the page's own
  * action on the left at the same height, the title centred, and one grey line under it.
@@ -83,9 +35,6 @@ class GoldBand(context: Context) : View(context) {
  * edge. Nothing hangs over the content.
  */
 object PageHeader {
-
-    /** How tall the band is: it must die out before the first card, or it reads as a coloured card. */
-    const val BAND_DP = 200
 
     /** Where the title block starts: below the back button, which is the page's top row. */
     /**
@@ -109,10 +58,11 @@ object PageHeader {
         val d = context.resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
 
+        // No band. His correction: «الشغل دا جلاس شفاف كامل مفيهوش اي لون» - the warm light in his
+        // reference is what is behind the glass, not a colour painted on it. A painted band is
+        // exactly the colour laid on top that he ruled out, so the page has none and the glass over
+        // home is the whole of its background.
         val header = FrameLayout(context)
-        header.addView(GoldBand(context), FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, dp(BAND_DP)
-        ).apply { gravity = Gravity.TOP })
 
         if (onBack != null) header.addView(FloatingBack.button(context, onBack))
 
@@ -120,7 +70,7 @@ object PageHeader {
             header.addView(TextView(context).apply {
                 text = action.first
                 IosTypography.apply(this, IosTypography.Style.CAPTION)
-                setTextColor(GOLD_TEXT)
+                setTextColor(LABEL_TEXT)
                 gravity = Gravity.CENTER
                 background = FloatingBack.background(context)
                 isClickable = true
@@ -178,7 +128,7 @@ object PageHeader {
     fun section(context: Context, text: String): TextView = TextView(context).apply {
         this.text = text
         IosTypography.apply(this, IosTypography.Style.CAPTION)
-        setTextColor(GOLD_TEXT)
+        setTextColor(LABEL_TEXT)
         // His frames put the label on the right edge. Gravity alone did not: the column it is added
         // to is laid out left to right, so END was the left edge. The label says its own direction.
         layoutDirection = View.LAYOUT_DIRECTION_RTL
@@ -187,6 +137,9 @@ object PageHeader {
         setPadding(0, (14 * context.resources.displayMetrics.density).toInt(), 0, 0)
     }
 
-    /** His gold, on text: warm and a little dim, the same family as the band. */
-    const val GOLD_TEXT = 0xFFC8A94B.toInt()
+    /**
+     * A section label is neutral now: white, a little held back. Any colour here would be a colour
+     * the glass does not have, which is what he ruled out.
+     */
+    const val LABEL_TEXT = 0xFFEDEFF2.toInt()
 }

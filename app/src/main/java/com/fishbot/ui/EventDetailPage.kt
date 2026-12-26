@@ -100,7 +100,7 @@ class EventDetailPage(
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER
-            background = goldPill()
+            background = clearPill()
             isClickable = row.pathTaught
             alpha = if (row.pathTaught) 1f else 0.45f
             setOnClickListener { if (row.pathTaught) onRun() }
@@ -111,7 +111,7 @@ class EventDetailPage(
         pill.addView(TextView(activity).apply {
             text = "شغل الحدث"
             IosTypography.apply(this, IosTypography.Style.BODY)
-            setTextColor(0xFF1E1806.toInt())
+            setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(10), 0, dp(10), 0)
@@ -211,7 +211,8 @@ class EventDetailPage(
         // The gold line at the card's bottom edge: his frame has it on every last-run card, and it
         // is a rule of the card, not a progress reading we would have to invent.
         card.addView(View(activity).apply {
-            setBackgroundColor(0xFFC8A94B.toInt())
+            // A hairline, not gold: the card's bottom edge is glass, and a gold rule is a colour.
+            setBackgroundColor(0x33FFFFFF)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(2)
             ).apply { topMargin = dp(12) }
@@ -320,24 +321,21 @@ class EventDetailPage(
     }
 
 
-    /** The pill's own body: his gold, lit at the top and falling away at the bottom. */
-    private fun goldPill(): android.graphics.drawable.Drawable =
-        android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFFEBD07A.toInt(), 0xFFBE9A3F.toInt())
-        ).apply {
-            cornerRadius = dp(28).toFloat()
-        }
+    /**
+     * The pill is clear glass: the same body every button wears - the page's own capture under it,
+     * a lit top rim and a dark bottom one - with no fill of its own. «مفيهوش اي لون».
+     */
+    private fun clearPill(): android.graphics.drawable.Drawable = Surface.button(activity)
 
     /** A circle with a filled centre: the stop mark, drawn rather than typed. */
     private inner class StopMark : android.graphics.drawable.Drawable() {
         private val stroke = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
             style = android.graphics.Paint.Style.STROKE
             strokeWidth = 1.8f * d
-            color = 0xFF1E1806.toInt()
+            color = Color.WHITE
         }
         private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF1E1806.toInt()
+            color = Color.WHITE
         }
         override fun draw(canvas: android.graphics.Canvas) {
             val r = bounds
