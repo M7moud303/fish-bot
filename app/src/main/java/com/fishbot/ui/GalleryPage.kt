@@ -143,6 +143,22 @@ class GalleryPage(private val host: PageHost) :
         // The content first: the back gesture needs the page's own root, and a view looked up
         // before the layout is set is null. This page crashed on open because of that order.
         android.view.LayoutInflater.from(context).inflate(R.layout.activity_gallery, this, true)
+        // The window every other sub-page is drawn in: the 12dp inset, the 34dp corner, the fog at
+        // both edges and the day scrim live in WindowFrame and nowhere else. The gallery was the
+        // one page laid out edge to edge, so its tiles met the screen while every other page sat
+        // inside the glass. Its content moves into the window's own frame.
+        val frame = WindowFrame(context).apply {
+            day = runCatching {
+                com.fishbot.store.BotConfigLoader.load(context).theme == com.fishbot.store.BotConfig.THEME_DAY
+            }.getOrDefault(false)
+        }
+        val moved = (0 until childCount).map { getChildAt(it) }
+        moved.forEach { removeView(it) }
+        val dm = resources.displayMetrics.density
+        addView(frame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            setMargins((12 * dm).toInt(), (24 * dm).toInt(), (12 * dm).toInt(), (34 * dm).toInt())
+        })
+        moved.forEach { frame.content.addView(it) }
         backUnregister = Back.install(host.activity) { closePage() }
         // The deck is the transition.
 
