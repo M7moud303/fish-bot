@@ -22,7 +22,13 @@ import android.widget.TextView
  * The capture is throttled: a band is redrawn whenever the list under it moves, and photographing
  * the page on every frame of a scroll would cost more than the scroll itself.
  */
-class FrostBand(context: Context, private val scrim: Int, private val hairlineAt: Int) : View(context) {
+class FrostBand(
+    context: Context,
+    private val scrim: Int,
+    private val hairlineAt: Int,
+    /** Where in the band the darkness peaks: 0 at its top edge, 1 at its bottom edge. */
+    private val peakAt: Float = 0.62f
+) : View(context) {
 
     /** The view the band photographs: the page's own content. */
     var source: View? = null
@@ -47,14 +53,43 @@ class FrostBand(context: Context, private val scrim: Int, private val hairlineAt
     private var settle: Runnable? = null
 
     init {
-        scrimPaint.color = scrim
         setWillNotDraw(false)
+    }
+
+    /**
+     * The darkness, as a gradient rather than a fill.
+     *
+     * «المفروض مش تبقا معتمه كدا ... ولا حاده كدا»: a flat scrim the height of the band read as a
+     * black bar with a line under it. This is the same darkness, at its peak only where the title
+     * needs it, thinning to nothing at both ends of the band, so the band has no edge of its own -
+     * the page shows through and the boundary is the blur fading out.
+     */
+    private fun buildScrim(h: Float) {
+        val peak = Color.argb(
+            Color.alpha(scrim), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
+        )
+        val light = Color.argb(
+            (Color.alpha(scrim) * 0.45f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
+        )
+        val clear = Color.argb(0, Color.red(scrim), Color.green(scrim), Color.blue(scrim))
+        val stops: FloatArray
+        val colors: IntArray
+        if (peakAt >= 0.999f) {
+            // The bottom band: nothing at its top edge, darkest at the screen's own edge.
+            stops = floatArrayOf(0f, 1f)
+            colors = intArrayOf(clear, peak)
+        } else {
+            stops = floatArrayOf(0f, peakAt, 1f)
+            colors = intArrayOf(light, peak, clear)
+        }
+        scrimPaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, colors, stops, android.graphics.Shader.TileMode.CLAMP)
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
+        if (scrimPaint.shader == null) buildScrim(h.toFloat())
         val host = source
         val now = android.os.SystemClock.uptimeMillis()
         val moved = host != null && host is android.widget.ScrollView && host.scrollY != lastY
@@ -84,7 +119,9 @@ class FrostBand(context: Context, private val scrim: Int, private val hairlineAt
             canvas.drawBitmap(bmp, src, dst, paint)
         }
         canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
-        canvas.drawRect(0f, hairlineAt.toFloat() - 1f, w.toFloat(), hairlineAt.toFloat(), hairline)
+        if (hairlineAt > 0) {
+            canvas.drawRect(0f, hairlineAt.toFloat() - 1f, w.toFloat(), hairlineAt.toFloat(), hairline)
+        }
     }
 
     /**
@@ -127,13 +164,34 @@ class FrostBand(context: Context, private val scrim: Int, private val hairlineAt
  */
 object PageBands {
 
-    /** The top band's height: deep enough for a 26sp title to sit low in it with air above. */
-    const val TOP_DP = 132
+    /**
+     * The top band's height.
+     *
+     * «ولا كبيره بالشكل دا»: it was 132dp, which is 20% of a phone screen and read as a bar across
+     * the top. 96dp holds the title and the air above it and is a tenth of the screen.
+     */
+    const val TOP_DP = 96
     const val BOTTOM_DP = 84
 
-    fun top(context: Context): FrostBand = FrostBand(context, scrim = 0x8C000000.toInt(), hairlineAt = (TOP_DP * context.resources.displayMetrics.density).toInt())
+    /**
+     * The band's darkness: 30% at its peak, 13% at its top edge, nothing at its bottom edge.
+     *
+     * It used to be a flat 55% fill with a 1dp hairline under it, which is the black bar he rejected.
+     * There is no hairline now: the band ends where its blur and its gradient have faded out.
+     */
+    fun top(context: Context): FrostBand = FrostBand(
+        context,
+        scrim = 0x4D000000,
+        hairlineAt = 0,
+        peakAt = 0.62f
+    )
 
-    fun bottom(context: Context): FrostBand = FrostBand(context, scrim = 0x73000000.toInt(), hairlineAt = 0)
+    fun bottom(context: Context): FrostBand = FrostBand(
+        context,
+        scrim = 0x4D000000,
+        hairlineAt = 0,
+        peakAt = 1f
+    )
 
     /**
      * The title, sitting low in the band. It is drawn by the shell, not by the page, because a title
@@ -151,7 +209,7 @@ object PageBands {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = android.view.Gravity.TOP
-            topMargin = ((TOP_DP - 56) * context.resources.displayMetrics.density).toInt() +
+            topMargin = ((TOP_DP - 52) * context.resources.displayMetrics.density).toInt() +
                 FloatingBack.statusBarInset(context)
         }
     }
