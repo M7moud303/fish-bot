@@ -189,7 +189,7 @@ class HomeActivity : Activity(), PageHost {
         PageGlass.install(scroll)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(24), dp(18), dp(96))
+            setPadding(dp(18), dp(com.fishbot.ui.PageBands.TOP_DP + 8), dp(18), dp(96))
         }
         scroll.addView(root)
         val newDeck = PageDeck(this)
@@ -209,6 +209,23 @@ class HomeActivity : Activity(), PageHost {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         ))
         setContentView(shell)
+        // «الشريط الي فوق الكارت»: home wears the same band every page carries - 96dp, the blurred
+        // backdrop, the gradient scrim, no hairline - with the app's name as its title and no back
+        // button, because home has nothing above it. The list scrolls under it, and the 303 card
+        // starts below it (the page's own top padding clears it).
+        run {
+            val d = resources.displayMetrics.density
+            shell.addView(com.fishbot.ui.PageBands.top(this).apply {
+                source = scroll
+                elevation = 24f * d
+            }, android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
+            ).apply { gravity = android.view.Gravity.TOP })
+            shell.addView(com.fishbot.ui.PageBands.title(this, getString(R.string.app_name)).apply {
+                elevation = 26f * d
+            })
+        }
         // The pinned card and its fog live in the deck's home slot, so they are created once the
         // page is in its window.
         newDeck.post { pinCard() }
@@ -552,11 +569,17 @@ class HomeActivity : Activity(), PageHost {
         cellBlocked.clear()
         if (overlayStored && !overlayPerm) {
             cellBlocked["فوق التطبيقات"] = "محتاج إذن النظام"
+            // The bubble row and the overlay row are one permission seen twice. A bubble that is
+            // switched on but cannot draw over the game is not on, and a page that shows it on and
+            // says nothing is what left him with a switch that did nothing.
+            if (com.fishbot.capture.BubbleControl.isOn(this)) {
+                cellBlocked["الفقاعة العائمة"] = "محتاج إذن الظهور فوق التطبيقات"
+            }
         }
         if (notif && !notificationsOn()) {
             cellBlocked["الاشعارات"] = "إشعارات النظام مقفولة"
         }
-        val bubble = com.fishbot.capture.BubbleControl.isOn(this)
+        val bubble = com.fishbot.capture.BubbleControl.isOn(this) && overlayPerm
         val auto = AutoRecord.autoEnabled(this)
         val monitor = FlowPrefs.monitorOnly(this)
         // The service's flag is only loaded from config when the service starts, so at launch this
@@ -576,7 +599,8 @@ class HomeActivity : Activity(), PageHost {
                 )
             }
             specs.forEachIndexed { i, spec ->
-                if (i > 0) row.addView(hairline(vertical = true))
+                // No divider between cells: «مفيش خطوط ولا حدود في أي مكان» - a vertical line between
+                // two switches is a line, and the spacing already says where one cell ends.
                 row.addView(switchCell(spec.first, spec.second.first, spec.second.second))
             }
             return row
@@ -3122,12 +3146,14 @@ class HomeActivity : Activity(), PageHost {
     private fun renderStatus() {
         if (!::wordmark.isInitialized) return
         if (::countsRow.isInitialized) {
-            // A dash where nothing has been recorded yet: a zero there reads as a measurement, and
-            // nothing has been measured.
+            // Three counters, one shape: a number, or the same placeholder on all three. The photos
+            // counter used to sit on a dash while the other two said 0, which reads as a different
+            // kind of thing rather than as the same measurement not taken yet.
             val steps = rows.sumOf { it.path.size + it.play.size }
+            val photos = runCatching { com.fishbot.capture.FrameStore.count(this) }.getOrDefault(0)
             countValues[0]?.text = rows.size.toString()
             countValues[1]?.text = steps.toString()
-            countValues[2]?.text = "—"
+            countValues[2]?.text = photos.toString()
         }
         val lines = LiveStatus.lines()
         val flow = CaptureService.flowStatus

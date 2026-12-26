@@ -638,7 +638,11 @@ class GalleryPage(private val host: PageHost) :
         selectionBar?.visibility = if (frames.isNotEmpty()) View.VISIBLE else View.GONE
         // One material, not two nested ones: while nothing is selected the bar is only the chip it
         // holds, so it wears no background of its own; with a selection it becomes the bar.
-        selectionBar?.background = Surface.button(context)
+        //
+        // No rim, by his word for this page: this line set the button material back on every
+        // update, so the bar kept the one bright edge he circled even after the bar was built
+        // without it.
+        selectionBar?.background = floatingSurface()
         tvSelectionCount.visibility = if (selecting) View.VISIBLE else View.GONE
         btnDeleteSelected.visibility = if (selecting) View.VISIBLE else View.GONE
         btnCancelSelection.visibility = if (selecting) View.VISIBLE else View.GONE

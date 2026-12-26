@@ -855,4 +855,86 @@ class ShotWindowTest {
             activity.finish()
         }
     }
+
+    /**
+     * Home as one image: the whole scrollable page, from the top band to the last row of the
+     * advanced card.
+     *
+     * A viewport still leaves the rest of the page out of the picture, and what he is checking is
+     * the page, not the window it opens in. The decor is laid out at the content's own height
+     * instead of the phone's, so nothing is below the fold.
+     *
+     * The page is seeded through the real row path first - two taught events with pictures - so the
+     * counters and the tiles carry real numbers rather than an empty install's.
+     */
+    @Test
+    fun homeFullPage() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+
+        fun seed(id: String, name: String, pathSteps: Int, playSteps: Int, withImage: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                (0 until pathSteps).map { i ->
+                    com.fishbot.record.EventRecorder.Step(
+                        "$id-p$i",
+                        if (i < withImage) android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888) else null,
+                        1
+                    )
+                }
+            )
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PLAY,
+                (0 until playSteps).map { i ->
+                    com.fishbot.record.EventRecorder.Step(
+                        "$id-g$i",
+                        if (i < withImage) android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888) else null,
+                        1
+                    )
+                }
+            )
+        }
+        seed("full-one", "حدث كامل", 7, 5, 7)
+        seed("full-two", "حدث نصه", 6, 3, 3)
+        val coverBmp = android.graphics.Bitmap.createBitmap(240, 240, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(coverBmp).apply {
+            drawColor(0xFF2E4A3A.toInt())
+            drawCircle(120f, 120f, 70f, android.graphics.Paint().apply { color = 0xFFDDB75D.toInt() })
+        }
+        com.fishbot.record.EventCover.save(app, com.fishbot.store.AccountStore.active(app), "full-one", coverBmp)
+
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        ShotWait.forCovers(root)
+        var scroll: android.widget.ScrollView? = null
+        fun find(v: View) {
+            if (scroll != null) return
+            if (v is android.widget.ScrollView) {
+                scroll = v
+                return
+            }
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+        }
+        find(root)
+        val content = scroll?.getChildAt(0)?.height ?: 0
+        val full = (content + 240).coerceAtLeast(1920)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(full, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, full)
+        ShotWait.forCovers(root)
+        shot(root, "home-full.png")
+        activity.finish()
+    }
 }
