@@ -49,6 +49,48 @@ class ShotWindowTest {
     }
 
     @Test
+    fun theGalleryPage() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        // Frames to look at: the gallery's own page with nothing in it says nothing about its grid.
+        com.fishbot.ui.GalleryPage.previewFrames = (0 until 9).map { i ->
+            com.fishbot.capture.Frame(
+                android.net.Uri.parse("file:///tmp/render/gallery-frame-$i.jpg"),
+                "frame$i",
+                System.currentTimeMillis() - i * 3_600_000L
+            )
+        }
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        activity.openGalleryPage()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        // The list is loaded on a post: idle, then measure and lay out again, or the grid is still
+        // empty when the frame is drawn.
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "gallery-over-home.png")
+        com.fishbot.ui.GalleryPage.previewFrames = null
+        activity.finish()
+    }
+
+    @Test
     fun homeAtNight() {
         val app = RuntimeEnvironment.getApplication()
         if (AccountStore.count(app) == 0) AccountStore.add(app)
