@@ -49,6 +49,93 @@ class ShotWindowTest {
     }
 
     @Test
+    fun theLogPage() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        com.fishbot.record.RunLedger.append(
+            app,
+            com.fishbot.record.RunLedger.line(
+                at = System.currentTimeMillis() - 30_000,
+                event = "حدث كامل", step = "الخطوة ١", attempt = 1, match = null,
+                threshold = 0.86, waitedMs = 300, outcome = "اتلاقت"
+            )
+        )
+        var tries = 0
+        while (com.fishbot.record.RunLedger.read(app, 5).isEmpty() && tries < 40) {
+            Thread.sleep(50); tries++
+        }
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        activity.openEventsListPage()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "log-over-home.png")
+        activity.finish()
+    }
+
+    @Test
+    fun theEventsCardScrolled() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        fun seed(id: String, name: String, steps: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                (0 until steps).map { i ->
+                    com.fishbot.record.EventRecorder.Step("$id-step-$i", null, 1)
+                }
+            )
+        }
+        seed("scroll-a", "حدث كامل", 7)
+        seed("scroll-b", "حدث نصفه", 3)
+        seed("scroll-c", "حدث من غير مسار", 0)
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        // Every scroll view in the tree, the page's own first and the card's list after it.
+        val scrolls = ArrayList<android.widget.ScrollView>()
+        fun walk(v: View) {
+            if (v is android.widget.ScrollView) scrolls.add(v)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        println("SCROLLS=" + scrolls.size + " heights=" + scrolls.map { it.height } +
+            " ranges=" + scrolls.map { it.getChildAt(0)?.height })
+        val cardList = scrolls.lastOrNull { it.height > 0 }
+        cardList?.scrollTo(0, 40)
+        println("CARD_SCROLL scrollY=" + (cardList?.scrollY ?: -1) +
+            " canScroll=" + (cardList?.canScrollVertically(1) ?: false))
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "home-card-scrolled.png")
+        activity.finish()
+    }
+
+    @Test
     fun theGalleryPage() {
         val app = RuntimeEnvironment.getApplication()
         if (AccountStore.count(app) == 0) AccountStore.add(app)

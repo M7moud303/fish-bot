@@ -1250,15 +1250,15 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun installBottomFog() {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-        val page = getColor(dev.glasskit.R.color.bg)
+        // «الضباب اسود»: the fade graduates into black, not into the page's own colour.
         val band = bottomFog ?: View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(
-                    page,
-                    (page and 0x00FFFFFF) or 0xD9000000.toInt(),
-                    (page and 0x00FFFFFF) or 0x66000000,
-                    page and 0x00FFFFFF
+                    0xFF000000.toInt(),
+                    0xD9000000.toInt(),
+                    0x66000000,
+                    0x00000000
                 )
             )
             isClickable = false
@@ -1374,7 +1374,7 @@ class HomeActivity : Activity(), PageHost {
     /** «الأحداث»: the log and the record control, over home. */
     fun openEventsListPage() {
         if (isFinishing) return
-        openOverHome(EVENTS_LIST_TAG) { buildEventsListPage() }
+        openOverHome(EVENTS_LIST_TAG) { host -> buildEventsListPage(host.getChildAt(0)) }
     }
 
     /**
@@ -1862,17 +1862,43 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
-    private fun buildEventsListPage(): android.widget.FrameLayout {
+    private fun buildEventsListPage(under: View? = null): android.widget.FrameLayout {
         val holder = android.widget.FrameLayout(this)
-        // Transparent, like every other page that stands on home: it used to paint itself black,
-        // which is what showed as a black page arriving beside home during a drag.
         holder.setBackgroundColor(0x00000000)
-        // The one way out, in the same place and the same material as every other page.
+        // The same page as «اللي البوت شايفه»: a glass surface standing on home under everything,
+        // the floating back button, a floating title, and the rows in a list of its own. Without
+        // the surface the rows read as cards floating over home with no page holding them, which
+        // is exactly what he saw.
+        val glass = com.fishbot.ui.BlurPageSurface(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+            )
+            // The glass blurs the page underneath: home, which is what this page stands on.
+            source = under
+            post { refresh(this@HomeActivity) }
+        }
+        holder.addView(glass)
         holder.addView(com.fishbot.ui.FloatingBack.button(this) { closeOverHome(EVENTS_LIST_TAG) })
+        holder.addView(TextView(this).apply {
+            text = "الأحداث"
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setPadding(dp(16), 0, dp(16), 0)
+            setShadowLayer(22f, 0f, 0f, 0xE6000000.toInt())
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(44)
+            ).apply {
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                topMargin = dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP)
+            }
+        })
         val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(24), dp(18), dp(140))
+            // Below the floating title, and clear of the bottom fade.
+            setPadding(dp(18), dp(FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP + 44), dp(18), dp(140))
         }
         column.addView(sectionLabel("الأحداث (${rows.size})").apply {
             setPadding(dp(4), 0, dp(4), dp(8))
@@ -2177,17 +2203,33 @@ class HomeActivity : Activity(), PageHost {
             })
             list.addView(card)
         }
-        box.addView(ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        // The list, with the card's own bottom fade drawn over it: a short band that graduates into
+        // black, so the row under the fold dissolves instead of being cut by the card's edge.
+        val holder = FrameLayout(this)
+        holder.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        )
+        holder.addView(ScrollView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
             isVerticalScrollBarEnabled = false
-            // «قصير ومتدرج»: the row under the fold fades out instead of being cut by the card's
-            // edge. The platform's own fading edge is the same language as the card's fog bands.
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(dp(24))
+            // The list moves under the finger: a vertical drag inside the card scrolls the rows.
+            isNestedScrollingEnabled = true
+            overScrollMode = View.OVER_SCROLL_NEVER
             addView(list)
         })
+        holder.addView(View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0xFF000000.toInt(), 0xB3000000.toInt(), 0x00000000)
+            )
+            isClickable = false
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(26)
+            ).apply { gravity = Gravity.BOTTOM }
+        })
+        box.addView(holder)
         return box
     }
 
