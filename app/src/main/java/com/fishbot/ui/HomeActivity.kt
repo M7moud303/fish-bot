@@ -2133,20 +2133,44 @@ class HomeActivity : Activity(), PageHost {
             card.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
             ).apply { topMargin = dp(8) }
-            card.addView(TextView(this).apply {
-                text = row.name
-                setTextColor(0xFFFFFCF4.toInt())
-                textSize = 15f
-                setTypeface(typeface, Typeface.BOLD)
-                gravity = Gravity.END
-            })
-            card.addView(TextView(this).apply {
-                text = if (row.stopNote.isNotBlank()) row.stopNote else
-                    if (row.pathTaught) stepsLabel(row.path.size) else getString(R.string.home_row_no_path)
-                setTextColor(0xFF7E7E86.toInt())
+            // The press that runs the row. It went missing when the row was rebuilt as a card that
+            // opens the log, and without it a taught event cannot be started from home at all -
+            // which is what «no play mark for … on home, so nothing to press» was saying. It carries
+            // the row's name as its description, which is how it is found and how it is read aloud.
+            val run = TextView(this).apply {
+                text = "▶"
+                setTextColor(0xFFF7E3AE.toInt())
                 textSize = 13f
-                gravity = Gravity.END
-                setPadding(0, dp(2), 0, 0)
+                gravity = Gravity.CENTER
+                background = Surface.disc(this@HomeActivity, false)
+                contentDescription = row.name
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    marginEnd = dp(10)
+                }
+                setOnClickListener { pickRow(row) }
+            }
+            card.addView(run)
+            card.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@HomeActivity).apply {
+                    text = row.name
+                    setTextColor(0xFFFFFCF4.toInt())
+                    textSize = 15f
+                    setTypeface(typeface, Typeface.BOLD)
+                    gravity = Gravity.END
+                })
+                addView(TextView(this@HomeActivity).apply {
+                    text = if (row.stopNote.isNotBlank()) row.stopNote else
+                        if (row.pathTaught) stepsLabel(row.path.size) else getString(R.string.home_row_no_path)
+                    setTextColor(0xFF7E7E86.toInt())
+                    textSize = 13f
+                    gravity = Gravity.END
+                    setPadding(0, dp(2), 0, 0)
+                })
             })
             list.addView(card)
         }
