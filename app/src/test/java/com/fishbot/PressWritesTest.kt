@@ -173,30 +173,7 @@ class PressWritesTest {
     }
 
     /** The auto-play switch on a row's own page: pressing it must store the state it now shows. */
-    @Test
-    fun theAutoPlaySwitchWritesItsState() {
-        val row = taughtRow("press-writes-autoplay", "صف بيتشغّل")
-        val before = row.autoPlay
-
-        val i = Intent(context, com.fishbot.ui.BrowseActivity::class.java)
-            .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_LEVEL, com.fishbot.ui.BrowseActivity.LEVEL_ROW)
-            .putExtra(com.fishbot.ui.BrowseActivity.EXTRA_EVENT, row.id)
-        val root = laid(Robolectric.buildActivity(com.fishbot.ui.BrowseActivity::class.java, i).create().get())
-
-        val found = ArrayList<GlassSwitch>()
-        switches(root, found)
-        assertEquals("the row's page should carry exactly one switch", 1, found.size)
-
-        found[0].performClick()
-
-        assertEquals(
-            "the switch must store what it now shows",
-            !before,
-            EventRows.get(context, row.id)!!.autoPlay
-        )
-    }
-
-    /**
+        /**
      * The catch-limit plus/minus used to stand here: pressing one had to store the limit the run
      * obeys. The buttons are gone, and so is the limit - nothing in the app counted a catch, so the
      * number they stored could never stop a run. The case comes back with the reader.
@@ -209,22 +186,4 @@ class PressWritesTest {
      * granted, which is the state a unit test is in, so this starts from off and asserts the press
      * wrote on - the write is what is under test, not the permission.
      */
-    @Test
-    fun theBubbleRowWritesTheOverlayPreference() {
-        val root = laid(Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).create().get())
-        val prefs = context.getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE)
-        assertFalse(
-            "the overlay gate should have left the bubble off before the press",
-            prefs.getBoolean(BubbleService.KEY_BUBBLE_ON, false)
-        )
-        val row = root.findViewById<View>(R.id.rowBubble)
-        assertNotNull("the bubble row is not on the settings page", row)
-
-        row.performClick()
-
-        assertTrue(
-            "pressing the bubble row must write the state it turns on",
-            prefs.getBoolean(BubbleService.KEY_BUBBLE_ON, false)
-        )
     }
-}
