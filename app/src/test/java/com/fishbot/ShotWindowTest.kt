@@ -354,15 +354,10 @@ class ShotWindowTest {
     @Test
     fun theGalleryPage() {
         val app = RuntimeEnvironment.getApplication()
-        com.fishbot.ui.HomeActivity.forceShellColor = 0xFFF2F3F5.toInt()
-        com.fishbot.ui.AppBackdrop.forceColor = 0xFFF2F3F5.toInt()
         if (AccountStore.count(app) == 0) AccountStore.add(app)
         GameProfiles.load(app)
         com.fishbot.ui.PageTransition.enabled = false
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
-        // Frames to look at: the gallery's own page with nothing in it says nothing about its grid.
-        // Fixed instants and a fixed clock: the sections read «النهاردة» / «امبارح» / a date, and a
-        // fixture stamped from the wall clock is a different picture tomorrow.
         com.fishbot.ui.GalleryPage.clock = { 1798286400000L }
         com.fishbot.ui.GalleryPage.previewFrames = (0 until 9).map { i ->
             com.fishbot.capture.Frame(
@@ -371,31 +366,34 @@ class ShotWindowTest {
                 1798286400000L - i * 3_600_000L
             )
         }
-        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
-            .create().start().resume().get()
-        val root = activity.window.decorView
-        root.measure(
-            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
-        )
-        root.layout(0, 0, 1080, 1920)
-        activity.openGalleryPage()
-        root.measure(
-            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
-        )
-        root.layout(0, 0, 1080, 1920)
-        // The list is loaded on a post: idle, then measure and lay out again, or the grid is still
-        // empty when the frame is drawn.
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        root.measure(
-            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
-        )
-        root.layout(0, 0, 1080, 1920)
-        shot(root, "gallery-over-home.png")
+
+        // The same page at two washes, so he picks a number rather than a description. Everything
+        // else - band, tiles, bar - is identical between the two frames.
+        fun renderWash(wash: Float, file: String) {
+            com.fishbot.ui.HomeActivity.pageWash = wash
+            val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+                .create().start().resume().get()
+            val root = activity.window.decorView
+            fun lay() {
+                root.measure(
+                    View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+                )
+                root.layout(0, 0, 1080, 1920)
+            }
+            lay()
+            activity.openGalleryPage()
+            lay()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            lay()
+            shot(root, file)
+            activity.finish()
+        }
+
+        renderWash(0.04f, "gallery-wash-4.png")
+        renderWash(0.08f, "gallery-wash-8.png")
+        com.fishbot.ui.HomeActivity.pageWash = 0.06f
         com.fishbot.ui.GalleryPage.previewFrames = null
-        activity.finish()
     }
 
     @Test

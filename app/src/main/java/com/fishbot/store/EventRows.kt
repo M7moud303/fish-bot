@@ -49,8 +49,14 @@ data class EventRow(
     /** What the last run stopped on, in his words, or empty when the last run was fine. */
     val stopNote: String = ""
 ) {
-    val pathTaught: Boolean get() = path.isNotEmpty()
-    val playTaught: Boolean get() = play.isNotEmpty()
+    // Taught means a step the bot can actually see: a recovered draft has steps with no pictures,
+    // and running one would press nothing while the log called it a success.
+    val pathTaught: Boolean get() = path.any { !it.image.isNullOrBlank() }
+    val playTaught: Boolean get() = play.any { !it.image.isNullOrBlank() }
+
+    /** True when the only steps this side has are recovered draft steps. */
+    val pathDraftOnly: Boolean get() = path.isNotEmpty() && path.none { !it.image.isNullOrBlank() }
+    val playDraftOnly: Boolean get() = play.isNotEmpty() && play.none { !it.image.isNullOrBlank() }
     val fragileCount: Int get() = pathNotes.count { it.fragile } + playNotes.count { it.fragile }
     /**
      * The way in to this row, or null when he has not switched the row on.

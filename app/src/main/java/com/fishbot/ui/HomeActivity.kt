@@ -1483,6 +1483,15 @@ class HomeActivity : Activity(), PageHost {
             post { refresh(this@HomeActivity) }
         }
         door.addView(glass)
+        // «خلفيه شفافه»: over a black home a transparent page reads black, so the page carries a
+        // low white wash of its own - a lit pane, not a hole. No colour: white at low alpha.
+        val wash = android.view.View(this).apply {
+            setBackgroundColor(android.graphics.Color.argb((255 * pageWash).toInt(), 255, 255, 255))
+            elevation = 1f
+        }
+        door.addView(wash, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
         door.addView(page, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -3526,6 +3535,10 @@ class HomeActivity : Activity(), PageHost {
         const val EXTRA_START_CAPTURE = "home_start_capture"
 
         private const val REQUEST_PROJECTION = 51
+
+        /** The white wash every page over home wears: «خلفيه شفافه» over a black home. */
+        @JvmField
+        var pageWash: Float = 0.06f
 
         /** Render harness only: the shell's field colour. Null in the app, which is always black. */
         @JvmField

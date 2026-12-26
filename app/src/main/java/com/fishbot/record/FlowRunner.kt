@@ -251,6 +251,9 @@ class FlowRunner(
 
     private fun template(path: String): Bitmap? = templates.getOrPut(path) { loadTemplate(path) }
 
+    /** How many presses this run actually made. A run with none never counts as a success. */
+    private var presses = 0
+
     private fun step(): FlowStep? = current?.steps?.getOrNull(stepIndex)
 
     /**
@@ -410,6 +413,12 @@ class FlowRunner(
             // no failure streak change. It used to do all three, so a dry run left the bot
             // believing the day was finished and every event healthy, having pressed nothing.
             log("مراقبة: خلص ${event.name} — ولا حاجة اتسجلت")
+        } else if (presses == 0) {
+            // A run that pressed nothing is not a success, whatever the reason. A recovered teach
+            // whose steps have no pictures reaches here having tapped nothing, and calling that a
+            // working event is the worst thing this log can say.
+            log("خلص ${event.name} من غير أي دوسة — مش هتحسب نجاح")
+            status = "خلص من غير أي دوسة"
         } else {
             state.mark(event.id, FlowState.DONE)
             EventStore.noteSuccess(context, event.id)
@@ -512,8 +521,9 @@ class FlowRunner(
         var step = step() ?: run { finishEvent(event); return }
         // A step recovered from a cut-off teach has no picture: it cannot be matched, so the run
         // passes over it rather than counting it as a failure and benching the row.
-        var guard = 0
-        while (step.image.isNullOrBlank() && guard++ < 64) {
+        // The whole path, not the first 64 steps: a long recovered teach must not hand a
+        // picture-less step to the matcher as if it were real.
+        while (step.image.isNullOrBlank()) {
             advanceStep()
             step = step() ?: run { finishEvent(event); return }
         }
@@ -674,6 +684,7 @@ class FlowRunner(
                         return
                     }
                     if (tap(x, y)) {
+                        presses++
                         lastTapAt = nowMs
                         rememberTouch(screen)
                         actionTimes.addLast(nowMs)

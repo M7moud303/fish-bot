@@ -864,6 +864,10 @@ class CaptureService : Service() {
             if (picked.isNotBlank() && pickedRow == null) {
                 log("الحدث المختار مش موجود — رجعت للمسارات كلها")
                 BotConfigLoader.setRunEvent(this, "")
+            } else if (pickedRow != null && pickedRow.pathDraftOnly) {
+                // The teach was cut off before its pictures were cut, so the steps are taps with
+                // nothing to look for: the row says so instead of running and pressing nothing.
+                abortRun("الحدث ده اتعلم ناقص — صور الخطوات مش موجودة، علّمه تاني")
             } else if (pickedRow != null && !pickedRow.pathTaught) {
                 log("«${pickedRow.name}» لسه ماتعلمش مسار — مفيش حاجة تتشغل")
                 BotConfigLoader.setRunEvent(this, "")
