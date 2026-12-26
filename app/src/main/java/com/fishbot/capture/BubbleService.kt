@@ -810,6 +810,9 @@ class BubbleService : Service() {
 
         /** «فوق التطبيقات»: the app's own choice, separate from the system permission. */
         const val KEY_OVERLAY_ON = "overlay_on"
+
+        /** «الاشعارات»: whether the app may talk to him unprompted. The service notification is not this. */
+        const val KEY_SAY_ON = "say_on"
         const val KEY_X = "bubble_x"
         const val KEY_Y = "bubble_y"
         const val KEY_EXPANDED = "bubble_expanded"

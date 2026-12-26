@@ -223,9 +223,9 @@ class EventsSection(private val activity: Activity) {
         row.addView(column)
 
         val toggle = GlassSwitch(activity)
-        toggle.isChecked = FlowPrefs.monitorOnly(activity, profile.id, true)
+        toggle.isChecked = FlowPrefs.monitorOnly(activity)
         toggle.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
-        toggle.onCheckedChange { on -> FlowPrefs.setMonitorOnly(activity, profile.id, on) }
+        toggle.onCheckedChange { on -> FlowPrefs.setMonitorOnly(activity, on) }
         row.addView(toggle)
         return row
     }
@@ -244,7 +244,7 @@ class EventsSection(private val activity: Activity) {
             // The switch is the only writer of the autopilot: this button reads it and says what it
             // finds, instead of turning it on behind his back as a side effect of pressing play.
             val pilot = com.fishbot.store.BotConfigLoader.load(activity).autopilot
-            val monitor = FlowPrefs.monitorOnly(activity, profile.id, true)
+            val monitor = FlowPrefs.monitorOnly(activity)
             android.widget.Toast.makeText(
                 activity,
                 when {

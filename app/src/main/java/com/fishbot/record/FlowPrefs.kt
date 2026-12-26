@@ -71,10 +71,24 @@ object FlowPrefs {
         return Flow(ordered.filter { isEnabled(context, profile.id, it.id) })
     }
 
-    fun monitorOnly(context: Context, profileId: String, fallback: Boolean): Boolean =
-        prefs(context).getBoolean(key(profileId, "monitor"), fallback)
+    /**
+     * «مراقبة فقط», stored once for the whole app.
+     *
+     * It used to be stored per event profile while the cell read and wrote only the current one, so
+     * switching it on one profile left the others tapping - and six read sites each passed their own
+     * fallback, so what it meant depended on who asked. One key, one writer (the cell), and the value
+     * is written on first read so the store is always the record. The default is the safe side: a
+     * fresh install watches and does not tap.
+     */
+    private const val MONITOR_ONLY = "monitor_only_global"
 
-    fun setMonitorOnly(context: Context, profileId: String, on: Boolean) {
-        prefs(context).edit().putBoolean(key(profileId, "monitor"), on).apply()
+    fun monitorOnly(context: Context): Boolean {
+        val p = prefs(context)
+        if (!p.contains(MONITOR_ONLY)) p.edit().putBoolean(MONITOR_ONLY, true).apply()
+        return p.getBoolean(MONITOR_ONLY, true)
+    }
+
+    fun setMonitorOnly(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean(MONITOR_ONLY, on).apply()
     }
 }

@@ -798,7 +798,7 @@ class CaptureService : Service() {
                 log("الحساب اتأكد من الشاشة: ${AccountStore.activeLabel(this)}")
             }
             val profile = GameProfiles.current()
-            val monitor = FlowPrefs.monitorOnly(this, profile.id, true)
+            val monitor = FlowPrefs.monitorOnly(this)
             TapGate.monitorOnly = monitor
             TapGate.runActive = true
             // What day it is, read once at the start of the run: some of what the game does depends
@@ -922,7 +922,7 @@ class CaptureService : Service() {
             log("flow: ${flow.events.size} حدث، مراقبة=$monitor")
         }
         // A toggle flipped while the run is live applies on the next frame, not the next run.
-        TapGate.monitorOnly = FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
+        TapGate.monitorOnly = FlowPrefs.monitorOnly(this)
         val live = flowRunner
         if (live != null && live.isAborted) {
             TapGate.close(live.status)
@@ -989,7 +989,7 @@ class CaptureService : Service() {
             // monitor run presses nothing. His «مراقبة فقط» switch still governs the automatic path.
             TapGate.monitorOnly =
                 if (ModeRun.handStarted) false
-                else FlowPrefs.monitorOnly(this, GameProfiles.current().id, true)
+                else FlowPrefs.monitorOnly(this)
             TapGate.runActive = true
             runner = buildModeRunner(pathEvent) { afterPath(id) }
             modeRunner = runner

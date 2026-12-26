@@ -502,10 +502,12 @@ class HomeActivity : Activity(), PageHost {
         val overlayStored = com.fishbot.capture.BubbleControl.overlayOn(this)
         val overlayPerm = android.provider.Settings.canDrawOverlays(this)
         val overlay = overlayStored && overlayPerm
-        val notif = notificationsOn()
+        // «الاشعارات» is the app's own voice: the toasts and the standing lines. The capture
+        // notification is a foreground-service notification and stays whatever this says.
+        val notif = Say.enabled(this)
         val bubble = com.fishbot.capture.BubbleControl.isOn(this)
         val auto = AutoRecord.autoEnabled(this)
-        val monitor = FlowPrefs.monitorOnly(this, profile, true)
+        val monitor = FlowPrefs.monitorOnly(this)
         // The service's flag is only loaded from config when the service starts, so at launch this
         // cell drew OFF while the config said ON, and a tap wrote the value it already held. When
         // the service is not running the config is the truth.
@@ -519,7 +521,7 @@ class HomeActivity : Activity(), PageHost {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(66)
                 )
             }
             specs.forEachIndexed { i, spec ->
@@ -547,7 +549,7 @@ class HomeActivity : Activity(), PageHost {
                     build()
                 }),
                 "مراقبة فقط" to (monitor to {
-                    FlowPrefs.setMonitorOnly(this, profile, !monitor)
+                    FlowPrefs.setMonitorOnly(this, !monitor)
                     build()
                 })
             )
@@ -581,7 +583,8 @@ class HomeActivity : Activity(), PageHost {
                     }
                 }),
                 "الاشعارات" to (notif to {
-                    if (!notif) openNotificationSettings()
+                    Say.set(this, !notif)
+                    build()
                 })
             )
         )
@@ -664,11 +667,26 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** One cell of the switch bar: label above, switch under it, the whole cell pressable. */
+    /**
+     * What each cell governs, in his words where he has them. A switch that does not say what it
+     * turns off is the thing he called decorative, so every cell carries its own line.
+     */
+    private fun switchHint(label: String): String? = when (label) {
+        "أوتوبايليت" -> "البوت يدوس لوحده"
+        "تسجيل تلقائي" -> "يبدأ لما اللعبة تفتح"
+        "مراقبة فقط" -> "البوت يشوف ومش يدوس"
+        "الفقاعة العائمة" -> "دايرة تحكم عايمة"
+        "فوق التطبيقات" -> "الفقاعة تظهر فوق غيرها"
+        "الاشعارات" -> "رسايل التطبيق بس"
+        else -> null
+    }
+
     private fun switchCell(label: String, on: Boolean, onTap: () -> Unit): LinearLayout {
+        val hint = switchHint(label)
         val cell = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(0, dp(52), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, dp(if (hint == null) 52 else 66), 1f)
             isClickable = true
             isFocusable = true
             setOnClickListener { onTap() }
@@ -688,6 +706,17 @@ class HomeActivity : Activity(), PageHost {
             layoutParams = LinearLayout.LayoutParams(dp(42), dp(22)).apply { topMargin = dp(4) }
         }
         cell.addView(sw)
+        if (hint != null) {
+            cell.addView(TextView(this).apply {
+                text = hint
+                textSize = 7.5f
+                gravity = android.view.Gravity.CENTER
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setTextColor(getColor(dev.glasskit.R.color.muted))
+                setPadding(dp(2), dp(3), dp(2), 0)
+            })
+        }
         return cell
     }
 
