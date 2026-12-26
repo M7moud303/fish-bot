@@ -130,10 +130,20 @@ class BubbleService : Service() {
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.bubble_channel), NotificationManager.IMPORTANCE_LOW)
         )
+        // Its own text says tapping it opens the controls, and until now it had no content intent at
+        // all, so a tap did nothing. It opens the app, which is where the controls are.
+        val open = android.app.PendingIntent.getActivity(
+            this,
+            0,
+            android.content.Intent(this, com.fishbot.ui.HomeActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
         return Notification.Builder(this, CHANNEL)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(getString(R.string.bubble_notification))
             .setSmallIcon(android.R.drawable.presence_online)
+            .setContentIntent(open)
             .build()
     }
 

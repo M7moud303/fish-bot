@@ -154,6 +154,18 @@ class HomeActivity : Activity(), PageHost {
         // its own panels is open (see syncBackCallback), so with nothing open the system's own
         // predictive back takes the gesture and goes to the launcher, as it should.
         Crash.install(this)
+        // Android 13+ will not show a notification without this, and the capture session's
+        // notification is the stop control: without it a run can be started with nothing on screen
+        // to end it. Asked once, with the app's own sentence, never blocking anything.
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            Say.refuse(this, "محتاج إذن الإشعارات — من غيره زرار الإيقاف مش بيظهر")
+            runCatching {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            }
+        }
         val scroll = ScrollView(this)
         pageScroll = scroll
         // This page's surfaces share one blurred capture of this scroll: the glass is installed here,
@@ -3487,6 +3499,9 @@ class HomeActivity : Activity(), PageHost {
         const val EXTRA_START_CAPTURE = "home_start_capture"
 
         private const val REQUEST_PROJECTION = 51
+
+        /** POST_NOTIFICATIONS, asked once on Android 13+. */
+        private const val REQUEST_NOTIFICATIONS = 52
     }
 
     /**
