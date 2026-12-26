@@ -39,9 +39,13 @@ object ScreenFingerprint {
      * Names that mean the same event. The farm is called "مزرعة نارسيا" on one screen and
      * "مزرعة الإمبراطورية" on another; one event, one key, both labels resolving to it.
      */
-    private val ALIASES = mapOf(
+    // Both sides go through normalise() at construction: the lookup normalises the screen's words,
+    // and a table written by hand keeps its ta marbuta and its alef, so the key could never equal
+    // what the lookup produced and the alias was dead. One event is one key across two screens only
+    // if this actually resolves.
+    private val ALIASES: Map<String, String> = mapOf(
         "مزرعة الامبراطوريه" to "مزرعة نارسيا"
-    )
+    ).mapKeys { normalise(it.key) }.mapValues { normalise(it.value) }
 
     /** The key with any alias resolved to its one event. */
     fun canonical(raw: String): String {
