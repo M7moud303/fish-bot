@@ -139,6 +139,9 @@ class GalleryPage(private val host: PageHost) :
     /** Removes this page's back callback when the page goes away. */
     private var backUnregister: (() -> Unit)? = null
 
+    /** The window this page is drawn in: its chrome belongs inside it, not on the screen. */
+    private var windowFrame: WindowFrame? = null
+
     fun attach() {
         // The content first: the back gesture needs the page's own root, and a view looked up
         // before the layout is set is null. This page crashed on open because of that order.
@@ -152,6 +155,7 @@ class GalleryPage(private val host: PageHost) :
                 com.fishbot.store.BotConfigLoader.load(context).theme == com.fishbot.store.BotConfig.THEME_DAY
             }.getOrDefault(false)
         }
+        windowFrame = frame
         val moved = (0 until childCount).map { getChildAt(it) }
         moved.forEach { removeView(it) }
         val dm = resources.displayMetrics.density
@@ -209,6 +213,12 @@ class GalleryPage(private val host: PageHost) :
             android.view.ViewGroup.LayoutParams.MATCH_PARENT
         ))
         surface.post { surface.refresh(host.activity) }
+        // The band his three frames share. Inside the window, not on the screen: added to the page
+        // it drew above the window's top edge, a gold strip floating outside the glass.
+        (windowFrame?.content ?: this).addView(com.fishbot.ui.GoldBand(context), 0, LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageHeader.BAND_DP * resources.displayMetrics.density).toInt()
+        ).apply { gravity = android.view.Gravity.TOP })
         AppBackdrop.install(host.activity)
         EdgeToEdge.setup(host.activity, findViewById(R.id.galleryRoot))
         // The deck owns the horizontal gesture on this page.
@@ -266,37 +276,64 @@ class GalleryPage(private val host: PageHost) :
      * A control that floats over the page: the same button material as everything else, lifted off
      * the surface with a real cast shadow, in the corner the header chip used to occupy.
      */
+    /**
+     * The page's own control: «زرار المعرض ف نفس مستوي الزرار فوق عالشمال».
+     *
+     * His rule, and it is not the floating pill it used to be: the page's action belongs on the back
+     * button's row, at the other edge, at the same size and in the same material - one header row,
+     * nothing hanging over the content. It is a circle with a drawn mark, because a word here would
+     * be a chip and a chip is what he moved off the page.
+     */
     private fun installFloatingPill(label: String, action: () -> Unit) {
         val d = resources.displayMetrics.density
-        val pill = TextView(context).apply {
-            text = label
-            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
-            setTextColor(context.getColor(dev.glasskit.R.color.label))
-            background = Surface.button(context)
+        val control = TextView(context).apply {
+            text = ""
+            contentDescription = label
+            background = FloatingBack.background(context)
             gravity = android.view.Gravity.CENTER
-            setPadding((18 * d).toInt(), 0, (18 * d).toInt(), 0)
+            foreground = GalleryMark(context)
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
-            // The lift is real: an outline at the capsule's own radius, so the system's shadow
-            // follows the shape instead of a rectangle behind it.
-            elevation = 6 * d
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(v: android.view.View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, v.width, v.height, v.height / 2f)
-                }
-            }
             com.iosfeel.IosMotion.applyPressEffect(this, pressedScale = 0.96f)
         }
-        addView(pill, LayoutParams(
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, (40 * d).toInt()
+        (windowFrame?.content ?: this).addView(control, LayoutParams(
+            (FloatingBack.SIZE_DP * d).toInt(), (FloatingBack.SIZE_DP * d).toInt()
         ).apply {
-            // Below the header, not on the button line: on the button line it sat under the back
-            // circle and was clipped by it.
-            gravity = android.view.Gravity.TOP or android.view.Gravity.START
-            topMargin = ((58 + 108 + 10) * d).toInt()
-            marginStart = (16 * d).toInt()
+            // The physical left edge, on the back button's row. END was the wrong word for it: the
+            // window's content is laid out left to right, so END put this on the right and it landed
+            // under the back button - the opposite of «عالشمال». The row itself already starts below
+            // the window's top inset, so only the button's own margin is added here.
+            gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT
+            topMargin = (FloatingBack.MARGIN_TOP_DP * d).toInt() + FloatingBack.statusBarInset(context)
+            leftMargin = ((FloatingBack.MARGIN_START_DP + WindowFrame.Metrics.INSET_START) * d).toInt()
         })
+    }
+
+    /** A picture mark, drawn: a rounded frame with a disc in it, centred in the circle. */
+    private class GalleryMark(context: android.content.Context) : android.graphics.drawable.Drawable() {
+        private val d = context.resources.displayMetrics.density
+        private val frame = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeWidth = 1.8f * d
+            color = 0xFFFFFFFF.toInt()
+        }
+        private val dot = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+        }
+        override fun draw(canvas: android.graphics.Canvas) {
+            val b = bounds
+            val cx = b.exactCenterX()
+            val cy = b.exactCenterY()
+            val half = 7f * d
+            val r = android.graphics.RectF(cx - half, cy - half, cx + half, cy + half)
+            canvas.drawRoundRect(r, 2.2f * d, 2.2f * d, frame)
+            canvas.drawCircle(cx, cy, 2.2f * d, dot)
+        }
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
     }
 
     /**
@@ -418,9 +455,14 @@ class GalleryPage(private val host: PageHost) :
         for ((label, list) in frames.groupBy { dayLabel(it.addedAt) }) {
             column.addView(TextView(context).apply {
                 text = label
-                setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+                // His frames put the day label in gold on the right edge. Gravity.END alone put it
+                // on the left, because the column is laid out left to right: the label says its own
+                // direction so it lands where his does whatever the page's direction is.
+                setTextColor(com.fishbot.ui.PageHeader.GOLD_TEXT)
                 textSize = 12f
-                gravity = android.view.Gravity.END
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                textDirection = View.TEXT_DIRECTION_RTL
+                gravity = android.view.Gravity.START
                 setPadding(side, px(12), side, px(6))
             })
             var i = 0
