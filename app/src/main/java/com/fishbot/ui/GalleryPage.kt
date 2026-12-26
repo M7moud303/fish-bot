@@ -164,7 +164,9 @@ class GalleryPage(private val host: PageHost) :
         // The grid starts under the band and nothing else.
         val d = resources.displayMetrics.density
         val topSpace = ((com.fishbot.ui.PageBands.TOP_DP + 8) * d).toInt()
-        gridScroll?.setPadding(0, topSpace, 0, 0)
+        // The grid ends above the floating bar, which sits in the frosted zone.
+        val bottomSpace = ((com.fishbot.ui.PageBands.BOTTOM_DP + 14) * d).toInt()
+        gridScroll?.setPadding(0, topSpace, 0, bottomSpace)
     }
 
     /** A picture mark for the empty state: drawn, so it needs no asset and no colour. */
@@ -329,8 +331,16 @@ class GalleryPage(private val host: PageHost) :
                 addView(btnClearAll)
             }
             selectionBar = bar
+            // «خليه تحت بعرض الشاشه و يكون عائم»: one floating bar across the page, inside the
+            // frosted bottom zone, and the single action it carries fills it.
+            // The bar carries the material; the action inside it does not wear a second one.
+            btnClearAll.background = null
+            btnClearAll.layoutParams = android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, (44 * resources.displayMetrics.density).toInt()
+            )
+            btnClearAll.gravity = android.view.Gravity.CENTER
             (windowFrame?.content ?: this).addView(bar, LayoutParams(
-                LayoutParams.WRAP_CONTENT, (56 * resources.displayMetrics.density).toInt()
+                LayoutParams.MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()
             ).apply {
                 gravity = android.view.Gravity.BOTTOM
                 marginStart = (16 * resources.displayMetrics.density).toInt()
@@ -609,14 +619,14 @@ class GalleryPage(private val host: PageHost) :
         selectionBar?.visibility = if (frames.isNotEmpty()) View.VISIBLE else View.GONE
         // One material, not two nested ones: while nothing is selected the bar is only the chip it
         // holds, so it wears no background of its own; with a selection it becomes the bar.
-        selectionBar?.background = if (selecting) Surface.button(context) else null
+        selectionBar?.background = Surface.button(context)
         tvSelectionCount.visibility = if (selecting) View.VISIBLE else View.GONE
         btnDeleteSelected.visibility = if (selecting) View.VISIBLE else View.GONE
         btnCancelSelection.visibility = if (selecting) View.VISIBLE else View.GONE
         // «مسح الكل» is destructive of everything, so it sits in the same bar and only while he is
         // already handling pictures: a chip on the page that wipes the whole gallery in one press is
         // the kind of control he asked not to have floating over the content.
-        btnClearAll.visibility = if (frames.isNotEmpty()) View.VISIBLE else View.GONE
+        btnClearAll.visibility = if (frames.isNotEmpty() && !selecting) View.VISIBLE else View.GONE
     }
 
     private fun leaveSelectionMode() {

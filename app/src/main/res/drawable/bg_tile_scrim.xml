@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The scrim under a tile's time: a soft dark gradient at the tile's lower edge, colourless of its
+  own, so the hour is readable over a white screenshot. His correction, after the populated gallery
+  frame: the time sat straight on the picture.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:startColor="#00000000"
+        android:centerColor="#59000000"
+        android:endColor="#A6000000"
+        android:type="linear" />
+</shape>

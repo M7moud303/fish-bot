@@ -92,6 +92,16 @@ class WindowFrame(context: Context) : FrameLayout(context) {
     /** Whether this window draws its rim. Pages over home do not: he asked for no edges on them. */
     var showRim = true
 
+    /**
+     * Whether the window paints its own face at all.
+     *
+     * «الغي الخلفيه خالص و ارجع حطها زجاج بلور»: a page over home is glass, so what is behind it
+     * shows through blurred. The 45% night tint was a sheet of its own laid over the glass, which is
+     * the dark panel he kept seeing behind the grid. Off for every page over home; the window still
+     * has its glass, its refraction and its shadow.
+     */
+    var showFace = true
+
     private val face = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val fog = FogBand(context)
@@ -127,7 +137,7 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         // to carry, the page read as a slate panel with home nowhere in it. Day is 74% white, the
         // lightest the face goes, because below that the text on it stops being readable.
         face.color = if (day) Color.argb(0xBD, 0xF3, 0xF4, 0xF6) else Color.argb(0x73, 0x2C, 0x31, 0x3A)
-        canvas.drawRoundRect(0f, 0f, w, h, dp(Metrics.RADIUS), dp(Metrics.RADIUS), face)
+        if (showFace) canvas.drawRoundRect(0f, 0f, w, h, dp(Metrics.RADIUS), dp(Metrics.RADIUS), face)
 
         // The emboss: a lit edge inside the top, a darker one inside the bottom, a sheen over the
         // first 26dp. A flat plate with a stroke around it is the thing he kept calling out.

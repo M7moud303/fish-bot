@@ -1516,6 +1516,8 @@ class HomeActivity : Activity(), PageHost {
             findWindowFrame(page)?.let { frame ->
                 // «خلي الصفحه دي من غير الحواف»: no rim on any page standing over home.
                 frame.showRim = false
+                // No sheet of its own: the page over home is glass.
+                frame.showFace = false
                 val d = resources.displayMetrics.density
                 (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                     // Only the button's own margin: the window's inset is the door's, applied as a
