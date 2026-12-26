@@ -1429,36 +1429,7 @@ class HomeActivity : Activity(), PageHost {
         )
     }
 
-    /** The tree page built and attached, held outside the deck until the tap asks for it. */
-    private fun buildTreePage(): android.widget.FrameLayout? =
-        buildBrowsePage(BrowseActivity.LEVEL_TREE, null, null)
-
-    /**
-     * One level of the tree, built as a deck page.
-     *
-     * The browse page asks the host for this (PageHost.openLevel) instead of starting a window, so
-     * a level opened from the deck is a deck page: the finger that opened it is the finger that
-     * closes it, and back walks out one level at a time instead of leaving the deck behind.
-     */
-    private fun buildBrowsePage(level: String, accountId: String?, id: String?): android.widget.FrameLayout? {
-        val holder = android.widget.FrameLayout(this)
-        val intent = android.content.Intent(this, BrowseActivity::class.java)
-            .putExtra(BrowseActivity.EXTRA_LEVEL, level)
-        if (accountId != null) intent.putExtra(BrowseActivity.EXTRA_ACCOUNT, accountId)
-        if (id != null) {
-            if (level == BrowseActivity.LEVEL_EVENT) intent.putExtra(BrowseActivity.EXTRA_EVENT, id)
-            else intent.putExtra(BrowseActivity.EXTRA_MODE, id)
-        }
-        val page = BrowsePage(this, intent)
-        holder.addView(page, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        page.attach()
-        browsePage = page
-        return holder
-    }
-
-    /**
+        /**
      * A level asked for by a page that is already in the deck.
      *
      * The deck's stack is the path he walked: the level he is leaving goes, the new one is pushed,
@@ -1516,12 +1487,6 @@ class HomeActivity : Activity(), PageHost {
      * the tree on the tap instead of preparing it, costs the frame the move starts on. Do not
      * "fix" the main-thread read by deferring the render.
      */
-    private fun prepareDeeperPages() {
-        val d = deck ?: return
-        if (!d.ready || d.currentPage < 1 || isFinishing) return
-        // The tree is the deck's own second page; there is nothing left to prepare behind it.
-    }
-
     /**
      * Lays the prepared page out at the deck's size while it is still off the deck: adding a view
      * that has never been measured makes the frame the move starts on do that work instead.
@@ -1536,16 +1501,16 @@ class HomeActivity : Activity(), PageHost {
     }
 
 
-    /** The render harness asks for the second page directly, without a finger. */
+    /**
+     * The harness asks for the deck to be marked ready without a finger.
+     *
+     * It used to build a second page into the deck; there is no second page now, so what it does is
+     * tell the deck it is ready - which is the state a test needs before it can ask where the deck
+     * is standing.
+     */
     fun buildEventsPageForTest() = buildEventsPage()
 
-    /** The harness runs the step the deck's own settle would run 600ms after it rests. */
-    fun prepareDeeperPagesForTest() = prepareDeeperPages()
-
-    /** How many pages the activity is holding, so a drift test can see one being kept. */
-    fun debugPageCount(): Int = listOf(browsePage).count { it != null }
-
-    /**
+        /**
      * Tells the deck that home is the only page it has.
      *
      * «الغي اي صفحه مع الرئيسيه»: there is no swipe to a second screen any more, and no gallery
@@ -1572,7 +1537,6 @@ class HomeActivity : Activity(), PageHost {
             movingToPage = -1
             syncBackCallback()
             handler.removeCallbacks(ticker)
-            handler.postDelayed({ prepareDeeperPages() }, 600)
         }
         if (pendingDeckPage > 0) {
             d.restore(pendingDeckPage.coerceAtMost(2))
@@ -1580,21 +1544,7 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
-    /** A page the deck is holding, for a test that needs to measure one. 1 is الأحداث والأوضاع. */
-    fun deckPageForTest(index: Int): android.view.View? {
-        val d = deck ?: return null
-        val slot = when (index) {
-            1 -> d.eventsListSlot
-            2 -> d.eventsSlot
-            // The gallery is the last page the deck added, and it stays invisible until the deck
-            // travels onto it - which the harness never does, so visibility cannot be the filter.
-            3 -> (3 until d.childCount).map { d.getChildAt(it) }.lastOrNull()
-            else -> d.getChildAt(0)
-        } as? android.view.ViewGroup ?: return null
-        return if (slot.childCount > 0) slot.getChildAt(0) else null
-    }
-
-    /** The deck, for tests that need to look at where it is rather than at a picture of it. */
+        /** The deck, for tests that need to look at where it is rather than at a picture of it. */
     fun deckForTest(): PageDeck? = deck
 
     override fun onSaveInstanceState(outState: Bundle) {
