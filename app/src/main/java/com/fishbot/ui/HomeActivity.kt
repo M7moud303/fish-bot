@@ -2338,11 +2338,13 @@ class HomeActivity : Activity(), PageHost {
         holder.addView(android.view.View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0xE6000000.toInt(), 0x99000000.toInt(), 0x00000000)
+                // Light enough that it is a fog and not a band: the page's own surface has to reach
+                // the top edge, and a near-opaque strip above the title reads as a black bar.
+                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
             )
             isClickable = false
         }, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(120)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
         ).apply { gravity = android.view.Gravity.TOP })
         // The title, floating: text over the list, no bar and no surface behind it, on the same line
         // as the back button - the button is at the top right, so the word takes the left of that
@@ -2416,11 +2418,17 @@ class HomeActivity : Activity(), PageHost {
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
         // rather than as the page's own action.
-        // The pool goes in first, so it is painted under the control and never on top of it: a
-        // radial falloff has no straight edge, so it reads as fog gathering under the control rather
-        // than as the bar he had removed.
-        holder.addView(com.fishbot.ui.FogPool(this), android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(260)
+        // The bottom fog: the top one mirrored - a gradient from the page's bottom edge fading
+        // upward. No pool around the control: he called that garbage, and he is right - a radial
+        // spread under a pill reads as a stain, not as the page ending.
+        holder.addView(android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+            )
+            isClickable = false
+        }, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
         ).apply { gravity = android.view.Gravity.BOTTOM })
         holder.addView(wrap, android.widget.FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
