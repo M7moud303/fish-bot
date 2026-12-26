@@ -9,6 +9,7 @@ import com.fishbot.store.GameProfiles
 import com.fishbot.ui.Surface
 import com.fishbot.ui.Theme
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -46,13 +47,14 @@ class SurfacePaletteTest {
 
     @Test
     fun thePageMaterialIsLightInDaylightAndDarkAtNight() {
-        BotConfigLoader.setTheme(context, BotConfig.THEME_NIGHT)
-        Theme.wrap(context)
+        // The app is pinned to night («الغي الوضع النهاري خالص لحد ما التطبيق يستقر»), so the
+        // palette is asked directly here: the pin is checked separately below, and asking
+        // Theme.wrap for day would test the pin, not the colours.
+        Surface.applyTheme(false)
         val nightRow = Surface.ROW_FILL
         val nightControl = Surface.SECONDARY_FILL
 
-        BotConfigLoader.setTheme(context, BotConfig.THEME_DAY)
-        Theme.wrap(context)
+        Surface.applyTheme(true)
         val dayRow = Surface.ROW_FILL
         val dayControl = Surface.SECONDARY_FILL
 
@@ -66,5 +68,12 @@ class SurfacePaletteTest {
             "the night row must stay dark",
             android.graphics.Color.red(nightRow) < 80
         )
+    }
+
+    @Test
+    fun thePinKeepsDayOut() {
+        BotConfigLoader.setTheme(context, BotConfig.THEME_DAY)
+        Theme.wrap(context)
+        assertFalse("a stored day choice must not turn the app light while the pin is on", Surface.day)
     }
 }

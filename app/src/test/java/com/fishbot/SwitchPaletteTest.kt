@@ -47,12 +47,12 @@ class SwitchPaletteTest {
 
     @Test
     fun theOffTrackIsTheDayPillInDaylightAndTheNightFrostAtNight() {
-        BotConfigLoader.setTheme(context, BotConfig.THEME_DAY)
-        Theme.wrap(context)
+        // The app is pinned to night, so the kit is told the mode directly here: asking
+        // Theme.wrap for day would test the pin rather than the two palettes.
+        dev.glasskit.GlassSwitch.applyDayMode(true)
         val day = GlassSwitch(context).trackColours(on = false)
 
-        BotConfigLoader.setTheme(context, BotConfig.THEME_NIGHT)
-        Theme.wrap(context)
+        dev.glasskit.GlassSwitch.applyDayMode(false)
         val night = GlassSwitch(context).trackColours(on = false)
 
         assertEquals("the day off track is the light pill", 0xFFECEFF3.toInt(), day.first)
@@ -63,11 +63,9 @@ class SwitchPaletteTest {
 
     @Test
     fun theOnTrackIsTheLockedGoldInBothThemes() {
-        BotConfigLoader.setTheme(context, BotConfig.THEME_DAY)
-        Theme.wrap(context)
+        dev.glasskit.GlassSwitch.applyDayMode(true)
         val day = GlassSwitch(context).trackColours(on = true)
-        BotConfigLoader.setTheme(context, BotConfig.THEME_NIGHT)
-        Theme.wrap(context)
+        dev.glasskit.GlassSwitch.applyDayMode(false)
         val night = GlassSwitch(context).trackColours(on = true)
         assertEquals("gold does not change with the light", day.first, night.first)
         assertEquals("the locked gold", 0xF2BE9335.toInt(), day.first)

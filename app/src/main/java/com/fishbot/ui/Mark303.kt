@@ -71,8 +71,10 @@ object Mark303 {
         // reach the row underneath. It draws nothing: clickable is what makes a view take touches,
         // and this one has no work to do. The digits and anything else inside it are added above it
         // and keep their own taps.
+        // clickable alone is what takes the touch: View.onTouchEvent returns true for a clickable
+        // view whether or not a listener is attached, so the empty listener that used to sit here
+        // was never what swallowed the tap.
         box.isClickable = true
-        box.setOnClickListener { }
         // No elevation: its shadow is black, and on the one background colour it showed outside
         // the card's curve as a dark wedge at each of the four corners. The page's haze is what
         // gives the card its depth now.

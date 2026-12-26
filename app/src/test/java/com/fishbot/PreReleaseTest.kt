@@ -50,46 +50,7 @@ class PreReleaseTest {
         java.io.FileOutputStream(java.io.File(path)).use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    @Test
-    fun twentyOpensLeaveOnePage() {
-        val a = home()
-        val d = deckOf(a) ?: error("no deck")
-        repeat(20) {
-            a.buildEventsPageForTest()
-            ShadowLooper.idleMainLooper()
-            d.open()
-            ShadowLooper.idleMainLooper()
-            d.close()
-            ShadowLooper.idleMainLooper()
-        }
-        println("eventsSlot children=" + d.eventsSlot.childCount + " " +
-            (0 until d.eventsSlot.childCount).joinToString { d.eventsSlot.getChildAt(it).javaClass.simpleName })
-        println("homeSlot children=" + d.homeSlot.childCount + " " +
-            (0 until d.homeSlot.childCount).joinToString { d.homeSlot.getChildAt(it).javaClass.simpleName })
-        assertEquals("one settings page, however many times it is asked for", 1, d.eventsSlot.childCount)
-        assertEquals("the deck is back at home", 0f, d.pos, 0.001f)
-        shot(a.window.decorView, Render.path("prerelease-after20.png"))
-    }
-
-    @Test
-    fun backFromSettingsLandsOnHome() {
-        val a = home()
-        val d = deckOf(a) ?: error("no deck")
-        a.buildEventsPageForTest()
-        ShadowLooper.idleMainLooper()
-        d.open()
-        ShadowLooper.idleMainLooper()
-        d.setProgressForTest(1f)
-        assertEquals("the deck is on settings", 1, d.currentPage)
-        d.close()
-        ShadowLooper.idleMainLooper()
-        d.setProgressForTest(0f)
-        assertEquals("and back on home", 0, d.currentPage)
-        assertEquals(0f, d.pos, 0.001f)
-        assertTrue("the deck is ready and can be dragged again", d.ready)
-    }
-
-    /**
+            /**
      * Rotation and restore cannot be answered here: Robolectric refuses to recreate an activity it
      * has already set up, and a recreate it does allow does not run the real configuration path.
      * Left ignored rather than turned into a passing test that proves nothing.

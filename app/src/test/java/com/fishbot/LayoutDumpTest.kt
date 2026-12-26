@@ -128,45 +128,9 @@ class LayoutDumpTest {
             open.finish()
         }
 
-        // The two sub-screens, through the calls a finger makes: the deck builds them, then the same
-        // walk reads their trees.
-        dumpDeckPage(activity, "events", 1, d)
-        dumpDeckPage(activity, "eventsmodes", 2, d)
-        dumpDeckPage(activity, "gallery", 3, d)
+        // The sub-screens are not deck pages any more: they are windows opened from doors on home,
+        // so there is nothing in the deck to walk. Their own dumps come with their own pages.
         activity.finish()
-    }
-
-    /** Opens a deck page and writes the same element-level dump for it. */
-    private fun dumpDeckPage(activity: com.fishbot.ui.HomeActivity, name: String, index: Int, d: Float) {
-        if (index >= 3) {
-            activity.openGalleryPage()
-            org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
-                .idleFor(java.time.Duration.ofMillis(1200))
-        }
-        // The deck builds its second page from a post that the harness never drains, so ask for it
-        // directly before reading: an empty slot is why the first attempts wrote home's tree.
-        activity.buildEventsPageForTest()
-        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
-            .idleFor(java.time.Duration.ofMillis(400))
-        val root = activity.deckPageForTest(index) ?: error("the deck is not holding page $index")
-        // A layout pass of its own: a deck page the harness never showed has no positions, which is
-        // why the first two files had every x, y, w and h at zero. Height is unspecified so a
-        // scroll host expands to its content instead of clipping at the viewport.
-        root.measure(
-            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        )
-        root.layout(0, 0, 1080, root.measuredHeight.coerceAtLeast(1920))
-        val out = StringBuilder()
-        out.append("page\tdepth\tpath\tclass\ttext\tx\ty\tw\th\tradius\tpadL\tpadT\tpadR\tpadB\tmarginTop\n")
-        walkDeep(out, root, name, 0, "", d, 0, 0)
-        val texts = out.toString().lines().drop(1).map { it.split("\t").getOrNull(4) ?: "" }.toSet()
-        // Home's own words: if they are here, the walk read the wrong page and the file is a lie.
-        // Home's own words, and only ones the sub-page does not also draw: the events page's own
-        // header is «الأحداث (3)», so that cannot be in the list.
-        val homeOnly = listOf("أوتوبايليت", "اللي البوت شايفه", "الصور المسجلة")
-        check(homeOnly.none { it in texts }) { "$name read the home page, not the $name screen" }
-        Render.file("layout-$name-deep.tsv").writeText(out.toString())
     }
 
     /**
