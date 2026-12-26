@@ -29,10 +29,10 @@ object PageGlass {
     const val SCALE = 0.5f
 
     /**
-     * The radius every surface on the page is blurred at, in the capture's own pixels: 8 at half
-     * scale is 16 screen pixels of fall-off, which is what makes a row's letters a smudge rather
-     * than a word while keeping the detail a half-scale capture has. A field rather than a constant
-     * so the harness can render a step without a rebuild.
+     * The radius every surface on the page is blurred at, in the capture's own pixels. At half scale
+     * 16 is about 9dp of frost on screen - the same softness the old quarter-scale capture gave at
+     * radius 8, without the mush a quarter-scale capture cannot avoid. A field rather than a
+     * constant so the harness can render a step without a rebuild.
      */
     @JvmField
     var BLUR: Int = 16

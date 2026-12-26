@@ -298,11 +298,6 @@ class HomeActivity : Activity(), PageHost {
 
     /** The page standing over home, if there is one: the bot page is added last, so it is on top. */
     private fun closeTopOverHome(): Boolean {
-        run {
-            val decor = window?.decorView as? android.view.ViewGroup
-            println("DOOR closeTop tags=" + listOf(BOT_VIEW_TAG, GALLERY_TAG, EVENTS_LIST_TAG)
-                .joinToString { "$it=" + (decor?.findViewWithTag<android.view.View>(it) != null) })
-        }
         // The door is a child of the window's decor, not of the content area: it is added there so
         // its glass reaches the status bar. This searched inside content, found nothing, and every
         // back with a page standing over home fell through to the exit prompt with the page still
@@ -1397,7 +1392,6 @@ class HomeActivity : Activity(), PageHost {
         // added there left the bar's strip showing black above the glass. The page's own chrome
         // clears the bar through FloatingBack.statusBarInset().
         val window = window.decorView as? android.view.ViewGroup ?: host
-        println("DOOR open tag=$tag into=${window.javaClass.simpleName} children=${window.childCount}")
         window.addView(door, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
@@ -1412,11 +1406,6 @@ class HomeActivity : Activity(), PageHost {
     }
 
     private fun closeOverHome(tag: String) {
-        run {
-            val w = window?.decorView as? android.view.ViewGroup
-            println("DOOR close tag=$tag found=" + (w?.findViewWithTag<android.view.View>(tag) != null) +
-                " decorChildren=" + (0 until (w?.childCount ?: 0)).map { w!!.getChildAt(it).tag })
-        }
         val window = window?.decorView as? android.view.ViewGroup
         val host = window ?: findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
         val door = host.findViewWithTag<android.view.View>(tag) ?: return

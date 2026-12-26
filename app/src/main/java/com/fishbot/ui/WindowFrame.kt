@@ -52,6 +52,9 @@ class WindowFrame(context: Context) : FrameLayout(context) {
 
         /** How far inside the edge the fog samples the glass it fades to. */
         const val FOG_SAMPLE = 3
+
+        /** How deep the refraction ring bites in from the border. */
+        const val REFRACTION_DP = 18
     }
 
     /** The cards and rows. Padded by [Metrics.CONTENT_PAD] from the window's inner edge. */
@@ -121,6 +124,71 @@ class WindowFrame(context: Context) : FrameLayout(context) {
             dp(1.3), dp(1.3), w - dp(1.3), h - dp(1.3),
             dp(Metrics.RADIUS), dp(Metrics.RADIUS), lit
         )
+        // «الخلفية زجاج بحواف وانكسارات»: the border bends what is behind it. A magnified copy of the
+        // page's own blurred capture, clipped to a ring inside the edge, so the content visibly
+        // shifts as it crosses the border instead of stopping dead at a tinted panel.
+        val glass = com.fishbot.ui.PageGlass.hostFor(this)?.bitmap
+        if (glass != null && !glass.isRecycled && glass.width > 2 && glass.height > 2) {
+            val ring = dp(Metrics.REFRACTION_DP)
+            val clip = android.graphics.Path().apply {
+                addRoundRect(
+                    android.graphics.RectF(0f, 0f, w, h),
+                    dp(Metrics.RADIUS), dp(Metrics.RADIUS), android.graphics.Path.Direction.CW
+                )
+                addRoundRect(
+                    android.graphics.RectF(ring, ring, w - ring, h - ring),
+                    dp(Metrics.RADIUS - Metrics.REFRACTION_DP / 2f),
+                    dp(Metrics.RADIUS - Metrics.REFRACTION_DP / 2f),
+                    android.graphics.Path.Direction.CCW
+                )
+            }
+            canvas.save()
+            canvas.clipPath(clip)
+            // 6% bigger than the window, centred: the bend is the difference between the two, and it
+            // is strongest where the ring meets the corner.
+            val grow = 1.06f
+            val dst = android.graphics.RectF(
+                -w * (grow - 1f) / 2f, -h * (grow - 1f) / 2f,
+                w + w * (grow - 1f) / 2f, h + h * (grow - 1f) / 2f
+            )
+            canvas.drawBitmap(
+                glass, null, dst,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { alpha = if (day) 150 else 170 }
+            )
+            canvas.restore()
+        }
+
+        // The rim: one hairline, brighter at the top and fading down, so the edge catches light the
+        // way a real pane does. The old 2.6dp stroke read as a drawn border, not as glass.
+        val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1.0)
+            shader = LinearGradient(
+                0f, 0f, 0f, h,
+                Color.argb(if (day) 200 else 150, 255, 255, 255),
+                Color.argb(if (day) 30 else 18, 255, 255, 255), Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(
+            dp(0.5), dp(0.5), w - dp(0.5), h - dp(0.5),
+            dp(Metrics.RADIUS), dp(Metrics.RADIUS), rim
+        )
+        // A soft inner highlight under the top edge: thickness, not a line. Low alpha, and it dies
+        // out well before the middle so it never sits behind text.
+        val inner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(6)
+            shader = LinearGradient(
+                0f, 0f, 0f, dp(48),
+                Color.argb(if (day) 46 else 34, 255, 255, 255),
+                Color.argb(0, 255, 255, 255), Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(
+            dp(3.5), dp(3.5), w - dp(3.5), h - dp(3.5),
+            dp(Metrics.RADIUS), dp(Metrics.RADIUS), inner
+        )
+
         val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = dp(2.2)
