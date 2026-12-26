@@ -202,3 +202,11 @@ tasks.matching { it.name.startsWith("assembleRelease") || it.name.startsWith("bu
         }
     }
 
+
+// The stamp an APK carries about the source it came from. It was written once at 257 and never
+// again: the task's inputs are the repository's files, so a commit that changed tracked content
+// left its output "up to date" and every build since claimed f26a6ba. A binary that lies about
+// its own revision cannot be bisected, so this task runs every time.
+tasks.matching { it.name.contains("VersionControlInfo") }.configureEach {
+    outputs.upToDateWhen { false }
+}
