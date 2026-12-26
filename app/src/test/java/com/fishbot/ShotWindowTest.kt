@@ -1017,4 +1017,50 @@ class ShotWindowTest {
         shot(root, "home-scrolled.png")
         activity.finish()
     }
+
+    /**
+     * The events page over home, on the app's own black field.
+     *
+     * theLogPage paints a bright field behind home so a still can show that the page is
+     * transparent. That is the right frame for the glass and the wrong one for judging the page he
+     * actually sees: this one keeps the real black field, with rows on the page.
+     */
+    @Test
+    fun theEventsPageOnBlack() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+
+        fun seed(id: String, name: String, steps: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                (0 until steps).map { i ->
+                    com.fishbot.record.EventRecorder.Step("$id-step-$i", null, 1)
+                }
+            )
+        }
+        seed("ev-a", "حدث كامل", 7)
+        seed("ev-b", "حدث نصفه", 3)
+
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        activity.openEventsListPage()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "events-page-black.png")
+        activity.finish()
+    }
 }

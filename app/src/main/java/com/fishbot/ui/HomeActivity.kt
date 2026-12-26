@@ -1296,7 +1296,12 @@ class HomeActivity : Activity(), PageHost {
         val density = resources.displayMetrics.density
         if (!::cardOverlay.isInitialized) {
             cardOverlay = FrameLayout(this)
-            d.homeSlot.addView(cardOverlay, FrameLayout.LayoutParams(
+            // Above the band, not under it: the card moves up toward the top edge, and the band is
+            // drawn over the deck, so a card in the deck is a card the band paints over. The
+            // window's content is the one place above both.
+            val cardHost: android.view.ViewGroup =
+                findViewById<android.view.ViewGroup>(android.R.id.content) ?: d.homeSlot
+            cardHost.addView(cardOverlay, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             ))
             // Above everything, in the content view: the strip is the last thing drawn in its own
@@ -1425,7 +1430,7 @@ class HomeActivity : Activity(), PageHost {
         // The card takes the wordmark's place: the top of the page, with the list passing under it.
         // It starts where the band ends - the band's body is drawn over the deck, so a card inside
         // the band is a card half-hidden behind it.
-        val top = ((com.fishbot.ui.PageBands.TOP_DP + 4) * density).toInt()
+        val top = (56 * density).toInt()
         (cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams as? FrameLayout.LayoutParams)
             ?.let { lp -> lp.topMargin = top; cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams = lp }
 
@@ -1677,7 +1682,10 @@ class HomeActivity : Activity(), PageHost {
     /** «الأحداث»: the log and the record control, over home. */
     fun openEventsListPage() {
         if (isFinishing) return
-        openOverHome(EVENTS_LIST_TAG, title = "الأحداث") { buildEventsListPage() }
+        // The black layer, as on the gallery: the page's own sheet was the glass over home, which
+        // over a black field reads as a grey panel - a background of the page's own, which the spec
+        // does not allow. With the layer the page is black and only its cards are surfaces.
+        openOverHome(EVENTS_LIST_TAG, title = "الأحداث", opaqueBlack = true) { buildEventsListPage() }
     }
 
     /**
