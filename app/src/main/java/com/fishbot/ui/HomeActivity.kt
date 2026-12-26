@@ -226,15 +226,8 @@ class HomeActivity : Activity(), PageHost {
             ).apply { gravity = android.view.Gravity.TOP })
             // No title in home's band: the card is what sits at the top of this page, and the band's
             // body is only there to carry what passes under it.
-            // The bottom fog zone every page over home carries. Home had none, so the last card ran to
-            // the screen's edge with nothing under it - the zone is part of the spec for every page.
-            shell.addView(com.fishbot.ui.PageBands.bottom(this).apply {
-                source = scroll
-                elevation = 24f * d
-            }, android.widget.FrameLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                (com.fishbot.ui.PageBands.BOTTOM_DP * d).toInt()
-            ).apply { gravity = android.view.Gravity.BOTTOM })
+            // The bottom edge already has its own short black gradient (installBottomFog). A second
+            // one here would be two stacked surfaces over the same strip.
         }
         // The pinned card and its fog live in the deck's home slot, so they are created once the
         // page is in its window.
@@ -1032,9 +1025,9 @@ class HomeActivity : Activity(), PageHost {
             }
             visibility = android.view.View.GONE
         }
-        // The wordmark is not drawn on this page any more: the card takes its place at the top. The
-        // view stays in the tree, gone, so nothing that measures it has to change.
-        wordmark.visibility = View.GONE
+        // The wordmark is the card's «303» numeral, not a page title - it stays. What was removed
+        // from this page is the band's title, which is a different view.
+        badgeRow.addView(wordmark)
         badgeRow.addView(stopMark)
         // The capsule widens to say what the bot is doing, the way the island does: 303 alone at
         // rest, 303 plus one live word while it works. The tap stays the capture control.
@@ -1477,7 +1470,10 @@ class HomeActivity : Activity(), PageHost {
         }
         // The column's top padding is the card's bottom edge, measured from the scroll's own content
         // top: the scroll's padding already moves the column down, so it comes off this number.
-        val columnTop = (top + realHeight - pageScroll.paddingTop).coerceAtLeast(0)
+        // Plus a gap: the first row used to touch the card's bottom edge, which reads as one object
+        // rather than as a floating surface over a list.
+        val columnTop = (top + realHeight - pageScroll.paddingTop + (12 * density).toInt())
+            .coerceAtLeast(0)
         (pageScroll.getChildAt(0) as? View)?.let { column ->
             if (column.paddingTop != columnTop) {
                 column.setPadding(
