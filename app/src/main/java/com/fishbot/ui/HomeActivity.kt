@@ -59,6 +59,8 @@ class HomeActivity : Activity(), PageHost {
     }
 
     override fun closePage() {
+        // A page over home is what closes first: the deck has nothing to close any more.
+        if (closeTopOverHome()) return
         deck?.close()
     }
 
@@ -315,7 +317,7 @@ class HomeActivity : Activity(), PageHost {
     /** The page standing over home, if there is one: the bot page is added last, so it is on top. */
     private fun closeTopOverHome(): Boolean {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return false
-        for (tag in listOf(BOT_VIEW_TAG, EVENTS_LIST_TAG)) {
+        for (tag in listOf(BOT_VIEW_TAG, GALLERY_TAG, EVENTS_LIST_TAG)) {
             val page = host.findViewWithTag<android.view.View>(tag) ?: continue
             host.removeView(page)
             return true
@@ -1121,6 +1123,9 @@ class HomeActivity : Activity(), PageHost {
     /** Tag on the «الأحداث» page over home, so a second tap does not stack a second copy. */
     private val EVENTS_LIST_TAG = "events-list-page"
 
+    /** Tag on the gallery page over home. */
+    private val GALLERY_TAG = "gallery-page"
+
     private var browsePage: BrowsePage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
     // forward, and on a tap it lands on the frame that has to move.
@@ -1395,10 +1400,20 @@ class HomeActivity : Activity(), PageHost {
         openOverHome(EVENTS_LIST_TAG) { buildEventsListPage() }
     }
 
-    /** «الصور المسجلة»: the gallery, as its own window over home. */
+    /**
+     * «الصور المسجلة»: the gallery, as a page over home.
+     *
+     * It is built here rather than started as its own window: a page standing on home is what every
+     * other page in the app is, and only a page inside this window can blur the home underneath it.
+     */
     fun openGalleryPage() {
         if (isFinishing) return
-        startActivity(android.content.Intent(this, com.fishbot.ui.GalleryActivity::class.java))
+        openOverHome(GALLERY_TAG) {
+            com.fishbot.ui.GalleryPage(this).apply {
+                attach()
+                resume()
+            }
+        }
     }
 
     /** «الأحداث والأوضاع»: the tree, as its own window over home. */
@@ -1832,9 +1847,7 @@ class HomeActivity : Activity(), PageHost {
         grid.addView(
             gridRow(
                 tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
-                    startActivity(
-                        android.content.Intent(this, com.fishbot.ui.GalleryActivity::class.java)
-                    )
+                    openGalleryPage()
                 },
                 tile("اللي البوت شايفه", getString(R.string.value_none)) { showBotView() }
             )
