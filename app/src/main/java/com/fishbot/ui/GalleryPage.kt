@@ -169,24 +169,6 @@ class GalleryPage(private val host: PageHost) :
         // The shell's back button is added before this page builds its window, so the shell could
         // not know the page stands inside one: the circle ended up half outside the glass. The page
         // knows, so it seats the button itself, by the same inset the shell uses elsewhere.
-        // Posted: the door adds its back button after it adds this page, so at attach time the
-        // button is not in the tree yet and the search found nothing.
-        post { runCatching {
-            var p: android.view.ViewParent? = parent
-            while (p != null) {
-                val v = p as? android.view.ViewGroup ?: break
-                val back = v.findViewWithTag<android.view.View>(com.fishbot.ui.FloatingBack.TAG)
-                if (back != null) {
-                    (back.layoutParams as? LayoutParams)?.let { lp ->
-                        lp.marginEnd += (WindowFrame.Metrics.INSET_START * dm).toInt()
-                        lp.topMargin += (WindowFrame.Metrics.INSET_TOP * dm).toInt()
-                        back.layoutParams = lp
-                    }
-                    break
-                }
-                p = v.parent
-            }
-        } }
         backUnregister = Back.install(host.activity) { closePage() }
         // The deck is the transition.
 
@@ -235,7 +217,10 @@ class GalleryPage(private val host: PageHost) :
             // The title floats over the page, so nothing in the layout reserves its height: the
             // sections started at the top of the window and the day label landed under the back
             // circle. The same top space installFloatingTitle gives the grid.
-            val topSpace = ((58 + 108) * resources.displayMetrics.density).toInt()
+            // The floating title's own height, and no more: the sections start on the line under
+            // it, the way his frame does. At the old 166dp the first row began a third of a page
+            // down and the page read as empty before it read as a gallery.
+            val topSpace = (96 * resources.displayMetrics.density).toInt()
             scroll.setPadding(0, topSpace, 0, 0)
             scroll.clipToPadding = false
             sections = column
@@ -295,7 +280,7 @@ class GalleryPage(private val host: PageHost) :
             }
             selectionBar = bar
             (windowFrame?.content ?: this).addView(bar, LayoutParams(
-                LayoutParams.MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()
+                LayoutParams.WRAP_CONTENT, (56 * resources.displayMetrics.density).toInt()
             ).apply {
                 gravity = android.view.Gravity.BOTTOM
                 marginStart = (16 * resources.displayMetrics.density).toInt()
@@ -520,7 +505,6 @@ class GalleryPage(private val host: PageHost) :
         val side = px(15)
         val gap = (8.8f * d).toInt()
         val grouped = frames.groupBy { dayLabel(it.addedAt) }
-        println("GALLERYSECTIONS groups=" + grouped.keys + " frames=" + frames.size)
         for ((label, list) in grouped) {
             val head = TextView(context).apply {
                 text = label
@@ -537,7 +521,6 @@ class GalleryPage(private val host: PageHost) :
             column.addView(head, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ))
-            println("GALLERYSECTIONS label=" + label + " h=" + head.height + " w=" + head.width)
             var i = 0
             while (i < list.size) {
                 val row = LinearLayout(context).apply {
@@ -605,14 +588,19 @@ class GalleryPage(private val host: PageHost) :
     private fun updateSelectionUi() {
         val selecting = selected.isNotEmpty()
         tvSelectionCount.text = context.getString(R.string.gallery_selected_count, selected.size)
-        selectionBar?.visibility = if (selecting) View.VISIBLE else View.GONE
+        // The bar stays while there are pictures in the gallery: «مسح الكل» is the only way to
+        // clear it, and making that require a selection first is a step he should not have to take.
+        selectionBar?.visibility = if (frames.isNotEmpty()) View.VISIBLE else View.GONE
+        // One material, not two nested ones: while nothing is selected the bar is only the chip it
+        // holds, so it wears no background of its own; with a selection it becomes the bar.
+        selectionBar?.background = if (selecting) Surface.button(context) else null
         tvSelectionCount.visibility = if (selecting) View.VISIBLE else View.GONE
         btnDeleteSelected.visibility = if (selecting) View.VISIBLE else View.GONE
         btnCancelSelection.visibility = if (selecting) View.VISIBLE else View.GONE
         // «مسح الكل» is destructive of everything, so it sits in the same bar and only while he is
         // already handling pictures: a chip on the page that wipes the whole gallery in one press is
         // the kind of control he asked not to have floating over the content.
-        btnClearAll.visibility = if (selecting) View.VISIBLE else View.GONE
+        btnClearAll.visibility = if (frames.isNotEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun leaveSelectionMode() {

@@ -2,11 +2,7 @@ package com.fishbot.ui
 
 import android.content.Context
 import com.iosfeel.IosTypography
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -14,34 +10,18 @@ import android.widget.LinearLayout
 import android.widget.TextView
 
 /**
- * The band of warm light at the top of a page, and the header that stands on it.
+ * The header a page over home wears: the back button on the physical right, the page's own control
+ * on the physical left at the same height, the title centred with the black glow hugging the letters,
+ * and one grey line under it.
  *
- * He sent three screens of his own: on every one of them the page is near black, and behind the
- * title a warm gold light comes up from the top edge and dies out before the content starts. That
- * band is the thing that makes the three read as one app, so it is one element here and every page
- * asks for it - it is not a picture and it is not the refraction ring, which is a 2.4dp chromatic
- * edge on the inside of the glass and lives in [GlassBody].
- *
- * Nothing about it is content: it carries no words, it does not scroll with the page, and it is
- * drawn under the floating title. A page that shows it and a page that does not is the only
- * difference between the two headers.
+ * No band, no card and no colour: «الشغل دا جلاس شفاف كامل مفيهوش اي لون» - whatever shows behind the
+ * page is what the page shows, so nothing here paints anything. It is not the refraction ring either;
+ * that is a 2.4dp chromatic edge inside the glass and lives in [GlassBody].
  */
-/**
- * The header every page over home wears: the band, the back button on the right, the page's own
- * action on the left at the same height, the title centred, and one grey line under it.
- *
- * His rule, and it is why the action is here rather than floating: «زرار المعرض ف نفس مستوي الزرار
- * فوق عالشمال» - the page's control belongs on the same level as the back button, on the other
- * edge. Nothing hangs over the content.
- */
+
 object PageHeader {
 
-    /** Where the title block starts: below the back button, which is the page's top row. */
-    /**
-     * The title's top edge: level with the back button's, not under it. His frames put «حدث 1» on
-     * the same row as the circle, inside the gold pool; the first frame had it below the pool with
-     * the light already gone, which he caught.
-     */
+    /** The title's top edge: on the back button's row, not under it. */
     const val TITLE_TOP_DP = FloatingBack.MARGIN_TOP_DP
 
     /**
@@ -78,11 +58,13 @@ object PageHeader {
                 layoutParams = FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.WRAP_CONTENT, dp(FloatingBack.SIZE_DP)
                 ).apply {
-                    // The left edge, level with the back button, mirrored from it on purpose.
-                    marginEnd = dp(FloatingBack.MARGIN_START_DP)
+                    // The physical left edge, level with the back button, which is on the physical
+                    // right. END was the right edge in a left-to-right header - under the back
+                    // button - so the side is named as a side, the same way the back button is.
+                    leftMargin = dp(FloatingBack.MARGIN_START_DP)
                     topMargin = dp(FloatingBack.MARGIN_TOP_DP) +
                         FloatingBack.statusBarInset(context)
-                    gravity = Gravity.TOP or Gravity.END
+                    gravity = Gravity.TOP or Gravity.LEFT
                 }
             })
         }
@@ -124,7 +106,7 @@ object PageHeader {
         return header
     }
 
-    /** The section label his frames put above every block: gold, small, on the right. */
+    /** The section label above every block: neutral, small, on the right. */
     fun section(context: Context, text: String): TextView = TextView(context).apply {
         this.text = text
         IosTypography.apply(this, IosTypography.Style.CAPTION)

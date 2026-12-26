@@ -2,6 +2,7 @@ package com.fishbot.ui
 
 import android.content.Context
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import kotlin.math.abs
@@ -31,6 +32,34 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
     private var downAt = 0L
     private var claiming = false
     private var dragging = false
+
+    /**
+     * Seats the shell's back button inside the page's window, when the page has one.
+     *
+     * The page may build its window after this door adds the button - the gallery builds one when it
+     * attaches - so the door cannot do this once, when the button is added. It does it on layout
+     * instead, where every child exists, and only when the position is actually wrong.
+     */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val back = findViewWithTag<View>(FloatingBack.TAG) ?: return
+        val window = findWindow(this) ?: return
+        val d = resources.displayMetrics.density
+        val lp = back.layoutParams as? FrameLayout.LayoutParams ?: return
+        val wantEnd = ((FloatingBack.MARGIN_START_DP + WindowFrame.Metrics.INSET_START) * d).toInt()
+        val wantTop = ((FloatingBack.MARGIN_TOP_DP + WindowFrame.Metrics.INSET_TOP) * d).toInt() +
+            FloatingBack.statusBarInset(context)
+        if (lp.marginEnd == wantEnd && lp.topMargin == wantTop) return
+        lp.marginEnd = wantEnd
+        lp.topMargin = wantTop
+        back.layoutParams = lp
+    }
+
+    private fun findWindow(v: View): WindowFrame? = when (v) {
+        is WindowFrame -> v
+        is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { findWindow(v.getChildAt(it)) }
+        else -> null
+    }
 
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {

@@ -1395,14 +1395,31 @@ class HomeActivity : Activity(), PageHost {
         door.addView(back)
         // A page that draws itself inside a WindowFrame wears the button on the window's corner,
         // not the screen's: on the gallery it sat half outside the glass.
-        findWindowFrame(page)?.let {
-            val d = resources.displayMetrics.density
-            (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                lp.marginEnd += (com.fishbot.ui.WindowFrame.Metrics.INSET_START * d).toInt()
-                lp.topMargin += (com.fishbot.ui.WindowFrame.Metrics.INSET_TOP * d).toInt()
-                back.layoutParams = lp
+        //
+        // The page may not have built its window yet when it is added - the gallery builds one when
+        // it attaches - so this is done here and again on the next frame, once. A page cannot seat
+        // this button itself: the door adds it after the page, and chasing it from the page is how
+        // it ended up half outside in the first place.
+        val seatBack = Runnable {
+            findWindowFrame(page)?.let { frame ->
+                val d = resources.displayMetrics.density
+                (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                    val wantEnd = ((com.fishbot.ui.FloatingBack.MARGIN_START_DP +
+                        com.fishbot.ui.WindowFrame.Metrics.INSET_START) * d).toInt()
+                    val wantTop = ((com.fishbot.ui.FloatingBack.MARGIN_TOP_DP +
+                        com.fishbot.ui.WindowFrame.Metrics.INSET_TOP) * d).toInt() +
+                        com.fishbot.ui.FloatingBack.statusBarInset(this)
+                    if (lp.marginEnd != wantEnd || lp.topMargin != wantTop) {
+                        lp.marginEnd = wantEnd
+                        lp.topMargin = wantTop
+                        back.layoutParams = lp
+                    }
+                }
+                frame
             }
         }
+        seatBack.run()
+        door.post(seatBack)
         // The window's own view, not the content area: content sits below the status bar, so a page
         // added there left the bar's strip showing black above the glass. The page's own chrome
         // clears the bar through FloatingBack.statusBarInset().

@@ -52,7 +52,7 @@ class EventDetailPage(
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             // Clear of the floating title and the bottom pill.
-            setPadding(dp(18), dp(PageHeader.TITLE_TOP_DP + 96), dp(18), dp(150))
+            setPadding(dp(18), dp(PageHeader.TITLE_TOP_DP + 84), dp(18), dp(196))
         }
 
         column.addView(PageHeader.section(activity, "الحالة"))
@@ -138,10 +138,13 @@ class EventDetailPage(
         val card = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            // The card material every card in the app wears: a dark body that falls away from the
+            // light, a lit top rim and a dark bottom one. The hero's milky glass body was tried here
+            // first and read as a light grey block on a dark page, which is not his card at all.
             background = Surface.card(activity)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(88)
-            ).apply { topMargin = dp(8) }
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(100)
+            ).apply { topMargin = dp(10) }
             setPadding(dp(6), 0, dp(6), 0)
         }
         fun cell(number: Int, label: String) {
@@ -152,7 +155,7 @@ class EventDetailPage(
                 addView(TextView(activity).apply {
                     text = "$number"
                     setTextColor(Color.WHITE)
-                    textSize = 26f
+                    textSize = 34f
                     typeface = Typeface.DEFAULT_BOLD
                     gravity = Gravity.CENTER
                 })
@@ -166,7 +169,7 @@ class EventDetailPage(
             if (label != "خطوة هشة") {
                 card.addView(View(activity).apply {
                     setBackgroundColor(0x1AFFFFFF)
-                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(40)).apply {
+                    layoutParams = LinearLayout.LayoutParams(dp(1), dp(56)).apply {
                         gravity = Gravity.CENTER_VERTICAL
                     }
                 })
@@ -185,8 +188,8 @@ class EventDetailPage(
             background = Surface.card(activity)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
-            setPadding(dp(16), dp(12), dp(16), dp(16))
+            ).apply { topMargin = dp(12) }
+            setPadding(dp(18), dp(16), dp(18), dp(18))
         }
         val ran = row.updatedAt > 0L
         card.addView(TextView(activity).apply {
@@ -208,17 +211,40 @@ class EventDetailPage(
             gravity = Gravity.END
             setPadding(0, dp(4), 0, 0)
         })
-        // The gold line at the card's bottom edge: his frame has it on every last-run card, and it
-        // is a rule of the card, not a progress reading we would have to invent.
-        card.addView(View(activity).apply {
-            // A hairline, not gold: the card's bottom edge is glass, and a gold rule is a colour.
-            setBackgroundColor(0x33FFFFFF)
+        // The bar under the run: a track and the part of it that finished clean. The share is the
+        // row's own numbers - the steps that are not marked fragile - so it reads as the run's
+        // state and not as a decoration.
+        val total = (row.path.size + row.play.size).coerceAtLeast(1)
+        val shaky = row.fragileCount.coerceAtMost(total)
+        val share = (total - shaky).toFloat() / total
+        val track = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(2)
-            ).apply { topMargin = dp(12) }
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(4)
+            ).apply { topMargin = dp(14) }
+            background = capsule(0x26FFFFFF)
+        }
+        track.addView(View(activity).apply {
+            background = capsule(0xB3FFFFFF.toInt())
+            layoutParams = FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                gravity = Gravity.START
+            }
         })
+        track.post {
+            val child = track.getChildAt(0) ?: return@post
+            child.layoutParams = (child.layoutParams as FrameLayout.LayoutParams).apply {
+                width = (track.width * share).toInt()
+            }
+            child.requestLayout()
+        }
+        card.addView(track)
         return card
     }
+
+    private fun capsule(color: Int): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(2).toFloat()
+        }
 
     private fun sectionTitle(text: String): TextView = PageHeader.section(activity, text)
 
@@ -242,10 +268,11 @@ class EventDetailPage(
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER_VERTICAL
             background = Surface.row(activity)
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            minimumHeight = dp(64)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
+            ).apply { topMargin = dp(10) }
         }
         val body = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -282,8 +309,6 @@ class EventDetailPage(
             setTextColor(0xFF9AA0A6.toInt())
             setPadding(0, dp(2), 0, 0)
         })
-        line.addView(body)
-
         // The picture, at his row thumbnail size: 50x39, r12.
         val thumb = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(dp(50), dp(39)).apply { marginEnd = dp(10) }
@@ -305,6 +330,8 @@ class EventDetailPage(
             layoutParams = FrameLayout.LayoutParams(dp(50), dp(39))
         })
         line.addView(thumb)
+        line.addView(body)
+
         return line
     }
 

@@ -108,7 +108,7 @@ object Surface {
     // His latest measure: a corner should span about 0.25 of the card's height, the same softness as
     // the 303 badge, so the radii sit at 24dp on the 64dp rows and KPI tiles, 26dp on the cards and
     // 16dp on the inner buttons.
-    private const val CARD_RADIUS_DP = 30f
+    const val CARD_RADIUS_DP = 30f
     /**
      * The radius every plain row on a page is drawn at. It is public because the gold cards are
      * built from it too: one family of corners, read from the rows rather than chosen again.
