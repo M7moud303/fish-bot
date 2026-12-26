@@ -29,6 +29,7 @@ import kotlin.random.Random
 class AppBackdrop : Drawable() {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
     private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         color = MARK_GOLD
@@ -64,6 +65,15 @@ class AppBackdrop : Drawable() {
         val w = bounds.width()
         val h = bounds.height()
         if (w <= 0 || h <= 0) return
+        // Render harness only: a bright field behind the page, so a still can show that the page is
+        // glass and not a sheet. The app never sets this; home is black by his instruction.
+        val forced = forceColor
+        if (forced != null) {
+            paint.shader = null
+            paint.color = forced
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+            return
+        }
         if (w != builtW || h != builtH) build(w.toFloat(), h.toFloat())
 
         paint.shader = null
@@ -140,6 +150,10 @@ class AppBackdrop : Drawable() {
     override fun getOpacity(): Int = PixelFormat.OPAQUE
 
     companion object {
+        /** Set by the render harness only. Null in the app, which paints its own field. */
+        @JvmField
+        var forceColor: Int? = null
+
         /**
          * The app's one background colour. Every full-bleed surface uses it - the field here, the
          * window background and both system bars - so no edge of the screen can show a different

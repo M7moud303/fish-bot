@@ -142,18 +142,25 @@ object ModeCatalogue {
         val array = JSONArray()
         var written = 0
         for ((i, step) in steps.withIndex()) {
-            val crop = step.crop ?: continue
-            val file = File(images, "mode-$modeId-$kind-$i.png")
-            try {
-                FileOutputStream(file).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            } catch (e: Exception) {
-                continue
+            // A step with no crop is a recovered draft step: it is kept with no picture rather than
+            // dropped, which is the last place a five-minute teach could still vanish.
+            val crop = step.crop
+            var image = ""
+            if (crop != null) {
+                val file = File(images, "mode-$modeId-$kind-$i.png")
+                try {
+                    FileOutputStream(file).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    image = file.absolutePath
+                } catch (e: Exception) {
+                    image = ""
+                }
             }
             written++
             array.put(
                 JSONObject()
                     .put("id", "$kind-$i")
-                    .put("image", file.absolutePath)
+                    .put("image", image)
+                    .put("draft", crop == null)
                     .put("action", if (i == steps.size - 1) "finished" else "tap")
                     .put("repeat", step.taps > 1)
                     .put("timeoutMs", 15000)
@@ -253,7 +260,8 @@ object ModeCatalogue {
         val out = ArrayList<FlowStep>()
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
-            val image = o.optString("image").takeIf { it.isNotBlank() } ?: continue
+            // A step with no picture reads back with a null image: the runner passes over it.
+            val image = o.optString("image").takeIf { it.isNotBlank() }
             out.add(
                 FlowStep(
                     id = o.optString("id", "step-$i"),

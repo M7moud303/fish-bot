@@ -352,11 +352,8 @@ object AutoRecord {
                 lastDraftNote = "empty"
                 return 0
             }
-            if (!isRow) {
-                lastDraftNote = "mode draft left in place"
-                return 0
-            }
-            val existing = com.fishbot.store.EventRows.get(context, rowId)
+
+            val existing = if (isRow) com.fishbot.store.EventRows.get(context, rowId) else null
             val already = if (side == com.fishbot.store.EventRows.KIND_PATH) {
                 existing?.path?.isNotEmpty() == true
             } else {
@@ -377,9 +374,15 @@ object AutoRecord {
                     anchorNote = "من مسودة التعليم — من غير صورة"
                 )
             }
-            val saved = com.fishbot.store.EventRows.saveDraftSteps(
-                context, rowId, json.optString("name"), side, steps
-            )
+            val saved = if (isRow) {
+                com.fishbot.store.EventRows.saveDraftSteps(
+                    context, rowId, json.optString("name"), side, steps
+                )
+            } else {
+                // A mode's path takes a step with no picture now, so a mode draft is recovered the
+                // same way a row's is.
+                com.fishbot.record.ModeCatalogue.saveSteps(context, rowId, side, steps)
+            }
             if (saved) discardDraft(context)
             com.fishbot.safety.SafetyLog.write(context, "teach draft recovered: ${steps.size} steps, saved=$saved")
             lastDraftNote = "steps=" + steps.size + " saved=" + saved

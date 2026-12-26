@@ -51,6 +51,10 @@ class ShotWindowTest {
     @Test
     fun theLogPage() {
         val app = RuntimeEnvironment.getApplication()
+        // A bright field behind home, for this frame only: glass over black is black, so a still of a
+        // page over the black home cannot show that the page is transparent at all.
+        com.fishbot.ui.HomeActivity.forceShellColor = 0xFFF2F3F5.toInt()
+        com.fishbot.ui.AppBackdrop.forceColor = 0xFFF2F3F5.toInt()
         if (AccountStore.count(app) == 0) AccountStore.add(app)
         GameProfiles.load(app)
         com.fishbot.ui.PageTransition.enabled = false
@@ -350,6 +354,8 @@ class ShotWindowTest {
     @Test
     fun theGalleryPage() {
         val app = RuntimeEnvironment.getApplication()
+        com.fishbot.ui.HomeActivity.forceShellColor = 0xFFF2F3F5.toInt()
+        com.fishbot.ui.AppBackdrop.forceColor = 0xFFF2F3F5.toInt()
         if (AccountStore.count(app) == 0) AccountStore.add(app)
         GameProfiles.load(app)
         com.fishbot.ui.PageTransition.enabled = false

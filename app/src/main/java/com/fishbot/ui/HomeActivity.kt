@@ -200,7 +200,10 @@ class HomeActivity : Activity(), PageHost {
         // Home is black, by his word: «حط خلفيه سوده للرئيسيه و جلاس بلور للفرعيه». The game behind
         // the page belongs to the sub-screens now, so nothing is drawn behind home.
         val shell = android.widget.FrameLayout(this)
-        shell.setBackgroundColor(0xFF000000.toInt())
+        // His instruction: «حط خلفيه سوده للرئيسيه». The field is black, and the glass over it reads
+        // as black - which is why a still of a page over home cannot show the transparency at all.
+        // The harness sets this to a light colour for those frames; the app never does.
+        shell.setBackgroundColor(forceShellColor ?: 0xFF000000.toInt())
         shell.addView(newDeck, android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
@@ -3523,6 +3526,10 @@ class HomeActivity : Activity(), PageHost {
         const val EXTRA_START_CAPTURE = "home_start_capture"
 
         private const val REQUEST_PROJECTION = 51
+
+        /** Render harness only: the shell's field colour. Null in the app, which is always black. */
+        @JvmField
+        var forceShellColor: Int? = null
 
         /** POST_NOTIFICATIONS, asked once on Android 13+. */
         private const val REQUEST_NOTIFICATIONS = 52
