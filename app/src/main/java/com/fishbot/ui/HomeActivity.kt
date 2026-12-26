@@ -1966,7 +1966,10 @@ class HomeActivity : Activity(), PageHost {
             // The row he pressed, and only that one, offers the picture the run kept when its step
             // failed: the card used to sit on home and the row's tap opened this page instead, which
             // left the card unreachable and openEventId with no reader at all.
-            if (row.id == openEventId) candidateCard(row)?.let { column.addView(it) }
+            if (row.id == openEventId) {
+                candidateCard(row)?.let { column.addView(it) }
+                ticketGuardSection(row)?.let { column.addView(it) }
+            }
         }
         scroll.addView(column)
         holder.addView(scroll, android.widget.FrameLayout.LayoutParams(
@@ -2418,6 +2421,67 @@ class HomeActivity : Activity(), PageHost {
      * thumbnails: a question asked with two pictures too small to judge is a guess wearing a
      * question's clothes.
      */
+    /**
+     * «زرار التذكرة»: teach the gold-ticket guard another button.
+     *
+     * The guard held one picture - a crop of the «المرحلة المتقدمة» button shipped with the app - and
+     * there was no way to give it a second, so a ticket button that looks different elsewhere was
+     * not covered. A step's crop is exactly the right picture: it is the control he pressed, at its
+     * own size, cut by the app itself. One press here adds that step's picture to the guard.
+     *
+     * Adding can only make the guard stricter: a press it refused is still refused, and a press it
+     * would have cleared is now refused too if the screen shows this button under the finger.
+     */
+    private fun ticketGuardSection(row: EventRow): LinearLayout? {
+        val steps = (row.path + row.play).filter { !it.image.isNullOrBlank() }
+        if (steps.isEmpty()) return null
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = surface()
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+        }
+        card.addView(TextView(this).apply {
+            text = "زرار التذكرة"
+            IosTypography.apply(this, Style.CAPTION)
+            setTextColor(getColor(dev.glasskit.R.color.gold_light))
+        })
+        card.addView(TextView(this).apply {
+            text = "لو الحدث ده فيه زرار تذكرة، علّمه هنا: صورة الخطوة اللي دُست عليها بقت صورة التذكرة"
+            IosTypography.apply(this, Style.CAPTION)
+            setTextColor(getColor(dev.glasskit.R.color.secondary))
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        for (step in steps) {
+            val file = java.io.File(step.image!!)
+            card.addView(TextView(this).apply {
+                text = "خلّيها زرار تذكرة — ${step.id}"
+                IosTypography.apply(this, Style.BODY)
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                background = surface()
+                gravity = Gravity.CENTER
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                isClickable = true
+                setOnClickListener {
+                    val added = com.fishbot.safety.TicketGuard.add(
+                        this@HomeActivity, "${row.name} · ${step.id}", file
+                    )
+                    Say.show(
+                        this@HomeActivity,
+                        if (added) "اتضافت صورة التذكرة" else "مش قدرت أضيفها — الصورة مش موجودة"
+                    )
+                    refreshLogPageIfOpen()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+            })
+        }
+        return card
+    }
+
     /** The card lives in the log page now, so answering it has to rebuild that page, not home. */
     private fun refreshLogPageIfOpen() {
         val window = window?.decorView as? android.view.ViewGroup ?: return
