@@ -43,6 +43,8 @@ class FrostBand(context: Context, private val scrim: Int, private val hairlineAt
     private var captured: Bitmap? = null
     private var capturedAt = 0L
     private var lastY = Int.MIN_VALUE
+    private var lastRequestAt = 0L
+    private var settle: Runnable? = null
 
     init {
         scrimPaint.color = scrim
@@ -56,8 +58,12 @@ class FrostBand(context: Context, private val scrim: Int, private val hairlineAt
         val host = source
         val now = android.os.SystemClock.uptimeMillis()
         val moved = host != null && host is android.widget.ScrollView && host.scrollY != lastY
-        val stale = now - capturedAt > FRESH_MS
-        if (host != null && (captured == null || moved || stale)) {
+        // While a fling is running this is asked for every frame, and there are two bands on a page.
+        // A capture is a full-page readback plus a blur, so it is taken at most once per
+        // CAPTURE_GAP_MS; between captures the band keeps the last one. It is always taken once when
+        // the scroll stops, which is the frame anybody actually looks at.
+        val due = now - capturedAt >= CAPTURE_GAP_MS
+        if (host != null && (captured == null || ((moved || now - capturedAt > FRESH_MS) && due))) {
             captured = CardBlur.captureView(host, this, BLUR)
             capturedAt = now
             if (host is android.widget.ScrollView) lastY = host.scrollY
@@ -81,8 +87,27 @@ class FrostBand(context: Context, private val scrim: Int, private val hairlineAt
         canvas.drawRect(0f, hairlineAt.toFloat() - 1f, w.toFloat(), hairlineAt.toFloat(), hairline)
     }
 
-    /** Called by the shell when the list under the band moves. */
+    /**
+     * Called by the shell when the list under the band moves.
+     *
+     * Throttled on purpose: resetting the capture on every scroll event made a fling run a full
+     * page capture and blur per frame per band. The band asks for a new capture at most once per
+     * CAPTURE_GAP_MS while it is moving, and once more after it stops.
+     */
     fun invalidateCapture() {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastRequestAt < CAPTURE_GAP_MS) {
+            // Remember that something moved, and shoot once it settles.
+            if (settle != null) return
+            settle = Runnable {
+                settle = null
+                capturedAt = 0L
+                invalidate()
+            }
+            postDelayed(settle, CAPTURE_GAP_MS)
+            return
+        }
+        lastRequestAt = now
         capturedAt = 0L
         invalidate()
     }
@@ -90,6 +115,9 @@ class FrostBand(context: Context, private val scrim: Int, private val hairlineAt
     private companion object {
         const val BLUR = 14
         const val FRESH_MS = 120L
+
+        /** The shortest gap between two captures while the page is moving. */
+        const val CAPTURE_GAP_MS = 120L
     }
 }
 

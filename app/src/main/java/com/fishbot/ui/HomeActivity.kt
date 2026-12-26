@@ -1454,18 +1454,29 @@ class HomeActivity : Activity(), PageHost {
         // is drawn over the list unblurred, and the title never scrolls away with the content.
         val scrollUnder = findScrollIn(page)
         val d0 = resources.displayMetrics.density
-        door.addView(com.fishbot.ui.PageBands.top(this).apply { source = scrollUnder },
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
-            ).apply { gravity = android.view.Gravity.TOP })
-        door.addView(com.fishbot.ui.PageBands.bottom(this).apply { source = scrollUnder },
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                (com.fishbot.ui.PageBands.BOTTOM_DP * d0).toInt()
-            ).apply { gravity = android.view.Gravity.BOTTOM })
-        if (title != null) door.addView(com.fishbot.ui.PageBands.title(this, title))
+        // The bands are drawn above the page, not inside it, and the page's own cards cannot climb
+        // over them: elevation decides the order among siblings here, and a card inside the page
+        // that sets one used to paint over the band and leave the title looking like it sat inside
+        // the list. The band and the title are the topmost things on the page, always.
+        door.addView(com.fishbot.ui.PageBands.top(this).apply {
+            source = scrollUnder
+            elevation = 24f * d0
+        }, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
+        ).apply { gravity = android.view.Gravity.TOP })
+        door.addView(com.fishbot.ui.PageBands.bottom(this).apply {
+            source = scrollUnder
+            elevation = 24f * d0
+        }, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageBands.BOTTOM_DP * d0).toInt()
+        ).apply { gravity = android.view.Gravity.BOTTOM })
+        if (title != null) door.addView(com.fishbot.ui.PageBands.title(this, title).apply {
+            elevation = 26f * d0
+        })
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
+        back.elevation = 28f * d0
         door.addView(back)
         // A page that draws itself inside a WindowFrame wears the button on the window's corner,
         // not the screen's: on the gallery it sat half outside the glass.
