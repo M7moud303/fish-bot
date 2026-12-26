@@ -3169,9 +3169,12 @@ class HomeActivity : Activity(), PageHost {
             return
         }
         if (CaptureService.running) {
-            // The session is already up, so it can be armed right here: a row that runs while the
-            // autopilot is off matches and presses nothing.
-            CaptureService.setAutopilot(true)
+            // A hand-started run never arms the automatic path. The autopilot is the switch's alone,
+            // so with it off this says so instead of quietly turning it on to make the row work.
+            if (!CaptureService.isAutopilotOn()) {
+                Say.show(this, "الأوتوبايلوت مقفول — شغّله من المفتاح")
+                return
+            }
             ModeRun.requestRow(row.id)
             Say.show(this, "رايح ${row.name}")
             return
@@ -3216,9 +3219,14 @@ class HomeActivity : Activity(), PageHost {
                 }
                 if (AutoRecord.awaitingConsent) AutoRecord.onConsentGranted(this)
                 if (pendingAutopilot) {
+                    // The switch already wrote the config; the service loads it when it starts. This
+                    // path reads the switch, it never sets it - one writer for the autopilot.
                     pendingAutopilot = false
-                    com.fishbot.capture.CaptureService.setAutopilot(true)
-                    Say.show(this, "الأوتوبايلوت اشتغل مع الجلسة")
+                    val pilot = com.fishbot.store.BotConfigLoader.load(this).autopilot
+                    Say.show(
+                        this,
+                        if (pilot) "الأوتوبايلوت اشتغل مع الجلسة" else "الالتقاط بدأ — الأوتوبايلوت مقفول"
+                    )
                 }
             } else {
                 if (AutoRecord.awaitingConsent) AutoRecord.onConsentDenied(this)
@@ -3249,7 +3257,6 @@ class HomeActivity : Activity(), PageHost {
         i.putExtra("code", resultCode)
         i.putExtra("data", data)
         i.putExtra("forMode", true)
-        i.putExtra(com.fishbot.capture.CaptureService.EXTRA_ARM_AUTOPILOT, true)
         if (runCatching { startForegroundService(i) }.isFailure) {
             Say.show(this, "النظام رفض تشغيل التقاط الشاشة")
             return

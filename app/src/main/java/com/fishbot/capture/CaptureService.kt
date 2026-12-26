@@ -491,7 +491,6 @@ class CaptureService : Service() {
         // session that matched the screen, passed the ticket guard and pressed nothing, because
         // every tap is refused while the autopilot is off - and the row then read as broken and
         // could be benched for failing.
-        if (intent?.getBooleanExtra(EXTRA_ARM_AUTOPILOT, false) == true) setAutopilot(true)
         frameSaveEveryMs = config.frameSaveEveryMs
         activeService = this
         log("config: maxDepth=${config.maxDepth} seats=${config.seats} frameSaveEveryMs=${config.frameSaveEveryMs}")

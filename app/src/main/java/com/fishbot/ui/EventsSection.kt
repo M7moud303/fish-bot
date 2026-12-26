@@ -241,11 +241,17 @@ class EventsSection(private val activity: Activity) {
             dp(48)
         ).apply { topMargin = dp(10) }
         button.setOnClickListener {
-            CaptureService.setAutopilot(true)
+            // The switch is the only writer of the autopilot: this button reads it and says what it
+            // finds, instead of turning it on behind his back as a side effect of pressing play.
+            val pilot = com.fishbot.store.BotConfigLoader.load(activity).autopilot
             val monitor = FlowPrefs.monitorOnly(activity, profile.id, true)
             android.widget.Toast.makeText(
                 activity,
-                if (monitor) "الأوتوبايلوت اشتغل — مراقبة فقط" else "الأوتوبايلوت اشتغل",
+                when {
+                    !pilot -> "الأوتوبايلوت مقفول — شغّله من المفتاح"
+                    monitor -> "الأوتوبايلوت شغال — مراقبة فقط"
+                    else -> "الأوتوبايلوت شغال"
+                },
                 android.widget.Toast.LENGTH_SHORT
             ).show()
         }
