@@ -2203,7 +2203,12 @@ class HomeActivity : Activity(), PageHost {
         // is exactly what he saw.
         // The glass and the back button come from the door that holds this page - one shell, not
         // one per page.
-        val scroll = android.widget.ScrollView(this).apply { isFillViewport = true }
+        val scroll = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            // He wants no lines anywhere, and the system scrollbar is a line down the edge of the
+            // list that appears exactly while he is scrolling.
+            isVerticalScrollBarEnabled = false
+        }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Below the floating title, and clear of the bottom fade.
@@ -2262,6 +2267,15 @@ class HomeActivity : Activity(), PageHost {
             ).apply { bottomMargin = 0 }
         }
         wrap.addView(button)
+        // The list ends at the bar, not under it. The bar floats 14dp off the bottom edge, and a row
+        // scrolling past showed in that strip and in the bar's corners - he read it as the list
+        // running under a hole. This is the page's own bottom edge behind the bar: black, full
+        // width, drawn over the list and under the bar, so nothing of the list is visible below it.
+        holder.addView(android.view.View(this).apply {
+            setBackgroundColor(0xFF000000.toInt())
+        }, android.widget.FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(140)
+        ).apply { gravity = android.view.Gravity.BOTTOM })
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
         // rather than as the page's own action.

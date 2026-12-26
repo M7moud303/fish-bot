@@ -94,7 +94,7 @@ class FrostBand(
         bodyPaint.shader = android.graphics.LinearGradient(
             0f, 0f, 0f, h,
             intArrayOf(BODY_COLOR, BODY_COLOR, android.graphics.Color.argb(0, 16, 16, 18)),
-            floatArrayOf(0f, 0.74f, 1f),
+            floatArrayOf(0f, 0.88f, 1f),
             android.graphics.Shader.TileMode.CLAMP
         )
     }
