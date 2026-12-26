@@ -40,6 +40,19 @@ class BlurCostTest {
         val glass = com.fishbot.ui.PageGlass.hostFor(list!!)
         assertTrue("the page has no glass to capture into", glass != null)
 
+        // The assertion that would have caught the regression: the capture has to be taken at the
+        // scale the readers map with. A quarter-scale capture read as a half draws the wrong part of
+        // the page, stretched, and falls back to a plain fill at the edges.
+        glass!!.captureNow(force = true)
+        val shot = glass.bitmap
+        assertTrue("the page has no capture", shot != null)
+        val expected = (list.width * com.fishbot.ui.PageGlass.SCALE).toInt()
+        assertTrue(
+            "the capture is ${shot!!.width}px wide for a ${list.width}px page at scale " +
+                "${com.fishbot.ui.PageGlass.SCALE}, so the readers and the capture disagree",
+            kotlin.math.abs(shot.width - expected) <= 2
+        )
+
         val times = ArrayList<Long>()
         repeat(5) {
             val at = System.nanoTime()

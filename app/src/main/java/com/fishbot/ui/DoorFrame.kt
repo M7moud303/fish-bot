@@ -32,6 +32,11 @@ class DoorFrame(context: Context, private val onClose: () -> Unit) : FrameLayout
     private var claiming = false
     private var dragging = false
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        println("DOOR ev " + ev.actionMasked + " x=" + ev.rawX)
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {

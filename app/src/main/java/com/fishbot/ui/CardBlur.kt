@@ -543,14 +543,25 @@ object CardBlur {
         return String.format("%s=%dx%d mean=%.1f std=%.2f", tag, b.width, b.height, mean, sd)
     }
 
-    fun captureSource(source: View, radius: Int = BLUR_RADIUS): Bitmap? = runCatching {
+    fun captureSource(
+        source: View,
+        radius: Int = BLUR_RADIUS,
+        /**
+         * The scale the capture is taken at, in page pixels per bitmap pixel. It has to be the same
+         * number the readers use when they map a view's rectangle into this bitmap: a capture taken
+         * at a quarter and read as a half draws a different part of the page, stretched, and where
+         * the misplaced rectangle runs past the edge the surface gives up and falls back to a plain
+         * fill. That is why this is a parameter and not this class's own constant.
+         */
+        scale: Float = SCALE
+    ): Bitmap? = runCatching {
         captures++
-        val smallW = (source.width * SCALE).toInt().coerceAtLeast(1)
-        val smallH = (source.height * SCALE).toInt().coerceAtLeast(1)
+        val smallW = (source.width * scale).toInt().coerceAtLeast(1)
+        val smallH = (source.height * scale).toInt().coerceAtLeast(1)
         if (smallW <= 1 || smallH <= 1) return null
         val bmp = Bitmap.createBitmap(smallW, smallH, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        canvas.scale(SCALE, SCALE)
+        canvas.scale(scale, scale)
         // The field is not part of the page. AppBackdrop is the content view's background, so any
         // path that draws an ancestor of it photographs the field along with the content - and a
         // blurred gold radial inside the glass is a smudge, not glass. It comes out for the draw

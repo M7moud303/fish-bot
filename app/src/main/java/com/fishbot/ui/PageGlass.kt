@@ -26,13 +26,13 @@ object PageGlass {
      * back - it reads as a smear. Half scale is four times the pixels and keeps enough of the page
      * for the blur to read as glass. It is paid once per capture, not per frame.
      */
-    const val SCALE = 0.5f
+    const val SCALE = 0.4f
 
     /**
-     * The radius every surface on the page is blurred at, in the capture's own pixels: 6 at quarter
-     * scale is about 48 real pixels of fall-off at 3x, which is what makes a row's letters a smudge
-     * rather than a word. 4 is the next step down (about 32 real pixels) if he wants it lighter.
-     * A field rather than a constant so the harness can render a step without a rebuild.
+     * The radius every surface on the page is blurred at, in the capture's own pixels: 8 at half
+     * scale is 16 screen pixels of fall-off, which is what makes a row's letters a smudge rather
+     * than a word while keeping the detail a half-scale capture has. A field rather than a constant
+     * so the harness can render a step without a rebuild.
      */
     @JvmField
     var BLUR: Int = 8
@@ -81,7 +81,7 @@ object PageGlass {
             // cannot be freed between being filled and being handed to the views that draw it.
             val fresh = try {
                 synchronized(CardBlur.captureLock) {
-                    CardBlur.captureSource(view, BLUR)
+                    CardBlur.captureSource(view, BLUR, SCALE)
                 }
             } finally {
                 capturing = false
