@@ -1063,4 +1063,109 @@ class ShotWindowTest {
         shot(root, "events-page-black.png")
         activity.finish()
     }
+
+    /**
+     * A real spread of events, so the floating things can be judged over content instead of over
+     * empty black: the events page at its top, the same page scrolled with the bar over rows, and
+     * home scrolled a little with the 303 card over the list.
+     */
+    @Test
+    fun manyEventsFloating() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+
+        fun seed(id: String, name: String, pathSteps: Int, playSteps: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                (0 until pathSteps).map { i ->
+                    com.fishbot.record.EventRecorder.Step(
+                        "$id-p$i",
+                        android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888),
+                        1
+                    )
+                }
+            )
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PLAY,
+                (0 until playSteps).map { i ->
+                    com.fishbot.record.EventRecorder.Step(
+                        "$id-g$i",
+                        android.graphics.Bitmap.createBitmap(24, 24, android.graphics.Bitmap.Config.ARGB_8888),
+                        1
+                    )
+                }
+            )
+        }
+        val names = listOf(
+            "حدث كامل", "حدث نصفه", "حدث الصبح", "حدث الليل", "حدث سريع",
+            "حدث طويل", "حدث تاني", "حدث تالت", "حدث رابع", "حدث خامس"
+        )
+        names.forEachIndexed { i, n -> seed("many-$i", n, 5 + (i % 4), 3 + (i % 3)) }
+        val cover = android.graphics.Bitmap.createBitmap(240, 240, android.graphics.Bitmap.Config.ARGB_8888)
+        android.graphics.Canvas(cover).apply {
+            drawColor(0xFF2E4A3A.toInt())
+            drawCircle(120f, 120f, 70f, android.graphics.Paint().apply { color = 0xFFDDB75D.toInt() })
+        }
+        com.fishbot.record.EventCover.save(app, com.fishbot.store.AccountStore.active(app), "many-0", cover)
+
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        fun lay() {
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, 1080, 1920)
+        }
+        lay()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        ShotWait.forCovers(root)
+
+        var scroll: android.widget.ScrollView? = null
+        fun find(v: View) {
+            if (scroll != null) return
+            if (v is android.widget.ScrollView) {
+                scroll = v
+                return
+            }
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))
+        }
+        find(root)
+        scroll?.scrollTo(0, 260)
+        lay()
+        scroll?.let { com.fishbot.ui.PageGlass.of(it)?.captureNow(force = true) }
+        com.fishbot.ui.CardBlur.forceCapture(activity)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        lay()
+        shot(root, "many-home-scrolled.png")
+
+        activity.openEventsListPage()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        lay()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        lay()
+        shot(root, "many-events-top.png")
+
+        // The last scroll view in the tree is the page's: home's own scroll is still under it, so the
+        // first one found was home and the "scrolled" frame came out identical to the top one.
+        val allScrolls = ArrayList<android.widget.ScrollView>()
+        fun collect(v: View) {
+            if (v is android.widget.ScrollView) allScrolls.add(v)
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i))
+        }
+        collect(root)
+        val pageScroll = allScrolls.lastOrNull()
+        println("MANY scrolls=" + allScrolls.size + " pageScrollY=" + (pageScroll?.scrollY ?: -1))
+        pageScroll?.scrollTo(0, 420)
+        println("MANY after scrollY=" + (pageScroll?.scrollY ?: -1))
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        lay()
+        shot(root, "many-events-scrolled.png")
+        activity.finish()
+    }
 }

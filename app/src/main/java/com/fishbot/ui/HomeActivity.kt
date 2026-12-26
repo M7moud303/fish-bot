@@ -98,6 +98,19 @@ class HomeActivity : Activity(), PageHost {
     private lateinit var badgeGlassA: GlassView
     private lateinit var badgeGlassB: GlassView
     private var badgeRes = 0
+
+    /** Where the pinned card actually landed, for the render harness. -1 until it is placed. */
+    @JvmField
+    var debugCardTop: Int = -1
+
+    @JvmField
+    var debugCardHeight: Int = -1
+
+    @JvmField
+    var debugCardY: Int = -1
+
+    @JvmField
+    var debugCardTranslation: Float = 0f
     private var consentPending = false
     private var pendingBadgeStart = false
     /**
@@ -1430,7 +1443,9 @@ class HomeActivity : Activity(), PageHost {
         // The card takes the wordmark's place: the top of the page, with the list passing under it.
         // It starts where the band ends - the band's body is drawn over the deck, so a card inside
         // the band is a card half-hidden behind it.
-        val top = (56 * density).toInt()
+        // Below the status bar, not at a flat number: at 56dp the card's top went under the window's
+        // own inset and the numeral was clipped off the top of the screen.
+        val top = com.fishbot.ui.FloatingBack.statusBarInset(this) + (10 * density).toInt()
         (cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams as? FrameLayout.LayoutParams)
             ?.let { lp -> lp.topMargin = top; cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams = lp }
 
@@ -1440,6 +1455,12 @@ class HomeActivity : Activity(), PageHost {
         // should never have been.
         val card = cardOverlay.getChildAt(cardOverlay.childCount - 1)
         val realHeight = if (card.height > 0) card.height else height
+        // The numbers, for the render harness: two raises were guessed from a screenshot and both
+        // were wrong, so the frame's own report says where the card actually landed.
+        debugCardTop = top
+        debugCardHeight = realHeight
+        debugCardY = card.top
+        debugCardTranslation = card.translationY
 
         (topScrim as? TopScrim)?.let {
             // A strip one row tall, stuck to the card's top edge and flush with it: "خليها عائمه
@@ -2230,6 +2251,12 @@ class HomeActivity : Activity(), PageHost {
             // 72dp is a floor, not a cap: at a fixed 72 the third line of his hint was sliced by the
             // bottom edge of the card.
             minimumHeight = dp(72)
+            // Opaque, like the gallery's bar: the glass material let the row behind it read through
+            // the bar's top edge, so the list looked like it ran under a hole.
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(28).toFloat()
+                setColor(0xFF141416.toInt())
+            }
             layoutParams = android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 0 }
@@ -3101,8 +3128,11 @@ class HomeActivity : Activity(), PageHost {
         // steps it has. It is the only fraction this app can draw honestly - the run's own progress
         // is not stored per event, and a bar that looked like one would be a guess.
         val total = row.path.size
-        if (total > 0) {
-            val taught = row.path.count { !it.image.isNullOrBlank() }
+        val taught = if (total > 0) row.path.count { !it.image.isNullOrBlank() } else 0
+        // Only a partly taught row carries a fraction. At 5 of 5 the bar was a full-width white line
+        // under the row, which reads as an underline and says nothing - a row that is complete says
+        // so by not having a bar at all.
+        if (total > 0 && taught < total) {
             val frac = taught.toFloat() / total.toFloat()
             column.addView(
                 LinearLayout(this).apply {
