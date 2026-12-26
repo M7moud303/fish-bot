@@ -29,6 +29,11 @@ import java.io.FileOutputStream
  */
 object FailedFrame {
 
+    /** One writer, off the capture thread: the encode is the expensive half of a note. */
+    private val ENCODER = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "failed-frame").apply { isDaemon = true }
+    }
+
     /** How long a candidate may wait for him before it is worth nothing. */
     private const val KEEP_DAYS = 7L
 
@@ -53,18 +58,28 @@ object FailedFrame {
         val candidate = Recut.candidate(pixels, screen.width, screen.height, box, pressX, pressY, threshold, look)
             ?: return false
         val dir = dir(context, eventId) ?: return false
-        val file = File(dir, safe(stepId) + ".png")
-        val crop = Bitmap.createBitmap(candidate.pixels, candidate.box.width, candidate.box.height, Bitmap.Config.ARGB_8888)
-        val written = try {
-            FileOutputStream(file).use { out -> crop.compress(Bitmap.CompressFormat.PNG, 100, out) }
-        } catch (e: Throwable) {
-            false
-        } finally {
-            crop.recycle()
+        // The copy above has to happen here - the frame is reused the moment this returns - but the
+        // crop, the PNG encode and the prune do not. They were running on the capture thread at the
+        // instant a step timed out, which is the worst moment to spend ten megabytes and an encode
+        // on the thread that feeds the runner.
+        ENCODER.execute {
+            val file = File(dir, safe(stepId) + ".png")
+            val crop = Bitmap.createBitmap(
+                candidate.pixels, candidate.box.width, candidate.box.height, Bitmap.Config.ARGB_8888
+            )
+            val written = try {
+                FileOutputStream(file).use { out -> crop.compress(Bitmap.CompressFormat.PNG, 100, out) }
+            } catch (e: Throwable) {
+                false
+            } finally {
+                crop.recycle()
+            }
+            if (!written) return@execute
+            runCatching {
+                record(context, eventId, stepId, file, candidate.look, candidate.box)
+                prune(dir)
+            }
         }
-        if (!written) return false
-        record(context, eventId, stepId, file, candidate.look, candidate.box)
-        prune(dir)
         return true
     }
 
