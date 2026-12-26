@@ -46,8 +46,8 @@ class GoldBand(context: Context) : View(context) {
         )
         core = RadialGradient(
             w / 2f,
-            -reach * 0.35f,
-            reach * 1.25f,
+            -reach * 0.15f,
+            reach * 1.45f,
             intArrayOf(CORE, Color.TRANSPARENT),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
@@ -85,10 +85,15 @@ class GoldBand(context: Context) : View(context) {
 object PageHeader {
 
     /** How tall the band is: it must die out before the first card, or it reads as a coloured card. */
-    const val BAND_DP = 168
+    const val BAND_DP = 200
 
     /** Where the title block starts: below the back button, which is the page's top row. */
-    const val TITLE_TOP_DP = FloatingBack.MARGIN_TOP_DP + FloatingBack.SIZE_DP + 14
+    /**
+     * The title's top edge: level with the back button's, not under it. His frames put «حدث 1» on
+     * the same row as the circle, inside the gold pool; the first frame had it below the pool with
+     * the light already gone, which he caught.
+     */
+    const val TITLE_TOP_DP = FloatingBack.MARGIN_TOP_DP
 
     /**
      * @param action a label and a press for the page's own control, drawn at the left edge on the
@@ -174,7 +179,11 @@ object PageHeader {
         this.text = text
         IosTypography.apply(this, IosTypography.Style.CAPTION)
         setTextColor(GOLD_TEXT)
-        gravity = Gravity.END
+        // His frames put the label on the right edge. Gravity alone did not: the column it is added
+        // to is laid out left to right, so END was the left edge. The label says its own direction.
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        gravity = Gravity.START
+        textDirection = View.TEXT_DIRECTION_RTL
         setPadding(0, (14 * context.resources.displayMetrics.density).toInt(), 0, 0)
     }
 

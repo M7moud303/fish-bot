@@ -305,7 +305,7 @@ class HomeActivity : Activity(), PageHost {
         // lets a page go (the gallery detaches itself there, and a page that is only removed leaves
         // its back callback on the dispatcher, shadowing home's own).
         val decor = window?.decorView as? android.view.ViewGroup ?: return false
-        for (tag in listOf(BOT_VIEW_TAG, GALLERY_TAG, EVENTS_LIST_TAG)) {
+        for (tag in OVER_HOME_TAGS) {
             if (decor.findViewWithTag<android.view.View>(tag) == null) continue
             closeOverHome(tag)
             return true
@@ -316,7 +316,7 @@ class HomeActivity : Activity(), PageHost {
     /** The page standing over home, if there is one, for a test that needs to see it go. */
     fun pageOverHomeForTest(): android.view.View? {
         val decor = window?.decorView as? android.view.ViewGroup ?: return null
-        for (tag in listOf(BOT_VIEW_TAG, GALLERY_TAG, EVENTS_LIST_TAG)) {
+        for (tag in OVER_HOME_TAGS) {
             decor.findViewWithTag<android.view.View>(tag)?.let { return it }
         }
         return null
@@ -1100,6 +1100,16 @@ class HomeActivity : Activity(), PageHost {
 
     /** Tag on the gallery page over home. */
     private val GALLERY_TAG = "gallery-page"
+
+    /**
+     * Every page that can stand over home, in the order back closes them.
+     *
+     * Two readers walk this list: closeTopOverHome and pageOverHomeForTest. They used to hold their
+     * own copies of three tags, so the event page - opened with a fourth - was invisible to both and
+     * system back fell through to the exit prompt with the page still up. One list, both readers, and
+     * a page added here is a page back knows about.
+     */
+    private val OVER_HOME_TAGS = listOf(BOT_VIEW_TAG, GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG)
 
     private var browsePage: BrowsePage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
@@ -3306,6 +3316,7 @@ class HomeActivity : Activity(), PageHost {
 
     companion object {
         const val EVENT_DETAIL_TAG = "event_detail"
+
         /** Render-harness only: opens the events list with its first row expanded. */
         @JvmField
         var forceList = -1
