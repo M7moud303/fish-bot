@@ -139,10 +139,10 @@ object AutoRecord {
         start(context)
     }
 
-    /** Records a session that will be saved as one events-window row's path or inside steps. */
     /** True while a recording is aimed at a row or a mode, rather than a free session. */
     fun hasTarget(): Boolean = recordTarget != null
 
+    /** Records a session that will be saved as one events-window row's path, or inside its steps. */
     fun startRowRecord(context: Context, rowId: String, rowName: String, side: String) {
         // The teach path is wrapped the same way the start is: nothing on it may take the app down.
         try {
