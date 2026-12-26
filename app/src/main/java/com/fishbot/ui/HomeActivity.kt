@@ -1430,30 +1430,22 @@ class HomeActivity : Activity(), PageHost {
     }
 
         /**
-     * A level asked for by a page that is already in the deck.
+     * A level asked for from a browse page.
      *
-     * The deck's stack is the path he walked: the level he is leaving goes, the new one is pushed,
-     * and the move is the deck's own settle - the same finger, the same timing, no window.
+     * Browse levels live in their own window now - the deck holds home and nothing else - so this
+     * opens that window at the level asked for rather than pushing a deck page.
      */
     override fun openLevel(level: String, accountId: String?, id: String?) {
-        val d = deck ?: return
-        if (!d.ready || isFinishing) return
-        // The same guard as the tree row: a second tap while the deck is already on its way to the
-        // next page is the same move, and building another page would stack two.
-        if (d.settlingNow && movingToPage == d.currentPage + 1) return
-        // Anything above the current page is a level he has already come back out of.
-        d.removePagesAbove(d.currentPage)
-        val holder = buildBrowsePage(level, accountId, id) ?: return
-        val slot = d.addPage { dropPage(holder) }
-        slot.addView(holder, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        // The surface of the new page blurs the one it is covering.
-        d.pageUnder()?.let { under -> browsePage?.blurSource = under }
-        movingToPage = d.currentPage + 1
-        d.open()
+        if (isFinishing) return
+        val intent = android.content.Intent(this, BrowseActivity::class.java)
+            .putExtra(BrowseActivity.EXTRA_LEVEL, level)
+        if (accountId != null) intent.putExtra(BrowseActivity.EXTRA_ACCOUNT, accountId)
+        if (id != null) {
+            if (level == BrowseActivity.LEVEL_EVENT) intent.putExtra(BrowseActivity.EXTRA_EVENT, id)
+            else intent.putExtra(BrowseActivity.EXTRA_MODE, id)
+        }
+        startActivity(intent)
     }
-
     /**
      * Shuts a page down when the deck drops it.
      *
