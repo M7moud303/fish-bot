@@ -63,6 +63,21 @@ class WindowFrame(context: Context) : FrameLayout(context) {
     /** The title and the section headers: drawn over the fog. */
     val above = FrameLayout(context)
 
+    /**
+     * The blurred page this window stands on, when something hands it over.
+     *
+     * On the phone it comes from the page's own glass capture. A render harness has no backdrop to
+     * capture, so without this the refraction ring had nothing to bend and a corner frame could not
+     * show whether the glass reads - which is the one thing he keeps asking to see.
+     */
+    var backdrop: android.graphics.Bitmap? = null
+
+    companion object {
+        /** What a render harness hands over: the blurred page the window stands on. */
+        @JvmField
+        var backdropForTest: android.graphics.Bitmap? = null
+    }
+
     /** Which face the window wears. Read once from the theme when the page is built. */
     var day: Boolean = false
         set(value) {
@@ -106,7 +121,9 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         // «الخلفيه مش كويسه»: an opaque face reads as a separate screen, not as a window standing on
         // home. The face is a tint over the glass the shell already put behind the page - 62% at
         // night, 74% by day, so the blurred page underneath still reads through it.
-        face.color = if (day) Color.argb(0xBD, 0xF3, 0xF4, 0xF6) else Color.argb(0x9E, 0x2C, 0x31, 0x3A)
+        // 45% at night over a blurred home: his words are «الزجاج يكون الخلفية», and at 62% the page
+        // still read as a slate panel with home nowhere in it.
+        face.color = if (day) Color.argb(0xBD, 0xF3, 0xF4, 0xF6) else Color.argb(0x73, 0x2C, 0x31, 0x3A)
         canvas.drawRoundRect(0f, 0f, w, h, dp(Metrics.RADIUS), dp(Metrics.RADIUS), face)
 
         // The emboss: a lit edge inside the top, a darker one inside the bottom, a sheen over the
@@ -127,7 +144,7 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         // «الخلفية زجاج بحواف وانكسارات»: the border bends what is behind it. A magnified copy of the
         // page's own blurred capture, clipped to a ring inside the edge, so the content visibly
         // shifts as it crosses the border instead of stopping dead at a tinted panel.
-        val glass = com.fishbot.ui.PageGlass.hostFor(this)?.bitmap
+        val glass = backdrop ?: backdropForTest ?: com.fishbot.ui.PageGlass.hostFor(this)?.bitmap
         if (glass != null && !glass.isRecycled && glass.width > 2 && glass.height > 2) {
             val ring = dp(Metrics.REFRACTION_DP)
             val clip = android.graphics.Path().apply {

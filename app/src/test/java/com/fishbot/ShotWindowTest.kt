@@ -101,6 +101,51 @@ class ShotWindowTest {
         activity.finish()
     }
 
+
+    /** The gallery's corner with a real blurred backdrop behind the glass, at 3x. */
+    @Test
+    fun theGalleryCornerWithGlass() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        com.fishbot.ui.GalleryPage.previewFrames = (0 until 9).map { i ->
+            com.fishbot.capture.Frame(
+                android.net.Uri.parse("file:///tmp/render/gallery-frame-$i.jpg"),
+                "frame$i",
+                1798286400000L - i * 3_600_000L
+            )
+        }
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        // Home, photographed and blurred the way the app does it, so the ring has something real to
+        // bend. Without this a corner frame shows a panel and proves nothing.
+        val backdrop = com.fishbot.ui.CardBlur.captureSource(
+            activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0),
+            16,
+            0.5f
+        )
+        println("GLASSCORNER backdrop=" + (backdrop?.width ?: 0) + "x" + (backdrop?.height ?: 0))
+        com.fishbot.ui.WindowFrame.backdropForTest = backdrop
+        activity.openGalleryPage()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "gallery-glass-corner.png")
+        com.fishbot.ui.WindowFrame.backdropForTest = null
+        activity.finish()
+    }
+
     @Test
     fun theEventsCardScrolled() {
         val app = RuntimeEnvironment.getApplication()
