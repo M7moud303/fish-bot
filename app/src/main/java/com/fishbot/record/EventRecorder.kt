@@ -93,7 +93,13 @@ object EventRecorder {
     private const val DEDUPE_MS = 250L
     private const val DEDUPE_PX = 60f
 
+    /** Written from the accessibility thread and the frame thread, read by the stop. Guarded. */
     private val taps = ArrayList<Tap>()
+    private val tapsLock = Any()
+
+    private val STOP_WORKER = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "fishbot-teach-stop").apply { isDaemon = true }
+    }
     private val frames = ArrayDeque<Pair<Long, Bitmap>>()
 
     /** True when the session ended on its own at the time limit rather than by his stop. */
@@ -204,7 +210,7 @@ object EventRecorder {
             mergedPresses++
             return
         }
-        taps.add(Tap(now, x, y))
+        synchronized(tapsLock) { taps.add(Tap(now, x, y)) }
     }
 
     /**
@@ -235,9 +241,28 @@ object EventRecorder {
     }
 
     /** Cuts the crops and returns the steps; the caller shows them for review before saving. */
+    /**
+     * Stops the recording and hands the steps to [onMain] on the main thread.
+     *
+     * The flag flips here, on the caller's thread, so the capture stops at once. The cropping, the
+     * per-tap anchor search and the matcher runs - seconds of work for a long teach - happen on a
+     * worker, because doing them here is what froze the screen when he pressed stop.
+     */
+    fun stopAsync(onMain: (List<Step>) -> Unit) {
+        active = false
+        STOP_WORKER.execute {
+            val steps = try {
+                stop()
+            } catch (e: Throwable) {
+                emptyList()
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onMain(steps) }
+        }
+    }
+
     fun stop(): List<Step> {
         active = false
-        val recorded = ArrayList(taps)
+        val recorded = synchronized(tapsLock) { ArrayList(taps) }
         val ring = ArrayList<Pair<Long, Bitmap>>()
         synchronized(frames) {
             ring.addAll(frames)

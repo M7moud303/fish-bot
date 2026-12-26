@@ -274,11 +274,19 @@ object AutoRecord {
 
     private fun stopAndSaveChecked(context: Context) {
         if (!EventRecorder.active) return
-        val steps = EventRecorder.stop()
+        val app = context.applicationContext
+        // The capture stops here, on the caller's thread. The cropping, the per-tap anchor search
+        // and the matcher - seconds of work on a long teach - go to a worker; everything that talks
+        // to him comes back on the main thread.
         FishAccessibilityService.instance?.stopTapCapture()
         LiveStatus.onRecordingStopped()
         val target = recordTarget
         recordTarget = null
+        EventRecorder.stopAsync { steps -> saveSteps(app, target, steps) }
+    }
+
+    /** The save and everything he is told about it, on the main thread. */
+    private fun saveSteps(context: Context, target: RecordTarget?, steps: List<EventRecorder.Step>) {
         if (target != null) {
             val saved = if (target.isRow) {
                 EventRows.saveSteps(context, target.id, target.name, target.side, steps)
