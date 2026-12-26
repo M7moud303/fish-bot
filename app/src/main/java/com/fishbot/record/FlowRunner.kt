@@ -395,9 +395,11 @@ class FlowRunner(
         // A stage that teaches no end screen can never finish, so starting it would leave the game
         // holding an unfinished stage and the next entry refused. That is not a failure and it is
         // not benched: it is a recording that stops early, and it is said plainly instead.
-        if (ev.mustFinish && ev.steps.isNotEmpty() && ev.steps.none { it.action == StepAction.FINISHED }) {
-            status = "${ev.name} • التسجيل بيقف قبل نهاية المرحلة"
-            log("${ev.name}: التسجيل مافيهوش شاشة النهاية — مش هشغله، ضيف شاشة النهاية للتسجيل")
+        // A path ends after its last tap now, so a recording with no «شاشة النهاية» step is a
+        // complete path, not a broken one. Only a path with nothing the bot can see is refused.
+        if (ev.steps.none { !it.image.isNullOrBlank() }) {
+            status = "${ev.name} • مفيش خطوة فيها صورة"
+            log("${ev.name}: مفيش خطوة فيها صورة — مش هشغله")
             nextEvent()
             return
         }

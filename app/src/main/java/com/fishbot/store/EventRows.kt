@@ -256,10 +256,13 @@ object EventRows {
                 JSONObject()
                     .put("id", "$kind-$i")
                     .put("image", file.absolutePath)
-                    .put("action", if (i == steps.size - 1) "finished" else "tap")
+                    // The last step keeps its real action. It used to be written as "finished",
+                    // which the runner reads as «seen it, end the event» with no tap - so the last
+                    // thing he pressed was never pressed by the bot.
+                    .put("action", "tap")
                     .put("repeat", step.taps > 1)
                     .put("timeoutMs", 15000)
-                    .put("fallback", if (i == steps.size - 1) "stop" else "retry")
+                    .put("fallback", "retry")
                     .put("stable", step.stable.toDouble())
                     .put("fragile", step.fragile)
                     .put("anchor", step.anchorNote)
