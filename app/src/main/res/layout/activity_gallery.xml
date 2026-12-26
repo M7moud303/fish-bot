@@ -161,12 +161,13 @@
             android:id="@+id/gridFrames"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:horizontalSpacing="6dp"
+            android:horizontalSpacing="8.8dp"
             android:numColumns="3"
-            android:paddingStart="16dp"
-            android:paddingEnd="16dp"
+            android:paddingStart="15dp"
+            android:paddingEnd="15dp"
+            android:clipToPadding="false"
             android:stretchMode="columnWidth"
-            android:verticalSpacing="6dp" />
+            android:verticalSpacing="8dp" />
 
         <TextView
             android:id="@+id/tvEmpty"

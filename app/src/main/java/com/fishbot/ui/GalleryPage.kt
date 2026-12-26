@@ -463,6 +463,11 @@ class GalleryPage(private val host: PageHost) :
             val frame = frames[position]
             val thumb = view.findViewById<ImageView>(R.id.ivThumb)
             val check = view.findViewById<TextView>(R.id.tvSelected)
+            // The time under the tile, in his own format: the hour and minute the frame was taken,
+            // because that is how he finds the one he wants in a day of frames.
+            view.findViewById<TextView>(R.id.tvTime)?.text = java.text.SimpleDateFormat(
+                "HH:mm", java.util.Locale.US
+            ).format(java.util.Date(frame.addedAt))
             val isSelected = frame.uri in selected
             check.visibility = if (isSelected) View.VISIBLE else View.GONE
             thumb.contentDescription = if (isSelected) context.getString(R.string.gallery_selected) else frame.name

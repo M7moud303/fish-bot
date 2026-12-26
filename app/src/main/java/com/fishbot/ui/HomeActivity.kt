@@ -462,6 +462,7 @@ class HomeActivity : Activity(), PageHost {
             root.addView(advancedCard())
             renderStatus()
             syncBackCallback()
+            installBottomFog()
             return
         }
         root.addView(eventsKey())
@@ -470,6 +471,7 @@ class HomeActivity : Activity(), PageHost {
         // The state belongs on the first frame, not one tick later.
         renderStatus()
         syncBackCallback()
+        installBottomFog()
     }
 
     /**
@@ -1166,6 +1168,9 @@ class HomeActivity : Activity(), PageHost {
      */
     private var topScrim: View? = null
 
+    /** The band at the screen's bottom edge: the page's own colour, fading to nothing upward. */
+    private var bottomFog: View? = null
+
     fun pinCard() {
         val d = deck ?: return
         val card = if (::badge.isInitialized) badge else return
@@ -1189,26 +1194,6 @@ class HomeActivity : Activity(), PageHost {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
             ))
             topScrim = scrim
-            // The screen's bottom edge: a short band that fades to nothing upward, so content under
-            // the fold dissolves instead of ending on a hard line. Drawn in the page's own colour,
-            // like the top band, and short enough to read as a fade rather than a bar.
-            val bottom = View(this).apply {
-                background = android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(
-                        getColor(dev.glasskit.R.color.bg),
-                        (getColor(dev.glasskit.R.color.bg) and 0x00FFFFFF) or 0xB3000000.toInt(),
-                        getColor(dev.glasskit.R.color.bg) and 0x00FFFFFF
-                    )
-                )
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
-                ).apply { gravity = android.view.Gravity.BOTTOM }
-                isClickable = false
-            }
-            contentRoot?.addView(bottom, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(46)
-            ).apply { gravity = android.view.Gravity.BOTTOM })
             // The band and the card are one object. Whatever lifts or translates the card, the band
             // takes the same translation on the same frame, so the seam he circled - the strip
             // staying put while the banner rises - cannot open. A pre-draw copy rather than a
@@ -1245,7 +1230,7 @@ class HomeActivity : Activity(), PageHost {
         // where it was, so copies stacked on top of each other over time.
         for (i in cardOverlay.childCount - 1 downTo 0) {
             val child = cardOverlay.getChildAt(i)
-            if (child !== underCardFog && child !== card && child !== topScrim) cardOverlay.removeViewAt(i)
+            if (child !== underCardFog && child !== card && child !== topScrim && child !== bottomFog) cardOverlay.removeViewAt(i)
         }
         val parent = card.parent as? ViewGroup ?: return
         val lp = card.layoutParams
@@ -1273,6 +1258,37 @@ class HomeActivity : Activity(), PageHost {
             if (bottom - top != oldBottom - oldTop) placeCard(bottom - top)
         }
 
+    }
+
+    /**
+     * The band at the screen's bottom edge.
+     *
+     * It goes on the window's content view and is brought to the front, not into the card's
+     * overlay: the home slot is as tall as its content, so a band pinned to the bottom of that slot
+     * sits below the window and never draws. This is the layer the window itself ends at.
+     */
+    private fun installBottomFog() {
+        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val page = getColor(dev.glasskit.R.color.bg)
+        val band = bottomFog ?: View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(
+                    page,
+                    (page and 0x00FFFFFF) or 0xD9000000.toInt(),
+                    (page and 0x00FFFFFF) or 0x66000000,
+                    page and 0x00FFFFFF
+                )
+            )
+            isClickable = false
+        }
+        if (band.parent == null) {
+            host.addView(band, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(56)
+            ).apply { gravity = android.view.Gravity.BOTTOM })
+            bottomFog = band
+        }
+        band.bringToFront()
     }
 
     /** Puts the pinned card and its fog at the page's own top offset, whatever the insets are. */
@@ -1352,12 +1368,15 @@ class HomeActivity : Activity(), PageHost {
      * over home and taken away again. One place adds it, one place removes it, so every door on
      * home opens the same kind of thing.
      */
-    private fun openOverHome(tag: String, build: () -> android.view.View) {
+    private fun openOverHome(
+        tag: String,
+        build: (android.view.ViewGroup) -> android.view.View
+    ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
         if (host.findViewWithTag<android.view.View>(tag) != null) return
         val door = com.fishbot.ui.DoorFrame(this) { closeOverHome(tag) }
         door.tag = tag
-        door.addView(build(), FrameLayout.LayoutParams(
+        door.addView(build(host), FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         host.addView(door, FrameLayout.LayoutParams(
@@ -1896,19 +1915,17 @@ class HomeActivity : Activity(), PageHost {
      * content, and its glass blurs that content instead of sitting on black.
      */
     private fun showBotView() {
-        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-        if (host.findViewWithTag<android.view.View>(BOT_VIEW_TAG) != null) return
-        val page = com.fishbot.ui.BotViewPage(this) {
-            host.removeView(host.findViewWithTag<android.view.View>(BOT_VIEW_TAG))
+        // The same door as «الأحداث»: a DoorFrame over home, so the swipe that takes one page away
+        // takes this one away too. It used to be added straight to the content view, which is why
+        // the gesture worked on one page and did nothing on the other.
+        openOverHome(BOT_VIEW_TAG) { host ->
+            com.fishbot.ui.BotViewPage(this) { closeOverHome(BOT_VIEW_TAG) }.apply {
+                // The blur stands on the home content, which is what the glass is a blur of.
+                standOn(host.getChildAt(0))
+                refresh()
+                post { refresh() }
+            }
         }
-        page.tag = BOT_VIEW_TAG
-        page.standOn(host.getChildAt(0))
-        page.refresh()
-        host.addView(page, android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        page.post { page.refresh() }
     }
 
     private fun buildEventsListPage(): android.widget.FrameLayout {
