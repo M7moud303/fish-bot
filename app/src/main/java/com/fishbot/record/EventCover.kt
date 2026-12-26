@@ -26,6 +26,19 @@ object EventCover {
     /** The width a cover is kept at, in pixels. It is drawn at 40dp, so this is already generous. */
     private const val WIDTH = 240
 
+    /**
+     * Bumped by every save.
+     *
+     * A row caches whether an event has a cover and the decoded picture, and both go stale the moment
+     * a run writes a new one - which happens while the window is open, so a row would show the
+     * picture from before the run, or no picture at all, until the app was restarted. The counter is
+     * the cheapest thing that lets a cache know: nobody has to tell it when a run ended.
+     */
+    @Volatile
+    private var generation: Int = 0
+
+    fun generation(): Int = generation
+
     /** Saves [screen] as this event's cover, replacing the one before it. */
     fun save(context: Context, eventId: String, screen: Bitmap): Boolean {
         if (eventId.isBlank() || screen.width <= 0 || screen.height <= 0) return false
@@ -48,7 +61,11 @@ object EventCover {
             if (scaled !== screen) scaled.recycle()
         }
         // A write that stopped half way leaves a file that will not decode. It is not a cover.
-        if (!written) file.delete()
+        if (!written) {
+            file.delete()
+        } else {
+            generation++
+        }
         return written
     }
 

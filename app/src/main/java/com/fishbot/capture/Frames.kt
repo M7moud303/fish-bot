@@ -104,14 +104,44 @@ object FrameStore {
         context.contentResolver.openInputStream(frame.uri)?.use {
             BitmapFactory.decodeStream(it, null, bounds)
         }
-        var sample = 1
-        while (bounds.outWidth > 0 && bounds.outWidth / (sample * 2) >= reqSize) sample *= 2
-        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, reqSize) }
         context.contentResolver.openInputStream(frame.uri)?.use {
             BitmapFactory.decodeStream(it, null, opts)
         }
     } catch (e: Throwable) {
         null
+    }
+
+    /**
+     * Decodes a picture from a file path, scaled down to about [reqSize] pixels on its long side.
+     *
+     * The same sampler as [decode], for the pictures that are files rather than MediaStore frames -
+     * a taught step, an event's own image, an account's identity. Every one of those is a full
+     * screen capture, and drawing it into a 46dp thumbnail without sampling decodes about 10MB per
+     * picture on the main thread: one event's detail page was decoding a hundred megabytes of
+     * bitmaps to draw a list of small squares.
+     */
+    fun decodePath(path: String, reqSize: Int): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val opts = BitmapFactory.Options().apply { inSampleSize = sampleFor(bounds.outWidth, reqSize) }
+        BitmapFactory.decodeFile(path, opts)
+    } catch (e: Throwable) {
+        null
+    }
+
+    /**
+     * The power of two that leaves the long side at or above [reqSize].
+     *
+     * One place decides it, so a frame in the gallery and a taught step in the tree are sampled the
+     * same way. [width] of zero (an unreadable file) samples by nothing, and the decode fails as it
+     * would have.
+     */
+    private fun sampleFor(width: Int, reqSize: Int): Int {
+        var sample = 1
+        val want = reqSize.coerceAtLeast(1)
+        while (width > 0 && width / (sample * 2) >= want) sample *= 2
+        return sample
     }
 
     /**

@@ -76,6 +76,29 @@ object NavTrace {
             frameMsNow = frameMsOf(recentGaps, frameMs)
             dropMsNow = dropMsOf(frameMsNow)
         }
+        /**
+         * True once the move itself has said it landed (see [moved]).
+         *
+         * The frame clock is the watchdog, not the measure: a window move used to be closed at its
+         * own deadline - resume plus the planned animation plus slack - so every record reported
+         * that deadline no matter how long the move took.
+         */
+        var landed: Boolean = false
+
+        /**
+         * One gap of this move: judged, then counted into the rate.
+         *
+         * The order is the whole point. Observing first put the gap inside the median it was then
+         * measured against, so one long build raised its own bar: the report printed a 200ms worst
+         * gap beside zero dropped frames.
+         */
+        fun gap(gapMs: Long) {
+            frames++
+            if (gapMs > dropMsNow) drops++
+            observe(gapMs)
+            if (gapMs > worstGapMs) worstGapMs = gapMs
+        }
+
         var entered: String = ""
         var translucent: Boolean = false
         var frames: Int = 0
@@ -334,8 +357,21 @@ object NavTrace {
     private val inWindowSlide = WeakHashMap<Activity, Boolean>()
 
     /** Called once from the application, so settings can be read without a context at every move. */
+    /**
+     * Wires the trace to the app and turns it on.
+     *
+     * It was never turned on. `enabled` was introduced with the trace and left false, with no toggle
+     * anywhere, so every record in this file was a no-op on the phone: begin() returned before it
+     * stamped anything, the deck recorded no move, and the row in متقدم that writes "سجل الحركة" to
+     * Download exported an empty file - the one thing he would use it for.
+     *
+     * What it costs: one frame callback while a move is running (the watch stops when the step
+     * closes), a few longs per move, and eighty steps kept at most. No strings are built until the
+     * log is exported.
+     */
     fun install(context: Context) {
         app = context.applicationContext
+        enabled = true
         runCatching {
             val mgr = context.getSystemService(android.hardware.display.DisplayManager::class.java)
             val hz = mgr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
@@ -375,6 +411,22 @@ object NavTrace {
     fun onDestroyed(activity: Activity) {
         alive = (alive - 1).coerceAtLeast(0)
         inWindowSlide.remove(activity)
+    }
+
+    /**
+     * The move has landed: the page is where the animation was taking it.
+     *
+     * Called by the animation that drove it - PageTransition's rise and drop - at the moment it comes
+     * to rest. Until this existed the only thing that ended a window move was its own deadline, so
+     * every record reported the deadline: a 60ms build reported 480ms for a 280ms rise, and the
+     * report could not show a move that ran long because every move read the same.
+     */
+    fun moved() {
+        if (!enabled) return
+        val step = live ?: return
+        if (step.closed || step.landed) return
+        step.settleNs = System.nanoTime()
+        step.landed = true
     }
 
     /** A page is on screen: this is what the last move was waiting for. */
@@ -462,17 +514,21 @@ object NavTrace {
                 lastFrameNs = 0L
                 return
             }
-            if (lastFrameNs != 0L) {
-                val gapMs = (frameTimeNanos - lastFrameNs) / 1_000_000L
-                step.frames++
-                step.observe(gapMs)
-                if (gapMs > step.dropMsNow) step.drops++
-                if (gapMs > step.worstGapMs) step.worstGapMs = gapMs
-            }
+            if (lastFrameNs != 0L) step.gap((frameTimeNanos - lastFrameNs) / 1_000_000L)
             lastFrameNs = frameTimeNanos
-            step.settleNs = frameTimeNanos
+            // The landing frame is counted, and the move's time is the moment it landed - not the
+            // frame that noticed, and not the deadline. A step that has not said it landed keeps the
+            // last frame it drew, as before.
+            if (!step.landed) step.settleNs = frameTimeNanos
+            if (step.landed && frameTimeNanos >= step.settleNs) {
+                finish(step)
+                return
+            }
             val hardStop = step.callNs + HARD_LIMIT_MS * 1_000_000L
             if (deadlineNs != 0L && frameTimeNanos >= deadlineNs) {
+                // The watchdog, for a move that never said it landed. Its time is the last frame it
+                // drew, and the note says the record is a timeout rather than a measurement.
+                if (step.note.isEmpty()) step.note = "المكالمة عدت مهلتها من غير وصول"
                 finish(step)
                 return
             }

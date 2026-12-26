@@ -219,12 +219,6 @@ class HomeActivity : Activity(), PageHost {
         refresh()
         handler.post(ticker)
         UiFrames.attach()
-        // Back in front: the settings page is live again if the deck is resting on it.
-        (deck?.pageOnTop() as? BrowseActivity)?.let { }
-        // The picture behind the page is the game now, not a still from a settings visit: the
-        // service hands its frames over while this page is in front, and stops when it is not.
-        // Home draws no picture behind itself, so it asks the capture stream for none.
-        CaptureService.setBackdropWanted(false)
     }
 
     override fun onPause() {
@@ -233,8 +227,6 @@ class HomeActivity : Activity(), PageHost {
         // The frame sampler used to run for the life of the process, one callback per frame,
         // even with the app in the background. It only means anything while the page is up.
         UiFrames.detach()
-        // Out of sight: no frames are scaled for a page nobody can see.
-        CaptureService.setBackdropWanted(false)
     }
 
     override fun onDestroy() {
@@ -1616,7 +1608,8 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun openEvents(source: NavTrace.Source = NavTrace.Source.TAP) {
         if (isFinishing) return
-        NavTrace.begin("الأحداث والأوضاع", source, PageTransition.ENTER_MS, "window open", slide = false)
+        // The rise is the page sliding inside its own window, which is what this flag reports.
+        NavTrace.begin("الأحداث والأوضاع", source, PageTransition.ENTER_MS, "window open", slide = true)
         startActivity(
             android.content.Intent(this, BrowseActivity::class.java).putExtra(
                 BrowseActivity.EXTRA_LEVEL, BrowsePage.LEVEL_TREE
@@ -2558,13 +2551,31 @@ class HomeActivity : Activity(), PageHost {
 
     /** Whether an event has a cover file, remembered for this window: a stat, not a decode. */
     private val coverPresence = HashMap<String, Boolean>()
+
+    /** The cover generation the two caches below were filled at. */
+    private var coverGeneration = -1
     private val coverCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Bitmap>()
     private val coverLoading = java.util.Collections.synchronizedSet(HashSet<String>())
 
-    private fun hasCover(id: String): Boolean =
-        coverPresence.getOrPut(id) {
+    private fun hasCover(id: String): Boolean {
+        // A run that finished while the window was open wrote new covers, so what these caches hold
+        // is from before it. The store says when it changed; nothing has to know when a run ended.
+        refreshCoverCaches()
+        return coverPresence.getOrPut(id) {
             runCatching { com.fishbot.record.EventCover.has(this, id) }.getOrDefault(false)
         }
+    }
+
+    /** Drops both cover caches when the store has written a new cover since they were filled. */
+    private fun refreshCoverCaches() {
+        val now = com.fishbot.record.EventCover.generation()
+        if (now == coverGeneration) return
+        coverGeneration = now
+        coverPresence.clear()
+        // The bitmaps go with it: a row that is still on screen keeps its own reference, and the
+        // rows built from here on decode the picture that is actually on disk.
+        coverCache.clear()
+    }
 
     /**
      * The cover, decoded once per event and off the main thread. The gallery loads its frames the

@@ -10,7 +10,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import com.fishbot.ui.LatestFrame
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
@@ -107,46 +106,6 @@ class CaptureService : Service() {
         }
 
         @Volatile var running: Boolean = false
-
-        /**
-         * True while a page is showing the live preview. `filesDir/last.jpg` exists only for that
-         * preview, and it used to be encoded and written every second whether anybody was looking
-         * or not - a JPEG encode and a disk write per second, for a picture nothing read.
-         *
-         * The page that shows the preview owns this: it turns it on while it is visible and off
-         * when it is not. The snapshot request ("صورة الآن") writes the file regardless, so asking
-         * for a picture still shows one.
-         */
-        @Volatile private var previewWanted: Boolean = false
-
-        /** Turns the preview's file writes on or off. Called by the page that shows the preview. */
-        @JvmStatic
-        fun setPreviewWanted(on: Boolean) {
-            previewWanted = on
-        }
-
-        @JvmStatic
-        fun isPreviewWanted(): Boolean = previewWanted
-
-        /**
-         * True while a page draws the game behind itself. The backdrop needs the newest frame, not
-         * the settings preview's file: the file exists only while settings is open, so a page fed
-         * from it draws nothing on a phone that never opened settings and a still from that visit
-         * afterwards. While this is on, the capture loop hands each frame to [LatestFrame]; while it
-         * is off it does nothing extra. The page that draws the backdrop owns it.
-         */
-        @Volatile private var backdropWanted: Boolean = false
-
-        /** Turns the backdrop's frames on or off. Called by the page that draws behind itself. */
-        @JvmStatic
-        fun setBackdropWanted(on: Boolean) {
-            backdropWanted = on
-            if (!on) LatestFrame.clear()
-        }
-
-
-        @JvmStatic
-        fun isBackdropWanted(): Boolean = backdropWanted
 
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
         @Volatile var recording: Boolean = false
@@ -712,21 +671,6 @@ class CaptureService : Service() {
                 val now = ScreenDiff.sampleFrame(bmp)
                 lastIdleFrame?.let { before -> NoiseFloor.observe(ScreenDiff.maxCellDiff(before, now)) }
                 lastIdleFrame = now
-            }
-            // The preview file is for the settings page and nothing else. It is written while that
-            // page is on screen, and on a snapshot request, and not the rest of the time: the
-            // encode and the write were happening every second for a file nobody read.
-            // The page's backdrop, from the frame itself rather than from the preview's file: one
-            // downscale at most every 400ms, on this thread, and nothing on disk.
-            if (backdropWanted) LatestFrame.publish(bmp)
-            if (shot || previewWanted) {
-                val tmp = File(filesDir, "tmp.jpg")
-                FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.JPEG, 70, it) }
-                val last = File(filesDir, "last.jpg")
-                if (!tmp.renameTo(last)) {
-                    last.delete()
-                    if (!tmp.renameTo(last)) log("preview: could not move tmp.jpg")
-                }
             }
             val cost = System.currentTimeMillis() - t0
             lastSave = now

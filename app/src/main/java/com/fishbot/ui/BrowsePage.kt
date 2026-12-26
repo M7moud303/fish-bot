@@ -218,7 +218,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val identity = AccountStore.identityFile(context, accountId)
         if (identity.isFile) {
             val badge = ImageView(context)
-            BitmapFactory.decodeFile(identity.absolutePath)?.let { badge.setImageBitmap(it) }
+            // Sampled to the badge it is drawn in: an identity picture is a full screen capture.
+            com.fishbot.capture.FrameStore.decodePath(identity.absolutePath, dp(44))?.let { badge.setImageBitmap(it) }
             column.addView(badge, LinearLayout.LayoutParams(dp(44), dp(44)))
         } else {
             // No identity taught yet: the number in a glass circle, never a system icon.
@@ -702,7 +703,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private fun openRow(accountId: String, rowId: String) {
         // The host decides where a level opens: a deck page inside the deck, a window on its own.
-        NavTrace.begin("تصفح/$LEVEL_ROW", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
+        NavTrace.begin("تصفح/$LEVEL_ROW", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = true)
         host.openLevel(LEVEL_ROW, accountId, rowId)
     }
 
@@ -1010,7 +1011,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val thumb = ImageView(context)
         val entry = event.optString("entry")
         if (entry.isNotBlank()) {
-            BitmapFactory.decodeFile(entry)?.let { thumb.setImageBitmap(it) }
+            com.fishbot.capture.FrameStore.decodePath(entry, dp(46))?.let { thumb.setImageBitmap(it) }
         }
         row.addView(thumb, LinearLayout.LayoutParams(dp(46), dp(46)))
 
@@ -1053,7 +1054,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         if (entry.isNotBlank()) {
             root.addView(sectionHeader("صورة الحدث على شاشة الأحداث"))
             val image = ImageView(context)
-            BitmapFactory.decodeFile(entry)?.let { image.setImageBitmap(it) }
+            com.fishbot.capture.FrameStore.decodePath(entry, dp(120))?.let { image.setImageBitmap(it) }
             root.addView(image, LinearLayout.LayoutParams(dp(120), dp(120)).apply { topMargin = dp(8) })
         }
 
@@ -1073,7 +1074,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 ).apply { topMargin = dp(8) }
                 val thumb = ImageView(context)
                 val path = step.optString("image")
-                if (path.isNotBlank()) BitmapFactory.decodeFile(path)?.let { thumb.setImageBitmap(it) }
+                if (path.isNotBlank()) {
+                    com.fishbot.capture.FrameStore.decodePath(path, dp(52))?.let { thumb.setImageBitmap(it) }
+                }
                 row.addView(thumb, LinearLayout.LayoutParams(dp(52), dp(52)))
                 val text = TextView(context)
                 text.text = "خطوة ${i + 1} • ${step.optString("action", "tap")}" +
@@ -1113,7 +1116,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     /** Every event file this account has, read straight from its own folder. */
     private fun openMode(accountId: String, modeId: String) {
-        NavTrace.begin("تصفح/$LEVEL_MODE", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
+        NavTrace.begin("تصفح/$LEVEL_MODE", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = true)
         host.openLevel(LEVEL_MODE, accountId, modeId)
     }
 
@@ -1131,8 +1134,52 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         setOnClickListener { action() }
     }
 
+    /** The events read for one account, and the folder state they were read at. */
+    private class EventList(val stamp: Long, val events: List<JSONObject>)
+
+    private val eventLists = HashMap<String, EventList>()
+    private val eventReads = HashSet<String>()
+
+    /**
+     * The account's events, read off the main thread.
+     *
+     * Reading them here - list the folder, read every file, parse every file - happened inside the
+     * page's build, which is the tap that opens the door. The first read returns whatever is already
+     * cached and starts a worker; when it lands the page renders again. The window rises for 280ms
+     * while that happens, so the rows are there before the page is readable.
+     *
+     * The cache is keyed on the folder's own state, not on a call site remembering to invalidate it:
+     * the store writes with an atomic rename, so an added, changed or removed event moves the
+     * folder's timestamp or its count. A missed invalidation would show a stale row, and that is the
+     * one thing this must not do.
+     */
     private fun eventsOf(accountId: String): List<JSONObject> {
         val dir = AccountStore.eventsDir(context, accountId)
+        val stamp = dir.lastModified() * 31L + (dir.list()?.size ?: 0)
+        val cached = eventLists[accountId]
+        if (cached != null && cached.stamp == stamp) return cached.events
+        if (eventReads.add(accountId)) {
+            Thread {
+                val read = readEvents(dir)
+                eventReads.remove(accountId)
+                eventLists[accountId] = EventList(stamp, read)
+                post { if (isAttachedToWindow) render() }
+            }.apply { name = "events-read"; isDaemon = true }.start()
+        }
+        return cached?.events ?: emptyList()
+    }
+
+    /** Runs the page's own build again, for a test that needs two of them. */
+    fun buildForTest() = render()
+
+    /** How many folder reads have run, for the test that they are off the main thread and cached. */
+    @Volatile
+    var readCountForTest: Int = 0
+        private set
+
+    /** The folder read itself: every file, parsed, newest name last, broken files skipped. */
+    private fun readEvents(dir: File): List<JSONObject> {
+        readCountForTest++
         val out = ArrayList<JSONObject>()
         dir.listFiles()?.sortedBy { it.name }?.forEach { file: File ->
             try {
@@ -1204,7 +1251,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // window has no animation of its own (Theme.FishBot.Pushed), so the page is gone when the
         // window finishes rather than sliding out over a black frame.
         if (!host.inDeck) {
-            NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop")
+            // The drop is the page sliding down inside its window.
+            NavTrace.begin("رجوع", source, PageTransition.DROP_MS, "page drop", slide = true)
             host.closePage()
             return
         }
@@ -1219,7 +1267,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     private fun open(level: String, accountId: String?, eventId: String?) {
-        NavTrace.begin("تصفح/$level", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = false)
+        NavTrace.begin("تصفح/$level", NavTrace.Source.TAP, PageTransition.ENTER_MS, "theme nav_enter", slide = true)
         host.openLevel(level, accountId, eventId)
     }
 

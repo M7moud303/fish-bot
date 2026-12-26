@@ -86,7 +86,9 @@ object PageTransition {
                 if (height <= 0f) return
                 v.removeOnLayoutChangeListener(this)
                 v.translationY = height
-                driveY(v, height, 0f, RISE_MS.toFloat()) {}
+                // The move says when it landed: the trace closes the record there, not at its own
+                // deadline.
+                driveY(v, height, 0f, RISE_MS.toFloat()) { NavTrace.moved() }
             }
         }
         page.addOnLayoutChangeListener(start)
@@ -94,7 +96,7 @@ object PageTransition {
         if (page.height > 0) {
             page.removeOnLayoutChangeListener(start)
             page.translationY = page.height.toFloat()
-            driveY(page, page.height.toFloat(), 0f, RISE_MS.toFloat()) {}
+            driveY(page, page.height.toFloat(), 0f, RISE_MS.toFloat()) { NavTrace.moved() }
         }
     }
 
@@ -119,14 +121,16 @@ object PageTransition {
                 if (height <= 0f) return
                 v.removeOnLayoutChangeListener(this)
                 v.translationY = height
-                driveY(v, height, 0f, RISE_MS.toFloat()) {}
+                // The move says when it landed: the trace closes the record there, not at its own
+                // deadline.
+                driveY(v, height, 0f, RISE_MS.toFloat()) { NavTrace.moved() }
             }
         }
         page.addOnLayoutChangeListener(start)
         if (page.height > 0) {
             page.removeOnLayoutChangeListener(start)
             page.translationY = page.height.toFloat()
-            driveY(page, page.height.toFloat(), 0f, RISE_MS.toFloat()) {}
+            driveY(page, page.height.toFloat(), 0f, RISE_MS.toFloat()) { NavTrace.moved() }
         }
     }
 
@@ -143,7 +147,10 @@ object PageTransition {
             onDone()
             return
         }
-        driveY(page, page.translationY, page.height.toFloat(), DROP_MS.toFloat(), onDone)
+        driveY(page, page.translationY, page.height.toFloat(), DROP_MS.toFloat()) {
+            NavTrace.moved()
+            onDone()
+        }
     }
 
     /** A pull that was not far enough: the window springs back to its rest, the way it came. */

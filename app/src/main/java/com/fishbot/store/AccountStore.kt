@@ -120,13 +120,44 @@ object AccountStore {
         val activeWas = p.getString(KEY_ACTIVE, id(1))
         val activeIndex = activeWas?.removePrefix("acc")?.toIntOrNull() ?: 1
 
-        File(context.filesDir, "accounts/$accountId").deleteRecursively()
+        // The folders above the removed one move down a slot, and nothing is deleted until every
+        // one of them has moved. The old order deleted the target folder and then renamed into it,
+        // so a rename that failed left the account above with no folder and its data under a number
+        // the count no longer covers - invisible, and on the one path whose promise is that accounts
+        // never mix. Staged first, so a failure puts everything back where it was.
+        val root = File(context.filesDir, "accounts")
+        val staged = ArrayList<Pair<File, File>>()
+        var allMoved = true
         for (i in index + 1..total) {
-            val from = File(context.filesDir, "accounts/${id(i)}")
-            val to = File(context.filesDir, "accounts/${id(i - 1)}")
-            if (to.exists()) to.deleteRecursively()
-            if (from.exists()) from.renameTo(to)
-            moveAccountState(context, id(i), id(i - 1))
+            val from = File(root, id(i))
+            if (!from.exists()) continue
+            val stage = File(root, "${id(i)}.moving")
+            if (stage.exists()) stage.deleteRecursively()
+            if (from.renameTo(stage)) {
+                staged.add(stage to File(root, id(i - 1)))
+            } else {
+                allMoved = false
+                break
+            }
+        }
+        if (!allMoved) {
+            // Nothing is lost: every folder that moved goes back under its own number.
+            for ((stage, _) in staged) {
+                val home = File(root, stage.name.removeSuffix(MOVING))
+                if (home.exists()) home.deleteRecursively()
+                stage.renameTo(home)
+            }
+            return
+        }
+        File(root, accountId).deleteRecursively()
+        for ((stage, target) in staged) {
+            if (target.exists()) target.deleteRecursively()
+            if (!stage.renameTo(target)) {
+                // The slot could not take it: the folder keeps its staged name, and the count below
+                // still moves, so the account is one slot up rather than gone.
+                continue
+            }
+            moveAccountState(context, stage.name.removeSuffix(MOVING), target.name)
         }
 
         val edit = p.edit().putInt(KEY_COUNT, total - 1)
@@ -150,9 +181,16 @@ object AccountStore {
     /** The per-account run state moves with the account when the slots shift down. */
     private fun moveAccountState(context: Context, from: String, to: String) {
         val old = context.getSharedPreferences("flow_state_$from", Context.MODE_PRIVATE)
-        if (old.all.isEmpty()) return
         val target = context.getSharedPreferences("flow_state_$to", Context.MODE_PRIVATE)
+        // The slot's previous owner's state goes with the account that was removed. Copying over it
+        // left the newcomer holding the removed account's keys that it happened not to have, so the
+        // moved account inherited a run state it never had.
         val edit = target.edit()
+        edit.clear()
+        if (old.all.isEmpty()) {
+            edit.apply()
+            return
+        }
         for ((key, value) in old.all) {
             when (value) {
                 is String -> edit.putString(key, value)
@@ -165,6 +203,9 @@ object AccountStore {
         edit.apply()
         old.edit().clear().apply()
     }
+
+    /** The suffix a folder carries while it is being moved between account slots. */
+    private const val MOVING = ".moving"
 
     fun activeLabel(context: Context): String = label(context, active(context))
 

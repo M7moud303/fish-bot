@@ -229,7 +229,6 @@ class ShotWindowTest {
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
         app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
             .edit().putBoolean("open", true).commit()
-        seedScene(app, detailed = false)
         val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
             .create().start().get()
         val root = activity.window.decorView
@@ -274,7 +273,6 @@ class ShotWindowTest {
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
         app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
             .edit().putBoolean("open", true).commit()
-        seedScene(app, detailed = false)
         // Two rows, so the page has its events list: with none it shows «سجّل حدث جديد» instead and
         // the frame would not be the phone he judges. (The card itself is on both paths now.)
         com.fishbot.store.EventRows.rename(app, "adv-one", "حدث كامل")
@@ -394,9 +392,6 @@ class ShotWindowTest {
 
         // The same page in night: it is the mode he judges against, and day is settled.
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
-        // A frame for the backdrop to blur, written where the capture path writes it: without one
-        // the backdrop draws nothing and the page sits on the plain field.
-        seedScene(app, detailed = false)
         val night = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
             .create().start().get()
         val nightRoot = night.window.decorView
@@ -440,7 +435,6 @@ class ShotWindowTest {
         // The same page at the same scroll, over a frame with detail across its whole height: the
         // only honest test of a translucent card is whether the picture reads through it, and a
         // scene that is dark below the fold cannot show that.
-        seedScene(app, detailed = true)
         val detailed = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
             .create().start().get()
         val detailedRoot = detailed.window.decorView
@@ -457,17 +451,6 @@ class ShotWindowTest {
         detailedRoot.layout(0, 0, 1080, 1920)
         shot(detailedRoot, "home-night-detail-scrolled.png")
 
-        // The live feed: the capture service hands its newest frame to LatestFrame while this page
-        // is in front, and that - not the settings preview's file - is what the page draws on a
-        // phone. A colour that exists nowhere else in the app proves the picture came from there.
-        run {
-            val live = android.graphics.Bitmap.createBitmap(120, 200, android.graphics.Bitmap.Config.ARGB_8888)
-            android.graphics.Canvas(live).drawColor(0xFFB040E0.toInt())
-            com.fishbot.ui.LatestFrame.publish(live)
-            findBackdrop(detailedRoot)?.refresh()
-            detailedRoot.layout(0, 0, 1080, 1920)
-            shot(detailedRoot, "home-night-live.png")
-        }
         detailed.finish()
     }
 
@@ -476,55 +459,6 @@ class ShotWindowTest {
      * structure across the whole 480x800 so a translucent card has something to show through it at
      * every height of the page; the plain one is the crude scene the earlier frames used.
      */
-    /** The backdrop view, wherever the shell put it. */
-    private fun findBackdrop(v: android.view.View): com.fishbot.ui.GameBackdrop? {
-        if (v is com.fishbot.ui.GameBackdrop) return v
-        if (v is android.view.ViewGroup) {
-            for (i in 0 until v.childCount) findBackdrop(v.getChildAt(i))?.let { return it }
-        }
-        return null
-    }
-
-    private fun seedScene(app: android.app.Application, detailed: Boolean) {
-        val scene = android.graphics.Bitmap.createBitmap(480, 800, android.graphics.Bitmap.Config.ARGB_8888)
-        val c = android.graphics.Canvas(scene)
-        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-        if (!detailed) {
-            c.drawColor(0xFF20303C.toInt())
-            p.color = 0xFF3E6B52.toInt()
-            c.drawCircle(240f, 220f, 180f, p)
-            p.color = 0xFF6B4E2A.toInt()
-            c.drawRect(0f, 560f, 480f, 800f, p)
-        } else {
-            // A game-like scene, not a test pattern: a lit sky, water, a bright object high up and a
-            // busy one low down, so the blur has contrast to carry at the top of the page, in the
-            // middle of the list and at the bottom of it.
-            p.color = 0xFF1B3A5C.toInt()
-            c.drawRect(0f, 0f, 480f, 800f, p)
-            p.color = 0xFF2E6E8E.toInt()
-            c.drawRect(0f, 120f, 480f, 470f, p)
-            p.color = 0xFFF2C46B.toInt()
-            c.drawCircle(360f, 96f, 64f, p)
-            p.color = 0xFF2E4A2A.toInt()
-            c.drawRect(0f, 470f, 480f, 800f, p)
-            p.color = 0xFF4FD1C5.toInt()
-            c.drawCircle(140f, 300f, 54f, p)
-            c.drawRect(250f, 250f, 430f, 330f, p)
-            p.color = 0xFFE8833A.toInt()
-            c.drawCircle(90f, 560f, 46f, p)
-            c.drawRect(180f, 520f, 340f, 610f, p)
-            p.color = 0xFFB85CE8.toInt()
-            c.drawRect(60f, 660f, 200f, 750f, p)
-            c.drawCircle(380f, 700f, 58f, p)
-            p.color = 0xFFE8E8F0.toInt()
-            c.drawRect(0f, 440f, 480f, 452f, p)
-            c.drawRect(300f, 150f, 320f, 430f, p)
-        }
-        java.io.FileOutputStream(java.io.File(app.filesDir, "last.jpg")).use {
-            scene.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it)
-        }
-    }
-
     @Test
     fun theGalleryAndTheEventLevelInDaylight() {
         val app = RuntimeEnvironment.getApplication()

@@ -37,9 +37,13 @@
 
         <!-- A sub-page is a window over home: transparent, and with no window animation of its
              own, so the page underneath stays drawn and the move belongs to the page. -->
+        <!-- singleTop: the doors are a tap away from each other and a second tap while the window is
+             opening used to stack a second window on top of the first - two galleries, each listing
+             every recorded frame, and two backs to get home. -->
         <activity
             android:name="com.fishbot.ui.GalleryActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.FishBot.Pushed" />
 
         <service
@@ -71,6 +75,7 @@
         <activity
             android:name="com.fishbot.ui.BrowseActivity"
             android:exported="false"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.FishBot.Pushed" />
     </application>
 </manifest>
