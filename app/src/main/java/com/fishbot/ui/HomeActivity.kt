@@ -1076,7 +1076,7 @@ class HomeActivity : Activity(), PageHost {
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(30),
                 Gravity.BOTTOM
-            ).apply { bottomMargin = dp(4); marginStart = dp(20); marginEnd = dp(20) }
+            ).apply { bottomMargin = dp(14); marginStart = dp(20); marginEnd = dp(20) }
         }
         val labels = arrayOf("أحداث", "خطوات", "صور")
         for (i in 0 until 3) {
@@ -2470,7 +2470,7 @@ class HomeActivity : Activity(), PageHost {
         }
         box.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(194)
-        ).apply { topMargin = dp(Rows.GAP_DP) }
+        ).apply { topMargin = dp(Rows.GAP_DP) + dp(18) }
 
         val header = FrameLayout(this).apply {
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
