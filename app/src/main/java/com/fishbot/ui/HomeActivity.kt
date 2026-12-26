@@ -1189,6 +1189,26 @@ class HomeActivity : Activity(), PageHost {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
             ))
             topScrim = scrim
+            // The screen's bottom edge: a short band that fades to nothing upward, so content under
+            // the fold dissolves instead of ending on a hard line. Drawn in the page's own colour,
+            // like the top band, and short enough to read as a fade rather than a bar.
+            val bottom = View(this).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                    intArrayOf(
+                        getColor(dev.glasskit.R.color.bg),
+                        (getColor(dev.glasskit.R.color.bg) and 0x00FFFFFF) or 0xB3000000.toInt(),
+                        getColor(dev.glasskit.R.color.bg) and 0x00FFFFFF
+                    )
+                )
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                ).apply { gravity = android.view.Gravity.BOTTOM }
+                isClickable = false
+            }
+            contentRoot?.addView(bottom, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(46)
+            ).apply { gravity = android.view.Gravity.BOTTOM })
             // The band and the card are one object. Whatever lifts or translates the card, the band
             // takes the same translation on the same frame, so the seam he circled - the strip
             // staying put while the banner rises - cannot open. A pre-draw copy rather than a
@@ -2184,6 +2204,10 @@ class HomeActivity : Activity(), PageHost {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
             )
             isVerticalScrollBarEnabled = false
+            // «قصير ومتدرج»: the row under the fold fades out instead of being cut by the card's
+            // edge. The platform's own fading edge is the same language as the card's fog bands.
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(24))
             addView(list)
         })
         return box
