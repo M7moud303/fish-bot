@@ -2074,7 +2074,14 @@ class HomeActivity : Activity(), PageHost {
                 tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
                     openGalleryPage()
                 },
-                tile("اللي البوت شايفه", getString(R.string.value_none)) { showBotView() }
+                // A number, like the tile beside it: how many events the bot is actually watching -
+                // switched on and taught. A dash next to a 0 read as a different kind of thing rather
+                // than as the same measurement, which is the mismatch he caught on the counters.
+                tile(
+                    "اللي البوت شايفه",
+                    com.fishbot.store.EventRows.list(this).count { it.autoPlay && it.pathTaught }
+                        .toString()
+                ) { showBotView() }
             )
         )
         grid.addView(
