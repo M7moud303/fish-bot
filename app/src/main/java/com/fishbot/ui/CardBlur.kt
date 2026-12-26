@@ -393,14 +393,17 @@ object CardBlur {
             // the parent when it draws the child, and here the child is drawn directly. So the
             // capture is the whole document, not the visible strip, and the card's place in it is
             // its window position plus how far the page has scrolled.
-            // Read with the scale the capture was taken at - CARD_SCALE, the one at :376 - not with
-            // PageGlass's. They are equal today only by coincidence: when they were 0.5 and 0.25 the
-            // card's rectangle pointed at a different part of the page and the glass showed the
-            // wrong crop, which is the same failure the page glass had.
-            val cx = ((loc[0] - hl[0] + host!!.scrollX) * CARD_SCALE).toInt()
-            val cy = ((loc[1] - hl[1] + host!!.scrollY) * CARD_SCALE).toInt()
-            val cw = (card.width * CARD_SCALE).toInt()
-            val ch = (card.height * CARD_SCALE).toInt()
+            // This crop is taken from the page's own bitmap, not from this card's, so it is read
+            // with the scale that bitmap was captured at: PageGlass.SCALE. CARD_SCALE belongs to
+            // the card's own capture at :376 and nowhere else. The two are both 0.5 today, which
+            // is exactly why reading the wrong one went unnoticed: the day one of them changes,
+            // the card's rectangle points at a different part of the page and the glass shows the
+            // wrong crop - the same failure the page glass had when it was 0.5 against 0.25.
+            val shared = com.fishbot.ui.PageGlass.SCALE
+            val cx = ((loc[0] - hl[0] + host!!.scrollX) * shared).toInt()
+            val cy = ((loc[1] - hl[1] + host!!.scrollY) * shared).toInt()
+            val cw = (card.width * shared).toInt()
+            val ch = (card.height * shared).toInt()
             lastCrop = "card=${loc[0]},${loc[1]} host=${hl[0]},${hl[1]} " +
                 "scroll=${host!!.scrollX},${host!!.scrollY} " +
                 "rect=$cx,$cy,${cx + cw},${cy + ch} page=${sharedPage.width}x${sharedPage.height}"

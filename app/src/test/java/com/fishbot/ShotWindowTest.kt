@@ -103,6 +103,45 @@ class ShotWindowTest {
 
 
     /** The gallery's corner with a real blurred backdrop behind the glass, at 3x. */
+
+    /**
+     * One frame with the page, a card and a button in it, so the three can be compared as material
+     * and not by eye across two pictures.
+     *
+     * Home at night with «متقدم» unfolded: the page itself, the advanced card, its rows and the
+     * «الكل» pill on the events card are all in the one picture. No event names are seeded on
+     * purpose - a name nobody has is a placeholder, and a placeholder is what he rejects.
+     */
+    @Test
+    fun oneMaterialPageCardAndButton() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        app.getSharedPreferences("home_advanced", android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean("open", true).commit()
+        val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
+            .create().start().resume().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        val scroll = findScroll(root)
+        println("ONEMATERIAL scroll=" + (scroll != null) + " h=" + (scroll?.height ?: 0))
+        scroll?.scrollTo(0, scroll.getChildAt(0).height)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "one-material.png")
+        activity.finish()
+    }
+
     @Test
     fun theGalleryCornerWithGlass() {
         val app = RuntimeEnvironment.getApplication()

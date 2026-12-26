@@ -119,10 +119,10 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         // The face. Night is a dark glass; day is the same glass with the light behind it, and it
         // never goes below 0.70 white - below that the text on it stops being readable.
         // «الخلفيه مش كويسه»: an opaque face reads as a separate screen, not as a window standing on
-        // home. The face is a tint over the glass the shell already put behind the page - 62% at
-        // night, 74% by day, so the blurred page underneath still reads through it.
-        // 45% at night over a blurred home: his words are «الزجاج يكون الخلفية», and at 62% the page
-        // still read as a slate panel with home nowhere in it.
+        // home, so the face is a tint over the glass the shell already put behind the page. 45% at
+        // night over a blurred home, by his words «الزجاج يكون الخلفية»; at the 62% this comment used
+        // to carry, the page read as a slate panel with home nowhere in it. Day is 74% white, the
+        // lightest the face goes, because below that the text on it stops being readable.
         face.color = if (day) Color.argb(0xBD, 0xF3, 0xF4, 0xF6) else Color.argb(0x73, 0x2C, 0x31, 0x3A)
         canvas.drawRoundRect(0f, 0f, w, h, dp(Metrics.RADIUS), dp(Metrics.RADIUS), face)
 
