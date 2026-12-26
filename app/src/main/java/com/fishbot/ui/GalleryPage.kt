@@ -235,9 +235,11 @@ class GalleryPage(private val host: PageHost) :
         val moved = (0 until childCount).map { getChildAt(it) }
         moved.forEach { removeView(it) }
         val dm = resources.displayMetrics.density
-        addView(frame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
-            setMargins((12 * dm).toInt(), (24 * dm).toInt(), (12 * dm).toInt(), (34 * dm).toInt())
-        })
+        // Edge to edge: the page fills the screen now, so the window's own inset frame is off. It
+        // drew a rounded panel standing on the page, which read as a card holding the gallery rather
+        // than as the gallery itself.
+        frame.background = null
+        addView(frame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         moved.forEach { frame.content.addView(it) }
         // The shell's back button is added before this page builds its window, so the shell could
         // not know the page stands inside one: the circle ended up half outside the glass. The page

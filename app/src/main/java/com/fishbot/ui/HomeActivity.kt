@@ -1849,7 +1849,9 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openGalleryPage() {
         if (isFinishing) return
-        openOverHome(GALLERY_TAG, title = "الصور المسجلة", opaqueBlack = true) { host ->
+        // The same system as the events and detail pages: the frosted home behind it, no band, the
+        // title floating centred on the chevron's line, the two edge fogs from the door.
+        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = false) { host ->
             com.fishbot.ui.GalleryPage(this).apply {
                 // The glass blurs the page underneath: home, which is what this page stands on.
                 blurSource = host.getChildAt(0)
