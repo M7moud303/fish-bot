@@ -1293,7 +1293,8 @@ class HomeActivity : Activity(), PageHost {
             ).apply { gravity = android.view.Gravity.BOTTOM })
             bottomFog = band
         }
-        band.bringToFront()
+        // No bringToFront(): the band is added last on this path, and a door opened later must
+        // cover it - the page he is on is drawn over the page he came from, band and all.
     }
 
     /** Puts the pinned card and its fog at the page's own top offset, whatever the insets are. */

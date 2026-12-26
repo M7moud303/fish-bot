@@ -686,7 +686,10 @@ class FlowRunner(
                         abort("الخطوة ${step.id} مش اتطابقت — وقفت بدل ما أخمّن")
                         return
                     }
+                    // A retry starts the step again, so the frame count starts with it: the two
+                    // numbers on one ledger line have to measure the same window.
                     stepStartedAt = nowMs
+                    stepFrames = 0
                     // The best score the probe found, on the line that says the step was not
                     // found: "nothing matched" and "the closest thing scored 0.71 against a 0.86
                     // threshold" are different reports, and only one of them tells him whether the
