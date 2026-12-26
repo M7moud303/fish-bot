@@ -224,9 +224,8 @@ class HomeActivity : Activity(), PageHost {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
             ).apply { gravity = android.view.Gravity.TOP })
-            shell.addView(com.fishbot.ui.PageBands.title(this, getString(R.string.app_name)).apply {
-                elevation = 26f * d
-            })
+            // No title in home's band: the card is what sits at the top of this page, and the band's
+            // body is only there to carry what passes under it.
             // The bottom fog zone every page over home carries. Home had none, so the last card ran to
             // the screen's edge with nothing under it - the zone is part of the spec for every page.
             shell.addView(com.fishbot.ui.PageBands.bottom(this).apply {
@@ -1033,7 +1032,9 @@ class HomeActivity : Activity(), PageHost {
             }
             visibility = android.view.View.GONE
         }
-        badgeRow.addView(wordmark)
+        // The wordmark is not drawn on this page any more: the card takes its place at the top. The
+        // view stays in the tree, gone, so nothing that measures it has to change.
+        wordmark.visibility = View.GONE
         badgeRow.addView(stopMark)
         // The capsule widens to say what the bot is doing, the way the island does: 303 alone at
         // rest, 303 plus one live word while it works. The tap stays the capture control.
@@ -1425,8 +1426,13 @@ class HomeActivity : Activity(), PageHost {
         // exactly where the card lived before it was lifted out.
         // Lower than the page's content top: he has asked twice, and the clip below is what makes
         // it safe - nothing can draw above the card however low it sits.
-        val top = (pageScroll.paddingTop.takeIf { it > 0 } ?: (14 * density).toInt()) +
-            (28 * density).toInt()
+        // Below the band, not under it. The band is the page's own top edge now, and a card that
+        // starts at the old 42dp sits inside it with the title drawn across its face - the same
+        // "title dropped on the content" he rejected, one layer down.
+        // The card takes the wordmark's place: the top of the page, with the list passing under it.
+        // It starts where the band ends - the band's body is drawn over the deck, so a card inside
+        // the band is a card half-hidden behind it.
+        val top = ((com.fishbot.ui.PageBands.TOP_DP + 4) * density).toInt()
         (cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams as? FrameLayout.LayoutParams)
             ?.let { lp -> lp.topMargin = top; cardOverlay.getChildAt(cardOverlay.childCount - 1).layoutParams = lp }
 

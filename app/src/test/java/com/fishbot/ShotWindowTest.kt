@@ -991,8 +991,10 @@ class ShotWindowTest {
         find(root)
         // The card is hoisted into its floating overlay from a posted runnable: without draining the
         // looper the harness photographs a page where the card was never hoisted, which is not the
-        // app - the real one pins it on the first frame.
+        // app - the real one pins it on the first frame. Called directly as well, because the post
+        // runs before the page has been laid out and the hoist needs the card's real height.
         org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        activity.pinCard()
         root.measure(
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
