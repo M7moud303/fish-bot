@@ -56,8 +56,8 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 262
-        versionName = "1.9.8"
+        versionCode = 263
+        versionName = "1.9.9"
         // The instrumented set is where the things Robolectric cannot answer live: the capture
         // service, its notification, the accessibility service and the projection. It needs a
         // runner, and until this line existed the source set did not exist at all.

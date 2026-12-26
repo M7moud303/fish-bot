@@ -40,6 +40,12 @@ class EventDetailPage(
 ) {
 
     private val d = activity.resources.displayMetrics.density
+
+    private companion object {
+        /** The pinned control's height, and the air between it and the list. */
+        const val PILL_DP = 56
+        const val PILL_GAP_DP = 16
+    }
     private fun dp(v: Int) = (v * d).toInt()
 
     val view: FrameLayout = FrameLayout(activity).apply {
@@ -52,7 +58,7 @@ class EventDetailPage(
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             // Clear of the floating title and the bottom pill.
-            setPadding(dp(18), dp(PageHeader.TITLE_TOP_DP + 84), dp(18), dp(196))
+            setPadding(dp(18), dp(PageHeader.TITLE_TOP_DP + 84), dp(18), dp(24))
         }
 
         column.addView(PageHeader.section(activity, "الحالة"))
@@ -76,9 +82,11 @@ class EventDetailPage(
         }
 
         scroll.addView(column)
+        // The list ends above the pill instead of running under it: the scroll's own bottom edge is
+        // the pill's height plus its margin and a gap, so no row is ever hidden under the control.
         view.addView(scroll, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
+        ).apply { bottomMargin = dp(PILL_DP + PILL_GAP_DP + 26) })
 
         // The header last, so it draws over the rows as they scroll under it - the same rule as
         // every other page. No action of its own: the back button is the shell's, and this page has
@@ -105,7 +113,7 @@ class EventDetailPage(
             alpha = if (row.pathTaught) 1f else 0.45f
             setOnClickListener { if (row.pathTaught) onRun() }
             layoutParams = FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(PILL_DP)
             ).apply { marginStart = dp(10); marginEnd = dp(10) }
         }
         pill.addView(TextView(activity).apply {
