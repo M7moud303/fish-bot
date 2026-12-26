@@ -1846,14 +1846,8 @@ class HomeActivity : Activity(), PageHost {
                 }
             )
         )
-        // The door to the events page: its own row, full width, because it is the way into the app.
-        grid.addView(
-            tile("الأحداث والأوضاع", null) { openEvents() }.apply {
-                layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(Rows.GAP_DP) }
-            }
-        )
+        // «الأحداث والأوضاع» is gone from home: he asked for the tile to go. The events page it
+        // opened is still reachable from «الأحداث» in the log's own door.
         // «حط هنا ضباب»: fog under the tiles rectangle, between it and the row beneath - a soft
         // band that fades out downward, drawn rather than blurred so a software render shows it.
         grid.addView(View(this).apply {
@@ -1960,13 +1954,16 @@ class HomeActivity : Activity(), PageHost {
             "سجّل حدث جديد",
             getString(R.string.home_action_teach_hint)
         ) { askRowName() }.apply {
+            // 72dp is a floor, not a cap: at a fixed 72 the third line of his hint was sliced by the
+            // bottom edge of the card.
+            minimumHeight = dp(72)
             layoutParams = android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(72)
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(16); marginStart = dp(8); marginEnd = dp(8) }
         }
         wrap.addView(button)
         holder.addView(wrap, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(104)
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = android.view.Gravity.BOTTOM
             marginStart = dp(10); marginEnd = dp(10); bottomMargin = dp(18)

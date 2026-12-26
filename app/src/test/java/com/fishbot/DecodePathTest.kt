@@ -1,7 +1,7 @@
 package com.fishbot
 
 import android.graphics.Bitmap
-import com.fishbot.capture.Frames
+import com.fishbot.capture.FrameStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

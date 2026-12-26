@@ -197,10 +197,9 @@ class GalleryPage(private val host: PageHost) :
         kitMaterials()
         // The one back control every sub-page wears: a chevron in a floating circle that blurs the
         // page under it. The old labelled chip is gone rather than left beside it.
+        // No back control of its own: the door's shell welds one into every page, and the page drew
+        // a second one in the opposite corner. One place, one button - the shell's.
         btnBack.visibility = android.view.View.GONE
-        com.fishbot.ui.GlassCircle.install(
-            this, findViewById(R.id.galleryRoot), host.activity
-        ) { closePage(source = NavTrace.Source.TAP) }
         val systemChip = findViewById<TextView>(R.id.btnSystemGallery)
         systemChip.setOnClickListener { FrameStore.openInSystemGallery(host.activity) }
         // It floats now, as he asked: out of the header's flow and over the page, in the same
