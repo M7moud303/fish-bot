@@ -39,10 +39,19 @@ object EventCover {
 
     fun generation(): Int = generation
 
-    /** Saves [screen] as this event's cover, replacing the one before it. */
-    fun save(context: Context, eventId: String, screen: Bitmap): Boolean {
+    /**
+     * Saves [screen] as this event's cover, replacing the one before it.
+     *
+     * [accountId] is passed rather than read here: a run resolves its account once, when it reads
+     * its rows, and the resolver switches the active account from the screen during a session
+     * whenever the account is not manually confirmed. Reading the active account at the moment the
+     * frame arrived put the cover in whichever account the screen had moved to, and the prune at run
+     * start then compared one account's rows against another account's folder - deleting every cover
+     * that account had that the run's rows did not name.
+     */
+    fun save(context: Context, accountId: String, eventId: String, screen: Bitmap): Boolean {
         if (eventId.isBlank() || screen.width <= 0 || screen.height <= 0) return false
-        val file = file(context, eventId) ?: return false
+        val file = file(context, accountId, eventId) ?: return false
         val height = (screen.height.toLong() * WIDTH / screen.width).toInt().coerceAtLeast(1)
         val scaled = if (screen.width == WIDTH) {
             screen
@@ -70,16 +79,16 @@ object EventCover {
     }
 
     /** The cover waiting on this event, or null when there is none to draw. */
-    fun load(context: Context, eventId: String): Bitmap? = try {
-        val file = file(context, eventId)
+    fun load(context: Context, accountId: String, eventId: String): Bitmap? = try {
+        val file = file(context, accountId, eventId)
         if (file != null && file.isFile) BitmapFactory.decodeFile(file.absolutePath) else null
     } catch (e: Throwable) {
         null
     }
 
     /** True when this event has a cover on disk. */
-    fun has(context: Context, eventId: String): Boolean = try {
-        file(context, eventId)?.isFile == true
+    fun has(context: Context, accountId: String, eventId: String): Boolean = try {
+        file(context, accountId, eventId)?.isFile == true
     } catch (e: Throwable) {
         false
     }
@@ -90,13 +99,13 @@ object EventCover {
      * A deleted event leaving its picture behind is invisible until the folder is full, and the run
      * has the row list in hand already.
      */
-    fun prune(context: Context, keep: Set<String>) {
+    fun prune(context: Context, accountId: String, keep: Set<String>) {
         // A prune that cannot tell "there are no events" from "the events could not be read" must do
         // nothing. Doing nothing is recoverable - the pictures are still there on the next run -
         // and deleting every cover he has is not.
         if (keep.isEmpty()) return
         try {
-            val dir = dir(context) ?: return
+            val dir = dir(context, accountId) ?: return
             val wanted = keep.mapTo(HashSet()) { safe(it) + ".png" }
             dir.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
         } catch (e: Exception) {
@@ -104,14 +113,14 @@ object EventCover {
         }
     }
 
-    private fun dir(context: Context): File? = try {
-        File(AccountStore.dir(context), "covers").apply { mkdirs() }
+    private fun dir(context: Context, accountId: String): File? = try {
+        File(AccountStore.dir(context, accountId), "covers").apply { mkdirs() }
     } catch (e: Exception) {
         null
     }
 
-    private fun file(context: Context, eventId: String): File? =
-        dir(context)?.let { File(it, safe(eventId) + ".png") }
+    private fun file(context: Context, accountId: String, eventId: String): File? =
+        dir(context, accountId)?.let { File(it, safe(eventId) + ".png") }
 
     /** An id is a file name here: anything that is not a letter, a digit or a dash goes. */
     private fun safe(id: String): String =

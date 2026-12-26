@@ -544,7 +544,7 @@ class ShotWindowTest {
             drawColor(0xFF2E4A3A.toInt())
             drawCircle(120f, 120f, 70f, android.graphics.Paint().apply { color = 0xFFDDB75D.toInt() })
         }
-        com.fishbot.record.EventCover.save(app, "shot-full", coverBmp)
+        com.fishbot.record.EventCover.save(app, com.fishbot.store.AccountStore.active(app), "shot-full", coverBmp)
 
         val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
             .create().start().get()

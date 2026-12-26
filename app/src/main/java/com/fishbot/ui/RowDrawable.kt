@@ -278,10 +278,12 @@ class RowDrawable(
             )
             bend = LinearGradient(
                 rect.left, rect.top, rect.right, rect.bottom,
+                // Achromatic: the edge bends white to white. The aqua-to-gold bend was a colour the
+                // glass does not have - it is the rim's light, not a hue.
                 intArrayOf(
-                    withAlpha(aqua, 120),
+                    Color.argb(110, 255, 255, 255),
                     Color.argb(16, 255, 255, 255),
-                    withAlpha(lightGold, 118)
+                    Color.argb(104, 255, 255, 255)
                 ),
                 floatArrayOf(0f, 0.5f, 1f),
                 Shader.TileMode.CLAMP

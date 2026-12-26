@@ -43,8 +43,10 @@ object GlassBody {
     private var builtLightX = -1f
     private var builtLightY = -1f
 
-    private const val GOLD = 0xFFF2D79E.toInt()
-    private const val AQUA = 0xFF7DD3FC.toInt()
+    // White, not gold and aqua: the ring is the edge catching light. The 303 card and its mark are
+    // the one gold exception he named («هو هيفضل دهبي»), and they carry their own colour.
+    private const val GOLD = 0xFFF2F2F2.toInt()
+    private const val AQUA = 0xFFD8D8D8.toInt()
 
     /**
      * Draw the glass into [canvas] for a rectangle of [w] x [h] with corner [radius].

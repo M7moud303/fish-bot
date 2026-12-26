@@ -43,7 +43,7 @@ object Surface {
      * The overlay's fill: the app's dark glass held back enough that the game shows through it, but
      * a notch firmer than the pages so the panel stays easy to read over whatever is behind it.
      */
-    val PANEL_FILL = 0xC2181A1F.toInt()
+    val PANEL_FILL = 0xC21A1A1A.toInt()
 
     /**
      * The card, as the reference has it: a flat dark translucency with no inner sheen at all, and a
@@ -56,15 +56,15 @@ object Surface {
     // Black glass, as he corrected: the surface is near-black and the shape reads from its rim and
     // the soft corner light, not from the fill being lighter than the field.
     @JvmField
-    var ROW_FILL = 0x9E181A1F.toInt()
+    var ROW_FILL = 0x9E1A1A1A.toInt()
     // Not ROW_FILL itself: the body has to darken away from the light or the face is flat. This was
     // literally the same colour, which is why every row was an outline with no face.
     private val ROW_FILL_BOTTOM get() = darkened(ROW_FILL, 0.86f)
     @JvmField
-    var SECONDARY_FILL = 0x7A1C1E24.toInt()
-    private var PRESSED_FILL = 0xD924272F.toInt()
+    var SECONDARY_FILL = 0x7A1E1E1E.toInt()
+    private var PRESSED_FILL = 0xD9272727.toInt()
     /** The selected segment of a segmented control: the same body, fuller. */
-    private var SELECTED_FILL = 0xCC2A2E38.toInt()
+    private var SELECTED_FILL = 0xCC2E2E2E.toInt()
     // A little stronger than the table's 0x2E/0x0D: on a black field the rim is what draws the shape.
     // A disc in daylight: the ring was 24% white, which is nothing on a white card, so the state
     // control on every permission card vanished when the cards turned. The day ring is ink.

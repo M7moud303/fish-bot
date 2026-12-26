@@ -1404,10 +1404,10 @@ class HomeActivity : Activity(), PageHost {
             findWindowFrame(page)?.let { frame ->
                 val d = resources.displayMetrics.density
                 (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                    val wantEnd = ((com.fishbot.ui.FloatingBack.MARGIN_START_DP +
-                        com.fishbot.ui.WindowFrame.Metrics.INSET_START) * d).toInt()
-                    val wantTop = ((com.fishbot.ui.FloatingBack.MARGIN_TOP_DP +
-                        com.fishbot.ui.WindowFrame.Metrics.INSET_TOP) * d).toInt() +
+                    // Only the button's own margin: the window's inset is the door's, applied as a
+                    // translation when the door lays out (see DoorFrame.onLayout).
+                    val wantEnd = (com.fishbot.ui.FloatingBack.MARGIN_START_DP * d).toInt()
+                    val wantTop = (com.fishbot.ui.FloatingBack.MARGIN_TOP_DP * d).toInt() +
                         com.fishbot.ui.FloatingBack.statusBarInset(this)
                     if (lp.marginEnd != wantEnd || lp.topMargin != wantTop) {
                         lp.marginEnd = wantEnd
@@ -2736,7 +2736,9 @@ class HomeActivity : Activity(), PageHost {
         // is from before it. The store says when it changed; nothing has to know when a run ended.
         refreshCoverCaches()
         return coverPresence.getOrPut(id) {
-            runCatching { com.fishbot.record.EventCover.has(this, id) }.getOrDefault(false)
+            runCatching {
+                com.fishbot.record.EventCover.has(this, com.fishbot.store.AccountStore.active(this), id)
+            }.getOrDefault(false)
         }
     }
 
@@ -2759,7 +2761,9 @@ class HomeActivity : Activity(), PageHost {
         coverCache[id]?.let { view.setImageBitmap(it); return }
         if (!coverLoading.add(id)) return
         Thread {
-            val bmp = runCatching { com.fishbot.record.EventCover.load(this, id) }.getOrNull()
+            val bmp = runCatching {
+                com.fishbot.record.EventCover.load(this, com.fishbot.store.AccountStore.active(this), id)
+            }.getOrNull()
             coverLoading.remove(id)
             if (bmp != null) {
                 coverCache[id] = bmp

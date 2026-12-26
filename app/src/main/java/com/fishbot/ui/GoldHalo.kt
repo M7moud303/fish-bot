@@ -41,7 +41,7 @@ class GoldHalo(private val density: Float) : Drawable() {
         val radius = (bounds.height() * 0.62f).coerceAtLeast(1f)
         paint.shader = RadialGradient(
             cx, cy, radius,
-            intArrayOf(0x59F0D078, 0x2EF0D078, 0x0FF0D078, 0x00F0D078),
+            intArrayOf(0x40FFFFFF.toInt(), 0x24FFFFFF, 0x0DFFFFFF, 0x00FFFFFF),
             floatArrayOf(0f, 0.55f, 0.8f, 1f),
             Shader.TileMode.CLAMP
         )

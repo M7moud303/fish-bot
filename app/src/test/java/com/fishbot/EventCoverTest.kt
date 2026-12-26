@@ -31,6 +31,8 @@ class EventCoverTest {
 
     private val context get() = RuntimeEnvironment.getApplication()
 
+    private fun account(): String = com.fishbot.store.AccountStore.active(context)
+
     private fun frame(w: Int = 1080, h: Int = 2400): Bitmap =
         Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
 
@@ -39,8 +41,8 @@ class EventCoverTest {
 
     @Test
     fun aCoverLandsInTheAccountsOwnFolder() {
-        assertTrue(EventCover.save(context, "row-1", frame()))
-        assertTrue(EventCover.has(context, "row-1"))
+        assertTrue(EventCover.save(context, account(), "row-1", frame()))
+        assertTrue(EventCover.has(context, account(), "row-1"))
         val file = File(coversDir(), "row-1.png")
         assertTrue("one file, named after the row", file.isFile)
         assertTrue("and it has bytes in it", file.length() > 0L)
@@ -48,44 +50,67 @@ class EventCoverTest {
 
     @Test
     fun theNextRunReplacesTheCoverInsteadOfAddingOne() {
-        EventCover.save(context, "row-1", frame())
-        EventCover.save(context, "row-1", frame())
+        EventCover.save(context, account(), "row-1", frame())
+        EventCover.save(context, account(), "row-1", frame())
         assertEquals("one file per event, however many runs", 1, coversDir().listFiles()?.size)
     }
 
     @Test
     fun anIdThatIsNotAFileNameStillMakesOneFlatFile() {
-        assertTrue(EventCover.save(context, "rowpath:a/b", frame()))
-        assertTrue(EventCover.has(context, "rowpath:a/b"))
+        assertTrue(EventCover.save(context, account(), "rowpath:a/b", frame()))
+        assertTrue(EventCover.has(context, account(), "rowpath:a/b"))
         assertEquals("nothing was created in a subfolder", 1, coversDir().listFiles()?.size)
     }
 
     @Test
     fun aBlankIdWritesNothing() {
-        assertFalse(EventCover.save(context, "   ", frame()))
+        assertFalse(EventCover.save(context, account(), "   ", frame()))
         assertEquals(0, coversDir().listFiles()?.size ?: 0)
     }
 
     @Test
     fun pruneKeepsOnlyTheEventsThatAreStillThere() {
-        EventCover.save(context, "kept", frame())
-        EventCover.save(context, "gone", frame())
-        EventCover.prune(context, setOf("kept"))
-        assertTrue(EventCover.has(context, "kept"))
-        assertFalse("a deleted event does not leave its picture behind", EventCover.has(context, "gone"))
+        EventCover.save(context, account(), "kept", frame())
+        EventCover.save(context, account(), "gone", frame())
+        EventCover.prune(context, account(), setOf("kept"))
+        assertTrue(EventCover.has(context, account(), "kept"))
+        assertFalse("a deleted event does not leave its picture behind", EventCover.has(context, account(), "gone"))
+    }
+
+    @Test
+    fun aCoverGoesToTheAccountTheRunIsForAndNotTheActiveOne() {
+        while (com.fishbot.store.AccountStore.count(context) < 2) com.fishbot.store.AccountStore.add(context)
+        com.fishbot.store.AccountStore.setActive(context, "acc2")
+        assertTrue(EventCover.save(context, "acc1", "row-1", frame()))
+        assertTrue(java.io.File(com.fishbot.store.AccountStore.dir(context, "acc1"), "covers/row-1.png").isFile)
+        assertFalse(
+            "the account that happened to be active does not get the picture",
+            java.io.File(com.fishbot.store.AccountStore.dir(context, "acc2"), "covers/row-1.png").exists()
+        )
+    }
+
+    @Test
+    fun aPruneForOneAccountLeavesTheOtherAccountsCoversAlone() {
+        while (com.fishbot.store.AccountStore.count(context) < 2) com.fishbot.store.AccountStore.add(context)
+        EventCover.save(context, "acc1", "mine", frame())
+        EventCover.save(context, "acc2", "theirs", frame())
+        com.fishbot.store.AccountStore.setActive(context, "acc2")
+        EventCover.prune(context, "acc1", setOf("something-else"))
+        assertFalse("the prune removes what the run's account no longer has", EventCover.has(context, "acc1", "mine"))
+        assertTrue("and it never reaches into another account's folder", EventCover.has(context, "acc2", "theirs"))
     }
 
     @Test
     fun anEmptyRowSetPrunesNothing() {
-        EventCover.save(context, "row-1", frame())
+        EventCover.save(context, account(), "row-1", frame())
         // A read that failed looks like a list with no rows. Pruning on that would delete every
         // cover he has, so a prune with nothing to keep keeps everything.
-        EventCover.prune(context, emptySet())
-        assertTrue(EventCover.has(context, "row-1"))
+        EventCover.prune(context, account(), emptySet())
+        assertTrue(EventCover.has(context, account(), "row-1"))
     }
 
     @Test
     fun anEventWithNoCoverHasNone() {
-        assertFalse(EventCover.has(context, "never-run"))
+        assertFalse(EventCover.has(context, account(), "never-run"))
     }
 }

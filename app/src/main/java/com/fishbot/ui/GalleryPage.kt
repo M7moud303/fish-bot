@@ -39,6 +39,7 @@ class GalleryPage(private val host: PageHost) :
             surface?.source = value
             surface?.post { surface?.refresh(host.activity) }
         }
+    /** Null on purpose: the door's surface is the page's blur, and there is only ever one. */
     private var surface: com.fishbot.ui.BlurPageSurface? = null
 
     private lateinit var tvCount: TextView
@@ -68,7 +69,6 @@ class GalleryPage(private val host: PageHost) :
     }
     private val frames = ArrayList<Frame>()
     private val selected = LinkedHashSet<android.net.Uri>()
-    private var adapter: FrameAdapter? = null
     private var pendingDeleteFrames: List<Frame> = emptyList()
     private var retryDeleteAfterApproval = false
 
@@ -235,14 +235,8 @@ class GalleryPage(private val host: PageHost) :
 
         // The way back is a control on the page first, and the pull on the window's chrome as well -
         // a gesture is never the only route out of a page. The page wears the same field and the same material as the rest.
-        // The page's own surface: a real blur of the page behind it, under everything else.
-        val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
-        this.surface = surface
-        addView(surface, 0, LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        surface.post { surface.refresh(host.activity) }
+        // No surface of its own. The door already builds one behind every page over home, and this
+        // page added a second: two captures of the same page, twice the cost, for one picture.
         AppBackdrop.install(host.activity)
         EdgeToEdge.setup(host.activity, findViewById(R.id.galleryRoot))
         // The deck owns the horizontal gesture on this page.
@@ -291,18 +285,8 @@ class GalleryPage(private val host: PageHost) :
         btnDeleteSelected.setOnClickListener { deleteSelected() }
         btnCancelSelection.setOnClickListener { leaveSelectionMode() }
 
-        adapter = FrameAdapter()
-        grid.adapter = adapter
-        grid.setOnItemClickListener { _, _, position, _ ->
-            val frame = frames.getOrNull(position) ?: return@setOnItemClickListener
-            if (selected.isNotEmpty()) toggleSelected(frame) else showFullSize(frame)
-        }
-        grid.setOnItemLongClickListener { _, _, position, _ ->
-            frames.getOrNull(position)?.let { frame ->
-                if (selected.add(frame.uri)) updateSelectionUi()
-            }
-            true
-        }
+        // The grid and its adapter are gone with it: the day sections draw every tile, and a tile
+        // whose only action was "select" was a photo that could not be opened.
         updateSelectionUi()
     }
 
@@ -475,8 +459,7 @@ class GalleryPage(private val host: PageHost) :
                 selected.retainAll(frames.map { it.uri }.toSet())
                 tvCount.text = context.getString(R.string.gallery_count, frames.size)
                 tvEmpty.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
-                adapter?.notifyDataSetChanged()
-                renderSections()
+                        renderSections()
                 updateSelectionUi()
             }
         }
@@ -561,7 +544,15 @@ class GalleryPage(private val host: PageHost) :
         thumb.background = null
         roundTile(thumb)
         roundTile(view)
-        view.setOnClickListener { toggleSelected(frame) }
+        // A tap opens the picture, which is what a photo tile says it does; selecting is the long
+        // press, and while a selection is running a tap adds to it.
+        view.setOnClickListener {
+            if (selected.isNotEmpty()) toggleSelected(frame) else showFullSize(frame)
+        }
+        view.setOnLongClickListener {
+            if (selected.add(frame.uri)) updateSelectionUi()
+            true
+        }
         val key = frame.uri.toString()
         thumb.tag = key
         val cached = thumbCache.get(key)
@@ -582,7 +573,6 @@ class GalleryPage(private val host: PageHost) :
     private fun toggleSelected(frame: Frame) {
         if (!selected.add(frame.uri)) selected.remove(frame.uri)
         updateSelectionUi()
-        adapter?.notifyDataSetChanged()
     }
 
     private fun updateSelectionUi() {
@@ -606,7 +596,6 @@ class GalleryPage(private val host: PageHost) :
     private fun leaveSelectionMode() {
         selected.clear()
         updateSelectionUi()
-        adapter?.notifyDataSetChanged()
     }
 
     private fun confirmClearAll() {
@@ -711,49 +700,6 @@ class GalleryPage(private val host: PageHost) :
         loader.shutdownNow()
     }
 
-    private inner class FrameAdapter : BaseAdapter() {
-        override fun getCount(): Int = frames.size
-        override fun getItem(position: Int): Frame = frames[position]
-        override fun getItemId(position: Int): Long = frames[position].uri.hashCode().toLong()
-
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-            val view = convertView ?: android.view.LayoutInflater.from(context).inflate(R.layout.item_frame, parent, false).apply {
-                background = Surface.row(context)
-            }
-            val frame = frames[position]
-            val thumb = view.findViewById<ImageView>(R.id.ivThumb)
-            val check = view.findViewById<TextView>(R.id.tvSelected)
-            // The time under the tile, in his own format: the hour and minute the frame was taken,
-            // because that is how he finds the one he wants in a day of frames.
-            view.findViewById<TextView>(R.id.tvTime)?.text = java.text.SimpleDateFormat(
-                "HH:mm", java.util.Locale.US
-            ).format(java.util.Date(frame.addedAt))
-            val isSelected = frame.uri in selected
-            check.visibility = if (isSelected) View.VISIBLE else View.GONE
-            thumb.contentDescription = if (isSelected) context.getString(R.string.gallery_selected) else frame.name
-            thumb.background = null
-            roundTile(thumb)
-            roundTile(view)
-            val key = frame.uri.toString()
-            thumb.tag = key
-            val cachedThumb = thumbCache.get(key)
-            if (cachedThumb != null) {
-                thumb.setImageBitmap(cachedThumb)
-            } else {
-                thumb.setImageDrawable(null)
-                submit {
-                    val bmp: Bitmap? = thumbCache.get(key)
-                        ?: FrameStore.decode(context, frame, 320)?.also {
-                            thumbCache.put(key, it)
-                        }
-                    if (bmp != null) {
-                        post { if (thumb.tag == key) thumb.setImageBitmap(bmp) }
-                    }
-                }
-            }
-            return view
-        }
-    }
 
     companion object {
         private const val REQUEST_DELETE = 4302

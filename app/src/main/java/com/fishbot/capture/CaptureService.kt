@@ -819,8 +819,12 @@ class CaptureService : Service() {
             // instead of his rows - the bot doing something he did not ask for, with one line in
             // log.txt to explain it. So the run stops here and says why, once: flowTried is already
             // set above, so this is not retried every frame.
+            // The account this run is for, read once beside its rows. The resolver may switch the
+            // active account on the next screen it sees, so anything written during the run - a
+            // cover, the prune that keeps them - carries this id rather than asking again later.
+            val runAccount = com.fishbot.store.AccountStore.active(this)
             val rows = try {
-                EventRows.list(this)
+                EventRows.list(this, runAccount)
             } catch (e: Throwable) {
                 val why = "المسارات المتعلمة مش مقروءة — وقفت"
                 log("$why: ${e.javaClass.simpleName}: ${e.message}")
@@ -834,7 +838,7 @@ class CaptureService : Service() {
             }
             // Covers belong to the rows that exist: a deleted event does not leave its picture
             // behind. The list is in hand already, so this is a folder scan and nothing more.
-            EventCover.prune(this, rows.mapTo(HashSet()) { it.id })
+            EventCover.prune(this, runAccount, rows.mapTo(HashSet()) { it.id })
             // A benched row has failed three runs in a row and waits for a fresh teach; the rest of
             // the app already treats it that way, so the autopilot must not put it back in front of
             // the game on its own.
@@ -910,7 +914,7 @@ class CaptureService : Service() {
                 onEventStart = { eventId, screen ->
                     // The row's picture, one per event, replaced by each run. A write that fails
                     // leaves no file and the row simply has no picture - never a placeholder.
-                    EventCover.save(this, eventId, screen)
+                    EventCover.save(this, runAccount, eventId, screen)
                 },
                 loadTemplate = ::loadStepTemplate,
                 log = { line -> log("flow: $line") }

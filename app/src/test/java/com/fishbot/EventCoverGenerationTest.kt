@@ -28,9 +28,9 @@ class EventCoverGenerationTest {
     @Test
     fun everySavedCoverMovesTheGeneration() {
         val before = EventCover.generation()
-        EventCover.save(context, "row-1", frame())
+        EventCover.save(context, com.fishbot.store.AccountStore.active(context), "row-1", frame())
         assertEquals("a cover was written, so the caches are stale", before + 1, EventCover.generation())
-        EventCover.save(context, "row-1", frame())
+        EventCover.save(context, com.fishbot.store.AccountStore.active(context), "row-1", frame())
         assertEquals("and a second write is a second change", before + 2, EventCover.generation())
     }
 
@@ -38,7 +38,7 @@ class EventCoverGenerationTest {
     fun aWriteThatFailsMovesNothing() {
         val before = EventCover.generation()
         // No id: nothing is written, so nothing the rows cached has changed.
-        assertTrue(!EventCover.save(context, "   ", frame()))
+        assertTrue(!EventCover.save(context, com.fishbot.store.AccountStore.active(context), "   ", frame()))
         assertEquals(before, EventCover.generation())
     }
 }

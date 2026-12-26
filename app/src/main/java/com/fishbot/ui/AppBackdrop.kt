@@ -119,7 +119,7 @@ class AppBackdrop : Drawable() {
      * so every hue it can pick keeps white labels and the gold bar at the same contrast.
      */
     private fun tone(value: Float): Int =
-        Color.HSVToColor(floatArrayOf(hue, 0.38f, value))
+        Color.HSVToColor(floatArrayOf(hue, 0.0f, value))
 
     /** One of the side-by-side colours: soft, low-saturation, only ever partly opaque. */
     private fun wash(hue: Float, alpha: Int): Int {
@@ -180,8 +180,14 @@ class AppBackdrop : Drawable() {
         private var shared: AppBackdrop? = null
         private var sharedBubbles: SoftBubblesView? = null
 
+        /**
+         * One fixed value, not a draw from a range. It used to pick a hue per launch, so the same
+         * screen was a different colour every time he opened the app - and with the pages now
+         * colourless, the field they sit on must not be the thing that colours them. The hue is kept
+         * as the parameter every call already passes; the saturation is zero, so it paints grey.
+         */
         @JvmField
-        var hue: Float = floatArrayOf(196f, 206f, 216f, 226f, 236f, 246f, 258f, 270f).random()
+        var hue: Float = 220f
 
         /** One blob of the splatter: where it sits (0..1), how wide, which hue, how strong. */
         private class Blob(val x: Float, val y: Float, val radius: Float, val hue: Float, val alpha: Int)
