@@ -108,7 +108,7 @@ object AccountResolver {
                     SafetyLog.write(context, "id learned for ${AccountStore.label(context, nameAccount)}: $freshId")
                 }
             }
-            if (AccountStore.active(context) != chosen && AccountStore.isConfirmed(context)) {
+            if (AccountStore.active(context) != chosen && AccountStore.identityKnown(context)) {
                 val note = "الحساب متأكد يدويًا — مش هغيّره لـ${AccountStore.label(context, chosen)}"
                 SafetyLog.write(context, "account kept: $note")
                 lastNote = note
@@ -219,7 +219,7 @@ object AccountResolver {
             return uncertain(context, "الحساب مش واضح في الصورة")
         }
         if (AccountStore.active(context) != best.first) {
-            if (AccountStore.isConfirmed(context)) {
+            if (AccountStore.identityKnown(context)) {
                 return uncertain(context, "الحساب متأكد يدويًا — مش هغيّره")
             }
             AccountStore.setActive(context, best.first)

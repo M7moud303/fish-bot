@@ -594,11 +594,8 @@ class HomeActivity : Activity(), PageHost {
                 }
             )
         }
-        if (!com.fishbot.store.AccountStore.isConfirmed(this)) {
-            missing.add(
-                Missing("الحساب مش متأكد منه — علّمه من «اللي البوت شايفه»") { openTreePage() }
-            )
-        }
+        // «الحساب مش متأكد منه» is gone, with the row and the confirm it asked for: the active
+        // account is the account, and nothing asks him to confirm it any more.
         if (missing.isEmpty()) return null
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
