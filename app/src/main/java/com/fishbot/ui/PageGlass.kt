@@ -20,8 +20,13 @@ import java.util.WeakHashMap
  */
 object PageGlass {
 
-    /** Quarter scale: the same as the bands, and fine enough for frost on a 40dp control. */
-    const val SCALE = 0.25f
+    /**
+     * Half scale, not a quarter: «البلور في التطبيق مش أحسن حاجه». A quarter-scale capture throws
+     * away three quarters of the page before the blur ever runs, so no radius can put the detail
+     * back - it reads as a smear. Half scale is four times the pixels and keeps enough of the page
+     * for the blur to read as glass. It is paid once per capture, not per frame.
+     */
+    const val SCALE = 0.5f
 
     /**
      * The radius every surface on the page is blurred at, in the capture's own pixels: 6 at quarter
@@ -30,7 +35,7 @@ object PageGlass {
      * A field rather than a constant so the harness can render a step without a rebuild.
      */
     @JvmField
-    var BLUR: Int = 6
+    var BLUR: Int = 8
 
     /** How long a capture stays good. The bands use the same number. */
     private const val MIN_GAP_MS = 250L
