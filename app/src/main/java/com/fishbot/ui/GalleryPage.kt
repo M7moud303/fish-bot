@@ -156,7 +156,9 @@ class GalleryPage(private val host: PageHost) :
         // The tiles are laid out here rather than by the GridView: his page groups them by day, and
         // a grid cannot carry a heading between its rows. The GridView stays in the layout, hidden,
         // so nothing that still looks for it has to change.
-        grid.visibility = View.GONE
+        // The grid draws. It was set GONE when the day sections were built over it, and when those
+        // were reverted the grid stayed hidden - so the page counted nine pictures and drew none.
+        grid.visibility = View.VISIBLE
         val parent = grid.parent as? android.view.ViewGroup
         if (parent != null) {
             val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
