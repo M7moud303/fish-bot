@@ -1584,7 +1584,11 @@ class HomeActivity : Activity(), PageHost {
         // away. A page cannot be added without them because there is no other way to add one.
         val page = build(host)
         val glass = com.fishbot.ui.BlurPageSurface(this).apply {
-            source = host.getChildAt(0)
+            // The whole of home, not its first child: the 303 card is an overlay on the content view,
+            // so capturing child 0 left the card - the one bright thing behind this page - out of the
+            // capture, and the frost had nothing but the page's black to blur. The door is on the
+            // window, not on the content view, so capturing the content view cannot photograph it.
+            source = host
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
             )
@@ -2315,21 +2319,23 @@ class HomeActivity : Activity(), PageHost {
             textSize = 22f
             setTypeface(typeface, Typeface.BOLD)
             setShadowLayer(dp(10).toFloat(), 0f, dp(2).toFloat(), 0xE6000000.toInt())
-            gravity = Gravity.CENTER_VERTICAL
+            // Centred on the line, not pushed to one side: the back button keeps its side, the word
+            // takes the middle.
+            gravity = Gravity.CENTER
             setPadding(dp(24), 0, dp(24), 0)
             isClickable = false
         }, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
         ).apply {
-            gravity = android.view.Gravity.TOP or android.view.Gravity.LEFT
+            gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
             topMargin = inset + dp(24)
-            leftMargin = dp(4)
         })
         // No title of its own: the shell draws it in the frosted band, so it cannot scroll away
         // with the list. The page used to draw one here, and that is the one he circled.
         // The floating control: the gold button in its own pool of light, pinned above the bottom.
         val wrap = android.widget.FrameLayout(this).apply {
-            background = GoldHalo(resources.displayMetrics.density)
+            // Nothing spanning the screen behind the control: no halo, no bar, no black edge. The
+            // text and its circle float over the list on their own.
             clipChildren = false
         }
         val button = action(
@@ -2339,39 +2345,38 @@ class HomeActivity : Activity(), PageHost {
             // 72dp is a floor, not a cap: at a fixed 72 the third line of his hint was sliced by the
             // bottom edge of the card.
             minimumHeight = dp(72)
-            // The locked body, at the bar's own radius: the same lit top, specular, 3dp side and
-            // brighter rim as every card on the page. Full width, floating a small gap off the
-            // bottom edge - detached from the edge, not narrower.
+            // Its own body, not a bar: a pill that hugs the text and the circle, so the control reads
+            // over a row passing under it without anything spanning the screen. He asked for the
+            // words as they are "with their own body if they need one to read" - and they do: without
+            // it the row underneath reads straight through the words.
             background = SlabFace(resources.displayMetrics.density, 28f)
+            layoutParams = android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
             layoutParams = android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = 0 }
         }
+        // A shadow under every word in the control: it floats over the list now, so a row passing
+        // under it must not eat the text.
+        fun shade(v: android.view.View) {
+            if (v is TextView) {
+                v.setShadowLayer(dp(8).toFloat(), 0f, dp(2).toFloat(), 0xE6000000.toInt())
+            } else if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) shade(v.getChildAt(i))
+            }
+        }
+        shade(button)
         wrap.addView(button)
         // The list ends at the bar, not under it. The bar floats 14dp off the bottom edge, and a row
         // scrolling past showed in that strip and in the bar's corners - he read it as the list
         // running under a hole. This is the page's own bottom edge behind the bar: black, full
         // width, drawn over the list and under the bar, so nothing of the list is visible below it.
-        holder.addView(android.view.View(this).apply {
-            setBackgroundColor(0xFF000000.toInt())
-        }, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(140)
-        ).apply { gravity = android.view.Gravity.BOTTOM })
+
         // The two hard cuts, softened. A row sliced by the band's edge or by the bar's black edge
         // ended in a straight line across the card; a 12dp fade takes the edge off without letting
         // anything read behind the title or under the bar.
-        holder.addView(android.view.View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0xFF000000.toInt(), 0x00000000)
-            )
-            isClickable = false
-        }, android.widget.FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(12)
-        ).apply {
-            gravity = android.view.Gravity.BOTTOM
-            bottomMargin = dp(140)
-        })
+
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
         // rather than as the page's own action.
