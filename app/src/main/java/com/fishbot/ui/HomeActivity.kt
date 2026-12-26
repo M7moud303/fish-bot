@@ -1761,13 +1761,60 @@ class HomeActivity : Activity(), PageHost {
             return r
         }
 
-        // «حطهم»: the doors back on home. Home stands alone in the deck now, so every page it used
-        // to be swiped into needs a way in from here.
+        // The recording tiles are back - «ايوا امال دول مهمين» - and they open as windows now, the
+        // same way every other page does, because home is alone in the deck.
+        val rateMs = com.fishbot.store.BotConfigLoader.load(this).frameSaveEveryMs
+        val rateText = saveRates.firstOrNull { it.first == rateMs }?.second
+            ?: "${rateMs / 1000} ثانية"
         grid.addView(
             gridRow(
-                tile("الأحداث والأوضاع", null) { openEvents() },
+                tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
+                    startActivity(
+                        android.content.Intent(this, com.fishbot.ui.GalleryActivity::class.java)
+                    )
+                },
                 tile("اللي البوت شايفه", getString(R.string.value_none)) { showBotView() }
             )
+        )
+        grid.addView(
+            gridRow(
+                tile("تسجيل الصور", null, switch = true) {
+                    if (!CaptureService.running) {
+                        // Recording is a thing a running session does. With no session there is
+                        // nothing to record into, so the press starts one and says so rather than
+                        // lighting a control that has nothing behind it.
+                        Say.show(this, getString(R.string.msg_rec_starting))
+                        onBadgeTap()
+                    } else {
+                        if (CaptureService.paused) CaptureService.resume()
+                        val on = CaptureService.toggleRecording()
+                        Say.show(
+                            this,
+                            if (on) getString(R.string.msg_rec_on)
+                            else getString(R.string.msg_rec_off, CaptureService.savedFrames)
+                        )
+                    }
+                    build()
+                },
+                // «كل ما اضغط عليه مره يغير السرعه»: a tap moves to the next speed and the tile
+                // shows it. The list is the one the save path already offers, and it is circular.
+                tile("سرعة الحفظ", rateText) {
+                    val i = saveRates.indexOfFirst { it.first == rateMs }
+                    val next = saveRates[if (i < 0) 0 else (i + 1) % saveRates.size]
+                    if (!CaptureService.setImageSaveInterval(this, next.first)) {
+                        Say.show(this, getString(R.string.save_rate_failed))
+                    }
+                    build()
+                }
+            )
+        )
+        // The door to the events page: its own row, full width, because it is the way into the app.
+        grid.addView(
+            tile("الأحداث والأوضاع", null) { openEvents() }.apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(Rows.GAP_DP) }
+            }
         )
         // «حط هنا ضباب»: fog under the tiles rectangle, between it and the row beneath - a soft
         // band that fades out downward, drawn rather than blurred so a software render shows it.
@@ -1782,6 +1829,17 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** The save rate, the same five intervals the settings row offers. */
+    /**
+     * The save speeds, slowest first, exactly what the save path supports. The «سرعة الحفظ» tile
+     * cycles through this list and wraps.
+     */
+    private val saveRates = listOf(
+        1000L to "كل ثانية",
+        500L to "٢ صورة/ث",
+        333L to "٣ صورة/ث",
+        250L to "٤ صورة/ث",
+        200L to "٥ صورة/ث"
+    )
 
     /**
      * «الأحداث» as its own page: the full log, with the record control floating at the bottom.
@@ -1875,8 +1933,6 @@ class HomeActivity : Activity(), PageHost {
      * Closed by default and remembers being open, the way the page did.
      */
     private fun advancedCard(): LinearLayout {
-        val prefs = getSharedPreferences("home_advanced", MODE_PRIVATE)
-        val open = prefs.getBoolean("open", false)
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = Surface.card(this@HomeActivity)
@@ -1885,20 +1941,16 @@ class HomeActivity : Activity(), PageHost {
             ).apply { topMargin = dp(Rows.GAP_DP) }
             setPadding(dp(8), dp(2), dp(8), dp(8))
         }
+        // «متقدم» is not an expander any more: every row is on the page, always. He asked twice,
+        // and a section that hides what it holds behind a tap is a section he has to remember.
         val header = TextView(this).apply {
-            text = if (open) "متقدم ▲" else "متقدم ▼"
+            text = "متقدم"
             setTextColor(getColor(dev.glasskit.R.color.muted))
             IosTypography.apply(this, Style.CAPTION)
             setTypeface(typeface, Typeface.BOLD)
             setPadding(dp(8), dp(12), dp(8), dp(6))
-            isClickable = true
-            setOnClickListener {
-                prefs.edit().putBoolean("open", !open).apply()
-                build()
-            }
         }
         card.addView(header)
-        if (!open) return card
 
         val cfg = com.fishbot.store.BotConfigLoader.load(this)
         // «الي انا عامل عليهم مربع دول ادمجهم مع بعض»: the three timing/depth settings are one
