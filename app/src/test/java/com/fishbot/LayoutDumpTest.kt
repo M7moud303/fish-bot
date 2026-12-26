@@ -55,9 +55,7 @@ class LayoutDumpTest {
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
         )
         decor.layout(0, 0, 1080, 1920)
-        Thread.sleep(800)
-        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
-            .idleFor(java.time.Duration.ofMillis(400))
+        ShotWait.forCovers(decor)
         decor.measure(
             View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)

@@ -58,7 +58,9 @@ class ShotWindowTest {
         com.fishbot.record.RunLedger.append(
             app,
             com.fishbot.record.RunLedger.line(
-                at = System.currentTimeMillis() - 30_000,
+                // A fixed instant: the log row prints HH:mm:ss from this value, so a line stamped
+                // from the wall clock is a different picture every second of the day.
+                at = 1798286370000L,
                 event = "حدث كامل", step = "الخطوة ١", attempt = 1, match = null,
                 threshold = 0.86, waitedMs = 300, outcome = "اتلاقت"
             )
@@ -143,11 +145,14 @@ class ShotWindowTest {
         com.fishbot.ui.PageTransition.enabled = false
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
         // Frames to look at: the gallery's own page with nothing in it says nothing about its grid.
+        // Fixed instants and a fixed clock: the sections read «النهاردة» / «امبارح» / a date, and a
+        // fixture stamped from the wall clock is a different picture tomorrow.
+        com.fishbot.ui.GalleryPage.clock = { 1798286400000L }
         com.fishbot.ui.GalleryPage.previewFrames = (0 until 9).map { i ->
             com.fishbot.capture.Frame(
                 android.net.Uri.parse("file:///tmp/render/gallery-frame-$i.jpg"),
                 "frame$i",
-                System.currentTimeMillis() - i * 3_600_000L
+                1798286400000L - i * 3_600_000L
             )
         }
         val activity = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java)
@@ -374,12 +379,10 @@ class ShotWindowTest {
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
         )
         root.layout(0, 0, 1080, 1920)
-        // The covers decode on a worker: give it the time and drain the posts it makes before the
+        // The covers decode on a worker: wait until the page has stopped changing before the
         // picture is taken, or the frame shows the reserved space and no image - a defect that only
-        // exists in the harness.
-        Thread.sleep(600)
-        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
-            .idleFor(java.time.Duration.ofMillis(300))
+        // exists in the harness. A fixed sleep here was the harness's guess at how long.
+        ShotWait.forCovers(root)
         root.layout(0, 0, 1080, 1920)
         shot(root, "home-day-events.png")
         // The event rows sit below the fold on a 1920 frame, so the same page is shot again with
@@ -400,9 +403,7 @@ class ShotWindowTest {
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
         )
         nightRoot.layout(0, 0, 1080, 1920)
-        Thread.sleep(600)
-        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
-            .idleFor(java.time.Duration.ofMillis(300))
+        ShotWait.forCovers(nightRoot)
         nightRoot.layout(0, 0, 1080, 1920)
         shot(nightRoot, "home-night-events.png")
         findScroll(nightRoot)?.scrollTo(0, 1180)
@@ -443,9 +444,7 @@ class ShotWindowTest {
             View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
         )
         detailedRoot.layout(0, 0, 1080, 1920)
-        Thread.sleep(600)
-        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
-            .idleFor(java.time.Duration.ofMillis(300))
+        ShotWait.forCovers(detailedRoot)
         detailedRoot.layout(0, 0, 1080, 1920)
         findScroll(detailedRoot)?.scrollTo(0, 1180)
         detailedRoot.layout(0, 0, 1080, 1920)
@@ -532,7 +531,8 @@ class ShotWindowTest {
         com.fishbot.record.RunLedger.append(
             app,
             com.fishbot.record.RunLedger.line(
-                at = System.currentTimeMillis() - 65_000,
+                // A fixed instant: the row prints HH:mm:ss from it.
+                at = 1798286335000L,
                 event = "حدث كامل",
                 step = "الخطوة ٣",
                 attempt = 1,

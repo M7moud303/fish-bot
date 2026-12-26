@@ -12,12 +12,22 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 import java.io.File
 import java.io.FileOutputStream
+import java.time.Duration
 import com.fishbot.render.Render
 
 /** The gallery page with pictures in it, so its controls can be checked against pixels. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class GalleryShotTest {
+
+    /**
+     * The moment the picture is drawn at.
+     *
+     * A fixed instant, not the wall clock: the day sections read «النهاردة» / «امبارح» / a date and
+     * an Arabic month, so a fixture stamped from `System.currentTimeMillis()` is a different picture
+     * tomorrow, and the locale pin does not reach the month name. 26 Dec 2026, 14:00 in Cairo.
+     */
+    private val now = 1798286400000L
 
     private fun frames(): ArrayList<com.fishbot.capture.Frame> {
         val dir = Render.file("frames").apply { mkdirs() }
@@ -35,7 +45,7 @@ class GalleryShotTest {
             }
             out.add(
                 com.fishbot.capture.Frame(
-                    Uri.fromFile(f), "frame$i.jpg", System.currentTimeMillis() - i * 60000L
+                    Uri.fromFile(f), "frame$i.jpg", now - i * 60000L
                 )
             )
         }
@@ -47,6 +57,8 @@ class GalleryShotTest {
         com.fishbot.ui.PageTransition.enabled = false
         com.fishbot.ui.AppBackdrop.hue = 206f
         com.fishbot.ui.GalleryPage.previewFrames = frames()
+        com.fishbot.ui.GalleryPage.clock = { now }
+        com.fishbot.ui.GalleryPage.inlineDecode = true
         // The gallery is a window of its own now, so the render is the window: no deck, and no
         // second page inside one. previewFrames is what puts pictures in it without a capture.
         val a = Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).setup().get()
@@ -63,8 +75,9 @@ class GalleryShotTest {
             a.window.decorView.layout(0, 0, dm.widthPixels, dm.heightPixels)
         }
         layout()
-        Thread.sleep(500)
-        ShadowLooper.idleMainLooper()
+        // No sleep: the harness decodes inline and the posts are drained here, so the tiles are in
+        // the tree before the picture is taken rather than "probably by now".
+        ShadowLooper.getShadowMainLooper().idleFor(Duration.ofMillis(50))
         // The tiles arrive off the loader thread, so the window is laid out again after they do:
         // the first pass gives the grid its size and the second places its tiles.
         layout()

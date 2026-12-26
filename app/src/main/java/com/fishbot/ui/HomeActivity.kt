@@ -594,8 +594,14 @@ class HomeActivity : Activity(), PageHost {
                 }
             )
         }
-        // «الحساب مش متأكد منه» is gone, with the row and the confirm it asked for: the active
-        // account is the account, and nothing asks him to confirm it any more.
+        // The confirm is gone, but the check that the account has ever been identified stays - and
+        // this is the only place that says so before a run: without it, on a fresh install the app
+        // only told him after he pressed play, from inside a stopped run.
+        if (!com.fishbot.store.AccountStore.identityKnown(this)) {
+            missing.add(
+                Missing("الحساب مش معروف من الشاشة — علّمه من «اللي البوت شايفه»") { openTreePage() }
+            )
+        }
         if (missing.isEmpty()) return null
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

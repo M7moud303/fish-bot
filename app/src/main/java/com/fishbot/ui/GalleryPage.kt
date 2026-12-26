@@ -380,7 +380,7 @@ class GalleryPage(private val host: PageHost) :
     /** The day a frame belongs to, in the words the page uses: today, yesterday, or the date. */
     private fun dayLabel(at: Long): String {
         val then = java.util.Calendar.getInstance().apply { timeInMillis = at }
-        val today = java.util.Calendar.getInstance()
+        val today = java.util.Calendar.getInstance().apply { timeInMillis = clock() }
         fun sameDay(a: java.util.Calendar, b: java.util.Calendar) =
             a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
                 a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
@@ -455,12 +455,13 @@ class GalleryPage(private val host: PageHost) :
             thumb.setImageBitmap(cached)
         } else {
             thumb.setImageDrawable(null)
-            submit {
+            val decode = {
                 val bmp: Bitmap? = thumbCache.get(key) ?: FrameStore.decode(context, frame, 320)?.also {
                     thumbCache.put(key, it)
                 }
                 if (bmp != null) post { if (thumb.tag == key) thumb.setImageBitmap(bmp) }
             }
+            if (inlineDecode) decode() else submit(decode)
         }
     }
 
@@ -636,5 +637,24 @@ class GalleryPage(private val host: PageHost) :
 
         /** Set only by the render harness, so the page can be drawn with frames in it. */
         internal var previewFrames: List<Frame>? = null
+
+        /**
+         * The clock the day sections are read against.
+         *
+         * «النهاردة» and «امبارح» only mean something against a known now, and a render that reads
+         * the wall clock is a picture that changes at midnight and at every month boundary. The
+         * harness fixes it; the app never sets it.
+         */
+        @Volatile
+        internal var clock: () -> Long = { System.currentTimeMillis() }
+
+        /**
+         * Decode thumbnails on the caller's thread instead of the pool.
+         *
+         * Set only by the render harness: a golden has to be complete when it is drawn, and the
+         * pool's completion time is exactly the thing a picture must not depend on.
+         */
+        @Volatile
+        internal var inlineDecode: Boolean = false
     }
 }

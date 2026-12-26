@@ -21,6 +21,10 @@ import com.fishbot.render.Render
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-xxhdpi")
 class GalleryTest {
 
+    /** A fixed instant: the day sections read «النهاردة»/«امبارح»/a date, so the fixture cannot
+     *  be stamped from the wall clock or the picture changes at midnight and at every month end. */
+    private val NOW = 1798286400000L
+
     @Test
     fun gallery() {
         com.fishbot.ui.PageTransition.enabled = false
@@ -39,12 +43,14 @@ class GalleryTest {
                 c.drawCircle(180f, 300f, 120f, p)
                 FileOutputStream(f).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
             }
-            frames.add(com.fishbot.capture.Frame(Uri.fromFile(f), "frame$i.jpg", System.currentTimeMillis() - i * 60000L))
+            frames.add(com.fishbot.capture.Frame(Uri.fromFile(f), "frame$i.jpg", NOW - i * 60000L))
         }
         com.fishbot.ui.GalleryPage.previewFrames = frames
+        com.fishbot.ui.GalleryPage.clock = { NOW }
+        com.fishbot.ui.GalleryPage.inlineDecode = true
         val a = Robolectric.buildActivity(com.fishbot.ui.GalleryActivity::class.java).setup().get()
-        Thread.sleep(700)
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        org.robolectric.shadows.ShadowLooper.getShadowMainLooper()
+            .idleFor(java.time.Duration.ofMillis(50))
         val grid = a.findViewById<android.widget.GridView>(com.fishbot.R.id.gridFrames)
         println("GRID children=" + grid.childCount + " adapterCount=" + grid.adapter?.count)
         val dm = a.resources.displayMetrics
