@@ -1007,6 +1007,13 @@ class ShotWindowTest {
         )
         root.layout(0, 0, 1080, 1920)
         ShotWait.forCovers(root)
+        // The card's gold glass photographs the page under it, and a page that was never captured
+        // shows the flat fallback - which is what a frame without these two lines looks like. The
+        // capture is taken here, after the scroll, so the card shows the rows that are behind it.
+        scroll?.let { com.fishbot.ui.PageGlass.of(it)?.captureNow(force = true) }
+        com.fishbot.ui.CardBlur.forceCapture(activity)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.layout(0, 0, 1080, 1920)
         shot(root, "home-scrolled.png")
         activity.finish()
     }
