@@ -78,6 +78,21 @@ class BrowseActivity : Activity(), PageHost {
         // The title and the back button are the page's own: it draws one per level (الحسابات,
         // الأحداث والأوضاع, the event's name), and drawing a second here put two titles and two
         // chevrons on the same line. The Activity owns the two fogs above and nothing else.
+        // The field: the picture home handed over, drawn behind everything. Browse is its own
+        // Activity, so this is the only way it can stand on the screen he left rather than on a flat
+        // colour. When the handoff is stale the page falls back to its own dark field.
+        com.fishbot.ui.PageHandoff.fresh()?.let { bmp ->
+            val field = android.widget.ImageView(this).apply {
+                setImageBitmap(bmp)
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                alpha = 0.85f
+                isClickable = false
+            }
+            frame.content.addView(field, 0, android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
         setContentView(frame)
         p.attach()
         PageTransition.rise(this)

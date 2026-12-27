@@ -1181,12 +1181,16 @@ class HomeActivity : Activity(), PageHost {
      * thickness along its bottom edge and the same rim, in the dark metal. The gold card keeps its
      * own body; that one is the exception by his word.
      */
-    private fun surface(): android.graphics.drawable.Drawable =
-        SlabFace(resources.displayMetrics.density, Surface.ROW_RADIUS_DP)
+    private fun surface(): android.graphics.drawable.Drawable = FrostCard(
+        SlabFace(resources.displayMetrics.density, Surface.ROW_RADIUS_DP),
+        Surface.ROW_RADIUS_DP * resources.displayMetrics.density
+    )
 
     /** The same frost at the card radius, for home's larger cards. */
-    private fun glassCard(): android.graphics.drawable.Drawable =
-        SlabFace(resources.displayMetrics.density, Surface.CARD_RADIUS_DP)
+    private fun glassCard(): android.graphics.drawable.Drawable = FrostCard(
+        SlabFace(resources.displayMetrics.density, Surface.CARD_RADIUS_DP),
+        Surface.CARD_RADIUS_DP * resources.displayMetrics.density
+    )
 
     /**
      * One of home's action rows, in the card's material instead of the row's.
@@ -1914,6 +1918,10 @@ class HomeActivity : Activity(), PageHost {
      */
     override fun openLevel(level: String, accountId: String?, id: String?) {
         if (isFinishing) return
+        // Browse is its own Activity, so it has nothing behind it to photograph. The door already
+        // photographs home for its own glass; that same bitmap is handed over here, so the page can
+        // stand on the screen he left instead of on a flat field.
+        com.fishbot.ui.PageHandoff.capture(this)
         val intent = android.content.Intent(this, BrowseActivity::class.java)
             .putExtra(BrowseActivity.EXTRA_LEVEL, level)
         if (accountId != null) intent.putExtra(BrowseActivity.EXTRA_ACCOUNT, accountId)
