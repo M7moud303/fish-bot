@@ -1313,7 +1313,7 @@ class CaptureService : Service() {
                 },
                 // The ledger was wired only on the mode runner, so the loop that actually runs -
                 // the autopilot - wrote nothing. It is the one place the numbers are worth having.
-                onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how ->
+                onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how, colour ->
                     RunLedger.append(
                         this,
                         RunLedger.line(
@@ -1330,7 +1330,7 @@ class CaptureService : Service() {
                             // in colour. Both are read here because this is the only place the line is
                             // written; nothing downstream needs a new call.
                             acct = AccountStore.activeLabel(this),
-                            colour = match?.chroma ?: -1.0,
+                            colour = colour,
                             // The mirror's rate, beside the rate the app actually works at.
                             cb = cbFps
                         )
@@ -1745,7 +1745,7 @@ class CaptureService : Service() {
                 }
             },
             // The ledger is written, never read: it is what makes a threshold arguable later.
-            onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how ->
+            onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how, colour ->
                 RunLedger.append(
                     this,
                     RunLedger.line(
@@ -1756,7 +1756,7 @@ class CaptureService : Service() {
                         capH = frameHeight,
                         costMs = costMs,
                         acct = AccountStore.activeLabel(this),
-                        colour = match?.chroma ?: -1.0,
+                        colour = colour,
                         cb = cbFps
                     )
                 )

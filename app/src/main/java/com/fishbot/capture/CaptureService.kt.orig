@@ -1,0 +1,1958 @@
+package com.fishbot.capture
+
+import com.fishbot.learn.Recut
+import com.fishbot.record.*
+import com.fishbot.safety.*
+import com.fishbot.store.*
+import com.fishbot.ui.*
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.PixelFormat
+import android.hardware.display.DisplayManager
+import android.hardware.display.VirtualDisplay
+import android.media.Image
+import android.media.ImageReader
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.Environment
+import android.os.Handler
+import android.os.HandlerThread
+import android.view.View
+import android.os.SystemClock
+import android.os.IBinder
+import android.util.DisplayMetrics
+import android.view.Display
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.ArrayDeque
+import java.util.Date
+import java.util.Locale
+
+class CaptureService : Service() {
+
+    companion object {
+        /** Past this the log is trimmed rather than deleted: about a session of ordinary lines. */
+        internal const val MAX_LOG_BYTES = 200_000
+
+        /** How much of the log survives a trim. Under the cap, so the next line still fits. */
+        internal const val LOG_TAIL_BYTES = 150_000
+
+        /**
+         * How soon a second shortage of memory means "there is nothing left to free".
+         *
+         * Longer than a frame at the run's two a second, so the frame that triggered the release does not
+         * count against the one after it - shorter than a step timeout, so a phone that is really out of
+         * room stops the run instead of skipping frames for a minute.
+         */
+        internal const val MEMORY_RELEASE_QUIET_MS = 2_000L
+
+        /**
+         * Whether a trim level is the system saying this process is the one short of room.
+         *
+         * RUNNING_LOW and RUNNING_CRITICAL are about the app in front, which is this one while a run is
+         * going. The background levels are about other apps, and a capture is not running in them.
+         * Pure, so the two levels can be asserted without a service.
+         */
+        internal fun trimMeansPressure(level: Int): Boolean =
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+
+        /**
+         * Whether a shortage of memory came so soon after the caches were freed that there is nothing
+         * left to free. Pure for the same reason.
+         */
+        internal fun nothingLeftToFree(lastReleaseAt: Long, now: Long): Boolean =
+            lastReleaseAt > 0L && now - lastReleaseAt < MEMORY_RELEASE_QUIET_MS
+
+        /**
+         * How often the dead-man looks, and how long a live run may go without a frame before it is
+         * stopped.
+         *
+         * Five seconds is longer than any gap a healthy capture makes - two frames a second while a
+         * run is live, one a second when nothing is - and shorter than the shortest step timeout, so
+         * a run that lost its frames is stopped by the truth instead of by a step that timed out for
+         * a reason nobody can see on the page.
+         */
+        internal const val DEAD_MAN_CHECK_MS = 2_000L
+        internal const val DEAD_MAN_SILENCE_MS = 5_000L
+
+        /** Said on the page and written in the log when the frames stopped arriving. */
+        internal const val DEAD_MAN_LINE = "مفيش صور من 5 ثواني"
+
+        /**
+         * True when a live run has gone [DEAD_MAN_SILENCE_MS] without a frame.
+         *
+         * The decision on its own, so it can be tested without a service, a projection or a phone:
+         * nothing is judged when no run is live, and a capture that has not delivered its first
+         * frame yet is not called dead (the session is still starting, and the run that needs frames
+         * has not looked at one either).
+         */
+        internal fun framesAreStale(
+            live: Boolean,
+            lastFrameAt: Long,
+            now: Long,
+            silenceMs: Long = DEAD_MAN_SILENCE_MS
+        ): Boolean = live && lastFrameAt > 0L && now - lastFrameAt > silenceMs
+
+        /**
+         * The newest lines of a log that has outgrown its cap, measured in UTF-8 bytes.
+         *
+         * The file used to be deleted whole the moment it passed the cap, which threw away the
+         * lines written just before a crash - the only ones worth having. A line that would not fit
+         * whole is dropped rather than cut, so the kept text always starts at a line boundary.
+         */
+        internal fun keptLogTail(text: String, capBytes: Int = LOG_TAIL_BYTES): String {
+            if (text.toByteArray().size <= capBytes) return text
+            var bytes = 0
+            val kept = ArrayDeque<String>()
+            for (line in text.split('\n').asReversed()) {
+                val size = line.toByteArray().size + 1
+                if (bytes + size > capBytes && kept.isNotEmpty()) break
+                kept.addFirst(line)
+                bytes += size
+            }
+            return kept.joinToString("\n")
+        }
+
+        @Volatile var status: String = "متوقف"
+        /** Which event and step the profile flow is on, empty when no flow is running. */
+        @Volatile var flowStatus: String = ""
+        /** Set by the events list's run button; the flow starts on the next processed frame. */
+        @Volatile private var autopilotEnabled = false
+        @Volatile private var autopilotGeneration = 0
+
+        @JvmStatic
+        fun setAutopilot(on: Boolean) {
+            autopilotEnabled = on
+            if (on) TapGate.stopReason = ""
+            if (on) autopilotGeneration++
+        }
+
+        @JvmStatic
+        fun isAutopilotOn(): Boolean = autopilotEnabled
+
+        /**
+         * A session started by a control that means "run this now" - a row's play mark, a mode, the
+         * banner - carries this. The control he pressed is the consent, so the session is armed for
+         * as long as it lasts and his own switch is not touched.
+         */
+        const val EXTRA_ARM_AUTOPILOT = "armAutopilot"
+        const val ACTION_STOP = "com.fishbot.STOP"
+
+        /** His hand on the screen, or a hardware stop: end the run now and do not resume. */
+        fun abortFromUserTouch(reason: String) {
+            val service = activeService
+            if (service != null) {
+                service.abortRun(reason)
+            } else {
+                TapGate.close(reason)
+                autopilotEnabled = false
+            }
+        }
+
+        @Volatile var running: Boolean = false
+
+        /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
+        @Volatile var recording: Boolean = false
+
+        /**
+         * True while capture is paused. The MediaProjection, the VirtualDisplay and the
+         * ImageReader all stay alive, so resuming needs no consent dialog and no trip to the app.
+         */
+        @Volatile var paused: Boolean = false
+
+        /** True while a projection is held: capture can be paused and resumed without the app. */
+        @JvmStatic
+        val isCapturing: Boolean get() = running
+
+        /** True while capture is paused. */
+        @JvmStatic
+        val isPaused: Boolean get() = paused
+
+        /** Last failure of the recording path, so the app can show it instead of dying silently. */
+        @Volatile var lastError: String = ""
+        @Volatile var lastErrorAt: Long = 0L
+
+        /** Newest saved frame, so the app can confirm that saving actually works. */
+        @Volatile var lastFrameName: String = ""
+
+        /**
+         * When a frame arrived at all, on the uptime clock, saved or not.
+         *
+         * It is the one fact about the capture that does not depend on the run's own loop: a
+         * projection the system took back, a virtual display that stopped, an ImageReader that went
+         * silent after a rotation and a capture thread that died all look exactly like a step that
+         * never matched. So the run's readiness gate reads this, and the dead-man in [deadMan] is
+         * what notices when it stops moving. It used to hold the time of the last *saved* frame,
+         * which only moves while recording is on - a gate on it would have called a healthy capture
+         * dead all through a run that records nothing.
+         */
+        @Volatile var lastFrameAt: Long = 0L
+
+        /** Set by snapshot(): the next frame is written immediately, even while paused. */
+        @Volatile private var snapshotRequest = false
+
+        /** Application context, kept so pause/resume can write the session statistics. */
+        @Volatile private var appContext: Context? = null
+
+        /** How many frames recording mode has written since it was turned on. */
+        @Volatile var savedFrames: Int = 0
+
+        /**
+         * Frames a second the app actually processed, and the mirror's callback rate beside it.
+         *
+         * They used to be one number, and it was the callback rate: the display feeds callbacks at its own rate
+         * whether or not anything is processed, so the page said «30-60» for a bot running at three. The rate he
+         * reads is now the one the bot works at; the callback rate is kept as [cbFps], where it proves the mirror
+         * is alive without claiming the app can keep up with it.
+         */
+        @Volatile var fps: Double = 0.0
+            private set
+        @Volatile var cbFps: Double = 0.0
+            private set
+        @Volatile var savedFps: Double = 0.0
+            private set
+        private val captureTimes = ArrayDeque<Long>()
+        private val saveTimes = ArrayDeque<Long>()
+        @Volatile var frameSaveEveryMs: Long = 3000L
+            private set
+
+        /** How long the last recording save took, and how many were skipped because it was too slow. */
+        @Volatile private var lastSaveCostMs = 0L
+        @Volatile private var skippedSaves = 0L
+        @Volatile private var activeService: CaptureService? = null
+
+        /** Counts one ImageReader delivery: the mirror is alive. Never the app's frame rate. */
+        @JvmStatic
+        fun recordCaptureCallback(now: Long = SystemClock.elapsedRealtime()) {
+            FrameMeter.noteCallback(now)
+            cbFps = FrameMeter.callbackRate(now)
+        }
+
+        /** Counts one frame that reached the runner: this is the rate the app works at. */
+        @JvmStatic
+        fun recordProcessedFrame(now: Long = SystemClock.elapsedRealtime()) {
+            FrameMeter.noteProcessed(now)
+            fps = FrameMeter.processedRate(now)
+        }
+
+        /** Processed frames a second, in the rolling one-second window. */
+        @JvmStatic
+        fun measuredCaptureRate(now: Long = SystemClock.elapsedRealtime()): Double {
+            fps = FrameMeter.processedRate(now)
+            return fps
+        }
+
+        /** ImageReader callbacks a second, in the rolling one-second window. */
+        @JvmStatic
+        fun measuredCallbackRate(now: Long = SystemClock.elapsedRealtime()): Double {
+            cbFps = FrameMeter.callbackRate(now)
+            return cbFps
+        }
+
+        /** Rolling measured rate of successful saved frames; goes to zero after five quiet seconds. */
+        @JvmStatic
+        fun measuredSaveRate(now: Long = SystemClock.elapsedRealtime()): Double = synchronized(saveTimes) {
+            while (saveTimes.isNotEmpty() && now - saveTimes.peekFirst() > 5000L) saveTimes.removeFirst()
+            savedFps = if (saveTimes.size >= 2) {
+                val span = (saveTimes.peekLast() - saveTimes.peekFirst()).coerceAtLeast(1L)
+                (saveTimes.size - 1) * 1000.0 / span
+            } else 0.0
+            savedFps
+        }
+
+        private fun recordSavedFrame(now: Long) {
+            synchronized(saveTimes) {
+                saveTimes.addLast(now)
+                while (saveTimes.isNotEmpty() && now - saveTimes.peekFirst() > 5000L) saveTimes.removeFirst()
+                savedFps = if (saveTimes.size >= 2) {
+                    val span = (saveTimes.peekLast() - saveTimes.peekFirst()).coerceAtLeast(1L)
+                    (saveTimes.size - 1) * 1000.0 / span
+                } else 0.0
+            }
+        }
+
+        /** Store the selected interval and apply it to an active service immediately. */
+        @JvmStatic
+        fun setImageSaveInterval(context: Context, intervalMs: Long): Boolean {
+            if (!BotConfigLoader.setImageSaveInterval(context, intervalMs)) return false
+            frameSaveEveryMs = intervalMs
+            activeService?.let { service ->
+                service.config = service.config.copy(frameSaveEveryMs = intervalMs)
+                service.lastRecordSave = 0L
+            }
+            return true
+        }
+        /** Synchronizes a migrated default with an already-running capture service. */
+        @JvmStatic
+        fun applySaveIntervalFromConfig(context: Context) {
+            val interval = BotConfigLoader.load(context).frameSaveEveryMs
+                .takeIf { it in setOf(500L, 1000L, 2000L, 3000L, 5000L) } ?: 3000L
+            frameSaveEveryMs = interval
+            activeService?.let { service ->
+                service.config = service.config.copy(frameSaveEveryMs = interval)
+                service.lastRecordSave = 0L
+            }
+        }
+
+        @Volatile var frameWidth: Int = 0
+        @Volatile var frameHeight: Int = 0
+        @Volatile var costMs: Long = 0L
+
+        /** Turns recording mode on and resets the saved-frame counter. */
+        @JvmStatic
+        fun startRecording() {
+            savedFrames = 0
+            synchronized(saveTimes) { saveTimes.clear(); savedFps = 0.0 }
+            recording = true
+        }
+
+        /** Turns recording mode off. Frames already saved stay in the gallery. */
+        @JvmStatic
+        fun stopRecording() {
+            recording = false
+        }
+
+        /** Flips recording mode and returns the new state. */
+        @JvmStatic
+        fun toggleRecording(): Boolean {
+            if (recording) stopRecording() else startRecording()
+            return recording
+        }
+
+        /**
+         * Pauses capture: frames stop being processed, the projection stays alive.
+         *
+         * Refused while a run is live. A pause stops the frames the run is reading while the run
+         * keeps its own clock, so resume handed the runner a step that had been "waiting" for the
+         * whole call: the next frame timed that step out, spent its retries, and a working event was
+         * marked محل نظر and eventually benched. Suspending a run properly is a phase the runner
+         * owns; until it is there, the pause says no and says why, which costs him a press instead
+         * of costing him an event.
+         */
+        @JvmStatic
+        fun pause(): Boolean {
+            if (!running) return false
+            val service = activeService
+            if (service != null && (service.flowRunner != null || service.modeRunner != null)) {
+                service.log("pause refused: a run is live")
+                com.fishbot.ui.Say.show(service, "فيه رن شغال — اقفله الأول وبعدين أوقف الالتقاط")
+                return false
+            }
+            paused = true
+            status = "موقوف مؤقتًا ⏸"
+            fps = 0.0
+            appContext?.let { SessionStats.commit(it) }
+            return true
+        }
+
+        /** Resumes a paused capture without asking the system for a new projection. */
+        @JvmStatic
+        fun resume(): Boolean {
+            if (!running) return false
+            paused = false
+            status = "شغال ✅"
+            return true
+        }
+
+        /** Pauses a running capture, or resumes a paused one; returns true when paused after the call. */
+        @JvmStatic
+        fun togglePause(): Boolean {
+            if (!running) return false
+            if (paused) resume() else pause()
+            return paused
+        }
+
+        /** Asks for one frame to be written to the gallery right away, paused or not. */
+        @JvmStatic
+        fun snapshot(): Boolean {
+            if (!running) return false
+            snapshotRequest = true
+            return true
+        }
+    }
+
+    private var projection: MediaProjection? = null
+    private var display: VirtualDisplay? = null
+    private var reader: ImageReader? = null
+    private var scratchFull: Bitmap? = null
+    private var scratchCropped: Bitmap? = null
+    private var thread: HandlerThread? = null
+    private var handler: Handler? = null
+    private var displayManager: DisplayManager? = null
+    private var displayListener: DisplayManager.DisplayListener? = null
+
+    private var captureWidth = 0
+    private var captureHeight = 0
+    private var densityDpi = 160
+
+    private var lastSave = 0L
+    private var lastRecordSave = 0L
+
+    private var config: BotConfig = BotConfig()
+    private var flowRunner: FlowRunner? = null
+    private var flowTried = false
+    private var modeRunner: FlowRunner? = null
+
+    /** The id of the run being recorded, or "" when no run has started since the last one ended. */
+    private var runRecordId: String = ""
+    private var modeId: String? = null
+
+    /**
+     * The repeat loop, when the mode he started has a runs rule. Null for a single pass.
+     *
+     * A mode run was one pass: enter, play, stop. The game gives a fixed number of entries a day, so
+     * a farm is the same taught sequence played again and again until the game stops offering it - and
+     * the only honest way to know that is to ask the screen between runs, never to count. Nothing in
+     * here reads a number off the game.
+     */
+    private var farm: Farm? = null
+
+    /** When the caches were last let go for memory, so a second shortage at once is not a loop. */
+    private var lastMemoryReleaseAt = 0L
+
+    /**
+     * One mode being farmed: what to replay, the rule that bounds it, and where the settle is.
+     *
+     * [entryPicture] is the picture of the control the run starts on, which is what "the game is
+     * offering this again" looks like; [usedUpPicture] is the state he confirmed as «خلصت», and is
+     * null until he confirms one. Both are loaded once, when the loop starts, and recycled with it.
+     */
+    private class Farm(
+        val title: String,
+        val play: FlowEvent,
+        val rule: RunsRule,
+        val entryPicture: Bitmap?,
+        val usedUpPicture: Bitmap?,
+        /**
+         * The walk from the home screen to this mode, when the mode has one: the way back when the game
+         * ends a run somewhere else. Null for a row he picked by hand, which has no path of its own.
+         */
+        val path: FlowEvent?
+    ) {
+        var runsDone = 0
+        var startedAt = 0L
+        /** Between a run and the next one: the game has to come back to its entry screen first. */
+        var settling = false
+        var settleUntil = 0L
+        /**
+         * Whether the one walk back has been spent. The first "not back at the mode's screen" walks the
+         * path again; the second ends the farm, so a game that keeps landing somewhere unreadable costs
+         * one extra walk and not an endless one.
+         */
+        var reentered = false
+    }
+    /** True when this capture was started only to take him into a mode, so it ends with the run. */
+    private var forMode = false
+    private var flowTapRefused = false
+    private var flowScreenWidth = 0
+    private var autopilotSeenGeneration = -1
+
+    /**
+     * Starts the play clock, once per run.
+     *
+     * Called where a run actually begins - the two places a runner is built - and never on the frames
+     * that keep it going: the tap gate flag these sit beside is set on every frame, and a stamp reset
+     * every frame would count no minutes at all. PlayBudget owns the stamp and zeroes it on the count,
+     * which is what stops a session that ends through two doors counting twice.
+     */
+    private fun armRunClock() {
+        PlayBudget.armRun(SystemClock.elapsedRealtime())
+    }
+
+    /** Adds this run's time to today. Safe to call from every door a session can end through. */
+    private fun countRunMinutes() {
+        PlayBudget.countRun(this, SystemClock.elapsedRealtime())
+    }
+
+    private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+    private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val timeFormat = SimpleDateFormat("HH-mm-ss-SSS", Locale.US)
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    /** Appends one timestamped line to filesDir/log.txt. Never throws. */
+    @Synchronized
+    /**
+     * The system saying memory is getting tight.
+     *
+     * A run is the thing allocating here - a full-size frame, a diff sample, a decode per step - so this
+     * is where the caches that belong to it are let go. Both levels that mean "this process is the one
+     * under pressure" are taken; the lower background levels are about other apps and this service is not
+     * running a capture in them.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (trimMeansPressure(level)) {
+            releaseCaches("الذاكرة تحت ضغط ($level) — سيبت الكاشات")
+        }
+    }
+
+    /**
+     * Lets go of everything a run keeps that can be built again.
+     *
+     * The step pictures and the four slot pictures are the big ones - decoded bitmaps that live for the
+     * whole run - and the drawn surfaces behind them are cheap to rebuild. Nothing here is recycled on a
+     * cache another thread may be reading; see the notes on each release.
+     */
+    private fun releaseCaches(line: String) {
+        flowRunner?.releaseTemplates()
+        modeRunner?.releaseTemplates()
+        ElementSlots.release()
+        SoftGlass.releaseNoiseTile()
+        DrawCost.clear()
+        log(line)
+    }
+
+    /**
+     * One frame is lost to a shortage of memory: let the caches go, say so, and take the next frame.
+     *
+     * It used to be `System.gc()` and `stopSelf()`, so the first hiccup ended a run that was otherwise
+     * fine - and a run that ends for memory looks, in the record, exactly like a run that was stopped by
+     * something else. The frame is skipped instead, the reason is written where a later failure will be
+     * read against it, and only a second shortage right after the caches were let go stops the service,
+     * because then there is nothing left to free and the phone cannot hold the capture at all.
+     *
+     * @return true when the service should stop rather than take the next frame
+     */
+    private fun frameLostToMemory(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val justReleased = nothingLeftToFree(lastMemoryReleaseAt, now)
+        lastMemoryReleaseAt = now
+        if (justReleased) {
+            log("الذاكرة لسه ضايقة بعد ما سيبت الكاشات — بوقف")
+            return true
+        }
+        releaseCaches("الذاكرة ضاقت — سبت الفريم وسيبت الكاشات")
+        RunLedger.memoryShort(this, now, "frame")
+        return false
+    }
+
+    private fun log(msg: String) {
+        try {
+            val f = File(filesDir, "log.txt")
+            if (f.length() > MAX_LOG_BYTES) {
+                // The newest lines are the ones written just before a crash, and they used to be
+                // exactly what the file was deleted for. Keep the tail instead, so a crash still has
+                // its own lines around it.
+                val kept = runCatching { keptLogTail(f.readText()) }.getOrNull()
+                if (kept != null) f.writeText(kept) else f.delete()
+            }
+            val line = "${stamp.format(Date())} $msg\n"
+            FileOutputStream(f, true).use { it.write(line.toByteArray()) }
+        } catch (e: Throwable) {
+            // logging must never break the service
+        }
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // The stop action is answered before anything else, and it is answered unconditionally.
+        // It used to sit below the safety check and below SafetyGuard.onServiceStart, so a stop
+        // arriving on a service that was already running counted as an abnormal restart and could
+        // push the app into safe mode instead of stopping it - the button made things worse.
+        if (intent?.action == ACTION_STOP) {
+            log("stop from notification")
+            abortRun("إيقاف من الإشعار")
+            return START_NOT_STICKY
+        }
+        // Nothing runs until the safety check passes for this build, and a service that keeps
+        // coming back after an abnormal stop is not allowed to come back at all.
+        val check = SafetyCheck.ensure(this)
+        if (!check.passed) {
+            log("safety check failed: ${check.failures.joinToString("; ")}")
+            TapGate.close("فحص الأمان مش عدّى")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // Read once here, not per frame: the game does not change while a session runs, and the frame path
+        // asks this question several times a second.
+        gamePackage = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
+        val abnormal = SafetyGuard.onServiceStart(this)
+        // A record that is still open here is a run the process did not outlive: nothing else could have
+        // closed it. It is closed first, before anything else runs, so a second kill cannot lose it - and
+        // it is written into the ledger and into the safe-mode sentence, so what he reads names the run
+        // rather than the service.
+        val killed = LastRun.reconcile(this, System.currentTimeMillis())
+        if (killed != null) {
+            RunLedger.boundary(
+                this, killed.endedAt, killed.id, RunLedger.BOUNDARY_KILLED,
+                killed.eventName, killed.stepId, killed.where()
+            )
+            // On the event's own slot, and not as a failure: a run the process did not outlive is not the
+            // event failing, and counting it would put a good row under review after three phone calls.
+            runCatching {
+                EventStore.noteInterrupted(
+                    this, killed.eventId, killed.stepId, killed.step, killed.endedAt, LastRun.KILLED
+                )
+            }
+            LiveStatus.onLastRun(LastRun.line(killed))
+            log("تشغيل سابق مات: ${LastRun.line(killed)}")
+        }
+        if (SafetyGuard.safeMode(this) || abnormal >= 2) {
+            val why = if (abnormal >= 2) {
+                "الخدمة رجعت لوحدها $abnormal مرة" +
+                    (killed?.let { " — " + LastRun.line(it) } ?: "")
+            } else {
+                SafetyGuard.safeReason(this)
+            }
+            SafetyGuard.enterSafeMode(this, why)
+            TapGate.close("الوضع الآمن: $why")
+            autopilotEnabled = false
+            runCatching { stopService(Intent(this, BubbleService::class.java)) }
+            log("safe mode: refusing to start ($why)")
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val chId = "cap"
+        nm.createNotificationChannel(
+            NotificationChannel(chId, "Capture", NotificationManager.IMPORTANCE_LOW)
+        )
+        val stopIntent = android.app.PendingIntent.getService(
+            this,
+            2,
+            Intent(this, CaptureService::class.java).setAction(ACTION_STOP),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val n = Notification.Builder(this, chId)
+            .setContentTitle("303")
+            .setContentText("بيلتقط الشاشة")
+            .setSmallIcon(android.R.drawable.ic_menu_camera)
+            // Works even when the app itself will not draw: the shade is the system's, not ours.
+            .addAction(Notification.Action.Builder(null, "إيقاف", stopIntent).build())
+            .build()
+
+        // Android 12+ can refuse a foreground start outright; a refusal must leave a sentence in
+        // the log and a stopped service, never an exception out of onStartCommand.
+        val foreground = try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            } else {
+                startForeground(1, n)
+            }
+            true
+        } catch (e: Throwable) {
+            log("start: foreground refused: ${e.message}")
+            noteError("التقاط الشاشة اترفض من النظام: ${e.message ?: "من غير سبب"}")
+            false
+        }
+        if (!foreground) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        log("start: foreground ok")
+
+        // A start that arrives while this service is already capturing is not a second capture.
+        // Without this, the row-run path (which does not check `running` the way the badge does)
+        // built a second MediaProjection and a second ImageReader on top of the first, and two
+        // capture threads wrote the same scratch bitmap at the same time.
+        //
+        // It sits here, below startForeground, and not at the top: a start that arrives through
+        // startForegroundService owes the system a startForeground within five seconds, and a
+        // refusal that returns before it would trade a second capture for a "did not then call
+        // Service.startForeground" crash. The notification above is the live one, so the contract
+        // is satisfied and the second start is refused without touching the capture that is running.
+        if (running || projection != null) {
+            log("start: already capturing — the second start is ignored")
+            return START_NOT_STICKY
+        }
+
+        forMode = intent?.getBooleanExtra("forMode", false) ?: false
+        val code = intent?.getIntExtra("code", 0) ?: 0
+        val data = intent?.getParcelableExtra<Intent>("data")
+        if (data == null) {
+            log("start: no projection data, stopping")
+            LiveStatus.onCaptureConsent(false)
+            noteError("التقاط الشاشة ما وصلش — دوس شغّل تاني وقبل الموافقة")
+            TeachDiag.report(this, TeachDiag.Cause.CAPTURE_REFUSED)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        // جزء 2 من 3
+        val p = try {
+            mpm.getMediaProjection(code, data)
+        } catch (e: Exception) {
+            log("start: getMediaProjection failed: ${e.message}")
+            null
+        }
+        if (p == null) {
+            log("start: projection is null, stopping")
+            LiveStatus.onCaptureConsent(false)
+            noteError("النظام رفض التقاط الشاشة — قبل الموافقة عشان الصور تتسجل")
+            TeachDiag.report(this, TeachDiag.Cause.CAPTURE_REFUSED)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        projection = p
+        p.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                // The system took the capture permission back - on Android 15 that is what a locked
+                // screen does. It used to stop silently: he looked at the phone and the bot had
+                // simply gone, with the run's last line still saying it was running.
+                log("projection stopped by system")
+                val running = flowRunner != null || modeRunner != null
+                noteError("الصلاحية اتقفلت — لازم تشغّل التسجيل تاني")
+                if (running) {
+                    abortRun("الصلاحية اتقفلت — شغّل التسجيل تاني")
+                } else {
+                    stopSelf()
+                }
+            }
+        }, null)
+        log("projection obtained")
+        LiveStatus.onCaptureConsent(true)
+        paused = false
+        flowRunner = null
+        flowTried = false
+        modeRunner = null
+        modeId = null
+        flowTapRefused = false
+        appContext = applicationContext
+        SessionStats.beginSession(this)
+
+        val t = HandlerThread("cap")
+        t.start()
+        thread = t
+        val h = Handler(t.looper)
+        handler = h
+        // The dead-man starts with the capture thread it watches. It is one runnable every two
+        // seconds for the life of the session, and it is the only check that still runs when the
+        // run's own loop has stopped.
+        h.postDelayed(deadMan, DEAD_MAN_CHECK_MS)
+
+        densityDpi = (resources.displayMetrics.densityDpi / 2).coerceAtLeast(1)
+        lastSave = 0L
+        lastRecordSave = 0L
+        fps = 0.0
+        savedFps = 0.0
+        synchronized(captureTimes) { captureTimes.clear() }
+        synchronized(saveTimes) { saveTimes.clear() }
+        FrameMeter.reset()
+        cbFps = 0.0
+        frameWidth = 0
+        frameHeight = 0
+        costMs = 0L
+
+        config = BotConfigLoader.load(this)
+        // Autopilot as he left it: the switch writes the config now, and this is where the record
+        // is read back, so the choice survives the process dying.
+        autopilotEnabled = config.autopilot
+        // onCreate is the only place that can arm it without a race: anything a caller sets before
+        // the service exists is overwritten by the line above. A row's play mark used to start a
+        // session that matched the screen, passed the ticket guard and pressed nothing, because
+        // every tap is refused while the autopilot is off - and the row then read as broken and
+        // could be benched for failing.
+        frameSaveEveryMs = config.frameSaveEveryMs
+        activeService = this
+        log("config: maxDepth=${config.maxDepth} seats=${config.seats} frameSaveEveryMs=${config.frameSaveEveryMs}")
+
+        try {
+            buildDisplay(true)
+        } catch (e: Exception) {
+            status = "خطأ في تشغيل الكابتشر: ${e.message}"
+            log("display create failed: ${e.message}")
+        }
+
+        val dmgr = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        displayManager = dmgr
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) {}
+
+            override fun onDisplayRemoved(displayId: Int) {}
+
+            override fun onDisplayChanged(displayId: Int) {
+                if (displayId != Display.DEFAULT_DISPLAY) return
+                try {
+                    buildDisplay(false)
+                } catch (e: Exception) {
+                    status = "خطأ عند تغيير الدوران: ${e.message}"
+                    log("rotation rebuild failed: ${e.message}")
+                }
+            }
+        }
+        displayListener = listener
+        dmgr.registerDisplayListener(listener, h)
+
+        running = true
+        // The bubble is his control over a session once he is in the game, and it is a service of its
+        // own: nothing started it when a session started. Only the switch on the home page did, so
+        // the first session after he flipped it had a bubble and every later one - including the one
+        // that matters, after the last capture stopped and took the bubble with it - ran with no
+        // control on the screen at all. Started after running=true, because the bubble's own
+        // visibility rule is "capture is running": a start before that stops it again.
+        BubbleControl.startForSession(this)
+        AutoRecord.start(this)
+        status = "بدأ… استنى ثانية"
+        return START_NOT_STICKY
+    }
+
+    /**
+     * Stops a live run and leaves the screen to him. Called by the notification action, the bubble,
+     * a hardware key and by his own finger. It never restarts: a new run has to be started by hand.
+     */
+    fun abortRun(reason: String) {
+        TapGate.close(reason)
+        // The record ends with the reason the run ended for, before anything tears the service down: the
+        // store keeps the first ending, so onDestroy's own sentence cannot overwrite this one.
+        closeRunRecord(reason)
+        countRunMinutes()
+        autopilotEnabled = false
+        autopilotGeneration++
+        flowRunner = null
+        flowTried = true
+        status = "وقفت: $reason"
+        log("abort: $reason")
+        stopSelf()
+    }
+
+    /** Builds the VirtualDisplay at half the real screen size, or rebuilds it after a rotation. */
+    private fun buildDisplay(force: Boolean) {
+        val p = projection ?: return
+        val h = handler ?: return
+
+        val size = refreshScreenSize()
+        val cw = size.first / 2
+        val chh = size.second / 2
+        if (cw <= 0 || chh <= 0) {
+            log("buildDisplay: bad size ${size.first}x${size.second}")
+            return
+        }
+        if (!force && display != null && cw == captureWidth && chh == captureHeight) return
+
+        val old = display
+        // The old reader stays open until the display has been pointed at the new one: closing it
+        // first leaves the VirtualDisplay rendering into a dead surface for the length of the
+        // rebuild, which is the source of the frame errors right after a rotation.
+        val oldReader = reader
+        reader = null
+
+        captureWidth = cw
+        captureHeight = chh
+
+        val r = try {
+            ImageReader.newInstance(cw, chh, PixelFormat.RGBA_8888, 2)
+        } catch (e: Throwable) {
+            log("reader failed: ${e.javaClass.simpleName}: ${e.message}")
+            noteError("مش قادر أجهز التقاط الشاشة: ${e.message ?: e.javaClass.simpleName}")
+            stopSelf()
+            return
+        }
+        r.setOnImageAvailableListener({ rd ->
+            recordCaptureCallback()
+            // acquireLatestImage throws once the reader is closed, so it sits inside the guard too.
+            var img: android.media.Image? = null
+            try {
+                img = rd.acquireLatestImage() ?: return@setOnImageAvailableListener
+                handleFrame(img, cw, chh)
+            } catch (e: Throwable) {
+                // Every frame allocates a full-size bitmap plus a diff sample plus a teach copy, so
+                // an OutOfMemoryError is a real outcome here. Caught as Throwable, it is turned into a
+                // sentence instead of walking out of the listener on the cap thread - and a shortage of
+                // memory loses one frame rather than the whole run, unless the caches were just freed.
+                if (e is OutOfMemoryError) {
+                    if (frameLostToMemory()) runCatching { stopSelf() }
+                } else {
+                    log("frame error: ${e.message}")
+                }
+            } finally {
+                runCatching { img?.close() }
+            }
+        }, h)
+        reader = r
+
+        if (old == null) {
+            // Android 14+ throws here when the session is not clean. A throw that leaves this method
+            // uncaught takes the whole process down, so it is turned into a sentence and a stop.
+            display = try {
+                p.createVirtualDisplay(
+                    "fishbot", cw, chh, densityDpi,
+// جزء 3 من 3
+                    DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                    r.surface, displayCallback(), h
+                )
+            } catch (e: Throwable) {
+                log("virtual display failed: ${e.javaClass.simpleName}: ${e.message}")
+                noteError("التقاط الشاشة اترفض من النظام: ${e.message ?: e.javaClass.simpleName}")
+                stopSelf()
+                return
+            }
+            log("virtual display created: ${cw}x$chh dpi=$densityDpi")
+        } else {
+            // Same projection, new size: swap the surface and resize instead of creating a
+            // second VirtualDisplay (Android 14 allows only one per MediaProjection session).
+            old.setSurface(r.surface)
+            old.resize(cw, chh, densityDpi)
+            display = old
+            log("virtual display recreated after rotation: ${cw}x$chh dpi=$densityDpi")
+        }
+        // Only now, with the display on the new surface, is the old reader released.
+        oldReader?.setOnImageAvailableListener(null, null)
+        runCatching { oldReader?.close() }
+    }
+
+    /**
+     * What the virtual display says when the system stops it.
+     *
+     * This callback was null, so a display the system took away was never reported anywhere: the
+     * ImageReader simply stopped delivering frames, and the run sat on its last frame until every
+     * step timeout had spent its retries - and a working event was marked محل نظر and, after three
+     * of those, benched. The projection's own onStop was handled and this was not, and they are
+     * different failures: the projection can be alive with a display the system stopped (a rotation
+     * rebuild that lost its surface, Android 14's session checks), and the run is dead either way.
+     */
+    private fun displayCallback(): VirtualDisplay.Callback = object : VirtualDisplay.Callback() {
+        override fun onStopped() {
+            log("virtual display stopped by the system")
+            noteError("الشاشة وقفت — شغّل التسجيل تاني")
+            val live = flowRunner != null || modeRunner != null
+            if (live) {
+                abortRun("الشاشة وقفت — شغّل التسجيل تاني")
+            } else {
+                stopSelf()
+            }
+        }
+    }
+
+    /** The display size, read when capture starts and when the display changes, not every frame. */
+    private var cachedScreenSize: Pair<Int, Int>? = null
+
+    private fun refreshScreenSize(): Pair<Int, Int> = screenSize().also { cachedScreenSize = it }
+
+    private fun screenSizeCached(): Pair<Int, Int> = cachedScreenSize ?: refreshScreenSize()
+
+    /** Real current display size, so a landscape game is captured in landscape. */
+    @Suppress("DEPRECATION")
+    private fun screenSize(): Pair<Int, Int> {
+        val dmgr = getSystemService(DISPLAY_SERVICE) as DisplayManager
+        val d = dmgr.getDisplay(Display.DEFAULT_DISPLAY)
+        if (d != null) {
+            val m = DisplayMetrics()
+            d.getRealMetrics(m)
+            if (m.widthPixels > 0 && m.heightPixels > 0) return m.widthPixels to m.heightPixels
+        }
+        val m = resources.displayMetrics
+        return m.widthPixels to m.heightPixels
+    }
+
+    /** The last frame seen while nothing was being tapped, sampled, for the noise floor. */
+    private var lastIdleFrame: IntArray? = null
+
+    /** Long enough after a touch that the screen is settled and a change would be the game's own. */
+    private val IDLE_GAP_MS = 1500L
+
+    /** How often a frame is processed while a run is live, and when nothing is running. */
+    private val RUN_FRAME_GAP_MS = 200L
+    private val IDLE_FRAME_GAP_MS = 1000L
+
+    /**
+     * The dead-man: the only check that survives the run's own loop dying.
+     *
+     * Every other guard a run has lives inside the loop - a step's timeout is measured on frames,
+     * the dead-tap check compares two of them, and the run's ceiling is read at the top of onFrame.
+     * When the frames stop, none of those can fire: the run is not slow, it is not looking at
+     * anything, and it stays that way until the screen comes back. A phone call, a locked screen, a
+     * rotation that leaves the ImageReader silent and a display the system stopped all ended with the
+     * bot frozen mid-run and the page still saying it was working. This runs on the capture thread's
+     * own handler and asks the one question that needs no frame: when did the last one arrive.
+     */
+    private val deadMan = object : Runnable {
+        override fun run() {
+            val h = handler ?: return
+            val live = flowRunner != null || modeRunner != null
+            val now = SystemClock.elapsedRealtime()
+            if (framesAreStale(live, lastFrameAt, now)) {
+                log("dead-man: no frame for ${(now - lastFrameAt) / 1000}s")
+                abortRun(DEAD_MAN_LINE)
+                return
+            }
+            h.postDelayed(this, DEAD_MAN_CHECK_MS)
+        }
+    }
+
+    /** The game's package, read once when the session starts: it does not change while a run does. */
+    private var gamePackage: String = ""
+
+    /** True once he has been told the game is not in front, so it is said once per absence. */
+    private var awaySaid = false
+
+    /** True when the app in front is the game, or when it cannot tell - which must never block a run. */
+    private fun gameInFront(): Boolean {
+        if (gamePackage.isEmpty()) {
+            gamePackage = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
+        }
+        return isTheGame(ForegroundApp.current, gamePackage)
+    }
+
+    private fun noteAwayOnce() {
+        if (awaySaid) return
+        awaySaid = true
+        // Our own page is not "another app took the screen". He opened it himself, the run pauses and
+        // resumes, and a log that called both a browser is a log that makes him ask what happened.
+        val ours = isOurs(ForegroundApp.current)
+        status = if (ours) "وقفت على صفحتنا" else "اللعبة مش قدام"
+        LiveStatus.onRefusal(status)
+        log(if (ours) "البرنامج نفسه في المقدمة — وقفت مؤقتًا" else "اللعبة مش قدام — وقفت مؤقتًا")
+    }
+
+    /**
+     * Whether the app in front is this app.
+     *
+     * Kept apart from [isTheGame] because the two answer different questions: the game being away is the
+     * world, and this app being in front is him looking at his own settings or his own list. Both pause the
+     * run; only one of them is a fact about the game.
+     */
+    private fun isOurs(front: String): Boolean =
+        front.isNotEmpty() && (front == packageName || front.startsWith("$packageName:"))
+
+    private fun handleFrame(img: Image, cw: Int, chh: Int) {
+        // The moment the frame arrived. Everything below - decoding, diffing, the search - happens after
+        // it, and the runner needs the difference: a press on a frame that is a third of a second old lands
+        // where the control used to be.
+        val frameAt = SystemClock.elapsedRealtime()
+        LiveStatus.onFrameSeen()
+        // Both capture paths feed the recorder, so both must count. Counting only the accessibility
+        // screenshots made "no frames arrived" possible on a session that had frames all along.
+        RecordDiag.frames++
+        // A frame is here, whatever happens to it next: this is the stamp the dead-man and the
+        // runner's readiness gate read, so it is set before anything can return early.
+        lastFrameAt = SystemClock.elapsedRealtime()
+        // A snapshot request is served even while paused, so "صورة الآن" always works.
+        val shot = snapshotRequest
+        if (paused && !shot) return
+
+        val now = System.currentTimeMillis()
+        val recordingDue = recording && now - lastRecordSave >= config.frameSaveEveryMs
+        // A run needs to see the screen more than once a second. At a flat 1 Hz a 15s step timeout
+        // was fifteen looks, the dead-tap check compared a frame against one up to a second old, and
+        // a repeat step could not press faster than the gate itself. Idle, one frame a second is
+        // plenty - the gate is also what keeps the preview cheap when nothing is running.
+        val runLive = flowRunner != null || modeRunner != null
+        val gapMs = if (runLive) RUN_FRAME_GAP_MS else IDLE_FRAME_GAP_MS
+        // The one decision about whether this frame is worked on, taken here and nowhere else: the early return
+        // and the processed count below are the same answer, so a dropped frame can never be counted as a frame the
+        // app could not keep up with.
+        if (!FrameGate.willProcess(shot, now, lastSave, gapMs, recordingDue)) return
+
+        // The whole frame body is timed, not the copy: the search is the overwhelming majority of a frame, and a
+        // cost that stopped before it said «8 ms» on a phone taking 300. Counted here, because reaching this line
+        // means this frame is going to be processed rather than dropped by the gap.
+        recordProcessedFrame()
+        val t0 = System.currentTimeMillis()
+        try {
+            val plane = img.planes[0]
+            val rowWidth = plane.rowStride / plane.pixelStride
+            val bmp = frameBitmap(plane.buffer, rowWidth, chh, cw)
+            // While no touch is in flight, this frame and the one before it are what "nothing
+            // happened" looks like on this screen. It is only ever used to raise the change
+            // threshold, so a wrong reading here cannot let a tap through.
+            // One sample of this frame, built once. The noise floor is learned from it while no touch is
+            // in flight, and the runner's flat-screen check reads the same reading instead of building a
+            // second ten-thousand-int array for the same picture - which it used to do on every frame.
+            val sample = runCatching { ScreenDiff.sampleFrame(bmp) }.getOrNull()
+            if (!shot && sample != null &&
+                SystemClock.elapsedRealtime() - TapGate.lastDispatchAt > IDLE_GAP_MS
+            ) {
+                lastIdleFrame?.let { before -> NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample)) }
+                lastIdleFrame = sample
+            }
+            lastSave = now
+
+            if (shot) {
+                snapshotRequest = false
+                if (saveFrame(bmp, now)) {
+                    savedFrames++
+                    recordSavedFrame(SystemClock.elapsedRealtime())
+                }
+            } else if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
+                // Recording has its own timer so a slow preview can never starve it.
+                // One save at a time, on this thread: nothing queues, so a rate the phone cannot
+                // hold shows up as a skipped picture, never as a backlog or a stalled capture. A
+                // save that took longer than the interval is the phone telling us it cannot hold
+                // this speed, so the next due one is skipped and counted instead of piling on.
+                if (lastSaveCostMs > config.frameSaveEveryMs) {
+                    // That frame only. The timer is advanced and the cost cleared, so the next due
+                    // save tries again: leaving both untouched made every later frame take this
+                    // branch, which is recording stopping for the rest of the session.
+                    skippedSaves++
+                    lastRecordSave = now
+                    lastSaveCostMs = 0L
+                } else {
+                    lastRecordSave = now
+                    val saveStart = System.currentTimeMillis()
+                    if (saveFrame(bmp, now)) {
+                        savedFrames++
+                        recordSavedFrame(SystemClock.elapsedRealtime())
+                    }
+                    lastSaveCostMs = System.currentTimeMillis() - saveStart
+                }
+            }
+
+            if (!paused) {
+                val fpsNow = fps
+                frameWidth = cw
+                frameHeight = chh
+                // The previous frame's whole-body cost: this frame's is not known until it is finished, and a
+                // partial number is the defect this replaces.
+                costMs = FrameMeter.lastCostMs
+                status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms"
+                    .format(fpsNow, cw, chh, costMs)
+            }
+
+            EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f)
+            // Nothing the runner does can be right on a screen that is not the game. Every step search over
+            // another app's screen is a full sweep that cannot match, and that is the app's own measured
+            // cost for a frame - one core busy while the status still says it is running. So the search is
+            // skipped entirely, and the runner is told the world is away so its clocks stay where they were
+            // instead of timing a step out on a screen the game was never on.
+            if (!gameInFront()) {
+                noteAwayOnce()
+                (modeRunner ?: flowRunner)?.noteWorldAway(now)
+                return
+            }
+            if (awaySaid) awaySaid = false
+            if (ModeRun.pending() != null || ModeRun.running != null) {
+                runMode(bmp, now, frameAt, sample)
+            } else {
+                runFlow(bmp, now, frameAt, sample)
+            }
+        } catch (e: Throwable) {
+            // Throwable, not Exception: an OutOfMemoryError from a full-resolution copy used to
+            // escape this handler and take the whole service down into a permanent safe mode,
+            // where a caught error leaves a sentence and the next frame a chance. A shortage of memory
+            // is not a failed save and must not be recorded as one: the frame is skipped, the caches go,
+            // and the line says which of the two happened.
+            if (e is OutOfMemoryError) {
+                if (frameLostToMemory()) {
+                    noteError("الذاكرة ضاقت أكتر من مرة — وقفت")
+                    runCatching { stopSelf() }
+                }
+            } else {
+                noteError("حفظ الفريم فشل: ${e.message}")
+                status = "خطأ في الحفظ: ${e.message}"
+            }
+        } finally {
+            // Everything the frame needed has happened by now, including the search and the press.
+            FrameMeter.noteCost(System.currentTimeMillis() - t0)
+        }
+    }
+
+    /**
+     * Copies the frame into one reused bitmap instead of allocating two multi-megabyte bitmaps
+     * per frame, which is what made the preview stutter: the allocation churn alone was feeding
+     * the collector every second.
+     */
+    private fun frameBitmap(
+        buffer: java.nio.ByteBuffer,
+        rowWidth: Int,
+        height: Int,
+        width: Int
+    ): Bitmap {
+        var full = scratchFull
+        if (full == null || full.width != rowWidth || full.height != height) {
+            full?.recycle()
+            full = Bitmap.createBitmap(rowWidth, height, Bitmap.Config.ARGB_8888)
+            scratchFull = full
+        }
+        buffer.rewind()
+        full.copyPixelsFromBuffer(buffer)
+        if (width == rowWidth) return full
+
+        var cropped = scratchCropped
+        if (cropped == null || cropped.width != width || cropped.height != height) {
+            cropped?.recycle()
+            cropped = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            scratchCropped = cropped
+        }
+        android.graphics.Canvas(cropped).drawBitmap(full, 0f, 0f, null)
+        return cropped
+    }
+
+    /**
+     * Walks the active profile's event flow on each processed frame. Everything game-specific lives
+     * in the profile; this only supplies the frame, the real screen scale and the tap bridge.
+     */
+    private fun runFlow(bmp: Bitmap, now: Long, frameAt: Long, sample: IntArray?) {
+        if (!config.autopilot && !autopilotEnabled) {
+            TapGate.close("الأوتوبايلوت مقفول")
+            return
+        }
+        if (autopilotSeenGeneration != autopilotGeneration) {
+            autopilotSeenGeneration = autopilotGeneration
+            flowRunner = null
+            flowTried = false
+        }
+        var runner = flowRunner
+        if (runner == null) {
+            if (flowTried) return
+            flowTried = true
+            // Try to settle the account from the screen before anything else. Unsure means stop.
+            // This asks whether the account has ever been identified on screen, not whether one
+            // exists: removing the manual confirm row must not remove the check that the account
+            // the screen shows is the account it runs as.
+            if (!AccountStore.identityKnown(this)) {
+                val identified = AccountIdentity.resolve(this, bmp)
+                if (identified == null) {
+                    // On the screen, not only in files/log.txt: the capture keeps running, the card
+                    // stays live and nothing plays, so a reason he cannot read is a silent stop.
+                    val why = "الحساب مش معروف من الشاشة — واقف. علّم الحساب من صفحة ما يراه البوت."
+                    log(why)
+                    LiveStatus.onRefusal(why)
+                    return
+                }
+                log("الحساب اتأكد من الشاشة: ${AccountStore.activeLabel(this)}")
+            }
+            val profile = GameProfiles.current()
+            val monitor = FlowPrefs.monitorOnly(this)
+            TapGate.monitorOnly = monitor
+            TapGate.runActive = true
+            armRunClock()
+            // What day it is, read once at the start of the run: some of what the game does depends
+            // on the date, and the whole run should agree on which day it is playing.
+            log("flow: ${TodaySource.refresh(this).today.line}")
+            // The steps every event shares are learned from what he already taught, on a worker:
+            // never on this thread, which is the one taking frames. A row whose refs are not written
+            // yet plays its own pictures, so a run that starts first loses nothing.
+            runCatching { StepLibrary.ensureMigrated(this) }
+            // What he taught lives in window/ and in the account folders; FlowLoader reads the
+            // profile's assets and events/ only. Without this the autopilot played the shipped
+            // flow and none of his own rows - it looked like it worked and never played a thing he
+            // taught.
+            // His rows, read once and guarded. A read that fails is not an empty list: empty means
+            // he has taught nothing, and the shipped flow is then the flow. A read that threw means
+            // the app cannot see what he taught, and carrying on would play the shipped flow
+            // instead of his rows - the bot doing something he did not ask for, with one line in
+            // log.txt to explain it. So the run stops here and says why, once: flowTried is already
+            // set above, so this is not retried every frame.
+            // The account this run is for, read once beside its rows. The resolver may switch the
+            // active account on the next screen it sees, so anything written during the run - a
+            // cover, the prune that keeps them - carries this id rather than asking again later.
+            val runAccount = com.fishbot.store.AccountStore.active(this)
+            val rows = try {
+                EventRows.list(this, runAccount)
+            } catch (e: Throwable) {
+                val why = "المسارات المتعلمة مش مقروءة — وقفت"
+                log("$why: ${e.javaClass.simpleName}: ${e.message}")
+                SafetyLog.write(
+                    this,
+                    "run stopped: the taught rows could not be read: ${e.javaClass.simpleName}: ${e.message}"
+                )
+                LiveStatus.onRefusal(why)
+                TapGate.close(why)
+                return
+            }
+            // Covers belong to the rows that exist: a deleted event does not leave its picture
+            // behind. The list is in hand already, so this is a folder scan and nothing more.
+            EventCover.prune(this, runAccount, rows.mapTo(HashSet()) { it.id })
+            // A benched row has failed three runs in a row and waits for a fresh teach; the rest of
+            // the app already treats it that way, so the autopilot must not put it back in front of
+            // the game on its own.
+            val taught = rows
+                .filter { !it.benched }
+                .flatMap { row -> listOfNotNull(row.autoPathEvent, row.autoPlayEvent) }
+            // One row he picked by hand, or the whole flow. A picked row is a single run: it plays
+            // its way in and its steps, and then the run stops instead of scanning for the next
+            // thing on the screen. The choice is cleared as soon as that run ends, so an unattended
+            // run after it is the ordinary one again.
+            val picked = config.runEvent.trim()
+            // The same list, not a second read: a second read that threw here would escape into
+            // the frame handler and be reported as a frame that failed to save.
+            val pickedRow = if (picked.isBlank()) null else rows.firstOrNull { it.id == picked }
+            if (picked.isNotBlank() && pickedRow == null) {
+                log("الحدث المختار مش موجود — رجعت للمسارات كلها")
+                BotConfigLoader.setRunEvent(this, "")
+            } else if (pickedRow != null && pickedRow.pathDraftOnly) {
+                // The teach was cut off before its pictures were cut, so the steps are taps with
+                // nothing to look for: the row says so instead of running and pressing nothing.
+                abortRun("الحدث ده اتعلم ناقص — صور الخطوات مش موجودة، علّمه تاني")
+            } else if (pickedRow != null && !pickedRow.pathTaught) {
+                log("«${pickedRow.name}» لسه ماتعلمش مسار — مفيش حاجة تتشغل")
+                BotConfigLoader.setRunEvent(this, "")
+                return
+            } else if (pickedRow != null && pickedRow.benched) {
+                log("«${pickedRow.name}» موقوف لحد ما تعلّمه من جديد")
+                BotConfigLoader.setRunEvent(this, "")
+                return
+            }
+            val oneRow = pickedRow?.let { row -> listOfNotNull(row.forcedPathEvent, row.forcedPlayEvent) }
+            val loaded = FlowLoader.load(this, profile)
+            val flow = if (oneRow != null) {
+                Flow(oneRow)
+            } else {
+                FlowPrefs.apply(this, profile, Flow(loaded.events + taught))
+            }
+            if (flow.isEmpty) {
+                log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
+                return
+            }
+            runner = FlowRunner(
+                context = this,
+                flow = flow,
+                state = FlowState(this),
+                monitorOnly = monitor,
+                accountConfirmed = AccountStore.identityKnown(this),
+                onlyEventId = null,
+                stopWhenQueueEmpty = oneRow != null,
+                onDirectFinished = {
+                    // The picked row has had its run; the next unattended one is the normal flow.
+                    BotConfigLoader.setRunEvent(this, "")
+                    log("خلصت الجولة المختارة — رجعت للمسارات كلها")
+                },
+                // The ledger was wired only on the mode runner, so the loop that actually runs -
+                // the autopilot - wrote nothing. It is the one place the numbers are worth having.
+                onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how ->
+                    RunLedger.append(
+                        this,
+                        RunLedger.line(
+                            System.currentTimeMillis(), eventId, stepId, attempt,
+                            match, threshold, waitedMs, outcome, frames, how,
+                            // Read per attempt, not once per run: these are the condition this
+                            // attempt ran under. A stopped capture writing 0 is a fact, not an
+                            // unknown, and it is what tells a missing step from a starved one.
+                            fps = fps,
+                            capW = frameWidth,
+                            capH = frameHeight,
+                            costMs = costMs,
+                            // Which account this attempt was made on, and how well the placement agreed
+                            // in colour. Both are read here because this is the only place the line is
+                            // written; nothing downstream needs a new call.
+                            acct = AccountStore.activeLabel(this),
+                            colour = match?.chroma ?: -1.0,
+                            // The mirror's rate, beside the rate the app actually works at.
+                            cb = cbFps
+                        )
+                    )
+                },
+                onFailedStep = { eventId, stepId, screen, near, threshold, pressX, pressY ->
+                    // The crop of the frame the step failed on, kept as a proposal. It is judged
+                    // first by Recut - recognisable but under the line, and his press point still on
+                    // the box - and nothing in the run reads it back: the picture he taught stays the
+                    // picture that runs until he accepts a new one.
+                    FailedFrame.note(
+                        this, eventId, stepId, screen,
+                        Recut.Box(near.x, near.y, near.width, near.height),
+                        pressX, pressY, threshold, near.score
+                    )
+                },
+                onEventStart = { eventId, screen ->
+                    // The row's picture, one per event, replaced by each run. A write that fails
+                    // leaves no file and the row simply has no picture - never a placeholder.
+                    EventCover.save(this, runAccount, eventId, screen)
+                },
+                // Where the run is, for the record that has to outlive a kill.
+                onPosition = { eventId, name, index, steps, stepId ->
+                    noteRunPosition(eventId, name, index, steps, stepId)
+                },
+                loadTemplate = ::loadStepTemplate,
+                log = { line -> log("flow: $line") }
+            )
+            flowRunner = runner
+            // A run reads the popup gate on its first press, and the gate answers from the tree. The
+            // idle walk may be up to twenty seconds old now, so the run asks for one of its own.
+            FishAccessibilityService.instance?.walkTreeNow()
+            log("flow: ${flow.events.size} حدث، مراقبة=$monitor")
+        }
+        // A toggle flipped while the run is live applies on the next frame, not the next run.
+        TapGate.monitorOnly = FlowPrefs.monitorOnly(this)
+        val live = flowRunner
+        if (live != null && live.isAborted) {
+            TapGate.close(live.status)
+            return
+        }
+        TapGate.runActive = true
+        // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
+        // stale width makes every tap and the ticket guard use the wrong scale.
+        flowScreenWidth = screenSizeCached().first
+        runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
+        // The runner gets the monotonic clock: every duration it measures is an elapsed time, and
+        // the gate it feeds stamps its last dispatch from the same clock. It used to get wall
+        // clock here while the service stamped uptime millis, so the rate limit never fired.
+        runner.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
+            val service = FishAccessibilityService.instance
+            // The gold-ticket guard sits in front of the touch itself, not in the flow: a run is
+            // never the thing that decides whether a ticket may be spent.
+            val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale)
+            if (verdict.refused) {
+                log("حماية التذاكر: ${verdict.reason}")
+                LiveStatus.onRefusal(verdict.reason)
+                TapGate.lastTapRefusal = "ticket"
+                false
+            } else if (service == null) {
+                if (!flowTapRefused) {
+                    flowTapRefused = true
+                    log("صلاحية Accessibility مش مفعّلة — الأوتوبايلوت مش هيدوس")
+                }
+                false
+            } else {
+                service.tap(x, y)
+            }
+        }, { stopSelf() }, frameAt, sample)
+        flowStatus = runner.status
+    }
+
+    /**
+     * Takes him into one mode, and only then, and only if he turned that mode's switch on, plays the
+     * steps inside it. Every tap goes through the same gate and the same watchdogs as the autopilot,
+     * and an unconfirmed account still stops everything before the first step.
+     */
+    private fun runMode(bmp: Bitmap, now: Long, frameAt: Long, sample: IntArray?) {
+        // A farm owns the loop from its first run to its stop: the mode's path is walked once, and
+        // every round after that is the taught play sequence again, not a second trip through the
+        // path. Handing the frame over here is what keeps runMode's single-pass body untouched.
+        farm?.let { loop ->
+            runFarm(loop, bmp, frameAt, sample)
+            return
+        }
+        var runner = modeRunner
+        if (runner == null) {
+            val id = modeId ?: ModeRun.take() ?: return
+            modeId = id
+            val isRow = ModeRun.isRow()
+            val entry = if (isRow) null else ModeCatalogue.entry(this, id)
+            val row = if (isRow) EventRows.get(this, id) else null
+            val title = row?.name ?: entry?.mode?.title ?: id
+            // He started this run himself, so the row's auto switch does not get a say.
+            val pathEvent = row?.forcedPathEvent ?: entry?.pathEvent
+            if (pathEvent == null) {
+                log("mode: مفيش مسار متعلم لـ$title — مش هبدأ")
+                ModeRun.report("مفيش مسار لـ$title")
+                endMode()
+                return
+            }
+            if (!AccountStore.identityKnown(this)) {
+                log("mode: الحساب مش معروف من الشاشة — مش هبدأ المسار")
+                ModeRun.report("الحساب مش متأكد — وقفت")
+                endMode()
+                return
+            }
+            // The party half of ModeGate, and only the party half. Seven modes are not solo - Torch Battle, Guild
+            // Wars, Fortress Feud, Team Dungeons, Team HBM, Arid Ruins, Challenge a Boss - and a replay there costs
+            // other people, so the autopilot never takes one on its own. His own press is his choice and is not
+            // refused: only a run the app started for itself is.
+            //
+            // The window half is deliberately not wired. It needs minutes since midnight in the server's time and
+            // the app only has device time, so wiring it would refuse a Torch Battle that is actually open whenever
+            // the server day differs from his. windowOpen is passed as true for that reason: nothing here can
+            // refuse on a window it cannot read.
+            if (!ModeRun.handStarted) {
+                val why = ModeGate.refuses(entry?.mode?.party.orEmpty(), windowOpen = true)
+                if (why != null) {
+                    log("mode: $title — ${why.line()}")
+                    ModeRun.report(why.line())
+                    endMode()
+                    return
+                }
+            }
+            // A run he started by hand is not a monitor run: pressing play means "run this", and a
+            // monitor run presses nothing. His «مراقبة فقط» switch still governs the automatic path.
+            TapGate.monitorOnly =
+                if (ModeRun.handStarted) false
+                else FlowPrefs.monitorOnly(this)
+            // A hand start presses, so the session has to be armed to press. autopilotEnabled is
+            // config.autopilot (off by default), and FishAccessibilityService.tap refuses without
+            // it: he pressed play, saw «رايح <name>», the bot walked the path and pressed nothing,
+            // and every step died as a dead tap. Armed here rather than by an extra from the three
+            // forMode starts: the identity teach also starts forMode and makes no ModeRun request,
+            // so an armed session there would run the whole autopilot flow during a teach.
+            if (ModeRun.handStarted) autopilotEnabled = true
+            TapGate.runActive = true
+            armRunClock()
+            runner = buildModeRunner(pathEvent) { afterPath(id) }
+            modeRunner = runner
+            ModeRun.report("رايح $title")
+            log("mode: بدأت المسار لـ$title")
+        }
+        val live = modeRunner ?: return
+        if (live.isAborted) {
+            TapGate.close(live.status)
+            ModeRun.report(live.status)
+            endMode()
+            return
+        }
+        feed(live, bmp, frameAt, sample)
+    }
+
+    /** One frame to a live runner, and its own words back to the page. */
+    private fun feed(runner: FlowRunner, bmp: Bitmap, frameAt: Long, sample: IntArray?) {
+        TapGate.runActive = true
+        // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
+        // stale width makes every tap and the ticket guard use the wrong scale.
+        flowScreenWidth = screenSizeCached().first
+        runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
+        runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {}, frameAt, sample)
+        flowStatus = runner.status
+        ModeRun.report(runner.status)
+    }
+
+    /** The tap a mode run makes: through the ticket guard, and never without a live service. */
+    private fun tapFor(runner: FlowRunner, bmp: Bitmap): (Float, Float) -> Boolean = { x, y ->
+        val service = FishAccessibilityService.instance
+        // He started this run by hand, and that changes nothing: a ticket is still not spent.
+        val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale)
+        if (verdict.refused) {
+            log("حماية التذاكر: ${verdict.reason}")
+            LiveStatus.onRefusal(verdict.reason)
+            TapGate.lastTapRefusal = "ticket"
+            false
+        } else {
+            service != null && service.tap(x, y)
+        }
+    }
+
+    /** The path arrived. Only his own switch for this mode can let anything run inside it. */
+    private fun afterPath(id: String) {
+        val isRow = ModeRun.isRow()
+        val entry = if (isRow) null else ModeCatalogue.entry(this, id)
+        val row = if (isRow) EventRows.get(this, id) else null
+        val title = row?.name ?: entry?.mode?.title ?: id
+        val play = row?.forcedPlayEvent ?: entry?.playEvent
+        if (play == null) {
+            log("mode: وصلت $title — المسار بيوصلك وبس")
+            ModeRun.report("وصلت $title")
+            endMode()
+            return
+        }
+        log("mode: $title — التشغيل جوه اتفعّل، ببدأ الخطوات")
+        ModeRun.report("جوه $title")
+        // A mode with a runs rule repeats. A row he picked by hand does not: it is one run he asked
+        // for, and the rule lives on the mode, not on the row.
+        val runs = farmRuleFor(isRow, entry?.runs)
+        if (runs != null) {
+            startFarm(title, play, runs, entry, row)
+            return
+        }
+        modeRunner = buildModeRunner(play) {
+            ModeRun.report("خلص $title")
+            endMode()
+        }
+    }
+
+    /**
+     * Starts the repeat loop: the taught play sequence, over and over, until the game says otherwise.
+     *
+     * The whole sequence is replayed every round because the runner is built from the same taught
+     * event each time - the way in, the fight, the collecting, the way out - and the settle only
+     * waits for the game to be back at the entry screen before the next one. Nothing here skips to
+     * the entry screen, and nothing stops at the end of the fight: a round is the run he taught.
+     */
+    private fun startFarm(
+        title: String,
+        play: FlowEvent,
+        rule: RunsRule,
+        entry: ModeEntry?,
+        row: EventRow? = null
+    ) {
+        val entryPicture = play.entry?.let { FlowLoader.openImage(this, it) }
+        if (entryPicture == null) {
+            // Every decision in the loop is read from this picture: "the game is offering it again" and
+            // "it is not back at the screen". A loop without it would decide on a question it cannot ask,
+            // and the first frame would read as "not offered" - which is the app stating something about
+            // his game that it has not seen.
+            log("farm: $title — مفيش صورة دخول، مش هبدأ")
+            ModeRun.report("مش هعمل لفة من غير صورة الدخول — علّم الوضع تاني")
+            endMode()
+            return
+        }
+        val usedUp = usedUpPathOf(row, entry)?.let { FlowLoader.openImage(this, it) }
+        val loop = Farm(title, play, rule, entryPicture, usedUp, entry?.pathEvent)
+        loop.startedAt = SystemClock.elapsedRealtime()
+        farm = loop
+        ModeRun.report("لفة 1/${rule.ceiling}")
+        modeRunner = buildModeRunner(play) { afterFarmRun() }
+        log(
+            "farm: $title — حتى ${rule.ceiling} لفة أو ${rule.budgetMs / 60_000} دقيقة، " +
+                "صورة الدخول=${if (entryPicture != null) "موجودة" else "مش موجودة"}، " +
+                "صورة الخلاص=${if (usedUp != null) "موجودة" else "مش موجودة"}"
+        )
+    }
+
+    /**
+     * One round is over. The next one waits for the game to come back to its entry screen.
+     *
+     * endMode is deliberately not called here: it closes the tap gate and puts the autopilot back to
+     * the config switch, and a loop that called it between rounds would run every round after the
+     * first with the gate shut.
+     */
+    private fun afterFarmRun() {
+        val loop = farm ?: run { endMode(); return }
+        loop.runsDone++
+        // The loop owns the next runner; leaving this one in place would feed a finished runner for
+        // ever and no round would ever start.
+        modeRunner = null
+        loop.settling = true
+        loop.settleUntil = SystemClock.elapsedRealtime() + loop.rule.settleMs
+        ModeRun.report("خلصت لفة ${loop.runsDone} — بستنى اللعبة ترجع لشاشة الحدث")
+        log("farm: run ${loop.runsDone} done, settling for ${loop.rule.settleMs}ms")
+    }
+
+    /**
+     * One frame of the settle: is the game offering this mode again?
+     *
+     * Three signals, all booleans, and the rule decides - never a count read off the screen. The
+     * question is only asked when the screen says something (the entry picture is back, the used-up
+     * state is there, or a purchase is being offered) or when the settle has run out of time; asking
+     * it on every frame of a results screen would answer "not offered" the instant a run ended.
+     */
+    private fun runFarm(loop: Farm, bmp: Bitmap, frameAt: Long, sample: IntArray?) {
+        val live = modeRunner
+        if (live != null) {
+            if (live.isAborted) {
+                TapGate.close(live.status)
+                ModeRun.report(live.status)
+                endFarm()
+                endMode()
+                return
+            }
+            feed(live, bmp, frameAt, sample)
+            return
+        }
+        if (!loop.settling) return
+        val screen = TemplateMatcher.Screen(bmp)
+        val stillOffered = loop.entryPicture?.let {
+            TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP) != null
+        } ?: false
+        val usedUpSeen = loop.usedUpPicture?.let {
+            TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP) != null
+        } ?: false
+        val purchaseSeen = purchaseOnScreen()
+        val deadlinePassed = SystemClock.elapsedRealtime() >= loop.settleUntil
+        if (!stillOffered && !usedUpSeen && !purchaseSeen && !deadlinePassed) {
+            status = "${loop.title} • بستنى اللعبة ترجع لشاشة الحدث"
+            ModeRun.report("بستنى اللعبة ترجع لشاشة الحدث")
+            return
+        }
+        val verdict = RepeatRule.next(
+            runsDone = loop.runsDone,
+            rule = loop.rule,
+            stillOffered = stillOffered,
+            usedUpSeen = usedUpSeen,
+            purchaseSeen = purchaseSeen,
+            elapsedMs = SystemClock.elapsedRealtime() - loop.startedAt,
+            timedOut = deadlinePassed
+        )
+        when (verdict) {
+            is Repeat.Again -> {
+                loop.settling = false
+                ModeRun.report("لفة ${verdict.run}/${loop.rule.ceiling}")
+                modeRunner = buildModeRunner(loop.play) { afterFarmRun() }
+            }
+            is Repeat.Stop -> {
+                // The game ended the run somewhere other than the mode's screen - a reward, a level-up, a
+                // results page. That is not the farm being over, so the first one walks the path back to
+                // the mode instead of stopping. The walk presses taught steps on a screen the bot did not
+                // expect, which is bounded by the step's own threshold, the dead-tap ladder and the ticket
+                // guard; one extra walk is cheap next to the rest of his attempts.
+                if (verdict.why == StopWhy.END_UNKNOWN && !loop.reentered) {
+                    val back = loop.path
+                    if (back != null) {
+                        loop.reentered = true
+                        loop.settling = false
+                        log("farm: مش عند شاشة الوضع — بمشي المسار تاني")
+                        ModeRun.report("اللعبة مش عند شاشة الوضع — بمشي المسار")
+                        modeRunner = buildModeRunner(back) {
+                            // A walk back is not a run: nothing is counted, and the loop goes back to
+                            // waiting for the entry screen exactly as it does between two runs.
+                            modeRunner = null
+                            loop.settling = true
+                            loop.settleUntil = SystemClock.elapsedRealtime() + loop.rule.settleMs
+                            ModeRun.report("رجعت للمسار — بستنى الشاشة")
+                        }
+                        return
+                    }
+                }
+                // A clean stop: said, then ended. It never goes through abort(), which is what writes
+                // the event's failure streak - the game running out of entries is not a broken row.
+                log("farm: stop — ${verdict.why.line()}")
+                ModeRun.report(verdict.why.line())
+                endFarm()
+                endMode()
+            }
+        }
+    }
+
+    /** Lets the loop's two pictures go. Nothing reads them once the loop is over. */
+    private fun endFarm() {
+        val loop = farm ?: return
+        farm = null
+        loop.entryPicture?.recycle()
+        loop.usedUpPicture?.recycle()
+    }
+
+    /**
+     * Is a purchase being offered on the screen in front of us?
+     *
+     * One line on purpose: the words live in PopupGate, which is the engine track's file, so a
+     * signature that moves is a one-line fix here rather than a change to the loop. A stale tree, or
+     * one that belongs to another app, answers false - a word on a chat notification is not a
+     * purchase on the game's screen.
+     */
+    private fun purchaseOnScreen(): Boolean =
+        treeIsTheGames() && PopupGate.purchaseOffered(TreeSnapshot.nodes)
+
+    /**
+     * The mode's used-up picture, or null when he has not confirmed one yet.
+     *
+     * [ModeEntry.drainedFrame] belongs to the teaching track; this is the one place it is spelled,
+     * so a rename is one line here.
+     */
+    private fun usedUpPathOf(row: EventRow?, entry: ModeEntry?): String? = usedUpPath(row, entry)
+
+    /**
+     * The tree in hand is fresh and is the game's - the same condition the runner refuses to act
+     * without, repeated here because that one is private to it.
+     */
+    private fun treeIsTheGames(maxAgeMs: Long = 2_000L): Boolean {
+        if (TreeSnapshot.nodes.isEmpty() || TreeSnapshot.takenAt <= 0L) return false
+        if (System.currentTimeMillis() - TreeSnapshot.takenAt > maxAgeMs) return false
+        val game = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
+        return game.isEmpty() || TreeSnapshot.packageName == game
+    }
+
+    private fun buildModeRunner(event: FlowEvent?, done: () -> Unit): FlowRunner? {
+        if (event == null) {
+            endMode()
+            return null
+        }
+        // Same as the flow run: a mode run and a farm round both start here, and both read the tree on
+        // their first press.
+        FishAccessibilityService.instance?.walkTreeNow()
+        return FlowRunner(
+            context = this,
+            flow = Flow(emptyList()),
+            state = FlowState(this),
+            monitorOnly = TapGate.monitorOnly,
+            accountConfirmed = AccountStore.identityKnown(this),
+            onlyEventId = null,
+            directEvent = event,
+            onDirectFinished = done,
+            onStepScore = { eventId, stepId, score ->
+                if (ScoreNotes.note(this, eventId, stepId, score)) {
+                    log("mode: $stepId بقت خطوة هشة (درجة $score)")
+                    ModeRun.report("خطوة هشة: $stepId")
+                }
+            },
+            // The ledger is written, never read: it is what makes a threshold arguable later.
+            onAttempt = { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how ->
+                RunLedger.append(
+                    this,
+                    RunLedger.line(
+                        System.currentTimeMillis(), eventId, stepId, attempt,
+                        match, threshold, waitedMs, outcome, frames, how,
+                        fps = fps,
+                        capW = frameWidth,
+                        capH = frameHeight,
+                        costMs = costMs,
+                        acct = AccountStore.activeLabel(this),
+                        colour = match?.chroma ?: -1.0,
+                        cb = cbFps
+                    )
+                )
+            },
+            onFailedStep = { eventId, stepId, screen, near, threshold, pressX, pressY ->
+                FailedFrame.note(
+                    this, eventId, stepId, screen,
+                    Recut.Box(near.x, near.y, near.width, near.height),
+                    pressX, pressY, threshold, near.score
+                )
+            },
+            onPosition = { eventId, name, index, steps, stepId ->
+                noteRunPosition(eventId, name, index, steps, stepId)
+            },
+            loadTemplate = ::loadStepTemplate,
+            log = { line -> log("mode: $line") }
+        )
+    }
+
+    /**
+     * The run's position, written where a kill cannot take it.
+     *
+     * The first position of a run begins the record; every one after it moves the record's step. Both are
+     * cheap: begin commits once, and the moves are posted to the store's own worker, so a slow frame never
+     * becomes a disk write on the capture thread.
+     */
+    private fun noteRunPosition(
+        eventId: String,
+        name: String,
+        index: Int,
+        steps: Int,
+        stepId: String
+    ) {
+        val now = System.currentTimeMillis()
+        if (runRecordId.isEmpty()) {
+            runRecordId = "run-$now"
+            val account = runCatching { AccountStore.activeLabel(this) }.getOrDefault("")
+            LastRun.begin(this, runRecordId, now, account, eventId, name, steps, stepId)
+            RunLedger.boundary(
+                this, now, runRecordId, RunLedger.BOUNDARY_START, name, stepId, ""
+            )
+            log("سجل التشغيل بدأ: $name خطوة ${index + 1} من $steps")
+            return
+        }
+        LastRun.atStep(this, index, steps, stepId)
+    }
+
+    /**
+     * Closes the run's record, with the reason it ended for.
+     *
+     * Called from every path that ends a run, and safe to call twice: the store keeps the first ending,
+     * because the teardown that follows a clean stop must not overwrite the reason the run actually
+     * stopped for.
+     */
+    private fun closeRunRecord(reason: String) {
+        val now = System.currentTimeMillis()
+        val closed = LastRun.end(this, now, reason) ?: return
+        runRecordId = ""
+        RunLedger.boundary(
+            this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason
+        )
+        LiveStatus.onLastRun(LastRun.line(closed))
+    }
+
+    private fun endMode() {
+        closeRunRecord("خلص المود")
+        countRunMinutes()
+        // The loop's pictures go with the loop, whatever ended it.
+        endFarm()
+        modeRunner = null
+        modeId = null
+        TapGate.runActive = false
+        // The hand start armed the session; the switch he set is the one that governs from here.
+        autopilotEnabled = config.autopilot
+        ModeRun.finish()
+        // A capture that existed only for this run does not outlive it.
+        if (forMode) {
+            forMode = false
+            stopSelf()
+        }
+    }
+
+    private fun loadStepTemplate(path: String): Bitmap? = FlowLoader.openImage(this, path)
+
+    /**
+     * Writes one frame into the app's own folder.
+     *
+     * One path on every Android version: the frames used to go into his phone gallery through
+     * MediaStore on 29+, which needed a system confirmation sheet to clear them and put a run's
+     * screenshots among his own photos. They are the app's working material, so they are written
+     * where the app owns them, and the cap runs after each save so a long recording cannot fill
+     * the phone.
+     */
+    private fun saveFrame(bmp: Bitmap, whenMs: Long): Boolean {
+        val d = Date(whenMs)
+        val day = dayFormat.format(d)
+        val name = timeFormat.format(d) + ".jpg"
+
+        val dir = FrameStore.dayDir(this, day)
+        if (!dir.exists() && !dir.mkdirs()) {
+            noteError("مش قادر أعمل فولدر الصور: ${dir.absolutePath}")
+            return false
+        }
+        return try {
+            FileOutputStream(File(dir, name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+            noteSaved(name)
+            FrameStore.enforceCap(this)
+            true
+        } catch (e: Exception) {
+            noteError("كتابة الصورة فشلت: ${e.message}")
+            false
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    /** Records a save failure so the app can show it instead of looking dead. */
+    private fun noteError(msg: String) {
+        lastError = msg
+        lastErrorAt = System.currentTimeMillis()
+        log(msg)
+    }
+
+    private fun noteSaved(name: String) {
+        lastFrameName = name
+        lastError = ""
+    }
+
+    override fun onDestroy() {
+        log("stop")
+        SafetyGuard.onCleanStop(this)
+        // No capture, no bubble: it is the control over a running session, nothing else.
+        runCatching { stopService(Intent(this, BubbleService::class.java)) }
+        scratchFull?.recycle()
+        scratchFull = null
+        scratchCropped?.recycle()
+        scratchCropped = null
+        countRunMinutes()
+        SessionStats.endSession(this)
+        paused = false
+        snapshotRequest = false
+        recording = false
+        running = false
+        AutoRecord.stopAndSave(this)
+        status = "متوقف"
+        fps = 0.0
+        savedFps = 0.0
+        synchronized(captureTimes) { captureTimes.clear() }
+        synchronized(saveTimes) { saveTimes.clear() }
+        FrameMeter.reset()
+        cbFps = 0.0
+        modeRunner = null
+        modeId = null
+        ModeRun.finish()
+        endFarm()
+        TapGate.close("الخدمة وقفت")
+        activeService = null
+        frameWidth = 0
+        frameHeight = 0
+        costMs = 0L
+        displayListener?.let { displayManager?.unregisterDisplayListener(it) }
+        displayListener = null
+        displayManager = null
+        reader?.setOnImageAvailableListener(null, null)
+        display?.release()
+        display = null
+        reader?.close()
+        reader = null
+        projection?.stop()
+        projection = null
+        // The capture thread is stopped and then waited for: a frame still in flight would touch a
+        // reader that is already closed.
+        handler?.removeCallbacks(deadMan)
+        val t = thread
+        t?.quitSafely()
+        runCatching { t?.join(500L) }
+        thread = null
+        handler = null
+        super.onDestroy()
+    }
+}
+
+/**
+ * The runs rule a mode run is under: the mode's own, and never one a hand-picked row inherited.
+ *
+ * A row he picked by hand is one run he asked for. The rule lives on the mode, and a row that happens
+ * to be listed under a farming mode must not start farming because of where it is listed.
+ */
+internal fun farmRuleFor(isRow: Boolean, rule: RunsRule?): RunsRule? = if (isRow) null else rule
+
+/**
+ * The picture that says the game is out of attempts: the row's own, or the catalogue mode's.
+ *
+ * A row could never end a farm as «المحاولات خلصت», because the used-up picture only ever lived on a catalogue
+ * mode - so every row farm ended with «اللعبة مش رجعت», which is the app admitting it does not know why the game
+ * stopped. A row now carries its own, and the row's wins: it was taught for that row, on that row's screen.
+ */
+internal fun usedUpPath(row: EventRow?, entry: ModeEntry?): String? =
+    row?.drainedFrame?.takeIf { it.isNotBlank() } ?: entry?.drainedFrame

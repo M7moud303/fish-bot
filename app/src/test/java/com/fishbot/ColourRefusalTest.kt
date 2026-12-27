@@ -91,7 +91,7 @@ class ColourRefusalTest {
                 }
             },
             lastRefused = { refused },
-            onAttempt = { _, _, _, match, _, _, outcome, _, _ -> attempts.add(match to outcome) }
+            onAttempt = { _, _, _, match, _, _, outcome, _, _, _ -> attempts.add(match to outcome) }
         )
         var now = 1_000_000L
         repeat(30) {
