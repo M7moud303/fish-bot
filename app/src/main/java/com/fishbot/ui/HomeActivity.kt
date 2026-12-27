@@ -3708,7 +3708,10 @@ class HomeActivity : Activity(), PageHost {
         handleActivityResult(requestCode, resultCode, data)
     } catch (e: Throwable) {
         Crash.note(this, e)
-        Say.refuse(this, getString(R.string.msg_capture_failed))
+        // It used to say «دوس على السطر اللي فوق», and there is no such line: the record goes to a
+        // file, and nothing on this page draws it. A refusal that sends him to press something that
+        // is not there is worse than one that says where the reason actually is.
+        Say.refuse(this, "مش قادر أبدأ الالتقاط — السبب اتسجل في ملف التشغيل، جرّب تاني")
         renderStatus()
     }
 
@@ -3826,9 +3829,10 @@ class HomeActivity : Activity(), PageHost {
         startCaptureChecked()
     } catch (e: Throwable) {
         // He must never lose the app to a button press. The failure says so in one line, and the
-        // record goes to the file the crash line reads.
+        // record goes to a file no page draws, so the line says where the reason is instead of
+        // pointing at a row above it that does not exist.
         Crash.note(this, e)
-        Say.refuse(this, getString(R.string.msg_capture_failed))
+        Say.refuse(this, "مش قادر أبدأ الالتقاط — السبب اتسجل في ملف التشغيل، جرّب تاني")
         renderStatus()
         false
     }
