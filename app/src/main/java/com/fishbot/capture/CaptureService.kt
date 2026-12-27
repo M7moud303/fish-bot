@@ -1438,6 +1438,24 @@ class CaptureService : Service() {
                 endMode()
                 return
             }
+            // The party half of ModeGate, and only the party half. Seven modes are not solo - Torch Battle, Guild
+            // Wars, Fortress Feud, Team Dungeons, Team HBM, Arid Ruins, Challenge a Boss - and a replay there costs
+            // other people, so the autopilot never takes one on its own. His own press is his choice and is not
+            // refused: only a run the app started for itself is.
+            //
+            // The window half is deliberately not wired. It needs minutes since midnight in the server's time and
+            // the app only has device time, so wiring it would refuse a Torch Battle that is actually open whenever
+            // the server day differs from his. windowOpen is passed as true for that reason: nothing here can
+            // refuse on a window it cannot read.
+            if (!ModeRun.handStarted) {
+                val why = ModeGate.refuses(entry?.mode?.party.orEmpty(), windowOpen = true)
+                if (why != null) {
+                    log("mode: $title — ${why.line()}")
+                    ModeRun.report(why.line())
+                    endMode()
+                    return
+                }
+            }
             // A run he started by hand is not a monitor run: pressing play means "run this", and a
             // monitor run presses nothing. His «مراقبة فقط» switch still governs the automatic path.
             TapGate.monitorOnly =

@@ -68,11 +68,17 @@ object ModeRun {
         requested = null
         running = null
         status = ""
+        // A run he started by hand ends with him, and the next run is whatever started it. It was never cleared,
+        // so after one hand start in the process every later automatic run read as hand-started too: the monitor
+        // switch was ignored and the session was armed to press on a run nobody asked for. It is also what made
+        // the party gate in the capture service unreachable after the first hand start of a session.
+        handStarted = false
     }
 
     fun cancel() {
         requested = null
         running = null
         status = "اتلغى"
+        handStarted = false
     }
 }
