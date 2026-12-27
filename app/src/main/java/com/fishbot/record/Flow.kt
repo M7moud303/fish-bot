@@ -316,6 +316,7 @@ object FlowLoader {
             // How long he waited before this step's press. Bounded so a teach that recorded an idle
             // afternoon cannot make a step wait a minute before it even starts looking.
             waitedMs = step.optInt("waitedMs", 0).coerceIn(0, 60_000),
+            stable = step.optDouble("stable", 0.0).toFloat(),
             // The block a sweep runs again. Read here as well as in the row's own reader, so a path
             // loaded from the flow file and one loaded from a row mean the same thing.
             loopTimes = step.optInt("loopStart", 0).coerceIn(0, 99),
@@ -326,7 +327,6 @@ object FlowLoader {
             // guessing from a list of six - a step taught on one phone then still matches on another
             // instead of the event being blamed for the phone change. A 0 keeps the old chain.
             frameWidth = step.optInt("frameWidth", 0),
-            stable = step.optDouble("stable", 0.0).toFloat(),
             frameHeight = step.optInt("frameHeight", 0)
         )
     }
