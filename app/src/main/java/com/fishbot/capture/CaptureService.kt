@@ -459,6 +459,9 @@ class CaptureService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Read once here, not per frame: the game does not change while a session runs, and the frame path
+        // asks this question several times a second.
+        gamePackage = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
         val abnormal = SafetyGuard.onServiceStart(this)
         // A record that is still open here is a run the process did not outlive: nothing else could have
         // closed it. It is closed first, before anything else runs, so a second kill cannot lose it - and
@@ -861,6 +864,27 @@ class CaptureService : Service() {
         }
     }
 
+    /** The game's package, read once when the session starts: it does not change while a run does. */
+    private var gamePackage: String = ""
+
+    /** True once he has been told the game is not in front, so it is said once per absence. */
+    private var awaySaid = false
+
+    /** True when the app in front is the game, or when it cannot tell - which must never block a run. */
+    private fun gameInFront(): Boolean {
+        if (gamePackage.isEmpty()) {
+            gamePackage = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
+        }
+        return isTheGame(ForegroundApp.current, gamePackage)
+    }
+
+    private fun noteAwayOnce() {
+        if (awaySaid) return
+        awaySaid = true
+        status = "اللعبة مش قدام"
+        LiveStatus.onRefusal("اللعبة مش قدام")
+    }
+
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
         LiveStatus.onFrameSeen()
         // Both capture paths feed the recorder, so both must count. Counting only the accessibility
@@ -938,6 +962,17 @@ class CaptureService : Service() {
             }
 
             EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f)
+            // Nothing the runner does can be right on a screen that is not the game. Every step search over
+            // another app's screen is a full sweep that cannot match, and that is the app's own measured
+            // cost for a frame - one core busy while the status still says it is running. So the search is
+            // skipped entirely, and the runner is told the world is away so its clocks stay where they were
+            // instead of timing a step out on a screen the game was never on.
+            if (!gameInFront()) {
+                noteAwayOnce()
+                (modeRunner ?: flowRunner)?.noteWorldAway(now)
+                return
+            }
+            if (awaySaid) awaySaid = false
             if (ModeRun.pending() != null || ModeRun.running != null) {
                 runMode(bmp, now)
             } else {
