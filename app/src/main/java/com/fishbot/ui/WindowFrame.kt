@@ -33,11 +33,11 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         const val RADIUS = 34f
         const val CONTENT_PAD = 16
 
-        /** The top band fades from the glass to nothing over this depth. */
-        const val FOG_TOP = 112f
+        /** The top band fades from the glass to nothing over this depth: 96dp, home's depth. */
+        const val FOG_TOP = 96f
 
-        /** The bottom band is shallower: it is a soft end, not a screen. */
-        const val FOG_BOTTOM = 46f
+        /** The bottom band is the top's mirror, at the same depth: both edges, one rule. */
+        const val FOG_BOTTOM = 96f
 
         /** How far down the day scrim reaches inside the window. */
         const val SCRIM_DEPTH = 64f
@@ -91,6 +91,16 @@ class WindowFrame(context: Context) : FrameLayout(context) {
 
     /** Whether this window draws its rim. Pages over home do not: he asked for no edges on them. */
     var showRim = true
+
+    /**
+     * Whether this window draws its own two fog bands.
+     *
+     * A page opened from home already has the door's fog over it, and a second band inside its own
+     * window lifted the pixels back up at the window's top edge - measured, the frame read 13 at the
+     * screen edge, then 44 at the window's edge, then down: a bump in the middle of a ramp. The
+     * door owns the fog for those pages; a page that is its own Activity (browse) keeps this one.
+     */
+    var showFog = true
 
     /**
      * Whether the window paints its own face at all.
@@ -263,6 +273,7 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         }
 
         override fun onDraw(canvas: Canvas) {
+            if (!showFog) return
             val w = width.toFloat()
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return

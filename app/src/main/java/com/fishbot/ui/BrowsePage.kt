@@ -1243,6 +1243,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         unit.post { haze.refresh(host.activity) }
     }
 
+    /** The way back, so the window can seat it above its own fog. */
+    fun backControl(): android.view.View? = backCircle
+
     private fun installBackCircle(scroll: android.widget.ScrollView) {
         if (backCircle != null) return
         // The same button every other page wears, not this page's own glass circle. The circle's

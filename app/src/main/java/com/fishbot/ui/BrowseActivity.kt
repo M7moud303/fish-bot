@@ -57,29 +57,9 @@ class BrowseActivity : Activity(), PageHost {
         // centred on the back button's line, two fogs at the edges, and nothing across the top.
         // It is its own screen, so there is no home behind it to frost; the field is the page's own.
         fun dpf(v: Int) = (v * d).toInt()
-        // The same fog home wears, the same numbers: one opaque gradient, the field's colour at the
-        // screen's edge and black where it ends, 96dp, no second layer. Measured on home at x=10,
-        // 30, 540 and 1050: 13 at y=0 falling to 0 by y=270, only ever decreasing. Browse is its own
-        // Activity, so nothing draws this for it; it is the same construction, not a lookalike.
-        frame.content.addView(android.view.View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(com.fishbot.ui.HomeActivity.TopScrim.EDGE, 0xFF000000.toInt())
-            )
-            isClickable = false
-        }, 0, android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(com.fishbot.ui.HomeActivity.TopScrim.HEIGHT_DP)
-        ).apply { gravity = android.view.Gravity.TOP })
-        // The mirror of the top, exactly as home's bottom band mirrors its top.
-        frame.content.addView(android.view.View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(com.fishbot.ui.HomeActivity.TopScrim.EDGE, 0xFF000000.toInt())
-            )
-            isClickable = false
-        }, 0, android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(com.fishbot.ui.HomeActivity.TopScrim.HEIGHT_DP)
-        ).apply { gravity = android.view.Gravity.BOTTOM })
+        // The fog is not drawn here any more. Two strips added to the content sat at the bottom of
+        // the stack, under the page, which is why this page never showed a fog at all; the window
+        // frame owns it now, in the one place every window page gets it from.
         // The title and the back button are the page's own: it draws one per level (الحسابات,
         // الأحداث والأوضاع, the event's name), and drawing a second here put two titles and two
         // chevrons on the same line. The Activity owns the two fogs above and nothing else.
@@ -100,6 +80,13 @@ class BrowseActivity : Activity(), PageHost {
         }
         setContentView(frame)
         p.attach()
+        // The way back goes over the fog: a control under a band is a control he reads as disabled.
+        // The page adds it to itself, and the page is under the window's fog, so it is moved into the
+        // window's own chrome layer once it exists.
+        p.backControl()?.let { b ->
+            (b.parent as? android.view.ViewGroup)?.removeView(b)
+            frame.above.addView(b)
+        }
         PageTransition.rise(this)
         drag = SheetDrag(this, p) { finish() }
     }

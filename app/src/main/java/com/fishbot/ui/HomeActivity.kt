@@ -1657,23 +1657,27 @@ class HomeActivity : Activity(), PageHost {
             // no surface behind it.
             val df = resources.displayMetrics.density
             fun dpf(v: Int) = (v * df).toInt()
+            // The same fog home wears, the same numbers: the field's colour at full strength on
+            // the screen's edge, nothing by 96dp, one gradient and no second layer. The old pair
+            // here were 55% and 30% black - a darkening, not a fog - and a page over home stands on
+            // home's own black field, so the two now measure the same as home does.
             door.addView(android.view.View(this).apply {
                 background = android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+                    intArrayOf(TopScrim.EDGE_ON_FIELD, TopScrim.EDGE_ON_FIELD and 0x00FFFFFF)
                 )
                 isClickable = false
             }, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dpf(96)
+                FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.HEIGHT_DP)
             ).apply { gravity = android.view.Gravity.TOP })
             door.addView(android.view.View(this).apply {
                 background = android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+                    intArrayOf(TopScrim.EDGE_ON_FIELD, TopScrim.EDGE_ON_FIELD and 0x00FFFFFF)
                 )
                 isClickable = false
             }, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dpf(96)
+                FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.HEIGHT_DP)
             ).apply { gravity = android.view.Gravity.BOTTOM })
             if (title != null) {
                 door.addView(TextView(this).apply {
@@ -1735,6 +1739,8 @@ class HomeActivity : Activity(), PageHost {
                 frame.showRim = false
                 // No sheet of its own: the page over home is glass.
                 frame.showFace = false
+                // And no second fog: the door already fogs this page, top and bottom.
+                frame.showFog = false
                 val d = resources.displayMetrics.density
                 (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
                     // Only the button's own margin: the window's inset is the door's, applied as a
@@ -4013,6 +4019,17 @@ class TopScrim(context: android.content.Context) : View(context) {
 
         /** How far the fog reaches in from the edge, both edges. 96dp, the same at top and bottom. */
         const val HEIGHT_DP = 96
+
+        /**
+         * The fog on a page that stands on the field rather than on black.
+         *
+         * Home's page is black, so its fog lifts the edge to 13 and lands back on black. A page over
+         * home stands on the field - #14171C, 20 - so the same fog at 13 would be darker than the
+         * page it fogs, and the measurement rose from 13 to 20 where it has to fall. This is the
+         * field lifted by the same 13 points, so the edge reads the same as home's edge does and the
+         * ramp still lands exactly on the page's own colour.
+         */
+        const val EDGE_ON_FIELD = 0xFF212429.toInt()
     }
 }
 
