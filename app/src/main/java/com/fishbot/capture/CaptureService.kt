@@ -415,13 +415,24 @@ class CaptureService : Service() {
         val play: FlowEvent,
         val rule: RunsRule,
         val entryPicture: Bitmap?,
-        val usedUpPicture: Bitmap?
+        val usedUpPicture: Bitmap?,
+        /**
+         * The walk from the home screen to this mode, when the mode has one: the way back when the game
+         * ends a run somewhere else. Null for a row he picked by hand, which has no path of its own.
+         */
+        val path: FlowEvent?
     ) {
         var runsDone = 0
         var startedAt = 0L
         /** Between a run and the next one: the game has to come back to its entry screen first. */
         var settling = false
         var settleUntil = 0L
+        /**
+         * Whether the one walk back has been spent. The first "not back at the mode's screen" walks the
+         * path again; the second ends the farm, so a game that keeps landing somewhere unreadable costs
+         * one extra walk and not an endless one.
+         */
+        var reentered = false
     }
     /** True when this capture was started only to take him into a mode, so it ends with the run. */
     private var forMode = false
@@ -1464,8 +1475,18 @@ class CaptureService : Service() {
      */
     private fun startFarm(title: String, play: FlowEvent, rule: RunsRule, entry: ModeEntry?) {
         val entryPicture = play.entry?.let { FlowLoader.openImage(this, it) }
+        if (entryPicture == null) {
+            // Every decision in the loop is read from this picture: "the game is offering it again" and
+            // "it is not back at the screen". A loop without it would decide on a question it cannot ask,
+            // and the first frame would read as "not offered" - which is the app stating something about
+            // his game that it has not seen.
+            log("farm: $title — مفيش صورة دخول، مش هبدأ")
+            ModeRun.report("مش هعمل لفة من غير صورة الدخول — علّم الوضع تاني")
+            endMode()
+            return
+        }
         val usedUp = usedUpPathOf(entry)?.let { FlowLoader.openImage(this, it) }
-        val loop = Farm(title, play, rule, entryPicture, usedUp)
+        val loop = Farm(title, play, rule, entryPicture, usedUp, entry?.pathEvent)
         loop.startedAt = SystemClock.elapsedRealtime()
         farm = loop
         ModeRun.report("لفة 1/${rule.ceiling}")
@@ -1538,7 +1559,8 @@ class CaptureService : Service() {
             stillOffered = stillOffered,
             usedUpSeen = usedUpSeen,
             purchaseSeen = purchaseSeen,
-            elapsedMs = SystemClock.elapsedRealtime() - loop.startedAt
+            elapsedMs = SystemClock.elapsedRealtime() - loop.startedAt,
+            timedOut = deadlinePassed
         )
         when (verdict) {
             is Repeat.Again -> {
@@ -1547,6 +1569,29 @@ class CaptureService : Service() {
                 modeRunner = buildModeRunner(loop.play) { afterFarmRun() }
             }
             is Repeat.Stop -> {
+                // The game ended the run somewhere other than the mode's screen - a reward, a level-up, a
+                // results page. That is not the farm being over, so the first one walks the path back to
+                // the mode instead of stopping. The walk presses taught steps on a screen the bot did not
+                // expect, which is bounded by the step's own threshold, the dead-tap ladder and the ticket
+                // guard; one extra walk is cheap next to the rest of his attempts.
+                if (verdict.why == StopWhy.NOT_BACK && !loop.reentered) {
+                    val back = loop.path
+                    if (back != null) {
+                        loop.reentered = true
+                        loop.settling = false
+                        log("farm: مش عند شاشة الوضع — بمشي المسار تاني")
+                        ModeRun.report("اللعبة مش عند شاشة الوضع — بمشي المسار")
+                        modeRunner = buildModeRunner(back) {
+                            // A walk back is not a run: nothing is counted, and the loop goes back to
+                            // waiting for the entry screen exactly as it does between two runs.
+                            modeRunner = null
+                            loop.settling = true
+                            loop.settleUntil = SystemClock.elapsedRealtime() + loop.rule.settleMs
+                            ModeRun.report("رجعت للمسار — بستنى الشاشة")
+                        }
+                        return
+                    }
+                }
                 // A clean stop: said, then ended. It never goes through abort(), which is what writes
                 // the event's failure streak - the game running out of entries is not a broken row.
                 log("farm: stop — ${verdict.why.line()}")

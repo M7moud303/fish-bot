@@ -45,6 +45,15 @@ enum class StopWhy(
     TICKETS("زرار ممنوع", "الزرار ده البوت مش بيدوسه — دوس بإيدك لو محتاجه", false),
     TAP_REFUSED("الدوسة اترفضت", "افتح الإعدادات وتأكد إن خدمة الوصول شغالة", false),
     ATTEMPTS_GONE("المحاولات خلصت", "استنى المحاولات ترجع أو علّم حدث تاني", false),
+    /**
+     * The game is not back on the mode's own screen, and the settle has run out of time.
+     *
+     * The loop reads "the entry picture is gone" as one of two things, and only this one is true here:
+     * the game went somewhere after the run - a reward, a level-up, a results page - and the picture the
+     * loop looks for is not on it. The other reading, "he is out of attempts", is a claim about his game
+     * that the screen has not made. It says nothing about the event, so it blames nothing.
+     */
+    NOT_BACK("اللعبة مش رجعت لشاشة الوضع", "افتح الوضع بإيدك وشغّل تاني", false),
     SAFETY_CEILING("وصلت سقف الأمان", "زوّد السقف من صفحة الوضع لو عايز أكتر", false),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),

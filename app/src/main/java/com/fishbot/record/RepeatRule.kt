@@ -67,9 +67,15 @@ object RepeatRule {
      *  3. then his own safety ceiling, which is not the game's number and is never reported as one;
      *  4. and only then the game being out of attempts, which is the good ending.
      *
-     * The two signals from the game are both boolean on purpose: the entry picture stopped matching
-     * while the used-up picture started, or a "nothing left" phrase is on the screen. Neither is a
-     * count, so neither can be wrong about a number.
+     * The two signals from the game are both boolean on purpose: the used-up picture he confirmed, and
+     * the entry picture no longer being there. Neither is a count, so neither can be wrong about a
+     * number - but they are not the same signal, and the loop used to treat them as one.
+     *
+     * "The entry picture is not there" is true in two very different situations: the game went to a
+     * reward or a results screen after the run, and the entry picture never loaded at all. Neither means
+     * he is out of attempts, and saying so would be a fact about his game that the app does not have. So
+     * only the used-up picture ends a farm as finished; the entry picture being absent is [StopWhy.NOT_BACK],
+     * and the caller's answer to it is to walk back to the mode's screen once, not to stop.
      *
      * Every stop here is the app finishing what it was asked to do or the game refusing - never the
      * event failing - so none of them blames the event, and a farm that ends this way leaves no
@@ -81,12 +87,22 @@ object RepeatRule {
         stillOffered: Boolean,
         usedUpSeen: Boolean,
         purchaseSeen: Boolean,
-        elapsedMs: Long
+        elapsedMs: Long,
+        /**
+         * The settle has run out of time: the loop has waited as long as it said it would for the game
+         * to come back to its entry screen.
+         */
+        timedOut: Boolean
     ): Repeat {
         if (purchaseSeen) return Repeat.Stop(StopWhy.PURCHASE_OFFER)
         if (elapsedMs >= rule.budgetMs) return Repeat.Stop(StopWhy.FARM_BUDGET)
         if (runsDone >= rule.ceilingUsed()) return Repeat.Stop(StopWhy.SAFETY_CEILING)
-        if (usedUpSeen || !stillOffered) return Repeat.Stop(StopWhy.ATTEMPTS_GONE)
-        return Repeat.Again(runsDone + 1)
+        if (usedUpSeen) return Repeat.Stop(StopWhy.ATTEMPTS_GONE)
+        if (timedOut && !stillOffered) return Repeat.Stop(StopWhy.NOT_BACK)
+        if (stillOffered) return Repeat.Again(runsDone + 1)
+        // Nothing above held: the screen said something and the entry picture is not on it. That is the
+        // same answer as a timed-out settle - the game is not where the loop can start from - and it is
+        // deliberately not Again, so a loop that cannot read a screen can never spin on it.
+        return Repeat.Stop(StopWhy.NOT_BACK)
     }
 }
