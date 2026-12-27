@@ -349,6 +349,16 @@ class EventDetailPage(
                 setPadding(0, dp(2), 0, 0)
             })
         }
+        // A wait the app learned for this step, when it has one: a budget the app grew must never be
+        // invisible to him, and this is the only place the number can be read.
+        com.fishbot.learn.WaitBudget.note(step)?.let { wait ->
+            body.addView(TextView(activity).apply {
+                text = wait
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFFE8D48A.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
         // What this step has actually done across runs, when the recorder has kept a record for it.
         // Two different problems wear the same low number: a step that is found late is a timing
         // problem, a step that is missed is a picture problem, and telling him «بتفشل» for the first
