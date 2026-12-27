@@ -2738,6 +2738,21 @@ class HomeActivity : Activity(), PageHost {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), 0, dp(16), dp(8))
         }
+        // A fresh account has no rows, and the card used to be a blank 194dp box: the one place on
+        // the first screen that should say what to do next said nothing at all, and the way in was a
+        // pill in the corner. The line is the press itself and goes where the pill goes.
+        if (rows.isEmpty()) {
+            list.addView(TextView(this).apply {
+                text = "لسه مفيش أحداث — دوس هنا وسجّل أول حدث"
+                setTextColor(0xFF7E7E86.toInt())
+                IosTypography.apply(this, Style.CAPTION)
+                gravity = Gravity.END
+                setPadding(dp(4), dp(20), dp(4), 0)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { openEventsListPage() }
+            })
+        }
         for (row in rows) {
             val card = LinearLayout(this).apply {
                 // Horizontal, because the row is a press and its words side by side: as a vertical
