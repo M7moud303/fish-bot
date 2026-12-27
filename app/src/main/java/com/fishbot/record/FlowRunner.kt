@@ -762,7 +762,7 @@ class FlowRunner(
     private var lossChecked = false
 
     /** The app's own pictures for this run, built once and capped: the census's whole input. */
-    private var knownCache: List<Bitmap>? = null
+    private var knownCache: List<Pair<String, Bitmap>>? = null
 
     /** How many known pictures one census may look for. Enough to recognise a screen, cheap enough to run once. */
     private val knownCap = 30
@@ -774,31 +774,47 @@ class FlowRunner(
      * thread. This is the question the run never asked - «is this screen mine at all» - and it is the one that
      * tells an ad or a level-up from a step that stopped matching.
      */
-    private fun knownPictures(): List<Bitmap> {
+    private fun knownPictures(): List<Pair<String, Bitmap>> {
         knownCache?.let { return it }
-        val paths = LinkedHashSet<String>()
+        // Path to the name he would recognise: an entry picture is the event's own name, a step picture is the
+        // step's own id. First name wins, so an entry that is also a step's picture keeps the event's name.
+        val labels = LinkedHashMap<String, String>()
         for (event in flow.events) {
-            event.entry?.takeIf { it.isNotBlank() }?.let { paths.add(it) }
-            for (step in event.steps) step.image?.takeIf { it.isNotBlank() }?.let { paths.add(it) }
+            event.entry?.takeIf { it.isNotBlank() }?.let { labels.putIfAbsent(it, event.name) }
+            for (step in event.steps) {
+                step.image?.takeIf { it.isNotBlank() }?.let { labels.putIfAbsent(it, "${event.name} / ${step.id}") }
+            }
         }
         current?.let { event ->
-            for (step in event.steps) step.image?.takeIf { it.isNotBlank() }?.let { paths.add(it) }
+            for (step in event.steps) {
+                step.image?.takeIf { it.isNotBlank() }?.let { labels.putIfAbsent(it, "${event.name} / ${step.id}") }
+            }
         }
-        val out = ArrayList<Bitmap>()
-        for (path in paths) {
+        val out = ArrayList<Pair<String, Bitmap>>()
+        for ((path, label) in labels) {
             if (out.size >= knownCap) break
-            template(path)?.let { out.add(it) }
+            template(path)?.let { out.add(label to it) }
         }
         knownCache = out
         return out
     }
 
-    /** How many known pictures are on this frame, and the best score any of them reached. */
-    private fun census(screen: Bitmap): Pair<Int, Double> {
+    /** What a census found: how many of the app's pictures are on the frame, the best score, and which one. */
+    private class Census(val hits: Int, val best: Double, val seen: String)
+
+    /**
+     * How many known pictures are on this frame, the best score any of them reached, and the name of the one
+     * that did best.
+     *
+     * The name is the point of the second half: "the step is missing" is one fact and "the step is missing on
+     * the screen that belongs to «صيد»" is the one he can act on, because it says where the run actually is.
+     */
+    private fun census(screen: Bitmap): Census {
         val look = TemplateMatcher.Screen(screen)
         var hits = 0
         var best = -1.0
-        for (picture in knownPictures()) {
+        var seen = ""
+        for ((label, picture) in knownPictures()) {
             val match = try {
                 find(look, picture, null, MatchThreshold.CENSUS)
             } catch (e: Throwable) {
@@ -806,9 +822,12 @@ class FlowRunner(
             } ?: continue
             if (match.score < MatchThreshold.CENSUS) continue
             hits++
-            if (match.score > best) best = match.score
+            if (match.score > best) {
+                best = match.score
+                seen = label
+            }
         }
-        return hits to best
+        return Census(hits, best, seen)
     }
 
     /** A press whose declared effect is still being looked for. */
@@ -2234,9 +2253,18 @@ class FlowRunner(
             // Before anything is blamed: is this screen the app's own at all? One census, one line, and a
             // screen that holds none of the app's pictures is not a step failing - it is a screen nobody
             // taught, and blaming the row for it benches a path that is fine.
-            val (censusHits, censusBest) = census(screen)
-            RunLedger.census(context, nowMs, event.id, step.id, censusHits, censusBest)
-            if (censusHits == 0 && !probeFailed) {
+            val found = census(screen)
+            RunLedger.census(context, nowMs, event.id, step.id, found.hits, found.best, found.seen)
+            if (found.hits > 0 && found.seen.isNotBlank()) {
+                // The screen is one the app knows: say which, so the log answers "where was the bot" and not only
+                // "what was missing". This is the line a report reader needs to tell a reskin from a wrong screen.
+                log(
+                    "الشاشة دي عليها «${found.seen}» " +
+                        "(${String.format(java.util.Locale.US, "%.2f", found.best)}) — " +
+                        "مش عليها ${step.id}"
+                )
+            }
+            if (found.hits == 0 && !probeFailed) {
                 val words = if (treeUsable()) {
                     com.fishbot.capture.TreeSnapshot.nodes.mapNotNull { it.text?.trim() }
                         .filter { it.isNotEmpty() }.distinct().take(8)

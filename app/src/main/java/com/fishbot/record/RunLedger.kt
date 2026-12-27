@@ -259,14 +259,29 @@ object RunLedger {
      * game's own, and that is a different fact from "the step was not there" - the first must never bench a row.
      * `best` is the highest score any known picture reached, or - when none was measured.
      */
-    fun censusLine(at: Long, event: String, step: String, hits: Int, best: Double): String {
+    fun censusLine(
+        at: Long,
+        event: String,
+        step: String,
+        hits: Int,
+        best: Double,
+        seen: String = ""
+    ): String {
         val score = if (best.isNaN() || best < 0.0) "-" else String.format(Locale.US, "%.2f", best)
-        return "t=$at census=$hits best=$score event=${clean(event)} step=${clean(step)}"
+        val what = if (seen.isBlank()) "" else " seen=${clean(seen)}"
+        return "t=$at census=$hits best=$score event=${clean(event)} step=${clean(step)}$what"
     }
 
     /** Queues that line. */
-    fun census(context: Context, at: Long, event: String, step: String, hits: Int, best: Double): Boolean =
-        append(context, censusLine(at, event, step, hits, best))
+    fun census(
+        context: Context,
+        at: Long,
+        event: String,
+        step: String,
+        hits: Int,
+        best: Double,
+        seen: String = ""
+    ): Boolean = append(context, censusLine(at, event, step, hits, best, seen))
 
     /**
      * What a press did to the region its control sat in.
