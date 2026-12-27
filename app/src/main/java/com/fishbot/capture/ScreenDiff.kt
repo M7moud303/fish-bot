@@ -243,6 +243,95 @@ object ScreenDiff {
     }
 
     /**
+     * Where the structure is on a screen: one bit per cell, 1152 of them, 144 bytes as hex.
+     *
+     * Each cell's nine samples are reduced to a spread - the distance between its brightest and
+     * darkest sample - and that spread is compared with the frame's own median spread. A cell above
+     * the median holds something the eye would call an edge; a cell below it is flat background. The
+     * result is where the structure is, not what colour it is, so a reskin or a tint moves it very
+     * little while a control that moved or appeared moves it a lot.
+     *
+     * It answers the question a failed step cannot answer for itself: is the frame in hand even the
+     * screen this step was taught on? A crop offered as a new picture for a step, taken from a screen
+     * that is not that step's, is a picture nobody can judge.
+     *
+     * Computed once at teach time and stored with the step - never per frame. Pure, so it can be
+     * tested without a screen.
+     */
+    fun signature(bitmap: Bitmap): String = signatureOf(sampleFrame(bitmap))
+
+    /** [signature] over an already-sampled frame, for a caller that has one in hand. */
+    fun signatureOf(samples: IntArray): String {
+        val cells = COLS * ROWS
+        if (samples.size < cells * SAMPLES_PER_CELL) return ""
+        val spread = IntArray(cells)
+        for (cell in 0 until cells) {
+            val at = cell * SAMPLES_PER_CELL
+            var low = Int.MAX_VALUE
+            var high = Int.MIN_VALUE
+            for (i in 0 until SAMPLES_PER_CELL) {
+                val luma = lumaOf(samples[at + i])
+                if (luma < low) low = luma
+                if (luma > high) high = luma
+            }
+            spread[cell] = high - low
+        }
+        val median = medianOf(spread)
+        val bytes = ByteArray((cells + 7) / 8)
+        for (cell in 0 until cells) {
+            if (spread[cell] > median) {
+                bytes[cell / 8] = (bytes[cell / 8].toInt() or (1 shl (cell % 8))).toByte()
+            }
+        }
+        return bytes.joinToString("") { "%02x".format(it.toInt() and 0xFF) }
+    }
+
+    /**
+     * True when two signatures describe the same screen.
+     *
+     * The share of differing bits, not their count: the same screen photographed twice differs a
+     * little almost everywhere and should still match, while a screen that is not this step's differs
+     * across a large part of the frame.
+     *
+     * The quarter is this file's own number, because this file owns the signature and knows what moves
+     * it: a tint moves nothing, a control that moved moves a few per cent, and a screen that is not
+     * this step's moves about a third. A quarter sits in the gap with room on both sides, and no other
+     * track supplies it.
+     */
+    fun sameScreen(a: String?, b: String?, tolerance: Double = 0.25): Boolean {
+        if (a.isNullOrEmpty() || b.isNullOrEmpty()) return false
+        if (a == b) return true
+        if (a.length != b.length) return false
+        val cells = COLS * ROWS
+        var different = 0
+        for (cell in 0 until cells) {
+            val byte = cell / 8
+            val mask = 1 shl (cell % 8)
+            val x = (a[byte * 2].digitToIntOrNull(16) ?: return false) shl 4 or
+                (a[byte * 2 + 1].digitToIntOrNull(16) ?: return false)
+            val y = (b[byte * 2].digitToIntOrNull(16) ?: return false) shl 4 or
+                (b[byte * 2 + 1].digitToIntOrNull(16) ?: return false)
+            if ((x and mask) != (y and mask)) different++
+        }
+        return different.toDouble() / cells <= tolerance
+    }
+
+    /** Perceived brightness of one packed pixel, 0..255. */
+    private fun lumaOf(pixel: Int): Int {
+        val r = pixel shr 16 and 0xFF
+        val g = pixel shr 8 and 0xFF
+        val b = pixel and 0xFF
+        return (r * 77 + g * 150 + b * 29) shr 8
+    }
+
+    /** The middle value of a copy, so the frame's own contrast decides the line, not a constant. */
+    private fun medianOf(values: IntArray): Int {
+        val sorted = values.copyOf()
+        sorted.sort()
+        return sorted[sorted.size / 2]
+    }
+
+    /**
      * The largest change between two sampled frames in one cell, in the same units the comparison
      * uses: the sum of the three channel differences, out of 765. Pure, so the measurement can be
      * tested without a screen.
