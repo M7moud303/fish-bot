@@ -57,7 +57,15 @@ data class LibraryStep(
      * that turns out to be wrong can be looked at against what it replaced, and the library still
      * never deletes a picture.
      */
-    val prevImage: String = ""
+    val prevImage: String = "",
+    /**
+     * How long he waited before pressing, in milliseconds, as the step was taught.
+     *
+     * It is part of how a step is played, not of what it looks like: the same button pressed after a
+     * countdown and pressed immediately are two different rhythms, and a shared entry that dropped
+     * it would give every row that borrows the step the wrong one. Zero means nobody taught a wait.
+     */
+    val waitedMs: Int = 0
 ) {
     fun toFlowStep(): FlowStep = FlowStep(
         id = id,
@@ -75,7 +83,10 @@ data class LibraryStep(
         },
         repeat = repeat,
         threshold = MatchThreshold.taught(threshold),
-        ref = id
+        ref = id,
+        // The rhythm is part of the step, not of the row that taught it: without this line the
+        // library keeps the wait and every run that plays a shared step presses without it.
+        waitedMs = waitedMs
     )
 }
 
@@ -188,7 +199,8 @@ object StepLibrary {
                     seen = o.optDouble("seen", -1.0),
                     uses = o.optInt("uses", 0),
                     rev = o.optInt("rev", 0),
-                    prevImage = o.optString("prevImage", "")
+                    prevImage = o.optString("prevImage", ""),
+                    waitedMs = o.optInt("waitedMs", 0)
                 )
             )
         }
@@ -242,6 +254,7 @@ object StepLibrary {
                     .put("uses", step.uses)
                     .put("rev", step.rev)
                     .put("prevImage", step.prevImage)
+                    .put("waitedMs", step.waitedMs)
             )
         }
         file(context).writeJsonAtomic(JSONObject().put("version", 1).put("steps", array).toString(2))
@@ -344,7 +357,8 @@ object StepLibrary {
         threshold: Double = MatchThreshold.STEP,
         stable: Double = 0.0,
         fragile: Boolean = false,
-        anchor: String = ""
+        anchor: String = "",
+        waitedMs: Int = 0
     ): LibraryStep? {
         if (picture == null || !picture.isFile) return null
         val hash = hashOf(picture.absolutePath)
@@ -393,7 +407,9 @@ object StepLibrary {
                 seen = existing?.seen ?: -1.0,
                 uses = existing?.uses ?: 0,
                 rev = existing?.rev ?: 0,
-                prevImage = existing?.prevImage ?: ""
+                prevImage = existing?.prevImage ?: "",
+                // A caller that knows nothing about the rhythm does not erase the one on record.
+                waitedMs = if (waitedMs > 0) waitedMs else existing?.waitedMs ?: 0
             )
             if (at >= 0) steps[at] = step else steps.add(step)
             merged = step

@@ -66,7 +66,7 @@ class BrowseActivity : Activity(), PageHost {
         // its own title, which is how two pages end up looking like two apps.
         val d = resources.displayMetrics.density
         val title = when (intent?.getStringExtra(EXTRA_LEVEL)) {
-            LEVEL_TREE -> "الأحداث والأوضاع"
+            LEVEL_TREE -> "اللي البوت شايفه على الشاشة"
             else -> "التصفح"
         }
         // No band: this page wears the same system as the pages over home - the title floating

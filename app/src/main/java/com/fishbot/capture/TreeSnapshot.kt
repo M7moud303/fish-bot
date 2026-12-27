@@ -41,6 +41,21 @@ object TreeSnapshot {
     private const val MAX_NODES = 400
     private const val MAX_DEPTH = 30
 
+    /**
+     * What the tree of one game's screen actually offered: nodes with text, and clickable nodes.
+     *
+     * The list of nodes answers "what is there"; this answers the question the app keeps re-litigating
+     * - can this game be read at all? A Cocos2d-x game draws everything into one GL surface, so the
+     * expected verdict is 0 and 0, and that is a fact about the game rather than an assumption. It is
+     * kept per package so the answer travels with the game it is about, and it is written once to the
+     * log the first time it is learned, so a later round can read the answer instead of asking again.
+     */
+    data class Verdict(val text: Int, val clickable: Int, val at: Long)
+
+    @Volatile
+    var verdicts: Map<String, Verdict> = emptyMap()
+        private set
+
     /** One walk of the screen in front. Cheap, bounded, and never recursive past [MAX_DEPTH]. */
     fun capture(service: android.accessibilityservice.AccessibilityService, pkg: String) {
         val root = try {
@@ -106,6 +121,15 @@ object TreeSnapshot {
         nodes = found
         visited = seen
         clickableCount = clickable
+        // The verdict, kept per package and said once: "0 nodes with text, 0 clickable" is the record
+        // that this game cannot be read from the tree, which is the answer to a question the app would
+        // otherwise keep asking.
+        val learned = Verdict(text = found.size, clickable = clickable, at = takenAt)
+        val previous = verdicts[pkg]
+        if (previous == null || previous.text != learned.text || previous.clickable != learned.clickable) {
+            verdicts = verdicts + (pkg to learned)
+            SafetyLog.write(service, treeVerdictLine(pkg, learned.text, learned.clickable))
+        }
     }
 
     /** Lets a test stand in for a screen the game would have shown. */
@@ -145,6 +169,9 @@ object TreeSnapshot {
         return best?.text?.trim().orEmpty()
     }
 
+    /** What the tree of [pkg] offered the last time it was walked, or null when it never was. */
+    fun verdictFor(pkg: String): Verdict? = verdicts[pkg]
+
     fun clear() {
         packageName = ""
         takenAt = 0L
@@ -152,4 +179,19 @@ object TreeSnapshot {
         visited = 0
         clickableCount = 0
     }
+}
+
+/**
+ * The verdict in one line, for the log and for a page.
+ *
+ * Pure, so the wording can be tested: the point of the line is that "no text and nothing clickable"
+ * reads as a fact about the game, not as a walk that failed.
+ */
+internal fun treeVerdictLine(pkg: String, text: Int, clickable: Int): String = when {
+    text == 0 && clickable == 0 ->
+        "tree: $pkg — 0 نص و 0 دوس: اللعبة دي مش بتقرا من شجرة الـaccessibility، الصور بس"
+    text == 0 ->
+        "tree: $pkg — 0 نص و $clickable دوس: مفيش كلام يتقري، فيه عناصر بتتدوس"
+    else ->
+        "tree: $pkg — $text نص و $clickable دوس"
 }

@@ -148,8 +148,6 @@ class HomeActivity : Activity(), PageHost {
     private var deleteArmedFor: String? = null
     /** The one field behind the page. */
     private var field: AppBackdrop? = null
-    /** The capsule's resting width, so the live word grows it and never moves what is below. */
-    private var badgeRestWidth = 0
     private var liveShown = false
     private var runOpen = false
     private var accountsOpen = false
@@ -590,6 +588,7 @@ class HomeActivity : Activity(), PageHost {
                 ) { askRowName() }
             )
             root.addView(toolsCard())
+            root.addView(treeRow())
             // «متقدم» belongs here too. It used to be added only after the events list, so on a
             // first install the six numeric settings and the action rows had no writer anywhere in
             // the app: they were readable by the capture path and settable by nobody. The empty
@@ -603,6 +602,7 @@ class HomeActivity : Activity(), PageHost {
         }
         root.addView(eventsKey())
         root.addView(toolsCard())
+        root.addView(treeRow())
         root.addView(advancedCard())
         // The state belongs on the first frame, not one tick later.
         renderStatus()
@@ -1201,9 +1201,8 @@ class HomeActivity : Activity(), PageHost {
         badge.clipChildren = true
         badge.isClickable = true
         badge.setOnClickListener { onBadgeTap() }
-        // A fresh badge starts at rest: the page rebuilds on every refresh, and the capsule's own
-        // width must be measured again for the new view.
-        badgeRestWidth = 0
+        // A fresh badge starts at rest, and at rest it is MATCH_PARENT: there is no resting width to
+        // measure any more, because the number that was measured here is what shrank the card.
         liveShown = false
         head.addView(badge)
 
@@ -2601,6 +2600,20 @@ class HomeActivity : Activity(), PageHost {
      *
      * Closed by default and remembers being open, the way the page did.
      */
+    /**
+     * The door to the tree: one row of its own, between the last card and «متقدم».
+     *
+     * The tile that used to open this page was removed at his word, and the page went with it - the
+     * one screen that shows what the bot actually reads had no way in from the app at all. He asked
+     * for it back as a row, above the advanced section rather than inside it, and its words say what
+     * it shows rather than naming the tile he took away.
+     */
+    private fun treeRow(): LinearLayout = action(
+        "اللي البوت شايفه على الشاشة",
+        "الشجرة والأحداث اللي اتقروا من اللعبة",
+        topMarginDp = com.fishbot.ui.Rows.GAP_DP
+    ) { openTreePage() }
+
     private fun advancedCard(): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3726,37 +3739,53 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
-     * Widens the capsule by one live word and pulls it back, with the kit's spring and a tick. The
-     * width is the only thing that moves; the height is fixed, so nothing below the capsule shifts.
+     * Widens the capsule by one live word while the bot works, and puts it back when it stops.
+     *
+     * The closed state is not a width at all - it is MATCH_PARENT. It used to be written as an
+     * absolute pixel value measured at whatever moment the island last changed, and the first run
+     * replaced the card's match-parent with that number for good: «كارت ٣٠٣ بعد ما وقفت صغر». The
+     * number is taken from the card's parent now, only for the open state's arithmetic, and the
+     * closing animation ends by putting MATCH_PARENT back, so a rotation or a rebuild lays the card
+     * out full width again.
      */
     private fun setIsland(live: String) {
         if (!::liveLabel.isInitialized || !::badge.isInitialized) return
-        // The measured width, not the layout parameter: the card is MATCH_PARENT, so the parameter
-        // is -1 and the capsule used to animate the whole banner down to a small box the moment a
-        // run started, then spring back when it stopped. At rest nothing happens, which is why no
-        // still frame ever showed it.
-        if (badgeRestWidth <= 0) badgeRestWidth = if (badge.width > 0) badge.width else dp(324)
         val open = live.isNotEmpty()
         if (open) liveLabel.text = live
         if (open == liveShown && liveLabel.text == live) return
         liveShown = open
         liveLabel.visibility = if (open) android.view.View.VISIBLE else android.view.View.GONE
-        val from = if (badge.layoutParams.width > 0) badge.layoutParams.width else badge.width
-        val to = badgeRestWidth + if (open) dp(76) else 0
-        if (from == to) return
+        val rest = parentWidth()
+        val target = if (open) rest + dp(76) else rest
         if (!PageTransition.enabled) {
-            // No animator running (the render harness): land on the final width so the shape is
-            // still the truth of what the capsule looks like expanded.
-            setBadgeWidth(to)
+            // No animator running (the render harness): land on the final shape, and the resting shape
+            // is the parent's width rather than a number.
+            setBadgeWidth(if (open) target else ViewGroup.LayoutParams.MATCH_PARENT)
             return
         }
-        android.animation.ValueAnimator.ofInt(from, to).apply {
+        val from = if (badge.width > 0) badge.width else rest
+        android.animation.ValueAnimator.ofInt(from, target).apply {
             duration = 240L
             interpolator = android.view.animation.OvershootInterpolator(1.2f)
             addUpdateListener { anim -> setBadgeWidth(anim.animatedValue as Int) }
+            if (!open) {
+                // The last animated pixel is not the resting state: MATCH_PARENT is.
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        setBadgeWidth(ViewGroup.LayoutParams.MATCH_PARENT)
+                    }
+                })
+            }
             start()
         }
         com.iosfeel.IosHaptics.tick(badge)
+    }
+
+    /** The width the card has laid out full: its parent's content, less the parent's own padding. */
+    private fun parentWidth(): Int {
+        val parent = badge.parent as? android.view.View
+        val width = (parent?.width ?: 0) - (parent?.paddingLeft ?: 0) - (parent?.paddingRight ?: 0)
+        return if (width > 0) width else dp(324)
     }
 
     /**

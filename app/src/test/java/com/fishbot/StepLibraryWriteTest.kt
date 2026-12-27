@@ -124,4 +124,48 @@ class StepLibraryWriteTest {
         assertTrue(entry.optBoolean("fragile"))
         assertFalse(StepLibrary.noteScore(context, "id-0", 0.30)) // already fragile: said once
     }
+
+    /**
+     * The rhythm he taught a step with is part of the step.
+     *
+     * A shared entry that dropped it would give every row that borrows the step the wrong one: the
+     * same button pressed after a countdown and pressed immediately are two different steps to play.
+     * It is stored in the library now, and a rewrite of the whole file must not lose it.
+     */
+    @Test
+    fun theWaitHeTaughtSurvivesARewriteOfTheLibrary() {
+        val array = JSONArray().put(
+            JSONObject()
+                .put("id", "id-w")
+                .put("name", "step w")
+                .put("image", File(context.filesDir, "steps/id-w.png").absolutePath)
+                .put("seen", -1.0)
+                .put("waitedMs", 400)
+        )
+        library.writeText(JSONObject().put("version", 1).put("steps", array).toString(2))
+        StepLibrary.invalidate(context)
+
+        assertEquals(400, StepLibrary.all(context).first().waitedMs)
+
+        StepLibrary.noteScore(context, "id-w", 0.9)
+        StepLibrary.invalidate(context)
+
+        assertEquals("a rewrite of the library dropped the wait", 400, StepLibrary.all(context).first().waitedMs)
+    }
+
+    /** The rhythm the library keeps has to reach a run, not stop at the file. */
+    @Test
+    fun aRunGetsTheWaitTheLibraryKeeps() {
+        val array = JSONArray().put(
+            JSONObject()
+                .put("id", "id-w")
+                .put("name", "step w")
+                .put("image", File(context.filesDir, "steps/id-w.png").absolutePath)
+                .put("waitedMs", 400)
+        )
+        library.writeText(JSONObject().put("version", 1).put("steps", array).toString(2))
+        StepLibrary.invalidate(context)
+
+        assertEquals(400, StepLibrary.resolve(context, "id-w")?.waitedMs)
+    }
 }

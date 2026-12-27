@@ -50,7 +50,10 @@ enum class StopWhy(
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),
     WORLD_GONE("اللعبة مش قدامي", "افتح اللعبة وشغّل تاني", false),
     RUN_CUT_OFF("التشغيل اتقطع", "شغّله تاني لو عايز تكمّل", false),
-    APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false);
+    APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),
+    NEEDS_GUILD("المود ده محتاج جيلد", "افتحه من الجيلد لو عايز — البوت مش بيدخل مود جيلد لوحده", false),
+    NEEDS_PARTY("المود ده محتاج فريق", "ادخل مع فريقك لو عايز — البوت مش بيدخل مود فريق لوحده", false),
+    OUT_OF_WINDOW("المود مقفول دلوقتي", "استنى معاده، أو افتحه بإيدك", false);
 
     /** The whole line: what happened, then what to do about it. */
     fun line(): String = "$cause — $next"
