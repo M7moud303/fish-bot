@@ -1794,6 +1794,7 @@ class HomeActivity : Activity(), PageHost {
         ).apply { gravity = android.view.Gravity.TOP })
         if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
             source = scrollUnder
+            live = backdrop
             elevation = 0f
         }, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -2530,7 +2531,9 @@ class HomeActivity : Activity(), PageHost {
                 // first row starts below the band's own edge instead of under a floating word.
                 com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) +
                     dp(com.fishbot.ui.PageBands.TOP_DP) + dp(8),
-                dp(18), dp(200)
+                // The pill stands on the bottom band now, 38dp higher than it did: the list keeps
+                // its own room under the last row so nothing hides behind either.
+                dp(18), dp(238)
             )
         }
         // No section label: the band's title already carries the word and the count, and printing
@@ -2602,8 +2605,10 @@ class HomeActivity : Activity(), PageHost {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = android.view.Gravity.BOTTOM
-            // Above the bottom fog's edge, not sitting on it.
-            bottomMargin = dp(30)
+            // On the bottom band, not floating in the list: the band is 56dp and the pill stands on
+            // it with 12dp of its own air. The list's bottom padding grew by the same amount, so no
+            // row hides under the pill.
+            bottomMargin = dp(com.fishbot.ui.PageBands.BOTTOM_DP + 12)
         })
         return holder
     }

@@ -371,7 +371,9 @@ class GalleryPage(private val host: PageHost) :
                 gravity = android.view.Gravity.BOTTOM
                 marginStart = (16 * resources.displayMetrics.density).toInt()
                 marginEnd = (16 * resources.displayMetrics.density).toInt()
-                bottomMargin = (18 * resources.displayMetrics.density).toInt()
+                // On the bottom band, not in the grid: 56dp of band and 12dp of air.
+                bottomMargin = ((com.fishbot.ui.PageBands.BOTTOM_DP + 12) *
+                    resources.displayMetrics.density).toInt()
             })
         }
         btnDeleteSelected.setOnClickListener { deleteSelected() }

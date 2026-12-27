@@ -42,6 +42,9 @@ class BrowseActivity : Activity(), PageHost {
             // Edge to edge, like the other four pages: the window's own inset frame made this the
             // one screen that stood inside a rounded card instead of filling the display.
             background = null
+            // The two bands below are the fog at this window too: the frame's own would be a second
+            // darkness over the same pixels.
+            showFog = false
         }
         // The page's content lives in a BackdropHost: one RenderNode of the page, blurred by the GPU
         // on API 31 and up, which every surface on it samples. This is the first page on the live
@@ -82,6 +85,16 @@ class BrowseActivity : Activity(), PageHost {
         ).apply { gravity = android.view.Gravity.TOP })
         val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
         frame.content.addView(bandTitle)
+        // And the same band at the bottom, at the same 56dp: this window has a navigation bar inset
+        // like every other page, so there is no reason for a second number.
+        val footBand = com.fishbot.ui.PageBands.bottom(this).apply {
+            live = backdrop
+            elevation = 0f
+        }
+        frame.content.addView(footBand, android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageBands.BOTTOM_DP * d).toInt()
+        ).apply { gravity = android.view.Gravity.BOTTOM })
         // Set before the page renders, so the first name on the bar is the level's own.
         p.bandTitle = { words -> bandTitle.text = words }
         // It is its own screen, so there is no home behind it to frost: the band blurs this page's
@@ -113,6 +126,7 @@ class BrowseActivity : Activity(), PageHost {
         // The list exists now: the band photographs it, and the name follows its scroll - the same
         // pair the pages over home use.
         band.source = p.scrollView()
+        footBand.source = p.scrollView()
         com.fishbot.ui.PageBands.pinTitle(bandTitle, p.scrollView(), band)
         // The way back goes over the fog: a control under a band is a control he reads as disabled.
         // The page adds it to itself, and the page is under the window's fog, so it is moved into the

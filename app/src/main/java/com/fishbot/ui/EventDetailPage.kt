@@ -108,7 +108,7 @@ class EventDetailPage(
         // the pill's height plus its margin and a gap, so no row is ever hidden under the control.
         view.addView(scroll, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ).apply { bottomMargin = dp(PILL_DP + PILL_GAP_DP + 26) })
+        ).apply { bottomMargin = dp(PILL_DP + PILL_GAP_DP + PageBands.BOTTOM_DP + 12) })
 
         // The title is the shell's, in the frosted band. The line under it belongs to the page.
         // «شغل الحدث»: the one action, pinned, gold, with the same pool of light the events page's
@@ -147,7 +147,8 @@ class EventDetailPage(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
         ).apply {
             gravity = Gravity.BOTTOM
-            bottomMargin = dp(26)
+            // On the bottom band, the same 12dp the events page's control stands on.
+            bottomMargin = dp(PageBands.BOTTOM_DP + 12)
             marginStart = dp(10)
             marginEnd = dp(10)
         })

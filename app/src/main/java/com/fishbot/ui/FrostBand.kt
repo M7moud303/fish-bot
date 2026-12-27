@@ -104,14 +104,26 @@ class FrostBand(
             colors = intArrayOf(light, peak, clear)
         }
         scrimPaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, colors, stops, android.graphics.Shader.TileMode.CLAMP)
-        // The body fades out at the bottom edge only: solid from the top of the band to just above
-        // its edge, then nothing, so the band ends in the page instead of on a line.
-        bodyPaint.shader = android.graphics.LinearGradient(
-            0f, 0f, 0f, h,
-            intArrayOf(BODY_COLOR, BODY_COLOR, android.graphics.Color.argb(0, 16, 16, 18)),
-            floatArrayOf(0f, 0.88f, 1f),
-            android.graphics.Shader.TileMode.CLAMP
-        )
+        // The body fades where the band meets the page, and stays solid where it meets the screen:
+        // a top band is solid at the top edge and gone just above its bottom one, and a bottom band
+        // is the mirror of that - gone at its top edge, solid at the screen's. One construction, and
+        // the direction comes from the same number the scrim uses, so the two can never disagree.
+        val fade = android.graphics.Color.argb(0, 16, 16, 18)
+        bodyPaint.shader = if (peakAt >= 0.999f) {
+            android.graphics.LinearGradient(
+                0f, 0f, 0f, h,
+                intArrayOf(fade, BODY_COLOR, BODY_COLOR),
+                floatArrayOf(0f, 0.12f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        } else {
+            android.graphics.LinearGradient(
+                0f, 0f, 0f, h,
+                intArrayOf(BODY_COLOR, BODY_COLOR, fade),
+                floatArrayOf(0f, 0.88f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -279,19 +291,20 @@ object PageBands {
     )
 
     /**
-     * The bottom strip: short, black at the edge, a gradient up into the page.
+     * The bottom strip: short, the page's own blur under a body, solid at the screen's edge.
      *
-     * It was a tall frosted zone with a body of its own. It is now only darkness - no body, no blur
-     * of what passes under it - so it reads as the page fading to black at its edge rather than as a
-     * surface sitting on top of it.
+     * It was a tall frosted zone, then a bare gradient - no body, no blur of what passes under it.
+     * He asked for the fog at both ends, so this is the top band's construction mirrored: the same
+     * body, the same live blur of the page, the same 30% scrim, fading up into the page instead of
+     * down. Short at 56dp, because what passes under it is a pill's foot and the last row.
      */
     fun bottom(context: Context, scrim: Int = SCRIM): FrostBand = FrostBand(
         context,
         scrim = scrim,
         hairlineAt = 0,
         peakAt = 1f,
-        body = false,
-        blurred = false
+        body = true,
+        blurred = true
     )
 
     /**
@@ -315,9 +328,15 @@ object PageBands {
         ((TOP_DP - 52) * context.resources.displayMetrics.density).toInt() +
             FloatingBack.statusBarInset(context)
 
-    /** Where it sits once the list has moved: up on the bar's own line, level with the way back. */
+    /**
+     * Where it sits once the list has moved: at the top of the usable bar.
+     *
+     * «يصغر ويطلع فوق أول الضباب»: the end of the travel is the band's own top edge, not a line
+     * partway down it. The line used is the status strip's own height plus 6dp - the top of the
+     * bar, not the top of the window, so the collapsed name clears the clock and the icons.
+     */
     fun pinnedTopPx(context: Context): Int =
-        (18 * context.resources.displayMetrics.density).toInt() + FloatingBack.statusBarInset(context)
+        FloatingBack.statusBarInset(context) + (6 * context.resources.displayMetrics.density).toInt()
 
     /**
      * The title that collapses into the bar.
@@ -368,6 +387,10 @@ object PageBands {
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = android.view.Gravity.CENTER
         setShadowLayer(20f, 0f, 0f, 0xE6000000.toInt())
+        // The name can never reach the way back: the chevron is a 44dp circle 24dp down, and a long
+        // name centred on the bar would run under it once it has climbed to the top.
+        setPadding((76 * context.resources.displayMetrics.density).toInt(), 0,
+            (76 * context.resources.displayMetrics.density).toInt(), 0)
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
