@@ -6,6 +6,7 @@ Every APK this project has produced, newest first, under the exact file name eac
 
 | version code | version name | file | md5 | date | size | signed |
 | --- | --- | --- | --- | --- | --- | --- |
+| 268 | 1.9.14 | fishbot-303-268.apk | 5e0034eb26c94cceb7240f03344d908e | 2026-12-27 | 2370674 | yes |
 | 267 | 1.9.13 | fishbot-303-267.apk | 7304359b4d94f87ca0bd3c4bfa303049 | 2026-12-27 | 2,365,886 | yes |
 | 242 | 1.8.19 | app-debug.apk | 9e8fdeec56e5a7d44dcea54793130a9d | 2026-12-25 | 2,271,135 | no (debug variant) |
 | 239 | 1.8.16 | fishbot-303-239.apk | c555f69710a4da5cd1eaadfb385ad33b | 2026-12-24 | 2,273,175 | yes |
