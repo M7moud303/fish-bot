@@ -1630,7 +1630,15 @@ class HomeActivity : Activity(), PageHost {
         door.addView(layer, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
-        door.addView(page, FrameLayout.LayoutParams(
+        // Every page opened from home stands on a live backdrop: one RenderNode of the page's own
+        // content, blurred by the GPU on API 31 and up, which every surface on it samples. One host
+        // here covers event detail, the events list and recorded images together - they are all
+        // pages on this door - so a page cannot be wired and its neighbour forgotten.
+        val backdrop = BackdropHost(this)
+        backdrop.addView(page, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
+        ))
+        door.addView(backdrop, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
         ))
         // The bands: a fixed frosted top band with the page's title in it, and a frosted bottom
@@ -1682,7 +1690,9 @@ class HomeActivity : Activity(), PageHost {
             // pill or a card crossing the band is its own colour and not the fog's value at that row.
             // The strips are added above the page and the page is lifted back over them here, which
             // leaves the order: home's glass, the fog, the page, then the title and the way back.
-            door.bringChildToFront(page)
+            // The page now lives inside its backdrop host, so the thing to lift above the fog is the
+            // host, not the page: a page that is not a child of the door cannot be moved in it.
+            door.bringChildToFront(backdrop)
             if (title != null) {
                 door.addView(TextView(this).apply {
                     text = title
