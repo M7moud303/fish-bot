@@ -154,6 +154,79 @@ class FlowRunnerTest {
     }
 
     @Test
+    fun theLastStepHavingNoPictureFinishesTheRunInsteadOfHanging() {
+        // A sequence whose last step was taught without a picture: advanceStep has exits that do
+        // not move the index, so the loop that skips picture-less steps handed the same step back
+        // for ever and onFrame never returned. The bot froze mid-run and nothing threw.
+        val list = listOf(
+            FlowStep(
+                id = "step-0", image = "/tmp/template.png", action = StepAction.TAP,
+                timeoutMs = 1000L, fallback = StepFallback.RETRY
+            ),
+            FlowStep(
+                id = "step-1", image = "", action = StepAction.TAP,
+                timeoutMs = 1000L, fallback = StepFallback.RETRY
+            )
+        )
+        val e = FlowEvent(id = "path-raid", name = "مسار", entry = "/tmp/template.png", steps = list)
+        val taps = ArrayList<Pair<Float, Float>>()
+        val finished = ArrayList<String>()
+        val run = runner(e, found = true, taps = taps, finished = finished)
+
+        var now = 1_000_000L
+        repeat(20) {
+            now += 1_000
+            run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
+        }
+
+        // The direct run's own finish callback is the proof it came back: the frozen version never
+        // returned from onFrame at all.
+        assertTrue("the run ended", finished.isNotEmpty())
+        assertFalse("and it did not stop as a failure", run.isAborted)
+    }
+
+    @Test
+    fun thePopupBudgetIsThisRunsNotTheProcesses() {
+        // Twenty dismissals in the life of the app used to exhaust the budget for every later run:
+        // a popup then could not be closed, no step matched, and the row was blamed for it.
+        repeat(30) { PopupGate.landed(1_000L + it) }
+        assertFalse("spent before the run", PopupGate.canDismiss())
+
+        runner(event("path-raid", 2), found = true, taps = ArrayList(), finished = ArrayList())
+
+        assertTrue("a new run starts with its own budget", PopupGate.canDismiss())
+    }
+
+    @Test
+    fun anUnconfirmedAccountStopsTheRun() {
+        val finished = ArrayList<String>()
+        val run = FlowRunner(
+            context = context,
+            flow = Flow(emptyList()),
+            state = FlowState(context),
+            monitorOnly = false,
+            accountConfirmed = false,
+            onlyEventId = null,
+            directEvent = event("path-raid", 2),
+            onDirectFinished = { finished.add("done") },
+            loadTemplate = { template },
+            log = {},
+            find = { _, _, _, _ -> Match(10, 10, 40, 40, 0.95) }
+        )
+
+        var now = 1_000_000L
+        repeat(5) {
+            now += 1_000
+            run.onFrame(screen, now, { _, _ -> true }, {})
+        }
+
+        assertTrue("it stops instead of repeating every frame", run.isAborted)
+        assertTrue(run.status.contains("الحساب مش متأكد"))
+        assertTrue("and it says what to do", run.status.contains("—"))
+        assertTrue("nothing was pressed on an unconfirmed account", finished.isEmpty())
+    }
+
+    @Test
     fun aBenchedEventIsNotOfferedOnItsOwn() {
         val e = event("path-raid", 2)
         java.io.File(AccountStore.eventsDir(context), "path-raid.json").let {

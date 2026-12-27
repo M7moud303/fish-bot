@@ -539,6 +539,14 @@ class FlowRunner(
     private var lastScreenWidth: Int = 0
     private var lastScreenHeight: Int = 0
 
+    init {
+        // The dismissal budget is this run's, not the process's. PopupGate.dismissals is an object
+        // field and nothing ever reset it, so after twenty dismissals in the life of the app every
+        // later run met a popup it was no longer allowed to close, matched no step, timed out, and
+        // stopped with a line that blames the event - three of those bench a healthy row.
+        PopupGate.reset()
+    }
+
     fun onFrame(screen: Bitmap, nowMs: Long, tap: (Float, Float) -> Boolean, stop: () -> Unit) {
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
@@ -561,10 +569,11 @@ class FlowRunner(
         // Fail safe: an unconfirmed account is never acted on. Stopping costs a run; acting on the
         // wrong account costs him real progress on five of them.
         if (!accountConfirmed) {
-            status = "الحساب مش متأكد — واقف"
-            log("الحساب مش متأكد — مش هعمل أي حاجة. أكّد الحساب من الصفحة الأول.")
-            TapGate.close("الحساب مش متأكد")
-            stop()
+            // A stop, not a line repeated on every frame: this used to return without aborted or
+            // finished, so a mode run - whose stop lambda is empty - kept going until RUN_TOO_LONG
+            // ten minutes later, and a row run reported a timeout instead of the account it was
+            // waiting on.
+            abort(StopWhy.ACCOUNT_UNCONFIRMED)
             return
         }
         // The event that just started gets its picture from the first frame it is played on: the run
@@ -630,7 +639,12 @@ class FlowRunner(
             )
             if (popup != null) {
                 val (px, py) = PopupGate.centreOf(popup)
-                if (tap(px, py)) {
+                // The same gate a step's tap goes through: the minimum gap, the per-minute budget
+                // and the dispatch stamp. Twenty dismissals back to back at a 200ms frame gap were
+                // invisible to the dead-tap watchdog and to the budget, and the frame the next step
+                // was read against still had the popup in it.
+                if (TapGate.allow(nowMs, repeatStep = true) && tap(px, py)) {
+                    rememberTouch(screen)
                     PopupGate.landed(nowMs)
                     stepStartedAt = nowMs
                     status = "قفلت نافذة (${PopupGate.dismissals})"
@@ -645,7 +659,13 @@ class FlowRunner(
         // The whole path, not the first 64 steps: a long recovered teach must not hand a
         // picture-less step to the matcher as if it were real.
         while (step.image.isNullOrBlank()) {
+            // advanceStep has exits that do not move the index: the stage-end branch waits for the
+            // game to leave the screen, and finishEvent ends the event. Looping on the index alone
+            // meant the last picture-less step of a sequence returned itself for ever and onFrame
+            // never came back - the bot froze mid-run with nothing thrown for a caller to catch.
+            val at = stepIndex
             advanceStep()
+            if (stepIndex == at || current?.id != event.id) return
             step = step() ?: run { finishEvent(event); return }
         }
         if (stepStartedAt == 0L) {
