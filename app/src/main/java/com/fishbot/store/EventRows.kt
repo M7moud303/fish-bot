@@ -671,7 +671,61 @@ object EventRows {
      * never under eight and never past a minute.
      */
     private fun timeoutFor(waitedMs: Int): Long =
-        (waitedMs.toLong() + 8_000L).coerceIn(8_000L, 60_000L)
+        (waitedMs.toLong() + 8_000L).coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
+
+    /**
+     * The longest a step may be given to appear, and the shortest: the same bounds [timeoutFor]
+     * enforces, so a number written by hand cannot sit outside what a teach would write.
+     */
+    const val MIN_TIMEOUT_MS = 8_000L
+    const val MAX_TIMEOUT_MS = 60_000L
+
+    /**
+     * Sets how long one step is given to appear, and nothing else.
+     *
+     * A step's timeout was fixed at teach time and never written again: the only way to change it was
+     * to re-teach the whole event and hesitate for exactly the right time at that step, which nobody
+     * would guess. The fallback and the picture are left exactly as they are - this is one number,
+     * and a page that offers it must not cost the step its picture.
+     *
+     * A value outside [MIN_TIMEOUT_MS]..[MAX_TIMEOUT_MS] is refused rather than clamped: the page is
+     * told no, and nothing is written.
+     */
+    fun setStepTimeout(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        ms: Long,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        if (ms < MIN_TIMEOUT_MS || ms > MAX_TIMEOUT_MS) return false
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return false
+        val array = try {
+            JSONObject(file.readText()).optJSONArray(kind)
+        } catch (e: Exception) {
+            null
+        } ?: return false
+        var found = false
+        for (i in 0 until array.length()) {
+            if (array.optJSONObject(i)?.optString("id") == stepId) {
+                found = true
+                break
+            }
+        }
+        if (!found) return false
+        return change(context, rowId, accountId, create = false) { doc ->
+            val side = doc.optJSONArray(kind) ?: return@change
+            for (i in 0 until side.length()) {
+                val o = side.optJSONObject(i) ?: continue
+                if (o.optString("id") != stepId) continue
+                o.put("timeoutMs", ms)
+                doc.put("updatedAt", System.currentTimeMillis())
+                return@change
+            }
+        }
+    }
 
     /** How wide an unknown screen is kept. The same width a row's cover is kept at. */
     private const val UNKNOWN_WIDTH = 240
