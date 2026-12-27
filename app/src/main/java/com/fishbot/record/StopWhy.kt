@@ -171,6 +171,16 @@ enum class StopWhy(
      * row that was working and tell him to re-teach a step that is fine. This reason says what is actually
      * wrong, and it does not bench anything.
      */
+    /**
+     * The step's picture was on the screen, and its colour was not close enough to press.
+     *
+     * A refusal is not a miss and it is not an unknown screen: a placement was found, which means the app's own
+     * picture is on that screen. Saying «شاشة مش معروفة» about it sends him looking at the wrong thing entirely -
+     * the screen was the right one, and the picture is the thing that changed. The event is not benched for it,
+     * because the colour floor is still a number nobody has measured a day of evidence for yet: the line this
+     * ending writes carries the score and the colour, and those are what decide which of the two it was.
+     */
+    COLOUR_REFUSED("صورة الخطوة كانت على الشاشة بس لونها مش قريب", "افتح الحدث وعلّم الخطوة دي تاني — الصورة شكلها اتغير", false),
     SLOW_DEVICE("التطبيق مش لاحق الشاشة", "اقفل تطبيقات تانية أو سيب الموبايل يبرد وجرّب تاني", false),
     RUN_CUT_OFF("التشغيل اتقطع", "شغّله تاني لو عايز تكمّل", false),
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),

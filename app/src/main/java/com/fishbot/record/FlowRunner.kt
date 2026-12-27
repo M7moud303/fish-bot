@@ -2659,6 +2659,28 @@ class FlowRunner(
             // placement is evidence about the screen, not a thing to press: it goes on the attempt line and
             // nowhere else - never into the threshold record, never into a press.
             val refusedPlacement = if (near == null) lastRefused() else null
+            // A refused placement is not an unknown screen: a placement was found, so the app's own picture is on
+            // that screen. Ending it as «شاشة مش معروفة» tells him the opposite of what happened, and retrying it
+            // changes nothing - the picture is there, the colour is what moved. So it ends here, with its own
+            // ending, after the attempt is written with the score and the colour that refused it. It is never
+            // pressed, and it does not bench the row: the floor is still a number with no day of evidence behind it.
+            if (refusedPlacement != null) {
+                onAttempt?.invoke(
+                    event.id, step.id, stepRetries + 1, refusedPlacement, step.threshold,
+                    StepClock.elapsed(nowMs, stepStartedAt), "rejected:colour", stepFrames, howOf(step)
+                )
+                val nearScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.score)
+                val colourScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.chroma)
+                log("صورة ${step.id} كانت على الشاشة بس اللون مش قريب (أحسن $nearScore · لون $colourScore)")
+                failEvent(StopWhy.COLOUR_REFUSED)
+                return
+            }
+            if (found.hits == 0 && !probeFailed) {
+                val words = if (treeUsable()) {
+                    com.fishbot.capture.TreeSnapshot.nodes.mapNotNull { it.text?.trim() }
+                        .filter { it.isNotEmpty() }.distinct().take(8)
+                } else {
+                    emptyList()
             // Only if the shape route did not already stop the run: a reskin is a question about this step,
             // and an unknown screen is a statement about the whole screen - the question has to be asked
             // first, or the census answers it for him with a dead end.
@@ -2701,13 +2723,12 @@ class FlowRunner(
             when (step.fallback) {
                 StepFallback.RETRY -> {
                     onAttempt?.invoke(
-                        event.id, step.id, stepRetries + 1, near ?: refusedPlacement, step.threshold,
+                        event.id, step.id, stepRetries + 1, near, step.threshold,
                         StepClock.elapsed(nowMs, stepStartedAt),
                         // A refusal is not a miss: the picture was there and its colour was wrong,
                         // and that is a different line from the game hiding the step.
                         when {
                             probeFailed -> "unmeasured"
-                            refusedPlacement != null -> "rejected:colour"
                             // Late is not the picture being absent: the step is known to take this long,
                             // and its budget ran out while it was still on its way.
                             lateTimeout -> "late"
@@ -2743,6 +2764,7 @@ class FlowRunner(
                     // art moved a little or the screen is somewhere else entirely. The number was
                     // already computed for the probe; it just was not written down.
 <<<<<<< HEAD
+<<<<<<< HEAD
                     val best = near?.score?.toString()?.take(4) ?: "—"
                     // The gate refused because the screen holds two of this picture, and the probe
                     // above is refused for the same reason - so "no score" here means "two of them",
@@ -2765,6 +2787,9 @@ class FlowRunner(
 =======
                     val best = (near ?: refusedPlacement)?.score?.toString()?.take(4) ?: "—"
 >>>>>>> fb53f78 (a refused placement keeps its number)
+=======
+                    val best = near?.score?.toString()?.take(4) ?: "—"
+>>>>>>> 87648f5 (a colour refusal is not an unknown screen)
                     log("مش لاقي ${step.id} (أحسن $best) — محاولة ${stepRetries + 1}")
                     // And on the page, not only in the file. A stop that is only in log.txt is the
                     // defect that was fixed on the page hours ago; this is the same door, and the
