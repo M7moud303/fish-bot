@@ -37,9 +37,9 @@ object FloatingBack {
      * specular, a 3dp side along its bottom edge and a brighter top rim - at the button's own
      * radius, which for a 44dp box is a circle. No capture and no blur: it is the body only.
      */
-    fun background(context: Context) = SlabFace(
-        context.resources.displayMetrics.density,
-        SIZE_DP / 2f
+    fun background(context: Context) = FrostCard(
+        SlabFace(context.resources.displayMetrics.density, SIZE_DP / 2f),
+        (SIZE_DP / 2f) * context.resources.displayMetrics.density
     )
 
     /**

@@ -2705,10 +2705,7 @@ class HomeActivity : Activity(), PageHost {
                 // the page's frost under it - instead of a flat 5% fill inside a hairline stroke.
                 // The stroke was a line on every row of the page, and the rule is no lines and
                 // every card glass; this is the same body the rows on every other page already use.
-                background = FrostCard(
-                    SlabFace(resources.displayMetrics.density, 18f),
-                    18f * resources.displayMetrics.density
-                )
+                background = surface()
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 isClickable = true
                 setOnClickListener {

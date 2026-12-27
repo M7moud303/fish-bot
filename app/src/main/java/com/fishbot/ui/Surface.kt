@@ -174,7 +174,18 @@ object Surface {
     }
 
     fun row(context: Context): Drawable =
-        SlabFace(context.resources.displayMetrics.density, ROW_RADIUS_DP)
+        glass(context, SlabFace(context.resources.displayMetrics.density, ROW_RADIUS_DP), ROW_RADIUS_DP)
+
+    /**
+     * The body with the page's frost under it, at the body's own radius.
+     *
+     * «كل حاجه نفس الحاجه»: home's cards were the only ones with the capture under them, so every
+     * card off home was a translucent fill with a rim and nothing behind it. One place decides now:
+     * a row, a card, the way back, a pill's body - they all come through here, so a surface cannot
+     * quietly be the fake one.
+     */
+    private fun glass(context: Context, body: SlabFace, radiusDp: Float): Drawable =
+        FrostCard(body, radiusDp * context.resources.displayMetrics.density)
 
     /**
      * A card: the locked body at the card radius.
@@ -185,7 +196,7 @@ object Surface {
      * own, and is not asked for here.
      */
     fun card(context: Context): Drawable =
-        SlabFace(context.resources.displayMetrics.density, CARD_RADIUS_DP)
+        glass(context, SlabFace(context.resources.displayMetrics.density, CARD_RADIUS_DP), CARD_RADIUS_DP)
 
     /** A card's body at any radius: the fuller fill, the same rim and specular. */
     fun cardBody(context: Context, radiusDp: Float = CARD_RADIUS_DP): Drawable =
