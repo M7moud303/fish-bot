@@ -809,7 +809,7 @@ class CaptureService : Service() {
                 if (identified == null) {
                     // On the screen, not only in files/log.txt: the capture keeps running, the card
                     // stays live and nothing plays, so a reason he cannot read is a silent stop.
-                    val why = "الحساب مش معروف من الشاشة — واقف. علّم الحساب من صفحة اللي البوت شايفه."
+                    val why = "الحساب مش معروف من الشاشة — واقف. علّم الحساب من صفحة ما يراه البوت."
                     log(why)
                     LiveStatus.onRefusal(why)
                     return

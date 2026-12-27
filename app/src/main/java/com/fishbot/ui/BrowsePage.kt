@@ -545,6 +545,18 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             val seconds = ((System.currentTimeMillis() - snap.takenAt) / 1000).coerceAtLeast(0)
             "اتقرأ قبل ${seconds}ث من ${snap.packageName}"
         }
+        // The log that used to be its own page, «اللي البوت شايفه», lives here now: he said the two
+        // are the same thing («الي البوت شايفه هيا نفسها ما يراه البوت»), so it is one page. The log
+        // sits at the top under the title, the status block follows it, then the text.
+        val reads = runCatching {
+            com.fishbot.record.RunLedger.read(context, 40)
+        }.getOrElse { emptyList() }
+        root.addView(sectionHeader("اللي قراه و امتى"))
+        if (reads.isEmpty()) {
+            root.addView(sub("مفيش قراءات لسه — البوت لسه ما قريش حاجة في الجلسة دي"))
+        } else {
+            for (line in reads.asReversed()) root.addView(readRow(line))
+        }
         root.addView(sectionHeader("الحالة"))
         val frames = UiFrames.summary()
         if (frames.isNotEmpty()) root.addView(sub(frames))
@@ -598,6 +610,66 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             row.addView(detail)
             root.addView(row)
         }
+    }
+
+    /**
+     * One line from the read ledger: the time, the event, the step and how it ended, on the slab
+     * every row on this page wears. A tap opens everything else the line carries - the score, the
+     * runner-up, the template size, where on the screen it was - which is the shape he asked for.
+     */
+    private fun readRow(line: String): LinearLayout {
+        val fields = Regex("(\\w+)=([^=]*?)(?= \\w+=|$)").findAll(line)
+            .associate { it.groupValues[1] to it.groupValues[2].trim() }
+        val clock = fields["t"]?.toLongOrNull()?.let { ms ->
+            java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(ms))
+        } ?: "--:--:--"
+        val what = buildString {
+            fields["event"]?.let { append(it) }
+            fields["step"]?.takeIf { it.isNotBlank() }?.let { append(" · ").append(it) }
+            fields["outcome"]?.let { append(" · ").append(it) }
+        }.ifBlank { line }
+        val detail = buildString {
+            fun row(label: String, value: String?) {
+                if (value.isNullOrBlank() || value == "-") return
+                append(label).append(": ").append(value).append("\n")
+            }
+            row("الوقت", clock)
+            row("الحدث", fields["event"])
+            row("الخطوة", fields["step"])
+            row("المحاولة", fields["attempt"])
+            row("النتيجة", fields["outcome"])
+            row("الفريمات", fields["frames"])
+            row("الطريقة", fields["how"])
+            row("المكان", fields["at"])
+            row("التطابق", fields["score"])
+            row("أقرب منافس", fields["second"])
+            row("النسبة", fields["ratio"])
+            row("حجم القالب", fields["size"])
+            row("الحد", fields["threshold"])
+            row("الانتظار", fields["waited"]?.let { "$it مللي ثانية" })
+        }.ifBlank { line }
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Surface.row(context)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            isClickable = true
+            setOnClickListener {
+                android.app.AlertDialog.Builder(context)
+                    .setTitle("تفاصيل القراءة")
+                    .setMessage(detail)
+                    .setPositiveButton("تمام", null)
+                    .show()
+            }
+        }
+        box.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(6) }
+        val head = TextView(context)
+        head.text = "$clock  $what"
+        head.setTextColor(context.getColor(dev.glasskit.R.color.label))
+        IosTypography.apply(head, Style.CAPTION)
+        box.addView(head)
+        return box
     }
 
     // ---------------------------------------------------------------- the mode catalogue

@@ -1282,7 +1282,6 @@ class HomeActivity : Activity(), PageHost {
     private var deck: PageDeck? = null
 
     /** Tag on the «اللي البوت شايفه» overlay, so a second tap does not stack a second page. */
-    private val BOT_VIEW_TAG = "bot-view-page"
 
     /** Tag on the «الأحداث» page over home, so a second tap does not stack a second copy. */
     private val EVENTS_LIST_TAG = "events-list-page"
@@ -1298,7 +1297,7 @@ class HomeActivity : Activity(), PageHost {
      * system back fell through to the exit prompt with the page still up. One list, both readers, and
      * a page added here is a page back knows about.
      */
-    private val OVER_HOME_TAGS = listOf(BOT_VIEW_TAG, GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG)
+    private val OVER_HOME_TAGS = listOf(GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG)
 
     private var browsePage: BrowsePage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
@@ -2233,7 +2232,8 @@ class HomeActivity : Activity(), PageHost {
             }
             return t
         }
-        fun gridRow(left: LinearLayout, right: LinearLayout): LinearLayout {
+        /** Two tiles side by side. A row with one tile takes the full width instead of a gap. */
+        fun gridRow(left: LinearLayout, right: LinearLayout?): LinearLayout {
             val r = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
@@ -2241,11 +2241,13 @@ class HomeActivity : Activity(), PageHost {
                 ).apply { topMargin = dp(10) }
             }
             left.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                .apply { marginEnd = dp(5) }
-            right.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
-                .apply { marginStart = dp(5) }
+                .apply { if (right != null) marginEnd = dp(5) }
             r.addView(left)
-            r.addView(right)
+            if (right != null) {
+                right.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
+                    .apply { marginStart = dp(5) }
+                r.addView(right)
+            }
             return r
         }
 
@@ -2259,14 +2261,11 @@ class HomeActivity : Activity(), PageHost {
                 tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
                     openGalleryPage()
                 },
-                // A number, like the tile beside it: how many events the bot is actually watching -
-                // switched on and taught. A dash next to a 0 read as a different kind of thing rather
-                // than as the same measurement, which is the mismatch he caught on the counters.
-                tile(
-                    "اللي البوت شايفه",
-                    com.fishbot.store.EventRows.list(this).count { it.autoPlay && it.pathTaught }
-                        .toString()
-                ) { showBotView() }
+                // «اللي البوت شايفه» was the tile beside this one. It is not a page of its own any
+                // more: its log lives at the top of «ما يراه البوت», so the tile that opened it is
+                // gone rather than left pointing at a page that no longer exists. The gallery tile
+                // takes the whole row.
+                null
             )
         )
         grid.addView(
@@ -2338,20 +2337,6 @@ class HomeActivity : Activity(), PageHost {
      * «اللي البوت شايفه» stands on home rather than replacing it: the page is added over the home
      * content, and its glass blurs that content instead of sitting on black.
      */
-    internal fun showBotView() {
-        // The same door as «الأحداث»: a DoorFrame over home, so the swipe that takes one page away
-        // takes this one away too. It used to be added straight to the content view, which is why
-        // the gesture worked on one page and did nothing on the other.
-        // The same system as the other pages: the frosted home behind it, no band, the title
-        // floating centred on the chevron's line, the two edge fogs from the door.
-        openOverHome(BOT_VIEW_TAG, title = "اللي البوت شايفه", glassLayer = true, band = false) {
-            com.fishbot.ui.BotViewPage(this).apply {
-                refresh()
-                post { refresh() }
-            }
-        }
-    }
-
     private fun buildEventsListPage(): android.widget.FrameLayout {
         val holder = android.widget.FrameLayout(this)
         holder.setBackgroundColor(0x00000000)
