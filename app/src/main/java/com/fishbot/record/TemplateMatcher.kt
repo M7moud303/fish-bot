@@ -797,19 +797,29 @@ object TemplateMatcher {
         return out
     }
 
-    /** The template's pixels on the sampling grid, in the order the window walk visits them. */
+    /**
+     * The template's pixels on the sampling grid, in the order the window walk visits them.
+     *
+     * Written straight into an array of the exact size. It used to fill an ArrayList of boxed
+     * Integers and copy it at the end, which for a 55x55 picture is 784 objects allocated and thrown
+     * away on every size the search tries - up to seven times per frame, on the thread that also feeds
+     * the bot its next picture. The numbers are the same numbers; only the garbage is gone.
+     */
     fun sample(template: IntArray, tw: Int, th: Int): IntArray {
-        val out = ArrayList<Int>((tw / SAMPLE_STEP + 1) * (th / SAMPLE_STEP + 1))
+        val cols = (tw + SAMPLE_STEP - 1) / SAMPLE_STEP
+        val rows = (th + SAMPLE_STEP - 1) / SAMPLE_STEP
+        val out = IntArray(cols * rows)
+        var i = 0
         var y = 0
         while (y < th) {
             var x = 0
             while (x < tw) {
-                out.add(template[y * tw + x])
+                out[i++] = template[y * tw + x]
                 x += SAMPLE_STEP
             }
             y += SAMPLE_STEP
         }
-        return out.toIntArray()
+        return out
     }
 
     /**
@@ -821,17 +831,22 @@ object TemplateMatcher {
      */
     private fun sampleMask(mask: Bitmap, tw: Int, th: Int): BooleanArray {
         val small = shrink(mask, tw, th)
-        val out = ArrayList<Boolean>((tw / SAMPLE_STEP + 1) * (th / SAMPLE_STEP + 1))
+        val cols = (tw + SAMPLE_STEP - 1) / SAMPLE_STEP
+        val rows = (th + SAMPLE_STEP - 1) / SAMPLE_STEP
+        // A BooleanArray is a byte array underneath, so this is one allocation rather than one per
+        // kept sample plus a boxed Boolean each.
+        val out = BooleanArray(cols * rows)
+        var i = 0
         var y = 0
         while (y < th) {
             var x = 0
             while (x < tw) {
-                out.add(small[y * tw + x] >= 128)
+                out[i++] = small[y * tw + x] >= 128
                 x += SAMPLE_STEP
             }
             y += SAMPLE_STEP
         }
-        return out.toBooleanArray()
+        return out
     }
 
     /** Below this many kept samples a mask is too holey to be believed, and is not used. */
