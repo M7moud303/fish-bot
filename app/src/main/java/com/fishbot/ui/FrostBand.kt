@@ -464,9 +464,12 @@ object PageBands {
                 // the same point instead of drifting sideways as it narrows.
                 title.pivotX = title.width / 2f
             }
-            // The plate arrives with the climb and only with it: at rest the name is in the page and
-            // gets nothing behind it, so a page nobody has scrolled looks exactly as it did.
-            val plate = (t * 255f).toInt().coerceIn(0, 255)
+            // The plate arrives early, not at the end: «ي بقى باين كده» - the name has to be legible
+            // the whole way up, and a plate that only reaches full strength on the bar leaves the
+            // middle of the travel with white text over the cards it is crossing. It is complete by
+            // a third of the travel, and it is still nothing at rest, where the name sits in the page
+            // over the page's own background and needs no box around it.
+            val plate = ((t / 0.33f).coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
             if (title.background?.alpha != plate) title.background?.alpha = plate
         }
         place(scroll?.scrollY ?: 0)
