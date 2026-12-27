@@ -27,19 +27,16 @@ data class GameMode(
      */
     val runs: RunsRule? = null,
     /**
-     * How many chances the mode holds at once. One when the game's list says nothing, which is what
-     * every mode behaved like before the list carried a number.
-     */
-    val cap: Int = 1,
-    /**
-     * How long one chance takes to come back, in minutes. Zero when chances do not come back on a
-     * timer - a daily mode is reset by the day, not by a clock.
-     */
-    val refillMinutes: Int = 0,
-    /**
      * What puts the chances back: [ModeCatalogue.RESET_CLOCK] for a timer, [ModeCatalogue.RESET_DAILY]
      * for the day's reset. Anything else in the file reads as daily, because a typo must not turn a
      * mode into one that never refills.
+     *
+     * Nothing reads this yet, and the numbers that would have made it useful are not in the app: how
+     * many chances a mode holds and how long one takes to come back were never read off his game. The
+     * wiki they came from was withdrawn and he says his game renews attempts daily, so the two fields
+     * that carried them were removed rather than left in with a note - a made-up refill timer in the
+     * data is a trap for whoever wires availability next. Measuring them on his phone is the way to
+     * put them back.
      */
     val reset: String = "daily",
     /**
@@ -200,7 +197,7 @@ object ModeCatalogue {
     const val KIND_PATH = "path"
     const val KIND_PLAY = "play"
 
-    /** A chance comes back on a timer: [GameMode.refillMinutes] is what it counts. */
+    /** A chance comes back on a timer. Nothing in the app counts that timer: see [GameMode.reset]. */
     const val RESET_CLOCK = "clock"
 
     /** The day puts the chances back. */
@@ -222,9 +219,9 @@ object ModeCatalogue {
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
             val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
-            // A mode's chances, as the game's own list states them. Every one of them has a
-            // default that leaves the mode behaving exactly as it did before the list carried a
-            // number: one chance, reset by the day, never closed.
+            // What puts a mode's chances back, and the window it closes in. Neither is a count: the
+            // game's own attempt counts and refill timers are not in this app, because they were never
+            // read off his game.
             val reset = o.optString("reset", RESET_DAILY).trim().lowercase()
             out.add(
                 GameMode(
@@ -232,8 +229,6 @@ object ModeCatalogue {
                     o.optString("name", id),
                     o.optString("sub", ""),
                     runsRule(o.optJSONObject("runs")),
-                    cap = o.optInt("cap", 1).coerceIn(0, 99),
-                    refillMinutes = o.optInt("refillMinutes", 0).coerceIn(0, 20_160),
                     reset = if (reset == RESET_CLOCK) RESET_CLOCK else RESET_DAILY,
                     closed = o.optString("closed", "").trim(),
                     sweep = sweepRule(o.optJSONObject("sweep")),
