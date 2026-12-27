@@ -353,6 +353,12 @@ class FishAccessibilityService : AccessibilityService() {
     /** True when the service can actually see the screen it is asked to record. */
     fun canRecordFrames(): Boolean = Build.VERSION.SDK_INT >= 30
 
+    /** True when a press may leave: the game is the app in front, or the app cannot tell. */
+    private fun inTheGame(): Boolean {
+        val game = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
+        return isTheGame(ForegroundApp.current, game)
+    }
+
     private var lastFrameAt = 0L
 
     private fun captureFrame(force: Boolean = false) {
@@ -560,6 +566,19 @@ class FishAccessibilityService : AccessibilityService() {
         }
         if (!CaptureService.isAutopilotOn()) {
             SafetyLog.write(this, "gesture refused: autopilot is off")
+            return false
+        }
+        // Which app is in front decides whether a press may leave at all. A step's picture can match
+        // something on another app's screen by accident - the same colours, the same shape - and a press
+        // that leaves there is the bot touching something it never aimed at, in an app it was never
+        // asked to touch. The check is here, at the one place every gesture passes, so no caller and no
+        // future caller can skip it.
+        if (!inTheGame()) {
+            SafetyLog.write(
+                this,
+                "gesture refused: ${ForegroundApp.current} is in front, not the game"
+            )
+            TapGate.lastTapRefusal = "foreground"
             return false
         }
         val duration = durationMs ?: BotConfigLoader.load(this).swipeDurationMs
@@ -780,3 +799,17 @@ internal fun sameAccountScreen(a: String?, b: String?): Boolean {
  * never reads as a failure when the state is normal.
  */
 internal const val NO_TEXT_LINE = "الشاشة من غير نص — البوت شغال بالصور بس"
+
+/**
+ * Is [front] the game?
+ *
+ * A blank reading on either side is not evidence of anything, so it allows the press: refusing on it would
+ * stop every press on a phone that cannot say which app is in front, and this app has to work on phones
+ * that report nothing. A sub-process of the game - `pkg:remote`, which some builds run in - is the game.
+ *
+ * Pure, so the rule can be tested without a service, a window or a screen.
+ */
+internal fun isTheGame(front: String, game: String): Boolean {
+    if (game.isEmpty() || front.isEmpty()) return true
+    return front == game || front.startsWith("$game:")
+}

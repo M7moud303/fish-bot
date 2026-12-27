@@ -1450,6 +1450,11 @@ class FlowRunner(
                         // says so, and the row is not counted towards being benched.
                         if (TapGate.refusedForTicket()) {
                             abort(StopWhy.TICKETS)
+                        } else if (TapGate.lastTapRefusal == "foreground") {
+                            // The press was refused because the game was not the app in front. That is
+                            // the world, not a broken tap: the reason says so, and the event is not
+                            // blamed for it.
+                            abort(StopWhy.WORLD_GONE)
                         } else {
                             abort(StopWhy.TAP_REFUSED)
                         }
