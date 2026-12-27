@@ -692,6 +692,7 @@ object ModeCatalogue {
                         else -> StepFallback.RETRY
                     },
                     repeat = o.optBoolean("repeat", false),
+                    repeatChosen = o.optBoolean("repeatChosen", false),
                     threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
                     // The capture size it was taught at; 0 is a step taught before this was written.
                     frameWidth = o.optInt("fw", 0),

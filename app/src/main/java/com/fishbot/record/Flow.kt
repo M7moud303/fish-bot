@@ -25,6 +25,15 @@ data class FlowStep(
     val timeoutMs: Long,
     val fallback: StepFallback,
     val repeat: Boolean = false,
+    /**
+     * Whether he confirmed that this step repeats, as opposed to the recorder noticing a second press.
+     *
+     * `repeat` started life as a merge marker: two presses on the same place within the recording window were one
+     * step with a count, not an instruction. The runner read the count as an instruction, so a finger that bounced
+     * once became twelve presses at 250ms. A step now repeats only when he says so on the step; an unconfirmed one
+     * plays a single press.
+     */
+    val repeatChosen: Boolean = false,
     val threshold: Double = MatchThreshold.STEP,
     /**
      * The shared step this one is, when it is one. The picture and the timing above are the
@@ -341,6 +350,7 @@ object FlowLoader {
             timeoutMs = step.optLong("timeoutMs", 12000L).coerceIn(1000L, 120000L),
             fallback = fallback,
             repeat = step.optBoolean("repeat", false),
+            repeatChosen = step.optBoolean("repeatChosen", false),
             threshold = MatchThreshold.taught(step.optDouble("threshold", MatchThreshold.STEP)),
             ref = ref,
             // A mask whose file is gone is no mask: the picture is searched whole, as before.

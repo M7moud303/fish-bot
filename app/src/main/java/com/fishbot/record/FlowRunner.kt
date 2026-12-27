@@ -565,6 +565,16 @@ class FlowRunner(
     private val maxActionsPerMinute = 30
     private val repeatGapMs = 250L
     private val maxRepeatsPerStep = 12
+
+    /**
+     * Whether this step really repeats: he said so, not the recorder.
+     *
+     * `repeat` is written by the recorder as a merge marker - two presses on the same place within the window are one
+     * step with a count - and the runner used to read that count as an instruction, so a finger that bounced once
+     * became up to twelve presses at 250ms on a screen nobody chose. Only a step he confirmed repeats; an
+     * unconfirmed one plays a single press, exactly as a plain step does.
+     */
+    private fun repeats(step: FlowStep): Boolean = step.repeat && step.repeatChosen
     private val unchangedTapsToAbort = PressLadder.DEAD_TAPS_TO_STOP
 
     /**
@@ -2386,10 +2396,10 @@ class FlowRunner(
                             )
                         }
                         log("مراقبة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})")
-                        if (!step.repeat) advanceStep()
+                        if (!repeats(step)) advanceStep()
                         return
                     }
-                    if (step.repeat) {
+                    if (repeats(step)) {
                         if (nowMs - lastTapAt < repeatGapMs) {
                             status = "${event.name} • ${stepLabel(event)} (مستني)"
                             return
@@ -2423,9 +2433,9 @@ class FlowRunner(
                     // confirm. So the wait the second press was buying is given to the screen instead:
                     // the deadline is extended once by the rung, the frames are still read, and if
                     // nothing ever comes the run stops without blaming the step or the event.
-                    val rung = if (step.repeat) 0L else PressLadder.gapMs(unchangedTaps)
-                    val rungPassed = step.repeat || unchangedTaps == 0 || nowMs - lastTapAt >= rung
-                    if (!step.repeat && unchangedTaps > 0) {
+                    val rung = if (repeats(step)) 0L else PressLadder.gapMs(unchangedTaps)
+                    val rungPassed = repeats(step) || unchangedTaps == 0 || nowMs - lastTapAt >= rung
+                    if (!repeats(step) && unchangedTaps > 0) {
                         if (extendedUntil == 0L) extendedUntil = nowMs + rung
                         if (nowMs < extendedUntil) {
                             if (deadGapLogged != unchangedTaps) {
@@ -2501,7 +2511,7 @@ class FlowRunner(
                             },
                             stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                         )
-                        if (!step.repeat) pressJudged = true
+                        if (!repeats(step)) pressJudged = true
                         val outcome = pressOutcome(diff, atTap)
                         when {
                             outcome == PressOutcome.NOTHING -> {
@@ -2512,7 +2522,7 @@ class FlowRunner(
                                     // screen is still. A one-shot step that pressed, waited the full
                                     // rung and still changed nothing is a screen that never answered.
                                     abort(
-                                        if (step.repeat) {
+                                        if (repeats(step)) {
                                             StopWhy.SCREEN_STILL
                                         } else {
                                             StopWhy.SCREEN_NEVER_ANSWERED
@@ -2561,7 +2571,7 @@ class FlowRunner(
                     // Recycled whether the press was judged or held: a scaled copy made for a
                     // comparison that did not happen is still a bitmap the capture thread cannot spare.
                     if (after != null && after !== screen) after.recycle()
-                    if (!TapGate.allow(nowMs, repeatStep = step.repeat)) {
+                    if (!TapGate.allow(nowMs, repeatStep = repeats(step))) {
                         status = "${event.name} • ${stepLabel(event)} (مستني)"
                         return
                     }
@@ -2577,7 +2587,7 @@ class FlowRunner(
                         rememberTouch(screen)
                         actionTimes.addLast(nowMs)
                         log("دوس ${step.id} (${match.score.toString().take(4)})")
-                        if (!step.repeat) advanceStep()
+                        if (!repeats(step)) advanceStep()
                     } else {
                         // A gold-ticket refusal is not this event failing: it stops the run and
                         // says so, and the row is not counted towards being benched.

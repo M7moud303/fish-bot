@@ -379,6 +379,7 @@ object EventRows {
                     .put("draft", true)
                     .put("action", "tap")
                     .put("repeat", false)
+                    .put("repeatChosen", false)
                     .put("waitedMs", step.waitedMs)
                     .put("timeoutMs", timeoutFor(step.waitedMs))
                     .put("fallback", "skip")
@@ -1488,6 +1489,9 @@ object EventRows {
             else -> StepFallback.RETRY
         },
         repeat = o.optBoolean("repeat", false),
+        // An older row has the mark and not the choice: it plays one press until he confirms it on the step, which
+        // is the whole point - the count was the recorder's, not his.
+        repeatChosen = o.optBoolean("repeatChosen", false),
         threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
         ref = ref,
         // Written since the proof work landed, and dropped on read until now: a row lost the point
