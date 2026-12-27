@@ -357,6 +357,9 @@ class CaptureService : Service() {
     private var flowRunner: FlowRunner? = null
     private var flowTried = false
     private var modeRunner: FlowRunner? = null
+
+    /** The id of the run being recorded, or "" when no run has started since the last one ended. */
+    private var runRecordId: String = ""
     private var modeId: String? = null
 
     /**
@@ -457,8 +460,33 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         val abnormal = SafetyGuard.onServiceStart(this)
+        // A record that is still open here is a run the process did not outlive: nothing else could have
+        // closed it. It is closed first, before anything else runs, so a second kill cannot lose it - and
+        // it is written into the ledger and into the safe-mode sentence, so what he reads names the run
+        // rather than the service.
+        val killed = LastRun.reconcile(this, System.currentTimeMillis())
+        if (killed != null) {
+            RunLedger.boundary(
+                this, killed.endedAt, killed.id, RunLedger.BOUNDARY_KILLED,
+                killed.eventName, killed.stepId, killed.where()
+            )
+            // On the event's own slot, and not as a failure: a run the process did not outlive is not the
+            // event failing, and counting it would put a good row under review after three phone calls.
+            runCatching {
+                EventStore.noteInterrupted(
+                    this, killed.eventId, killed.stepId, killed.step, killed.endedAt, LastRun.KILLED
+                )
+            }
+            LiveStatus.onLastRun(LastRun.line(killed))
+            log("تشغيل سابق مات: ${LastRun.line(killed)}")
+        }
         if (SafetyGuard.safeMode(this) || abnormal >= 2) {
-            val why = if (abnormal >= 2) "الخدمة رجعت لوحدها $abnormal مرة" else SafetyGuard.safeReason(this)
+            val why = if (abnormal >= 2) {
+                "الخدمة رجعت لوحدها $abnormal مرة" +
+                    (killed?.let { " — " + LastRun.line(it) } ?: "")
+            } else {
+                SafetyGuard.safeReason(this)
+            }
             SafetyGuard.enterSafeMode(this, why)
             TapGate.close("الوضع الآمن: $why")
             autopilotEnabled = false
@@ -657,6 +685,9 @@ class CaptureService : Service() {
      */
     fun abortRun(reason: String) {
         TapGate.close(reason)
+        // The record ends with the reason the run ended for, before anything tears the service down: the
+        // store keeps the first ending, so onDestroy's own sentence cannot overwrite this one.
+        closeRunRecord(reason)
         countRunMinutes()
         autopilotEnabled = false
         autopilotGeneration++
@@ -1116,6 +1147,10 @@ class CaptureService : Service() {
                     // leaves no file and the row simply has no picture - never a placeholder.
                     EventCover.save(this, runAccount, eventId, screen)
                 },
+                // Where the run is, for the record that has to outlive a kill.
+                onPosition = { eventId, name, index, steps, stepId ->
+                    noteRunPosition(eventId, name, index, steps, stepId)
+                },
                 loadTemplate = ::loadStepTemplate,
                 log = { line -> log("flow: $line") }
             )
@@ -1461,12 +1496,61 @@ class CaptureService : Service() {
                     pressX, pressY, threshold, near.score
                 )
             },
+            onPosition = { eventId, name, index, steps, stepId ->
+                noteRunPosition(eventId, name, index, steps, stepId)
+            },
             loadTemplate = ::loadStepTemplate,
             log = { line -> log("mode: $line") }
         )
     }
 
+    /**
+     * The run's position, written where a kill cannot take it.
+     *
+     * The first position of a run begins the record; every one after it moves the record's step. Both are
+     * cheap: begin commits once, and the moves are posted to the store's own worker, so a slow frame never
+     * becomes a disk write on the capture thread.
+     */
+    private fun noteRunPosition(
+        eventId: String,
+        name: String,
+        index: Int,
+        steps: Int,
+        stepId: String
+    ) {
+        val now = System.currentTimeMillis()
+        if (runRecordId.isEmpty()) {
+            runRecordId = "run-$now"
+            val account = runCatching { AccountStore.activeLabel(this) }.getOrDefault("")
+            LastRun.begin(this, runRecordId, now, account, eventId, name, steps, stepId)
+            RunLedger.boundary(
+                this, now, runRecordId, RunLedger.BOUNDARY_START, name, stepId, ""
+            )
+            log("سجل التشغيل بدأ: $name خطوة ${index + 1} من $steps")
+            return
+        }
+        LastRun.atStep(this, index, steps, stepId)
+    }
+
+    /**
+     * Closes the run's record, with the reason it ended for.
+     *
+     * Called from every path that ends a run, and safe to call twice: the store keeps the first ending,
+     * because the teardown that follows a clean stop must not overwrite the reason the run actually
+     * stopped for.
+     */
+    private fun closeRunRecord(reason: String) {
+        val now = System.currentTimeMillis()
+        val closed = LastRun.end(this, now, reason) ?: return
+        runRecordId = ""
+        RunLedger.boundary(
+            this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason
+        )
+        LiveStatus.onLastRun(LastRun.line(closed))
+    }
+
     private fun endMode() {
+        closeRunRecord("خلص المود")
         countRunMinutes()
         // The loop's pictures go with the loop, whatever ended it.
         endFarm()

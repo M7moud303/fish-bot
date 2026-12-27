@@ -92,6 +92,19 @@ object LiveStatus {
         lastRefusal = reason
     }
 
+    /**
+     * What the last run was, for the home block when nothing is recording.
+     *
+     * Set from the run record rather than worked out here: the sentence is the store's, and two versions
+     * of it would drift apart the first time either changed.
+     */
+    @Volatile
+    private var lastRunLine: String = ""
+
+    fun onLastRun(line: String) {
+        lastRunLine = line
+    }
+
     /** Which account the resolver believes, and whether that is certain. */
     fun onAccount(context: Context, certain: Boolean, note: String) {
         val label = AccountStore.activeLabel(context)
@@ -125,6 +138,13 @@ object LiveStatus {
         if (dayLine.isNotEmpty()) parts.add(dayLine)
         if (accountLine.isNotEmpty()) parts.add(accountLine)
         if (recordingSince > 0L && gameLine.isNotEmpty()) parts.add(gameLine)
+        // What the last run was, when nothing is recording. A run that was killed used to leave nothing
+        // anywhere he could read: the page said «الخدمة رجعت لوحدها» and he had no way to know it had
+        // stopped at step 3 of 4 in the middle of an event.
+        if (recordingSince == 0L) {
+            val last = lastRunLine
+            if (last.isNotEmpty()) parts.add(last)
+        }
         // Why the last run stopped, on the page. TapGate.close writes the reason and nothing read
         // it, so a capture could keep running with nothing playing and the reason only in a file.
         val why = com.fishbot.safety.TapGate.stopReason

@@ -251,6 +251,38 @@ object EventStore {
     }
 
     /** Remembers where a step's control was last found, so a later run can look there first. */
+    /**
+     * Notes that this event's run was cut off, on its own durable slot.
+     *
+     * Deliberately not [noteFailure]: a run the process did not outlive is not the event failing, and
+     * counting it would put a good row under review after three phone calls. Nothing here touches the
+     * failure streak, the review flag or the bench - it records that the run stopped at a step, and when.
+     *
+     * [stepId] is the durable key and [step] is only for reading: a step id from before a re-teach
+     * resolves to nothing, and a caller that cannot resolve it starts from the beginning rather than
+     * trusting the index.
+     */
+    fun noteInterrupted(
+        context: Context,
+        eventId: String,
+        stepId: String,
+        step: Int,
+        at: Long,
+        note: String
+    ) {
+        if (eventId.isBlank()) return
+        update(context, eventId) { json ->
+            json.put(
+                "interrupted",
+                JSONObject()
+                    .put("stepId", stepId)
+                    .put("step", step)
+                    .put("at", at)
+                    .put("note", note)
+            )
+        }
+    }
+
     fun noteAnchor(context: Context, eventId: String, stepId: String, x: Float, y: Float) {
         update(context, eventId) { json ->
             val anchors = json.optJSONObject("anchors") ?: JSONObject()
