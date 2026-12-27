@@ -108,6 +108,17 @@ object EventRecorder {
          */
         val proofRunnerUp: Double = -1.0,
         /**
+         * Where the picture found itself on the frame it was taught on, as a fraction of that frame
+         * (0..1), never a pixel: the same event taught on a phone of another size lands at the same
+         * fraction. 0 means no prior - the step was taught before this was measured, or its frame
+         * was gone by stop - and a run then searches the whole screen, as it did before.
+         *
+         * It exists because a screen can show the same control twice: the search region starts from
+         * where he pressed, so the second copy is not a match.
+         */
+        val matchFx: Float = 0f,
+        val matchFy: Float = 0f,
+        /**
          * The pixels of [crop] that stayed still before he pressed, white kept and black ignored,
          * or null when nothing moved or there was only one frame to judge by. The matcher leaves
          * the black ones out, so a count or a timer on the button cannot fail the step.
@@ -464,6 +475,20 @@ object EventRecorder {
                 }
                 // Only a proof that ran and came back short is a step that cannot find itself.
                 val weakProof = proof != null && proof.score < proofThreshold
+                // Where it found itself, as a fraction of the frame, for the search region a run
+                // starts from. No proof, no prior: 0 is the documented "nothing was measured".
+                val frameW = frame?.second?.width ?: 0
+                val frameH = frame?.second?.height ?: 0
+                val matchFx = if (proof != null && frameW > 0) {
+                    (proof.x + proof.width / 2f) / frameW
+                } else {
+                    0f
+                }
+                val matchFy = if (proof != null && frameH > 0) {
+                    (proof.y + proof.height / 2f) / frameH
+                } else {
+                    0f
+                }
                 steps.add(
                     Step(
                         id = "step-${index++}",
@@ -476,6 +501,8 @@ object EventRecorder {
                         proofX = proof?.x ?: -1,
                         proofY = proof?.y ?: -1,
                         proofRunnerUp = proof?.runnerUp ?: -1.0,
+                        matchFx = matchFx,
+                        matchFy = matchFy,
                         stable = anchor?.stable ?: 0f,
                         mask = anchor?.mask,
                         fragile = anchor == null || anchor.stable < STABLE_MIN,
@@ -723,6 +750,10 @@ object EventRecorder {
                     .put("x", step.pressX.toDouble())
                     .put("y", step.pressY.toDouble())
                     .put("label", step.label)
+                    // Where the picture was found on its own frame, as a fraction of that frame;
+                    // 0 is "no prior". The reader has always taken these two and nothing wrote them.
+                    .put("matchX", step.matchFx.toDouble())
+                    .put("matchY", step.matchFy.toDouble())
                     .put("proof", step.proofScore)
                     .put("mask", if (crop != null && step.mask != null) maskFile.absolutePath else "")
                     .put("timeoutMs", 15000)

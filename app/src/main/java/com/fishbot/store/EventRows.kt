@@ -418,6 +418,8 @@ object EventRows {
             o.put("x", step.pressX.toDouble())
             o.put("y", step.pressY.toDouble())
             o.put("label", step.label)
+            o.put("matchX", step.matchFx.toDouble())
+            o.put("matchY", step.matchFy.toDouble())
             o.put("proof", step.proofScore)
             o.put("proofRunnerUp", step.proofRunnerUp)
             o.put("stable", step.stable.toDouble())
@@ -483,6 +485,10 @@ object EventRows {
                     .put("x", step.pressX.toDouble())
                     .put("y", step.pressY.toDouble())
                     .put("label", step.label)
+                    // Fractions of the frame the step was taught on, never pixels; 0 is "no prior".
+                    // readStep has always taken matchX/matchY and nothing ever wrote them.
+                    .put("matchX", step.matchFx.toDouble())
+                    .put("matchY", step.matchFy.toDouble())
                     .put("proof", step.proofScore)
                     .put("proofRunnerUp", step.proofRunnerUp)
                     .put("mask", if (mask != null) maskFile.absolutePath else "")
