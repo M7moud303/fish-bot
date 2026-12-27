@@ -21,6 +21,30 @@ class FishApp : Application() {
         "?"
     }
 
+    /**
+     * One line, once per start: the heap this app is given, the heap it asks for, and whether the
+     * phone calls itself low on memory.
+     *
+     * Nothing in this app could answer "what device is this running on", so every memory estimate and
+     * every ledger number has been judged against a device that was never measured. The line goes in
+     * `log.txt` beside the capture service's own lines, in the same shape, so it is read with them.
+     */
+    private fun logDevice() {
+        try {
+            val manager = getSystemService(ACTIVITY_SERVICE) as? android.app.ActivityManager ?: return
+            val stamp = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+            val line = stamp.format(java.util.Date()) +
+                " device: memoryClass ${manager.memoryClass} MB" +
+                ", largeMemoryClass ${manager.largeMemoryClass} MB" +
+                ", lowRam ${manager.isLowRamDevice}\n"
+            java.io.FileOutputStream(java.io.File(filesDir, "log.txt"), true).use {
+                it.write(line.toByteArray())
+            }
+        } catch (e: Throwable) {
+            // A diagnostic that breaks the start it is describing is worse than no diagnostic.
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         // Before anything else, and flushed straight to disk: a line that says this process got as
@@ -32,6 +56,12 @@ class FishApp : Application() {
             one.writeText(line)
             getExternalFilesDir(null)?.let { java.io.File(it, "boot.txt").writeText(line) }
         }
+        // What class of device this is actually running on, in the same log the capture service
+        // writes. Every estimate about memory in this app - and every number in the ledger - has been
+        // judged against a device nobody has measured: memoryClass is the heap this app is actually
+        // given, largeMemoryClass what the manifest's largeHeap asks for, and lowRam is the
+        // platform's own verdict on the phone.
+        logDevice()
         // First of our own code: a crash before a page exists still leaves its text on disk.
         com.fishbot.ui.Crash.install(this)
         NavTrace.install(this)
