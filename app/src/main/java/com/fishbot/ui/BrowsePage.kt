@@ -144,7 +144,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // The bubble floats over the bottom of the screen, so a page never ends under it.
         // The column starts below the floating back circle, so the first line of the page is
         // never under it.
-        root.setPadding(dp(16), dp(86), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
+        // The column's top comes from the same three numbers attach() uses, so the two cannot drift
+        // apart: the bar, the room for the resting name, less the 12dp EdgeToEdge already added.
+        val topPad = dp(com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP -
+            com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP)
+        root.setPadding(dp(16), topPad, dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
         // A visible way back on the page itself. The pull on the window's chrome is the other way,
         // and a gesture is never the
         // only route out of a page.
