@@ -231,6 +231,20 @@ object RunLedger {
      * stage that advanced without returning to it, by=timeout is the not-sure exit that never counts as a
      * failure. hints is what makes the old "something moved" behaviour countable rather than gone.
      */
+    /**
+     * One line per event end, carrying how many presses the event actually made.
+     *
+     * The press count is what tells a finished event from one that walked through without touching
+     * anything, and it was only readable in log.txt. With it on a ledger line, the day report can count a
+     * line's zero-press events without opening anything else.
+     */
+    fun eventDoneLine(at: Long, event: String, presses: Int, done: Boolean): String =
+        "t=$at event=done id=${clean(event)} presses=$presses done=$done"
+
+    /** Queues that line. Same queue and same file as every other. */
+    fun eventDone(context: Context, at: Long, event: String, presses: Int, done: Boolean): Boolean =
+        append(context, eventDoneLine(at, event, presses, done))
+
     fun stageLine(at: Long, event: String, by: String, hints: Int): String =
         "stage=closed at=$at event=${clean(event)} by=${clean(by)} hints=$hints"
 

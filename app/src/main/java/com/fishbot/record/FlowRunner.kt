@@ -1048,6 +1048,11 @@ class FlowRunner(
         // first one's last screen signature and its tap count, so it could abort on its first tap
         // for "the screen has not changed" when the screen had changed all along.
         unchangedTaps = 0
+        // And the press count, for the same reason and with a worse consequence: finishEvent reads it as
+        // an event-level fact, so a second event that pressed nothing inherited the first one's count and
+        // was written as a success. That marked it done for the rest of the day, cleared its review state
+        // so the bench that says «علّمه تاني» could never fire, and told the day report it was done.
+        presses = 0
         awaitingStageEnd = false
         beforeTouch?.recycle()
         beforeTouch = null
@@ -1102,6 +1107,11 @@ class FlowRunner(
     private fun finishEvent(event: FlowEvent) {
         // The event got through: whatever failed before it, the run is not on a failing screen.
         eventFailures = 0
+        // Written before the success branch decides anything: a line that ended with no press is the one
+        // case a later reader has to be able to count, and the count is only in this run's memory.
+        RunLedger.eventDone(
+            context, System.currentTimeMillis(), event.id, presses, done = !monitorOnly && presses > 0
+        )
         // The step that ended the event is the one path that never passes through advanceStep - the
         // FINISHED action, and the last step of a direct run - so without this the final step of every
         // good run is the one step that learns nothing. The guard inside saveRecord makes it a no-op
