@@ -504,6 +504,22 @@ object EventRows {
             if (kind != null) break
         }
         if (kind == null || index < 0) return false
+        // A step that borrows a shared entry is corrected where every row that borrows it reads:
+        // the entry keeps its id and takes the new picture, so one reskin of a shared control is
+        // one repair instead of one per event. Dropping the borrow here would fix this row and
+        // leave every other row that shares the step matching the old picture.
+        val borrowed = json.optJSONArray(kind)?.optJSONObject(index)?.optString("ref").orEmpty()
+        if (borrowed.isNotBlank() && StepLibrary.get(context, borrowed) != null) {
+            val repaired = StepLibrary.repair(context, borrowed, candidate) ?: return false
+            return change(context, rowId, accountId, create = false) { doc ->
+                val array = doc.optJSONArray(kind) ?: return@change
+                val o = array.optJSONObject(index) ?: return@change
+                // The row keeps its ref; its own copy of the picture is now the corrected one, so
+                // a library entry that is lost later still falls back to the right picture.
+                o.put("image", repaired.image)
+                doc.put("updatedAt", System.currentTimeMillis())
+            }
+        }
         val images = SharedStore.imagesDir(context).apply { mkdirs() }
         val target = File(images, "row-$rowId-$kind-$index.png")
         val temp = File(images, "row-$rowId-$kind-$index.new")

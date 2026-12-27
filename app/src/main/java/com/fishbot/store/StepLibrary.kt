@@ -46,7 +46,18 @@ data class LibraryStep(
     /** The score this step got the first time it was found on a real screen, or -1 when unseen. */
     val seen: Double = -1.0,
     /** How many rows reference it, counted the last time it was written. */
-    val uses: Int = 0
+    val uses: Int = 0,
+    /**
+     * How many times this entry's picture has been replaced. The step is the same step; only the
+     * art changed, so the id stays and the count says how many pictures it has been through.
+     */
+    val rev: Int = 0,
+    /**
+     * The picture this entry had before the last repair, kept on disk and never deleted. A repair
+     * that turns out to be wrong can be looked at against what it replaced, and the library still
+     * never deletes a picture.
+     */
+    val prevImage: String = ""
 ) {
     fun toFlowStep(): FlowStep = FlowStep(
         id = id,
@@ -175,7 +186,9 @@ object StepLibrary {
                     hash = o.optString("hash", "").toLongOrNull(16) ?: 0L,
                     taughtAt = o.optLong("taughtAt", 0L),
                     seen = o.optDouble("seen", -1.0),
-                    uses = o.optInt("uses", 0)
+                    uses = o.optInt("uses", 0),
+                    rev = o.optInt("rev", 0),
+                    prevImage = o.optString("prevImage", "")
                 )
             )
         }
@@ -227,6 +240,8 @@ object StepLibrary {
                     .put("taughtAt", step.taughtAt)
                     .put("seen", step.seen)
                     .put("uses", step.uses)
+                    .put("rev", step.rev)
+                    .put("prevImage", step.prevImage)
             )
         }
         file(context).writeJsonAtomic(JSONObject().put("version", 1).put("steps", array).toString(2))
@@ -334,29 +349,37 @@ object StepLibrary {
         if (picture == null || !picture.isFile) return null
         val hash = hashOf(picture.absolutePath)
         if (hash == 0L) return null
-        val id = StepMerge.ref(hash)
+        // An entry is found by the picture it carries, not only by the id its picture would earn.
+        // A repaired entry keeps its id and takes the new picture's hash, so the two stop agreeing:
+        // looking the entry up by its hash is what keeps one picture from becoming two entries.
+        val current = all(context).firstOrNull { it.hash == hash && it.hash != 0L }
+        val id = current?.id ?: StepMerge.ref(hash)
+        // The picture the entry already has is the one every row reads; only a missing or empty
+        // file is written, so a teach of the same picture cannot undo a repair.
+        val kept = current?.image?.takeIf { File(it).length() > 0L }
         val target = File(imagesDir(context), "$id.png")
-        // Whole or not at all, and an empty file is a copy that never finished: a copy killed
-        // halfway used to leave a truncated png under the name every row that references this step
-        // reads, and because the file existed it was never written again.
-        if (target.length() <= 0L) {
-            if (!picture.copyFileAtomic(target)) {
+        val image = kept ?: target.absolutePath
+        if (kept == null) {
+            // Whole or not at all, and an empty file is a copy that never finished: a copy killed
+            // halfway used to leave a truncated png under the name every row that references this
+            // step reads, and because the file existed it was never written again.
+            if (target.length() <= 0L && !picture.copyFileAtomic(target)) {
                 SafetyLog.write(context, "step library copy failed: $id")
                 return null
             }
         }
-        // Merged against the entry as it is on disk, inside the library's own lock: the fields that
-        // belong to the entry and not to this teach - when it was first taught, the score it first
-        // got, whether it turned fragile, how many rows use it - are read at that moment, not from
-        // a list another writer may have replaced since.
         var merged: LibraryStep? = null
         val saved = update(context) { steps ->
-            val at = steps.indexOfFirst { it.id == id }
+            // Found by the picture it carries first, then by the id that picture would earn: a
+            // writer that landed between the read above and this lock is found rather than
+            // duplicated.
+            var at = steps.indexOfFirst { it.hash == hash && it.hash != 0L }
+            if (at < 0) at = steps.indexOfFirst { it.id == id }
             val existing = if (at >= 0) steps[at] else null
             val step = LibraryStep(
-                id = id,
+                id = existing?.id ?: id,
                 name = name.ifBlank { existing?.name ?: id },
-                image = target.absolutePath,
+                image = existing?.image?.takeIf { File(it).length() > 0L } ?: image,
                 action = action,
                 repeat = repeat,
                 timeoutMs = timeoutMs,
@@ -368,12 +391,55 @@ object StepLibrary {
                 hash = hash,
                 taughtAt = existing?.taughtAt ?: System.currentTimeMillis(),
                 seen = existing?.seen ?: -1.0,
-                uses = existing?.uses ?: 0
+                uses = existing?.uses ?: 0,
+                rev = existing?.rev ?: 0,
+                prevImage = existing?.prevImage ?: ""
             )
             if (at >= 0) steps[at] = step else steps.add(step)
             merged = step
         }
         return if (saved) merged else null
+    }
+
+    /**
+     * Replaces one shared step's picture without changing which step it is.
+     *
+     * The entry's identity used to be its picture: the id is made from the picture's hash, so the
+     * only way to correct one was to make a different entry - which every row that borrows the old
+     * one would never see. Accepting a corrected picture therefore dropped the borrow and copied the
+     * picture into the one row, and a single reskin of a shared control cost one repair per event,
+     * each needing its own run from step 0, with three failed runs benching a row. This keeps the
+     * id, the day it was taught, the score it first got and how many rows use it, and changes the
+     * picture and its hash: every row that references it resolves the new picture at once.
+     *
+     * The old picture is kept on disk and named in [LibraryStep.prevImage]; nothing here deletes a
+     * picture.
+     */
+    fun repair(context: Context, id: String, picture: File?): LibraryStep? {
+        if (picture == null || !picture.isFile || picture.length() == 0L) return null
+        val hash = hashOf(picture.absolutePath)
+        if (hash == 0L) return null
+        var repaired: LibraryStep? = null
+        val saved = update(context) { steps ->
+            val at = steps.indexOfFirst { it.id == id }
+            if (at < 0) return@update
+            val entry = steps[at]
+            val rev = entry.rev + 1
+            val target = File(imagesDir(context), "$id-r$rev.png")
+            if (target.length() <= 0L && !picture.copyFileAtomic(target)) {
+                SafetyLog.write(context, "step library repair copy failed: $id")
+                return@update
+            }
+            val fresh = entry.copy(
+                image = target.absolutePath,
+                hash = hash,
+                rev = rev,
+                prevImage = entry.image
+            )
+            steps[at] = fresh
+            repaired = fresh
+        }
+        return if (saved) repaired else null
     }
 
     /**
