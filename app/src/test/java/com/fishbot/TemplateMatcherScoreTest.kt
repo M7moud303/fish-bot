@@ -301,4 +301,37 @@ class TemplateMatcherScoreTest {
         val score = TemplateMatcher.scoreAt(IntArray(180 * 180) { 100 }, 180, sampled, mean, e, 30, 30, 0, 0)
         assertTrue(score < 0.0)
     }
+
+    @Test
+    fun aWindowWithAFractionOfTheContrastIsNotAWeakMatchItIsNoMatch() {
+        // The score divides by the window's own deviation, so a window holding a tenth of the picture's
+        // contrast is rescaled to full contrast - and then any two faint patterns correlate perfectly.
+        // Measured by the recognition track: 1.000 at the true place and 0.998 at a decoy on a mask
+        // that kept 3% of the contrast. No threshold can separate those, so the placement is refused
+        // before a score is computed at all.
+        val pw = 30
+        val ph = 30
+        val p = pattern(pw, ph)
+        val sampled = TemplateMatcher.sample(p, pw, ph)
+        var mean = 0.0
+        for (v in sampled) mean += v
+        mean /= sampled.size
+        val e = energy(sampled, mean)
+
+        // The same pattern, drawn a tenth as hard, around a mid grey.
+        val faint = IntArray(pw * ph) { i -> (128 + (p[i] - 128) * 0.3).toInt() }
+        val faintScreen = screen(180, 180, 40, 60, faint, pw, ph)
+        assertEquals(
+            "a tenth of the contrast is refused, not scored low",
+            -1.0,
+            TemplateMatcher.scoreAt(faintScreen, 180, sampled, mean, e, pw, ph, 40, 60),
+            1e-9
+        )
+
+        // The same pattern at three times the contrast is still the picture, and still scores.
+        val strong = IntArray(pw * ph) { i -> (128 + (p[i] - 128) * 3).toInt().coerceIn(0, 255) }
+        val strongScreen = screen(180, 180, 40, 60, strong, pw, ph)
+        val score = TemplateMatcher.scoreAt(strongScreen, 180, sampled, mean, e, pw, ph, 40, 60)
+        assertTrue("ten times the contrast scores normally: $score", score > 0.9)
+    }
 }

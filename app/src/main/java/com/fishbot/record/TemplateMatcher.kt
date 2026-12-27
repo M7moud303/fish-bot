@@ -1005,6 +1005,16 @@ object TemplateMatcher {
     /** Below this many kept samples a mask is too holey to be believed, and is not used. */
     private const val MIN_KEPT_SAMPLES = 24
 
+    /**
+     * How much of the picture's own contrast a window has to carry before its score means anything.
+     *
+     * Below this the window is being rescaled from noise: the score is normalised by the window's own
+     * deviation, so a faint window reaches full contrast no matter how little of the picture it holds,
+     * and a decoy ties with the truth. 0.15 in variance is about 0.39 in amplitude - a control drawn
+     * nearly forty percent fainter still scores, one drawn to a tenth does not.
+     */
+    private const val MIN_RELATIVE_VARIANCE = 0.15
+
     /** How many points across the winning placement the colour check reads. */
     private const val CHROMA_GRID = 24
 
@@ -1268,6 +1278,16 @@ object TemplateMatcher {
         val mean = sum / count
         val variance = sumSq / count - mean * mean
         if (variance <= 1.0) return -1.0
+        // A window carrying a fraction of the picture's contrast is not a weaker match, it is no match
+        // at all: the score divides by the window's own deviation, so a window holding 3% of the
+        // picture's energy is rescaled to full contrast and any two faint patterns correlate perfectly.
+        // Measured by the recognition track: 1.000 at the true place and 0.998 at a decoy on a mask
+        // that kept 3% of the contrast. No threshold on the score can separate those two, because the
+        // score is not measuring anything - so the placement is refused before the score is computed.
+        // The template's own variance is templateEnergy over the same count, so the floor is relative
+        // and a step whose mask is thin today is covered without being re-taught.
+        val templateVariance = templateEnergy / count
+        if (variance < MIN_RELATIVE_VARIANCE * templateVariance) return -1.0
         var dot = 0.0
         ti = 0
         y2 = 0
