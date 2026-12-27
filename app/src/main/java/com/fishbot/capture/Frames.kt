@@ -18,6 +18,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** One frame that recording mode saved. */
 data class Frame(val uri: Uri, val name: String, val addedAt: Long)
@@ -74,11 +76,83 @@ object FrameStore {
                 failed++
             }
         }
+        // The badge is a count of files that are no longer there.
+        if (deleted > 0) invalidateCount()
         return FrameDeleteResult.Completed(deleted, failed)
     }
 
-    /** How many frames are saved, for the badge on the main screen. */
-    fun count(context: Context): Int = files(context).size
+    /**
+     * The number of saved frames, cached.
+     *
+     * It used to be a full walk of the folder on every call: every file stat'd, the whole list sorted
+     * by modification time and built into File objects, to write one number. The home page calls it
+     * every second on the thread that draws the page, so at the 3000-frame cap that was 20-60ms of
+     * work and 3000 objects per second, for ever, to show a number that only changes when a frame is
+     * saved or deleted. On cheap flash it reads as jank rather than as a number.
+     *
+     * So: the last answer is kept, a stale one is refreshed on a worker and picked up on the next
+     * tick, and the first call is the only one that pays for a walk in place. Five seconds stale is
+     * invisible for a badge.
+     */
+    fun count(context: Context): Int {
+        val cached = cachedCount
+        if (cached >= 0) {
+            if (System.currentTimeMillis() - cachedAtMs > COUNT_TTL_MS && refreshing.compareAndSet(false, true)) {
+                val app = context.applicationContext
+                countWorker.execute {
+                    try {
+                        cachedCount = countNow(app)
+                        cachedAtMs = System.currentTimeMillis()
+                    } finally {
+                        refreshing.set(false)
+                    }
+                }
+            }
+            return cached
+        }
+        // Nothing to show yet: this one walks, and every call after it reads the cache.
+        val first = countNow(context)
+        cachedCount = first
+        cachedAtMs = System.currentTimeMillis()
+        return first
+    }
+
+    /**
+     * The number is wrong now, not in five seconds: called after frames are deleted or dropped.
+     */
+    fun invalidateCount() {
+        cachedCount = -1
+        cachedAtMs = 0L
+    }
+
+    /**
+     * The walk that answers the question, without building the list the gallery needs.
+     *
+     * No sort and no per-file list: the number only needs a count. One level of day folders under the
+     * root, walked with an explicit stack so a deep tree cannot recurse.
+     */
+    private fun countNow(context: Context): Int {
+        val dir = root(context)
+        if (!dir.isDirectory) return 0
+        var n = 0
+        val stack = ArrayDeque<File>()
+        stack.addLast(dir)
+        while (stack.isNotEmpty()) {
+            val kids = stack.removeLast().listFiles() ?: continue
+            for (f in kids) {
+                if (f.isDirectory) stack.addLast(f) else if (f.name.endsWith(".jpg", true)) n++
+            }
+        }
+        return n
+    }
+
+    @Volatile private var cachedCount = -1
+    @Volatile private var cachedAtMs = 0L
+    private const val COUNT_TTL_MS = 5_000L
+    private val refreshing = AtomicBoolean(false)
+    private val countWorker = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "frame-count").apply { isDaemon = true }
+    }
 
     /** Every frame file, newest first. One walk, shared by the count, the cap and the list. */
     private fun files(context: Context): List<File> {
@@ -288,6 +362,9 @@ object FrameStore {
             bytes -= dayBytes
             dropped += gone
         }
+        // The number the page shows is wrong the moment a day goes: it is told now rather than
+        // waiting out the cache's five seconds.
+        if (dropped > 0) invalidateCount()
         return dropped
     }
 
