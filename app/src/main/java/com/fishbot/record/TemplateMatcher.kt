@@ -732,6 +732,30 @@ object TemplateMatcher {
                 if (score > coarse[cell]) coarse[cell] = score
             }
         }
+        // The walk steps two pixels, so a picture that starts on an odd pixel is only ever scored
+        // one pixel off it, and on a picture with detail that costs most of the score: measured on a
+        // button with a line of text, the best placement at an odd offset scored 0.54 to 0.78 against
+        // a step's 0.86, so a step taught at such a place could never match at all - it timed out on
+        // every run and read as a bad teach. The winner's eight neighbours are scored once, eight
+        // placements against the ten thousand the walk has just made, and the number the threshold
+        // reads - and the position the caller presses - is then the one the picture really sits at.
+        // Only the winner is refined: around a placement that is already wrong, the neighbours are
+        // the same wrong thing seen a pixel over.
+        if (best > 0.0) {
+            val fine = refineAround(
+                s, sw, sampled, tMean, tEnergy, tw, th, bestX, bestY,
+                keep, lattice, kept, centred
+            ) { px, py ->
+                prior == null || (kotlin.math.abs(px + tw / 2 - prior.x) <= prior.rx &&
+                    kotlin.math.abs(py + th / 2 - prior.y) <= prior.ry)
+            }
+            walks += fine.scored
+            if (fine.score > best) {
+                best = fine.score
+                bestX = fine.x
+                bestY = fine.y
+            }
+        }
         lastWalks = walks
         if (best < threshold) return null
         // Where else did it look good? The winner's own neighbourhood is skipped - those are the
@@ -956,6 +980,71 @@ object TemplateMatcher {
      * Pure, and taking plain brightness arrays, so the arithmetic can be tested without a bitmap -
      * which is exactly what was missing when the normaliser was wrong.
      */
+    /** A placement and its score, as [refineAround] answers. */
+    class Best(val score: Double, val x: Int, val y: Int, val scored: Int)
+
+    /**
+     * The best placement in the nine around one lattice point, including that point.
+     *
+     * The walk only visits every [SAMPLE_STEP]-th pixel, so its winner can be up to a pixel off the
+     * picture in each direction. On a picture with detail that is most of the score: a button with a
+     * line of text pasted at an odd offset scored 0.54 to 0.78 on the walk's best placement, against
+     * 1.000 on the placement it actually sits at, and a step needs 0.86. Nine placements here against
+     * the walk's ten thousand is what turns that into a find.
+     *
+     * [scored] is how many placements this actually cost, so the count a test reads for the walk
+     * stays the count the walk really made.
+     *
+     * [allowed] is the prior: the same test the walk applies, so a refinement cannot walk back out
+     * of the neighbourhood the search was told to stay in.
+     */
+    fun refineAround(
+        screen: IntArray,
+        screenWidth: Int,
+        sampled: IntArray,
+        templateMean: Double,
+        templateEnergy: Double,
+        tw: Int,
+        th: Int,
+        startX: Int,
+        startY: Int,
+        keep: BooleanArray? = null,
+        lattice: Lattice? = null,
+        wantedCount: Int = -1,
+        centred: DoubleArray? = null,
+        allowed: (Int, Int) -> Boolean = { _, _ -> true }
+    ): Best {
+        var bestScore = scoreAt(
+            screen, screenWidth, sampled, templateMean, templateEnergy, tw, th, startX, startY,
+            keep, lattice, wantedCount, centred
+        )
+        var bestX = startX
+        var bestY = startY
+        var scored = 0
+        val maxX = screenWidth - tw
+        val maxY = screen.size / screenWidth - th
+        for (dy in -1..1) {
+            for (dx in -1..1) {
+                if (dx == 0 && dy == 0) continue
+                val x = startX + dx
+                val y = startY + dy
+                if (x < 0 || y < 0 || x > maxX || y > maxY) continue
+                if (!allowed(x, y)) continue
+                scored++
+                val score = scoreAt(
+                    screen, screenWidth, sampled, templateMean, templateEnergy, tw, th, x, y,
+                    keep, lattice, wantedCount, centred
+                )
+                if (score > bestScore) {
+                    bestScore = score
+                    bestX = x
+                    bestY = y
+                }
+            }
+        }
+        return Best(bestScore, bestX, bestY, scored)
+    }
+
     fun scoreAt(
         screen: IntArray,
         screenWidth: Int,
