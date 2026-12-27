@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.fishbot.capture.usedUpPath
+import com.fishbot.record.EventRecorder
 import com.fishbot.record.ModeEntry
 import com.fishbot.store.AccountStore
 import com.fishbot.store.EventRows
@@ -44,7 +45,7 @@ class EventRowDrainedTest {
         EventRows.rename(context, id, "الصيد بالرمح تحت الماء")
         EventRows.saveSteps(
             context, id, "", EventRows.KIND_PATH,
-            listOf(com.fishbot.capture.EventRecorder.Step("s0", Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888), 1))
+            listOf(EventRecorder.Step("s0", Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888), 1))
         )
         return id
     }
