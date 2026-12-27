@@ -140,6 +140,56 @@ object GlobalEvents {
         return if (writeAtomic(target, copy) && readBack(target, key)) target else null
     }
 
+    /**
+     * A renamed event keeps its place in the shared set.
+     *
+     * The entry is filed under the name, so a rename is a move: the new file is written and read
+     * back before the old one goes, and a name another account already holds gets its own file,
+     * exactly as a teach under that name would. Without this the entry stayed under the old name -
+     * the event listed twice, and a teach under the new name started a second entry beside it.
+     *
+     * False means there is no entry for that id, or the move did not land; the caller's own rename
+     * has already happened and is not undone by it.
+     */
+    fun rename(context: Context, id: String, name: String): Boolean {
+        val clean = name.trim()
+        if (clean.isBlank() || id.isBlank()) return false
+        val key = ScreenFingerprint.normalise(clean)
+        if (key.isBlank()) return false
+        val base = idFor(key)
+        for (file in files(context)) {
+            val json = try {
+                JSONObject(file.readText())
+            } catch (e: Exception) {
+                continue
+            }
+            if (json.optString("id") != id) continue
+            val current = file.nameWithoutExtension
+            // Already filed under this name's key: only the label moves.
+            if (current == base || current.startsWith("$base-")) {
+                if (json.optString("name") == clean && json.optString("key") == key) return true
+                json.put("name", clean)
+                json.put("key", key)
+                return writeAtomic(file, json) && readBack(file, key)
+            }
+            var target = File(dir(context), "$base.json")
+            var n = 2
+            while (target.exists()) {
+                target = File(dir(context), "$base-$n.json")
+                n++
+            }
+            json.put("name", clean)
+            json.put("key", key)
+            if (!writeAtomic(target, json) || !readBack(target, key)) {
+                if (target.exists()) target.delete()
+                return false
+            }
+            file.delete()
+            return true
+        }
+        return false
+    }
+
     /** A file name from a normalised key: readable enough to debug, safe on any filesystem. */
     private fun idFor(key: String): String {
         val hash = key.hashCode().toUInt().toString(16)

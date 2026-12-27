@@ -258,13 +258,18 @@ object EventRows {
         // The shared catalogue is a superset: an event taught on another account is still an event
         // here. Anything the account already shows is not repeated, so this is a union and never a
         // duplicate list.
+        // Two things say an event is already on the list: the name it shows under, and the event's
+        // own id. The id is what a rename leaves behind - the row takes the new name, the catalogue
+        // entry it was taught under keeps the old one - so matching on the name alone listed one
+        // event twice, once with its steps and once as a name with nothing behind it.
         val seen = own.map { com.fishbot.record.ScreenFingerprint.normalise(it.name) }.toSet()
+        val seenIds = own.map { it.id }.toSet()
         val fromCatalogue = GlobalEvents.files(context).mapNotNull { file ->
             try {
                 val json = GlobalEvents.read(context, file.nameWithoutExtension) ?: return@mapNotNull null
                 val name = json.optString("name")
                 val key = com.fishbot.record.ScreenFingerprint.normalise(name)
-                if (name.isBlank() || key in seen) null
+                if (name.isBlank() || key in seen || json.optString("id") in seenIds) null
                 else {
                     // Its own file is where a run of it records itself (EventStore.file finds the
                     // catalogue copy), so the row can say how it went and whether it is benched.
@@ -1115,7 +1120,7 @@ object EventRows {
     /** Renames a row, and creates it when it does not exist yet: a new row starts with its name. */
     fun rename(context: Context, rowId: String, name: String, accountId: String = AccountStore.active(context)): Boolean {
         val now = System.currentTimeMillis()
-        return change(context, rowId, accountId, create = true) { json ->
+        val changed = change(context, rowId, accountId, create = true) { json ->
             json.put("id", rowId)
             json.put("name", name)
             json.put("updatedAt", now)
@@ -1123,6 +1128,11 @@ object EventRows {
             if (!json.has("path")) json.put("path", JSONArray())
             if (!json.has("play")) json.put("play", JSONArray())
         }
+        // The shared catalogue keys its entry by the name the event was taught under, so an entry
+        // left behind under the old name is the same event listed twice. The row's own rename has
+        // already landed either way: a catalogue that cannot be moved is not a reason to undo it.
+        if (changed) runCatching { GlobalEvents.rename(context, rowId, name) }
+        return changed
     }
 
     /**
@@ -1136,7 +1146,7 @@ object EventRows {
         val clean = name.trim()
         if (clean.isBlank()) return false
         val now = System.currentTimeMillis()
-        return change(context, rowId, accountId, create = false) { json ->
+        val changed = change(context, rowId, accountId, create = false) { json ->
             val kept = ArrayList<String>()
             kept.add(clean)
             for (existing in names(json.optJSONArray("names"))) {
@@ -1150,6 +1160,10 @@ object EventRows {
             json.put("name", clean)
             json.put("updatedAt", now)
         }
+        // Same reason as rename: the name is the catalogue's key, so the newest name has to be the
+        // one the shared entry is filed under.
+        if (changed) runCatching { GlobalEvents.rename(context, rowId, clean) }
+        return changed
     }
 
     /**
