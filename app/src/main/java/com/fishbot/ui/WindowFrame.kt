@@ -146,8 +146,11 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         // the window's 16dp on top of it put every card 16dp further in than the numbers say. The
         // window owns the insets and the corner; the page owns the gutter. One owner each.
         content.setPadding(0, 0, 0, 0)
-        addView(content)
+        // The fog first, then the page, then the chrome: a floating control is inside the page or in
+        // [above], and either way it draws over both bands. «الضباب تحت الازرار العائمه» - a pill the
+        // fog dims reads as a disabled pill, which is the thing he kept catching.
         addView(fog, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(content)
         addView(above, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 

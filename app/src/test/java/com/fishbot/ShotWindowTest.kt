@@ -769,6 +769,35 @@ class ShotWindowTest {
     }
 
     @Test
+    fun theBrowseTopLevel() {
+        // Browse's own top level - «التصفح» - with no level extra. Every other browse frame opens
+        // LEVEL_TREE, which is «ما يراه البوت», so the page the door actually opens had no frame.
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        val intent = android.content.Intent(app, com.fishbot.ui.BrowseActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val activity = org.robolectric.Robolectric.buildActivity(
+            com.fishbot.ui.BrowseActivity::class.java, intent
+        ).create().start().resume().get()
+        val root = activity.window.decorView
+        fun lay() {
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, 1080, 1920)
+        }
+        lay()
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        lay()
+        shot(root, "browse-top.png")
+        activity.finish()
+    }
+
+    @Test
     fun theTreeWindowAtNightAndInDaylight() {
         val app = RuntimeEnvironment.getApplication()
         if (AccountStore.count(app) == 0) AccountStore.add(app)

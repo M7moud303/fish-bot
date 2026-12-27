@@ -1678,6 +1678,11 @@ class HomeActivity : Activity(), PageHost {
             }, FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.SUB_HEIGHT_DP)
             ).apply { gravity = android.view.Gravity.BOTTOM })
+            // «الضباب تحت الازرار العائمه»: the fog is behind everything the page draws, so a floating
+            // pill or a card crossing the band is its own colour and not the fog's value at that row.
+            // The strips are added above the page and the page is lifted back over them here, which
+            // leaves the order: home's glass, the fog, the page, then the title and the way back.
+            door.bringChildToFront(page)
             if (title != null) {
                 door.addView(TextView(this).apply {
                     text = title
