@@ -218,7 +218,19 @@ object EventRecorder {
             return
         }
         synchronized(tapsLock) { taps.add(Tap(now, x, y)) }
+        // A tap that has landed is the only moment a teach has something new worth keeping. The
+        // caller checkpoints the draft on it, so a teach that is killed loses the last two seconds
+        // instead of the five minutes before them.
+        onTapLanded?.invoke()
     }
+
+    /**
+     * Called once per tap that actually landed - not for a press that was merged into the one before
+     * it, because a merge adds no step.
+     */
+    @Volatile
+    @JvmField
+    var onTapLanded: (() -> Unit)? = null
 
     /**
      * Turns the last tap into the account's identity image and returns it, or null when nothing was

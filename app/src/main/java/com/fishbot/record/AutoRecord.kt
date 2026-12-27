@@ -241,6 +241,8 @@ object AutoRecord {
             return
         }
         EventRecorder.start()
+        // Armed for the length of the session: every tap that lands checkpoints the draft.
+        EventRecorder.onTapLanded = { checkpointSoon(context.applicationContext) }
         RecordDiag.reset()
         LiveStatus.onRecordingStarted(withImages = withImages, automatic = startedAutomatically)
         LiveStatus.onGame(gamePackage(context))
@@ -291,6 +293,7 @@ object AutoRecord {
         // Written before the worker starts: a teach is five minutes of his time, and until now
         // nothing was on disk until the crops finished. A kill in that window lost all of it.
         writeDraft(app, target, EventRecorder.tapsSnapshot())
+        stopCheckpoints()
         EventRecorder.stopAsync { steps ->
             // The save writes one PNG per step and one mask per step, and a long teach is a hundred
             // of them. The crops moved to a worker and the pictures follow them here: encoding them
@@ -345,7 +348,15 @@ object AutoRecord {
                     }
                 })
             }
-            draftFile(context).writeText(json.toString())
+            // Written beside the draft and renamed over it: a kill in the middle of a write leaves
+            // the previous draft intact instead of half a JSON document that recovers nothing.
+            val file = draftFile(context)
+            val temp = java.io.File(file.parentFile, file.name + ".tmp")
+            temp.writeText(json.toString())
+            if (!temp.renameTo(file)) {
+                file.writeText(json.toString())
+                temp.delete()
+            }
         } catch (e: Throwable) {
             com.fishbot.safety.SafetyLog.write(context, "profile draft not written: ${e.message}")
         }
@@ -355,6 +366,53 @@ object AutoRecord {
     internal fun discardDraft(context: Context) {
         draftFile(context).delete()
     }
+
+    /**
+     * The checkpoint worker: one thread, at most one write every [CHECKPOINT_MS].
+     *
+     * A teach is five minutes of his time and nothing used to be on disk until he pressed stop. Now
+     * every tap that lands asks for a checkpoint, the ask is throttled here, and the write happens on
+     * this worker rather than on the thread that saw the tap - so the draft is never more than two
+     * seconds behind what he has done.
+     */
+    private var checkpointWorker: java.util.concurrent.ExecutorService? = null
+    private val checkpointLock = Any()
+    @Volatile
+    private var lastCheckpointAt = 0L
+
+    internal fun checkpointSoon(context: Context) {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        synchronized(checkpointLock) {
+            if (now - lastCheckpointAt < CHECKPOINT_MS) return
+            lastCheckpointAt = now
+        }
+        val target = recordTarget ?: return
+        val taps = EventRecorder.tapsSnapshot()
+        val worker = synchronized(checkpointLock) {
+            checkpointWorker ?: java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+                Thread(r, "teach-checkpoint").apply { isDaemon = true }
+            }.also { checkpointWorker = it }
+        }
+        try {
+            worker.execute { writeDraft(app, target, taps) }
+        } catch (e: Throwable) {
+            com.fishbot.safety.SafetyLog.write(app, "teach checkpoint not queued: ${e.message}")
+        }
+    }
+
+    /** Stops asking for checkpoints. The draft itself is left exactly where it is. */
+    internal fun stopCheckpoints() {
+        EventRecorder.onTapLanded = null
+        synchronized(checkpointLock) {
+            checkpointWorker?.shutdown()
+            checkpointWorker = null
+            lastCheckpointAt = 0L
+        }
+    }
+
+    /** At most one checkpoint every two seconds: a long teach is a hundred taps. */
+    private const val CHECKPOINT_MS = 2_000L
 
     internal fun writeDraft(context: Context, target: RecordTarget?, taps: List<EventRecorder.Tap>) {
         if (target == null) return
