@@ -50,7 +50,13 @@ class SlabFace(
     private val faceBottomColor: Int = FACE_BOTTOM,
     private val sideColor: Int = SIDE,
     /** How much of the bottom is the piece's side, in dp. A pressed button is thinner, so it sinks. */
-    private val thicknessDp: Float = THICK_DP
+    private val thicknessDp: Float = THICK_DP,
+    /**
+     * The rim's two ends. A surface that floats carries a step more light than a resting one, so the
+     * eye reads it as nearer without anything about its shape changing.
+     */
+    private val rimTop: Int = RIM_TOP,
+    private val rimBottom: Int = RIM_BOTTOM
 ) : Drawable() {
 
     private companion object {
@@ -144,7 +150,7 @@ class SlabFace(
         side.color = sideColor
         rim.shader = LinearGradient(
             rect.left, top, rect.left, bottom,
-            intArrayOf(RIM_TOP, RIM_BOTTOM),
+            intArrayOf(rimTop, rimBottom),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
         )

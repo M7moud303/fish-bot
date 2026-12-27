@@ -680,7 +680,8 @@ class GalleryPage(private val host: PageHost) :
         // without it.
         // The floating pill, like every other control in the app: its own opaque slab body, hugging
         // its chips, centred - not a bar spanning the page.
-        selectionBar?.background = SlabFace(dm(), 28f, opaque = true)
+        selectionBar?.background = Surface.floating(context)
+        selectionBar?.elevation = 10f * dm()
         selectionBar?.layoutParams = (selectionBar?.layoutParams as? android.widget.FrameLayout.LayoutParams)?.apply {
             width = android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
             gravity = android.view.Gravity.BOTTOM or android.view.Gravity.CENTER_HORIZONTAL

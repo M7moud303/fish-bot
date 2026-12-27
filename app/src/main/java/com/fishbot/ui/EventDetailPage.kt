@@ -120,7 +120,9 @@ class EventDetailPage(
             gravity = Gravity.CENTER
             // Its own body, like the record control on the events page: the locked slab, opaque, so
             // a row passing under it cannot read through the words.
-            background = SlabFace(d, 28f, opaque = true)
+            // Floating: heavier side, a step more light, and 10dp of drop so it stands on the page.
+            background = Surface.floating(activity)
+            elevation = 10f * d
             isClickable = row.pathTaught
             alpha = if (row.pathTaught) 1f else 0.45f
             setOnClickListener { if (row.pathTaught) onRun() }

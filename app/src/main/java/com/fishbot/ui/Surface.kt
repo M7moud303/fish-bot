@@ -210,6 +210,41 @@ object Surface {
         cardBody(context, radiusDp), radiusDp * context.resources.displayMetrics.density
     )
 
+    /**
+     * A surface that floats over the list, in the same material at a heavier weight.
+     *
+     * His rule: «خليهم مجسمين اكتر من اللي واقفين» - the floating pieces carry more body than the
+     * resting ones so they are told apart at a glance. Same slab, same glass, same page blur: a 6dp
+     * side instead of 3, a rim one step brighter, and the caller gives it 10dp of elevation for the
+     * drop. A pressed one sinks to a 2dp side, so it still goes down under the finger.
+     *
+     * The blur is not part of the difference on purpose: the page has one node and one radius,
+     * recorded once per frame, and a second radius would mean a second node and a second full-page
+     * recording - the expensive half of the glass path - to buy a difference nobody would name.
+     *
+     * Opaque, because a floating piece crosses the list: a row reading through the pill's words is
+     * worse than a heavier pill.
+     */
+    fun floating(context: Context, radiusDp: Float = 28f): Drawable = stateful(
+        context,
+        floatingShape(context, radiusDp, pressed = false),
+        floatingShape(context, radiusDp, pressed = true)
+    )
+
+    private fun floatingShape(context: Context, radiusDp: Float, pressed: Boolean): Drawable {
+        val d = context.resources.displayMetrics.density
+        return GlassButton(
+            SlabFace(
+                d,
+                radiusDp,
+                true,
+                thicknessDp = if (pressed) 2f else 6f,
+                rimTop = 0xCCFFFFFF.toInt(),
+                rimBottom = 0x33FFFFFF
+            )
+        )
+    }
+
     /** A KPI card: 68% fill, 18dp. */
     fun kpi(context: Context): Drawable =
         material(context, SECONDARY_FILL, KPI_RADIUS_DP, fillBottom = darkened(SECONDARY_FILL, 0.86f), specular = SPECULAR)

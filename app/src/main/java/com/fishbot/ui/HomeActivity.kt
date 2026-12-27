@@ -2576,7 +2576,9 @@ class HomeActivity : Activity(), PageHost {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            background = SlabFace(resources.displayMetrics.density, 28f, opaque = true)
+            // Floating: the record control stands on the page, so it carries more body than a row.
+            background = Surface.floating(this@HomeActivity)
+            elevation = 10f * resources.displayMetrics.density
             setPadding(dp(22), dp(16), dp(22), dp(16))
             isClickable = true
             isFocusable = true
