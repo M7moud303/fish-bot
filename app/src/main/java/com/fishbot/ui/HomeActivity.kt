@@ -2320,7 +2320,9 @@ class HomeActivity : Activity(), PageHost {
         // The same door as «الأحداث»: a DoorFrame over home, so the swipe that takes one page away
         // takes this one away too. It used to be added straight to the content view, which is why
         // the gesture worked on one page and did nothing on the other.
-        openOverHome(BOT_VIEW_TAG, title = "اللي البوت شايفه") {
+        // The same system as the other pages: the frosted home behind it, no band, the title
+        // floating centred on the chevron's line, the two edge fogs from the door.
+        openOverHome(BOT_VIEW_TAG, title = "اللي البوت شايفه", glassLayer = true, band = false) {
             com.fishbot.ui.BotViewPage(this).apply {
                 refresh()
                 post { refresh() }
