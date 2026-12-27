@@ -142,6 +142,13 @@ object RunLedger {
         }
         val size = match?.templateScale?.let { round(it.toDouble()) } ?: "-"
         val at_ = if (match != null) "${match.x},${match.y}" else "-"
+        // The outcome word and the route it took are two facts, and welding them into one token
+        // ("found:exact") made every reader that compares the token to "found" call a real hit a
+        // miss: the step read as never found, and the proposal was to replace a picture that had
+        // matched on three frames. They are written as two fields now. Lines already on his phone
+        // carry the welded form, so the reader splits them rather than the writer only fixing new
+        // ones.
+        val (outcomeWord, outcomeRoute) = splitOutcome(outcome)
         return listOf(
             "t=$at",
             "event=${clean(event)}",
@@ -155,7 +162,8 @@ object RunLedger {
             "at=$at_",
             "threshold=${round(threshold)}",
             "waited=$waitedMs",
-            "outcome=${clean(outcome)}",
+            "outcome=${clean(outcomeWord)}",
+            "route=${if (outcomeRoute.isBlank()) "-" else clean(outcomeRoute)}",
             "colour=${if (colour < 0.0) "-" else String.format(Locale.US, "%.2f", colour)}",
             "frames=${if (frames < 0) "-" else frames}",
             "how=${clean(how)}",
@@ -443,7 +451,7 @@ object RunLedger {
     }
 
     /** How far back a run's start is looked for: a run writes an end, so this is a wide margin. */
-    private const val OPEN_SCAN = 600
+    private const val OPEN_SCAN = KEEP
 
     /** One thread for the file work, so the capture thread never waits on a disk. */
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
@@ -528,7 +536,13 @@ object RunLedger {
             return
         }
         if (lines.size <= KEEP) return
-        val kept = lines.takeLast(KEEP / 2)
+        var kept = lines.takeLast(KEEP / 2)
+        // The kept half starts wherever the cut fell, which can be the middle of a run: the markers
+        // exist to say where a run began and ended, and a block that starts mid-run makes both
+        // answers wrong. Start at the first run boundary instead - and if there is none in the kept
+        // half, leave it, because a trim that empties the file is worse than an uneven one.
+        val boundary = kept.indexOfFirst { it.startsWith("run=end ") }
+        if (boundary >= 0 && boundary < kept.size - 1) kept = kept.drop(boundary + 1)
         try {
             target.writeJsonAtomicRaw(kept.joinToString("\n", postfix = "\n"))
         } catch (e: Exception) {
@@ -548,6 +562,12 @@ object RunLedger {
     private fun round(value: Double): String = String.format(java.util.Locale.US, "%.3f", value)
 
     /**
+    /** An outcome as its word and its route, from either shape: "found" or "found:exact". */
+    private fun splitOutcome(outcome: String): Pair<String, String> {
+        val at = outcome.indexOf(':')
+        return if (at < 0) outcome to "" else outcome.substring(0, at) to outcome.substring(at + 1)
+    }
+
      * A name he typed can hold anything; a line with a newline in it is not one line.
      *
      * `=` goes too: every reader splits a line on `key=value`, and a name holding one would make the rest

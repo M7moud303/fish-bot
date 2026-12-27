@@ -1,0 +1,559 @@
+package com.fishbot.record
+
+import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
+import java.util.Locale
+
+/**
+ * One line per attempt, so a threshold or a timeout can be argued from evidence later.
+ *
+ * Nothing reads this to decide anything. It exists because the numbers that matter - the score a
+ * step got, the best score somewhere else, the size that found it, how long it was waited for - are
+ * all computed during a run and then thrown away, and without them every constant in the runner is
+ * a number someone picked.
+ *
+ * The second-best score is the important one. A bright screen lifts every placement at once, so the
+ * winner alone cannot say whether the right thing was found; the gap to the best placement
+ * elsewhere can. And with the search now trying the picture at several sizes, a score without the
+ * size that produced it cannot be compared with any other attempt.
+ */
+object RunLedger {
+
+    private const val DIR = "runledger"
+    private const val FILE = "attempts.jsonl"
+
+    /**
+     * A look that found the step's picture and was not pressed on yet, because one frame is not
+     * enough evidence. Its own word, never a miss: a wait that reads as a failure is a step the app
+     * would raise a threshold on for waiting.
+     */
+    const val HELD_UNSETTLED = "held:unsettled"
+
+    /**
+     * A look right after the game came back, read but not acted on.
+     *
+     * A run that has just returned from a call does not know what screen it came back to, and the
+     * first frame after a resume is often the screen still drawing itself. Its own reason, so a
+     * settle reads as a settle and never as a miss.
+     */
+    const val HELD_RESYNC = "held:resync"
+
+    /**
+     * A look that scored clearly on a control he taught while it was moving, and was not pressed on yet.
+     *
+     * Its own word, beside held:unsettled, because the two holds ask for different fixes: a weak score
+     * wants a re-cut picture, a sliding control wants a stiller moment to teach from.
+     */
+    const val HELD_MOVING = "held:moving"
+
+    /**
+     * The step's control was on the screen twice and nothing said which one to press.
+     *
+     * Two placements that both pass the line are a coin flip, and a wrong press costs more than a step
+     * that did not run: it taps whatever else is under the picture, on a screen nobody chose. So the
+     * attempt is written with this word and the run stops with the step named, instead of pressing.
+     *
+     * Not a miss. A miss means the picture was not there - evidence that the line is too high or the
+     * picture is stale, which is what a threshold is argued from. This one means the picture was there
+     * twice, which is evidence about the screen, so it may never raise a line or bench a row.
+     */
+    const val AMBIGUOUS = "ambiguous"
+
+    /**
+     * A press held back because the last one changed nothing, and the wait it is climbing to.
+     *
+     * The number is in the reason on purpose: a run that stopped after climbing to four seconds and a
+     * run that pressed three times at 700ms and stopped must not read the same in the log.
+     */
+    fun heldDeadGap(gapMs: Long): String = "held:dead-gap:$gapMs"
+
+    /** Lines kept before the file is halved. A ledger nobody prunes becomes a second bug. */
+    private const val KEEP = 1500
+
+    /** A queue this deep means the disk cannot keep up; dropping a line is the cheaper failure. */
+    private const val MAX_QUEUED = 500
+
+    private val lock = Any()
+
+    fun file(context: Context): File =
+        File(File(context.filesDir, DIR).apply { mkdirs() }, FILE)
+
+    /** One attempt, as a single line. Pure, so what gets written can be tested without a file. */
+    fun line(
+        at: Long,
+        event: String,
+        step: String,
+        attempt: Int,
+        match: Match?,
+        threshold: Double,
+        waitedMs: Long,
+        outcome: String,
+        frames: Int = -1,
+        how: String = "",
+        /**
+         * The account this attempt ran on, as he named it.
+         *
+         * The line carried the event but not the account, so a review could narrow by event and never by
+         * account: two accounts playing the same row produce lines nobody can tell apart, and a day's
+         * numbers read as the row's when they were one account's. Same key as the run markers use, so the
+         * reader groups the whole file by the same field.
+         */
+        acct: String = "",
+        /**
+         * The colour agreement of the placement this attempt pressed, 0..1, or -1 when it was not read.
+         *
+         * Beside outcome= because it is read against it: a hit with a low colour is the floor being too
+         * low, a refusal with a high one is the floor being too high, and neither is visible from the
+         * score. -1 is a fact too - nothing was measured - and must never be written as 0.
+         */
+        colour: Double = -1.0,
+        /**
+         * The mirror's callback rate while this attempt ran, in its own field.
+         *
+         * `fps=` is the rate the app processed frames at, which is what decides whether a step got a fair look.
+         * This one only proves the capture was alive: the two are the same number on a phone that keeps up and
+         * thirty times apart on one that does not, and reading one as the other is how a starved run looked fine.
+         */
+        cb: Double = -1.0,
+        /**
+         * The capture's own numbers while this attempt ran: frames a second, the frame's size, and
+         * what processing a frame cost. Written as `fps=` (one decimal), `screen=` (WxH) and
+         * `cost=` (milliseconds), which is the shape the interface track's report header reads.
+         *
+         * A ledger that says what the bot matched and never what the capture was doing reads the same
+         * for a step that was missing and for a phone feeding 0.7 frames a second. They are read per
+         * attempt, not once per run, because they are the condition that attempt ran under - and a
+         * stopped capture writing 0 is a fact, not an unknown. -1 means the caller had no number,
+         * which is different from a real zero.
+         */
+        fps: Double = -1.0,
+        capW: Int = 0,
+        capH: Int = 0,
+        costMs: Long = -1L,
+        blame: Boolean? = null
+    ): String {
+        val score = match?.score?.let { round(it) } ?: "-"
+        val second = match?.runnerUp?.takeIf { it >= 0.0 }?.let { round(it) } ?: "-"
+        val ratio = if (match != null && match.runnerUp > 0.0 && match.score > 0.0) {
+            round(match.score / match.runnerUp)
+        } else {
+            "-"
+        }
+        val size = match?.templateScale?.let { round(it.toDouble()) } ?: "-"
+        val at_ = if (match != null) "${match.x},${match.y}" else "-"
+        return listOf(
+            "t=$at",
+            "event=${clean(event)}",
+            "acct=${clean(acct)}",
+            "step=${clean(step)}",
+            "attempt=$attempt",
+            "score=$score",
+            "second=$second",
+            "ratio=$ratio",
+            "size=$size",
+            "at=$at_",
+            "threshold=${round(threshold)}",
+            "waited=$waitedMs",
+            "outcome=${clean(outcome)}",
+            "colour=${if (colour < 0.0) "-" else String.format(Locale.US, "%.2f", colour)}",
+            "frames=${if (frames < 0) "-" else frames}",
+            "how=${clean(how)}",
+            // One decimal and a dot whatever his phone's language is: an Arabic locale writes
+            // «٢٫٤», and the reader parses these lines with ASCII.
+            "fps=${if (fps < 0.0) "-" else String.format(Locale.US, "%.1f", fps)}",
+            "cb=${if (cb < 0.0) "-" else String.format(Locale.US, "%.1f", cb)}",
+            "screen=${if (capW > 0 && capH > 0) "${capW}x$capH" else "-"}",
+            "cost=${if (costMs < 0L) "-" else costMs.toString()}"
+        ).joinToString(" ")
+    }
+
+    /**
+     * A run that started and has not ended.
+     *
+     * A low-memory kill, an OEM cleaner, a force-stop, a reboot, or accessibility being taken away
+     * all end a run without throwing anything, so nothing gets written and the page shows the last
+     * run's «تمام» for a run that was killed at step 2. One line when the run starts and one when
+     * it stops is enough to tell those apart: a begin with no end after it is a run that was cut
+     * off, and that is what the page can say.
+     */
+    data class RunStart(val at: Long, val loop: Int, val event: String)
+
+    /**
+     * The first line of a run. The event name is last, because it can hold spaces.
+     *
+            "blame=${when (blame) { true -> "1"; false -> "0"; null -> "-" }}",
+     * t= comes first and acct= is carried, the same shape the attempt lines use. The report's day filter
+     * reads a line's first field as t= and groups by acct=, so a marker written any other way lands in
+     * «lines before today» and in the unnamed account block - which is exactly what happened while these
+     * markers were only ever written by tests.
+     */
+    fun beginLine(at: Long, event: String, loop: Int, acct: String = ""): String =
+        "t=$at run=begin at=$at loop=$loop acct=${clean(acct)} event=${clean(event)}"
+
+    /** The last line of a run: which run ended, when, and why. */
+    fun endLine(at: Long, why: String, acct: String = ""): String =
+        "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}"
+
+    /**
+     * The game left the front and the run is waiting, not failing.
+     *
+     * One line when the wait starts and one when it ends, so a run that took longer than its steps
+     * should have can be read afterwards as the call it was. Without them a run that waited three
+     * minutes and a run whose steps were slow read the same, and the step gets the blame for a phone
+     * call. A blank foreground reading writes nothing: "the app cannot tell" is not "he left".
+     */
+    fun pauseLine(at: Long, app: String, step: String): String =
+        "run=pause at=$at app=${clean(app)} step=${clean(step)}"
+
+    /** The game is back: how long it was away, and which step starts its clock again. */
+    fun resumeLine(at: Long, afterMs: Long, step: String): String =
+        "run=resume at=$at after=$afterMs step=${clean(step)}"
+
+    /** Queues the start of a wait. Same queue and same file as every other line. */
+    fun paused(context: Context, at: Long, app: String, step: String): Boolean =
+        append(context, pauseLine(at, app, step))
+
+    /** Queues the end of a wait. */
+    fun resumed(context: Context, at: Long, afterMs: Long, step: String): Boolean =
+        append(context, resumeLine(at, afterMs, step))
+
+    /**
+     * A press that landed somewhere other than the control it was aimed at.
+     *
+     * The box is the control's own, in capture pixels, and the share is how much of the screen moved -
+     * together they are what a re-cut needs, and what tells a wrong picture apart from a page opening.
+     * [popup] is "yes", "no" or "unknown": on this game the accessibility tree carries no text, so
+     * "unknown" is the honest answer most of the time, and it is written rather than guessed at.
+     */
+    fun pressElsewhereLine(
+        at: Long,
+        event: String,
+        step: String,
+        box: String,
+        share: Float,
+        popup: String
+    ): String = "t=$at press=elsewhere event=${clean(event)} step=${clean(step)} " +
+        "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)}"
+
+    /**
+     * A seam in the ledger: where a run began, where it ended, or where one was found to have been killed.
+     *
+     * Without these the last forty lines are forty attempts with nothing saying which run they belong to,
+     * so "the run before this one stopped at step 3" cannot be read out of the file at all.
+     */
+    fun boundaryLine(
+        at: Long,
+        runId: String,
+        kind: String,
+        event: String,
+        step: String,
+        note: String,
+        acct: String = ""
+    ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)} " +
+        "event=${clean(event)} step=${clean(step)} note=${clean(note)}"
+
+    /** Queues a seam. Same queue and same file as every other line. */
+    fun boundary(
+        context: Context,
+        at: Long,
+        runId: String,
+        kind: String,
+        event: String,
+        step: String,
+        note: String,
+        acct: String = ""
+    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note, acct))
+
+    /** The three kinds of seam. */
+    const val BOUNDARY_START = "start"
+    /**
+     * Which verdict ended a stage wait, and how many frames hinted at a change before it.
+     *
+     * One line per event end, because the question it answers is "why did this event finish" and a second
+     * line would be another thing to read. by=list is the events list really being back, by=moved is a
+     * stage that advanced without returning to it, by=timeout is the not-sure exit that never counts as a
+     * failure. hints is what makes the old "something moved" behaviour countable rather than gone.
+     */
+    /**
+     * One line per event end, carrying how many presses the event actually made.
+     *
+     * The press count is what tells a finished event from one that walked through without touching
+     * anything, and it was only readable in log.txt. With it on a ledger line, the day report can count a
+     * line's zero-press events without opening anything else.
+     */
+    /**
+     * How much of the app's own picture was on the screen when a step timed out.
+     *
+     * One line per timeout, written before anything is blamed. Zero hits is the screen saying it is not the
+     * game's own, and that is a different fact from "the step was not there" - the first must never bench a row.
+     * `best` is the highest score any known picture reached, or - when none was measured.
+     */
+    fun censusLine(
+        at: Long,
+        event: String,
+        step: String,
+        hits: Int,
+        best: Double,
+        seen: String = ""
+    ): String {
+        val score = if (best.isNaN() || best < 0.0) "-" else String.format(Locale.US, "%.2f", best)
+        val what = if (seen.isBlank()) "" else " seen=${clean(seen)}"
+        return "t=$at census=$hits best=$score event=${clean(event)} step=${clean(step)}$what"
+    }
+
+    /** Queues that line. */
+    fun census(
+        context: Context,
+        at: Long,
+        event: String,
+        step: String,
+        hits: Int,
+        best: Double,
+        seen: String = ""
+    ): Boolean = append(context, censusLine(at, event, step, hits, best, seen))
+
+    /**
+     * What a press did to the region its control sat in.
+     *
+     * One line per press, with the word this build could prove: «changed» when the region moved past
+     * [MatchThreshold.EFFECT], «unchanged» when the window ran out, «unchecked» when the step declared no
+     * effect at all or the frame could not be read. Unchecked is not a pass - a bare button tap is not a
+     * claim about what happened next - and a day of unchecked steps must not read as a day of good ones.
+     *
+     * `delta` is the measured difference, or - when nothing was measured. The line has no `outcome=`, so
+     * AttemptHistory ignores it: a press's effect is not an attempt at finding a picture, and counting it as
+     * one would put an unreadable word into a threshold's history.
+     */
+    fun effectLine(at: Long, event: String, step: String, effect: String, delta: Double, waited: Long): String {
+        val measured = if (delta.isNaN() || delta < 0.0) "-" else String.format(Locale.US, "%.2f", delta)
+        return "t=$at effect=${clean(effect)} event=${clean(event)} step=${clean(step)} " +
+            "delta=$measured waited=$waited"
+    }
+
+    /** Queues that line. */
+    fun effect(
+        context: Context,
+        at: Long,
+        event: String,
+        step: String,
+        effect: String,
+        delta: Double,
+        waited: Long
+    ): Boolean = append(context, effectLine(at, event, step, effect, delta, waited))
+
+    fun eventDoneLine(at: Long, event: String, presses: Int, done: Boolean): String =
+        "t=$at event=done id=${clean(event)} presses=$presses done=$done"
+
+    /** Queues that line. Same queue and same file as every other. */
+    fun eventDone(context: Context, at: Long, event: String, presses: Int, done: Boolean): Boolean =
+        append(context, eventDoneLine(at, event, presses, done))
+
+    fun stageLine(at: Long, event: String, by: String, hints: Int): String =
+        "stage=closed at=$at event=${clean(event)} by=${clean(by)} hints=$hints"
+
+    /** Queues that line. Same queue and same file as every other. */
+    fun stageClosed(context: Context, at: Long, event: String, by: String, hints: Int): Boolean =
+        append(context, stageLine(at, event, by, hints))
+
+    const val BOUNDARY_END = "end"
+    const val BOUNDARY_KILLED = "killed"
+
+    /**
+     * A frame the run lost because the phone was short of memory.
+     *
+     * Written into the same file as the presses so that a run which later fails has this in its record:
+     * a step that missed while frames were being skipped for want of memory is not a step that broke, and
+     * the row must not be read as one.
+     */
+    fun memoryLine(at: Long, why: String): String = "run=memory at=$at why=${clean(why)}"
+
+    /** Queues that line. Same queue and same file as every other. */
+    fun memoryShort(context: Context, at: Long, why: String): Boolean =
+        append(context, memoryLine(at, why))
+
+    /**
+     * How old the frame was when the press left, in milliseconds.
+     *
+     * On a cool phone this is 30 to 80ms; after ten minutes of play on a hot one it is 300 to 600ms, and a
+     * press on a frame that old lands where the control used to be. Written per press rather than per
+     * attempt, because it is the press that pays for it.
+     *
+     * The two numbers are named apart on purpose: [at] is the monotonic clock the press happened on, and
+     * frameAge is how old the picture was when it left. A bare "age" beside a timestamp read as the same
+     * number twice.
+     */
+    fun pressAgeLine(at: Long, step: String, frameAgeMs: Long): String =
+        "press=age at=$at step=${clean(step)} frameAge=$frameAgeMs"
+
+    /** Queues the frame age of one press. */
+    fun pressAge(context: Context, at: Long, step: String, frameAgeMs: Long): Boolean =
+        append(context, pressAgeLine(at, step, frameAgeMs))
+
+    /** Queues that line. Same queue and same file as every other. */
+    fun pressElsewhere(
+        context: Context,
+        at: Long,
+        event: String,
+        step: String,
+        box: String,
+        share: Float,
+        popup: String
+    ): Boolean = append(context, pressElsewhereLine(at, event, step, box, share, popup))
+
+    /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
+    fun begin(context: Context, at: Long, event: String, loop: Int, acct: String = ""): Boolean =
+        append(context, beginLine(at, event, loop, acct))
+
+    /** Queues the end of a run. Every stop path that closes a run writes one. */
+    fun end(context: Context, at: Long, why: String, acct: String = ""): Boolean =
+        append(context, endLine(at, why, acct))
+
+    /**
+     * The newest run that began and never ended, or null when the last thing in the ledger is an
+     * end (or there is nothing to read).
+     *
+     * Read backwards and stop at the first marker of either kind: attempts between the two are
+     * skipped, so a run's own attempts can never be mistaken for its ending.
+     */
+    fun unfinished(context: Context): RunStart? {
+        for (line in read(context, OPEN_SCAN).asReversed()) {
+            // The kind is no longer the first field: t= is, so the whole line is looked at.
+            if (line.contains("run=end ")) return null
+            if (line.contains("run=begin ")) {
+                // t= first on new lines, at= on the ones written before the shape changed: both are the
+                // same instant, and a reader that only knew one would call every old run unfinished.
+                val at = field(line, "t")?.toLongOrNull()
+                    ?: field(line, "at")?.toLongOrNull() ?: return null
+                val loop = field(line, "loop")?.toIntOrNull() ?: 0
+                return RunStart(at = at, loop = loop, event = field(line, "event").orEmpty())
+            }
+        }
+        return null
+    }
+
+    /** One field of a ledger line. The value runs to the next `key=` or the end of the line. */
+    private fun field(line: String, key: String): String? {
+        val start = line.indexOf(" $key=")
+        if (start < 0) return null
+        val from = start + key.length + 2
+        val rest = line.substring(from)
+        val end = Regex(" [a-z]+=").find(rest)?.range?.first ?: return rest
+        return rest.substring(0, end)
+    }
+
+    /** How far back a run's start is looked for: a run writes an end, so this is a wide margin. */
+    private const val OPEN_SCAN = 600
+
+    /** One thread for the file work, so the capture thread never waits on a disk. */
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "run-ledger").apply { isDaemon = true }
+    }
+
+    /** Lines written since the last trim, and how many are queued: both cheap, both atomic. */
+    private val written = java.util.concurrent.atomic.AtomicInteger(-1)
+    private val queued = java.util.concurrent.atomic.AtomicInteger(0)
+
+    /**
+     * Queues one line. Returns immediately: the write happens on the ledger's own thread.
+     *
+     * It used to write on the caller's thread and read the whole file back on every append to
+     * decide whether to trim - on the thread taking frames, once per attempt. The line count is
+     * remembered now and the file is only read when that count says the limit was crossed. A full
+     * queue drops the line rather than growing without bound; a diagnostic ledger is worth less
+     * than a frame.
+     */
+    fun append(context: Context, text: String): Boolean {
+        if (queued.get() > MAX_QUEUED) return false
+        val app = context.applicationContext
+        val line = text.replace('\n', ' ') + "\n"
+        queued.incrementAndGet()
+        try {
+            worker.execute {
+                try {
+                    write(app, line)
+                } finally {
+                    queued.decrementAndGet()
+                }
+            }
+            return true
+        } catch (e: Exception) {
+            queued.decrementAndGet()
+            return false
+        }
+    }
+
+    private fun write(context: Context, line: String) {
+        val target = file(context)
+        try {
+            synchronized(lock) {
+                FileOutputStream(target, true).use { out ->
+                    out.write(line.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
+                if (written.get() < 0) written.set(countLines(target))
+                val now = written.incrementAndGet()
+                if (now > KEEP) {
+                    trim(target)
+                    written.set(KEEP / 2)
+                }
+            }
+        } catch (e: Exception) {
+            // A ledger that cannot be written is a missing diagnostic, not a failed run.
+        }
+    }
+
+    private fun countLines(target: File): Int = try {
+        if (!target.isFile) 0 else target.readLines().size
+    } catch (e: Exception) {
+        0
+    }
+
+    /** How many lines are waiting to be written, for tests and for the status page. */
+    fun pending(): Int = queued.get()
+
+    /** The last [limit] lines, oldest first. For reading back what happened, never for a decision. */
+    fun read(context: Context, limit: Int = 200): List<String> = try {
+        val target = file(context)
+        if (!target.isFile) emptyList() else target.readLines().takeLast(limit.coerceAtLeast(1))
+    } catch (e: Exception) {
+        emptyList()
+    }
+
+    /** Keeps the newest half once the file is too long, in one write. */
+    private fun trim(target: File) {
+        val lines = try {
+            target.readLines()
+        } catch (e: Exception) {
+            return
+        }
+        if (lines.size <= KEEP) return
+        val kept = lines.takeLast(KEEP / 2)
+        try {
+            target.writeJsonAtomicRaw(kept.joinToString("\n", postfix = "\n"))
+        } catch (e: Exception) {
+            // A ledger that cannot be trimmed is still a ledger; the next attempt tries again.
+        }
+    }
+
+    private fun File.writeJsonAtomicRaw(text: String) {
+        val tmp = File(parentFile, "${name}.${System.nanoTime()}.tmp")
+        tmp.writeText(text)
+        if (!tmp.renameTo(this)) {
+            tmp.delete()
+            writeText(text)
+        }
+    }
+
+    private fun round(value: Double): String = String.format(java.util.Locale.US, "%.3f", value)
+
+    /**
+     * A name he typed can hold anything; a line with a newline in it is not one line.
+     *
+     * `=` goes too: every reader splits a line on `key=value`, and a name holding one would make the rest
+     * of the line look like a different field - an account he called «حساب =١» would swallow the fields
+     * after it. A dash in the name is worth less than a line that still reads.
+     */
+    private fun clean(value: String): String =
+        value.replace('\n', ' ').replace('\r', ' ').replace('=', '-').trim()
+}
