@@ -1097,6 +1097,11 @@ class FlowRunner(
                 (lastScreenWidth * screenScale).toInt(),
                 (lastScreenHeight * screenScale).toInt()
             )
+            // A confirm word that was on screen beside other clickables: the gate refused it on
+            // purpose, and the log says so rather than letting a stopped run look like a mystery.
+            if (popup == null && PopupGate.blockedConfirm.isNotEmpty()) {
+                log("شفت «${PopupGate.blockedConfirm}» ومعاها زراير تانية — مش هدوس عليها")
+            }
             if (popup != null) {
                 val (px, py) = PopupGate.centreOf(popup)
                 // The same gate a step's tap goes through: the minimum gap, the per-minute budget

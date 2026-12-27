@@ -66,9 +66,9 @@ class PopupGateTest {
         assertNull(PopupGate.find(listOf(node("إغلاق", clickable = false)), w, h))
         assertNull(PopupGate.find(listOf(node("متابعة")), w, h))
         assertNull(PopupGate.find(listOf(node("")), w, h))
-        assertTrue(PopupGate.isDismissWord("  SKIP "))
-        assertTrue(PopupGate.isDismissWord("×"))
-        assertFalse(PopupGate.isDismissWord("متابعة"))
+        assertTrue(PopupGate.isCloseWord("  SKIP "))
+        assertTrue(PopupGate.isCloseWord("×"))
+        assertFalse(PopupGate.isCloseWord("متابعة"))
     }
 
     @Test
@@ -97,5 +97,38 @@ class PopupGateTest {
         PopupGate.reset()
         assertTrue(PopupGate.canDismiss())
         assertEquals(0, PopupGate.dismissals)
+    }
+    @Test
+    fun aConfirmWordOnItsOwnScreenIsDismissed() {
+        // One clickable thing on the whole screen and it says «تم»: a reward alert with one way out.
+        val confirm = node("تم")
+        val found = PopupGate.find(listOf(confirm, node("مكافأتك جاهزة", clickable = false)), w, h)
+        assertTrue(found === confirm)
+    }
+
+    @Test
+    fun aConfirmWordBesideAnotherButtonIsNeverPressed() {
+        // A dialog with a choice is a decision, and the decision is his.
+        val confirm = node("تم", left = 400)
+        val other = node("إلغاء", left = 600)
+        assertNull(PopupGate.find(listOf(confirm, other), w, h))
+        assertEquals("تم", PopupGate.blockedConfirm)
+    }
+
+    @Test
+    fun goingBackIsNotADismissal() {
+        // «رجوع» leaves the screen the run is working on, and on a stage the game holds it can walk
+        // out of the stage. It is not a close word and it is not a confirm word.
+        assertFalse(PopupGate.isCloseWord("رجوع"))
+        assertFalse(PopupGate.isConfirmWord("رجوع"))
+        assertNull(PopupGate.find(listOf(node("رجوع")), w, h))
+    }
+
+    @Test
+    fun aCloseWordStillWinsOverAConfirmOnTheSameScreen() {
+        // The close is unambiguous, so it is taken even when a confirm is beside it.
+        val close = node("إغلاق", left = 400)
+        val confirm = node("تم", left = 600)
+        assertTrue(PopupGate.find(listOf(close, confirm), w, h) === close)
     }
 }

@@ -11,7 +11,8 @@ import com.fishbot.capture.TreeSnapshot
  *
  * This is deliberately narrow, because a wrong tap here is worse than a stopped run:
  *
- *  - the node must be clickable, and its words must be one of the dismiss words below;
+ *  - the node must be clickable, and its words must be one of the close words below, or a confirm
+ *    word on a screen where it is the only clickable thing;
  *  - it must be exactly one such node. Two candidates is an ambiguous screen, and an ambiguous
  *    screen is not dismissed by guessing - the run waits, which is what it did before;
  *  - it must be small: a quarter of the screen at most in either direction. A big "close" is a
@@ -25,12 +26,32 @@ object PopupGate {
     /** The most dismissals one run will do. Past this, the screen is the popup, not a step. */
     const val MAX_DISMISSALS = 20
 
-    /** Words that mean "go away", in the two languages the app speaks. */
-    private val WORDS = listOf(
+    /**
+     * Words that mean "go away", in the two languages the app speaks.
+     *
+     * «رجوع» is not one of them and will not be again. It is a navigation, not a dismissal: pressing
+     * it leaves the screen the run is working on, and on a stage the mustFinish rule says holds the
+     * game it can walk out of the stage entirely. A button that leaves is worse than a popup that
+     * stays, so it is deleted rather than moved.
+     */
+    private val CLOSE_WORDS = listOf(
         "x", "×", "✕", "✖",
         "close", "skip", "dismiss", "no thanks", "not now", "later", "cancel",
         "إغلاق", "اغلاق", "غلق", "تخطي", "تخطى", "تخطّي", "تخط", "ليس الآن", "لاحقا",
-        "لاحقاً", "لا شكرا", "لا، شكرا", "رجوع", "تم"
+        "لاحقاً", "لا شكرا", "لا، شكرا"
+    )
+
+    /**
+     * Words that mean "yes, do it": the standard Arabic confirm, and the handful of equivalents.
+     *
+     * «تم» is the confirm on a purchase sheet as well as on a reward claim, so it cannot be treated
+     * as a dismissal - that is how a run once bought entries with his gems. It is accepted only when
+     * it is the only clickable node on the whole screen: a single-button alert ("your reward is
+     * ready - تم") is a screen with one way out, and a dialog offering a choice is never touched,
+     * because a dialog with a choice is a decision and the decision is his.
+     */
+    private val CONFIRM_WORDS = listOf(
+        "تم", "موافق", "حسنا", "حسناً", "ok", "okay", "confirm"
     )
 
     /** How big a dismiss button may be, as a fraction of the screen. */
@@ -52,6 +73,16 @@ object PopupGate {
 
     /** The Latin half of the same list, matched on word boundaries. */
     private val PURCHASE_LATIN = Regex("(?<![a-z])(buy|purchase|recharge|get more|top up)(?![a-z])")
+
+    /**
+     * The confirm word that was on screen but not alone, or empty.
+     *
+     * Set by [find] and cleared at the start of every look, so a caller that gets null can say in its
+     * log what it refused to press instead of leaving the run to stop with no explanation.
+     */
+    @Volatile
+    var blockedConfirm: String = ""
+        private set
 
     /** How many dismissals this run has done, and when the last one landed. */
     @Volatile
@@ -78,22 +109,44 @@ object PopupGate {
      * it the way the tap gate's clearance cannot be skipped.
      */
     fun find(nodes: List<TreeSnapshot.Node>, screenWidth: Int, screenHeight: Int): TreeSnapshot.Node? {
+        blockedConfirm = ""
         if (screenWidth <= 0 || screenHeight <= 0) return null
         if (purchaseOffered(nodes)) return null
-        val candidates = nodes.filter { n ->
+        val small = nodes.filter { n ->
             n.clickable &&
                 n.width in 1..(screenWidth * MAX_FRACTION).toInt() &&
-                n.height in 1..(screenHeight * MAX_FRACTION).toInt() &&
-                isDismissWord(n.text)
+                n.height in 1..(screenHeight * MAX_FRACTION).toInt()
         }
-        return candidates.singleOrNull()
+        // A close word first, and it has to be the only one: two candidates is an ambiguous screen,
+        // and an ambiguous screen is not dismissed by guessing.
+        val closes = small.filter { isCloseWord(it.text) }
+        if (closes.size == 1) return closes[0]
+        if (closes.size > 1) return null
+        // Then a confirm, and only on a screen with exactly one clickable thing on it. A confirm
+        // beside anything else is a choice, and a choice is his to make.
+        val confirms = small.filter { isConfirmWord(it.text) }
+        if (confirms.size != 1) return null
+        val clickables = nodes.count { it.clickable }
+        if (clickables != 1) {
+            // Said out loud for the log: a stopped run should say it saw a confirm it would not take.
+            blockedConfirm = confirms[0].text.trim()
+            return null
+        }
+        return confirms[0]
     }
 
-    /** True when the node's words mean "close" and nothing else. */
-    fun isDismissWord(text: String): Boolean {
+    /** True when the node's words mean "go away" and nothing else. */
+    fun isCloseWord(text: String): Boolean {
         val t = text.trim().lowercase()
         if (t.isEmpty()) return false
-        return WORDS.any { w -> t == w }
+        return CLOSE_WORDS.any { w -> t == w }
+    }
+
+    /** True when the node's words are a confirm - the word that agrees to something. */
+    fun isConfirmWord(text: String): Boolean {
+        val t = text.trim().lowercase()
+        if (t.isEmpty()) return false
+        return CONFIRM_WORDS.any { w -> t == w }
     }
 
     /**
