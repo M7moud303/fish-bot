@@ -109,23 +109,26 @@ class FlowRunner(
      * default is the chain, which lives in the body so it can read the label and record the route.
      */
     private val find: (TemplateMatcher.Screen, Bitmap, Bitmap?, Double) -> Match? = { screen, template, mask, threshold ->
-        // The tolerant match tries the anchor and then its centre, so a badge that changed on a
-        // corner of what he pressed cannot lose the step.
-        TemplateMatcher.findTolerant(
-            screen, template, threshold, mask, priorFx, priorFy, expectedScaleForLook,
-            // A winner whose colour is wrong is no winner: the brightness score cannot tell a red
-            // item from a green one of the same brightness, and the tap that follows would land on
-            // the wrong one. The ticket guard is not on this path, on purpose: its asymmetry is the
-            // other way round, and a colour veto must never be able to clear a grey match.
-            colourMin = MatchThreshold.CHROMA,
-            // The guessed sizes are the expensive half of the search. The step's own size and the
-            // size the app knows are tried on every look, so this can only find a step later, never
-            // press the wrong one.
-            fullSearch = fullSearchForLook,
+        // The search itself lives in RunnerSearch so that the exact call a run makes - the colour
+        // floor, the anchor the ambiguity gate decides with, the step's expected size - can be
+        // driven by a test. Inlined here it could only be covered by building a runner, so nothing
+        // caught the runner ceasing to ask for the gate.
+        RunnerSearch.find(
+            screen = screen,
+            template = template,
+            mask = mask,
+            threshold = threshold,
+            priorFx = priorFx,
+            priorFy = priorFy,
+            expectedScale = expectedScaleForLook,
             // Not a schedule: this is the position the ambiguity gate reads when two controls look
             // the same, so it is passed on every look and used only when there are two.
             anchorFx = anchorFx,
-            anchorFy = anchorFy
+            anchorFy = anchorFy,
+            // The guessed sizes are the expensive half of the search. The step's own size and the
+            // size the app knows are tried on every look, so this can only find a step later, never
+            // press the wrong one.
+            fullSearch = fullSearchForLook
         )
     }
 ) {
