@@ -1407,7 +1407,7 @@ class CaptureService : Service() {
             endMode()
             return
         }
-        feed(live, bmp)
+        feed(live, bmp, frameAt, sample)
     }
 
     /** One frame to a live runner, and its own words back to the page. */
