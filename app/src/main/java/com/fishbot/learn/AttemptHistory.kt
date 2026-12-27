@@ -53,9 +53,22 @@ object AttemptHistory {
          * instead of "this step is bad", and it is the difference between a report that explains a
          * run and one that only lists it.
          */
-        val fps: Double = -1.0
+        val fps: Double = -1.0,
+        /** The colour separation the gate accepted this hit on, or -1 when it did not decide it. */
+        val colour: Double = -1.0
     ) {
-        val found: Boolean get() = outcome == HIT
+        /**
+         * A hit is the word itself or the word with a route after it: found, found:exact,
+         * found:scaled, found:text, found:colour62.
+         *
+         * It used to be the bare word, so every routed hit - every hit the app has recorded since the
+         * search learned to say which route found it - was read as a word this reader had not been
+         * taught, and an unread word is not counted as evidence. A step that only ever matched through
+         * a route therefore looked like a step that had never matched at all. The test below is the one
+         * that would have caught it.
+         */
+        val found: Boolean get() = outcome == HIT || outcome.startsWith("$HIT:")
+
 
         /** A word this reader knows to be a failure, as opposed to one it has never seen. */
         val missed: Boolean get() = outcome in MISSES
@@ -113,7 +126,8 @@ object AttemptHistory {
             threshold = fields["threshold"]?.toDoubleOrNull() ?: 0.0,
             outcome = outcome,
             waitedMs = fields["waited"]?.toLongOrNull() ?: 0L,
-            fps = fields["fps"]?.toDoubleOrNull() ?: -1.0
+            fps = fields["fps"]?.toDoubleOrNull() ?: -1.0,
+            colour = fields["colour"]?.toDoubleOrNull() ?: -1.0
         )
     }
 

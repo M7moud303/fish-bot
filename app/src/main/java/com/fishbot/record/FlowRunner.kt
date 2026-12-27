@@ -41,7 +41,12 @@ class FlowRunner(
      * Told about every attempt at a step, found or not: the score, the best score elsewhere, the
      * size that found it, the wait and what came of it. Nothing in the run reads the answer.
      */
-    private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String, frames: Int, how: String) -> Unit)? = null,
+    /**
+     * One attempt, as it happened. [colour] is the separation the ambiguity gate accepted a hit on, or
+     * -1 when the gate did not decide it - its own field rather than a suffix on [outcome], because a
+     * suffix does not survive a change of wording and this number is read, not parsed.
+     */
+    private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String, frames: Int, how: String, colour: Double) -> Unit)? = null,
     /**
      * Told the frame a step failed on, with the best placement that was on it: where the control
      * probably is, what it scored, and the frame itself. It is handed over rather than kept because
@@ -1355,7 +1360,7 @@ class FlowRunner(
                 } else {
                     "found:$lastRoute"
                 },
-                stepFrames, howOf(step)
+                stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
             )
             // Where the finger goes: his own spot inside the button when the step carries one, and a
             // little noise around it, so a press is not the same pixel to the float on every run.
@@ -1457,7 +1462,7 @@ class FlowRunner(
                                 atTap -> "tap-changed-where-tapped"
                                 else -> "tap-changed-elsewhere"
                             },
-                            stepFrames, howOf(step)
+                            stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                         )
                         when {
                             diff.ok -> unchangedTaps = 0
@@ -1577,7 +1582,7 @@ class FlowRunner(
                             TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL -> "rejected:ambiguous"
                             else -> "timeout"
                         },
-                        stepFrames, howOf(step)
+                        stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                     )
                     // Ten failures on one step of one event is not missing experience: with the record
                     // this step now keeps, a step still failing after ten rounds is a defect in the
@@ -1643,7 +1648,7 @@ class FlowRunner(
                     // nor a miss, and the ledger has to be able to say which steps a run skipped.
                     onAttempt?.invoke(
                         event.id, step.id, stepRetries + 1, null, step.threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt), "skipped", stepFrames, howOf(step)
+                        StepClock.elapsed(nowMs, stepStartedAt), "skipped", stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                     )
                     log("عدّيت ${step.id} — مش موجودة")
                     status = "${event.name} • عدّيت الخطوة ${StopWhy.stepNumber(stepIndex)}"

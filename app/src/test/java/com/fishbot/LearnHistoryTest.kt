@@ -90,8 +90,8 @@ class LearnHistoryTest {
             found(score = 0.95),
             found(score = 0.88),
             found(score = 0.91),
-            RunLedger.line(1L, "rowpath:event-1", "s1", 3, Match(1, 2, 3, 4, 0.79, 0.2, 1f), 0.86, 800, "timeout"),
-            RunLedger.line(1L, "rowpath:event-1", "s1", 4, Match(1, 2, 3, 4, 0.71, 0.2, 1f), 0.86, 800, "timeout")
+            RunLedger.line(1L, "rowpath:event-1", "s1", 3, Match(x = 1, y = 2, width = 3, height = 4, score = 0.79, runnerUp = 0.2, templateScale = 1f), 0.86, 800, "timeout"),
+            RunLedger.line(1L, "rowpath:event-1", "s1", 4, Match(x = 1, y = 2, width = 3, height = 4, score = 0.71, runnerUp = 0.2, templateScale = 1f), 0.86, 800, "timeout")
         ).joinToString("\n")
         val health = AttemptHistory.healthOf(AttemptHistory.parseAll(text))["s1"]!!
         assertEquals(3, health.hits)
@@ -109,5 +109,32 @@ class LearnHistoryTest {
         assertEquals(0, health.misses)
         assertEquals(2, health.unscored)
         assertEquals(0.0, health.bestMiss, 1e-9)
+    }
+
+    @Test
+    fun aHitFoundByARouteIsStillAHit() {
+        // The outcome word has carried the route since the search learned to say which one found it,
+        // and a reader that compared whole words counted every routed hit as a word it had not been
+        // taught - so a step that only ever matched through a route looked like one that had never
+        // matched at all, and its hits were never counted as evidence.
+        val routed = AttemptHistory.parse(found().replace("outcome=found", "outcome=found:exact"))!!
+        assertTrue("found:exact is a hit", routed.found)
+        assertFalse("and it is not a miss", routed.missed)
+        val colour = AttemptHistory.parse(found().replace("outcome=found", "outcome=found:colour62"))!!
+        assertTrue("found:colour62 is a hit too", colour.found)
+    }
+
+    @Test
+    fun theColourSeparationIsItsOwnField() {
+        // The number the ambiguity gate accepted a hit on is read from its own field, not from the
+        // outcome word: a suffix does not survive a change of wording, a field does.
+        val line = found().replace("outcome=found", "outcome=found:colour62") + " colour=62"
+        val attempt = AttemptHistory.parse(line)!!
+        assertTrue(attempt.found)
+        assertEquals(62.0, attempt.colour, 1e-9)
+        assertEquals(
+            "a line with no colour field says so rather than guessing",
+            -1.0, AttemptHistory.parse(found())!!.colour, 1e-9
+        )
     }
 }
