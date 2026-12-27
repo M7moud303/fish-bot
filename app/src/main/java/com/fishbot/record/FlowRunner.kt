@@ -400,6 +400,22 @@ class FlowRunner(
      * One function so the two places that read it cannot drift, and so a step with no measured budget -
      * which is every step taught before this existed - behaves exactly as it did.
      */
+    /**
+     * His own press inside the matched box, in screen pixels, or null when the step cannot say.
+     *
+     * Clamped to the box that was found rather than trusted: a fraction is only meaningful relative to
+     * the picture, and a wrong one must never aim a press outside the control the matcher actually found.
+     */
+    private fun aimedPoint(match: Match, step: FlowStep): Pair<Float, Float>? {
+        if (step.pressFx < 0f || step.pressFy < 0f) return null
+        if (lastRoute == "text" || lastRoute.isEmpty()) return null
+        if (match.width <= 0 || match.height <= 0) return null
+        val s = if (screenScale > 0f) screenScale else 1f
+        val cx = (match.x + step.pressFx * match.width).coerceIn(match.x.toFloat(), (match.x + match.width).toFloat())
+        val cy = (match.y + step.pressFy * match.height).coerceIn(match.y.toFloat(), (match.y + match.height).toFloat())
+        return (cx * s) to (cy * s)
+    }
+
     private fun budgetOf(step: FlowStep): Long =
         if (step.waitMs > 0L) step.waitMs else step.timeoutMs
 
@@ -1535,7 +1551,13 @@ class FlowRunner(
             }
             // Where the finger goes: his own spot inside the button when the step carries one, and a
             // little noise around it, so a press is not the same pixel to the float on every run.
-            val (x, y) = TouchPoint.inside(match, step, screenScale)
+            // Where the finger goes. A step taught with the press recorded as a fraction of its picture
+            // uses that, clamped inside the box that was actually found, because the picture is not
+            // centred on the point he pressed - the centre can be a hundred pixels of water away from
+            // the fish. The text route and the centre-crop fallback keep the centre: the stored fraction
+            // describes the whole picture and does not transfer to a box that came from somewhere else.
+            val aimed = aimedPoint(match, step)
+            val (x, y) = aimed ?: TouchPoint.inside(match, step, screenScale)
             status = "${event.name} • ${step.id}"
             when (step.action) {
                 StepAction.WAIT -> {

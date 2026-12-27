@@ -63,6 +63,19 @@ data class FlowStep(
      */
     val waitMs: Long = 0L,
     /**
+     * Where inside the stored picture he actually pressed, as fractions of its width and height, or -1
+     * when the step was taught before this was recorded.
+     *
+     * The picture is not centred on the point he pressed: the crop is a window around the tap clamped at
+     * the frame edge, and the anchor replaces the window with the bounding box of the still cells, which
+     * can sit anywhere inside it. So the centre of the picture can be up to about 110 screen pixels from
+     * where his finger was - he pressed the fish and the art that stayed still was the water beside it.
+     * A fraction is the only thing that transfers: the stored pixels are in the teach frame's units and
+     * the run frame is a different size.
+     */
+    val pressFx: Float = -1f,
+    val pressFy: Float = -1f,
+    /**
      * How many times the block this step opens is to be run, or 0 when the step opens no block.
      *
      * A beaten stage is not re-fought tap by tap: it is swept in two taps, so a taught path needs a
@@ -330,6 +343,10 @@ object FlowLoader {
             // Bounded like every other number read from a file: a budget of an hour is a typo, not a
             // decision, and 0 keeps the step on its taught timeout.
             waitMs = step.optLong("waitMs", 0L).coerceIn(0L, 120_000L),
+            // Clamped to the picture: a fraction outside it would aim a press outside the box that was
+            // found, and the runner clamps again at the point of use.
+            pressFx = step.optDouble("pressFx", -1.0).toFloat().coerceIn(-1f, 1f),
+            pressFy = step.optDouble("pressFy", -1.0).toFloat().coerceIn(-1f, 1f),
             stable = step.optDouble("stable", 0.0).toFloat(),
             // The block a sweep runs again. Read here as well as in the row's own reader, so a path
             // loaded from the flow file and one loaded from a row mean the same thing.
