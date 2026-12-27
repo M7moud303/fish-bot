@@ -1513,7 +1513,7 @@ class CaptureService : Service() {
         // for, and the rule lives on the mode, not on the row.
         val runs = farmRuleFor(isRow, entry?.runs)
         if (runs != null) {
-            startFarm(title, play, runs, entry)
+            startFarm(title, play, runs, entry, row)
             return
         }
         modeRunner = buildModeRunner(play) {
@@ -1530,7 +1530,13 @@ class CaptureService : Service() {
      * waits for the game to be back at the entry screen before the next one. Nothing here skips to
      * the entry screen, and nothing stops at the end of the fight: a round is the run he taught.
      */
-    private fun startFarm(title: String, play: FlowEvent, rule: RunsRule, entry: ModeEntry?) {
+    private fun startFarm(
+        title: String,
+        play: FlowEvent,
+        rule: RunsRule,
+        entry: ModeEntry?,
+        row: EventRow? = null
+    ) {
         val entryPicture = play.entry?.let { FlowLoader.openImage(this, it) }
         if (entryPicture == null) {
             // Every decision in the loop is read from this picture: "the game is offering it again" and
@@ -1542,7 +1548,7 @@ class CaptureService : Service() {
             endMode()
             return
         }
-        val usedUp = usedUpPathOf(entry)?.let { FlowLoader.openImage(this, it) }
+        val usedUp = usedUpPathOf(row, entry)?.let { FlowLoader.openImage(this, it) }
         val loop = Farm(title, play, rule, entryPicture, usedUp, entry?.pathEvent)
         loop.startedAt = SystemClock.elapsedRealtime()
         farm = loop
@@ -1570,7 +1576,7 @@ class CaptureService : Service() {
         modeRunner = null
         loop.settling = true
         loop.settleUntil = SystemClock.elapsedRealtime() + loop.rule.settleMs
-        ModeRun.report("خلصت لفة ${loop.runsDone} — بستنى اللعبة ترجع")
+        ModeRun.report("خلصت لفة ${loop.runsDone} — بستنى اللعبة ترجع لشاشة الحدث")
         log("farm: run ${loop.runsDone} done, settling for ${loop.rule.settleMs}ms")
     }
 
@@ -1606,8 +1612,8 @@ class CaptureService : Service() {
         val purchaseSeen = purchaseOnScreen()
         val deadlinePassed = SystemClock.elapsedRealtime() >= loop.settleUntil
         if (!stillOffered && !usedUpSeen && !purchaseSeen && !deadlinePassed) {
-            status = "${loop.title} • بستنى اللعبة ترجع"
-            ModeRun.report("بستنى اللعبة ترجع")
+            status = "${loop.title} • بستنى اللعبة ترجع لشاشة الحدث"
+            ModeRun.report("بستنى اللعبة ترجع لشاشة الحدث")
             return
         }
         val verdict = RepeatRule.next(
@@ -1631,7 +1637,7 @@ class CaptureService : Service() {
                 // the mode instead of stopping. The walk presses taught steps on a screen the bot did not
                 // expect, which is bounded by the step's own threshold, the dead-tap ladder and the ticket
                 // guard; one extra walk is cheap next to the rest of his attempts.
-                if (verdict.why == StopWhy.NOT_BACK && !loop.reentered) {
+                if (verdict.why == StopWhy.END_UNKNOWN && !loop.reentered) {
                     val back = loop.path
                     if (back != null) {
                         loop.reentered = true
@@ -1684,7 +1690,7 @@ class CaptureService : Service() {
      * [ModeEntry.drainedFrame] belongs to the teaching track; this is the one place it is spelled,
      * so a rename is one line here.
      */
-    private fun usedUpPathOf(entry: ModeEntry?): String? = entry?.drainedFrame
+    private fun usedUpPathOf(row: EventRow?, entry: ModeEntry?): String? = usedUpPath(row, entry)
 
     /**
      * The tree in hand is fresh and is the game's - the same condition the runner refuses to act
@@ -1922,3 +1928,13 @@ class CaptureService : Service() {
  * to be listed under a farming mode must not start farming because of where it is listed.
  */
 internal fun farmRuleFor(isRow: Boolean, rule: RunsRule?): RunsRule? = if (isRow) null else rule
+
+/**
+ * The picture that says the game is out of attempts: the row's own, or the catalogue mode's.
+ *
+ * A row could never end a farm as «المحاولات خلصت», because the used-up picture only ever lived on a catalogue
+ * mode - so every row farm ended with «اللعبة مش رجعت», which is the app admitting it does not know why the game
+ * stopped. A row now carries its own, and the row's wins: it was taught for that row, on that row's screen.
+ */
+internal fun usedUpPath(row: EventRow?, entry: ModeEntry?): String? =
+    row?.drainedFrame?.takeIf { it.isNotBlank() } ?: entry?.drainedFrame

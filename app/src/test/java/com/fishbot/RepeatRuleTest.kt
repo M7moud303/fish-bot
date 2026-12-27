@@ -54,21 +54,21 @@ class RepeatRuleTest {
             1, rule, stillOffered = false, usedUpSeen = false, purchaseSeen = false,
             elapsedMs = 60_000L, timedOut = false
         )
-        assertEquals(Repeat.Stop(StopWhy.NOT_BACK), onARewardScreen)
+        assertEquals(Repeat.Stop(StopWhy.END_UNKNOWN), onARewardScreen)
         assertFalse("and it does not tell him his attempts are gone", onARewardScreen == Repeat.Stop(StopWhy.ATTEMPTS_GONE))
     }
 
     @Test
     fun aSettleThatRanOutWithNoEntryPictureIsTheSameAnswer() {
         assertEquals(
-            Repeat.Stop(StopWhy.NOT_BACK),
+            Repeat.Stop(StopWhy.END_UNKNOWN),
             RepeatRule.next(0, rule, stillOffered = false, usedUpSeen = false, purchaseSeen = false,
                 elapsedMs = 0L, timedOut = true)
         )
-        assertFalse("which still does not bench the row", StopWhy.NOT_BACK.blamesTheEvent)
+        assertFalse("which still does not bench the row", StopWhy.END_UNKNOWN.blamesTheEvent)
         assertTrue(
             "and it tells him to open the mode himself",
-            StopWhy.NOT_BACK.next.contains("بإيدك")
+            StopWhy.END_UNKNOWN.next.contains("بإيدك")
         )
     }
 
@@ -91,7 +91,7 @@ class RepeatRuleTest {
     fun noFarmEndingBlamesTheEvent() {
         val endings = listOf(
             StopWhy.ATTEMPTS_GONE, StopWhy.SAFETY_CEILING, StopWhy.FARM_BUDGET, StopWhy.PURCHASE_OFFER,
-            StopWhy.NOT_BACK
+            StopWhy.END_UNKNOWN
         )
         endings.forEach { why -> assertFalse("$why must not bench the row", why.blamesTheEvent) }
         assertFalse("and no ending is a step timeout in disguise", endings.contains(StopWhy.STEP_TIMEOUT))

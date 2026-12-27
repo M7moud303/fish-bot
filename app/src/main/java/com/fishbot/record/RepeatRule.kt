@@ -74,7 +74,7 @@ object RepeatRule {
      * "The entry picture is not there" is true in two very different situations: the game went to a
      * reward or a results screen after the run, and the entry picture never loaded at all. Neither means
      * he is out of attempts, and saying so would be a fact about his game that the app does not have. So
-     * only the used-up picture ends a farm as finished; the entry picture being absent is [StopWhy.NOT_BACK],
+     * only the used-up picture ends a farm as finished; the entry picture being absent is [StopWhy.END_UNKNOWN],
      * and the caller's answer to it is to walk back to the mode's screen once, not to stop.
      *
      * Every stop here is the app finishing what it was asked to do or the game refusing - never the
@@ -98,11 +98,11 @@ object RepeatRule {
         if (elapsedMs >= rule.budgetMs) return Repeat.Stop(StopWhy.FARM_BUDGET)
         if (runsDone >= rule.ceilingUsed()) return Repeat.Stop(StopWhy.SAFETY_CEILING)
         if (usedUpSeen) return Repeat.Stop(StopWhy.ATTEMPTS_GONE)
-        if (timedOut && !stillOffered) return Repeat.Stop(StopWhy.NOT_BACK)
+        if (timedOut && !stillOffered) return Repeat.Stop(StopWhy.END_UNKNOWN)
         if (stillOffered) return Repeat.Again(runsDone + 1)
         // Nothing above held: the screen said something and the entry picture is not on it. That is the
         // same answer as a timed-out settle - the game is not where the loop can start from - and it is
         // deliberately not Again, so a loop that cannot read a screen can never spin on it.
-        return Repeat.Stop(StopWhy.NOT_BACK)
+        return Repeat.Stop(StopWhy.END_UNKNOWN)
     }
 }

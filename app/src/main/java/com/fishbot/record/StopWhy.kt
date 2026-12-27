@@ -68,7 +68,16 @@ enum class StopWhy(
      * loop looks for is not on it. The other reading, "he is out of attempts", is a claim about his game
      * that the screen has not made. It says nothing about the event, so it blames nothing.
      */
-    NOT_BACK("اللعبة مش رجعت لشاشة الوضع", "افتح الوضع بإيدك وشغّل تاني", false),
+    /**
+     * The farm waited, and the game never came back to the screen it starts from.
+     *
+     * This used to be the same ending as [ATTEMPTS_GONE] - «المحاولات خلصت» - and it fired at the end of every
+     * farm, including the ones that worked. That told him the app knew why the game stopped when all it knew was
+     * that it could not see the screen it wanted. The two proofs are kept apart now: the used-up picture is the
+     * game saying no, and this is the app saying it does not know where the game went. It names no reason, and it
+     * does not bench the row.
+     */
+    END_UNKNOWN("اللعبة مش رجعت لشاشة الحدث", "افتحها بإيدك وشوف واقفة فين، وشغّله تاني", false),
     /**
      * The step did not appear in the time it was given, and it had already been measured as slow.
      *

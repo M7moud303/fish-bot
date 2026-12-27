@@ -62,7 +62,15 @@ data class EventRow(
     /** Why that run stopped, in his words, or empty when it finished. */
     val lastRunWhy: String = "",
     /** What the last run stopped on, in his words, or empty when the last run was fine. */
-    val stopNote: String = ""
+    val stopNote: String = "",
+    /**
+     * The picture that says the game has no attempts left for this row, or null when he has not given one.
+     *
+     * The same proof a catalogue mode has had all along, on the row he taught himself: without it every row farm
+     * could only end with «اللعبة مش رجعت», which is the app saying it does not know why the game stopped. With
+     * it, a row ends with «المحاولات خلصت» when the game said so, and with the other ending when it did not.
+     */
+    val drainedFrame: String? = null
 ) {
     // Taught means a step the bot can actually see: a recovered draft has steps with no pictures,
     // and running one would press nothing while the log called it a success.
@@ -272,6 +280,40 @@ object EventRows {
      * that one first, so a row that only lives there is still a row: reading only the account
      * folder made it look like it did not exist, and a rename then wrote an empty stub over it.
      */
+    /**
+     * Keeps the picture that says the game is out of attempts for this row, and points the row at it.
+     *
+     * The same shape as a catalogue mode's: the picture is copied next to the row's own file, so a row taught on
+     * one phone and carried to another still has it, and the key is written by the same merge every other row
+     * writer uses - a teach, a switch or a note keeps every key it does not name.
+     *
+     * Returns the path it wrote, or null when the copy or the write failed. A null here is not a failed farm: the
+     * loop falls back to the ending that says it does not know why the game stopped, which is what it had before.
+     */
+    fun saveDrainedFrame(
+        context: Context,
+        rowId: String,
+        source: File,
+        accountId: String = AccountStore.active(context)
+    ): String? {
+        val target = File(rowFile(context, rowId, accountId).parentFile, "$rowId-drained.png")
+        val copied = try {
+            target.parentFile?.mkdirs()
+            source.copyTo(target, overwrite = true)
+            target.length() > 0L
+        } catch (e: Exception) {
+            false
+        }
+        if (!copied) {
+            target.delete()
+            return null
+        }
+        val json = JSONObject()
+            .put("id", rowId)
+            .put("drainedFrame", target.absolutePath)
+        return if (write(context, rowId, json, accountId)) target.absolutePath else null
+    }
+
     private fun rowFile(context: Context, rowId: String, accountId: String): File {
         val shared = File(SharedStore.windowDir(context), "$rowId.json")
         return if (shared.isFile) shared else File(dir(context, accountId), "$rowId.json")
@@ -1293,6 +1335,7 @@ object EventRows {
             playNotes = notes(json.optJSONArray("play")),
             updatedAt = json.optLong("updatedAt", 0L),
             stopNote = stopNote(json),
+            drainedFrame = json.optString("drainedFrame").takeIf { it.isNotBlank() },
             lastRunAt = last?.at ?: 0L,
             lastRunMs = last?.ms ?: 0L,
             lastRunDone = last?.done ?: 0,
