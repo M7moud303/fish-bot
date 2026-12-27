@@ -814,6 +814,57 @@ class FlowRunner(
      * One look at the screen: the queue says which of the events it holds are actually there, and
      * the run takes them in the order it gave. Nothing else decides what plays.
      */
+    /**
+     * Closes one popup if the screen has one, and says whether it did.
+     *
+     * The same body that used to sit after the phase dispatch, with one difference that matters: it now
+     * runs in DISCOVER too, where the run presses nothing else at all. A game's daily-reward, welcome-back
+     * or ad popup arrives exactly when the game opens, which is when a run is discovering - and without
+     * this the run waited out its budget on a screen it could have cleared in one tap.
+     *
+     * Nothing here is attributed to an event or a step when there is none: the line names the popup, not
+     * a step the run was never on.
+     */
+    private fun dismissPopupIfAny(
+        nowMs: Long,
+        screen: Bitmap,
+        /** The frame's own tap: the gate and the dispatch both live in onFrame, so it is handed in. */
+        tap: (Float, Float) -> Boolean
+    ): Boolean {
+        if (!PopupGate.canDismiss() || !treeUsable()) return false
+        val nodes = com.fishbot.capture.TreeSnapshot.nodes
+        // A sheet that asks for money is not a popup to dismiss. «تم» on it is the confirm, and a run
+        // that pressed it bought the next entry with his gems. The gate refuses such a screen too; this
+        // is where the refusal becomes a stop with a reason he can act on, instead of a run that waits
+        // for a step that will never come.
+        if (PopupGate.purchaseOffered(nodes)) {
+            abort(StopWhy.PURCHASE_OFFER)
+            return true
+        }
+        // Node bounds are screen pixels and the frame is the screen divided by screenScale, so the gate
+        // is given the screen: with the frame's own size the "quarter of the screen" cap came out at an
+        // eighth, and a wide «لاحقا» was never dismissed.
+        val popup = PopupGate.find(
+            nodes,
+            (lastScreenWidth * screenScale).toInt(),
+            (lastScreenHeight * screenScale).toInt()
+        ) ?: return false
+        val (px, py) = PopupGate.centreOf(popup)
+        // The same gate a step's tap goes through: the minimum gap, the per-minute budget and the
+        // dispatch stamp. Twenty dismissals back to back at a 200ms frame gap were invisible to the
+        // dead-tap watchdog and to the budget, and the frame the next step was read against still had
+        // the popup in it.
+        if (!(TapGate.allow(nowMs, repeatStep = true) && tap(px, py))) return false
+        rememberTouch(screen)
+        PopupGate.landed(nowMs)
+        // The step's clock restarts, so the dismissal cannot be read as a step that timed out. With no
+        // step in front there is nothing to restart and nothing to blame.
+        stepStartedAt = nowMs
+        status = "قفلت نافذة (${PopupGate.dismissals})"
+        log("قفلت نافذة: ${popup.text.trim()}")
+        return true
+    }
+
     private fun discover(screen: Bitmap, now: Long) {
         lastScanAt = now
         // The scan's answer is a pure function of the frame and the taught pictures, so an unchanged
@@ -1295,6 +1346,20 @@ class FlowRunner(
             status = "${directEvent.name} • بداية"
             log("ببدأ ${directEvent.name}")
         }
+        // A popup is not a step, and a run that scans under one never sees what is behind it. This used
+        // to run after the phase dispatch, so DISCOVER and RESCAN returned before it: a daily-reward or
+        // welcome-back popup - which appears exactly when the game opens - meant no entry matched, the
+        // scan was retried every fifteen seconds, and the run spent its budget saying «مفيش أحداث ظاهرة».
+        //
+        // It runs here, before the dispatch, for every phase that presses: DISCOVER only scans, so a
+        // dismissal there cannot be mistaken for a step. awaitingSelection and awaitingStageEnd keep
+        // their exclusion - in those a tap means something else.
+        if (!awaitingSelection && !awaitingStageEnd && dismissPopupIfAny(nowMs, screen, tap)) {
+            // The scan that found nothing was taken while the popup covered the screen, so the next
+            // frame scans again instead of waiting out the idle interval.
+            if (phase == Phase.DISCOVER) lastScanAt = 0L
+            return
+        }
         when (phase) {
             Phase.DISCOVER -> {
                 discover(screen, nowMs)
@@ -1330,45 +1395,8 @@ class FlowRunner(
             }
             awaitingSelection = false
         }
-        // A popup is not a step. Before matching, one small clickable close or skip node is
-        // dismissed, the touch and the time are remembered, and the step clock restarts so the
-        // dismissal cannot be read as a step that timed out. Never in DISCOVER, awaitingStageEnd or
-        // awaitingSelection - those are the states where a tap means something else, and this
-        // returns before them above.
-        if (PopupGate.canDismiss() && treeUsable()) {
-            val nodes = com.fishbot.capture.TreeSnapshot.nodes
-            // A sheet that asks for money is not a popup to dismiss. «تم» on it is the confirm, and
-            // a run that pressed it bought the next entry with his gems. The gate refuses such a
-            // screen too; this is where the refusal becomes a stop with a reason he can act on,
-            // instead of a run that waits for a step that will never come.
-            if (PopupGate.purchaseOffered(nodes)) {
-                abort(StopWhy.PURCHASE_OFFER)
-                return
-            }
-            // Node bounds are screen pixels and the frame is the screen divided by screenScale, so
-            // the gate is given the screen: with the frame's own size the "quarter of the screen"
-            // cap came out at an eighth, and a wide «لاحقا» was never dismissed.
-            val popup = PopupGate.find(
-                nodes,
-                (lastScreenWidth * screenScale).toInt(),
-                (lastScreenHeight * screenScale).toInt()
-            )
-            if (popup != null) {
-                val (px, py) = PopupGate.centreOf(popup)
-                // The same gate a step's tap goes through: the minimum gap, the per-minute budget
-                // and the dispatch stamp. Twenty dismissals back to back at a 200ms frame gap were
-                // invisible to the dead-tap watchdog and to the budget, and the frame the next step
-                // was read against still had the popup in it.
-                if (TapGate.allow(nowMs, repeatStep = true) && tap(px, py)) {
-                    rememberTouch(screen)
-                    PopupGate.landed(nowMs)
-                    stepStartedAt = nowMs
-                    status = "قفلت نافذة (${PopupGate.dismissals})"
-                    log("قفلت نافذة: ${popup.text.trim()}")
-                    return
-                }
-            }
-        }
+        // The dismissal itself runs before the phase dispatch now: see above, where a popup on the
+        // screen during DISCOVER is the difference between closing it and waiting ten minutes.
         var step = step() ?: run { finishEvent(event); return }
         // A step recovered from a cut-off teach has no picture: it cannot be matched, so the run
         // passes over it rather than counting it as a failure and benching the row.
