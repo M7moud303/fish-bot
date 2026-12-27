@@ -664,10 +664,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // paragraph came out on top of each other in the top third. Nothing floats now: the name is
         // the band's, and the sentence is the first thing in the page like every other caption.
         title("ما يراه البوت")
-        root.addView(sub(
-            "هذه قراءة فقط: لا تسجيل ولا لمس. افتح اللعبة، ثم المركز الشخصي، " +
-                "ثم ارجع إلى هنا وتحقق من ظهور النص"
-        ))
+        // The instruction that used to sit here - go to the game, then the profile, then come back
+        // and check that text appears - is gone: there is no text to check for, and the line under
+        // «النص» says so. Asking him to look for something that cannot appear is worse than saying
+        // nothing at all.
         val snap = TreeSnapshot
         val age = if (snap.takenAt == 0L) "لسه مفيش قراءة" else {
             val seconds = ((System.currentTimeMillis() - snap.takenAt) / 1000).coerceAtLeast(0)
