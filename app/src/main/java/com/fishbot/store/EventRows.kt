@@ -293,7 +293,9 @@ object EventRows {
                         id = id,
                         name = name,
                         benched = EventStore.isBenched(context, id),
-                        lastRunAt = last?.at ?: 0L,
+                        // Same order as the row's own: the stats first, the LastRun object second.
+                        lastRunAt = (json.optJSONObject("stats")?.optLong("lastRunAt", 0L) ?: 0L)
+                            .takeIf { it > 0L } ?: (last?.at ?: 0L),
                         lastRunMs = last?.ms ?: 0L,
                         lastRunDone = last?.done ?: 0,
                         lastRunOf = last?.of ?: 0,
@@ -1626,7 +1628,12 @@ object EventRows {
             drainedFrame = json.optString("drainedFrame").takeIf { it.isNotBlank() },
             // The same clamps a mode's block goes through, so a hand edit cannot make a row farm for a night.
             runs = ModeCatalogue.runsRule(json.optJSONObject("runs")),
-            lastRunAt = last?.at ?: 0L,
+            // Two sources for one field, in this order: the stats the store writes on every run,
+            // then the LastRun object when there is one. Nothing constructs LastRun yet, so reading
+            // it alone made "never ran" the permanent state of every row he owns - the stats time is
+            // the one that is actually written today.
+            lastRunAt = (json.optJSONObject("stats")?.optLong("lastRunAt", 0L) ?: 0L).takeIf { it > 0L }
+                ?: (last?.at ?: 0L),
             lastRunMs = last?.ms ?: 0L,
             lastRunDone = last?.done ?: 0,
             lastRunOf = last?.of ?: 0,

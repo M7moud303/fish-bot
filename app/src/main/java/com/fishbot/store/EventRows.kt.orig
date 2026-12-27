@@ -917,7 +917,7 @@ object EventRows {
         }
         if (!found) return false
         val value = fallback.name.lowercase()
-        return change(context, rowId, accountId, create = false) { doc ->
+        val changed = change(context, rowId, accountId, create = false) { doc ->
             val side = doc.optJSONArray(kind) ?: return@change
             for (i in 0 until side.length()) {
                 val o = side.optJSONObject(i) ?: continue
@@ -927,6 +927,10 @@ object EventRows {
                 return@change
             }
         }
+        // He changed how the step behaves, so the next run is a rehearsal: the change is his, but
+        // what the app does with it has not been watched yet.
+        if (changed) runCatching { EventStore.markVerify(context, rowId) }
+        return changed
     }
 
     /**
