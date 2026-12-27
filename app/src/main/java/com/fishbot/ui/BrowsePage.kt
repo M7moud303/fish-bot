@@ -98,10 +98,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             // The list has to scroll clear of the foot fog: the fog's own height, the navigation
             // inset it sits on, and 12dp of air. A permanent fog over the last row is the same
             // mistake as content starting inside the title band.
+            // The fog's own height plus the inset it sits on plus 12dp of air: the last row can
+            // always be scrolled clear of the edge and read.
+            val navInset = rootWindowInsets?.systemWindowInsets?.bottom ?: 0
             setPadding(
                 dp(16), top, dp(16),
-                dp(com.fishbot.ui.PageBands.FOOT_DP) +
-                    (rootWindowInsets?.systemWindowInsets?.bottom ?: 0) + dp(12)
+                com.fishbot.ui.PageBands.footEdgePx(context, navInset) + navInset + dp(12)
             )
         }
         scroll.addView(root)
@@ -676,6 +678,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // still floated over the content the page draws underneath it - «ما يراه البوت» and the
         // paragraph came out on top of each other in the top third. Nothing floats now: the name is
         // the band's, and the sentence is the first thing in the page like every other caption.
+        // The band is drawn over the content, not behind it, so content that sits inside its dense
+        // core is invisible, not faded. The list starts below the band's full height, which is what
+        // 303 had and what he read without complaint.
+        root.addView(android.view.View(context), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageBands.TOP_DP * resources.displayMetrics.density).toInt()
+        ))
         title("ما يراه البوت")
         // The instruction that used to sit here - go to the game, then the profile, then come back
         // and check that text appears - is gone: there is no text to check for, and the line under

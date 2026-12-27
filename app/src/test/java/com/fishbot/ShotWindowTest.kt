@@ -788,8 +788,17 @@ class ShotWindowTest {
         shot(root, "browse-tree.png")
         // And the bottom of the list, so the last picture row can be seen clear of the foot fog.
         findScroll(root)?.let { sv ->
-            sv.scrollTo(0, 100000)
-            sv.fullScroll(android.view.View.FOCUS_DOWN)
+            // Robolectric does not lay the child out at its content height, so the scroll went
+            // nowhere. Measure the column unconstrained, then scroll by what is actually below.
+            val child = sv.getChildAt(0)
+            // The scroll's own content width, not the screen's: measuring at the full width made the
+            // column wider than its viewport and shifted every row's labels in the frame.
+            val contentWidth = (sv.width - sv.paddingLeft - sv.paddingRight).coerceAtLeast(1)
+            child.measure(
+                View.MeasureSpec.makeMeasureSpec(contentWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            sv.scrollTo(0, (child.measuredHeight - sv.height).coerceAtLeast(0))
             root.measure(
                 View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)

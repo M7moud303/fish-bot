@@ -410,6 +410,15 @@ object PageBands {
      * has always been: this darkness sits over rows that are already near-black.
      */
     const val FOOT_DP = 88
+
+    /**
+     * The foot fog's height as an edge rather than a slab: the navigation inset plus 24dp.
+     *
+     * «الحافه السفليه انت حرفيا واكل نص الشاشه»: 88dp of fog over a scrolling list is a band the last
+     * row can never be brought out from under. An edge is a short fade over the bar and nothing more.
+     */
+    fun footEdgePx(context: android.content.Context, navInsetPx: Int = 0): Int =
+        navInsetPx + (24 * context.resources.displayMetrics.density).toInt()
     const val FOOT_SCRIM = 0xCC000000.toInt()
 
     fun footFog(context: Context): View = View(context).apply {

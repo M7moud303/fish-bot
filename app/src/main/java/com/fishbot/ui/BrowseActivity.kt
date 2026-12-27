@@ -95,9 +95,11 @@ class BrowseActivity : Activity(), PageHost {
             live = backdrop
             elevation = 0f
         }
+        // An edge, not a slab: the navigation inset plus 24dp of fade, so a row can always be
+        // scrolled out from under it.
         frame.content.addView(footBand, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.FOOT_DP * d).toInt()
+            com.fishbot.ui.PageBands.footEdgePx(this)
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // Set before the page renders, so the first name on the bar is the level's own.
         p.bandTitle = { words -> bandTitle.text = words }
