@@ -150,6 +150,11 @@ object LedgerShare {
         head.appendLine(
             "runs begun " + began + " · ended " + ended + " · cut off " + killed
         )
+        // The press count, read back. The runner writes one event=done line per event with presses= on
+        // it precisely so this file can answer «did that event actually do anything» without opening
+        // log.txt: a line that ended with no press is not a success, and a day of them is a day of the
+        // app walking through his events and touching nothing.
+        head.appendLine(eventPresses(todayLines))
         head.appendLine(captureHealth(todayLines))
 
         val tail = StringBuilder()
@@ -289,6 +294,22 @@ object LedgerShare {
         if (fps.isEmpty()) return "capture —"
         val spent = if (cost.isEmpty()) "—" else spread(cost)
         return "capture " + spread(fps) + " fps · " + screen.ifBlank { "—" } + " · cost " + spent + " ms"
+    }
+
+    /**
+     * How many events ended today, and how many of those pressed nothing.
+     *
+     * Read from the `event=done` lines the runner writes, each carrying its own `presses=`. A day with
+     * no such lines is written as a dash, never as zeros: the field only exists on builds that write
+     * it, and «zero-press 0» on a ledger that cannot say would be a measurement that was never taken.
+     *
+     * Pure, so it is tested without a phone.
+     */
+    fun eventPresses(lines: List<String>): String {
+        val done = lines.filter { field(it, "event=") == "done" }
+        if (done.isEmpty()) return "events —"
+        val zero = done.count { field(it, "presses=")?.toIntOrNull() == 0 }
+        return "events " + done.size + " · pressed " + (done.size - zero) + " · zero-press " + zero
     }
 
     /** One field of a line by its key, or null when the line does not carry it. */

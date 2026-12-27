@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.fishbot.record.LedgerShare
 import com.fishbot.record.RunLedger
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -69,6 +70,29 @@ class ReportSectionsTest {
             text.contains("the ticket guard did not clear this press")
         )
         assertTrue("and the header counts both", text.contains("log lines 2") && text.contains("safety lines 1"))
+    }
+
+    @Test
+    fun anEventThatEndedWithNoPressIsCountedInTheHeader() {
+        // The runner writes presses= on every event=done line; without this count a day of events that
+        // ended having touched nothing reads exactly like a day of good ones.
+        val lines = listOf(
+            "t=1 event=done id=row-1 presses=4 done=true",
+            "t=2 event=done id=row-2 presses=0 done=false",
+            "t=3 event=done id=row-3 presses=0 done=false",
+            "t=4 event=rowpath:event-1 step=s1 attempt=1 outcome=found score=0.9"
+        )
+        assertEquals(
+            "events 3 · pressed 1 · zero-press 2",
+            LedgerShare.eventPresses(lines)
+        )
+    }
+
+    @Test
+    fun aLedgerWithoutEventLinesSaysDashRatherThanZero() {
+        // Older builds write no event=done lines at all, and an attempt line is not one.
+        assertEquals("events —", LedgerShare.eventPresses(listOf("t=1 step=s1 outcome=found")))
+        assertEquals("events —", LedgerShare.eventPresses(emptyList()))
     }
 
     @Test
