@@ -73,6 +73,63 @@ object RunLedger {
         ).joinToString(" ")
     }
 
+    /**
+     * A run that started and has not ended.
+     *
+     * A low-memory kill, an OEM cleaner, a force-stop, a reboot, or accessibility being taken away
+     * all end a run without throwing anything, so nothing gets written and the page shows the last
+     * run's «تمام» for a run that was killed at step 2. One line when the run starts and one when
+     * it stops is enough to tell those apart: a begin with no end after it is a run that was cut
+     * off, and that is what the page can say.
+     */
+    data class RunStart(val at: Long, val loop: Int, val event: String)
+
+    /** The first line of a run. The event name is last, because it can hold spaces. */
+    fun beginLine(at: Long, event: String, loop: Int): String =
+        "run=begin at=$at loop=$loop event=${clean(event)}"
+
+    /** The last line of a run: which run ended, when, and why. */
+    fun endLine(at: Long, why: String): String = "run=end at=$at why=${clean(why)}"
+
+    /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
+    fun begin(context: Context, at: Long, event: String, loop: Int): Boolean =
+        append(context, beginLine(at, event, loop))
+
+    /** Queues the end of a run. Every stop path that closes a run writes one. */
+    fun end(context: Context, at: Long, why: String): Boolean = append(context, endLine(at, why))
+
+    /**
+     * The newest run that began and never ended, or null when the last thing in the ledger is an
+     * end (or there is nothing to read).
+     *
+     * Read backwards and stop at the first marker of either kind: attempts between the two are
+     * skipped, so a run's own attempts can never be mistaken for its ending.
+     */
+    fun unfinished(context: Context): RunStart? {
+        for (line in read(context, OPEN_SCAN).asReversed()) {
+            if (line.startsWith("run=end ")) return null
+            if (line.startsWith("run=begin ")) {
+                val at = field(line, "at")?.toLongOrNull() ?: return null
+                val loop = field(line, "loop")?.toIntOrNull() ?: 0
+                return RunStart(at = at, loop = loop, event = field(line, "event").orEmpty())
+            }
+        }
+        return null
+    }
+
+    /** One field of a ledger line. The value runs to the next `key=` or the end of the line. */
+    private fun field(line: String, key: String): String? {
+        val start = line.indexOf(" $key=")
+        if (start < 0) return null
+        val from = start + key.length + 2
+        val rest = line.substring(from)
+        val end = Regex(" [a-z]+=").find(rest)?.range?.first ?: return rest
+        return rest.substring(0, end)
+    }
+
+    /** How far back a run's start is looked for: a run writes an end, so this is a wide margin. */
+    private const val OPEN_SCAN = 600
+
     /** One thread for the file work, so the capture thread never waits on a disk. */
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "run-ledger").apply { isDaemon = true }
