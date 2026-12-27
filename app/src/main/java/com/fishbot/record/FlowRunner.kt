@@ -453,6 +453,16 @@ class FlowRunner(
         return (cx * s) to (cy * s)
     }
 
+    /**
+     * Where he is in the run, by position: «خطوة 7 من 20».
+     *
+     * The status used to name the step's id, which is a file-shaped string he has never seen and cannot
+     * act on - and it told him nothing about how far through a forty-step run he was. The ordinal comes
+     * from StopWhy.stepNumber, so it is the same convention the stop lines already use.
+     */
+    private fun stepLabel(event: FlowEvent, index: Int = stepIndex): String =
+        "خطوة ${StopWhy.stepNumber(index)} من ${event.steps.size}"
+
     private fun budgetOf(step: FlowStep): Long =
         if (step.waitMs > 0L) step.waitMs else step.timeoutMs
 
@@ -1501,7 +1511,7 @@ class FlowRunner(
         val image = step.image
         if (image == null) {
             if (StepClock.expired(nowMs, stepStartedAt, budgetOf(step))) advanceStep()
-            status = "${event.name} • ${step.id}"
+            status = "${event.name} • ${stepLabel(event)}"
             return
         }
 
@@ -1581,7 +1591,7 @@ class FlowRunner(
                         StepClock.elapsed(nowMs, stepStartedAt), "skipped-late",
                         stepFrames, howOf(step)
                     )
-                    status = "${event.name} • ${step.id} (الفريم قديم — بستنى واحد جديد)"
+                    status = "${event.name} • ${stepLabel(event)} (الفريم قديم — بستنى واحد جديد)"
                     return
                 }
             }
@@ -1591,7 +1601,7 @@ class FlowRunner(
                     StepClock.elapsed(nowMs, stepStartedAt), RunLedger.HELD_RESYNC,
                     stepFrames, howOf(step)
                 )
-                status = "${event.name} • ${step.id} (بستنى الشاشة تستقر)"
+                status = "${event.name} • ${stepLabel(event)} (بستنى الشاشة تستقر)"
                 return
             }
             if (step.action == StepAction.TAP && !monitorOnly) {
@@ -1626,9 +1636,9 @@ class FlowRunner(
                         stepFrames, howOf(step)
                     )
                     status = if (moving) {
-                        "${event.name} • ${step.id} (بستنى الحتة تثبت)"
+                        "${event.name} • ${stepLabel(event)} (بستنى الحتة تثبت)"
                     } else {
-                        "${event.name} • ${step.id} (بستنى يتثبت)"
+                        "${event.name} • ${stepLabel(event)} (بستنى يتثبت)"
                     }
                     log(
                         (if (moving) "شفت ${step.id} والنتيجة عالية بس الحتة بتتحرك" else
@@ -1663,7 +1673,7 @@ class FlowRunner(
             // describes the whole picture and does not transfer to a box that came from somewhere else.
             val aimed = aimedPoint(match, step)
             val (x, y) = aimed ?: TouchPoint.inside(match, step, screenScale)
-            status = "${event.name} • ${step.id}"
+            status = "${event.name} • ${stepLabel(event)}"
             when (step.action) {
                 StepAction.WAIT -> {
                     log("شفت ${step.id} — بستنى")
@@ -1687,7 +1697,7 @@ class FlowRunner(
                     }
                     if (step.repeat) {
                         if (nowMs - lastTapAt < repeatGapMs) {
-                            status = "${event.name} • ${step.id} (مستني)"
+                            status = "${event.name} • ${stepLabel(event)} (مستني)"
                             return
                         }
                         repeatsThisStep++
@@ -1858,7 +1868,7 @@ class FlowRunner(
                     // comparison that did not happen is still a bitmap the capture thread cannot spare.
                     if (after != null && after !== screen) after.recycle()
                     if (!TapGate.allow(nowMs, repeatStep = step.repeat)) {
-                        status = "${event.name} • ${step.id} (مستني)"
+                        status = "${event.name} • ${stepLabel(event)} (مستني)"
                         return
                     }
                     if (frameAtMs > 0L) {
@@ -2035,7 +2045,7 @@ class FlowRunner(
                 }
             }
         }
-        status = "${event.name} • ${step.id}"
+        status = "${event.name} • ${stepLabel(event)}"
     }
 }
 
