@@ -734,6 +734,40 @@ class ShotWindowTest {
     }
 
     /** «اللي البوت شايفه»: the live frame and the reads, as the page builds them. */
+    /** Browse, the one page that is its own Activity: the same chrome, no frost behind it. */
+    @Test
+    fun theBrowseTree() {
+        val app = RuntimeEnvironment.getApplication()
+        if (AccountStore.count(app) == 0) AccountStore.add(app)
+        GameProfiles.load(app)
+        com.fishbot.ui.PageTransition.enabled = false
+        BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
+        val intent = android.content.Intent(app, com.fishbot.ui.BrowseActivity::class.java)
+            .putExtra(
+                com.fishbot.ui.BrowseActivity.EXTRA_LEVEL,
+                com.fishbot.ui.BrowseActivity.LEVEL_TREE
+            )
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        val controller = org.robolectric.Robolectric.buildActivity(
+            com.fishbot.ui.BrowseActivity::class.java, intent
+        )
+        val activity = controller.create().start().resume().get()
+        val root = activity.window.decorView
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+        )
+        root.layout(0, 0, 1080, 1920)
+        shot(root, "browse-tree.png")
+        activity.finish()
+    }
+
     @Test
     fun theBotViewPage() {
         val app = RuntimeEnvironment.getApplication()

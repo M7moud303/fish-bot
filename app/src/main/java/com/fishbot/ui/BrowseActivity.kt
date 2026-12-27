@@ -48,16 +48,31 @@ class BrowseActivity : Activity(), PageHost {
             LEVEL_TREE -> "الأحداث والأوضاع"
             else -> "التصفح"
         }
-        frame.content.addView(com.fishbot.ui.PageBands.top(this).apply {
-            source = p
-            elevation = 24f * d
+        // No band: this page wears the same system as the pages over home - the title floating
+        // centred on the back button's line, two fogs at the edges, and nothing across the top.
+        // It is its own screen, so there is no home behind it to frost; the field is the page's own.
+        fun dpf(v: Int) = (v * d).toInt()
+        frame.content.addView(android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+            )
+            isClickable = false
         }, android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(96)
         ).apply { gravity = android.view.Gravity.TOP })
-        frame.content.addView(com.fishbot.ui.PageBands.title(this, title).apply {
-            elevation = 26f * d
-        })
+        frame.content.addView(android.view.View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
+                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+            )
+            isClickable = false
+        }, android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(96)
+        ).apply { gravity = android.view.Gravity.BOTTOM })
+        // The title and the back button are the page's own: it draws one per level (الحسابات,
+        // الأحداث والأوضاع, the event's name), and drawing a second here put two titles and two
+        // chevrons on the same line. The Activity owns the two fogs above and nothing else.
         setContentView(frame)
         p.attach()
         PageTransition.rise(this)
