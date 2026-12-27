@@ -184,7 +184,7 @@ class SlabFace(
         // The light along the top edge, nothing at either corner: a curve, not a border.
         lit.shader = LinearGradient(
             rect.left, top, rect.right, top,
-            intArrayOf(0x00FFFFFF, 0x8CFFFFFF, 0x8CFFFFFF, 0x00FFFFFF),
+            intArrayOf(0x00FFFFFF, 0x8CFFFFFF.toInt(), 0x8CFFFFFF.toInt(), 0x00FFFFFF),
             floatArrayOf(0f, 0.3f, 0.7f, 1f),
             Shader.TileMode.CLAMP
         )
