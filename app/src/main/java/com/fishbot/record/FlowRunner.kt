@@ -314,6 +314,12 @@ class FlowRunner(
      */
     private var beforeTouch: Bitmap? = null
 
+    /** The step whose press armed the stage-end wait, so its picture can be looked for again. */
+    private var stageStep: FlowStep? = null
+
+    /** How many frames hinted that something moved while the stage was ending. Written on the line. */
+    private var stageHints = 0
+
     /** True when the event that is starting has not had its cover taken yet. */
     private var coverWanted = false
     private var unchangedTaps = 0
@@ -414,7 +420,7 @@ class FlowRunner(
      * How long the game is given to leave a stage's last screen after its last button is pressed.
      * A screen transition is not instant, and the frame rate under a capture is not a phone's.
      */
-    private val stageEndMs = 3_000L
+    private val stageEndMs = 15_000L
 
     /** How far outside the step's own picture a change still counts as that step's change. */
     private val tapRegionPad = 8f
@@ -1032,6 +1038,8 @@ class FlowRunner(
             // leaves that screen. Ending the event on the press marked a stage finished while the
             // game still held it, and the game refuses the next entry until it is let go.
             awaitingStageEnd = true
+            stageStep = event.steps.lastOrNull()
+            stageHints = 0
             stageEndAt = System.currentTimeMillis() + stageEndMs
             status = "${event.name} • آخر دوسة — بستنى المرحلة تقفل"
         } else {
@@ -1056,6 +1064,74 @@ class FlowRunner(
      * reading called a closed stage open and blamed a row that had behaved, and a small results
      * overlay closed. One predicate cannot answer both questions.
      */
+    /**
+     * Ends the stage wait and says on one line which verdict ended it.
+     *
+     * `stage=closed by=list` is the events list really being back; `by=moved` is a stage that advanced
+     * without going back to the list, and it is the one that replaces the old "something changed"
+     * verdict; `by=timeout` is the existing not-sure exit, which says so and never counts as a failure.
+     * `hints=N` is how many frames hinted at a change before the verdict, so the old behaviour is
+     * countable rather than gone without trace.
+     */
+    private fun closeStage(event: FlowEvent, by: String) {
+        awaitingStageEnd = false
+        stageStep = null
+        RunLedger.stageClosed(context, nowMsForLedger(), event.id, by, stageHints)
+        log(
+            when (by) {
+                "list" -> "المرحلة قفلت — قايمة الأحداث رجعت"
+                "moved" -> "المرحلة قفلت — الشاشة اتغيّرت والزرار مش مكانه"
+                // A stage that did not close and a screen that simply did not move look the same from
+                // one pair of frames, and a false failure streak benches a row that worked. So this is
+                // said and the event ends; it is not counted as a failure.
+                else -> "المرحلة مش متأكدة إنها قفلت — مش هحسبها فشل"
+            }
+        )
+        finishEvent(event)
+    }
+
+    /** The clock the ledger lines use, kept in one place so the line and the attempt lines agree. */
+    private fun nowMsForLedger(): Long = System.currentTimeMillis()
+
+    /**
+     * Whether the events list is back: this event's own entry picture, found on this frame.
+     *
+     * One search, not a scan. The list that comes back holds the event that was just played whenever it
+     * still has attempts, and a scan of every event here would cost more per frame than the whole step
+     * search - the run is trying to decide whether it may stop, not to find its next job.
+     */
+    private fun entryPictureOn(screen: Bitmap, event: FlowEvent): Boolean {
+        val entry = event.entry ?: return false
+        val reference = template(entry) ?: return false
+        return try {
+            look(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.STEP) != null
+        } catch (e: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Whether the control the last press was aimed at is no longer where it was pressed.
+     *
+     * The second half of the auto-advance verdict: a picture that has gone entirely, or one that is now
+     * somewhere else on the screen, is a control that is no longer under the finger. A picture still
+     * sitting where it was is a stage that has not moved on, whatever else on the screen is animating.
+     */
+    private fun pressedControlGone(screen: Bitmap): Boolean {
+        val step = stageStep ?: return false
+        val image = step.image ?: return false
+        val reference = template(image) ?: return false
+        val mask = step.mask?.let { template(it) }
+        val found = try {
+            look(TemplateMatcher.Screen(screen), reference, mask, MatchThreshold.STEP)
+        } catch (e: Throwable) {
+            return false
+        } ?: return true
+        val dx = (found.x + found.width / 2) - step.pressX
+        val dy = (found.y + found.height / 2) - step.pressY
+        return kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > MatchThreshold.settlePx(screen.width)
+    }
+
     private fun watchStageEnd(screen: Bitmap) {
         val event = current ?: run { awaitingStageEnd = false; return }
         val before = beforeTouch
@@ -1077,20 +1153,19 @@ class FlowRunner(
         }
         val changed = ScreenDiff.anyChange(before, after)
         if (after !== screen) after.recycle()
+        // A change is a hint, never the verdict. A fish stage does not hold still after the last press:
+        // the catch animation plays, coins fly, a counter rolls, a banner slides - and every one of those
+        // cleared the old floor, so the run declared the stage closed while the game still held it. The
+        // game then refused the NEXT entry, and the event that worked was not the one benched.
+        if (changed) stageHints++
         when {
-            changed -> {
-                awaitingStageEnd = false
-                log("آخر دوسة غيّرت الشاشة — المرحلة قفلت")
-                finishEvent(event)
-            }
-            System.currentTimeMillis() >= stageEndAt -> {
-                awaitingStageEnd = false
-                // A stage that did not close and a screen that simply did not move look the same
-                // from one pair of frames, and a false failure streak benches a row that worked.
-                // So this is said and the event ends; it is not counted as a failure.
-                log("المرحلة مش متأكدة إنها قفلت — مش هحسبها فشل")
-                finishEvent(event)
-            }
+            // Positive recognition: the events list is back, because this event's own entry picture is
+            // on screen again. That is the look DISCOVER already makes, not a second invention.
+            entryPictureOn(screen, event) -> closeStage(event, "list")
+            // A stage that auto-advances never returns to the list, so it needs its own two positives:
+            // the screen changed AND the control it pressed is no longer where it pressed it.
+            changed && pressedControlGone(screen) -> closeStage(event, "moved")
+            System.currentTimeMillis() >= stageEndAt -> closeStage(event, "timeout")
             else -> status = "${event.name} • بستنى المرحلة تقفل"
         }
     }

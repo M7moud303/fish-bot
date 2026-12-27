@@ -213,6 +213,21 @@ object RunLedger {
 
     /** The three kinds of seam. */
     const val BOUNDARY_START = "start"
+    /**
+     * Which verdict ended a stage wait, and how many frames hinted at a change before it.
+     *
+     * One line per event end, because the question it answers is "why did this event finish" and a second
+     * line would be another thing to read. by=list is the events list really being back, by=moved is a
+     * stage that advanced without returning to it, by=timeout is the not-sure exit that never counts as a
+     * failure. hints is what makes the old "something moved" behaviour countable rather than gone.
+     */
+    fun stageLine(at: Long, event: String, by: String, hints: Int): String =
+        "stage=closed at=$at event=${clean(event)} by=${clean(by)} hints=$hints"
+
+    /** Queues that line. Same queue and same file as every other. */
+    fun stageClosed(context: Context, at: Long, event: String, by: String, hints: Int): Boolean =
+        append(context, stageLine(at, event, by, hints))
+
     const val BOUNDARY_END = "end"
     const val BOUNDARY_KILLED = "killed"
 
