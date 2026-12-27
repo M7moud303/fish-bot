@@ -13,6 +13,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.fishbot.record.FlowStep
 import com.fishbot.record.StepAction
+import com.fishbot.record.StepFallback
 import com.fishbot.store.EventRow
 import com.iosfeel.IosTypography
 import java.io.File
@@ -406,6 +407,18 @@ class EventDetailPage(
             StepAction.FINISHED -> "خلص"
         }
         val bits = mutableListOf(what)
+        // What the run does when this step's picture is not on the screen. Every taught step is
+        // written with «تحاول تاني», which is the wrong answer for a dialog that only shows up on
+        // some days: there the step is either taught (and the run stops on the days it is absent) or
+        // deleted (and the run misses it on the days it is there). The row says which of the three
+        // it is, in his words, so the switch that changes it has something to sit next to.
+        bits.add(
+            when (step.fallback) {
+                StepFallback.STOP -> "لازم"
+                StepFallback.SKIP -> "لو مش لقتها تعدّي"
+                StepFallback.RETRY -> "تحاول تاني"
+            }
+        )
         if (step.repeat) bits.add("تتكرر")
         if (!note?.note.isNullOrBlank()) bits.add(note!!.note)
         return bits.joinToString(" · ")
