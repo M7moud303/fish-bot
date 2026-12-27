@@ -124,6 +124,19 @@ class FrostBand(
      * needs it, thinning to nothing at both ends of the band, so the band has no edge of its own -
      * the page shows through and the boundary is the blur fading out.
      */
+    /** One sample per dp row, so the ramp has no visible steps. */
+    private fun curveSamples(): Int =
+        (PageBands.RAMP_DP * resources.displayMetrics.density).toInt().coerceIn(8, 120) + 1
+
+    /**
+     * The band's strength at a fraction of its length: «من ٠ل ١٠ دا من ١٠٠%ل٥٠% و من ١٠ل ٢٠ دا من
+     * ٥٠% ل ٢٥% و من ٢٠ل ٣٠ دا من ٢٥%ل٠%» - halving every third of the band, then straight to nothing.
+     */
+    private fun curveAt(f: Float): Float {
+        val x = f.coerceIn(0f, 1f) * 3f          // thirds of the band, because RAMP_DP is 30
+        return if (x <= 2f) Math.pow(0.5, x.toDouble()).toFloat() else (0.25f * (3f - x)).coerceAtLeast(0f)
+    }
+
     private fun buildScrim(h: Float) {
         val peak = Color.argb(
             Color.alpha(scrim), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
@@ -152,16 +165,17 @@ class FrostBand(
                 colors = intArrayOf(fade(0f), fade(0.25f), fade(0.5f), fade(1f))
             }
         } else if (rampOnly) {
-            // His own curve, in his own numbers: «من ٠ل ١٠ دا من ١٠٠%ل٥٠% و من ١٠ل ٢٠ دا من ٥٠% ل ٢٥%
-            // و من ٢٠ل ٣٠ دا من ٢٥%ل٠%». Four stops at 0, 1/3, 2/3 and 1 of the band - 100%, 50%,
-            // 25%, 0 - because a two-stop linear ramp reads as a flat dark edge rather than a fade.
-            // The stops are fractions of the view, so a band of 40 keeps the same shape.
+            // His curve, sampled at every dp row instead of joined at four points: «ناقصها نعومة
+            // لانها كدا متقطعه» - four stops with 8-bit alpha on a near-black page show the slope
+            // changes as bands. A(d) halves every 10dp to 20, then falls straight from 25% to nothing
+            // at 30; the stops below are that function evaluated row by row.
             val a = Color.alpha(scrim)
-            fun fade(f: Float) = Color.argb(
-                (a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
-            )
-            stops = floatArrayOf(0f, 1f / 3f, 2f / 3f, 1f)
-            colors = intArrayOf(fade(1f), fade(0.5f), fade(0.25f), fade(0f))
+            val n = curveSamples()
+            stops = FloatArray(n) { i -> i / (n - 1).toFloat() }
+            colors = IntArray(n) { i ->
+                val f = curveAt(stops[i])
+                Color.argb((a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim))
+            }
         } else if (tailDp > 0f) {
             // The top fog: dense from the very edge, then its last few dp ramp to nothing. The ramp's
             // start is worked out from the tail and the view's height, so the shape follows the
@@ -184,24 +198,22 @@ class FrostBand(
             ((h - tailDp * resources.displayMetrics.density) / h).coerceIn(0.2f, 0.97f)
         } else 0.88f
         bodyPaint.shader = if (rampOnly) {
-            // The body is the blur, and it has to follow the same four points as the scrim or the
-            // band reads as a solid block with a thin fade at its end: that is what made 316 look
-            // flat. 100/50/25/0 from the edge it sits on, whichever edge that is.
+            // The same sampled curve on the blur layer. Two ramps that are mathematically right but
+            // different show a seam where they disagree; one function feeding both cannot.
             val b = android.graphics.Color.alpha(BODY_COLOR)
-            fun bodyAt(f: Float) = android.graphics.Color.argb(
-                (b * f).toInt(),
-                android.graphics.Color.red(BODY_COLOR),
-                android.graphics.Color.green(BODY_COLOR),
-                android.graphics.Color.blue(BODY_COLOR)
-            )
-            val at = if (peakAt >= 0.999f) {
-                intArrayOf(bodyAt(0f), bodyAt(0.25f), bodyAt(0.5f), bodyAt(1f))
-            } else {
-                intArrayOf(bodyAt(1f), bodyAt(0.5f), bodyAt(0.25f), bodyAt(0f))
-            }
+            val n = curveSamples()
             android.graphics.LinearGradient(
-                0f, 0f, 0f, h, at,
-                floatArrayOf(0f, 1f / 3f, 2f / 3f, 1f),
+                0f, 0f, 0f, h,
+                IntArray(n) { i ->
+                    val f = curveAt(i / (n - 1).toFloat())
+                    android.graphics.Color.argb(
+                        (b * f).toInt(),
+                        android.graphics.Color.red(BODY_COLOR),
+                        android.graphics.Color.green(BODY_COLOR),
+                        android.graphics.Color.blue(BODY_COLOR)
+                    )
+                },
+                FloatArray(n) { i -> i / (n - 1).toFloat() },
                 android.graphics.Shader.TileMode.CLAMP
             )
         } else if (peakAt >= 0.999f) {
