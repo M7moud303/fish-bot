@@ -3314,6 +3314,11 @@ class HomeActivity : Activity(), PageHost {
         ).apply { topMargin = dp(8) }
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        // What happened to this event today, from the state the runner writes and no page ever showed:
+        // he opens the app in the evening with ten events in the list, and the only way to know which
+        // of them already ran was the shared file. The runner's own two words are used, and a row
+        // that has not run yet says nothing at all.
+        val todayState = com.fishbot.record.FlowState(this).status(row.id)
         column.addView(
             TextView(this).apply {
                 text = row.name
@@ -3338,6 +3343,16 @@ class HomeActivity : Activity(), PageHost {
                     } else if (row.benched) {
                         append(", ")
                         append(getString(R.string.home_row_benched, EventStore.FAILS_TO_BENCH))
+                    }
+                    when (todayState) {
+                        com.fishbot.record.FlowState.DONE -> {
+                            append(", ")
+                            append("خلص النهاردة")
+                        }
+                        com.fishbot.record.FlowState.SKIPPED -> {
+                            append(", ")
+                            append("اتخطّى النهاردة")
+                        }
                     }
                 }
                 // Grey, the spec's meta class. The green was ours: a green-dominance pass over his
