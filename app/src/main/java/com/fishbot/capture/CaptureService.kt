@@ -1008,6 +1008,13 @@ class CaptureService : Service() {
             TapGate.monitorOnly =
                 if (ModeRun.handStarted) false
                 else FlowPrefs.monitorOnly(this)
+            // A hand start presses, so the session has to be armed to press. autopilotEnabled is
+            // config.autopilot (off by default), and FishAccessibilityService.tap refuses without
+            // it: he pressed play, saw «رايح <name>», the bot walked the path and pressed nothing,
+            // and every step died as a dead tap. Armed here rather than by an extra from the three
+            // forMode starts: the identity teach also starts forMode and makes no ModeRun request,
+            // so an armed session there would run the whole autopilot flow during a teach.
+            if (ModeRun.handStarted) autopilotEnabled = true
             TapGate.runActive = true
             runner = buildModeRunner(pathEvent) { afterPath(id) }
             modeRunner = runner
@@ -1110,6 +1117,8 @@ class CaptureService : Service() {
         modeRunner = null
         modeId = null
         TapGate.runActive = false
+        // The hand start armed the session; the switch he set is the one that governs from here.
+        autopilotEnabled = config.autopilot
         ModeRun.finish()
         // A capture that existed only for this run does not outlive it.
         if (forMode) {
