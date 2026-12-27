@@ -1345,7 +1345,16 @@ class FlowRunner(
                 // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
                 // tree did. A flow that only ever reads "scaled" is one that will miss at another
                 // resolution, and now the log says so instead of it being a coin flip.
-                if (lastRoute.isEmpty()) "found" else "found:$lastRoute",
+                if (lastRoute.isEmpty()) {
+                    // A winner the gate let through on colour alone carries the separation it was
+                    // accepted on. Without it the only trace of a pair let through wrongly is a wrong
+                    // press later, with nothing behind it; with it, a pair accepted at 62 that should
+                    // have been refused is a number in this line.
+                    val separation = TemplateMatcher.lastColourSeparation
+                    if (separation >= 0.0) "found:colour${"%.0f".format(separation)}" else "found"
+                } else {
+                    "found:$lastRoute"
+                },
                 stepFrames, howOf(step)
             )
             // Where the finger goes: his own spot inside the button when the step carries one, and a

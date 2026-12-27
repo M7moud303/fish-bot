@@ -309,6 +309,7 @@ object TemplateMatcher {
         anchorFy: Float = 0f
     ): Match? {
         lastRefusal = ""
+        lastColourSeparation = -1.0
         // Where he pressed when he taught the step, as a fraction of the frame. A game screen holds
         // two identical copies more often than it looks: a school of the same fish, two near-identical
         // cream rows. The walk goes y then x and keeps the first best, so the winner was the top-left
@@ -379,6 +380,7 @@ object TemplateMatcher {
         fullSearch: Boolean = true
     ): Match? {
         lastRefusal = ""
+        lastColourSeparation = -1.0
         // A picture and a capture are not always the same size. The capture is half the screen
         // (CaptureService asks for size / 2), so a picture cut from a full-resolution screenshot -
         // every picture that ships with the app - is twice the size of the same thing in the
@@ -482,6 +484,17 @@ object TemplateMatcher {
      */
     @Volatile
     var lastRefusal: String = ""
+
+    /**
+     * The colour separation a winner was accepted on, or -1 when the gate did not decide it.
+     *
+     * The ledger counts refusals, so a separation set too low is invisible: it does not show up as a
+     * refusal, it shows up later as a wrong press with nothing behind it. This is the number that makes
+     * it findable - a pair accepted at 62 that should have been refused is a line in the ledger, not a
+     * mystery.
+     */
+    @Volatile
+    var lastColourSeparation: Double = -1.0
         private set
 
     /** One route of the chain: the picture at one size, over the grid the screen already has. */
@@ -527,8 +540,11 @@ object TemplateMatcher {
                 if (mine != null && theirs != null) {
                     val dr = mine[0] - theirs[0]
                     val dg = mine[1] - theirs[1]
-                    if (kotlin.math.sqrt(dr * dr + dg * dg) > MatchThreshold.COLOUR_SEPARATION) {
-                        // Two different things that happen to share a shape: the winner is his.
+                    val separation = kotlin.math.sqrt(dr * dr + dg * dg)
+                    if (separation > MatchThreshold.COLOUR_SEPARATION) {
+                        // Two different things that happen to share a shape: the winner is his, and the
+                        // number it was accepted on is kept for the line that records this look.
+                        lastColourSeparation = separation
                         return found
                     }
                 }

@@ -156,6 +156,12 @@ class MatcherAmbiguityTest {
         assertNotNull("the colour tells them apart, so the winner stands", found)
         assertEquals(48f, found!!.x.toFloat(), 6f)
         assertEquals(84f, found.y.toFloat(), 6f)
+        // The number it was accepted on, so a pair let through at 62 that should have been refused is
+        // findable in the line that records the look instead of turning up later as a wrong press.
+        assertTrue(
+            "the separation is kept: ${TemplateMatcher.lastColourSeparation}",
+            TemplateMatcher.lastColourSeparation > MatchThreshold.COLOUR_SEPARATION
+        )
     }
 
     @Test
@@ -172,6 +178,10 @@ class MatcherAmbiguityTest {
             screen, template, MatchThreshold.STEP, colourMin = MatchThreshold.CHROMA
         )
         assertNull("the same colour in shadow is still the same thing twice", found)
+        assertEquals(
+            "and nothing was accepted on colour, so there is no separation to record",
+            -1.0, TemplateMatcher.lastColourSeparation, 1e-9
+        )
         // Not asserted on lastRefusal: a search tries several sizes, and the word left there belongs
         // to whichever size was tried last. The refusal is the claim, not the word.
     }
