@@ -17,6 +17,9 @@ class FishApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First, before anything else can throw: a crash before a page exists still leaves its text
+        // in the app's own file, so the next launch can say what happened instead of nothing.
+        com.fishbot.ui.Crash.install(this)
         NavTrace.install(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityCreated(activity: Activity, state: Bundle?) {

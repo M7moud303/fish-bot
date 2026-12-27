@@ -46,7 +46,10 @@ object Glass {
         level: FrostLevel = FrostLevel.REGULAR,
         boost: Float = level.saturation
     ) {
-        glassLayer.setRenderEffect(null)
+        // Nothing to do, and that is the whole point: no effect is attached to this surface, so
+        // there is nothing to clear. This used to call setRenderEffect(null) - a method that does
+        // not exist below API 31 - and the first glass surface built on an Android 11 phone was the
+        // home mark in onCreate: NoSuchMethodError, at launch, with nothing on screen.
     }
 
     /**

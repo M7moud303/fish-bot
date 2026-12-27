@@ -769,6 +769,10 @@ class BubbleService : Service() {
         val manager = windowManager ?: return
         val view = bubble ?: return
         val params = bubbleParams ?: return
+        // Nothing to update before the window is really there: applyState runs during the bubble's
+        // own creation, and an updateViewLayout on a view that is not attached is a crash on a path
+        // that exists to keep the screen on, not to end the app.
+        if (!view.isAttachedToWindow) return
         val ours = ForegroundApp.current == packageName || ForegroundApp.current.startsWith("$packageName.")
         val want = keepsScreenOn(CaptureService.running, ours)
         val has = (params.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0

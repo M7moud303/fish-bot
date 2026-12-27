@@ -451,10 +451,21 @@ object AutoRecord {
     @JvmField
     var lastDraftNote: String = ""
 
+    /** The largest draft worth reading back at launch: a few hundred taps, with room to spare. */
+    private const val MAX_DRAFT_BYTES = 4L * 1024 * 1024
+
     fun recoverDraft(context: Context): Int {
         lastDraftNote = "started"
         val f = draftFile(context)
         if (!f.isFile) return 0
+        // A draft is a few dozen taps. A file far bigger than that is not a teach he needs back, and
+        // reading it whole on the launch path is the one thing here that can run out of memory on a
+        // phone that is short of it - so it is left on disk and said in one line instead.
+        if (f.length() > MAX_DRAFT_BYTES) {
+            lastDraftNote = "too big: ${f.length()} bytes"
+            com.fishbot.safety.SafetyLog.write(context, "teach draft not recovered: ${f.length()} bytes")
+            return 0
+        }
         return try {
             val json = org.json.JSONObject(f.readText())
             val taps = json.optJSONArray("taps") ?: org.json.JSONArray()

@@ -38,6 +38,43 @@ class AutoRecordTest {
         context.getSharedPreferences("engine", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
+    /**
+     * A draft on disk can never take the app down at launch.
+     *
+     * recoverDraft runs on every start, on a thread of its own, and a thread's uncaught throwable
+     * ends the process - so a half-written or absurd draft is read defensively or not at all.
+     */
+    @Test
+    fun aTruncatedDraftIsNotRecoveredAndDoesNotThrow() {
+        val file = com.fishbot.record.AutoRecord.draftFile(context)
+        file.parentFile?.mkdirs()
+        file.writeText("{\"taps\": [[1, 2.0, 3.0], [2, 4.0")
+
+        val n = com.fishbot.record.AutoRecord.recoverDraft(context)
+
+        assertEquals(0, n)
+        assertTrue("the draft is still on disk for him", file.isFile)
+    }
+
+    @Test
+    fun anOversizedDraftIsNotReadAtAll() {
+        val file = com.fishbot.record.AutoRecord.draftFile(context)
+        file.parentFile?.mkdirs()
+        // Five megabytes of a real draft shape: bigger than any teach, small enough to write here.
+        java.io.FileOutputStream(file).use { out ->
+            out.write("{\"taps\":[".toByteArray())
+            val one = "[1,2.0,3.0],".toByteArray()
+            repeat((5 * 1024 * 1024) / one.size) { out.write(one) }
+            out.write("[]]}".toByteArray())
+        }
+        assertTrue("the fixture is over the cap", file.length() > 4L * 1024 * 1024)
+
+        val n = com.fishbot.record.AutoRecord.recoverDraft(context)
+
+        assertEquals("an oversized draft is not read back", 0, n)
+        assertTrue("and it is left where it is", file.isFile)
+    }
+
     @Test
     fun aSessionWithoutPicturesIsSavedAndMarkedForReview() {
         val steps = listOf(

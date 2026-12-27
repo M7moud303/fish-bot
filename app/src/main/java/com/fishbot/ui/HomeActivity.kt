@@ -165,6 +165,48 @@ class HomeActivity : Activity(), PageHost {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Nothing that happens while a page is being built may take the app down silently: if it
+        // throws, he gets the exception and its first frames on a plain black screen, and the same
+        // text goes to a file so it survives the next launch. The screen is built from code only -
+        // no resources, no theme, no store - so it cannot fail the way the page just did.
+        try {
+            onCreateBody(savedInstanceState)
+        } catch (t: Throwable) {
+            showLaunchCrash(t)
+        }
+    }
+
+    /**
+     * The last thing between a broken page and a closed app.
+     *
+     * Built from code: a TextView with the exception, its message and the first ten frames, on black,
+     * selectable so he can copy it. It writes the same text to launch-crash.txt first, because a
+     * screen can be dismissed and a file cannot.
+     */
+    private fun showLaunchCrash(t: Throwable) {
+        val text = buildString {
+            append(t.javaClass.name)
+            t.message?.let { append(": ").append(it) }
+            append("\n\n")
+            t.stackTrace.take(10).forEach { append(it.toString()).append('\n') }
+        }
+        runCatching { java.io.File(filesDir, "launch-crash.txt").writeText(text) }
+        runCatching { com.fishbot.safety.SafetyLog.write(this, "launch crash: " + t.javaClass.name) }
+        runCatching {
+            val tv = android.widget.TextView(this).apply {
+                setText(text)
+                setTextColor(android.graphics.Color.WHITE)
+                setBackgroundColor(android.graphics.Color.BLACK)
+                textSize = 12f
+                setPadding(32, 120, 32, 32)
+                setTextIsSelectable(true)
+            }
+            setContentView(android.widget.ScrollView(this).apply { addView(tv) })
+        }
+    }
+
+    private fun onCreateBody(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         // A theme change recreates this activity. The page he was on is part of what he asked to
         // keep, and the deck came back on home every time.
         pendingDeckPage = savedInstanceState?.getInt(STATE_DECK_PAGE, 0) ?: 0
