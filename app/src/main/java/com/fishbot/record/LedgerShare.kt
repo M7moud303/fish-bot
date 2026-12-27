@@ -82,6 +82,7 @@ object LedgerShare {
         val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrDefault(emptyList())
         val now = System.currentTimeMillis()
         var done = 0
+        var partial = 0
         var benched = 0
         var review = 0
         // Today's runs, from the run's own record and never from a row's modified time: finished is a
@@ -95,6 +96,10 @@ object LedgerShare {
         for (row in rows) {
             val status = state.status(row.id)
             if (status == FlowState.DONE) done++
+            // A row that was started and not finished is a fourth state, and until now it counted nowhere: not
+            // done, not skipped, and the header had no word for it. It is the one state where the bot knows
+            // exactly where it stopped.
+            if (status.startsWith(FlowState.IN_PROGRESS + ":")) partial++
             val streak = com.fishbot.store.EventStore.consecutiveFailures(context, row.id)
             if (streak >= 3) benched++
             val reason = com.fishbot.store.EventStore.reviewReason(context, row.id)
@@ -131,7 +136,7 @@ object LedgerShare {
         val perAccount = groups.joinToString(", ") { (acct, lines) ->
             (if (acct.isBlank()) "بدون حساب" else acct) + " " + lines.size
         }
-        head.appendLine("rows " + rows.size + " · done " + done + " · benched " + benched +
+        head.appendLine("rows " + rows.size + " · done " + done + " · partial " + partial + " · benched " + benched +
             " · review " + review + " · ledger lines " + todayLines.size + " today" +
             (if (perAccount.isBlank()) "" else ", " + perAccount) + " · " +
             earlierLines.size + " earlier")

@@ -867,6 +867,19 @@ class FlowRunner(
     var skippedSteps: Int = 0
         private set
 
+    /**
+     * Ends a press's effect check where the run stands, and says so.
+     *
+     * Called when an event ends or fails: the region that press was watching is another event's screen from here
+     * on, so the check can never settle honestly. Written as unchecked rather than dropped - a step left without a
+     * verdict is the thing the ledger line exists to avoid.
+     */
+    private fun settlePendingEffect() {
+        val pending = pendingEffect ?: return
+        RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, 0L)
+        pendingEffect = null
+    }
+
     /** True once the run has asked whether its mode may be played unattended. */
     private var lossChecked = false
 
@@ -1155,6 +1168,9 @@ class FlowRunner(
         // Reset with the event: finishEvent credits a run as a success on presses > 0, so a carried
         // count would credit the next event for presses the failed one made.
         presses = 0
+        // And the retry ladder and any press still being watched belong to the event that just failed.
+        stepRetries = 0
+        settlePendingEffect()
         // The screen just proved it is not what the scan expected, so the next look starts from
         // nothing rather than from a queue built for a screen that is gone.
         pending.clear()
@@ -1480,6 +1496,14 @@ class FlowRunner(
         // Per event, like the other watchdogs: a step skipped in one event must not make the next
         // event's run read as a run that walked past something.
         skippedSteps = 0
+        // The retry ladder is per event. Written in advanceStep and read against MAX_STEP_RETRIES, it was never
+        // reset here and nextEvent does not go through advanceStep - so an event that failed on a timed-out step
+        // left it at the ceiling, and the next event's first timeout pushed it over: one timeout ended the whole
+        // run, and with eventFailures at two it stopped the run outright.
+        stepRetries = 0
+        // A press the last event was still watching belongs to that event: judged on this event's frames it would
+        // be a verdict about the wrong screen. Written as unchecked, so the step is not left without one.
+        settlePendingEffect()
         // The two-frame rule is per step, like every other per-step watchdog: a look that belonged to
         // the last event's step must never agree with the first look of this one's.
         lastSeen = null
@@ -1618,7 +1642,10 @@ class FlowRunner(
         // A new step is looked at from nothing: the previous step's look says nothing about this one.
         lastSeen = null
         marginalLooks = 0
-        // The ladder is per step: a dead tap on one control says nothing about the next one.
+        // The ladder is per step: a dead tap on one control says nothing about the next one. So is the count of
+        // taps that changed nothing - a step left by the skip route never cleared it, so dead presses on two
+        // different controls added up and the abort named the second step for the first one's taps.
+        unchangedTaps = 0
         deadGapLogged = -1
         pressJudged = false
         extendedUntil = 0L
