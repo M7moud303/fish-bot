@@ -43,6 +43,25 @@ class FrostCard(
 
     override fun draw(canvas: Canvas) {
         val view = callback as? View
+        // The live blur first. A page on API 31 and up has one RenderNode of its own content, blurred
+        // by the GPU on the frame the content changes; a surface draws it clipped to itself, so the
+        // frost is what is actually behind it now, not a photograph taken when the page settled.
+        // Only when the page has no host, or the device has no system blur, does the capture run.
+        if (view != null) {
+            val host = BackdropHost.of(view)
+            if (host != null && bounds.width() > 0 && bounds.height() > 0) {
+                val outline = android.graphics.Path().apply {
+                    addRoundRect(
+                        android.graphics.RectF(bounds), radiusPx, radiusPx,
+                        android.graphics.Path.Direction.CW
+                    )
+                }
+                if (host.drawBlurred(canvas, outline)) {
+                    body.draw(canvas)
+                    return
+                }
+            }
+        }
         val bmp = if (view != null) captureFor(view) else null
         val b = bounds
         if (bmp == null || b.width() <= 0 || b.height() <= 0) {

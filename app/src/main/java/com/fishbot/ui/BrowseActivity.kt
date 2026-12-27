@@ -43,8 +43,19 @@ class BrowseActivity : Activity(), PageHost {
             // one screen that stood inside a rounded card instead of filling the display.
             background = null
         }
-        frame.content.addView(
+        // The page's content lives in a BackdropHost: one RenderNode of the page, blurred by the GPU
+        // on API 31 and up, which every surface on it samples. This is the first page on the live
+        // path; the rest follow one commit at a time.
+        val backdrop = BackdropHost(this)
+        backdrop.addView(
             p,
+            android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+        frame.content.addView(
+            backdrop,
             android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT
