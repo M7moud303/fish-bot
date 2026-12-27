@@ -95,7 +95,14 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 (dp(com.fishbot.ui.PageBands.CONTENT_TOP_DP -
                     com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP)).coerceAtLeast(dp(28))
             } else dp(28)
-            setPadding(dp(16), top, dp(16), dp(40))
+            // The list has to scroll clear of the foot fog: the fog's own height, the navigation
+            // inset it sits on, and 12dp of air. A permanent fog over the last row is the same
+            // mistake as content starting inside the title band.
+            setPadding(
+                dp(16), top, dp(16),
+                dp(com.fishbot.ui.PageBands.FOOT_DP) +
+                    (rootWindowInsets?.systemWindowInsets?.bottom ?: 0) + dp(12)
+            )
         }
         scroll.addView(root)
         addView(scroll, android.widget.FrameLayout.LayoutParams(
@@ -108,7 +115,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         AppBackdrop.install(host.activity)
         // No fog at the top when the window wears the band: the band is the top edge now, and two
         // darknesses over the same pixels read as a black bar.
-        EdgeToEdge.setup(host.activity, scroll, topBand = bandTitle == null)
+        // One fog per edge: the window already adds the 88dp foot band, so the extra edge fog here
+        // was a second slab over the same pixels - which is what read as half the screen.
+        EdgeToEdge.setup(host.activity, scroll, topBand = bandTitle == null, bottomBand = false)
         Surface.applyTo(context, root)
         // The page's own surface: a real blur of the page behind it, under everything else.
         val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
@@ -377,7 +386,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 toast("النظام رفض تشغيل التقاط الشاشة")
                 return
             }
-            if (pendingIsRow) ModeRun.requestRow(mode) else ModeRun.request(mode)
+            // Read once and cleared here: it was set when he started a row by hand and cleared
+            // nowhere, so the next start of any kind - a mode, not a row - was taken as a row start.
+            val forRow = pendingIsRow
+            pendingIsRow = false
+            if (forRow) ModeRun.requestRow(mode) else ModeRun.request(mode)
             host.closePage()
             return
         }
@@ -663,13 +676,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // still floated over the content the page draws underneath it - «ما يراه البوت» and the
         // paragraph came out on top of each other in the top third. Nothing floats now: the name is
         // the band's, and the sentence is the first thing in the page like every other caption.
-        // The band is 88dp, and the content starts below it: without this inset the first heading
-        // sat on the title's own line and read through it - the same padding the other three pages
-        // get from their own layout.
-        root.addView(android.view.View(context), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.TOP_DP * resources.displayMetrics.density).toInt()
-        ))
         title("ما يراه البوت")
         // The instruction that used to sit here - go to the game, then the profile, then come back
         // and check that text appears - is gone: there is no text to check for, and the line under

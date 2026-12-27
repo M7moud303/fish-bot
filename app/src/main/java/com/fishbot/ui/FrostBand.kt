@@ -453,7 +453,10 @@ object PageBands {
         hairlineAt = 0,
         // One ramp, from the screen's top edge to the button's: the fog has no solid part left.
         peakAt = 0f,
-        tailDp = TOP_TAIL_DP.toFloat(),
+        // A dense core from the top edge to about 56dp, then a 32dp tail to nothing: one ramp the
+        // whole way down left the band's lower half thin, which is why content under it read
+        // through the name. The total is still 88dp.
+        tailDp = 32f,
         rampOnly = true
     )
 

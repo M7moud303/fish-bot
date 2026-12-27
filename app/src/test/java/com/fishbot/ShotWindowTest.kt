@@ -786,6 +786,18 @@ class ShotWindowTest {
         )
         root.layout(0, 0, 1080, 1920)
         shot(root, "browse-tree.png")
+        // And the bottom of the list, so the last picture row can be seen clear of the foot fog.
+        findScroll(root)?.let { sv ->
+            sv.scrollTo(0, 100000)
+            sv.fullScroll(android.view.View.FOCUS_DOWN)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, 1080, 1920)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            shot(root, "browse-bottom.png")
+        }
         activity.finish()
     }
 
