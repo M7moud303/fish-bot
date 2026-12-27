@@ -487,7 +487,11 @@ object PageBands {
         fun place(y: Int) {
             val t = (y.toFloat() / travel).coerceIn(0f, 1f)
             val scale = (restSize - 8f * t) / restSize
-            val shift = ((pinnedTop - restTop) * t)
+            // Always a rise, never a sink: whatever the two constants are, the climb can only take
+            // the name up. Written this way round because the other form produced a title that
+            // moved down 15px when pinnedTop sat below restTop.
+            val rise = (restTop - pinnedTop).coerceAtLeast(0).toFloat()
+            val shift = -(rise * t)
             if (scale != lastScale) {
                 lastScale = scale
                 title.scaleX = scale
