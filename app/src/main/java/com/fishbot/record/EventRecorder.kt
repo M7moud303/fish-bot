@@ -21,7 +21,30 @@ import java.util.ArrayDeque
  */
 object EventRecorder {
 
-    data class Tap(val ts: Long, val x: Float, val y: Float)
+    /**
+     * One press, and the screen he was looking at when he made it.
+     *
+     * The picture used to be cut at stop, from a ring of four frames spanning about a second: for a
+     * press older than that the ring held nothing at or before it and the crop came from the newest
+     * frame - the screen at the moment he pressed stop. Every step but the last one or two carried
+     * the wrong screen, and the proof scored it against that same wrong frame, so the teach called
+     * it perfect and the run could never match it.
+     *
+     * The crop is cut at press time from the frame stamped at or before the press, and only when a
+     * frame arrived since the previous press: with nothing moving between two presses the newest
+     * frame is the previous press's screen, and a step with no picture is honest where a step with
+     * the wrong picture breaks the run.
+     *
+     * [scale] travels with the crop because the two capture sources feed the ring at two different
+     * scales, and the single global was whichever wrote last.
+     */
+    data class Tap(
+        val ts: Long,
+        val x: Float,
+        val y: Float,
+        val crop: Bitmap? = null,
+        val scale: Float = 1f
+    )
 
     /**
      * What one press gives a step: the picture, the share of it that stayed still, and the mask of
@@ -104,7 +127,10 @@ object EventRecorder {
     private val STOP_WORKER = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "fishbot-teach-stop").apply { isDaemon = true }
     }
-    private val frames = ArrayDeque<Pair<Long, Bitmap>>()
+    private val frames = ArrayDeque<Triple<Long, Bitmap, Float>>()
+
+    /** The frame the last press took its picture from, so one frame cannot serve two presses. */
+    private var lastCropFrame: Triple<Long, Bitmap, Float>? = null
 
     /** True when the session ended on its own at the time limit rather than by his stop. */
     @Volatile
@@ -138,6 +164,7 @@ object EventRecorder {
 
     fun start() {
         mergedPresses = 0
+        lastCropFrame = null
         taps.clear()
         clearFrames()
         startedAt = System.currentTimeMillis()
@@ -164,7 +191,7 @@ object EventRecorder {
      */
     private fun clearFrames() {
         synchronized(frames) {
-            for ((_, bitmap) in frames) {
+            for ((_, bitmap, _) in frames) {
                 @Suppress("DEPRECATION")
                 runCatching { bitmap.recycle() }
             }
@@ -194,7 +221,7 @@ object EventRecorder {
                 runCatching { copy.recycle() }
                 return
             }
-            frames.addLast(ts to copy)
+            frames.addLast(Triple(ts, copy, scale))
             while (frames.size > RING) frames.removeFirst()?.second?.recycle()
         }
     }
@@ -217,7 +244,20 @@ object EventRecorder {
             mergedPresses++
             return
         }
-        synchronized(tapsLock) { taps.add(Tap(now, x, y)) }
+        // Cut here, not at stop: this is the only moment the frame he was looking at is still the
+        // frame the press belongs to. Both timestamps come from System.currentTimeMillis - onFrame
+        // is called by the capture threads with that same clock - so the comparison means something.
+        var crop: Bitmap? = null
+        var scale = frameScale
+        synchronized(frames) {
+            val frame = frames.lastOrNull { it.first <= now }
+            if (frame != null && frame !== lastCropFrame) {
+                scale = frame.third
+                crop = runCatching { cropAround(frame.second, x, y, frame.third) }.getOrNull()
+                lastCropFrame = frame
+            }
+        }
+        synchronized(tapsLock) { taps.add(Tap(now, x, y, crop, scale)) }
         // A tap that has landed is the only moment a teach has something new worth keeping. The
         // caller checkpoints the draft on it, so a teach that is killed loses the last two seconds
         // instead of the five minutes before them.
@@ -241,14 +281,14 @@ object EventRecorder {
         identityTarget = null
         active = false
         val tap = taps.lastOrNull() ?: return false
-        val ring = ArrayList<Pair<Long, Bitmap>>()
+        val ring = ArrayList<Triple<Long, Bitmap, Float>>()
         synchronized(frames) {
             ring.addAll(frames)
             frames.clear()
         }
         try {
             val frame = ring.lastOrNull { it.first <= tap.ts } ?: ring.lastOrNull() ?: return false
-            val crop = cropAround(frame.second, tap.x, tap.y) ?: return false
+            val crop = cropAround(frame.second, tap.x, tap.y, frame.third) ?: return false
             val out = java.io.ByteArrayOutputStream()
             crop.compress(Bitmap.CompressFormat.PNG, 100, out)
             if (account == null) return false
@@ -295,7 +335,7 @@ object EventRecorder {
     /** The crops and the matching, with no say over whether a session is live. */
     private fun drainSteps(): List<Step> {
         val recorded = synchronized(tapsLock) { ArrayList(taps) }
-        val ring = ArrayList<Pair<Long, Bitmap>>()
+        val ring = ArrayList<Triple<Long, Bitmap, Float>>()
         synchronized(frames) {
             ring.addAll(frames)
             frames.clear()
@@ -315,10 +355,16 @@ object EventRecorder {
                     lastY = tap.y
                     continue
                 }
+                // The frame the press was compared with, for the proof below only: the picture is
+                // the one cut at press time and is never taken from here.
                 val frame = ring.lastOrNull { it.first <= tap.ts } ?: ring.lastOrNull()
                 // No picture is a known state, not a reason to lose the session: the step keeps the
-                // tap and the event is saved as one that still needs review.
-                val anchor = frame?.let { anchorFor(ring, it, tap) }
+                // tap and the event is saved as one that still needs review. A picture of another
+                // screen is not a known state, it is a step that can never match.
+                val anchor = tap.crop?.let { crop ->
+                    if (frame != null) anchorFor(ring, frame, tap, crop, tap.scale)
+                    else Anchor(crop, 1f, null)
+                }
                 // Prove the crop on the frame it was cut from, before it is stored: the matcher that
                 // will look for it on a run is the one that looks for it here, so a step that cannot
                 // find itself now would never match later, and it is better to know at teach time
@@ -386,11 +432,12 @@ object EventRecorder {
      * Returns the anchor picture and the share of the original crop that stayed still.
      */
     private fun anchorFor(
-        ring: List<Pair<Long, Bitmap>>,
-        frame: Pair<Long, Bitmap>,
-        tap: Tap
+        ring: List<Triple<Long, Bitmap, Float>>,
+        frame: Triple<Long, Bitmap, Float>,
+        tap: Tap,
+        crop: Bitmap,
+        scale: Float
     ): Anchor? {
-        val crop = cropAround(frame.second, tap.x, tap.y) ?: return null
         // The picture's own rectangle, so the cells below are cells of the picture and not of a
         // second copy of the same arithmetic.
         // cropBox takes frame pixels, and the tap arrives in screen pixels: the same division the
@@ -398,13 +445,13 @@ object EventRecorder {
         // tap at screen x=900 on a 3x screen asked for a box starting at 864 in a 359-wide frame,
         // clamped to a 1-pixel crop, and every step he taught came out fragile with no mask.
         val picture = screenTapBox(
-            frame.second.width, frame.second.height, tap.x, tap.y, frameScale
+            frame.second.width, frame.second.height, tap.x, tap.y, scale
         ) ?: return Anchor(crop, 0f, null)
         // Compare against the frame before it, when there is one: the area that changed between the
         // two is the area that moves, and it is exactly what an anchor must not rely on.
         val previous = ring.lastOrNull { it.first < frame.first }
         if (previous == null || previous.second.width != frame.second.width) {
-            return Anchor(crop, 1f, maskFor(ring, frame, tap, null))
+            return Anchor(crop, 1f, maskFor(ring, frame, tap, null, scale))
         }
         val left = picture[0]
         val top = picture[1]
@@ -449,7 +496,7 @@ object EventRecorder {
             }
         }
         val fraction = stableCells.toFloat() / (cells * cells)
-        if (maxX < minX || maxY < minY) return Anchor(crop, 0f, maskFor(ring, frame, tap, null))
+        if (maxX < minX || maxY < minY) return Anchor(crop, 0f, maskFor(ring, frame, tap, null, scale))
         val boxLeft = (minX * cellW).coerceIn(0, crop.width - 1)
         val boxTop = (minY * cellH).coerceIn(0, crop.height - 1)
         val boxRight = (((maxX + 1) * cellW).coerceAtMost(crop.width))
@@ -459,12 +506,12 @@ object EventRecorder {
         // A box too small to recognise is worse than the whole crop, so it is not used.
         val box = intArrayOf(boxLeft, boxTop, boxW, boxH)
         if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) {
-            return Anchor(crop, fraction, maskFor(ring, frame, tap, null))
+            return Anchor(crop, fraction, maskFor(ring, frame, tap, null, scale))
         }
         return Anchor(
             Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH),
             fraction,
-            maskFor(ring, frame, tap, box)
+            maskFor(ring, frame, tap, box, scale)
         )
     }
 
@@ -479,16 +526,17 @@ object EventRecorder {
      * anything.
      */
     private fun maskFor(
-        ring: List<Pair<Long, Bitmap>>,
-        frame: Pair<Long, Bitmap>,
+        ring: List<Triple<Long, Bitmap, Float>>,
+        frame: Triple<Long, Bitmap, Float>,
         tap: Tap,
-        box: IntArray?
+        box: IntArray?,
+        scale: Float
     ): Bitmap? {
         // The same rectangle the picture was cut from, from the same function, in the same space:
         // see cropBox. The tap is in screen pixels and the frame is scaled, so it is divided here
         // exactly as cropAround divides it.
         val crop = screenTapBox(
-            frame.second.width, frame.second.height, tap.x, tap.y, frameScale
+            frame.second.width, frame.second.height, tap.x, tap.y, scale
         ) ?: return null
         val left = crop[0] + (box?.get(0) ?: 0)
         val top = crop[1] + (box?.get(1) ?: 0)
@@ -511,8 +559,8 @@ object EventRecorder {
         return TeachMask.bitmap(keep, w, h)
     }
 
-    private fun cropAround(frame: Bitmap, cx: Float, cy: Float): Bitmap? {
-        val box = screenTapBox(frame.width, frame.height, cx, cy, frameScale) ?: return null
+    private fun cropAround(frame: Bitmap, cx: Float, cy: Float, scale: Float): Bitmap? {
+        val box = screenTapBox(frame.width, frame.height, cx, cy, scale) ?: return null
         return Bitmap.createBitmap(frame, box[0], box[1], box[2], box[3])
     }
 
