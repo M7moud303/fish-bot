@@ -528,6 +528,29 @@ class FlowRunner(
     /** How many times each step has failed, across runs of this process: ten is a defect, not data. */
     private val stepFails = HashMap<String, Int>()
 
+    /**
+     * Steps whose recorded size has already found them, in this process.
+     *
+     * A step whose picture was cut at a known size is found at that size; once it has been, the five
+     * guesses for another phone's size are dead weight on every look, and they were most of what a
+     * search cost. Only a hit at the recorded size puts a step in here - a hit from a guess does not,
+     * because that is exactly the case where the recorded size is wrong and the guesses are what is
+     * working.
+     */
+    private val sizeFound = HashSet<String>()
+
+    /**
+     * How many looks a step with a recorded size has missed, in this process.
+     *
+     * A recorded size that stops finding its step is a fact worth a number: the step falls to the
+     * repair path either way, but a picture that keeps missing must be visible as one that keeps
+     * missing, not as a step that quietly stops being mentioned.
+     */
+    private val sizeMisses = HashMap<String, Int>()
+
+    /** How many looks [stepId] has missed with a recorded size, for a page or a ledger to read. */
+    fun sizeMissesOf(stepId: String): Int = sizeMisses[stepId] ?: 0
+
     /** The best score this visit to the current step got, -1.0 when it was never scored. */
     private var visitBest = -1.0
 
@@ -554,6 +577,9 @@ class FlowRunner(
      * straight back into the event it just finished.
      */
     private val COOLDOWN_MS = 30 * 60_000L
+
+    /** How many misses with a recorded size before the log says so out loud. */
+    private val SIZE_MISSES_BEFORE_SAID = 3
 
     /**
      * Steps this run walked past because their picture was not there.
@@ -1122,8 +1148,11 @@ class FlowRunner(
         // every look once half the step's time is gone. The count is the step's own and it resets
         // when the step changes or a press is made, so a cheap frame never outlives the step it was
         // decided on.
-        fullSearchForLook = SearchBudget.fullSearch(
-            stepFrames, StepClock.elapsed(nowMs, stepStartedAt), step.timeoutMs
+        // A step whose recorded size has found it in this process is not guessed at again; every
+        // other step keeps the ordinary budget, so a wrong recorded size still gets the guesses and
+        // still does not pay for seven sizes on every frame while it waits.
+        fullSearchForLook = SizeChoice.fullSearch(
+            step.id in sizeFound, stepFrames, StepClock.elapsed(nowMs, stepStartedAt), step.timeoutMs
         )
         priorFx = if (priorOn) step.matchX else 0f
         priorFy = if (priorOn) step.matchY else 0f
@@ -1138,7 +1167,22 @@ class FlowRunner(
         val threshold =
             if (stepIndex == 0) step.threshold
             else AdaptiveThreshold.effective(step.threshold, recordFor(event, step))
+        val recordedScale = expectedScaleForLook
         val match = look(TemplateMatcher.Screen(screen), reference, mask, threshold)
+        // Whether the recorded size itself found it, or something else did. A hit from a guess is
+        // not evidence that the recorded size works - it is evidence that it does not.
+        if (match != null && SizeChoice.foundAtRecorded(recordedScale, match.templateScale)) {
+            sizeFound.add(step.id)
+            sizeMisses.remove(step.id)
+        } else if (match == null && recordedScale > 0f) {
+            val misses = (sizeMisses[step.id] ?: 0) + 1
+            sizeMisses[step.id] = misses
+            // Said once, at the point where it stops looking like a slow frame and starts looking
+            // like a picture that is not there any more.
+            if (misses == SIZE_MISSES_BEFORE_SAID) {
+                log("${step.id}: المقاس المسجّل مش لاقيها ($misses مرات) — بجرّب المقاسات التانية")
+            }
+        }
         // Cleared straight away: the timeout probe below asks what the best placement on the whole
         // screen scored, and a prior or a size left set would answer about one look.
         priorFx = 0f
