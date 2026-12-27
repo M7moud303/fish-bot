@@ -52,6 +52,9 @@ class FrostBand(
     private val hairline = Paint().apply { color = 0x1AFFFFFF }
     private val src = Rect()
     private val dst = RectF()
+    /** The band's own rectangle as a clip for the live blur, hoisted: nothing is built per frame. */
+    private val outlineRect = RectF()
+    private val bandOutline = android.graphics.Path()
     private var captured: Bitmap? = null
     private var capturedAt = 0L
     private var lastY = Int.MIN_VALUE
@@ -111,6 +114,35 @@ class FrostBand(
         val h = height
         if (w <= 0 || h <= 0) return
         if (scrimPaint.shader == null) buildScrim(h.toFloat())
+        // The live blur first: the page's own content, blurred by the GPU on this frame. The capture
+        // below is only the fallback for a device that cannot blur or a frame that failed to record -
+        // it is a photograph of a moment, and «دا رسمه وبتتعمل عليها بلور» is what he called that.
+        val liveHost = if (blurred) BackdropHost.of(this) else null
+        if (liveHost != null && liveHost.real) {
+            if (!liveHost.recordingNow) {
+                outlineRect.set(0f, 0f, w.toFloat(), h.toFloat())
+                bandOutline.reset()
+                bandOutline.addRect(outlineRect, android.graphics.Path.Direction.CW)
+                if (liveHost.drawBlurred(canvas, bandOutline)) {
+                    // No body under a live blur: the blur is the body, and an opaque fill here would
+                    // be a bar over it. The scrim is the only thing on top, and it is a gradient.
+                    canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
+                    if (hairlineAt > 0) {
+                        canvas.drawRect(0f, hairlineAt.toFloat() - 1f, w.toFloat(), hairlineAt.toFloat(), hairline)
+                    }
+                    return
+                }
+            } else {
+                // Being recorded into the node itself: the band is part of the page, so it draws its
+                // own surface and nothing that reads the node it is being recorded into.
+                if (body) canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bodyPaint)
+                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
+                if (hairlineAt > 0) {
+                    canvas.drawRect(0f, hairlineAt.toFloat() - 1f, w.toFloat(), hairlineAt.toFloat(), hairline)
+                }
+                return
+            }
+        }
         val host = if (blurred) source else null
         val now = android.os.SystemClock.uptimeMillis()
         val moved = host != null && host is android.widget.ScrollView && host.scrollY != lastY
@@ -119,7 +151,8 @@ class FrostBand(
         // CAPTURE_GAP_MS; between captures the band keeps the last one. It is always taken once when
         // the scroll stops, which is the frame anybody actually looks at.
         val due = now - capturedAt >= CAPTURE_GAP_MS
-        if (host != null && (captured == null || ((moved || now - capturedAt > FRESH_MS) && due))) {
+        val canBlurLive = liveHost != null && liveHost.real
+        if (!canBlurLive && host != null && (captured == null || ((moved || now - capturedAt > FRESH_MS) && due))) {
             captured = CardBlur.captureView(host, this, BLUR)
             capturedAt = now
             if (host is android.widget.ScrollView) lastY = host.scrollY
