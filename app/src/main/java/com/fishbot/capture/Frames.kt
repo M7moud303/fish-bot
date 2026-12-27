@@ -339,9 +339,13 @@ object FrameStore {
         val root = root(context)
         if (!root.isDirectory) return 0
         val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
-        val all = files(context)
-        var frames = all.size
-        var bytes = all.sumOf { it.length() }
+        // The cap needs the total weight, not the list: it used to ask files() for every frame
+        // sorted by time, which at the 3000-frame cap is a 3000-element sort on the capture thread
+        // every minute to answer two numbers. It cannot share the badge's cached count - that number
+        // is a count, this one has to know the bytes before it deletes a day - so it walks, unsorted.
+        val measured = measure(context)
+        var frames = measured[0].toInt()
+        var bytes = measured[1]
         if (frames <= CAP_FRAMES && bytes <= CAP_BYTES) return 0
         var dropped = 0
         // Day folders are named yyyy-MM-dd, so their names sort oldest first.
@@ -366,6 +370,32 @@ object FrameStore {
         // waiting out the cache's five seconds.
         if (dropped > 0) invalidateCount()
         return dropped
+    }
+
+    /**
+     * How many frames there are and what they weigh together, in one unsorted walk.
+     *
+     * [0] is the count and [1] the bytes. No list and no sort: the cap only ever asks these two
+     * questions, and the day folders it drops are read separately.
+     */
+    private fun measure(context: Context): LongArray {
+        val dir = root(context)
+        if (!dir.isDirectory) return longArrayOf(0L, 0L)
+        var n = 0L
+        var bytes = 0L
+        val stack = ArrayDeque<File>()
+        stack.addLast(dir)
+        while (stack.isNotEmpty()) {
+            val kids = stack.removeLast().listFiles() ?: continue
+            for (f in kids) {
+                if (f.isDirectory) stack.addLast(f)
+                else if (f.name.endsWith(".jpg", true)) {
+                    n++
+                    bytes += f.length()
+                }
+            }
+        }
+        return longArrayOf(n, bytes)
     }
 
     private val CAP_LOCK = Any()
