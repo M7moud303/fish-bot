@@ -144,9 +144,28 @@ object TapGate {
      */
     @Volatile
     var lastTapRefusal: String = ""
+        set(value) {
+            // Counted where the reason is written, so every refusal the guard makes is counted once by the one
+            // line that already had to say why - no call site can forget to report it.
+            if (value == TICKET) ticketRefusals++
+            field = value
+        }
+
+    /** How many presses the ticket guard has refused since the last reset. Counted, never inferred. */
+    @Volatile
+    var ticketRefusals: Int = 0
+        private set
+
+    /** The word the guard writes when it refuses a gold ticket. */
+    const val TICKET = "ticket"
+
+    /** Starts the count again, for a line that describes one run rather than the whole process. */
+    fun resetTicketCount() {
+        ticketRefusals = 0
+    }
 
     /** True when the last refused press was the ticket guard's doing. */
-    fun refusedForTicket(): Boolean = lastTapRefusal == "ticket"
+    fun refusedForTicket(): Boolean = lastTapRefusal == TICKET
 
     /** Test seam: no clearance is inherited from anything that ran before. */
     fun clearGuardForTest() {
