@@ -31,7 +31,15 @@ class FrostBand(
     /** Whether the band owns a body of its own, or is only darkness over what is under it. */
     private val body: Boolean = true,
     /** Whether it photographs what passes under it. The bottom strip is only a gradient. */
-    private val blurred: Boolean = true
+    private val blurred: Boolean = true,
+    /**
+     * The last few dp of the band, which dissolve instead of ending on a line.
+     *
+     * «يكون متدرج»: the surface ends exactly where the chevron does and the darkness fades out
+     * under it, so the edge of the bar is a fade and not a border. The blur keeps covering the tail
+     * and the body and scrim fade through it.
+     */
+    private val tailDp: Float = 0f
 ) : View(context) {
 
     /**
@@ -109,6 +117,10 @@ class FrostBand(
         // is the mirror of that - gone at its top edge, solid at the screen's. One construction, and
         // the direction comes from the same number the scrim uses, so the two can never disagree.
         val fade = android.graphics.Color.argb(0, 16, 16, 18)
+        // Where the body stops being solid: the bar's own edge, so the tail is a dissolve.
+        val solid = if (tailDp > 0f) {
+            ((h - tailDp * resources.displayMetrics.density) / h).coerceIn(0.2f, 0.97f)
+        } else 0.88f
         bodyPaint.shader = if (peakAt >= 0.999f) {
             android.graphics.LinearGradient(
                 0f, 0f, 0f, h,
@@ -120,7 +132,7 @@ class FrostBand(
             android.graphics.LinearGradient(
                 0f, 0f, 0f, h,
                 intArrayOf(BODY_COLOR, BODY_COLOR, fade),
-                floatArrayOf(0f, 0.88f, 1f),
+                floatArrayOf(0f, solid, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
         }
@@ -278,7 +290,18 @@ object PageBands {
      * It was 96 at the top, and he has now told us twice that it is too tall. 48 is the number the
      * pages' own fog had before any band existed - «زي اول واحد، قصير على الطرفين».
      */
-    const val TOP_DP = 48
+    /**
+     * The bar's height, derived from the way back rather than chosen: the chevron is a 44dp circle
+     * 2dp under the status strip, so the bar ends at its bottom edge, 46dp down.
+     *
+     * «عايز الضباب يادوب يوصل اول مستوي الزرار» - it ends where the button ends. Nobody should
+     * round this to 48 again; the number is the button's, and the button is the reason.
+     */
+    const val TOP_DP = 46
+
+    /** The dissolve under the bar's edge, so the fog fades into the page instead of stopping. */
+    const val TOP_TAIL_DP = 10
+
     const val BOTTOM_DP = 48
 
     /**
@@ -303,7 +326,9 @@ object PageBands {
         context,
         scrim = scrim,
         hairlineAt = 0,
-        peakAt = 0.62f
+        // The darkness holds to the bar's edge and lets go over the tail: 46 of 56 is 0.82.
+        peakAt = 0.80f,
+        tailDp = TOP_TAIL_DP.toFloat()
     )
 
     /**
