@@ -1719,8 +1719,10 @@ class HomeActivity : Activity(), PageHost {
         // the list. The band and the title are the topmost things on the page, always.
         // A page with its own opaque black layer has nothing for the scrim to darken, so it asks for
         // none and keeps the blur: the blur is what stops the tiles cutting through the title.
+        // One darkness for both ends, and it is the measured one: every page reads 80.3 at the
+        // edge of either band. There is no second scrim number to choose from any more.
         val bandScrim = if (opaqueBlack) com.fishbot.ui.PageBands.NO_SCRIM
-        else com.fishbot.ui.PageBands.SCRIM
+        else com.fishbot.ui.PageBands.FOOT_SCRIM
         // No band on a page that asks for none: «شيل أي بار على الشاشة». The page is on the door and
         // nothing is drawn over it, so the list runs from the status bar down and the chevron floats
         // over it with nothing behind it; the page's own top inset keeps the first row clear of both.
@@ -1776,8 +1778,7 @@ class HomeActivity : Activity(), PageHost {
         // chevron at 0 behind a band at 24 is a chevron that is not there.
         // The top fog takes its own, heavier start: 30% over a near-black page is a ramp nobody can
         // see, and the distance is fixed by where the fog ends.
-        val headScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
-        else com.fishbot.ui.PageBands.FOOT_SCRIM
+        val headScrim = bandScrim
         val topBand = if (band) com.fishbot.ui.PageBands.top(this, headScrim).apply {
             source = scrollUnder
             live = backdrop
@@ -1791,8 +1792,7 @@ class HomeActivity : Activity(), PageHost {
         ).apply { gravity = android.view.Gravity.TOP })
         // The bottom fog takes its own, heavier darkness: the shape is the top's, mirrored, but the
         // top's 30% sits over a blur and this one sits over rows that are already near-black.
-        val footScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
-        else com.fishbot.ui.PageBands.FOOT_SCRIM
+        val footScrim = bandScrim
         // Held in a val: the foot band photographs the page too, and the page's one scroll listener
         // has to tell it to shoot again. Without that it kept the first frame while the list moved.
         val footBand = if (band && foot) com.fishbot.ui.PageBands.footBand(this, footScrim).apply {

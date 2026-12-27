@@ -70,7 +70,11 @@ class EventDetailPage(
                 // fog, so the ramp has the page to darken and the name sits on them, inside it.
                 FloatingBack.statusBarInset(activity) + dp(PageBands.CONTENT_TOP_DP),
                 dp(18),
-                dp(PageBands.BOTTOM_DP + PILL_DP + PILL_GAP_DP + 20)
+                // The room the pill needs: its own height, its gap, and the band it stands in.
+                // This was BOTTOM_DP + pill + gap + 20 and was then overwritten two lines after
+                // the rows were built by a second setPadding that also wiped the 18dp sides and the
+                // status-bar top - the first card started at y=0 behind the strip, inside the fog.
+                dp(PILL_DP + PILL_GAP_DP + PageBands.RAMP_DP)
             )
         }
 
@@ -105,7 +109,6 @@ class EventDetailPage(
             }
         }
 
-        column.setPadding(0, 0, 0, dp(PILL_DP + PILL_GAP_DP + com.fishbot.ui.PageBands.FOOT_DP))
         scroll.addView(column)
         // The list ends above the pill instead of running under it: the scroll's own bottom edge is
         // the pill's height plus its margin and a gap, so no row is ever hidden under the control.

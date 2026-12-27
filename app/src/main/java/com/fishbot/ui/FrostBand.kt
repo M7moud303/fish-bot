@@ -264,6 +264,9 @@ class FrostBand(
      * CAPTURE_GAP_MS while it is moving, and once more after it stops.
      */
     fun invalidateCapture() {
+        // The band is one gradient: there is nothing to capture and nothing to blur, so a scroll
+        // must not cost an invalidation and a Runnable per band. Kept as the shell's call.
+        if (!blurred) return
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastRequestAt < CAPTURE_GAP_MS) {
             // Remember that something moved, and shoot once it settles.
@@ -371,8 +374,6 @@ object PageBands {
      * What is under the ramp is the page - the rows run up into it - so the graduation is read off
      * the rows darkening, not off the scrim's own colour.
      */
-    const val TOP_SCRIM = 0xB3000000.toInt()
-
     /** The ramp is the whole fog: there is no dense part and no tail. */
     const val TOP_TAIL_DP = TOP_RAMP_DP
 
@@ -425,9 +426,6 @@ object PageBands {
      * the fog can be seen - and the name sits over the rows, inside it, the way he drew it.
      */
     const val CONTENT_TOP_DP = 8
-
-    /** The band's darkness at its peak, when the page has not asked for none. */
-    const val SCRIM = 0x4D000000
 
     /**
      * The band's darkness: 30% at its peak, 13% at its top edge, nothing at its bottom edge.
