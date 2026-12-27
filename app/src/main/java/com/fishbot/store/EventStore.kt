@@ -128,6 +128,37 @@ object EventStore {
         )
     }
 
+    /**
+     * A repair was made to this row and no run has confirmed it yet.
+     *
+     * Every repair path ends the same way: he accepts, the row is written, and the next run presses
+     * with the new value unattended. A re-cut crop from a failing frame can be the control, or a
+     * highlight, or a number, or background that happened to sit at the taught box - the resemblance
+     * filter is a filter, not a proof - and the app's own doctrine is that no tap lands where a
+     * taught picture did not match. A repaired picture was never taught, and until this existed
+     * nothing told "just repaired" apart from "trusted".
+     *
+     * Its honest limit, and it is the reason this is a rehearsal rather than a refusal: a monitor
+     * pass proves the pictures match, not that the game reacts to the press. It is the difference
+     * between the app guessing once and pressing, and the app guessing and showing him first.
+     */
+    fun markVerify(context: Context, eventId: String) {
+        update(context, eventId) { json -> json.put("verifyNext", true) }
+    }
+
+    /** The next run of this row is a rehearsal. */
+    fun verifyNext(context: Context, eventId: String): Boolean =
+        read(context, eventId)?.optBoolean("verifyNext", false) ?: false
+
+    /**
+     * A clean pass: every step matched and none was skipped. Only then is the repair confirmed.
+     *
+     * A pass that stopped keeps the flag: it proved nothing about the steps it never reached.
+     */
+    fun clearVerify(context: Context, eventId: String) {
+        update(context, eventId) { json -> json.remove("verifyNext") }
+    }
+
     /** True when this event needs his eyes: it failed, or it was created without being confirmed. */
     fun isUnderReview(context: Context, eventId: String): Boolean =
         (read(context, eventId)?.optString("state") ?: OK) == REVIEW
