@@ -116,9 +116,11 @@ class FrostBand(
                 colors = intArrayOf(clear, peak)
             }
         } else if (tailDp > 0f) {
-            // The top fog: dense from the very edge through the core, then one long ramp to nothing.
-            // A fade-in at the edge would spend the darkest part where the core is supposed to be.
-            stops = floatArrayOf(0f, peakAt, 1f)
+            // The top fog: dense from the very edge, then its last few dp ramp to nothing. The ramp's
+            // start is worked out from the tail and the view's height, so the shape follows the
+            // height instead of a second number that has to be kept in step with it.
+            val rampFrom = (1f - (tailDp * resources.displayMetrics.density) / h).coerceIn(0f, 0.98f)
+            stops = floatArrayOf(0f, rampFrom, 1f)
             colors = intArrayOf(peak, peak, clear)
         } else {
             stops = floatArrayOf(0f, peakAt, 1f)
@@ -306,16 +308,18 @@ object PageBands {
     /**
      * The top fog's shape: a short dense core at the edge, then a long ramp under it.
      *
-     * «قصره كمان اكتر و خلي التدريج اكبر»: he wants less bar and a wider spread, and the height has
-     * moved five times - 96, 48, 46, 24, 56 - because one number was trying to be two things. So it
-     * is two: 12dp of dense fog at the top edge, then 24dp of ramp that fades to nothing - 36dp in
-     * all, about two thirds of the 56 it was, at the same core-to-ramp proportion.
+     * «آخر التدريج عند اول زرار الرجوع»: the fog ends where the way back begins - its own top
+     * margin, 2dp below the status strip - and there is no fog below that at all. So the height is
+     * the button's, not a number: the strip, then 2dp, and the ramp is those 2dp.
+     *
+     * The height has moved six times now - 96, 48, 46, 24, 56, 36 - and every one of them was a
+     * guess at where the fog should stop. This one is not a guess: it stops at the button.
      */
-    const val TOP_CORE_DP = 12
-    const val TOP_RAMP_DP = 24
+    const val TOP_CORE_DP = 0
+    const val TOP_RAMP_DP = 2
 
-    /** The dense part's height: the one number a page needs to clear the fog's edge. */
-    const val TOP_DP = TOP_CORE_DP
+    /** How far the fog reaches below the strip: the button's own top margin. */
+    const val TOP_DP = TOP_RAMP_DP
 
     /**
      * The bottom fog's own darkness, which is not the top's.
@@ -327,7 +331,7 @@ object PageBands {
      */
     const val BOTTOM_SCRIM = 0x8C000000.toInt()
 
-    /** The ramp under the core: how far the fog takes to reach nothing. */
+    /** The ramp: the fog's own last 2dp, which is all the room there is before the button. */
     const val TOP_TAIL_DP = TOP_RAMP_DP
 
     /**
@@ -349,7 +353,7 @@ object PageBands {
      * and climbs onto the bar as the list moves - the large-title pattern. The page's first row
      * starts below the name, not under it: 34dp of name, 8dp of air on each side of it.
      */
-    const val TITLE_SPACE_DP = 50
+    const val TITLE_SPACE_DP = 42
 
     /** The band's darkness at its peak, when the page has not asked for none. */
     const val SCRIM = 0x4D000000
@@ -364,8 +368,8 @@ object PageBands {
         context,
         scrim = scrim,
         hairlineAt = 0,
-        // Dense to the core's edge, then the ramp: 16 of 56.
-        peakAt = TOP_CORE_DP.toFloat() / (TOP_CORE_DP + TOP_RAMP_DP).toFloat(),
+        // The ramp's start comes from the tail and the height, not from a second number.
+        peakAt = 0f,
         tailDp = TOP_TAIL_DP.toFloat()
     )
 
@@ -414,7 +418,7 @@ object PageBands {
      * sits 8dp under the band's edge at rest.
      */
     fun restTopPx(context: Context): Int =
-        ((TOP_CORE_DP + TOP_RAMP_DP / 2 + 8) * context.resources.displayMetrics.density).toInt() +
+        ((TOP_DP + 6) * context.resources.displayMetrics.density).toInt() +
             FloatingBack.statusBarInset(context)
 
     /**
