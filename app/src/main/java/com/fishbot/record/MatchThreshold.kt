@@ -57,6 +57,34 @@ object MatchThreshold {
      */
     const val SETTLE_SHARE = 0.02
 
+    /**
+     * How much a step's own region has to change before its press is called effective, as a share of full
+     * brightness.
+     *
+     * Eight per cent is a page opening, a control disappearing or being replaced. It is deliberately above
+     * the flicker of a coin animation over one control - a press that only made something shimmer has not
+     * been shown to have done anything - and it is the dial to move if a declared step keeps reading
+     * unchanged on a screen that really did change.
+     */
+    const val EFFECT = 0.08
+
+    /**
+     * How long after a press the region is first looked at.
+     *
+     * The press has to reach the game and the game has to draw: a look in the same frame gap reads the
+     * screen the finger was still on and calls every press unchanged.
+     */
+    const val EFFECT_SETTLE_MS = 300L
+
+    /**
+     * How long the region is watched before a press is written down as unchanged.
+     *
+     * Two and a half seconds covers a slow phone drawing a page. The answer when it runs out is
+     * «unchanged», which is recorded and does not stop the run: the press may have acted somewhere the
+     * app cannot see, and a wrong stop costs more than a line nobody acts on yet.
+     */
+    const val EFFECT_WINDOW_MS = 2_500L
+
     /** How far apart two looks may be and still count as consecutive: about two frame gaps. */
     const val AGREEMENT_MS = 600L
 

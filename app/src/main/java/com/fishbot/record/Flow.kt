@@ -131,7 +131,15 @@ data class FlowStep(
      * The words on the control this step presses, recorded at teach time, or empty when the tree had
      * nothing there. The matcher's text route uses it when the picture does not match.
      */
-    val label: String = ""
+    val label: String = "",
+    /**
+     * What the press is declared to do to the screen, or [StepEffect.NONE] when nothing was declared.
+     *
+     * Only a step that says something is checked after its press, and only against its own picture's
+     * region. A bare button tap has no visible result the app can claim, so a step that declares nothing
+     * is recorded as unchecked - never as passed.
+     */
+    val effect: StepEffect = StepEffect.NONE
 )
 
 /**
@@ -358,7 +366,10 @@ object FlowLoader {
             // guessing from a list of six - a step taught on one phone then still matches on another
             // instead of the event being blamed for the phone change. A 0 keeps the old chain.
             frameWidth = step.optInt("frameWidth", 0),
-            frameHeight = step.optInt("frameHeight", 0)
+            frameHeight = step.optInt("frameHeight", 0),
+            // A word this build does not know is no declared effect: nothing to check, which is recorded as
+            // unchecked rather than assumed to have passed.
+            effect = StepEffect.of(step.optString("effect"))
         )
     }
 

@@ -251,6 +251,35 @@ object RunLedger {
      * anything, and it was only readable in log.txt. With it on a ledger line, the day report can count a
      * line's zero-press events without opening anything else.
      */
+    /**
+     * What a press did to the region its control sat in.
+     *
+     * One line per press, with the word this build could prove: «changed» when the region moved past
+     * [MatchThreshold.EFFECT], «unchanged» when the window ran out, «unchecked» when the step declared no
+     * effect at all or the frame could not be read. Unchecked is not a pass - a bare button tap is not a
+     * claim about what happened next - and a day of unchecked steps must not read as a day of good ones.
+     *
+     * `delta` is the measured difference, or - when nothing was measured. The line has no `outcome=`, so
+     * AttemptHistory ignores it: a press's effect is not an attempt at finding a picture, and counting it as
+     * one would put an unreadable word into a threshold's history.
+     */
+    fun effectLine(at: Long, event: String, step: String, effect: String, delta: Double, waited: Long): String {
+        val measured = if (delta.isNaN() || delta < 0.0) "-" else String.format(Locale.US, "%.2f", delta)
+        return "t=$at effect=${clean(effect)} event=${clean(event)} step=${clean(step)} " +
+            "delta=$measured waited=$waited"
+    }
+
+    /** Queues that line. */
+    fun effect(
+        context: Context,
+        at: Long,
+        event: String,
+        step: String,
+        effect: String,
+        delta: Double,
+        waited: Long
+    ): Boolean = append(context, effectLine(at, event, step, effect, delta, waited))
+
     fun eventDoneLine(at: Long, event: String, presses: Int, done: Boolean): String =
         "t=$at event=done id=${clean(event)} presses=$presses done=$done"
 
