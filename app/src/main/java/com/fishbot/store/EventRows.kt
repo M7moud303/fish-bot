@@ -158,6 +158,25 @@ data class StepRecord(
     val firstTryRate: Double get() = if (attempts <= 0) -1.0 else firstTryHits.toDouble() / attempts
 }
 
+/**
+ * A screen a run met that is no taught step at all: a panel it has never seen, an event with no
+ * path, a screen the game changed.
+ *
+ * It is a different animal from a failed step. It is never counted against a step, it cannot lower
+ * a step's bar, and it does not become a step by itself: it is a picture kept beside the row and
+ * offered to him, and the store does not claim to know what is on it.
+ */
+data class UnknownScreen(
+    /** The picture, kept at the width a row's cover is kept at: enough to recognise, cheap to keep. */
+    val image: String,
+    /** When the run met it, so a proposal from a run he does not remember can be ignored. */
+    val at: Long,
+    /** The step the run was waiting for when this screen appeared, or "" when it was waiting for none. */
+    val expectedStepId: String,
+    /** Which side of the row was running: "path" or "play". */
+    val kind: String
+)
+
 object EventRows {
 
     const val KIND_PATH = "path"
@@ -491,6 +510,111 @@ object EventRows {
             return false
         }
         return true
+    }
+
+    /** How wide an unknown screen is kept. The same width a row's cover is kept at. */
+    private const val UNKNOWN_WIDTH = 240
+
+    /**
+     * Keeps the screen a run met that is no step at all, as a proposal for that row.
+     *
+     * One per row, replaced by the next one, scaled before it is written the way a cover is: a full
+     * frame on disk costs the phone two megabytes to draw a thumbnail. Nothing in a run reads it
+     * back and nothing is applied from it - the page shows it and offers to teach from it.
+     *
+     * [expectedStepId] is the step the run was waiting for when this screen appeared, and it is
+     * recorded only so he can see where in the event it happened. This call never touches a step,
+     * never changes a threshold and never writes to a step's record: a screen that is no step is not
+     * a miss against a step, and the two must not share a record.
+     */
+    fun noteUnknownScreen(
+        context: Context,
+        rowId: String,
+        kind: String,
+        screen: Bitmap,
+        expectedStepId: String = "",
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        if (rowId.isBlank() || screen.width <= 0 || screen.height <= 0) return false
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return false
+        val images = SharedStore.imagesDir(context).apply { mkdirs() }
+        val target = File(images, "row-$rowId-unknown.png")
+        val height = (screen.height.toLong() * UNKNOWN_WIDTH / screen.width).toInt().coerceAtLeast(1)
+        val scaled = try {
+            if (screen.width == UNKNOWN_WIDTH) {
+                screen
+            } else {
+                Bitmap.createScaledBitmap(screen, UNKNOWN_WIDTH, height, true)
+            }
+        } catch (e: Throwable) {
+            return false
+        }
+        val written = try {
+            FileOutputStream(target).use { out -> scaled.compress(Bitmap.CompressFormat.PNG, 100, out) }
+        } catch (e: Throwable) {
+            false
+        } finally {
+            if (scaled !== screen) scaled.recycle()
+        }
+        if (!written) {
+            target.delete()
+            return false
+        }
+        val at = System.currentTimeMillis()
+        val stored = change(context, rowId, accountId, create = false) { doc ->
+            doc.put(
+                "unknownScreen",
+                JSONObject()
+                    .put("image", target.absolutePath)
+                    .put("at", at)
+                    .put("step", expectedStepId)
+                    .put("kind", kind)
+            )
+            doc.put("updatedAt", at)
+        }
+        // A row that could not take the pointer keeps no picture either: a file nothing names is
+        // the same defect as a pointer to a file that is not there.
+        if (!stored) target.delete()
+        return stored
+    }
+
+    /** The proposal this row is holding, or null when it has none. */
+    fun unknownScreen(
+        context: Context,
+        rowId: String,
+        accountId: String = AccountStore.active(context)
+    ): UnknownScreen? {
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return null
+        val o = try {
+            JSONObject(file.readText()).optJSONObject("unknownScreen")
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        val image = o.optString("image")
+        if (image.isBlank()) return null
+        return UnknownScreen(
+            image = image,
+            at = o.optLong("at", 0L),
+            expectedStepId = o.optString("step"),
+            kind = o.optString("kind", KIND_PATH)
+        )
+    }
+
+    /** Drops the proposal, and the picture with it. Used when he teaches from it or dismisses it. */
+    fun clearUnknownScreen(
+        context: Context,
+        rowId: String,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val current = unknownScreen(context, rowId, accountId) ?: return true
+        val cleared = change(context, rowId, accountId, create = false) { doc ->
+            doc.remove("unknownScreen")
+            doc.put("updatedAt", System.currentTimeMillis())
+        }
+        if (cleared) File(current.image).delete()
+        return cleared
     }
 
     /**
