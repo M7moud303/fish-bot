@@ -307,16 +307,20 @@ object FlowLoader {
             // afternoon cannot make a step wait a minute before it even starts looking.
             waitedMs = step.optInt("waitedMs", 0).coerceIn(0, 60_000),
             // The block a sweep runs again. Read here as well as in the row's own reader, so a path
-            // loaded from the flow file and one loaded from a row mean the same thing.
-            loopTimes = step.optInt("loopStart", 0).coerceIn(0, 99),
+            // loaded from the flow file and one loaded from a row mean the same thing - including
+            // the shape the writer uses, which is an object at "loopStart" holding its count, not a
+            // bare number.
+            loopTimes = (step.optJSONObject("loopStart")?.optInt("times", 0) ?: 0).coerceIn(0, 99),
             loopEnd = step.optBoolean("loopEnd", false),
             screen = step.optString("screen"),
-            // The frame the step's picture was cut from, in capture pixels. The runner divides the
-            // run's own capture width by this to get the multiple the picture really is, instead of
-            // guessing from a list of six - a step taught on one phone then still matches on another
-            // instead of the event being blamed for the phone change. A 0 keeps the old chain.
-            frameWidth = step.optInt("frameWidth", 0),
-            frameHeight = step.optInt("frameHeight", 0)
+            // The frame the step's picture was cut from, in capture pixels, written as "fw"/"fh" -
+            // the same two keys the row's own reader uses. The runner divides the run's own capture
+            // width by this to get the multiple the picture really is, instead of guessing from a
+            // list of six: a step taught on one phone then still matches on another, and a picture
+            // cropped from a full-width frame says so instead of needing the 2x guess to find it.
+            // The long names are read too, for anything written before the two readers agreed.
+            frameWidth = if (step.has("fw")) step.optInt("fw", 0) else step.optInt("frameWidth", 0),
+            frameHeight = if (step.has("fh")) step.optInt("fh", 0) else step.optInt("frameHeight", 0)
         )
     }
 
