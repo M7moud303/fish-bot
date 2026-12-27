@@ -5,7 +5,8 @@
     {
       "id": "dungeons",
       "name": "",
-      "sub": "Dungeons"
+      "sub": "Dungeons",
+      "runs": { "max": 20, "budgetMs": 2400000, "settleMs": 8000 }
     },
     {
       "id": "team_dungeons",

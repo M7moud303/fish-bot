@@ -17,7 +17,16 @@ import java.io.FileOutputStream
  * empty until it has been read off the game itself; until then the English name stands alone rather
  * than a translation that might read wrong.
  */
-data class GameMode(val id: String, val name: String, val sub: String) {
+data class GameMode(
+    val id: String,
+    val name: String,
+    val sub: String,
+    /**
+     * How many times this mode repeats, when the profile says it does. Null is every mode that
+     * runs once, which is all of them until the game's own list says otherwise.
+     */
+    val runs: RunsRule? = null
+) {
     val title: String get() = name.ifBlank { sub }
     val hasArabic: Boolean get() = name.isNotBlank()
 }
@@ -40,7 +49,14 @@ data class ModeEntry(
     val pathNotes: List<StepNote> = emptyList(),
     val playNotes: List<StepNote> = emptyList(),
     val hasOwnPath: Boolean = false,
-    val hasOwnPlay: Boolean = false
+    val hasOwnPlay: Boolean = false,
+    /**
+     * The repeat rule this mode runs under, or null when it runs once.
+     *
+     * The game's own list (modes.json) says how a mode repeats; a mode's stored file may say it
+     * again, and what he has on his phone wins over what shipped in the app.
+     */
+    val runs: RunsRule? = null
 ) {
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
@@ -88,7 +104,14 @@ object ModeCatalogue {
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
             val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
-            out.add(GameMode(id, o.optString("name", id), o.optString("sub", "")))
+            out.add(
+                GameMode(
+                    id,
+                    o.optString("name", id),
+                    o.optString("sub", ""),
+                    runsRule(o.optJSONObject("runs"))
+                )
+            )
         }
         return out
     }
@@ -114,9 +137,37 @@ object ModeCatalogue {
             pathNotes = notes(own?.optJSONArray("path")),
             playNotes = notes(own?.optJSONArray("play")),
             hasOwnPath = ownPath.isNotEmpty(),
-            hasOwnPlay = ownPlay.isNotEmpty()
+            hasOwnPlay = ownPlay.isNotEmpty(),
+            // His own file first, then the game's list: a mode that repeats is a property of the
+            // mode, not of the account that taught it, but a stored rule is the later word.
+            runs = runsRule(own?.optJSONObject("runs")) ?: mode.runs
         )
     }
+
+    /**
+     * The repeat rule in one mode's JSON, or null when it has none.
+     *
+     * Every bound is clamped here rather than trusted: a number outside the range is a typo in a
+     * profile or a value an older build wrote, and a mode that repeats for ever, or repeats with no
+     * pause to let the screen settle, is worse than a mode that runs once. A block with no usable
+     * max is no rule at all, which is how every mode behaves today.
+     */
+    private fun runsRule(o: JSONObject?): RunsRule? {
+        if (o == null) return null
+        val max = o.optInt("max", 0)
+        if (max <= 0) return null
+        return RunsRule(
+            max.coerceIn(1, 20),
+            o.optLong("budgetMs", DEFAULT_RUN_BUDGET_MS).coerceIn(60_000L, 7_200_000L),
+            o.optLong("settleMs", DEFAULT_RUN_SETTLE_MS).coerceIn(1_000L, 30_000L)
+        )
+    }
+
+    /** Half an hour of repeating when the profile gives a max but no budget. */
+    private const val DEFAULT_RUN_BUDGET_MS = 1_800_000L
+
+    /** Five seconds between passes when the profile gives a max but no settle time. */
+    private const val DEFAULT_RUN_SETTLE_MS = 5_000L
 
     private fun read(context: Context, modeId: String, accountId: String): JSONObject? {
         val file = fileFor(context, modeId, accountId)
@@ -217,7 +268,16 @@ object ModeCatalogue {
     private fun write(context: Context, modeId: String, accountId: String, json: JSONObject): Boolean = try {
         val file = fileFor(context, modeId, accountId)
         file.parentFile?.mkdirs()
-        file.writeJsonAtomic(json.toString(2))
+        // Every writer here builds the document it knows about, so a key it does not name - the
+        // repeat rule, today - would be dropped by a teach, a switch or a clear. What the file
+        // already says is kept and what this call names wins, the same rule EventRows uses.
+        val merged = JSONObject().apply {
+            read(context, modeId, accountId)?.let { current ->
+                for (key in current.keys()) put(key, current.get(key))
+            }
+            for (key in json.keys()) put(key, json.get(key))
+        }
+        file.writeJsonAtomic(merged.toString(2))
         true
     } catch (e: Exception) {
         false

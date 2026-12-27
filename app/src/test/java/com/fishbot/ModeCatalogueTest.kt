@@ -120,4 +120,15 @@ class ModeCatalogueTest {
         assertTrue(ModeCatalogue.clear(context, "expedition", ModeCatalogue.KIND_PATH))
         assertFalse(ModeCatalogue.entry(context, "expedition")!!.pathTaught)
     }
+
+    @Test
+    fun aModeRepeatsOnlyWhenTheGamesOwnListSaysSo() {
+        // Dungeons is the one mode he repeats, and the rule is the game's own (modes.json), not
+        // something a teach invents. Every other mode carries none, which is one pass as today.
+        assertEquals(RunsRule(20, 2_400_000L, 8_000L), ModeCatalogue.entry(context, "dungeons")!!.runs)
+        assertNull(ModeCatalogue.entry(context, "raid")!!.runs)
+        // And a teach does not take it away: the mode's own file only ever adds to what shipped.
+        ModeCatalogue.saveSteps(context, "dungeons", ModeCatalogue.KIND_PATH, steps(2))
+        assertEquals(RunsRule(20, 2_400_000L, 8_000L), ModeCatalogue.entry(context, "dungeons")!!.runs)
+    }
 }
