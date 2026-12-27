@@ -33,7 +33,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
 
     private lateinit var root: LinearLayout
-    private var backCircle: com.fishbot.ui.GlassCircle? = null
+    private var backCircle: android.view.View? = null
     /**
      * The page this one covers: the surface blurs it. It is set after the page is built, when the
      * deck knows which page sits underneath, so the surface is told about it here.
@@ -1245,9 +1245,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private fun installBackCircle(scroll: android.widget.ScrollView) {
         if (backCircle != null) return
-        backCircle = com.fishbot.ui.GlassCircle.install(this, scroll, host.activity) {
-            closePage()
-        }
+        // The same button every other page wears, not this page's own glass circle. The circle's
+        // fill was 12% white, which on a dark page is a disc you can barely see - the chevron read
+        // as disabled next to the identical button on the events and gallery pages.
+        val back = com.fishbot.ui.FloatingBack.button(context) { closePage() }
+        addView(back)
+        backCircle = back
     }
 
     /** Every live number on this page sits in tabular figures, as it does on every other page. */

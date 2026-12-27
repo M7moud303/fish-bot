@@ -528,6 +528,7 @@ class HomeActivity : Activity(), PageHost {
             root.addView(advancedCard())
             renderStatus()
             syncBackCallback()
+            installTopFog()
             installBottomFog()
             return
         }
@@ -1341,6 +1342,9 @@ class HomeActivity : Activity(), PageHost {
     /** The band at the screen's bottom edge: the page's own colour, fading to nothing upward. */
     private var bottomFog: View? = null
 
+    /** Home's top fog: the mirror of the bottom one, under everything the page draws. */
+    private var topFog: android.view.View? = null
+
     fun pinCard() {
         val d = deck ?: return
         val card = if (::badge.isInitialized) badge else return
@@ -1442,6 +1446,29 @@ class HomeActivity : Activity(), PageHost {
      * overlay: the home slot is as tall as its content, so a band pinned to the bottom of that slot
      * sits below the window and never draws. This is the layer the window itself ends at.
      */
+    /**
+     * Home's top fog.
+     *
+     * His rule for every page is a fog at both edges; home had only the one at the bottom. It sits
+     * under the card, so it darkens the page's top edge without touching the gold.
+     */
+    private fun installTopFog() {
+        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        val band = topFog ?: View(this).apply {
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+            )
+            isClickable = false
+        }
+        if (band.parent == null) {
+            host.addView(band, FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(96)
+            ).apply { gravity = android.view.Gravity.TOP })
+            topFog = band
+        }
+    }
+
     private fun installBottomFog() {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
         // «الضباب اسود»: the fade graduates into black, not into the page's own colour.
