@@ -83,9 +83,10 @@ class BrowseActivity : Activity(), PageHost {
         }
         frame.content.addView(band, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            // The status strip plus the 48dp bar, the same as the pages over home.
-            com.fishbot.ui.FloatingBack.statusBarInset(this) +
-                ((com.fishbot.ui.PageBands.TOP_CORE_DP + com.fishbot.ui.PageBands.TOP_RAMP_DP) * d).toInt()
+            // The same 24dp of fade the foot wears, measured from the screen's own top edge - the
+            // status strip is inside it, not added to it. Adding the strip here made the top ramp
+            // 54dp long while the foot's was 24, which is why the two ends never matched.
+            (com.fishbot.ui.PageBands.TOP_RAMP_DP * d).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
         // «ضغبر بقا العنوان و خليه زي الباقي»: the shared size, after all. He asked for the larger one
         // and took it back himself, so this page asks for the default and the parameter stays for

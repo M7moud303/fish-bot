@@ -359,10 +359,21 @@ object PageBands {
      * is still visible on the way down.
      */
     const val TOP_CORE_DP = 0
-    const val TOP_RAMP_DP = 88
+    const val TOP_RAMP_DP = 24
 
     /** How far the fog reaches below the strip: the whole of it is the ramp. */
     const val TOP_DP = TOP_CORE_DP + TOP_RAMP_DP
+
+    /**
+     * Where a page's first line starts, measured from the top of the band, in dp.
+     *
+     * It used to be [TOP_DP], and that worked only while the band was tall enough to reach past the
+     * name: the name is not positioned by the band - it sits at a fixed place under the status strip -
+     * so an 8dp band left the name on plain background with the content's own top spacer at 8dp, and
+     * the subtitle landed on the name's last line. The name's own bottom is 46.3dp on his screen, so
+     * this clears it by 8dp and the band stays whatever height he asks for.
+     */
+    const val CONTENT_CLEAR_DP = 54
 
     /**
      * The bottom fog's own darkness, which is not the top's.
@@ -456,18 +467,35 @@ object PageBands {
      * It used to be a flat 55% fill with a 1dp hairline under it, which is the black bar he rejected.
      * There is no hairline now: the band ends where its blur and its gradient have faded out.
      */
-    fun top(context: Context, scrim: Int = TOP_SCRIM): FrostBand = FrostBand(
+    /**
+     * One edge fog, used at both ends of the page.
+     *
+     * «انا عايز الي فوق زي الي تحت» and «و حط تحت تدريج بردو»: the same material, the same 24dp of
+     * fade, the same one-ramp shape, mirrored by which edge it sits on. This is one construction with
+     * a direction, not two that happen to look alike - the top was a scrim with its own density and
+     * its own number, which is why the two ends never matched however the number was tuned.
+     *
+     * [atTop] is the only difference: dense at the screen's own edge and clear at the far end of the
+     * ramp, whichever edge that is.
+     */
+    fun edge(context: Context, atTop: Boolean, scrim: Int = FOOT_SCRIM): FrostBand = FrostBand(
         context,
         scrim = scrim,
         hairlineAt = 0,
-        // One ramp, from the screen's top edge to the button's: the fog has no solid part left.
-        peakAt = 0f,
-        // A dense core from the top edge to about 56dp, then a 32dp tail to nothing: one ramp the
-        // whole way down left the band's lower half thin, which is why content under it read
-        // through the name. The total is still 88dp.
-        tailDp = 32f,
+        // The first branch of the scrim: dense at the edge it sits on, clear at the other end.
+        peakAt = if (atTop) 0f else 1f,
+        // No tail: with one ramp the whole view is the fall-off, and a tail here is what turns the
+        // ramp back into a bar with a soft edge.
+        tailDp = 0f,
+        // The page's own live blur under it, both ends: this is a fog, not a scrim.
+        body = true,
+        blurred = true,
+        // A two-stop ramp from the edge to nothing, in the direction [atTop] picks.
         rampOnly = true
     )
+
+    /** The top of a page: the same fog as [footBand], turned over. */
+    fun top(context: Context, scrim: Int = FOOT_SCRIM): FrostBand = edge(context, atTop = true, scrim = scrim)
 
     /**
      * The bottom strip: short, the page's own blur under a body, solid at the screen's edge.
@@ -500,18 +528,7 @@ object PageBands {
      * core, the page's own live blur under it, clear where it meets the page and solid at the
      * screen's edge.
      */
-    fun footBand(context: Context, scrim: Int = FOOT_SCRIM): FrostBand = FrostBand(
-        context,
-        scrim = scrim,
-        hairlineAt = 0,
-        // The first branch of the scrim: clear at its top edge, darkest at the screen's own edge.
-        peakAt = 1f,
-        // No tail: with peakAt at the far edge there is no core to place, and a tail here is what
-        // turns the ramp back into a bar with a soft top - the thing he rejected at the top edge.
-        tailDp = 0f,
-        body = true,
-        blurred = true
-    )
+    fun footBand(context: Context, scrim: Int = FOOT_SCRIM): FrostBand = edge(context, atTop = false, scrim = scrim)
 
     /**
      * Nothing at all: the blur, no darkness.

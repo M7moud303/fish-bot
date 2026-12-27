@@ -683,7 +683,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // 303 had and what he read without complaint.
         root.addView(android.view.View(context), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.TOP_DP * resources.displayMetrics.density).toInt()
+            (com.fishbot.ui.PageBands.CONTENT_CLEAR_DP * resources.displayMetrics.density).toInt()
         ))
         title("ما يراه البوت")
         // His own words, from the mockup: «هذه قراءة فقط: لا تسجيل ولا تمس. افتح اللعبة، ثم المركز
