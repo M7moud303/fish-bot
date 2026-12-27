@@ -1262,6 +1262,16 @@ object EventRows {
                 // The row keeps its ref; its own copy of the picture is now the corrected one, so
                 // a library entry that is lost later still falls back to the right picture.
                 o.put("image", repaired.image)
+                // The picture is not the one these numbers were measured on: a step accepted on a
+                // new screen starts clean, exactly as a step repaired by hand does.
+                o.remove("fragile")
+                o.remove("anchor")
+                o.remove("seen")
+                o.remove("record")
+                // The key that names the control is minted from the picture, and this path has a
+                // file rather than a crop to mint it from: a key left naming the old picture would
+                // hand the next re-teach the learning of a control this step no longer is.
+                o.remove("control")
                 doc.put("updatedAt", System.currentTimeMillis())
             }
         }
@@ -1284,6 +1294,17 @@ object EventRows {
             // The row stops borrowing: what he accepted is this row's own picture from now on.
             o.remove("ref")
             o.put("image", target.absolutePath)
+            // What the old picture was called about is not true of this one, and it has not been
+            // scored: a candidate accepted on a new screen starts clean, exactly as a step repaired
+            // by hand does. Left in place, the bar measured on the old screen followed the step to
+            // the new one, which is the one thing this repair is for.
+            o.remove("fragile")
+            o.remove("anchor")
+            o.remove("seen")
+            o.remove("record")
+            // And the key that names the control goes with the picture it was minted from; this path
+            // has a file, not a crop, so the next teach mints it again from what is really there.
+            o.remove("control")
             doc.put("updatedAt", System.currentTimeMillis())
         }
         if (!changed) {
