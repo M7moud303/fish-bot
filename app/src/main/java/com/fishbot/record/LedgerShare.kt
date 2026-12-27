@@ -155,6 +155,10 @@ object LedgerShare {
         // log.txt: a line that ended with no press is not a success, and a day of them is a day of the
         // app walking through his events and touching nothing.
         head.appendLine(eventPresses(todayLines))
+        // What the presses were proven to have done. The runner writes one effect= line per press - changed,
+        // unchanged or unchecked - and until now nothing read them, so a day of steps nobody could check and
+        // a day of steps whose presses were all seen to work read the same in the file he sends.
+        head.appendLine(effectHealth(todayLines))
         head.appendLine(captureHealth(todayLines))
 
         val tail = StringBuilder()
@@ -310,6 +314,29 @@ object LedgerShare {
         if (done.isEmpty()) return "events —"
         val zero = done.count { field(it, "presses=")?.toIntOrNull() == 0 }
         return "events " + done.size + " · pressed " + (done.size - zero) + " · zero-press " + zero
+    }
+
+    /**
+     * What the day's presses were proven to have done.
+     *
+     * Three words, and the difference between them is the whole point: «changed» is a press the app saw land,
+     * «unchanged» is one it watched and did not see do anything, and «unchecked» is a step that declared no
+     * effect at all - which is not a pass, and must never be counted as one. A refusal to guess between two
+     * identical controls is counted too, and only when there was one: a zero there would claim a measurement
+     * that an older build could not take.
+     *
+     * Pure, so it is tested without a phone.
+     */
+    fun effectHealth(lines: List<String>): String {
+        val effects = lines.filter { field(it, "effect=") != null && field(it, "step=") != null }
+        val refused = lines.count { field(it, "outcome=") == "ambiguous" }
+        val tail = if (refused > 0) " · ambiguous " + refused else ""
+        if (effects.isEmpty()) return "effects —" + tail
+        fun count(word: String) = effects.count { field(it, "effect=") == word }
+        return "effects " + effects.size +
+            " · changed " + count("changed") +
+            " · unchanged " + count("unchanged") +
+            " · unchecked " + count("unchecked") + tail
     }
 
     /** One field of a line by its key, or null when the line does not carry it. */

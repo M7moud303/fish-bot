@@ -96,6 +96,36 @@ class ReportSectionsTest {
     }
 
     @Test
+    fun theHeaderCountsWhatThePressesWereProvenToHaveDone() {
+        // One of each: a press seen to land, one watched and not seen to do anything, and a step that
+        // declared nothing. Unchecked is not a pass, so it is counted on its own.
+        val lines = listOf(
+            "t=1 effect=changed event=rowpath:e1 step=s1 delta=0.41 waited=700",
+            "t=2 effect=unchanged event=rowpath:e1 step=s2 delta=0.02 waited=2500",
+            "t=3 effect=unchecked event=rowpath:e1 step=s3 delta=- waited=0",
+            "t=4 event=rowpath:e1 step=s3 attempt=1 outcome=ambiguous score=0.88"
+        )
+        assertEquals(
+            "effects 3 · changed 1 · unchanged 1 · unchecked 1 · ambiguous 1",
+            LedgerShare.effectHealth(lines)
+        )
+    }
+
+    @Test
+    fun aLedgerWithNoEffectLinesSaysDashAndOnlyNamesRefusalsItActuallyHas() {
+        assertEquals("effects —", LedgerShare.effectHealth(listOf("t=1 event=rowpath:e1 step=s1 outcome=found")))
+        assertEquals(
+            "effects — · ambiguous 2",
+            LedgerShare.effectHealth(
+                listOf(
+                    "t=1 event=rowpath:e1 step=s1 attempt=1 outcome=ambiguous score=0.88",
+                    "t=2 event=rowpath:e1 step=s1 attempt=2 outcome=ambiguous score=0.87"
+                )
+            )
+        )
+    }
+
+    @Test
     fun theReasonsSurviveTheCapAndTheNewestLinesAreWhatStay() {
         // A full day's log against the report's ceiling: the file must stay inside it and still carry the
         // newest lines, because the trim drops from the front.
