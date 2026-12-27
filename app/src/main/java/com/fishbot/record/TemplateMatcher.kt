@@ -338,6 +338,7 @@ object TemplateMatcher {
         anchorFx: Float = 0f,
         anchorFy: Float = 0f
     ): Match? {
+        lastRefusedMatch = null
         val found = findTolerantRaw(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
             ?: return null
         // A route that measured colour already carries it. The ones that did not - the search without a
@@ -581,6 +582,19 @@ object TemplateMatcher {
     var lastColourSeparation: Double = -1.0
         private set
 
+    /**
+     * The placement the colour floor refused, with the colour that refused it, or null.
+     *
+     * A refusal returns no match, and the number that explains it was thrown away with it: the run then says
+     * «مش لاقي» about a control that was on the screen the whole time, and nothing in the ledger says the
+     * picture was there in another colour. Kept here rather than returned, because a non-null match from
+     * [find] means "press this" to every caller in the app, and a refused placement must never be pressed.
+     * Only the reader that writes the line may take it.
+     */
+    @Volatile
+    var lastRefusedMatch: Match? = null
+        private set
+
     /** One route of the chain: the picture at one size, over the grid the screen already has. */
     private fun findAtScale(
         screen: Screen,
@@ -603,6 +617,7 @@ object TemplateMatcher {
         val chroma = if (colourMin > 0.0) colourScore(screen.bitmap(), template, found) else -1.0
         if (colourMin > 0.0 && chroma < colourMin) {
             lastRefusal = COLOUR_REFUSAL
+            lastRefusedMatch = found.copy(chroma = chroma)
             return null
         }
         // The screen may hold two of the same thing, and a press on the wrong one is not a miss: it

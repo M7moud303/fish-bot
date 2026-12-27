@@ -116,6 +116,15 @@ class FlowRunner(
      * mask is the step's own, and is what keeps a count or a timer from failing the step. The
      * default is the chain, which lives in the body so it can read the label and record the route.
      */
+    /**
+     * The placement the colour floor refused, if the last search refused one.
+     *
+     * A parameter for the same reason [find] is: a test hands the runner its own find, so the matcher's
+     * own reading cannot reach it. The default is the matcher's, which is what production uses.
+     */
+    private val lastRefused: () -> Match? = {
+        if (TemplateMatcher.lastRefusal == TemplateMatcher.COLOUR_REFUSAL) TemplateMatcher.lastRefusedMatch else null
+    },
     private val find: (TemplateMatcher.Screen, Bitmap, Bitmap?, Double) -> Match? = { screen, template, mask, threshold ->
         // The search itself lives in RunnerSearch so that the exact call a run makes - the colour
         // floor, the anchor the ambiguity gate decides with, the step's expected size - can be
@@ -2645,6 +2654,11 @@ class FlowRunner(
                 onPictureChanged?.invoke(event.id, step.id, screen, shape)
                 abort(StopWhy.PICTURE_CHANGED)
             }
+            // The colour floor refuses a placement instead of returning it, so a step whose picture was on
+            // the screen the whole time arrives here as "not found" with nothing to explain it. The refused
+            // placement is evidence about the screen, not a thing to press: it goes on the attempt line and
+            // nowhere else - never into the threshold record, never into a press.
+            val refusedPlacement = if (near == null) lastRefused() else null
             // Only if the shape route did not already stop the run: a reskin is a question about this step,
             // and an unknown screen is a statement about the whole screen - the question has to be asked
             // first, or the census answers it for him with a dead end.
@@ -2687,13 +2701,13 @@ class FlowRunner(
             when (step.fallback) {
                 StepFallback.RETRY -> {
                     onAttempt?.invoke(
-                        event.id, step.id, stepRetries + 1, near, step.threshold,
+                        event.id, step.id, stepRetries + 1, near ?: refusedPlacement, step.threshold,
                         StepClock.elapsed(nowMs, stepStartedAt),
                         // A refusal is not a miss: the picture was there and its colour was wrong,
                         // and that is a different line from the game hiding the step.
                         when {
                             probeFailed -> "unmeasured"
-                            TemplateMatcher.lastRefusal == TemplateMatcher.COLOUR_REFUSAL -> "rejected:colour"
+                            refusedPlacement != null -> "rejected:colour"
                             // Late is not the picture being absent: the step is known to take this long,
                             // and its budget ran out while it was still on its way.
                             lateTimeout -> "late"
@@ -2728,6 +2742,7 @@ class FlowRunner(
                     // threshold" are different reports, and only one of them tells him whether the
                     // art moved a little or the screen is somewhere else entirely. The number was
                     // already computed for the probe; it just was not written down.
+<<<<<<< HEAD
                     val best = near?.score?.toString()?.take(4) ?: "—"
                     // The gate refused because the screen holds two of this picture, and the probe
                     // above is refused for the same reason - so "no score" here means "two of them",
@@ -2747,6 +2762,9 @@ class FlowRunner(
                         stepFrames = 0
                         return
                     }
+=======
+                    val best = (near ?: refusedPlacement)?.score?.toString()?.take(4) ?: "—"
+>>>>>>> fb53f78 (a refused placement keeps its number)
                     log("مش لاقي ${step.id} (أحسن $best) — محاولة ${stepRetries + 1}")
                     // And on the page, not only in the file. A stop that is only in log.txt is the
                     // defect that was fixed on the page hours ago; this is the same door, and the
