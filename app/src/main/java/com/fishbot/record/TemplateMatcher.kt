@@ -43,6 +43,26 @@ object TemplateMatcher {
     private const val WORK_WIDTH = 180
     private const val SAMPLE_STEP = 2
 
+    /** The floor at [WORK_WIDTH]: below this many pixels wide, a picture is not a picture. */
+    private const val MIN_PICTURE_AT_WORK = 24
+
+    /**
+     * The smallest picture worth keeping, in pixels of the capture it was taken from.
+     *
+     * A picture is scored at [WORK_WIDTH] wide, so one narrower than [MIN_PICTURE_AT_WORK] there has
+     * been shrunk to a handful of samples and scores on noise: it will "match" that colour anywhere
+     * on the screen. The floor is a length at the working width, and the capture it is stored from is
+     * wider - 540, 720 and 640 are the three his phone has taken.
+     *
+     * The arithmetic was inlined at the call site as ceil(24 * captureWidth / 180), the same number
+     * written where nothing could test it. It is here, beside the width it is a fraction of, so the
+     * teaching side and the reader cannot drift apart by a pixel.
+     */
+    fun minPicturePx(captureWidth: Int): Int {
+        if (captureWidth <= 0) return 0
+        return (MIN_PICTURE_AT_WORK * captureWidth + WORK_WIDTH - 1) / WORK_WIDTH
+    }
+
     /**
      * Best match of [template] inside [screen], trying the whole anchor and then its centre only.
      * A badge or a counter sitting on a corner of what he pressed changes between sessions; the
