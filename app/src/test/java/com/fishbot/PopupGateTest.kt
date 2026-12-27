@@ -72,6 +72,23 @@ class PopupGateTest {
     }
 
     @Test
+    fun aScreenAskingForMoneyHasNoDismissableNode() {
+        // «تم» is the confirm on a purchase sheet («شراء 5 دخولات بـ100 جوهرة؟ تم / إلغاء»), so a
+        // run that treated it as a dismiss word bought the entries with his gems.
+        val alone = listOf(node("تم"))
+        assertEquals("precondition: «تم» on its own is a candidate", alone.first(), PopupGate.find(alone, w, h))
+
+        val sheet = listOf(node("شراء 5 دخولات بـ100 جوهرة", top = 800), node("تم", top = 1000))
+        assertTrue("the screen is a purchase sheet", PopupGate.purchaseOffered(sheet))
+        assertNull("nothing on it may be dismissed", PopupGate.find(sheet, w, h))
+
+        assertTrue(PopupGate.isPurchaseWord("Buy 5 entries"))
+        assertTrue(PopupGate.isPurchaseWord("GET MORE"))
+        assertFalse("a word that merely starts the same way is not a purchase", PopupGate.isPurchaseWord("buyback"))
+        assertFalse(PopupGate.isPurchaseWord("إغلاق"))
+    }
+
+    @Test
     fun aRunStopsDismissingAfterTwenty() {
         PopupGate.reset()
         repeat(PopupGate.MAX_DISMISSALS) { PopupGate.landed(it.toLong()) }

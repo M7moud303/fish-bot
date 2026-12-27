@@ -3405,7 +3405,7 @@ class HomeActivity : Activity(), PageHost {
                     when (todayState) {
                         com.fishbot.record.FlowState.DONE -> {
                             append(", ")
-                            append("خلص النهاردة")
+                            append("اتلعب النهاردة")
                         }
                         com.fishbot.record.FlowState.SKIPPED -> {
                             append(", ")

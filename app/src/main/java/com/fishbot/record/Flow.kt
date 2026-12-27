@@ -42,11 +42,57 @@ data class FlowStep(
     val pressX: Float = 0f,
     val pressY: Float = 0f,
     /**
+     * The pause he left between the previous tap landing and this step's own press, in
+     * milliseconds, as it was recorded when he taught the step.
+     *
+     * It is the screen's own loading time, measured once: a step behind a slow load cannot be held
+     * to a flat fifteen seconds, and a run started on the wrong screen must not idle through a
+     * constant it never earned. The runner waits this out after the previous tap before the step's
+     * own timeout starts counting, and a miss inside the pause is not a miss against the step.
+     */
+    val waitedMs: Int = 0,
+    /**
+     * How many times the block this step opens is to be run, or 0 when the step opens no block.
+     *
+     * A beaten stage is not re-fought tap by tap: it is swept in two taps, so a taught path needs a
+     * way to say "this stretch again". Only the step that opens the block carries it; the runner
+     * counts the rounds and stops on the mode's own rule or on its ceiling. It is a floor, not a
+     * promise: the run may sweep fewer times than this when the screen says the stage is clean.
+     */
+    val loopTimes: Int = 0,
+    /**
+     * True on the step that closes a block opened by an earlier step's [loopTimes]. The runner
+     * returns to that step while the count is under the ceiling, and stops cleanly when the block's
+     * own opening step is no longer on screen.
+     */
+    val loopEnd: Boolean = false,
+    /**
+     * The signature of the frame this step was taught on, or empty when the step was taught before
+     * signatures existed.
+     *
+     * The picture says what to press; this says what the screen behind it looked like, so a later
+     * reader can tell "this step has not appeared yet" from "this is a different screen altogether".
+     * The teaching side writes it; nothing in the runner reads it yet.
+     */
+    val screen: String = "",
+    /**
      * The pixels of [image] the matcher must ignore, white kept and black ignored, or null when the
      * whole picture is worth looking at. It is what lets a step be taught on a button that carries a
      * count or a timer: the number is different on every run, the button is not.
      */
     val mask: String? = null,
+    /**
+     * The size of the frame this step's picture was cut from, in capture pixels, or 0 when the step
+     * was taught before this existed.
+     *
+     * Without it the matcher guesses the picture's size from a list of six multiples. With it, the
+     * size is known exactly: the run's capture width divided by this is the multiple of the picture's
+     * own pixels. That is the difference between a step taught on one phone still matching on another
+     * and the event being blamed for the phone change. The teaching track writes them; a 0 keeps the
+     * old chain, so a step taught before this runs exactly as it did.
+     */
+    val frameWidth: Int = 0,
+    val frameHeight: Int = 0,
     /**
      * The words on the control this step presses, recorded at teach time, or empty when the tree had
      * nothing there. The matcher's text route uses it when the picture does not match.
@@ -256,7 +302,21 @@ object FlowLoader {
             threshold = MatchThreshold.taught(step.optDouble("threshold", MatchThreshold.STEP)),
             ref = ref,
             // A mask whose file is gone is no mask: the picture is searched whole, as before.
-            mask = mask
+            mask = mask,
+            // How long he waited before this step's press. Bounded so a teach that recorded an idle
+            // afternoon cannot make a step wait a minute before it even starts looking.
+            waitedMs = step.optInt("waitedMs", 0).coerceIn(0, 60_000),
+            // The block a sweep runs again. Read here as well as in the row's own reader, so a path
+            // loaded from the flow file and one loaded from a row mean the same thing.
+            loopTimes = step.optInt("loopStart", 0).coerceIn(0, 99),
+            loopEnd = step.optBoolean("loopEnd", false),
+            screen = step.optString("screen"),
+            // The frame the step's picture was cut from, in capture pixels. The runner divides the
+            // run's own capture width by this to get the multiple the picture really is, instead of
+            // guessing from a list of six - a step taught on one phone then still matches on another
+            // instead of the event being blamed for the phone change. A 0 keeps the old chain.
+            frameWidth = step.optInt("frameWidth", 0),
+            frameHeight = step.optInt("frameHeight", 0)
         )
     }
 

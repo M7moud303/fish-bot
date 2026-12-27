@@ -1,0 +1,92 @@
+package com.fishbot.record
+
+/**
+ * How long a farm keeps repeating, and the game's own reasons for stopping.
+ *
+ * A mode run was one pass: the queue played each event once and the run ended. The game does not work
+ * that way - it hands out dungeon entries, arena cards, a few free attempts a day - so the thing
+ * worth doing is the same run again until the game itself says no. What must never happen is the app
+ * buying the next attempt: an attempt costs gems, gems cost money, and a bot that tops itself up
+ * spends his.
+ *
+ * There is no count of the game's chances anywhere in here, and that is deliberate. The wiki numbers
+ * did not match his game, and a number copied from a wiki that is wrong in the app is worse than no
+ * number: it stops a farm that still had attempts, or keeps one going that had none. The game says
+ * when it is done, on its own screen, and that is what ends the loop.
+ *
+ * [ceiling] is not the game's cap. It is a safety ceiling of his own, so a loop that never sees the
+ * game's "nothing left" cannot run all night: it is clamped, it has a default, and it is his to
+ * raise. Nothing in the app ever presents it as the number of attempts the game gives.
+ */
+data class RunsRule(
+    /** His safety ceiling on one farm. Never the game's own cap, and never shown as one. */
+    val ceiling: Int = DEFAULT_CEILING,
+    /** How long the farm may go on, in milliseconds, counted from its first run. */
+    val budgetMs: Long,
+    /**
+     * The wait between one run ending and the next starting, in milliseconds.
+     *
+     * Not part of the decision - it is timing, and whoever plays the runs does the waiting - but it
+     * belongs beside the other two: it is the third number on the same row, and a rule read without
+     * it is a rule with a mystery in it.
+     */
+    val settleMs: Long
+) {
+    /** The ceiling actually used: a stored 0 or 5000 is a hand edit, not a decision. */
+    fun ceilingUsed(): Int = ceiling.coerceIn(MIN_CEILING, MAX_CEILING)
+
+    companion object {
+        /** Thirty runs is about an hour of play: enough for a farm, short enough to notice. */
+        const val DEFAULT_CEILING = 30
+
+        /** Below one there is no farm at all, and above a hundred one run is a night. */
+        const val MIN_CEILING = 1
+        const val MAX_CEILING = 100
+    }
+}
+
+/** What the farm does after a run: one more, or the reason it stops. */
+sealed class Repeat {
+    /** Play the run numbered [run], counting from one. */
+    data class Again(val run: Int) : Repeat()
+
+    /** Stop, and say which ending it was. */
+    data class Stop(val why: StopWhy) : Repeat()
+}
+
+object RepeatRule {
+
+    /**
+     * The next thing to do after [runsDone] runs.
+     *
+     * The order is the rule, and it is what he is told:
+     *
+     *  1. a purchase sheet stops the farm before anything else - the screen is asking for money, and
+     *     no other reading of it matters;
+     *  2. the budget he set stops it next;
+     *  3. then his own safety ceiling, which is not the game's number and is never reported as one;
+     *  4. and only then the game being out of attempts, which is the good ending.
+     *
+     * The two signals from the game are both boolean on purpose: the entry picture stopped matching
+     * while the used-up picture started, or a "nothing left" phrase is on the screen. Neither is a
+     * count, so neither can be wrong about a number.
+     *
+     * Every stop here is the app finishing what it was asked to do or the game refusing - never the
+     * event failing - so none of them blames the event, and a farm that ends this way leaves no
+     * failure streak on a row that behaved.
+     */
+    fun next(
+        runsDone: Int,
+        rule: RunsRule,
+        stillOffered: Boolean,
+        usedUpSeen: Boolean,
+        purchaseSeen: Boolean,
+        elapsedMs: Long
+    ): Repeat {
+        if (purchaseSeen) return Repeat.Stop(StopWhy.PURCHASE_OFFER)
+        if (elapsedMs >= rule.budgetMs) return Repeat.Stop(StopWhy.FARM_BUDGET)
+        if (runsDone >= rule.ceilingUsed()) return Repeat.Stop(StopWhy.SAFETY_CEILING)
+        if (usedUpSeen || !stillOffered) return Repeat.Stop(StopWhy.ATTEMPTS_GONE)
+        return Repeat.Again(runsDone + 1)
+    }
+}

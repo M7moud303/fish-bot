@@ -27,4 +27,15 @@ object MatchThreshold {
      * a step runs at his number or above it.
      */
     fun taught(stored: Double): Double = if (stored < STEP) STEP else stored.coerceAtMost(0.99)
+
+    /**
+     * How much of the winning placement's colour has to agree with the picture.
+     *
+     * The brightness score cannot see a red item and a green one of the same brightness: they score
+     * 1.0 against each other, and the winner is decided by position. This is the second number, read
+     * only on the placement the first one chose. 0.55 refuses a recoloured item and passes a global
+     * tint, a shadow and a change of brightness; if it ever refuses a step that works, 0.40 is the
+     * next stop, which is why it lives here with the other dials rather than in the matcher.
+     */
+    const val CHROMA = 0.55
 }

@@ -24,7 +24,13 @@ data class QueueMember(
      */
     val broken: String? = null,
     /** Failed its last runs in a row: it needs a fresh teach before it is offered again. */
-    val benched: Boolean = false
+    val benched: Boolean = false,
+    /**
+     * When the app last handed this event to a run, wall clock, 0 when it never has. This is the
+     * app's own record of what it did, not the game's counter: the game may well hand out more
+     * attempts today, so nothing here may be read as "the day is spent".
+     */
+    val lastRunAt: Long = 0L
 )
 
 /** One look at the screen: what can be played now, and what was asked for but is not there. */
@@ -36,7 +42,12 @@ data class QueueScan(
     /** Events held back because they failed too often. */
     val benched: List<String>,
     /** Events that cannot play as they stand, each with the reason. */
-    val broken: List<QueueMember>
+    val broken: List<QueueMember>,
+    /**
+     * Events the app played too recently to offer again. They are on the screen and they are fine:
+     * the app is pacing itself, which is its own claim and never a claim about the game.
+     */
+    val cooling: List<String> = emptyList()
 ) {
     val nothingToTake: Boolean get() = queue.isEmpty()
 }
@@ -59,19 +70,26 @@ class EventQueue(
     /**
      * Looks at the screen once and returns what can be played.
      *
-     * [skipDoneToday] is true for the first look of a run only: a run that starts after the events
-     * were already done that day has nothing to do, while a later look in the same run still offers
-     * whatever appeared in the meantime.
+     * An event the screen shows is offered, whatever the app did with it earlier. The queue used to
+     * skip anything its own state called done today, and that was a claim it could not back up: the
+     * game renews attempts and gives more than one, so an evening run's first look came back empty
+     * while the events sat plainly on the screen, the run said so for fifteen seconds, and the next
+     * look played them anyway. The row said "finished today" about an event it was about to run.
+     *
+     * [skipIfPlayedWithin] is the app's own pacing instead. It says only this: a run that starts
+     * again two minutes after the last one does not walk straight back into the same event. Zero
+     * switches it off, and a named event is his pick, so it is never held back by it.
      */
     fun scan(
         present: (QueueMember) -> Boolean,
-        skipDoneToday: Boolean = false,
-        isDoneToday: (QueueMember) -> Boolean = { false }
+        now: Long = 0L,
+        skipIfPlayedWithin: Long = 0L
     ): QueueScan {
         val queue = ArrayList<QueueMember>()
         val missing = ArrayList<String>()
         val benched = ArrayList<String>()
         val broken = ArrayList<QueueMember>()
+        val cooling = ArrayList<String>()
         for (member in live) {
             if (member.id in played) continue
             if (member.broken != null) {
@@ -89,10 +107,17 @@ class EventQueue(
                 missing.add(member.name)
                 continue
             }
-            if (skipDoneToday && isDoneToday(member)) continue
+            if (onlyId == null && skipIfPlayedWithin > 0 && member.lastRunAt > 0 &&
+                now - member.lastRunAt < skipIfPlayedWithin
+            ) {
+                // On the screen, fine, and too recent to play again: named on its own, because
+                // calling it missing would be the same kind of false line this change removed.
+                cooling.add(member.name)
+                continue
+            }
             if (present(member)) queue.add(member) else missing.add(member.name)
         }
-        return QueueScan(queue, missing, benched, broken)
+        return QueueScan(queue, missing, benched, broken, cooling)
     }
 
     /** Records that this member was handed to the runner, so no later scan offers it again. */

@@ -42,8 +42,14 @@ enum class StopWhy(
     RUN_TOO_LONG("التشغيل قعد أطول من اللازم", "جرّب الحدث لوحده", false),
     TOO_MANY_TAPS("عدد الدوسات في الدقيقة عدّى الحد", "سيب اللعبة تهدى لحظة وجرّب تاني", false),
     POPUP_IN_THE_WAY("نافذة قافلة الشاشة", "اقفل النافذة بإيدك مرة واحدة", false),
-    TICKETS("زرار التذاكر ظهر", "استنى التذاكر تخلص وجرّب تاني", false),
+    TICKETS("زرار ممنوع", "الزرار ده البوت مش بيدوسه — دوس بإيدك لو محتاجه", false),
     TAP_REFUSED("الدوسة اترفضت", "افتح الإعدادات وتأكد إن خدمة الوصول شغالة", false),
+    ATTEMPTS_GONE("المحاولات خلصت", "استنى المحاولات ترجع أو علّم حدث تاني", false),
+    SAFETY_CEILING("وصلت سقف الأمان", "زوّد السقف من صفحة الوضع لو عايز أكتر", false),
+    FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
+    PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),
+    WORLD_GONE("اللعبة مش قدامي", "افتح اللعبة وشغّل تاني", false),
+    RUN_CUT_OFF("التشغيل اتقطع", "شغّله تاني لو عايز تكمّل", false),
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false);
 
     /** The whole line: what happened, then what to do about it. */
@@ -52,5 +58,29 @@ enum class StopWhy(
     companion object {
         /** The step number as he sees it, never the internal id and never a file name. */
         fun stepNumber(index: Int): Int = index + 1
+
+        /**
+         * What the game says when it has nothing left to give him today.
+         *
+         * Not a count and not a number: the wiki numbers did not match his game, so the app reads the
+         * game's own words instead. Arabic is matched inside the phrase, because the same words arrive
+         * with prefixes and suffixes attached; Latin is matched on word boundaries, so «out of» does
+         * not fire on the middle of a longer word.
+         */
+        val NOTHING_LEFT = listOf(
+            "لا يوجد", "استنفدت", "انتهت المحاولات", "مش متاح"
+        )
+
+        /** The Latin half of the same list. */
+        private val NOTHING_LEFT_LATIN =
+            Regex("(?<![a-z])(no attempts|not enough|out of)(?![a-z])")
+
+        /** True when these words are the game saying there is nothing left to play. */
+        fun saysNothingLeft(text: String): Boolean {
+            val t = text.trim().lowercase().replace(Regex("\\s+"), " ")
+            if (t.isEmpty()) return false
+            if (NOTHING_LEFT.any { t.contains(it) }) return true
+            return NOTHING_LEFT_LATIN.containsMatchIn(t)
+        }
     }
 }

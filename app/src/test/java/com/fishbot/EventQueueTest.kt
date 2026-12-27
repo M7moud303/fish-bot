@@ -81,14 +81,50 @@ class EventQueueTest {
     }
 
     @Test
-    fun whatWasDoneTodayIsSkippedOnTheFirstLookOnly() {
+    fun anEventThatAlreadyRanTodayIsStillOffered() {
+        // The queue used to skip anything the app's own state called done today, and that was a
+        // claim it could not back up: the game renews attempts and gives more than one. The queue
+        // knows nothing about the day, so an event the screen shows is offered whatever the app
+        // recorded earlier - and it is offered, not called missing.
         val queue = EventQueue(listOf(member("a"), member("b")))
-        val doneToday = setOf("a")
-        val first = queue.scan(present = { true }, skipDoneToday = true, isDoneToday = { it.id in doneToday })
-        assertEquals(listOf("b"), first.queue.map { it.id })
-        // A later look in the same run still offers whatever appeared in the meantime, exactly as
-        // the runner did before: only the first look respects the day's progress.
-        val later = queue.scan(present = { true }, skipDoneToday = false, isDoneToday = { it.id in doneToday })
-        assertEquals(listOf("a", "b"), later.queue.map { it.id })
+        val scan = queue.scan(present = { true })
+        assertEquals(listOf("a", "b"), scan.queue.map { it.id })
+        assertTrue(scan.missing.isEmpty())
+        assertTrue(scan.cooling.isEmpty())
+    }
+
+    @Test
+    fun anEventPlayedTwoMinutesAgoWaitsOutTheCooldown() {
+        val now = 1_000_000L
+        val recent = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 2 * 60_000L)
+        val queue = EventQueue(listOf(recent, member("b")))
+        val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
+        assertEquals(listOf("b"), scan.queue.map { it.id })
+        // On the screen and fine, so it is named as cooling rather than as missing: the app is
+        // pacing itself, and it does not get to say the event is not there.
+        assertEquals(listOf("a"), scan.cooling)
+        assertTrue(scan.missing.isEmpty())
+    }
+
+    @Test
+    fun theSameEventIsOfferedOnceTheCooldownHasPassed() {
+        val now = 1_000_000L
+        val older = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 31 * 60_000L)
+        val queue = EventQueue(listOf(older))
+        val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
+        assertEquals(listOf("a"), scan.queue.map { it.id })
+        assertTrue(scan.cooling.isEmpty())
+    }
+
+    @Test
+    fun anEventHeAskedForByNameIsNeverHeldBackByTheCooldown() {
+        // The cooldown is the app's pacing. It never overrides his own pick, or asking for one event
+        // by name right after playing it would wait out half an hour on an empty screen.
+        val now = 1_000_000L
+        val justPlayed = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 60_000L)
+        val queue = EventQueue(listOf(justPlayed), onlyId = "a")
+        val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
+        assertEquals(listOf("a"), scan.queue.map { it.id })
+        assertTrue(scan.cooling.isEmpty())
     }
 }

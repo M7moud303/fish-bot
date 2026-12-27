@@ -66,6 +66,25 @@ class LearnHistoryTest {
     }
 
     @Test
+    fun aRunBoundaryIsNotAnAttempt() {
+        // The ledger now opens and closes a run with its own lines. A run that was cut off - killed,
+        // force-stopped, the phone rebooted - has a begin and no end, and its attempts are still
+        // attempts: begin, two tries, nothing else, is two attempts and not three.
+        val text = listOf(
+            "run=begin t=1",
+            found(),
+            timedOut(),
+            "run=end t=9"
+        ).joinToString("\n")
+        val attempts = AttemptHistory.parseAll(text)
+        assertEquals("two attempts, not four lines and not three", 2, attempts.size)
+        assertEquals(1, attempts.count { it.found })
+
+        val cutOff = listOf("run=begin t=1", found(), timedOut()).joinToString("\n")
+        assertEquals("a run with no end still counts its own attempts", 2, AttemptHistory.parseAll(cutOff).size)
+    }
+
+    @Test
     fun aStepsLinesFoldIntoTheTwoNumbersAThresholdNeeds() {
         val text = listOf(
             found(score = 0.95),

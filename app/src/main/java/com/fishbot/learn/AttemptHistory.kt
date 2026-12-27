@@ -87,6 +87,11 @@ object AttemptHistory {
      */
     fun parse(line: String): Attempt? {
         if (line.isBlank()) return null
+        // A run boundary is not an attempt. The ledger now carries `run=begin` and `run=end` lines so
+        // one run can be told from the next, and they have no step and no outcome - but a reader that
+        // counted them anyway would inflate a step's history, and this one is read to argue about
+        // thresholds. The first field is what says what the line is.
+        if (line.trim().startsWith("run=")) return null
         val fields = LinkedHashMap<String, String>()
         for (match in FIELD.findAll(line.trim())) {
             fields[match.groupValues[1]] = match.groupValues[2].trim()

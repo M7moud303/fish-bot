@@ -53,6 +53,10 @@ object TemplateMatcher {
      * scan with eight taught events read the same screen eight times for eight answers about it.
      */
     class Screen(private val bitmap: Bitmap) {
+
+        /** The capture this screen was read from, for the one check that has to see colour. */
+        fun bitmap(): Bitmap = bitmap
+
         private var grey: IntArray? = null
         private var grid: IntArray? = null
         val width: Int = bitmap.width
@@ -94,11 +98,42 @@ object TemplateMatcher {
         }
     }
 
-    fun findTolerant(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? =
-        findTolerant(Screen(screen), template, threshold, mask)
+    fun findTolerant(
+        screen: Bitmap,
+        template: Bitmap,
+        threshold: Double,
+        mask: Bitmap? = null,
+        expectFx: Float = 0f,
+        expectFy: Float = 0f,
+        expectedScale: Float = 0f,
+        colourMin: Double = 0.0
+    ): Match? =
+        findTolerant(Screen(screen), template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
 
-    fun findTolerant(screen: Screen, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
-        findIn(screen, template, threshold, mask)?.let { return it }
+    fun findTolerant(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double,
+        mask: Bitmap? = null,
+        expectFx: Float = 0f,
+        expectFy: Float = 0f,
+        expectedScale: Float = 0f,
+        colourMin: Double = 0.0
+    ): Match? {
+        lastRefusal = ""
+        // Where he pressed when he taught the step, as a fraction of the frame. A game screen holds
+        // two identical copies more often than it looks: a school of the same fish, two near-identical
+        // cream rows. The walk goes y then x and keeps the first best, so the winner was the top-left
+        // copy and never the one he taught - and the run then noticed the wrong thing had been picked
+        // and stopped with WRONG_SELECTION, which is the app catching its own mistake after the tap.
+        // Searching near where he pressed first is the fix, and the full search stays behind it for
+        // the day the layout really did move.
+        if (expectFx > 0f && expectFy > 0f) {
+            findIn(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
+                ?.let { return it }
+        }
+        findIn(screen, template, threshold, mask, expectedScale = expectedScale, colourMin = colourMin)
+            ?.let { return it }
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
         val left = (template.width - side) / 2
@@ -110,7 +145,7 @@ object TemplateMatcher {
         }
         // The centre is a different picture, so it has no mask: the step's mask belongs to the whole
         // picture and its size would not match this one anyway.
-        val match = findIn(screen, centre, threshold, null)
+        val match = findIn(screen, centre, threshold, null, colourMin = colourMin)
         centre.recycle()
         return match
     }
@@ -125,10 +160,24 @@ object TemplateMatcher {
      * matched, every tap step timed out, and the event was benched after three runs. The reason it
      * stayed invisible is that no test ever ran the matcher - every runner test injects a match.
      */
-    fun find(screen: Bitmap, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? =
-        find(Screen(screen), template, threshold, mask)
+    fun find(
+        screen: Bitmap,
+        template: Bitmap,
+        threshold: Double,
+        mask: Bitmap? = null,
+        expectedScale: Float = 0f,
+        colourMin: Double = 0.0
+    ): Match? = find(Screen(screen), template, threshold, mask, expectedScale, colourMin)
 
-    fun find(screen: Screen, template: Bitmap, threshold: Double, mask: Bitmap? = null): Match? {
+    fun find(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double,
+        mask: Bitmap? = null,
+        expectedScale: Float = 0f,
+        colourMin: Double = 0.0
+    ): Match? {
+        lastRefusal = ""
         // A picture and a capture are not always the same size. The capture is half the screen
         // (CaptureService asks for size / 2), so a picture cut from a full-resolution screenshot -
         // every picture that ships with the app - is twice the size of the same thing in the
@@ -141,7 +190,7 @@ object TemplateMatcher {
         // bot its next picture. The read itself now lives on Screen, so a scan that asks about
         // several pictures on one frame reads it once for all of them, and the averaged grid every
         // size is compared against is built there once too.
-        return findIn(screen, template, threshold, mask)
+        return findIn(screen, template, threshold, mask, expectedScale = expectedScale, colourMin = colourMin)
     }
 
     /**
@@ -155,14 +204,70 @@ object TemplateMatcher {
         screen: Screen,
         template: Bitmap,
         threshold: Double,
-        mask: Bitmap?
+        mask: Bitmap?,
+        expectFx: Float = 0f,
+        expectFy: Float = 0f,
+        expectedScale: Float = 0f,
+        colourMin: Double = 0.0
     ): Match? {
-        findAtScale(screen, template, threshold, mask, 1f)?.let { return it }
+        val prior = priorOf(screen, expectFx, expectFy)
+        // The size the picture really is, when the app knows it: the run's capture is a fraction of
+        // the frame the step was taught on, and that fraction is an integer division of two numbers
+        // the app holds. Guessing it from the list below is how a phone change broke a step that was
+        // taught on another resolution: 640/540 is 1.185, and the nearest guesses are 11% and 18%
+        // off, which drops the score under the step's own threshold and blames the event for a phone.
+        if (expectedScale > 0f) {
+            findAtScale(screen, template, threshold, mask, expectedScale, prior, colourMin)?.let { return it }
+        }
+        findAtScale(screen, template, threshold, mask, 1f, prior, colourMin)?.let { return it }
         for (tryScale in TEMPLATE_SCALES) {
-            findAtScale(screen, template, threshold, mask, tryScale)?.let { return it }
+            findAtScale(screen, template, threshold, mask, tryScale, prior, colourMin)?.let { return it }
         }
         return null
     }
+
+    /**
+     * How far from where he taught a placement may be, as a fraction of the grid in each direction.
+     *
+     * A tenth of the screen is generous for a layout that shifted a little and tight enough to tell
+     * two copies of the same picture apart.
+     */
+    private const val PRIOR_RADIUS = 0.10f
+
+    /** Where the step was taught, in the grid's own pixels, and how far from it a placement may be. */
+    private class Prior(val x: Int, val y: Int, val rx: Int, val ry: Int)
+
+    /** The prior in grid pixels, or null when there is none: a zero fraction is not a position. */
+    private fun priorOf(screen: Screen, fx: Float, fy: Float): Prior? {
+        if (fx <= 0f || fy <= 0f) return null
+        return Prior(
+            x = (fx * screen.gridWidth).toInt(),
+            y = (fy * screen.gridHeight).toInt(),
+            rx = (screen.gridWidth * PRIOR_RADIUS).toInt().coerceAtLeast(1),
+            ry = (screen.gridHeight * PRIOR_RADIUS).toInt().coerceAtLeast(1)
+        )
+    }
+
+    /**
+     * How many placements the last walk scored.
+     *
+     * Kept because "the prior costs less" is a claim that has to be measured, not asserted: a test
+     * reads it before and after. One write per search, not per placement.
+     */
+    @Volatile
+    var lastWalks: Int = 0
+        private set
+
+    /**
+     * Why the last search found nothing, in one word, or empty when it simply did not find it.
+     *
+     * A refusal and a miss are different reports. "The picture is not on the screen" is the game
+     * hiding a step; "the picture is there in another colour" is the matcher refusing what it saw,
+     * and only the second is worth its own ledger line - a refusal has to read as a refusal.
+     */
+    @Volatile
+    var lastRefusal: String = ""
+        private set
 
     /** One route of the chain: the picture at one size, over the grid the screen already has. */
     private fun findAtScale(
@@ -170,11 +275,24 @@ object TemplateMatcher {
         template: Bitmap,
         threshold: Double,
         mask: Bitmap?,
-        templateScale: Float
-    ): Match? = findAt(
-        screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
-        template, threshold, templateScale, mask
-    )
+        templateScale: Float,
+        prior: Prior? = null,
+        colourMin: Double = 0.0
+    ): Match? {
+        val found = findAt(
+            screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
+            template, threshold, templateScale, mask, prior
+        ) ?: return null
+        // Colour is read on the winner and only on the winner: one small resample of the placement
+        // the brightness walk already chose, not another walk. A winner whose colour is wrong is no
+        // winner at all, and the next size is tried as if this one had missed - which is what keeps
+        // the search honest when two items of the same shape and brightness are both on screen.
+        if (colourMin > 0.0 && colourScore(screen.bitmap(), template, found) < colourMin) {
+            lastRefusal = COLOUR_REFUSAL
+            return null
+        }
+        return found
+    }
 
     /** Which route found the step. The log says it, so a flow that only works one way is visible. */
     enum class Route(val label: String) {
@@ -217,11 +335,12 @@ object TemplateMatcher {
         threshold: Double,
         mask: Bitmap? = null,
         label: String? = null,
-        targets: (() -> List<Target>)? = null
+        targets: (() -> List<Target>)? = null,
+        colourMin: Double = 0.0
     ): Found? {
-        findAtScale(screen, template, threshold, mask, 1f)?.let { return Found(it, Route.EXACT) }
+        findAtScale(screen, template, threshold, mask, 1f, null, colourMin)?.let { return Found(it, Route.EXACT) }
         for (tryScale in TEMPLATE_SCALES) {
-            findAtScale(screen, template, threshold, mask, tryScale)?.let {
+            findAtScale(screen, template, threshold, mask, tryScale, null, colourMin)?.let {
                 return Found(it, Route.SCALED)
             }
         }
@@ -279,8 +398,10 @@ object TemplateMatcher {
         template: Bitmap,
         threshold: Double,
         templateScale: Float,
-        mask: Bitmap?
+        mask: Bitmap?,
+        prior: Prior? = null
     ): Match? {
+        lastWalks = 0
         val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
         val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
@@ -304,7 +425,7 @@ object TemplateMatcher {
             for (k in keep.indices) if (keep[k]) kept++
             // A mask that ignores nearly everything would match anything: it is not used.
             if (kept < MIN_KEPT_SAMPLES) {
-                return findAt(s, sw, sh, scale, template, threshold, templateScale, null)
+                return findAt(s, sw, sh, scale, template, threshold, templateScale, null, prior)
             }
         }
         var tMean = 0.0
@@ -332,8 +453,15 @@ object TemplateMatcher {
         var best = -1.0
         var bestX = 0
         var bestY = 0
+        var walks = 0
         for (y in 0..(sh - th) step SAMPLE_STEP) {
+            // With a prior, only the placements whose centre is near where he taught are scored. The
+            // skip is on the centre, not on the corner, so a picture whose box starts outside the
+            // radius but sits under it is still looked at.
+            if (prior != null && kotlin.math.abs(y + th / 2 - prior.y) > prior.ry) continue
             for (x in 0..(sw - tw) step SAMPLE_STEP) {
+                if (prior != null && kotlin.math.abs(x + tw / 2 - prior.x) > prior.rx) continue
+                walks++
                 val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y, keep)
                 if (score > best) {
                     best = score
@@ -344,6 +472,7 @@ object TemplateMatcher {
                 if (score > coarse[cell]) coarse[cell] = score
             }
         }
+        lastWalks = walks
         if (best < threshold) return null
         // Where else did it look good? The winner's own neighbourhood is skipped - those are the
         // same thing seen a few pixels over - and what is left is read from the coarse array. It is
@@ -360,10 +489,18 @@ object TemplateMatcher {
                 val y0 = (cy * cellH).toInt()
                 val x1 = x0 + cellW.toInt()
                 val y1 = y0 + cellH.toInt()
-                val overlaps = kotlin.math.abs(x0 - bestX) < clearX + cellW.toInt() &&
-                    kotlin.math.abs(y0 - bestY) < clearY + cellH.toInt() &&
-                    kotlin.math.abs(x1 - bestX) < clearX + cellW.toInt() &&
-                    kotlin.math.abs(y1 - bestY) < clearY + cellH.toInt()
+                // The winner's own neighbourhood as a rectangle, and a real overlap test against it.
+                // It used to require all four corners of the cell to be near the winner, so a cell
+                // that merely straddled the neighbourhood was counted - and its best placement is
+                // usually a few pixels off the winner, i.e. the winner again. The runner-up then read
+                // as nearly equal to the score on a screen where the picture was unique (measured:
+                // 0.9986 against 0.9999), which is exactly the number the ledger's ratio and any
+                // ambiguity gate are read from. Grown by half the picture so a placement a few pixels
+                // over is the same thing, and by one cell because the array keeps a whole cell's best.
+                val padX = clearX + cellW.toInt() + 1
+                val padY = clearY + cellH.toInt() + 1
+                val overlaps = x1 >= bestX - padX && x0 <= bestX + padX &&
+                    y1 >= bestY - padY && y0 <= bestY + padY
                 if (overlaps) continue
                 val score = coarse[cy * COARSE_COLS + cx]
                 if (score > second) second = score
@@ -420,6 +557,98 @@ object TemplateMatcher {
 
     /** Below this many kept samples a mask is too holey to be believed, and is not used. */
     private const val MIN_KEPT_SAMPLES = 24
+
+    /** How many points across the winning placement the colour check reads. */
+    private const val CHROMA_GRID = 24
+
+    /** What [lastRefusal] says when the winner was the right shape in the wrong colour. */
+    const val COLOUR_REFUSAL = "colour"
+
+    /**
+     * Does the winning placement have the right colour, not only the right brightness?
+     *
+     * [scoreAt] subtracts the mean and divides by the standard deviation, so it cannot see a change
+     * of the form a*x+b: a red item and a green one of the same brightness score exactly 1.0 against
+     * each other, and the winner is then decided by position instead of by being the right thing.
+     * Underwater scenes and shop screens are full of same-shape, same-brightness pairs - gold beside
+     * silver, an enabled button beside the greyed one, locked beside open.
+     *
+     * So the winning placement, and only it, is read again for colour. Both the placement and the
+     * picture are resampled to a small grid, the brightness is thrown away, and the two chroma planes
+     * (R-G and G-B) are correlated on their own. A global tint cancels in the mean subtraction, and a
+     * plane with no variance at all is a plane with no opinion, which is a pass rather than a refusal:
+     * that mirrors the variance floor in [scoreAt], where a window with no contrast cannot be a find.
+     *
+     * The answer is -1..1, averaged over the planes that had an opinion, and 1.0 when neither did.
+     */
+    fun colourScore(screen: Bitmap, template: Bitmap, match: Match): Double {
+        // A placement the screen does not contain cannot be judged, and a check that cannot be made
+        // must never be the reason a step is refused.
+        if (match.width < 2 || match.height < 2) return 1.0
+        if (match.x < 0 || match.y < 0) return 1.0
+        if (match.x + match.width > screen.width || match.y + match.height > screen.height) return 1.0
+        if (template.width < 1 || template.height < 1) return 1.0
+        val g = CHROMA_GRID
+        val n = g * g
+        val screenPlanes = Array(2) { DoubleArray(n) }
+        val templatePlanes = Array(2) { DoubleArray(n) }
+        for (j in 0 until g) {
+            val sy = match.y + ((j + 0.5) * match.height / g).toInt().coerceIn(0, match.height - 1)
+            val ty = ((j + 0.5) * template.height / g).toInt().coerceIn(0, template.height - 1)
+            for (i in 0 until g) {
+                val sx = match.x + ((i + 0.5) * match.width / g).toInt().coerceIn(0, match.width - 1)
+                val tx = ((i + 0.5) * template.width / g).toInt().coerceIn(0, template.width - 1)
+                val s = screen.getPixel(sx, sy)
+                val t = template.getPixel(tx, ty)
+                val k = j * g + i
+                screenPlanes[0][k] = ((s shr 16 and 0xFF) - (s shr 8 and 0xFF)).toDouble()
+                screenPlanes[1][k] = ((s shr 8 and 0xFF) - (s and 0xFF)).toDouble()
+                templatePlanes[0][k] = ((t shr 16 and 0xFF) - (t shr 8 and 0xFF)).toDouble()
+                templatePlanes[1][k] = ((t shr 8 and 0xFF) - (t and 0xFF)).toDouble()
+            }
+        }
+        var total = 0.0
+        var planes = 0
+        for (p in 0..1) {
+            val c = correlate(screenPlanes[p], templatePlanes[p]) ?: continue
+            total += c
+            planes++
+        }
+        if (planes == 0) return 1.0
+        return total / planes
+    }
+
+    /**
+     * Normalised correlation of two planes, or null when either has no contrast to correlate.
+     *
+     * The floor is the same shape as the one in [scoreAt]: a plane whose variance is at the noise
+     * level says nothing about colour, and saying nothing is not a refusal.
+     */
+    private fun correlate(a: DoubleArray, b: DoubleArray): Double? {
+        if (a.size != b.size || a.isEmpty()) return null
+        var ma = 0.0
+        var mb = 0.0
+        for (k in a.indices) {
+            ma += a[k]
+            mb += b[k]
+        }
+        ma /= a.size
+        mb /= b.size
+        var dot = 0.0
+        var ea = 0.0
+        var eb = 0.0
+        for (k in a.indices) {
+            val da = a[k] - ma
+            val db = b[k] - mb
+            dot += da * db
+            ea += da * da
+            eb += db * db
+        }
+        if (ea / a.size <= 1.0 || eb / b.size <= 1.0) return null
+        val denom = kotlin.math.sqrt(ea * eb)
+        if (denom <= 0.0) return null
+        return dot / denom
+    }
 
     /**
      * Normalised cross-correlation of one placement, 1.0 when the window is the template.

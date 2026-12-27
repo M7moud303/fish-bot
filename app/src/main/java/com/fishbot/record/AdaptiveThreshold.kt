@@ -1,0 +1,115 @@
+package com.fishbot.record
+
+import com.fishbot.store.StepRecord
+
+/**
+ * What a step is judged at, once the app has watched it work.
+ *
+ * Every step used to be judged at the same 0.86. That number is right for a step whose picture is
+ * crisp on every run and wrong for one that is the right control but drawn a little differently on
+ * his phone: it scores 0.80 to 0.85, misses forever, and the row is benched for art that never
+ * changed. So a step that has been seen working at 0.82 is judged at 0.82 minus a margin - it is the
+ * same control, and the app has the evidence.
+ *
+ * The history is [StepRecord], the record the app already keeps per step and per row, so the learning
+ * carries from one run to the next instead of starting from nothing every time. That is the whole
+ * difference between a bot that adapts and one that adapts once per run.
+ *
+ * The bounds matter as much as the rule:
+ *
+ *  - nothing happens until there are [MIN_OBSERVATIONS] hits. A step with no history keeps its
+ *    configured threshold exactly, so a fresh teach behaves as it always did;
+ *  - the answer never rises above the configured threshold. This can only ever make a step easier to
+ *    find, never harder, so it cannot break a step that works today;
+ *  - it never falls below [FLOOR]. Under that the picture is not recognised any more, and a lower
+ *    number would be a wrong tap dressed up as a match - the one thing the app must not do;
+ *  - the observed score is the MEDIAN of the recent hits, not the lowest. One lucky 0.72 on a busy
+ *    screen must not lower the bar for every run after it.
+ */
+object AdaptiveThreshold {
+
+    /** The lowest a step may ever be judged at. Under this the picture is not recognised. */
+    const val FLOOR = 0.70
+
+    /** Hits needed before the history is allowed to move a threshold. */
+    const val MIN_OBSERVATIONS = 5
+
+    /** How far under the observed good score the bar sits, so a slightly worse run still matches. */
+    const val MARGIN = 0.04
+
+    /**
+     * The threshold this step runs at: its configured one, or its own observed one when that is lower.
+     *
+     * Pure, so the rule can be proved without a screen: [configured] is what the row says, [record] is
+     * what the app has watched this step do.
+     */
+    fun effective(configured: Double, record: StepRecord?): Double {
+        if (record == null) return configured
+        // Evidence, not hits: a near miss at the taught position is evidence too, and a step that only
+        // ever nearly matches is exactly the step this rule exists for.
+        val scores = record.scores
+        if (scores.size < MIN_OBSERVATIONS) return configured
+        val proposed = median(scores) - MARGIN
+        if (proposed >= configured) return configured
+        return proposed.coerceAtLeast(FLOOR)
+    }
+
+    /** The middle of the scores, so one fluke cannot decide anything. */
+    private fun median(scores: List<Double>): Double {
+        val sorted = scores.sorted()
+        val middle = sorted.size / 2
+        return if (sorted.size % 2 == 0) (sorted[middle - 1] + sorted[middle]) / 2.0 else sorted[middle]
+    }
+
+    /**
+     * The record with one more attempt folded in, ready to be written back once per visit.
+     *
+     * [nearScore] is the best placement the failing frame had, and [atTaughtPosition] says whether that
+     * placement was where the step was taught. A miss at the taught position above [NEAR_FLOOR] is
+     * evidence and moves the bar exactly as a hit at that score would; anything else is an attempt and
+     * nothing more.
+     */
+    fun foldMiss(record: StepRecord?, nearScore: Double?, atTaughtPosition: Boolean): StepRecord {
+        val now = record ?: StepRecord()
+        val attempts = now.attempts + 1
+        if (nearScore == null || !atTaughtPosition || nearScore < NEAR_FLOOR) {
+            return now.copy(attempts = attempts)
+        }
+        val scores = (now.scores + nearScore).takeLast(MAX_SCORES)
+        return now.copy(attempts = attempts, scores = scores)
+    }
+
+    /**
+     * The record with one more attempt folded in, ready to be written back once per visit.
+     *
+     * [score] is null for an attempt that was never scored (a timeout): the attempt is counted and no
+     * evidence is added, because a step that only ever misses must never have its bar lowered.
+     */
+    fun fold(record: StepRecord?, score: Double?, firstTry: Boolean): StepRecord {
+        val now = record ?: StepRecord()
+        val attempts = now.attempts + 1
+        if (score == null) return now.copy(attempts = attempts)
+        val scores = (now.scores + score).takeLast(MAX_SCORES)
+        return now.copy(
+            attempts = attempts,
+            hits = now.hits + 1,
+            firstTryHits = now.firstTryHits + if (firstTry) 1 else 0,
+            bestScore = maxOf(now.bestScore, score),
+            scores = scores
+        )
+    }
+
+    /**
+     * A miss that is still evidence: the best placement on the failing frame was at the taught
+     * position, and it scored at least [NEAR_FLOOR].
+     *
+     * This is the difference between "the control is drawn a little differently" and "the screen is
+     * somewhere else". Only the first may move a threshold: a placement away from the taught position
+     * is the app looking at something that is not this step, and lowering the bar for it would send the
+     * step chasing a screen it should not.
+     */
+    const val NEAR_FLOOR = 0.74
+
+    /** The store's own bound, kept here so a fold cannot grow the list past what it writes back. */
+    private const val MAX_SCORES = 10
+}
