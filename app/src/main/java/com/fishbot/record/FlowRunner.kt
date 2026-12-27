@@ -758,6 +758,17 @@ class FlowRunner(
     var skippedSteps: Int = 0
         private set
 
+    /**
+     * How long a hold has left, in the words the log line uses.
+     *
+     * Rounded up and never to zero: a hold with half a minute left is still a wait, and a number that
+     * rounded to nothing on a line that also says «لسه متلعب من قريب» would contradict itself.
+     */
+    private fun waitWords(ms: Long): String {
+        val minutes = (ms.coerceAtLeast(0L) + 59_999L) / 60_000L
+        return if (minutes <= 1L) "دقيقة" else "$minutes دقايق"
+    }
+
     private fun step(): FlowStep? = current?.steps?.getOrNull(stepIndex)
 
     /**
@@ -973,10 +984,17 @@ class FlowRunner(
             log("وقفان لحد ما خطوة ترجع: ${scan.broken.joinToString(", ") { "${it.name} (${it.broken})" }}")
         }
         if (scan.cooling.isNotEmpty()) {
-            log(
-                "لسه متلعب من قريب: ${scan.cooling.joinToString(", ")} — " +
-                    "هستنى ${COOLDOWN_MS / 60_000} دقيقة قبل ما أرجعلهم"
-            )
+            // The hold is counted from when each event was played, so the rule is 30 minutes but the
+            // wait rarely is: a scan that came 28 minutes into a hold used to say «هستنى 30 دقيقة» and
+            // leave him expecting half an hour for two minutes of waiting. The line now says when the
+            // soonest of them frees up, which is the moment this run will offer it again.
+            val left = flow.events
+                .filter { it.name in scan.cooling }
+                .mapNotNull { event -> state.playedAt(event.id).takeIf { it > 0L } }
+                .map { played -> (played + COOLDOWN_MS - now).coerceAtLeast(0L) }
+                .minOrNull()
+            val rest = left?.let { " — أرجع لهم بعد ${waitWords(it)}" } ?: ""
+            log("لسه متلعب من قريب: ${scan.cooling.joinToString(", ")}$rest")
         }
         if (scan.missing.isNotEmpty()) log("مش موجود النهارده: ${scan.missing.joinToString(", ")}")
         if (scan.nothingToTake) {
