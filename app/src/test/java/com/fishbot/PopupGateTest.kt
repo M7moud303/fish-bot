@@ -125,6 +125,77 @@ class PopupGateTest {
     }
 
     @Test
+    fun aRewardDialogIsStillDismissed() {
+        // The regression case: «تم» on a reward alert is the one dialog the gate exists for, and it
+        // has to keep being dismissed now that the words are read first. «جواهر» is not a notice
+        // word on purpose - reward dialogs say it constantly.
+        val alert = listOf(node("مكافأتك جاهزة - وصلت 50 جوهرة", clickable = false), node("تم", top = 1000))
+        assertNull("a reward is not a question", PopupGate.notice(alert))
+        assertFalse(PopupGate.isNoticeWord("وصلت 50 جوهرة"))
+        val found = PopupGate.find(alert, w, h)
+        assertTrue("the reward alert is still dismissed", found?.text == "تم")
+    }
+
+    @Test
+    fun aChallengeDialogIsNeverAnswered() {
+        // The gate alone would press this: one small clickable «تم» and nothing else clickable. The
+        // words are what tells it apart from the reward above, and a run that answers it and keeps
+        // farming is the one behaviour that reads as contempt.
+        val dialog = listOf(
+            node("لاحظنا نشاط غير طبيعي على حسابك", clickable = false),
+            node("تم", top = 1000)
+        )
+        assertEquals("the dialog's own words are what it stops on", "لاحظنا نشاط غير طبيعي على حسابك", PopupGate.notice(dialog))
+        assertTrue("the gate on its own would have pressed it", PopupGate.find(dialog, w, h)?.text == "تم")
+        assertTrue(PopupGate.isNoticeWord("أكّد التحقق من حسابك"))
+        assertTrue(PopupGate.isNoticeWord("Your account has been suspended"))
+        assertNull(PopupGate.notice(emptyList()))
+    }
+
+    @Test
+    fun aPurchaseQuestionIsNotANoticeButIsStillAStop() {
+        // Money is the other half of the same problem, and it keeps its own sentence: "you decide
+        // whether to pay" is a different thing to be told than "the account is being questioned".
+        val sheet = listOf(node("شراء 5 دخولات بـ100 جوهرة؟", clickable = false), node("تم", top = 1000))
+        assertNull("a purchase question is not a challenge", PopupGate.notice(sheet))
+        assertTrue("and it is still refused", PopupGate.purchaseOffered(sheet))
+        assertNull(PopupGate.find(sheet, w, h))
+        // The spellings the notice list used to carry live here now, so nothing slipped through the
+        // move: «تشتري» and the stem «اشتر» as well as «شراء».
+        assertTrue(PopupGate.isPurchaseWord("تشتري 5 دخولات؟"))
+        assertTrue(PopupGate.isPurchaseWord("اشترى دلوقتي"))
+        assertTrue(PopupGate.isPurchaseWord("Confirm purchase"))
+        assertFalse("a plain close is not a purchase", PopupGate.isPurchaseWord("إغلاق"))
+        assertFalse("a challenge is not a purchase", PopupGate.isPurchaseWord("لاحظنا نشاط غير طبيعي"))
+    }
+
+    @Test
+    fun aNoticeIsSeenAfterTwentyDismissals() {
+        // A challenge that arrives as the twenty-first dialog is the one that matters most. The
+        // notice check presses nothing, so it is not rationed with the dismissals: the runner asks
+        // it before the budget is even looked at, and this pins that the gate itself never consults
+        // the budget.
+        PopupGate.reset()
+        repeat(PopupGate.MAX_DISMISSALS) { PopupGate.landed(it.toLong()) }
+        assertFalse("precondition: the dismissals are spent", PopupGate.canDismiss())
+        val dialog = listOf(node("تم التحقق من حسابك", clickable = false), node("تم", top = 1000))
+        assertEquals("تم التحقق من حسابك", PopupGate.notice(dialog))
+        PopupGate.reset()
+    }
+
+    @Test
+    fun aPhraseSplitAcrossTwoLabelsIsStillRead() {
+        // The question and the button are separate nodes, and a phrase can be split the same way:
+        // the screen is read as one line before the answer is no.
+        val split = listOf(
+            node("لاحظنا نشاط", clickable = false),
+            node("غير طبيعي على حسابك", clickable = false, top = 200),
+            node("تم", top = 1000)
+        )
+        assertTrue("a split phrase is still a notice", PopupGate.notice(split) != null)
+    }
+
+    @Test
     fun aCloseWordStillWinsOverAConfirmOnTheSameScreen() {
         // The close is unambiguous, so it is taken even when a confirm is beside it.
         val close = node("إغلاق", left = 400)

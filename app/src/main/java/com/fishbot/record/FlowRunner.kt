@@ -1079,42 +1079,58 @@ class FlowRunner(
         // dismissal cannot be read as a step that timed out. Never in DISCOVER, awaitingStageEnd or
         // awaitingSelection - those are the states where a tap means something else, and this
         // returns before them above.
-        if (PopupGate.canDismiss() && treeUsable()) {
+        if (treeUsable()) {
             val nodes = com.fishbot.capture.TreeSnapshot.nodes
-            // A sheet that asks for money is not a popup to dismiss. «تم» on it is the confirm, and
-            // a run that pressed it bought the next entry with his gems. The gate refuses such a
-            // screen too; this is where the refusal becomes a stop with a reason he can act on,
-            // instead of a run that waits for a step that will never come.
-            if (PopupGate.purchaseOffered(nodes)) {
-                abort(StopWhy.PURCHASE_OFFER)
+            // The gate presses things he never taught, and it cannot tell a reward from a challenge:
+            // both are a small «تم» in the same corner. So the dialog's own words are read before
+            // anything is pressed. A screen that asks him to prove himself is neither dismissed nor
+            // acknowledged - the run stops and says what it saw, because a bot that taps through an
+            // account challenge and carries on farming is the one behaviour that reads as contempt.
+            // Deliberately outside the dismissal budget below: a challenge that arrives as the
+            // twenty-first dialog is the one that matters most, and this check presses nothing, so
+            // there is nothing to ration. Money is the next check down and keeps its own sentence.
+            val notice = PopupGate.notice(nodes)
+            if (notice != null) {
+                log("اللعبة طلبت حاجة: $notice")
+                abort(StopWhy.NOTICE)
                 return
             }
-            // Node bounds are screen pixels and the frame is the screen divided by screenScale, so
-            // the gate is given the screen: with the frame's own size the "quarter of the screen"
-            // cap came out at an eighth, and a wide «لاحقا» was never dismissed.
-            val popup = PopupGate.find(
-                nodes,
-                (lastScreenWidth * screenScale).toInt(),
-                (lastScreenHeight * screenScale).toInt()
-            )
-            // A confirm word that was on screen beside other clickables: the gate refused it on
-            // purpose, and the log says so rather than letting a stopped run look like a mystery.
-            if (popup == null && PopupGate.blockedConfirm.isNotEmpty()) {
-                log("شفت «${PopupGate.blockedConfirm}» ومعاها زراير تانية — مش هدوس عليها")
-            }
-            if (popup != null) {
-                val (px, py) = PopupGate.centreOf(popup)
-                // The same gate a step's tap goes through: the minimum gap, the per-minute budget
-                // and the dispatch stamp. Twenty dismissals back to back at a 200ms frame gap were
-                // invisible to the dead-tap watchdog and to the budget, and the frame the next step
-                // was read against still had the popup in it.
-                if (TapGate.allow(nowMs, repeatStep = true) && tap(px, py)) {
-                    rememberTouch(screen)
-                    PopupGate.landed(nowMs)
-                    stepStartedAt = nowMs
-                    status = "قفلت نافذة (${PopupGate.dismissals})"
-                    log("قفلت نافذة: ${popup.text.trim()}")
+            if (PopupGate.canDismiss()) {
+                // A sheet that asks for money is not a popup to dismiss. «تم» on it is the confirm, and
+                // a run that pressed it bought the next entry with his gems. The gate refuses such a
+                // screen too; this is where the refusal becomes a stop with a reason he can act on,
+                // instead of a run that waits for a step that will never come.
+                if (PopupGate.purchaseOffered(nodes)) {
+                    abort(StopWhy.PURCHASE_OFFER)
                     return
+                }
+                // Node bounds are screen pixels and the frame is the screen divided by screenScale, so
+                // the gate is given the screen: with the frame's own size the "quarter of the screen"
+                // cap came out at an eighth, and a wide «لاحقا» was never dismissed.
+                val popup = PopupGate.find(
+                    nodes,
+                    (lastScreenWidth * screenScale).toInt(),
+                    (lastScreenHeight * screenScale).toInt()
+                )
+                // A confirm word that was on screen beside other clickables: the gate refused it on
+                // purpose, and the log says so rather than letting a stopped run look like a mystery.
+                if (popup == null && PopupGate.blockedConfirm.isNotEmpty()) {
+                    log("شفت «${PopupGate.blockedConfirm}» ومعاها زراير تانية — مش هدوس عليها")
+                }
+                if (popup != null) {
+                    val (px, py) = PopupGate.centreOf(popup)
+                    // The same gate a step's tap goes through: the minimum gap, the per-minute budget
+                    // and the dispatch stamp. Twenty dismissals back to back at a 200ms frame gap were
+                    // invisible to the dead-tap watchdog and to the budget, and the frame the next step
+                    // was read against still had the popup in it.
+                    if (TapGate.allow(nowMs, repeatStep = true) && tap(px, py)) {
+                        rememberTouch(screen)
+                        PopupGate.landed(nowMs)
+                        stepStartedAt = nowMs
+                        status = "قفلت نافذة (${PopupGate.dismissals})"
+                        log("قفلت نافذة: ${popup.text.trim()}")
+                        return
+                    }
                 }
             }
         }

@@ -48,6 +48,15 @@ enum class StopWhy(
     SAFETY_CEILING("وصلت سقف الأمان", "زوّد السقف من صفحة الوضع لو عايز أكتر", false),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),
+    /**
+     * The game is asking him something: prove it is him, or agree to something that costs money.
+     *
+     * The run stops instead of answering. A bot that taps through an account challenge and carries
+     * on farming is the one behaviour that reads as contempt, and the words are the only thing that
+     * tells the two apart - «وصلت 50 جوهرة» and «لاحظنا نشاط غير طبيعي» are the same small «تم».
+     * Not the event's fault, so the row is not benched for it.
+     */
+    NOTICE("اللعبة طلبت حاجة", "مش هدوس، شوف الشاشة", false),
     WORLD_GONE("اللعبة مش قدامي", "افتح اللعبة وشغّل تاني", false),
     RUN_CUT_OFF("التشغيل اتقطع", "شغّله تاني لو عايز تكمّل", false),
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),

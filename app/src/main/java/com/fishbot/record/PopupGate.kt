@@ -16,7 +16,9 @@ import com.fishbot.capture.TreeSnapshot
  *  - it must be exactly one such node. Two candidates is an ambiguous screen, and an ambiguous
  *    screen is not dismissed by guessing - the run waits, which is what it did before;
  *  - it must be small: a quarter of the screen at most in either direction. A big "close" is a
- *    button that means something else.
+ *    button that means something else;
+ *  - and nothing on the screen may be asking him something. A challenge or a purchase question is
+ *    not a popup: the run stops on it instead of answering it - see [notice].
  *
  * The caller does the tapping and the counting; this only answers "is there exactly one thing to
  * close, and where is it".
@@ -69,10 +71,44 @@ object PopupGate {
      * suffixes attached («الشراء», «شرائك»). Latin is matched as a whole word, so «buy» does not fire
      * on «buyback».
      */
-    private val PURCHASE_ARABIC = listOf("شراء", "شرائ", "اشتري", "احصل على", "شحن")
+    private val PURCHASE_ARABIC = listOf("شراء", "شرائ", "اشتري", "اشتر", "تشتري", "احصل على", "شحن")
 
     /** The Latin half of the same list, matched on word boundaries. */
     private val PURCHASE_LATIN = Regex("(?<![a-z])(buy|purchase|recharge|get more|top up)(?![a-z])")
+
+    /**
+     * Words that mean the game is asking him something rather than telling him something.
+     *
+     * This list exists because the gate presses things he never taught, and until now it never read
+     * the dialog's own words. It cannot tell «وصلت 50 جوهرة» from «لاحظنا نشاط غير طبيعي على حسابك»:
+     * both are a small «تم» in the same place. A run that acknowledges an account challenge and
+     * carries on farming is the one behaviour that reads as contempt, so the words are read before
+     * anything is pressed.
+     *
+     * Money is not in this list. A purchase question is the other half of the same problem, but it
+     * has its own answer and its own sentence: [purchaseOffered] stops the run with «اشتري بإيدك لو
+     * عايز، البوت مش هيدفع», which is a different thing to be told than "the account is being
+     * questioned" - one is his decision, the other is the game asking him to prove himself.
+     *
+     * Arabic is matched inside the word, because the same word arrives with the article and with
+     * suffixes attached («التحقق», «محظور»). «جواهر» is deliberately not here: reward dialogs say it
+     * constantly, and a reward he already earned is not a question.
+     */
+    private val NOTICE_ARABIC = listOf(
+        "تحقق", "تأكيد الهوية", "تاكيد الهوية", "مخالفة", "حظر", "موقوف", "اشتباه",
+        "نشاط غير طبيعي"
+    )
+
+    /**
+     * The Latin half of the same list, matched on whole words.
+     *
+     * «detected» is the loosest word here and the first to drop if a real screen ever trips it on
+     * nothing: it is in the list because "cheat detected" and "activity detected" are the two
+     * shapes a real challenge arrives in.
+     */
+    private val NOTICE_LATIN = Regex(
+        "(?<![a-z])(verify|suspend(?:ed)?|ban(?:ned)?|unusual activity|detected)(?![a-z])"
+    )
 
     /**
      * The confirm word that was on screen but not alone, or empty.
@@ -147,6 +183,38 @@ object PopupGate {
         val t = text.trim().lowercase()
         if (t.isEmpty()) return false
         return CONFIRM_WORDS.any { w -> t == w }
+    }
+
+    /**
+     * The words that say the game is asking him something, or null when it is only showing him
+     * something.
+     *
+     * The caller stops the run on a non-null answer: it is never dismissed and never acknowledged,
+     * and never after a dismissal budget - a challenge that arrives as the twenty-first dialog is
+     * the one that matters most, and this presses nothing, so there is nothing to ration.
+     * Every node's text is read, not only the clickable ones, because the question sits on its own
+     * label above the buttons - the button alone says «تم» and nothing else.
+     */
+    fun notice(nodes: List<TreeSnapshot.Node>): String? {
+        val texts = nodes.map { it.text.trim() }.filter { it.isNotEmpty() }
+        if (texts.isEmpty()) return null
+        texts.firstOrNull { isNoticeWord(it) }?.let { return it }
+        // A phrase can arrive split across two labels, so the whole screen is read as one line
+        // before the answer is no.
+        val joined = texts.joinToString(" ")
+        if (isNoticeWord(joined)) {
+            val t = joined.lowercase().replace(Regex("\\s+"), " ")
+            return NOTICE_ARABIC.firstOrNull { t.contains(it) } ?: NOTICE_LATIN.find(t)?.value ?: joined
+        }
+        return null
+    }
+
+    /** True when these words are the game asking him to prove himself. */
+    fun isNoticeWord(text: String): Boolean {
+        val t = text.trim().lowercase().replace(Regex("\\s+"), " ")
+        if (t.isEmpty()) return false
+        if (NOTICE_ARABIC.any { t.contains(it) }) return true
+        return NOTICE_LATIN.containsMatchIn(t)
     }
 
     /**
