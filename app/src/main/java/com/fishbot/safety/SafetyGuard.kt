@@ -59,20 +59,31 @@ object SafetyGuard {
         Unit
     }
 
-    fun enterSafeMode(context: Context, reason: String) {
+    /**
+     * Puts the app in safe mode, on the disk before this returns.
+     *
+     * apply() writes in the background, and the state it is writing is the one that stops the bot
+     * acting on his account. The start that follows an abnormal stop is exactly when the process is
+     * most likely to be killed again, so this uses commit() like the marker above it: a safe mode
+     * that a kill can lose is not a safe mode.
+     */
+    fun enterSafeMode(context: Context, reason: String) = synchronized(lock) {
         prefs(context).edit()
             .putBoolean(KEY_SAFE_MODE, true)
             .putString(KEY_SAFE_REASON, reason)
             .putBoolean(KEY_RUNNING, false)
-            .apply()
+            .commit()
+        Unit
     }
 
-    fun exitSafeMode(context: Context) {
+    /** Leaving safe mode is his own act, and it goes to the disk the same way for the same reason. */
+    fun exitSafeMode(context: Context) = synchronized(lock) {
         prefs(context).edit()
             .putBoolean(KEY_SAFE_MODE, false)
             .putString(KEY_SAFE_REASON, "")
             .putInt(KEY_ABNORMAL, 0)
             .putBoolean(KEY_RUNNING, false)
-            .apply()
+            .commit()
+        Unit
     }
 }
