@@ -27,24 +27,6 @@ data class GameMode(
      */
     val runs: RunsRule? = null,
     /**
-     * What puts the chances back: [ModeCatalogue.RESET_CLOCK] for a timer, [ModeCatalogue.RESET_DAILY]
-     * for the day's reset. Anything else in the file reads as daily, because a typo must not turn a
-     * mode into one that never refills.
-     *
-     * Nothing reads this yet, and the numbers that would have made it useful are not in the app: how
-     * many chances a mode holds and how long one takes to come back were never read off his game. The
-     * wiki they came from was withdrawn and he says his game renews attempts daily, so the two fields
-     * that carried them were removed rather than left in with a note - a made-up refill timer in the
-     * data is a trap for whoever wires availability next. Measuring them on his phone is the way to
-     * put them back.
-     */
-    val reset: String = "daily",
-    /**
-     * A window the mode is shut in, "HH:MM-HH:MM" in server time, or "" when it never closes. Arena
-     * is the one that does: it takes no entries for twenty minutes around midnight.
-     */
-    val closed: String = "",
-    /**
      * How this mode repeats, when the game lets it: a sweep ladder is pushed once and swept every
      * day, and the number of sweeps is the mode's, not the code's.
      */
@@ -53,9 +35,7 @@ data class GameMode(
      * How it is played: [PARTY_SOLO], [PARTY_MATCHMADE] or [PARTY_GUILD]. Solo unless the profile
      * says otherwise, which is what every mode was before the profile carried the word.
      */
-    val party: String = PARTY_SOLO,
-    /** The window the game opens it in, or null when it runs all the time. */
-    val window: ModeWindow? = null
+    val party: String = PARTY_SOLO
 ) {
     val title: String get() = name.ifBlank { sub }
     val hasArabic: Boolean get() = name.isNotBlank()
@@ -95,20 +75,6 @@ const val PARTY_MATCHMADE = "matchmade"
 
 /** Runs on the guild's calendar. A bad run costs the guild's result. */
 const val PARTY_GUILD = "guild"
-
-/**
- * The window the game opens a mode in, when it sets one: days of the week in server time, and from
- * and to as "HH:MM". No days means every day.
- */
-data class ModeWindow(
-    val days: List<String> = emptyList(),
-    val from: String = "",
-    val to: String = "",
-    val server: Boolean = true
-) {
-    /** A window that covers the whole day: Guild Wars runs 24 hours on its two days. */
-    val allDay: Boolean get() = from == "00:00" && (to == "23:59" || to == "24:00")
-}
 
 /**
  * What the catalogue knows about one mode: the path that reaches it from the home screen, the steps
@@ -197,12 +163,6 @@ object ModeCatalogue {
     const val KIND_PATH = "path"
     const val KIND_PLAY = "play"
 
-    /** A chance comes back on a timer. Nothing in the app counts that timer: see [GameMode.reset]. */
-    const val RESET_CLOCK = "clock"
-
-    /** The day puts the chances back. */
-    const val RESET_DAILY = "daily"
-
     fun modes(context: Context): List<GameMode> {
         val text = try {
             context.assets.open("games/${GameProfiles.current().id}/modes.json")
@@ -219,21 +179,17 @@ object ModeCatalogue {
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
             val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
-            // What puts a mode's chances back, and the window it closes in. Neither is a count: the
-            // game's own attempt counts and refill timers are not in this app, because they were never
-            // read off his game.
-            val reset = o.optString("reset", RESET_DAILY).trim().lowercase()
+            // Nothing about the game's own numbers is read from this file: a mode's chances, their
+            // timers, the kind of reset, closing times and opening windows were all removed, because
+            // none of them were ever read off his game.
             out.add(
                 GameMode(
                     id,
                     o.optString("name", id),
                     o.optString("sub", ""),
                     runsRule(o.optJSONObject("runs")),
-                    reset = if (reset == RESET_CLOCK) RESET_CLOCK else RESET_DAILY,
-                    closed = o.optString("closed", "").trim(),
                     sweep = sweepRule(o.optJSONObject("sweep")),
-                    party = partyOf(o.optString("party")),
-                    window = windowOf(o.optJSONObject("window"))
+                    party = partyOf(o.optString("party"))
                 )
             )
         }
@@ -309,31 +265,6 @@ object ModeCatalogue {
         "" -> PARTY_SOLO
         else -> PARTY_MATCHMADE
     }
-
-    /**
-     * The window a mode opens in, or null when it has none.
-     *
-     * A window that cannot be read is dropped rather than kept half-read: a mode stuck outside a
-     * window it can never match would never run at all. Days are three letters, in any case.
-     */
-    private fun windowOf(o: JSONObject?): ModeWindow? {
-        if (o == null) return null
-        val days = ArrayList<String>()
-        o.optJSONArray("days")?.let { a ->
-            for (i in 0 until a.length()) {
-                val day = a.optString(i).trim().lowercase().take(3)
-                if (day.length == 3) days.add(day)
-            }
-        }
-        val from = o.optString("from", "").trim()
-        val to = o.optString("to", "").trim()
-        if (!isTime(from) || !isTime(to)) return null
-        return ModeWindow(days, from, to, o.optBoolean("server", true))
-    }
-
-    /** "HH:MM" in server time, with 24:00 allowed as the end of a day. */
-    private fun isTime(s: String): Boolean =
-        s == "24:00" || Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(s)
 
     /**
      * The sweep rule in one mode's JSON, or null when the mode does not sweep.

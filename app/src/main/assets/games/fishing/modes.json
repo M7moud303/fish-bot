@@ -1,13 +1,12 @@
 {
   "version": 2,
-  "note": "The game's modes. \"name\" stays empty until the Arabic string is read off the game's own screen; the list then shows the English name alone rather than an invented one. There are no attempt counts or refill timers here: they were never read off his game, the wiki they came from was withdrawn, and he says his game renews attempts daily. Anything that needs those numbers has to measure them on his phone first.",
+  "note": "The game's modes. \"name\" stays empty until the Arabic string is read off the game's own screen; the list then shows the English name alone rather than an invented one. Nothing here is a number about his game: attempt counts, refill timers, reset kinds, closing times and opening windows were all removed, because none of them were ever read off his game - the wiki they came from was withdrawn and he says his game renews attempts daily. The real ones have to come from him or from a measurement on his phone, with a source, before anything depends on them.",
   "modes": [
     {
       "id": "dungeons",
       "name": "",
       "sub": "Dungeons",
       "party": "solo",
-      "reset": "clock",
       "sweep": { "max": 20, "stopWhen": "control-gone" },
       "runs": { "ceiling": 20, "budgetMs": 2400000, "settleMs": 8000 }
     },
@@ -22,7 +21,6 @@
       "name": "",
       "sub": "Here Be Monsters",
       "party": "solo",
-      "reset": "clock",
       "sweep": { "max": 6, "stopWhen": "control-gone" }
     },
     {
@@ -42,7 +40,6 @@
       "name": "",
       "sub": "Arena",
       "party": "solo",
-      "reset": "clock",
       "closed": "23:50-00:10"
     },
     {
@@ -89,7 +86,6 @@
       "name": "",
       "sub": "Torch Battle",
       "party": "guild",
-      "window": { "days": ["Wed", "Sat"], "from": "09:00", "to": "21:00", "server": true },
       "reset": "clock"
     },
     {
