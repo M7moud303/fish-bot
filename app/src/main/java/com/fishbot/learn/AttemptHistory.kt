@@ -30,7 +30,14 @@ object AttemptHistory {
      */
     private val HIT = "found"
     private val TEXT_ROUTE = "text"
-    private val MISSES = setOf("timeout", "miss", "skipped", "skipped-late")
+    /**
+     * The words that mean the runner looked and the picture was not there.
+     *
+     * "skipped" and "skipped-late" were here and are not any more: nothing writes them, and a skipped step was never
+     * a miss - a step that is allowed to be absent is absent, which is its own word and stays unscored. Leaving them
+     * here would count a fossil as drift if an old ledger line were ever read again.
+     */
+    private val MISSES = setOf("timeout", "miss")
 
     /**
      * Words that say the runner refused to press, rather than that the step was not there.
