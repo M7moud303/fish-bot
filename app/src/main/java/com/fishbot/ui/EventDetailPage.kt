@@ -333,7 +333,7 @@ class EventDetailPage(
             })
         }
         body.addView(TextView(activity).apply {
-            text = subtitle(step, note)
+            text = subtitle(step, note, index, total)
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             setTextColor(0xFF9AA0A6.toInt())
             setPadding(0, dp(2), 0, 0)
@@ -369,7 +369,7 @@ class EventDetailPage(
             setPadding(0, dp(4), 0, 0)
             isClickable = true
             isFocusable = true
-            setOnClickListener { askFallback(step, kind) }
+            setOnClickListener { askFallback(step, kind, skippable(index, total)) }
         })
         // The picture, at his row thumbnail size: 50x39, r12.
         val thumb = FrameLayout(activity).apply {
@@ -434,12 +434,22 @@ class EventDetailPage(
         return line
     }
 
-    /** The policy in his words, one place, so the row and the dialog cannot drift apart. */
-    private fun fallbackWord(fallback: StepFallback): String = when (fallback) {
+    /**
+     * The policy in his words, one place, so the row and the dialog cannot drift apart.
+     *
+     * The first and the last step cannot be skipped whatever the row says: the run refuses to pass
+     * over the step it recognises the event by, or the press that ends the stage, and stops instead.
+     * A row that still says «لو مش لقتها تعدّي» there is a promise the run does not keep, so the word
+     * is the one that is true.
+     */
+    private fun fallbackWord(fallback: StepFallback, canSkip: Boolean): String = when (fallback) {
         StepFallback.STOP -> "لازم"
-        StepFallback.SKIP -> "لو مش لقتها تعدّي"
+        StepFallback.SKIP -> if (canSkip) "لو مش لقتها تعدّي" else "لازم"
         StepFallback.RETRY -> "تحاول تاني"
     }
+
+    /** True when the run will pass over this step: never the first, never the last. */
+    private fun skippable(index: Int, total: Int): Boolean = index > 0 && index < total - 1
 
     /**
      * The three answers, as a choice.
@@ -448,19 +458,29 @@ class EventDetailPage(
      * re-reads nothing here: onChanged rebuilds the page from the row as it is now, which is also
      * how the subtitle picks up the new word.
      */
-    private fun askFallback(step: FlowStep, kind: String) {
-        val options = arrayOf("البوت يحاول تاني", "يعدّيها ويكمّل", "يوقف")
+    private fun askFallback(step: FlowStep, kind: String, canSkip: Boolean) {
+        // «يعدّيها ويكمّل» is not offered on the first or the last step. The run refuses to skip
+        // those two and stops instead, so offering it would be a control that cannot work - the
+        // same reason «امسح» is not on the first step.
+        val options = if (canSkip) arrayOf("البوت يحاول تاني", "يعدّيها ويكمّل", "يوقف")
+        else arrayOf("البوت يحاول تاني", "يوقف")
         val current = when (step.fallback) {
             StepFallback.RETRY -> 0
-            StepFallback.SKIP -> 1
-            StepFallback.STOP -> 2
+            // A row that already carries «تعدّي» on a step that cannot be skipped shows nothing
+            // ticked: the stored answer is not one of the two on offer, and ticking «يحاول تاني»
+            // would say it was.
+            StepFallback.SKIP -> if (canSkip) 1 else -1
+            StepFallback.STOP -> if (canSkip) 2 else 1
         }
         android.app.AlertDialog.Builder(activity)
             .setTitle("لو الخطوة دي مش موجودة على الشاشة؟")
             .setSingleChoiceItems(options, current) { dialog, which ->
-                val chosen = when (which) {
+                val chosen = if (canSkip) when (which) {
                     1 -> StepFallback.SKIP
                     2 -> StepFallback.STOP
+                    else -> StepFallback.RETRY
+                } else when (which) {
+                    1 -> StepFallback.STOP
                     else -> StepFallback.RETRY
                 }
                 dialog.dismiss()
@@ -473,7 +493,8 @@ class EventDetailPage(
                 }.start()
             }
             .setMessage(
-                "الإعداد بيمشي مع الخطوة دي في مكانها: لو علّمت الحدث من جديد بنفس الترتيب هيفضل، " +
+                (if (canSkip) "" else "الخطوة دي مش بتتعدّى: البوت بيوقف عندها لو مش لاقيها.\n") +
+                    "الإعداد بيمشي مع الخطوة دي في مكانها: لو علّمت الحدث من جديد بنفس الترتيب هيفضل، " +
                     "ولو الترتيب اتغيّر ممكن يروح لخطوة تانية."
             )
             .setNegativeButton("إلغاء", null)
@@ -554,7 +575,12 @@ class EventDetailPage(
         android.widget.Toast.makeText(activity, line, android.widget.Toast.LENGTH_LONG).show()
     }
 
-    private fun subtitle(step: FlowStep, note: com.fishbot.record.StepNote?): String {
+    private fun subtitle(
+        step: FlowStep,
+        note: com.fishbot.record.StepNote?,
+        index: Int,
+        total: Int
+    ): String {
         val what = when (step.action) {
             StepAction.TAP -> "دوسة"
             StepAction.WAIT -> "استنى"
@@ -566,7 +592,7 @@ class EventDetailPage(
         // some days: there the step is either taught (and the run stops on the days it is absent) or
         // deleted (and the run misses it on the days it is there). The row says which of the three
         // it is, in his words, so the switch that changes it has something to sit next to.
-        bits.add(fallbackWord(step.fallback))
+        bits.add(fallbackWord(step.fallback, skippable(index, total)))
         if (step.repeat) bits.add("تتكرر")
         if (!note?.note.isNullOrBlank()) bits.add(note!!.note)
         return bits.joinToString(" · ")
