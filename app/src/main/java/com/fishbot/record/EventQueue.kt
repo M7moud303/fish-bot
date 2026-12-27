@@ -50,7 +50,16 @@ data class QueueScan(
      * Events the app played too recently to offer again. They are on the screen and they are fine:
      * the app is pacing itself, which is its own claim and never a claim about the game.
      */
-    val cooling: List<String> = emptyList()
+    val cooling: List<String> = emptyList(),
+    /**
+     * False when this sweep has not looked at every event yet.
+     *
+     * A sweep can span frames: looking for one event's picture is a full walk of the frame, so the
+     * runner spreads the looks over a few frames instead of paying for all of them on one. An
+     * incomplete sweep is not a decision - [queue] is what has been found so far, and the events it
+     * has not reached are in none of these lists, least of all [missing].
+     */
+    val complete: Boolean = true
 ) {
     val nothingToTake: Boolean get() = queue.isEmpty()
 }
@@ -79,15 +88,19 @@ class EventQueue(
      * while the events sat plainly on the screen, the run said so for fifteen seconds, and the next
      * look played them anyway. The row said "finished today" about an event it was about to run.
      *
+     * [present] answers whether an event's picture is on the screen, or null when this sweep has not
+     * looked at that event yet - which is not the same answer as "it is not there".
+     *
      * [skipIfPlayedWithin] is the app's own pacing instead. It says only this: a run that starts
      * again two minutes after the last one does not walk straight back into the same event. Zero
      * switches it off, and a named event is his pick, so it is never held back by it.
      */
     fun scan(
-        present: (QueueMember) -> Boolean,
+        present: (QueueMember) -> Boolean?,
         now: Long = 0L,
         skipIfPlayedWithin: Long = 0L
     ): QueueScan {
+        var complete = true
         val queue = ArrayList<QueueMember>()
         val missing = ArrayList<String>()
         val benched = ArrayList<String>()
@@ -118,7 +131,14 @@ class EventQueue(
                 cooling.add(member.name)
                 continue
             }
-            if (present(member)) queue.add(member) else missing.add(member.name)
+            // A member this sweep has not reached yet is left out of every list: not offered, and
+            // above all not called missing - "not on the screen" is a claim about the screen, and
+            // this one is only a claim about how far the sweep has got.
+            when (present(member)) {
+                null -> complete = false
+                true -> queue.add(member)
+                false -> missing.add(member.name)
+            }
         }
         // The order he taught them in is fixed, and a loop only plays the first few of it: with more
         // events on the screen than a loop may play, the tail of a fixed order is never reached, so
@@ -129,7 +149,7 @@ class EventQueue(
         // fresh install, where every stamp is zero, nothing he taught first jumps the queue.
         // Only what will run is sorted: missing, benched and cooling are reports, not a run order.
         val ordered = queue.sortedBy { it.lastRunAt }
-        return QueueScan(ordered, missing, benched, broken, cooling)
+        return QueueScan(ordered, missing, benched, broken, cooling, complete)
     }
 
     /** Records that this member was handed to the runner, so no later scan offers it again. */

@@ -170,4 +170,56 @@ class EventQueueTest {
         assertEquals(listOf("b"), scan.benched)
         assertEquals(listOf("d"), scan.missing)
     }
+
+    @Test
+    fun anEventTheSweepHasNotReachedIsNotCalledMissing() {
+        // A sweep can span frames. An event it has not looked at yet is not on the missing list:
+        // "not on the screen" is a claim about the screen, and this is only a claim about how far the
+        // sweep has got - the line he reads says "مش موجود النهارده", which would be a lie.
+        val queue = EventQueue(listOf(member("a"), member("b"), member("c")))
+        val scan = queue.scan(present = { m -> if (m.id == "a") true else null })
+        assertEquals(listOf("a"), scan.queue.map { it.id })
+        assertTrue("nothing may be called missing by an unfinished sweep", scan.missing.isEmpty())
+        assertFalse("and the sweep says it is unfinished", scan.complete)
+    }
+
+    @Test
+    fun aFinishedSweepAnswersAsItAlwaysDid() {
+        // The frame that finishes the sweep is the one that decides, and it decides with the same
+        // lists the app has always read: found, missing, and the three it never looked for.
+        val queue = EventQueue(
+            listOf(
+                member("a"),
+                member("b"),
+                QueueMember("c", "c", "/tmp/c.png", benched = true),
+                member("d", entry = null)
+            )
+        )
+        val scan = queue.scan(present = { m -> m.id == "a" })
+        assertTrue("every member was answered", scan.complete)
+        assertEquals(listOf("a"), scan.queue.map { it.id })
+        assertEquals("not there, and no picture to look for", listOf("b", "d"), scan.missing)
+        assertEquals(listOf("c"), scan.benched)
+    }
+
+    @Test
+    fun theSameAnswerIsNotLookedForTwiceInOneSweep() {
+        // The cache is the point of the sweep: a frame answers from what the sweep already learned
+        // instead of walking the same picture again. Counted, so the claim is a number.
+        val queue = EventQueue(listOf(member("a"), member("b")))
+        var looks = 0
+        val answers = HashMap<String, Boolean?>()
+        fun present(m: QueueMember): Boolean? {
+            val known = answers[m.id]
+            if (known != null) return known
+            looks++
+            answers[m.id] = m.id == "a"
+            return answers[m.id]
+        }
+        val first = queue.scan(present = { m -> present(m) })
+        assertTrue(first.complete)
+        val second = queue.scan(present = { m -> present(m) })
+        assertTrue(second.complete)
+        assertEquals("two members, two looks, however many frames the sweep spans", 2, looks)
+    }
 }

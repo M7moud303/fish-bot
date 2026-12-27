@@ -265,6 +265,22 @@ class FlowRunner(
     }
     private var lastScanAt = 0L
 
+    /**
+     * What the sweep in progress has already learned about each event, and whether one is in progress.
+     *
+     * Looking for one event's picture is a full walk of the frame - 10,899 placements and 8.5M samples,
+     * 9.5ms on my box, several times that on a phone - so a sweep of eight events on one frame was
+     * about 76ms of the thread that feeds frames, and it grew with every event he taught. The looks are
+     * spread over frames instead; the answers are kept here so a frame does not pay for the same look
+     * twice, and the cache belongs to one sweep and is dropped with it.
+     */
+    private val sweepSeen = HashMap<String, Boolean>()
+    private var sweeping = false
+
+    /** How many events one frame of a sweep may look for, and how long it may spend doing it. */
+    private val sweepPerFrame = 2
+    private val sweepGuardMs = 60L
+
     /** The capture bitmap is smaller than the screen, so taps are scaled back to real pixels. */
     var screenScale: Float = 1f
 
@@ -499,6 +515,10 @@ class FlowRunner(
         if (phase != Phase.SUSPENDED) {
             phaseBeforeSuspend = phase
             phase = Phase.SUSPENDED
+            // A sweep is about one screen. The game going away ends it, so a look taken before the
+            // suspension is never carried into the screen that comes back.
+            sweepSeen.clear()
+            sweeping = false
             suspendStartedAt = nowMs
             status = "مستني اللعبة ترجع"
             log("مستني اللعبة ترجع")
@@ -707,18 +727,57 @@ class FlowRunner(
      * the run takes them in the order it gave. Nothing else decides what plays.
      */
     private fun discover(screen: Bitmap, now: Long) {
-        lastScanAt = now
-        // One screen object for the whole scan: every event's entry picture is looked for on the
-        // same frame, and this is what makes that one read of the frame instead of one per event.
+        // A sweep can span frames. Looking for one event's picture is a full walk of the frame, so
+        // sweeping every event on one frame was a stall that grew with every event he taught - on the
+        // thread that feeds frames, which is why the reader drops looks and the fps counter collapses
+        // exactly while the bot is looking for work. A frame looks at a few events and answers the rest
+        // from what the sweep already learned; only the frame that finishes the sweep decides.
+        if (!sweeping) {
+            sweepSeen.clear()
+            sweeping = true
+        }
+        // One screen object for the whole sweep: every event's entry picture is looked for on the
+        // same frame it was read from, and this is what makes that one read of the frame per event
+        // instead of one per look.
         val look = TemplateMatcher.Screen(screen)
+        val beganAt = System.nanoTime()
+        var looked = 0
         val scan = eventQueue.scan(
-            present = { member -> onScreen(look, member) },
+            present = { member ->
+                val known = sweepSeen[member.id]
+                when {
+                    // Already answered in this sweep: no second walk of the same frame.
+                    known != null -> known
+                    // Out of budget for this frame: the sweep carries on next frame, and this member
+                    // is left unanswered rather than called missing.
+                    looked >= sweepPerFrame ||
+                        (System.nanoTime() - beganAt) / 1_000_000L >= sweepGuardMs -> null
+                    else -> {
+                        looked++
+                        val there = onScreen(look, member)
+                        sweepSeen[member.id] = there
+                        there
+                    }
+                }
+            },
             // The app's own pacing, never the game's counter: an event the screen shows is offered,
             // and the only thing that can hold one back is that this bot walked into it a few
             // minutes ago. A named event is his pick, and the queue never holds that back.
             now = now,
             skipIfPlayedWithin = COOLDOWN_MS
         )
+        if (!scan.complete) {
+            // Not a decision. Said on the page so a sweep that is taking a while reads as work, not
+            // as a run that has stopped: nothing here is logged, because a line per frame would bury
+            // the log the rest of the app writes.
+            status = "بدور على الأحداث (${sweepSeen.size}/${eventQueue.size})"
+            return
+        }
+        // The sweep is finished: this is the one frame that decides, exactly as it always did.
+        sweeping = false
+        // The rescan timer is anchored to the frame the sweep finished on, not the one it started on:
+        // a sweep that took four frames would otherwise have its next one due one frame earlier.
+        lastScanAt = now
         if (scan.benched.isNotEmpty()) {
             log(
                 "موقوف لحد ما تعلّمه من جديد: ${scan.benched.joinToString(", ")} — فشل " +
