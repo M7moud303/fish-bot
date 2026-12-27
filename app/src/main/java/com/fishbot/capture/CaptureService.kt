@@ -979,9 +979,23 @@ class CaptureService : Service() {
     private fun noteAwayOnce() {
         if (awaySaid) return
         awaySaid = true
-        status = "اللعبة مش قدام"
-        LiveStatus.onRefusal("اللعبة مش قدام")
+        // Our own page is not "another app took the screen". He opened it himself, the run pauses and
+        // resumes, and a log that called both a browser is a log that makes him ask what happened.
+        val ours = isOurs(ForegroundApp.current)
+        status = if (ours) "وقفت على صفحتنا" else "اللعبة مش قدام"
+        LiveStatus.onRefusal(status)
+        log(if (ours) "البرنامج نفسه في المقدمة — وقفت مؤقتًا" else "اللعبة مش قدام — وقفت مؤقتًا")
     }
+
+    /**
+     * Whether the app in front is this app.
+     *
+     * Kept apart from [isTheGame] because the two answer different questions: the game being away is the
+     * world, and this app being in front is him looking at his own settings or his own list. Both pause the
+     * run; only one of them is a fact about the game.
+     */
+    private fun isOurs(front: String): Boolean =
+        front.isNotEmpty() && (front == packageName || front.startsWith("$packageName:"))
 
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
         // The moment the frame arrived. Everything below - decoding, diffing, the search - happens after
