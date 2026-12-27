@@ -177,7 +177,19 @@ data class StepNote(
      * What this step has actually done on real screens, or null when it has never been run: the
      * page's answer to «نجحت 12 من 12» against «بتفشل كتير».
      */
-    val record: com.fishbot.store.StepRecord? = null
+    val record: com.fishbot.store.StepRecord? = null,
+    /**
+     * The bar this step is judged by, which is not always [MatchThreshold.STEP].
+     *
+     * The run uses AdaptiveThreshold.effective(configured, record), and that number can be as low as 0.70 once a step
+     * has five observations behind it. The card compared a proof against the constant, so a step observed at 0.84 over
+     * six visits ran at 0.80 while a proof of 0.82 made the card say «ضعيفة — بدّلها» about a picture that was working.
+     * effective can only lower the bar, so the card was never too lenient - it was too strict.
+     *
+     * Carried here rather than read from the constant at the card, because the number belongs to the step and the card
+     * has no other way to know it.
+     */
+    val threshold: Double = MatchThreshold.STEP
 )
 
 data class ModeEntry(
