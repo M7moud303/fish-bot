@@ -72,11 +72,18 @@ class BackdropHost(context: Context) : FrameLayout(context) {
             n.setRenderEffect(RenderEffect.createBlurEffect(r, r, Shader.TileMode.CLAMP))
             effectRadius = r
         }
-        // The page's own content, recorded for this frame.
-        val rec = n.beginRecording()
-        drawChildren(rec)
-        n.endRecording()
-        blurredLastFrame = true
+        // The page's own content, recorded for this frame. If the recording fails for any reason on
+        // a real phone, the frame is marked unblurred and every surface takes the software capture:
+        // a stale blur is survivable, an empty page is not. The children are drawn on the real canvas
+        // either way, so no path here can leave a page blank.
+        blurredLastFrame = try {
+            val rec = n.beginRecording()
+            drawChildren(rec)
+            n.endRecording()
+            true
+        } catch (t: Throwable) {
+            false
+        }
         // And the same content drawn sharp, on top: the surfaces are translucent, so the blurred
         // node underneath is what they stand on.
         drawChildren(canvas)
