@@ -1814,14 +1814,14 @@ class HomeActivity : Activity(), PageHost {
         else com.fishbot.ui.PageBands.BOTTOM_SCRIM
         // Held in a val: the foot band photographs the page too, and the page's one scroll listener
         // has to tell it to shoot again. Without that it kept the first frame while the list moved.
-        val footBand = if (band && foot) com.fishbot.ui.PageBands.bottom(this, footScrim).apply {
+        val footBand = if (band && foot) com.fishbot.ui.PageBands.footBand(this, footScrim).apply {
             source = scrollUnder
             live = backdrop
             elevation = 0f
         } else null
         if (footBand != null) door.addView(footBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.BOTTOM_DP * d0).toInt()
+            (com.fishbot.ui.PageBands.FOOT_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // The band's title is part of the band: on a page without one the door draws the floating
         // title instead, and drawing both put the name on the page twice, one over the other.
@@ -1967,7 +1967,7 @@ class HomeActivity : Activity(), PageHost {
         detailRowId = row.id
         // The page's own column was already padded for a band (PageBands.TOP_DP + 16 at its top),
         // which is where its empty half-screen came from while the shell opened it with none.
-        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = true) {
+        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = true, foot = false) {
             com.fishbot.ui.EventDetailPage(this, row, onRun = {
                 closeOverHome(EVENT_DETAIL_TAG)
                 openEventId = null
@@ -2070,7 +2070,7 @@ class HomeActivity : Activity(), PageHost {
         if (isFinishing) return
         // The same system as the events and detail pages: the frosted home behind it, the band with
         // the page's name in it, and the name climbing onto the bar as the grid moves.
-        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = true) { host ->
+        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = true, foot = false) { host ->
             com.fishbot.ui.GalleryPage(this).apply {
                 // The glass blurs the page underneath: home, which is what this page stands on.
                 blurSource = host.getChildAt(0)

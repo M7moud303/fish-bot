@@ -36,7 +36,9 @@ class BrowseActivity : Activity(), PageHost {
         val frame = WindowFrame(this).apply {
             day = Theme.isDay(this@BrowseActivity)
             // «طول قصير»: the sub-pages carry the fog at half home's depth.
-            fogDp = com.fishbot.ui.HomeActivity.TopScrim.SUB_HEIGHT_DP.toFloat()
+            // No window fog at all: the page wears the same two bands as the pages over home now,
+            // and a third darkness under them only washed the top instead of dissolving the rows.
+            fogDp = 0f
             // «لونه اسود»: black at the edge, opening to the field.
             fogBlack = true
             // Edge to edge, like the other four pages: the window's own inset frame made this the
@@ -89,13 +91,13 @@ class BrowseActivity : Activity(), PageHost {
         frame.content.addView(bandTitle)
         // And the same band at the bottom, at the same 56dp: this window has a navigation bar inset
         // like every other page, so there is no reason for a second number.
-        val footBand = com.fishbot.ui.PageBands.bottom(this).apply {
+        val footBand = com.fishbot.ui.PageBands.footBand(this).apply {
             live = backdrop
             elevation = 0f
         }
         frame.content.addView(footBand, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.BOTTOM_DP * d).toInt()
+            (com.fishbot.ui.PageBands.FOOT_DP * d).toInt()
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // Set before the page renders, so the first name on the bar is the level's own.
         p.bandTitle = { words -> bandTitle.text = words }
@@ -127,6 +129,13 @@ class BrowseActivity : Activity(), PageHost {
         p.attach()
         // The list exists now: the band photographs it, and the name follows its scroll - the same
         // pair the pages over home use.
+        // The page was added to the content after these bands, so it painted over them: the fog was
+        // in the tree and under the list, which is why the rows never dissolved at the top edge. The
+        // bands are lifted once the page exists, which is the order the pages over home get by
+        // construction - the door adds its bands after the page.
+        band.bringToFront()
+        footBand.bringToFront()
+        bandTitle.bringToFront()
         band.source = p.scrollView()
         footBand.source = p.scrollView()
         com.fishbot.ui.PageBands.pinTitle(bandTitle, p.scrollView(), band, footBand)

@@ -373,6 +373,15 @@ class GalleryPage(private val host: PageHost) :
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, (44 * resources.displayMetrics.density).toInt()
             )
             btnClearAll.gravity = android.view.Gravity.CENTER
+            // The fog the bar stands in, the page's own - the door's band is off this page, so it
+            // cannot cover the bar. 88dp, the same construction as the events page's control fog.
+            (windowFrame?.content ?: this).addView(
+                com.fishbot.ui.PageBands.footFog(context),
+                LayoutParams(
+                    LayoutParams.MATCH_PARENT,
+                    (com.fishbot.ui.PageBands.FOOT_DP * resources.displayMetrics.density).toInt()
+                ).apply { gravity = android.view.Gravity.BOTTOM }
+            )
             (windowFrame?.content ?: this).addView(bar, LayoutParams(
                 LayoutParams.MATCH_PARENT, (56 * resources.displayMetrics.density).toInt()
             ).apply {

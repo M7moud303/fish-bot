@@ -479,6 +479,29 @@ object PageBands {
     )
 
     /**
+     * The bottom fog as the events page wears it, as a band: [top] turned over.
+     *
+     * «حط التعديلات دي على الأربع قوائم»: the other lists wore [bottom], which is a 2dp gradient, in a
+     * slot 2dp tall - so their bottom edge had no fog at all, only a line. Stretched to the events
+     * page's 88dp it read as a hard cut across a row, because a 2dp ramp stretched is 86dp of flat
+     * scrim and then an edge. This is the same construction as [top] mirrored: one ramp, no solid
+     * core, the page's own live blur under it, clear where it meets the page and solid at the
+     * screen's edge.
+     */
+    fun footBand(context: Context, scrim: Int = FOOT_SCRIM): FrostBand = FrostBand(
+        context,
+        scrim = scrim,
+        hairlineAt = 0,
+        // The first branch of the scrim: clear at its top edge, darkest at the screen's own edge.
+        peakAt = 1f,
+        // No tail: with peakAt at the far edge there is no core to place, and a tail here is what
+        // turns the ramp back into a bar with a soft top - the thing he rejected at the top edge.
+        tailDp = 0f,
+        body = true,
+        blurred = true
+    )
+
+    /**
      * Nothing at all: the blur, no darkness.
      *
      * A page that paints its own opaque pure black layer has nothing left for the scrim to darken -
