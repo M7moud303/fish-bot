@@ -431,24 +431,38 @@ object PageBands {
         val restTop = restTopPx(title.context)
         val pinnedTop = pinnedTopPx(title.context)
         val travel = (56 * title.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        var lastSize = -1f
-        var lastTop = Int.MIN_VALUE
+        // The title is laid out once, at its resting place, and moved by translation and scale from
+        // there. It used to be re-placed by setting textSize and topMargin on every scroll event,
+        // and both of those requestLayout: from the first pixel of every scroll the whole door was
+        // measured and laid out per frame, and the software layer the title carries allocated a new
+        // offscreen bitmap at every height step. Scale and translation are draw-time properties -
+        // they move the same pixels and ask for no layout.
+        val restSize = 26f
+        var lastScale = -1f
+        var lastShift = Float.MIN_VALUE
+        (title.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            if (lp.topMargin != restTop) {
+                lp.topMargin = restTop
+                title.layoutParams = lp
+            }
+        }
+        title.textSize = restSize
+        title.pivotY = 0f
         fun place(y: Int) {
             val t = (y.toFloat() / travel).coerceIn(0f, 1f)
-            val size = 26f - 8f * t
-            val top = (restTop + (pinnedTop - restTop) * t).toInt()
-            if (size != lastSize) {
-                lastSize = size
-                title.textSize = size
+            val scale = (restSize - 8f * t) / restSize
+            val shift = ((pinnedTop - restTop) * t)
+            if (scale != lastScale) {
+                lastScale = scale
+                title.scaleX = scale
+                title.scaleY = scale
             }
-            if (top != lastTop) {
-                lastTop = top
-                (title.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                    if (lp.topMargin != top) {
-                        lp.topMargin = top
-                        title.layoutParams = lp
-                    }
-                }
+            if (shift != lastShift) {
+                lastShift = shift
+                title.translationY = shift
+                // The pivot is the top centre of the title's own box, so it shrinks upward around
+                // the same point instead of drifting sideways as it narrows.
+                title.pivotX = title.width / 2f
             }
         }
         place(scroll?.scrollY ?: 0)
