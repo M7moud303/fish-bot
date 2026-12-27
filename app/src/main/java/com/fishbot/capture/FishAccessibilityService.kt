@@ -455,14 +455,38 @@ class FishAccessibilityService : AccessibilityService() {
                         var soft: Bitmap? = null
                         try {
                             wrapped = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
-                            soft = wrapped?.copy(Bitmap.Config.ARGB_8888, false) ?: return
+                            val full = wrapped?.copy(Bitmap.Config.ARGB_8888, false) ?: return
+                            soft = full
+                            // Half width, which is the unit the projection path already feeds. The
+                            // matcher assumes a taught picture is in run-frame units, and a picture
+                            // cropped from a full-width frame is twice the size of one cropped from the
+                            // projection - so the same-size match was impossible for any step taught
+                            // from this source, and only the half-scale route could find them. Every
+                            // taught picture now comes from the same units, so the size guesses the
+                            // matcher tries are a fallback again instead of a tax on every look.
+                            //
+                            // It is also the memory: a full-screen ARGB copy is 10.4 MB at this screen
+                            // size, and this path made one every 340ms plus a second copy for the diff.
+                            // A quarter of the pixels, before either copy, is what keeps a 2 GB phone
+                            // out of an OOM loop while he is teaching.
+                            val frame = Bitmap.createScaledBitmap(
+                                full,
+                                (full.width / 2).coerceAtLeast(1),
+                                (full.height / 2).coerceAtLeast(1),
+                                true
+                            )
+                            if (frame !== full) {
+                                @Suppress("DEPRECATION")
+                                runCatching { full.recycle() }
+                                soft = frame
+                            }
                             val screenW = resources.displayMetrics.widthPixels.toFloat()
                             RecordDiag.frames++
                             EventRecorder.onFrame(
-                                soft, System.currentTimeMillis(),
-                                if (soft.width > 0) screenW / soft.width else 1f
+                                frame, System.currentTimeMillis(),
+                                if (frame.width > 0) screenW / frame.width else 1f
                             )
-                            resolvePendingDiff(soft)
+                            resolvePendingDiff(frame)
                         } catch (t: Throwable) {
                             // Logcat is the one channel he cannot read on the phone, and a frame
                             // that never arrived is why a recording comes out short: it goes to the
