@@ -558,7 +558,106 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     // ---------------------------------------------------------------- what the bot can see
 
+    /**
+     * «قائمة اللي البوت شايفه»: the pictures the bot recognises, not the screen's words.
+     *
+     * One card per event - its entry picture and its name - and under it one row per step, with the
+     * step's own picture and its number. Everything here is read from the row files: a step already
+     * carries its picture, and the entry is the first step that has one. Nothing is written.
+     */
+    private fun renderPictureList() {
+        // The pinned name sits on the window's bar; this is the room under it, so the first card
+        // starts below the fog's ramp rather than inside it.
+        root.addView(android.view.View(context), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
+        ))
+        root.addView(
+            sub("الصور اللي البوت بيتعرف بيها. اللعبة دي مالهاش نص على الشاشة، فالمطابقة بالصور وبس.")
+        )
+        val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrElse { emptyList() }
+        if (rows.isEmpty()) {
+            root.addView(sub("مفيش أحداث متعلمة لسه"))
+            return
+        }
+        for (row in rows) {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Surface.row(context)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            card.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            val entry = row.path.firstOrNull { !it.image.isNullOrBlank() }?.image
+                ?: row.play.firstOrNull { !it.image.isNullOrBlank() }?.image
+            val head = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            head.addView(pictureView(entry, 44))
+            val name = TextView(context)
+            name.text = row.name
+            name.setTextColor(context.getColor(dev.glasskit.R.color.label))
+            IosTypography.apply(name, Style.BODY)
+            head.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(10)
+            })
+            card.addView(head)
+            row.path.filter { !it.image.isNullOrBlank() }.forEachIndexed { i, step ->
+                val line = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+                line.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+                line.addView(pictureView(step.image, 30))
+                val label = TextView(context)
+                label.text = "خطوة ${i + 1}"
+                label.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+                IosTypography.apply(label, Style.CAPTION)
+                line.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(10)
+                })
+                card.addView(line)
+            }
+            root.addView(card)
+        }
+    }
+
+    /** One picture from the row files, or a plain box when it cannot be read. */
+    private fun pictureView(path: String?, sizeDp: Int): android.view.View {
+        val bmp = runCatching {
+            path?.let { p ->
+                if (p.startsWith("content:")) {
+                    context.contentResolver.openInputStream(android.net.Uri.parse(p))?.use {
+                        BitmapFactory.decodeStream(it)
+                    }
+                } else {
+                    BitmapFactory.decodeFile(p)
+                }
+            }
+        }.getOrNull()
+        return if (bmp != null) {
+            android.widget.ImageView(context).apply {
+                setImageBitmap(bmp)
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            }
+        } else {
+            android.view.View(context).apply {
+                setBackgroundColor(0xFF2A2A2E.toInt())
+                layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            }
+        }
+    }
+
     private fun renderTree() {
+        // «قائمة اللي البوت شايفه»: the page is the pictures the bot recognises, not the screen's
+        // words - there are none on his game. The old tree renderer is kept below, unreached, until
+        // the diagnostic page takes it.
+        renderPictureList()
+        if (root.childCount > 0) return
         // The name is on the bar, and the explanation is a line of the page's own.
         //
         // It used to be a heading and a line floating as one unit over a haze, with a 96dp spacer

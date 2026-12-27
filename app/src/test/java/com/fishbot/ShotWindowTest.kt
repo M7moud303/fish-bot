@@ -739,6 +739,25 @@ class ShotWindowTest {
     fun theBrowseTree() {
         val app = RuntimeEnvironment.getApplication()
         if (AccountStore.count(app) == 0) AccountStore.add(app)
+        // Rows for the picture list: each step stores a small bitmap, which is what the page reads.
+        val paintA = android.graphics.Paint().apply { color = 0xFF2E4A3A.toInt() }
+        val paintB = android.graphics.Paint().apply { color = 0xFFDDB75D.toInt() }
+        fun shotBitmap(i: Int): android.graphics.Bitmap =
+            android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888).apply {
+                val c = android.graphics.Canvas(this)
+                c.drawColor(0xFF101012.toInt())
+                c.drawCircle(24f, 24f, 14f, if (i % 2 == 0) paintA else paintB)
+            }
+        fun seedRow(id: String, name: String, steps: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                (0 until steps).map { i ->
+                    com.fishbot.record.EventRecorder.Step("$id-p$i", shotBitmap(i), 1)
+                }
+            )
+        }
+        listOf("صيد", "كهف", "حرب القبائل").forEachIndexed { i, n -> seedRow("list-$i", n, 4 - i) }
         GameProfiles.load(app)
         com.fishbot.ui.PageTransition.enabled = false
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
