@@ -870,11 +870,21 @@ class FlowRunner(
             // clean. It is not a failure either - nothing was wrong with the row - so no streak is
             // touched and no review reason is written.
             state.mark(event.id, FlowState.DONE)
+            // Played, and counted as one: the event got through the run, which is the only thing this
+            // number claims. It is the app's own record of what it did - not the game's counter, which
+            // renews and gives more than one - and the day it lands in is the day of the run, because
+            // PlayBudget keys it by day.
+            PlayBudget.addEvent(context)
             log("خلص ${event.name} — بس عدّى $skippedSteps خطوة")
             status = "خلص — عدّى $skippedSteps خطوة"
         } else {
             state.mark(event.id, FlowState.DONE)
             EventStore.noteSuccess(context, event.id)
+            // One more event played today, for the account that is active now. Counted here, where
+            // the event actually got through, and not on the frames that keep a run going: a farm
+            // that repeats the same event five times played five, and a monitor run that touched
+            // nothing played none.
+            PlayBudget.addEvent(context)
             log("خلص ${event.name} ✅")
         }
         if (directEvent != null) {
