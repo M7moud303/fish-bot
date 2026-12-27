@@ -553,18 +553,18 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     // ---------------------------------------------------------------- what the bot can see
 
     private fun renderTree() {
-        // The heading and its line float as one unit over a light haze, the way the gallery's title
-        // and its count do. The column keeps a spacer of the same height so nothing below moves.
-        // The name goes on the bar; this unit keeps the line under it, and the heading takes no room.
-        val heading = title("ما يراه البوت").apply { gravity = android.view.Gravity.CENTER }
-        val line = sub(
+        // The name is on the bar, and the explanation is a line of the page's own.
+        //
+        // It used to be a heading and a line floating as one unit over a haze, with a 96dp spacer
+        // holding their room. With the name on the bar the unit was left with only the line, and it
+        // still floated over the content the page draws underneath it - «ما يراه البوت» and the
+        // paragraph came out on top of each other in the top third. Nothing floats now: the name is
+        // the band's, and the sentence is the first thing in the page like every other caption.
+        title("ما يراه البوت")
+        root.addView(sub(
             "هذه قراءة فقط: لا تسجيل ولا لمس. افتح اللعبة، ثم المركز الشخصي، " +
                 "ثم ارجع إلى هنا وتحقق من ظهور النص"
-        ).apply { gravity = android.view.Gravity.CENTER }
-        root.addView(android.view.View(context), LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
         ))
-        installFloatingHeading(heading, line)
         val snap = TreeSnapshot
         val age = if (snap.takenAt == 0L) "لسه مفيش قراءة" else {
             val seconds = ((System.currentTimeMillis() - snap.takenAt) / 1000).coerceAtLeast(0)
