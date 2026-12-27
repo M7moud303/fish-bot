@@ -182,4 +182,17 @@ class TicketRuleTest {
         assertTrue(TicketRule.decide(listOf(other(), button()), atTheButton).refused)
         assertFalse(TicketRule.decide(listOf(other(), button()), somewhereElse).refused)
     }
+
+    @Test
+    fun aShadowIsTheButtonAndAnotherHueIsNot() {
+        // The guard's colour reading, and its asymmetry: where it cannot tell, it refuses. The floor is
+        // 80, above the 38.2 a copy at 70% brightness measures and well under the 153.2 a change of hue
+        // measures - both measured on the fixtures in MatcherAmbiguityTest.
+        assertTrue("the same colour", TicketRule.sameColour(0.0))
+        assertTrue("a shadow, or a panel over it", TicketRule.sameColour(38.2))
+        assertTrue("the floor itself", TicketRule.sameColour(80.0))
+        assertFalse("another hue", TicketRule.sameColour(153.2))
+        assertFalse("and anything past the floor", TicketRule.sameColour(80.1))
+        assertFalse("a colour that could not be read refuses the press", TicketRule.sameColour(-1.0))
+    }
 }

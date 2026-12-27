@@ -70,6 +70,16 @@ class MatcherAmbiguityTest {
         }
     }
 
+    /** The control with only its face coloured: border and text stay achromatic. */
+    private fun faceColoured(base: IntArray, r: Int, g: Int, b: Int): IntArray = IntArray(base.size) { i ->
+        val v = base[i] and 0xFF
+        when {
+            v >= 210 -> base[i]
+            v <= 60 -> base[i]
+            else -> (0xFF shl 24) or ((v * r / 255) shl 16) or ((v * g / 255) shl 8) or (v * b / 255)
+        }
+    }
+
     /** The same control in a colour: same shape, different hue. */
     private fun coloured(base: IntArray, r: Int, g: Int, b: Int): IntArray = IntArray(base.size) { i ->
         val v = base[i] and 0xFF
@@ -184,5 +194,33 @@ class MatcherAmbiguityTest {
         )
         // Not asserted on lastRefusal: a search tries several sizes, and the word left there belongs
         // to whichever size was tried last. The refusal is the claim, not the word.
+    }
+
+    @Test
+    fun theColourDistanceSeparatesAShadowFromAnotherHue() {
+        // The reading the ticket guard uses, because colourScore abstains on a picture that is one hue
+        // and an abstention reads as "the same colour" - the wrong answer for a guard deciding whether
+        // the thing under the press is the button he marked. The three pairs, measured:
+        val shape = control()
+        val face = faceColoured(shape, 200, 130, 30)
+
+        fun distanceTo(painted: IntArray): Double {
+            val here = background()
+            paste(here, 480, 900, painted, side, side)
+            val screen = bitmap(here)
+            val there = background()
+            paste(there, 48, 84, face, side, side)
+            val picture = templateOf(bitmap(there), 48, 84)
+            val found = TemplateMatcher.findTolerant(screen, picture, MatchThreshold.STEP)
+                ?: return Double.NaN
+            return TemplateMatcher.colourDistance(screen, picture, found)
+        }
+
+        assertEquals("the same colour", 0.0, distanceTo(face), 12.0)
+        val shadow = distanceTo(faceColoured(shape, 140, 91, 21))
+        val otherHue = distanceTo(faceColoured(shape, 30, 130, 200))
+        assertTrue("a shadow is under the floor: $shadow", shadow < 80.0)
+        assertTrue("another hue is over it: $otherHue", otherHue > 80.0)
+        assertTrue("and the shadow is nearer than the hue: $shadow against $otherHue", shadow < otherHue)
     }
 }

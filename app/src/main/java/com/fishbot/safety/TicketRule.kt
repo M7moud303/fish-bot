@@ -50,6 +50,42 @@ object TicketRule {
     const val ELEMENTS_REQUIRED = 3
 
     /**
+     * How far a press may be from the marked picture's colour and still be that button.
+     *
+     * The guard matched on brightness alone, and the brightness score cannot see colour: a picture of
+     * a gold button against a blue one of the same shape scores 0.865, over the guard's own 0.80, so it
+     * refused a press on a button he never marked. That false refusal costs him one tap, which is why
+     * it was never dangerous - but it is also why the guard needs a colour reading, and the reading has
+     * to be one that does not abstain.
+     *
+     * Calibrated on the fixtures in MatcherAmbiguityTest: the same colour 0 apart, a copy at 70%
+     * brightness - a shadow, or a panel over it - 38.2 apart, and a red face against a blue one 153.2
+     * apart. 80 sits above the shadow with room to spare and well under a change of hue.
+     *
+     * Where it cannot tell - the colour could not be read at all, which comes back as -1 - the guard
+     * refuses. Its asymmetry decides every ambiguous case: a false refusal costs one tap, a false pass
+     * presses a purchase button he never marked.
+     */
+    const val COLOUR_FLOOR = 80.0
+
+    /**
+     * What he is told when the guard will not press because the colour under the press is not the
+     * colour of the button he marked.
+     *
+     * A refusal he cannot explain reads as the app being broken, and this is the guard that will
+     * refuse most often of any of them. So the line says what the guard could not tell him, not that
+     * something failed.
+     */
+    const val REFUSAL_COLOUR = "مش عارف أتأكد إن الزرار ده هو اللي علّمته — مش هدوس"
+
+    /**
+     * True when this colour distance still means "the same button". A distance that could not be
+     * measured is not one of those: a guard that cannot see the colour of the thing under the press
+     * must refuse it, because the false pass is the one that presses a button he never marked.
+     */
+    fun sameColour(distance: Double): Boolean = distance >= 0.0 && distance <= COLOUR_FLOOR
+
+    /**
      * What the guard's own store says about whether it can judge a press at all.
      *
      * These are four different facts, and two of them used to arrive as the same empty list. A guard

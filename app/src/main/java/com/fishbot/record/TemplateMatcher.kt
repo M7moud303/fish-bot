@@ -1122,6 +1122,43 @@ object TemplateMatcher {
         return doubleArrayOf(rg / n, gb / n)
     }
 
+    /** The mean colour of a whole picture, in the same two numbers [chromaOf] returns for a placement. */
+    fun meanChroma(template: Bitmap): DoubleArray? {
+        if (template.width < 2 || template.height < 2) return null
+        val g = CHROMA_GRID
+        var rg = 0.0
+        var gb = 0.0
+        for (j in 0 until g) {
+            val y = ((j + 0.5) * template.height / g).toInt().coerceIn(0, template.height - 1)
+            for (i in 0 until g) {
+                val x = ((i + 0.5) * template.width / g).toInt().coerceIn(0, template.width - 1)
+                val c = template.getPixel(x, y)
+                rg += ((c shr 16 and 0xFF) - (c shr 8 and 0xFF)).toDouble()
+                gb += ((c shr 8 and 0xFF) - (c and 0xFF)).toDouble()
+            }
+        }
+        val n = g * g
+        return doubleArrayOf(rg / n, gb / n)
+    }
+
+    /**
+     * How far a placement's colour is from the picture's, as a plain distance between their mean
+     * chroma: red-minus-green and green-minus-blue. -1 when either cannot be read.
+     *
+     * This is the reading that does not abstain. colourScore correlates the two planes and answers 1.0
+     * when it cannot judge, which is right for a veto that must never refuse a step on a check it could
+     * not make - but wrong for a guard deciding whether two things are the same colour, where an
+     * abstention reads as "the same". Measured on the fixtures: the same colour 0 apart, a copy at 70%
+     * brightness 38.2, a red face against a blue one 153.2.
+     */
+    fun colourDistance(screen: Bitmap, template: Bitmap, match: Match): Double {
+        val mine = chromaOf(screen, match) ?: return -1.0
+        val theirs = meanChroma(template) ?: return -1.0
+        val dr = mine[0] - theirs[0]
+        val dg = mine[1] - theirs[1]
+        return kotlin.math.sqrt(dr * dr + dg * dg)
+    }
+
     /**
      * Normalised correlation of two planes, or null when either has no contrast to correlate.
      *
