@@ -699,6 +699,12 @@ object TemplateMatcher {
         // A template with no contrast cannot be found: every placement would score the same.
         if (tEnergy <= 0.0) return null
 
+        // The template's values with its own mean taken out, once for the attempt rather than once
+        // per placement: 3,025 subtractions instead of 33 million for a 55x55 picture over a 180x400
+        // grid. Same numbers, same order, same score.
+        val centred = DoubleArray(sampled.size)
+        for (k in sampled.indices) centred[k] = sampled[k] - tMean
+
         // The best score per coarse cell, written during the one walk. The runner-up is then the
         // best cell that is not the winner's own neighbourhood, read out of this array instead of
         // walking the grid a second time: a second walk cost most of another scan on the capture
@@ -716,7 +722,7 @@ object TemplateMatcher {
             for (x in 0..(sw - tw) step SAMPLE_STEP) {
                 if (prior != null && kotlin.math.abs(x + tw / 2 - prior.x) > prior.rx) continue
                 walks++
-                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y, keep, lattice, kept)
+                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y, keep, lattice, kept, centred)
                 if (score > best) {
                     best = score
                     bestX = x
@@ -962,7 +968,8 @@ object TemplateMatcher {
         y: Int,
         keep: BooleanArray? = null,
         lattice: Lattice? = null,
-        wantedCount: Int = -1
+        wantedCount: Int = -1,
+        centred: DoubleArray? = null
     ): Double {
         if (sampled.isEmpty() || templateEnergy <= 0.0) return -1.0
         val wanted = if (keep == null) sampled.size else if (wantedCount >= 0) wantedCount else keep.count { it }
@@ -1009,7 +1016,12 @@ object TemplateMatcher {
             var x2 = 0
             while (x2 < tw) {
                 if (keep == null || keep[ti]) {
-                    dot += (screen[(y + y2) * screenWidth + (x + x2)] - mean) * (sampled[ti] - templateMean)
+                    // The template's side of the product is the same number at every placement, so
+                    // the caller can hand it over already subtracted from its own mean. The value is
+                    // identical - it is the same subtraction, done once instead of ten thousand times
+                    // - so the score is identical to the last bit.
+                    val t = if (centred != null) centred[ti] else sampled[ti] - templateMean
+                    dot += (screen[(y + y2) * screenWidth + (x + x2)] - mean) * t
                 }
                 ti++
                 x2 += SAMPLE_STEP
