@@ -1525,16 +1525,10 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun installBottomFog() {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-        val band = bottomFog ?: View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(TopScrim.EDGE, TopScrim.EDGE and 0x00FFFFFF)
-            )
-            isClickable = false
-        }
+        val band = bottomFog ?: com.fishbot.ui.PageBands.footBand(this)
         if (band.parent == null) {
             host.addView(band, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(TopScrim.HEIGHT_DP)
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(com.fishbot.ui.PageBands.RAMP_DP)
             ).apply { gravity = android.view.Gravity.BOTTOM })
             bottomFog = band
         }
@@ -1741,23 +1735,11 @@ class HomeActivity : Activity(), PageHost {
             // the screen's edge, nothing by 96dp, one gradient and no second layer. The old pair
             // here were 55% and 30% black - a darkening, not a fog - and a page over home stands on
             // home's own black field, so the two now measure the same as home does.
-            door.addView(android.view.View(this).apply {
-                background = android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(0xFF000000.toInt(), 0x00000000)
-                )
-                isClickable = false
-            }, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.SUB_HEIGHT_DP)
+            door.addView(com.fishbot.ui.PageBands.top(this), FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dpf(com.fishbot.ui.PageBands.RAMP_DP)
             ).apply { gravity = android.view.Gravity.TOP })
-            door.addView(android.view.View(this).apply {
-                background = android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(0xFF000000.toInt(), 0x00000000)
-                )
-                isClickable = false
-            }, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.SUB_HEIGHT_DP)
+            door.addView(com.fishbot.ui.PageBands.footBand(this), FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, dpf(com.fishbot.ui.PageBands.RAMP_DP)
             ).apply { gravity = android.view.Gravity.BOTTOM })
             // «الضباب تحت الازرار العائمه»: the fog is behind everything the page draws, so a floating
             // pill or a card crossing the band is its own colour and not the fog's value at that row.
@@ -2640,9 +2622,9 @@ class HomeActivity : Activity(), PageHost {
         // The fog the control stands in: the top fog's mirror, and added before the control so the
         // pill stands in it crisp. A band on the door would paint over the pill - the door adds its
         // bands after the page - and the control would be the one thing in the fog that is dark.
-        holder.addView(com.fishbot.ui.PageBands.footFog(this), android.widget.FrameLayout.LayoutParams(
+        holder.addView(com.fishbot.ui.PageBands.footBand(this), android.widget.FrameLayout.LayoutParams(
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
-            dp(com.fishbot.ui.PageBands.FOOT_DP)
+            dp(com.fishbot.ui.PageBands.RAMP_DP)
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page

@@ -29,7 +29,6 @@ class FrostBand(
     /** Where in the band the darkness peaks: 0 at its top edge, 1 at its bottom edge. */
     private val peakAt: Float = 0.62f,
     /** Whether the band owns a body of its own, or is only darkness over what is under it. */
-    private val body: Boolean = true,
     /** Whether it photographs what passes under it. The bottom strip is only a gradient. */
     private val blurred: Boolean = true,
     /**
@@ -75,7 +74,6 @@ class FrostBand(
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val scrimPaint = Paint()
     /** The band's own fill: one shade off the page, so the band is a surface and not a word. */
-    private val bodyPaint = Paint().apply { color = BODY_COLOR }
     private val hairline = Paint().apply { color = 0x1AFFFFFF }
     private val src = Rect()
     private val dst = RectF()
@@ -141,111 +139,25 @@ class FrostBand(
     private fun curveAt(f: Float): Float = 1f - f.coerceIn(0f, 1f)
 
     private fun buildScrim(h: Float) {
-        val peak = Color.argb(
-            Color.alpha(scrim), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
-        )
-        val light = Color.argb(
-            (Color.alpha(scrim) * 0.45f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
-        )
-        val clear = Color.argb(0, Color.red(scrim), Color.green(scrim), Color.blue(scrim))
-        val stops: FloatArray
-        val colors: IntArray
-        if (peakAt >= 0.999f && !rampOnly) {
-            // The bottom band, mirrored from the top: the ramp rises from the page and the dense
-            // core is the last few dp at the screen's own edge.
-            if (tailDp > 0f) {
-                val coreFrom = (1f - (tailDp * resources.displayMetrics.density) / h).coerceIn(0.2f, 0.95f)
-                stops = floatArrayOf(0f, coreFrom, 1f)
-                colors = intArrayOf(clear, peak, peak)
-            } else {
-                // Nothing at its top edge, darkest at the screen's own edge - the same four points
-                // as the top, turned over: 0%, 25%, 50%, 100%.
-                val a = Color.alpha(scrim)
-                fun fade(f: Float) = Color.argb(
-                    (a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
-                )
-                stops = floatArrayOf(0f, 1f / 3f, 2f / 3f, 1f)
-                colors = intArrayOf(fade(0f), fade(0.25f), fade(0.5f), fade(1f))
-            }
-        } else if (rampOnly) {
-            // His curve, sampled at every dp row instead of joined at four points: «ناقصها نعومة
-            // لانها كدا متقطعه» - four stops with 8-bit alpha on a near-black page show the slope
-            // changes as bands. A(d) halves every 10dp to 20, then falls straight from 25% to nothing
-            // at 30; the stops below are that function evaluated row by row.
-            val a = Color.alpha(scrim)
-            val n = curveSamples()
-            stops = FloatArray(n) { i -> i / (n - 1).toFloat() }
-            colors = IntArray(n) { i ->
-                val t = stops[i]
-                val f = curveAt(if (peakAt >= 0.999f) 1f - t else t)
-                Color.argb((a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim))
-            }
-        } else if (tailDp > 0f) {
-            // The top fog: dense from the very edge, then its last few dp ramp to nothing. The ramp's
-            // start is worked out from the tail and the view's height, so the shape follows the
-            // height instead of a second number that has to be kept in step with it.
-            val rampFrom = (1f - (tailDp * resources.displayMetrics.density) / h).coerceIn(0f, 0.98f)
-            stops = floatArrayOf(0f, rampFrom, 1f)
-            colors = intArrayOf(peak, peak, clear)
-        } else {
-            stops = floatArrayOf(0f, peakAt, 1f)
-            colors = intArrayOf(light, peak, clear)
+        // One gradient, sampled at every dp row: full strength at the edge the band sits on and
+        // nothing at the far end. One shape, one layer - there is nothing left to choose between.
+        val a = Color.alpha(scrim)
+        val n = curveSamples()
+        val stops = FloatArray(n) { i -> i / (n - 1).toFloat() }
+        val colors = IntArray(n) { i ->
+            val t = stops[i]
+            val f = curveAt(if (peakAt >= 0.999f) 1f - t else t)
+            Color.argb((a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim))
         }
-        scrimPaint.shader = android.graphics.LinearGradient(0f, 0f, 0f, h, colors, stops, android.graphics.Shader.TileMode.CLAMP)
-        // The body fades where the band meets the page, and stays solid where it meets the screen:
-        // a top band is solid at the top edge and gone just above its bottom one, and a bottom band
-        // is the mirror of that - gone at its top edge, solid at the screen's. One construction, and
-        // the direction comes from the same number the scrim uses, so the two can never disagree.
-        val fade = android.graphics.Color.argb(0, 16, 16, 18)
-        // Where the body stops being solid: the bar's own edge, so the tail is a dissolve.
-        val solid = if (tailDp > 0f) {
-            ((h - tailDp * resources.displayMetrics.density) / h).coerceIn(0.2f, 0.97f)
-        } else 0.88f
-        bodyPaint.shader = if (rampOnly) {
-            // The same sampled curve on the blur layer. Two ramps that are mathematically right but
-            // different show a seam where they disagree; one function feeding both cannot.
-            val b = android.graphics.Color.alpha(BODY_COLOR)
-            val n = curveSamples()
-            android.graphics.LinearGradient(
-                0f, 0f, 0f, h,
-                IntArray(n) { i ->
-                    // The bottom reaches nothing a little before its own boundary: the page there is
-                    // the empty end of a list, so a ramp that arrives exactly at the edge reads as a
-                    // line drawn across the page - 17 of 255 one row inside, 23 one row outside.
-                    val t = i / (n - 1).toFloat()
-                    val f = curveAt(if (peakAt >= 0.999f) 1f - t else t)
-                    android.graphics.Color.argb(
-                        (b * f).toInt(),
-                        android.graphics.Color.red(BODY_COLOR),
-                        android.graphics.Color.green(BODY_COLOR),
-                        android.graphics.Color.blue(BODY_COLOR)
-                    )
-                },
-                FloatArray(n) { i -> i / (n - 1).toFloat() },
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        } else if (peakAt >= 0.999f) {
-            android.graphics.LinearGradient(
-                0f, 0f, 0f, h,
-                intArrayOf(fade, BODY_COLOR, BODY_COLOR),
-                floatArrayOf(0f, 0.12f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        } else {
-            android.graphics.LinearGradient(
-                0f, 0f, 0f, h,
-                intArrayOf(BODY_COLOR, BODY_COLOR, fade),
-                floatArrayOf(0f, solid, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        }
+        scrimPaint.shader = android.graphics.LinearGradient(
+            0f, 0f, 0f, h, colors, stops, android.graphics.Shader.TileMode.CLAMP
+        )
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         // The gradient is built for one height; a rotation or a different page height must rebuild it.
         scrimPaint.shader = null
-        bodyPaint.shader = null
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -290,7 +202,6 @@ class FrostBand(
             } else {
                 // Being recorded into the node itself: the band is part of the page, so it draws its
                 // own surface and nothing that reads the node it is being recorded into.
-                if (body) canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bodyPaint)
                 canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
                 if (hairlineAt > 0) {
                     canvas.drawRect(0f, hairlineAt.toFloat() - 1f, w.toFloat(), hairlineAt.toFloat(), hairline)
@@ -324,7 +235,6 @@ class FrostBand(
         // and a black scrim on black is black - so the title read as a word dropped on top of the
         // list, with the cells and their labels running through it. One shade off pure black is
         // enough to separate it and still colourless.
-        if (body) canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), bodyPaint)
         val bmp = captured
         if (bmp != null && !bmp.isRecycled && bmp.width > 1 && bmp.height > 1) {
             // The band's own place in the capture, so it shows the pixels that are actually under it.
@@ -499,15 +409,6 @@ object PageBands {
         navInsetPx + (24 * context.resources.displayMetrics.density).toInt()
     const val FOOT_SCRIM = 0xCC000000.toInt()
 
-    fun footFog(context: Context): View = View(context).apply {
-        background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0x00000000, FOOT_SCRIM)
-        )
-        isClickable = false
-        isFocusable = false
-    }
-
     /**
      * The name's own line, in dp: the box the name is drawn in.
      *
@@ -554,9 +455,7 @@ object PageBands {
         // No tail: with one ramp the whole view is the fall-off, and a tail here is what turns the
         // ramp back into a bar with a soft edge.
         tailDp = 0f,
-        // One layer: the gradient is the whole band. No body under it, no blur of what passes
-        // under it - «خليه يمسح كل الخرا دا و يعمل ضباب متدرج طوله قصيييير».
-        body = false,
+        // One layer: the gradient is the whole band, and the page shows through it.
         blurred = false,
         // A two-stop ramp from the edge to nothing, in the direction [atTop] picks. The view is
         // exactly RAMP_DP tall at both ends, so the fade is the whole band with no flat margin.
@@ -566,37 +465,6 @@ object PageBands {
     /** The top of a page: the same fog as [footBand], turned over. */
     fun top(context: Context, scrim: Int = FOOT_SCRIM): FrostBand = edge(context, atTop = true, scrim = scrim)
 
-    /**
-     * The bottom strip: short, the page's own blur under a body, solid at the screen's edge.
-     *
-     * It was a tall frosted zone, then a bare gradient - no body, no blur of what passes under it.
-     * He asked for the fog at both ends, so this is the top band's construction mirrored: the same
-     * body, the same live blur of the page, the same 30% scrim, fading up into the page instead of
-     * down. Short at 56dp, because what passes under it is a pill's foot and the last row.
-     */
-    fun bottom(context: Context, scrim: Int = BOTTOM_SCRIM): FrostBand = FrostBand(
-        context,
-        scrim = scrim,
-        hairlineAt = 0,
-        peakAt = 1f,
-        // The same ramp as the top, mirrored: it tells the scrim where the dense core begins.
-        tailDp = BOTTOM_RAMP_DP.toFloat(),
-        // A short fog at the edge, not a surface: he asked for the fog of the first version back,
-        // and a 48dp band with a body over the last row is a bar, not a fog.
-        body = false,
-        blurred = false
-    )
-
-    /**
-     * The bottom fog as the events page wears it, as a band: [top] turned over.
-     *
-     * «حط التعديلات دي على الأربع قوائم»: the other lists wore [bottom], which is a 2dp gradient, in a
-     * slot 2dp tall - so their bottom edge had no fog at all, only a line. Stretched to the events
-     * page's 88dp it read as a hard cut across a row, because a 2dp ramp stretched is 86dp of flat
-     * scrim and then an edge. This is the same construction as [top] mirrored: one ramp, no solid
-     * core, the page's own live blur under it, clear where it meets the page and solid at the
-     * screen's edge.
-     */
     fun footBand(context: Context, scrim: Int = FOOT_SCRIM): FrostBand = edge(context, atTop = false, scrim = scrim)
 
     /**

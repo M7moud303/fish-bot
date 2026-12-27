@@ -156,8 +156,8 @@ class EventDetailPage(
         // false), because a band on the door draws over the page subtree and would cover the pill
         // rather than stand behind it. This is the events page's construction - 88dp, the top fog's
         // mirror, added before the control so the pill stands in it crisp.
-        view.addView(com.fishbot.ui.PageBands.footFog(activity), FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, dp(com.fishbot.ui.PageBands.FOOT_DP)
+        view.addView(com.fishbot.ui.PageBands.footBand(activity), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, dp(com.fishbot.ui.PageBands.RAMP_DP)
         ).apply { gravity = Gravity.BOTTOM })
         view.addView(wrap, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
