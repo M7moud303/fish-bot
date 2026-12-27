@@ -36,6 +36,14 @@ object EventStore {
         if (sharedRow.isFile) return sharedRow
         val ownRow = File(AccountStore.dir(context), "window/$rowId.json")
         if (ownRow.isFile) return ownRow
+        // An event that lives in the shared catalogue - an event taught on another account, or one
+        // moved there by the catalogue migration - has its file in events/, not in a window folder.
+        // Without this the stats of every run of one went nowhere: updateJsonAtomic needs a file
+        // that exists, so nothing was written, the event was never benched however often it failed,
+        // and its row could not say how its last run went. The window copies are still preferred
+        // above, because they are the row's live file.
+        val catalogue = File(GlobalEvents.dir(context), "$rowId.json")
+        if (catalogue.isFile) return catalogue
         return File(AccountStore.eventsDir(context), "$eventId.json")
     }
 

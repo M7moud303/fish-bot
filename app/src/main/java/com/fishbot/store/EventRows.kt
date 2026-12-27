@@ -168,7 +168,25 @@ object EventRows {
                 val name = json.optString("name")
                 val key = com.fishbot.record.ScreenFingerprint.normalise(name)
                 if (name.isBlank() || key in seen) null
-                else EventRow(id = file.nameWithoutExtension, name = name)
+                else {
+                    // Its own file is where a run of it records itself (EventStore.file finds the
+                    // catalogue copy), so the row can say how it went and whether it is benched.
+                    val id = file.nameWithoutExtension
+                    val last = EventStore.lastRunOf(json)
+                    EventRow(
+                        id = id,
+                        name = name,
+                        benched = EventStore.isBenched(context, id),
+                        lastRunAt = last?.at ?: 0L,
+                        lastRunMs = last?.ms ?: 0L,
+                        lastRunDone = last?.done ?: 0,
+                        lastRunOf = last?.of ?: 0,
+                        lastRunTries = last?.tries ?: 0,
+                        lastRunFirst = last?.first ?: 0,
+                        lastRunSkipped = last?.skipped ?: 0,
+                        lastRunWhy = last?.why.orEmpty()
+                    )
+                }
             } catch (e: Throwable) {
                 // One catalogue entry that will not read is one entry: named and skipped, and the
                 // rest of the catalogue still loads.
