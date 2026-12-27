@@ -25,7 +25,28 @@ data class GameMode(
      * How many times this mode repeats, when the profile says it does. Null is every mode that
      * runs once, which is all of them until the game's own list says otherwise.
      */
-    val runs: RunsRule? = null
+    val runs: RunsRule? = null,
+    /**
+     * How many chances the mode holds at once. One when the game's list says nothing, which is what
+     * every mode behaved like before the list carried a number.
+     */
+    val cap: Int = 1,
+    /**
+     * How long one chance takes to come back, in minutes. Zero when chances do not come back on a
+     * timer - a daily mode is reset by the day, not by a clock.
+     */
+    val refillMinutes: Int = 0,
+    /**
+     * What puts the chances back: [ModeCatalogue.RESET_CLOCK] for a timer, [ModeCatalogue.RESET_DAILY]
+     * for the day's reset. Anything else in the file reads as daily, because a typo must not turn a
+     * mode into one that never refills.
+     */
+    val reset: String = "daily",
+    /**
+     * A window the mode is shut in, "HH:MM-HH:MM" in server time, or "" when it never closes. Arena
+     * is the one that does: it takes no entries for twenty minutes around midnight.
+     */
+    val closed: String = ""
 ) {
     val title: String get() = name.ifBlank { sub }
     val hasArabic: Boolean get() = name.isNotBlank()
@@ -104,6 +125,12 @@ object ModeCatalogue {
     const val KIND_PATH = "path"
     const val KIND_PLAY = "play"
 
+    /** A chance comes back on a timer: [GameMode.refillMinutes] is what it counts. */
+    const val RESET_CLOCK = "clock"
+
+    /** The day puts the chances back. */
+    const val RESET_DAILY = "daily"
+
     fun modes(context: Context): List<GameMode> {
         val text = try {
             context.assets.open("games/${GameProfiles.current().id}/modes.json")
@@ -120,12 +147,20 @@ object ModeCatalogue {
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
             val id = o.optString("id").takeIf { it.isNotBlank() } ?: continue
+            // A mode's chances, as the game's own list states them. Every one of them has a
+            // default that leaves the mode behaving exactly as it did before the list carried a
+            // number: one chance, reset by the day, never closed.
+            val reset = o.optString("reset", RESET_DAILY).trim().lowercase()
             out.add(
                 GameMode(
                     id,
                     o.optString("name", id),
                     o.optString("sub", ""),
-                    runsRule(o.optJSONObject("runs"))
+                    runsRule(o.optJSONObject("runs")),
+                    cap = o.optInt("cap", 1).coerceIn(0, 99),
+                    refillMinutes = o.optInt("refillMinutes", 0).coerceIn(0, 20_160),
+                    reset = if (reset == RESET_CLOCK) RESET_CLOCK else RESET_DAILY,
+                    closed = o.optString("closed", "").trim()
                 )
             )
         }

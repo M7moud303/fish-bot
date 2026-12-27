@@ -6,6 +6,9 @@
       "id": "dungeons",
       "name": "",
       "sub": "Dungeons",
+      "cap": 20,
+      "refillMinutes": 20,
+      "reset": "clock",
       "runs": { "max": 20, "budgetMs": 2400000, "settleMs": 8000 }
     },
     {
@@ -16,7 +19,10 @@
     {
       "id": "hbm",
       "name": "",
-      "sub": "Here Be Monsters"
+      "sub": "Here Be Monsters",
+      "cap": 6,
+      "refillMinutes": 180,
+      "reset": "clock"
     },
     {
       "id": "team_hbm",
@@ -31,7 +37,11 @@
     {
       "id": "arena",
       "name": "",
-      "sub": "Arena"
+      "sub": "Arena",
+      "cap": 5,
+      "refillMinutes": 30,
+      "reset": "clock",
+      "closed": "23:50-00:10"
     },
     {
       "id": "lost_battlefield",
@@ -41,7 +51,9 @@
     {
       "id": "expedition",
       "name": "",
-      "sub": "Expedition"
+      "sub": "Expedition",
+      "cap": 10,
+      "reset": "daily"
     },
     {
       "id": "lost_realm",
@@ -56,7 +68,10 @@
     {
       "id": "heroes_trial",
       "name": "",
-      "sub": "Heroes Trial"
+      "sub": "Heroes Trial",
+      "cap": 6,
+      "refillMinutes": 360,
+      "reset": "clock"
     },
     {
       "id": "guild_wars",
@@ -66,7 +81,10 @@
     {
       "id": "torch_battle",
       "name": "",
-      "sub": "Torch Battle"
+      "sub": "Torch Battle",
+      "cap": 2,
+      "refillMinutes": 5040,
+      "reset": "clock"
     },
     {
       "id": "fortress_feud",
