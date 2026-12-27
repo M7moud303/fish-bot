@@ -1042,7 +1042,10 @@ class CaptureService : Service() {
         // plenty - the gate is also what keeps the preview cheap when nothing is running.
         val runLive = flowRunner != null || modeRunner != null
         val gapMs = if (runLive) RUN_FRAME_GAP_MS else IDLE_FRAME_GAP_MS
-        if (!shot && now - lastSave < gapMs && !recordingDue) return
+        // The one decision about whether this frame is worked on, taken here and nowhere else: the early return
+        // and the processed count below are the same answer, so a dropped frame can never be counted as a frame the
+        // app could not keep up with.
+        if (!FrameGate.willProcess(shot, now, lastSave, gapMs, recordingDue)) return
 
         // The whole frame body is timed, not the copy: the search is the overwhelming majority of a frame, and a
         // cost that stopped before it said «8 ms» on a phone taking 300. Counted here, because reaching this line
