@@ -130,8 +130,20 @@ object EventRows {
     const val KIND_PATH = "path"
     const val KIND_PLAY = "play"
 
-    /** What a step remembers about how it has behaved on a real screen, carried across rewrites. */
-    private val NOTE_KEYS = listOf("stable", "fragile", "anchor", "seen")
+    /**
+     * What a step keeps when the row is taught again, by step id.
+     *
+     * A re-teach rebuilds every step out of the fresh recording, which used to wipe everything he
+     * had set on a step - and the constant that was meant to prevent that, NOTE_KEYS, was declared
+     * here and read by nothing at all.
+     *
+     * Only what the fresh recording does not state is carried: whether the step is required or
+     * optional, and how well it has held up on real runs. What the recording does state - how still
+     * its anchor was, whether it came out fragile, what it was called, where the picture was found -
+     * is measured again from the new picture, and the old answer would be a claim about a picture
+     * that no longer exists.
+     */
+    private val CARRIED_KEYS = listOf("fallback", "seen")
 
     fun list(context: Context, accountId: String = AccountStore.active(context)): List<EventRow> {
         // The steps every row shares are learned from what he already taught, on a worker: this is
@@ -438,6 +450,73 @@ object EventRows {
         return true
     }
 
+    /**
+     * Sets whether one step is required or optional, on the step itself.
+     *
+     * The runner has always read a step's fallback - retry, skip or stop - and nothing ever wrote
+     * anything but retry, so every step was required and a step that never shows could end a run
+     * that still had presses to make. This is the store half: the value lives on the step, a repair
+     * leaves it alone, and a re-teach carries it (see CARRIED_KEYS).
+     */
+    fun setStepFallback(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        fallback: StepFallback,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return false
+        val array = try {
+            JSONObject(file.readText()).optJSONArray(kind)
+        } catch (e: Exception) {
+            null
+        } ?: return false
+        var found = false
+        for (i in 0 until array.length()) {
+            if (array.optJSONObject(i)?.optString("id") == stepId) {
+                found = true
+                break
+            }
+        }
+        if (!found) return false
+        val value = fallback.name.lowercase()
+        return change(context, rowId, accountId, create = false) { doc ->
+            val side = doc.optJSONArray(kind) ?: return@change
+            for (i in 0 until side.length()) {
+                val o = side.optJSONObject(i) ?: continue
+                if (o.optString("id") != stepId) continue
+                o.put("fallback", value)
+                doc.put("updatedAt", System.currentTimeMillis())
+                return@change
+            }
+        }
+    }
+
+    /** The steps this row already has, by id, for the keys a re-teach must not wipe. */
+    private fun carriedSteps(
+        context: Context,
+        rowId: String,
+        kind: String,
+        accountId: String
+    ): Map<String, JSONObject> {
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return emptyMap()
+        val array = try {
+            JSONObject(file.readText()).optJSONArray(kind)
+        } catch (e: Exception) {
+            null
+        } ?: return emptyMap()
+        val out = HashMap<String, JSONObject>(array.length())
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            if (id.isNotBlank()) out[id] = o
+        }
+        return out
+    }
+
     fun saveSteps(
         context: Context,
         rowId: String,
@@ -448,6 +527,8 @@ object EventRows {
     ): Boolean {
         if (steps.isEmpty()) return false
         val images = SharedStore.imagesDir(context).apply { mkdirs() }
+        // The steps this row already has, by id, before anything is overwritten.
+        val carried = carriedSteps(context, rowId, kind, accountId)
         val array = JSONArray()
         var written = 0
         for ((i, step) in steps.withIndex()) {
@@ -465,34 +546,38 @@ object EventRows {
                 runCatching { FileOutputStream(maskFile).use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) } }
             }
             written++
-            array.put(
-                JSONObject()
-                    .put("id", "$kind-$i")
-                    .put("image", file.absolutePath)
-                    // The last step keeps its real action. It used to be written as "finished",
-                    // which the runner reads as «seen it, end the event» with no tap - so the last
-                    // thing he pressed was never pressed by the bot.
-                    .put("action", "tap")
-                    .put("repeat", step.taps > 1)
-                    .put("timeoutMs", 15000)
-                    .put("fallback", "retry")
-                    .put("stable", step.stable.toDouble())
-                    .put("fragile", step.fragile)
-                    .put("anchor", step.anchorNote)
-                    // Where he pressed, and how well the crop found itself on its own frame: the
-                    // position is what a later run can check a tap against, and the proof is what
-                    // separates a bad teach from a screen that changed.
-                    .put("x", step.pressX.toDouble())
-                    .put("y", step.pressY.toDouble())
-                    .put("label", step.label)
-                    // Fractions of the frame the step was taught on, never pixels; 0 is "no prior".
-                    // readStep has always taken matchX/matchY and nothing ever wrote them.
-                    .put("matchX", step.matchFx.toDouble())
-                    .put("matchY", step.matchFy.toDouble())
-                    .put("proof", step.proofScore)
-                    .put("proofRunnerUp", step.proofRunnerUp)
-                    .put("mask", if (mask != null) maskFile.absolutePath else "")
-            )
+            val fresh = JSONObject()
+                .put("id", "$kind-$i")
+                .put("image", file.absolutePath)
+                // The last step keeps its real action. It used to be written as "finished",
+                // which the runner reads as «seen it, end the event» with no tap - so the last
+                // thing he pressed was never pressed by the bot.
+                .put("action", "tap")
+                .put("repeat", step.taps > 1)
+                .put("timeoutMs", 15000)
+                .put("fallback", "retry")
+                .put("stable", step.stable.toDouble())
+                .put("fragile", step.fragile)
+                .put("anchor", step.anchorNote)
+                // Where he pressed, and how well the crop found itself on its own frame: the
+                // position is what a later run can check a tap against, and the proof is what
+                // separates a bad teach from a screen that changed.
+                .put("x", step.pressX.toDouble())
+                .put("y", step.pressY.toDouble())
+                .put("label", step.label)
+                // Fractions of the frame the step was taught on, never pixels; 0 is "no prior".
+                // readStep has always taken matchX/matchY and nothing ever wrote them.
+                .put("matchX", step.matchFx.toDouble())
+                .put("matchY", step.matchFy.toDouble())
+                .put("proof", step.proofScore)
+                .put("proofRunnerUp", step.proofRunnerUp)
+                .put("mask", if (mask != null) maskFile.absolutePath else "")
+            // What he set on this step last time survives the re-teach: the recording says what the
+            // picture is, not whether the step is required or how it has held up on a real screen.
+            carried["$kind-$i"]?.let { old ->
+                for (key in CARRIED_KEYS) if (old.has(key)) fresh.put(key, old.get(key))
+            }
+            array.put(fresh)
         }
         if (written == 0) return false
         val current = get(context, rowId, accountId)
@@ -983,7 +1068,13 @@ object EventRows {
                 val own = o.optString("image").takeIf { it.isNotBlank() }?.let { image ->
                     readStep(o, i, image, ref)
                 }
-                out.add((own?.withSharedPicture(shared) ?: shared).copy(id = o.optString("id", shared.id)))
+                // The library's picture, the row's meaning - and the row's own word on whether the
+                // step is required, even for a step that borrows its picture: what he set on the
+                // step is his, and the library entry is the same step in another row.
+                out.add(
+                    (own?.withSharedPicture(shared) ?: shared.copy(fallback = fallbackOf(o, shared.fallback)))
+                        .copy(id = o.optString("id", shared.id))
+                )
                 continue
             }
             // A step with no picture is a recovered draft step, not a broken one: it is read back
@@ -993,6 +1084,18 @@ object EventRows {
         }
         return out
     }
+
+    /**
+     * The fallback this step names, or [otherwise] when it names none. Read in the same words the
+     * loader reads, so a value written by setStepFallback means the same thing here.
+     */
+    private fun fallbackOf(o: JSONObject, otherwise: StepFallback): StepFallback =
+        when (o.optString("fallback", "").trim().lowercase()) {
+            "skip" -> StepFallback.SKIP
+            "stop" -> StepFallback.STOP
+            "retry" -> StepFallback.RETRY
+            else -> otherwise
+        }
 
     private fun names(array: JSONArray?): List<String> {
         if (array == null) return emptyList()
