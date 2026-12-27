@@ -176,12 +176,14 @@ class GalleryPage(private val host: PageHost) :
         val header = block?.parent as? android.view.ViewGroup
         header?.visibility = View.GONE
         tvCount = findViewById(R.id.tvCount)
-        // The grid starts under the band and nothing else.
+        // The grid starts under the band's name and nothing else.
         val d = resources.displayMetrics.density
-        // Under the band's own edge, the same number the events page uses: the band is 96dp and the
-        // grid starts 8dp below it, so the first pictures clear the title instead of sitting under it.
-        val topSpace = com.fishbot.ui.FloatingBack.statusBarInset(context) +
-            ((com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP) * d).toInt()
+        // EdgeToEdge has already padded this page's root by the status strip plus its own 12dp, so
+        // the inset is NOT added again here: it was, and the strip, that 12dp and the band were all
+        // measured into the same space, which is the empty band above «النهاردة» in the render. The
+        // page adds only what is left of the band's bar and the room for the resting name.
+        val topSpace = ((com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP -
+            com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP) * d).toInt()
         // The grid runs down to the bottom fog and the pill, with the pill's own height kept clear.
         val bottomSpace = ((56 + 14) * d).toInt()
         gridScroll?.setPadding(0, topSpace, 0, bottomSpace)
@@ -313,7 +315,9 @@ class GalleryPage(private val host: PageHost) :
         // No surface of its own. The door already builds one behind every page over home, and this
         // page added a second: two captures of the same page, twice the cost, for one picture.
         AppBackdrop.install(host.activity)
-        EdgeToEdge.setup(host.activity, findViewById(R.id.galleryRoot))
+        // No fog of its own at the top: the door's band is the top edge, and two darknesses over
+        // the same pixels read as a black bar.
+        EdgeToEdge.setup(host.activity, findViewById(R.id.galleryRoot), topBand = false)
         // The deck owns the horizontal gesture on this page.
         kitMaterials()
         // The one back control every sub-page wears: a chevron in a floating circle that blurs the

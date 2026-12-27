@@ -88,9 +88,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             // Under the band when the window wears one: the name is on the bar, and the page's first
             // line starts below the band's edge. The scroll's own inset already covers the status
             // bar, so the band's height is taken off it rather than added to it.
+            // EdgeToEdge has already padded this page by the status strip plus its own 12dp, so
+            // the inset is not taken off here - it was, and the strip ended up counted twice.
             val top = if (bandTitle != null) {
-                (dp(com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP) -
-                    com.fishbot.ui.FloatingBack.statusBarInset(context)).coerceAtLeast(dp(28))
+                (dp(com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP -
+                    com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP)).coerceAtLeast(dp(28))
             } else dp(28)
             setPadding(dp(16), top, dp(16), dp(40))
         }
