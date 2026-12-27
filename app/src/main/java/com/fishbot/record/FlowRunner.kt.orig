@@ -587,6 +587,14 @@ class FlowRunner(
     private val tapRegionPad = 8f
     private val MAX_STEP_RETRIES = 3
 
+    /**
+     * How many steps of one event may be passed over as absent before it is read as a row that no longer matches.
+     *
+     * Three, so a row with a couple of optional screens still plays, and a row whose pictures all vanished stops
+     * instead of walking the event on skips. An event that pressed nothing is caught by finishEvent's own rule.
+     */
+    private val MAX_SKIPS_PER_EVENT = 3
+
     private fun template(path: String): Bitmap? =
         synchronized(templates) { templates.getOrPut(path) { loadTemplate(path) } }
 
@@ -2820,23 +2828,29 @@ class FlowRunner(
                     status = "${event.name} • ${step.id} (مش لاقي · أحسن $best)"
                 }
                 StepFallback.SKIP -> {
-                    // A step that is allowed to be missing - a chore already done today - is passed
-                    // over instead of stopping the run. Two steps never skip whatever the row says:
-                    // the first, because the entry picture is how the row is recognised at all, and
-                    // the last, because it is the press that ends the stage. Both stop instead, so a
-                    // skip can never walk the bot into a press nobody verified.
-                    if (stepIndex == 0 || stepIndex >= event.steps.lastIndex) {
+                    // A step that is allowed to be missing - a chore already done today, a screen the game only
+                    // shows sometimes - is passed over instead of stopping the run. A skip presses nothing, and the
+                    // next step still has to match on its own before anything is tapped, so walking past one cannot
+                    // produce a press nobody verified. The shipped profile's own start step carries this fallback,
+                    // so a first step that could not skip meant an optional step ending the run and benching the row.
+                    //
+                    // Bounded per event: a path whose pictures all vanished must not slide through the whole event on
+                    // skips. Past the bound it is a timeout, which is the honest reading of a row that no longer
+                    // matches anywhere.
+                    if (skippedSteps >= MAX_SKIPS_PER_EVENT) {
+                        log("عدّيت ${MAX_SKIPS_PER_EVENT} خطوات في ${event.name} — ده مش خطوة اختيارية")
                         failEvent(StopWhy.STEP_TIMEOUT)
                         return
                     }
                     skippedSteps++
-                    // Written down as its own outcome: a step that was walked past is neither a hit
-                    // nor a miss, and the ledger has to be able to say which steps a run skipped.
+                    // "absent", not "skipped": a word AttemptHistory does not know, so an optional step's normal
+                    // absence stays unscored and can never raise a threshold. "skipped" was in MISSES, which made a
+                    // step that is supposed to be missing look like drift.
                     onAttempt?.invoke(
                         event.id, step.id, stepRetries + 1, null, step.threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt), "skipped", stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
+                        StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                     )
-                    log("عدّيت ${step.id} — مش موجودة")
+                    log("خطوة اختيارية مش موجودة: ${step.id} — بعديها")
                     status = "${event.name} • عدّيت الخطوة ${StopWhy.stepNumber(stepIndex)}"
                     stepRetries = 0
                     stepStartedAt = 0L

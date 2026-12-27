@@ -130,6 +130,37 @@ class SkipFallbackTest {
     }
 
     @Test
+    fun skippingTheFirstStepSaysTheEventWasNotConfirmed() {
+        // The first step's picture is the event's identity check. Passing over it means the run started without
+        // confirming which event it is in, and the app says so in one sentence - the same one the resume feature uses.
+        val lines = ArrayList<String>()
+        val runner = FlowRunner(
+            context = context,
+            flow = Flow(emptyList()),
+            state = FlowState(context),
+            monitorOnly = false,
+            accountConfirmed = true,
+            onlyEventId = null,
+            directEvent = FlowEvent(
+                id = "rowpath:first", name = "الصيد", entry = "/tmp/s2.png",
+                steps = listOf(
+                    FlowStep("s2", "/tmp/s2.png", StepAction.TAP, 1_000L, StepFallback.SKIP),
+                    FlowStep("s3", "/tmp/s3.png", StepAction.TAP, 1_000L, StepFallback.STOP)
+                )
+            ),
+            loadTemplate = { path -> if (path == "/tmp/s3.png") third else absent },
+            log = { line -> lines.add(line) },
+            find = { _, template, _, _ -> if (template === absent) null else Match(10, 10, 40, 40, 0.95, -1.0, 1f) }
+        )
+        var now = 1_000_000L
+        repeat(40) {
+            now += 200
+            runner.onFrame(screen, now, { _, _ -> true }, {})
+        }
+        assertTrue("it says so: $lines", lines.any { it.contains("مش هيتأكد إنه الحدث الصح") })
+    }
+
+    @Test
     fun anAbsenceIsNotAMissInTheHistoryEither() {
         // The word the runner writes for an optional step must not raise that step's bar or count as drift.
         val line = com.fishbot.record.RunLedger.line(

@@ -2851,6 +2851,11 @@ class FlowRunner(
                         StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                     )
                     log("خطوة اختيارية مش موجودة: ${step.id} — بعديها")
+                    // The first step is also the event's identity check: the entry picture is its own image. Passing
+                    // over it means the run started without confirming which event it is in, and that is worth one
+                    // sentence - the same one the resume feature uses, so the app says the same thing wherever it
+                    // starts a run without that confirmation.
+                    if (stepIndex == 0) log("مش هيتأكد إنه الحدث الصح")
                     status = "${event.name} • عدّيت الخطوة ${StopWhy.stepNumber(stepIndex)}"
                     stepRetries = 0
                     stepStartedAt = 0L
