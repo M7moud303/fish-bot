@@ -31,8 +31,9 @@ import java.util.Locale
  *
  * Nothing on this page is invented. The counts are the row's own steps, a step's row shows the
  * picture he taught and what that step does, «هش» is the flag the recorder sets at teach time, and
- * the last run is the row's own updatedAt and stopNote. Where the row has nothing, the page says so
- * in one line instead of drawing an empty card.
+ * the last run is the run the runner wrote down - its own time, how far it got, how long it took and
+ * how many steps worked on the first try. Where the row has nothing, the page says so in one line
+ * instead of drawing an empty card.
  */
 class EventDetailPage(
     private val activity: com.fishbot.ui.HomeActivity,
@@ -202,13 +203,14 @@ class EventDetailPage(
             ).apply { topMargin = dp(12) }
             setPadding(dp(18), dp(16), dp(18), dp(18))
         }
-        // A row with no steps cannot have run, whatever its modified time says: updatedAt is written
-        // when the row is taught or edited, and his screenshot showed «آخر تشغيل 01:20» and «تمام،
-        // 0 خطوات» on a row that had never played. A card that claims a run he never had is worse
-        // than a card that says nothing.
-        val ran = row.updatedAt > 0L && (row.path.isNotEmpty() || row.play.isNotEmpty())
+        // «آخر تشغيل» is the run's own time, never the row's modified time. updatedAt moves when he
+        // teaches or edits a row, so a row he fixed and never played read as a run at 01:20 with
+        // «تمام، 0 خطوات» under it - a card claiming a run he never had. The card reads the run the
+        // runner actually recorded: when it ended, how far it got, how long it took, and how many
+        // steps worked on the first try. With no run at all it says «لسه ماتشغّلش» and nothing else.
+        val ran = row.lastRunAt > 0L
         card.addView(TextView(activity).apply {
-            text = if (ran) "آخر تشغيل " + stamp(row.updatedAt) else "لسه ماتشغّلش"
+            text = if (ran) "آخر تشغيل " + stamp(row.lastRunAt) + " · " + runLine() else "لسه ماتشغّلش"
             IosTypography.apply(this, IosTypography.Style.BODY)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
@@ -218,6 +220,10 @@ class EventDetailPage(
             text = when {
                 !ran -> "أول تشغيل هيكون من الزرار تحت"
                 row.stopNote.isNotBlank() -> row.stopNote
+                // A run that walked past a step is not clean, and the line says so in the runner's own
+                // words rather than a second phrase invented here: the attempt line for that step says
+                // «skipped» and the run's own line says «خلص — عدّى N خطوة», with no success credit.
+                row.lastRunSkipped > 0 -> "خلص — عدّى " + row.lastRunSkipped + " خطوة"
                 row.benched -> "موقوف — علّمه من جديد"
                 else -> "تمام، " + row.path.size + " خطوات من غير وقفة"
             }
@@ -231,7 +237,9 @@ class EventDetailPage(
         // run that stopped on step five drew the same bar as one that ran through - both read to him
         // as "it worked", which is the one thing this card must never say wrongly.
         if (!ran) return card
-        val clean = row.stopNote.isBlank() && !row.benched
+        // A run that skipped a step is not a clean run, on the runner's own count: the bar is the one
+        // thing on this card that must never read as "it worked" when a step was walked past.
+        val clean = row.stopNote.isBlank() && !row.benched && row.lastRunSkipped == 0
         // A complete run carries no line at all. Full-width white under a row that is done reads as
         // an underline and says nothing; the line is only there to show how far a run got.
         if (clean) return card
@@ -330,6 +338,39 @@ class EventDetailPage(
             setTextColor(0xFF9AA0A6.toInt())
             setPadding(0, dp(2), 0, 0)
         })
+        proofLine(note)?.let { proof ->
+            body.addView(TextView(activity).apply {
+                text = proof
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFFE8D48A.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        // What this step has actually done across runs, when the recorder has kept a record for it.
+        // Two different problems wear the same low number: a step that is found late is a timing
+        // problem, a step that is missed is a picture problem, and telling him «بتفشل» for the first
+        // one sends him to re-teach a step that works.
+        recordLine(note)?.let { line ->
+            body.addView(TextView(activity).apply {
+                text = line
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFF9AA0A6.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        // «بدّل السلوك»: what the run does when this step's picture is not on the screen. The subtitle
+        // above already says which of the three is in force; this is the press that changes it. The
+        // value travels with the step's id and slot, so the dialog promises only that much - a
+        // re-teach that presses the same controls in the same order keeps it, a different path does not.
+        body.addView(TextView(activity).apply {
+            text = "بدّل السلوك"
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            setTextColor(0xFF9AA0A6.toInt())
+            setPadding(0, dp(4), 0, 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { askFallback(step, kind) }
+        })
         // The picture, at his row thumbnail size: 50x39, r12.
         val thumb = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(dp(50), dp(39)).apply { marginEnd = dp(10) }
@@ -352,10 +393,34 @@ class EventDetailPage(
         })
         line.addView(thumb)
         line.addView(body)
-        // The one edit a taught row has: dropping a step he got wrong, instead of re-teaching the
-        // whole path for it. Not on the first step (its picture is how the bot recognises the
-        // event) and not when it is the only one left - the store refuses those two as well, and
-        // this is only the reason he never sees a control that cannot work.
+        // «بدّلها»: one step repaired from the step itself, instead of teaching the whole event
+        // again because one picture aged out. It is on every row, first and last included - the
+        // first step is the one a run starts from, so a stale picture there costs every run.
+        //
+        // The press arms a record; the game is in front when he makes it, so this is a session like
+        // the teach, not a capture of this page. If capture is not up he gets the system consent
+        // first, which is the one press more a repair costs than a plain teach, and the line says so.
+        line.addView(TextView(activity).apply {
+            text = "بدّلها"
+            setTextColor(0xFFE8D48A.toInt())
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                com.fishbot.record.AutoRecord.startStepRecord(
+                    activity, row.id, row.name, kind, step.id
+                )
+                // Said the way the teach is said, and it ignores the app's chatter switch: the press
+                // did nothing visible on this page, so a line he silenced would leave it looking dead.
+                say("روح للعبة ودوس على الزرار مرة واحدة — أول مرة ممكن النظام يسأل عن إذن التصوير")
+            }
+        })
+        // «امسح»: dropping a step he got wrong. Secondary to the repair, and still not on the first
+        // step (its picture is how the bot recognises the event) nor when it is the only one left -
+        // the store refuses those two as well, and this is only the reason he never sees a control
+        // that cannot work.
         if (index > 0 && total > 1) {
             line.addView(TextView(activity).apply {
                 text = "امسح"
@@ -367,6 +432,95 @@ class EventDetailPage(
         }
 
         return line
+    }
+
+    /** The policy in his words, one place, so the row and the dialog cannot drift apart. */
+    private fun fallbackWord(fallback: StepFallback): String = when (fallback) {
+        StepFallback.STOP -> "لازم"
+        StepFallback.SKIP -> "لو مش لقتها تعدّي"
+        StepFallback.RETRY -> "تحاول تاني"
+    }
+
+    /**
+     * The three answers, as a choice.
+     *
+     * It writes through EventRows.setStepFallback, which is the row's file and nothing else, and it
+     * re-reads nothing here: onChanged rebuilds the page from the row as it is now, which is also
+     * how the subtitle picks up the new word.
+     */
+    private fun askFallback(step: FlowStep, kind: String) {
+        val options = arrayOf("البوت يحاول تاني", "يعدّيها ويكمّل", "يوقف")
+        val current = when (step.fallback) {
+            StepFallback.RETRY -> 0
+            StepFallback.SKIP -> 1
+            StepFallback.STOP -> 2
+        }
+        android.app.AlertDialog.Builder(activity)
+            .setTitle("لو الخطوة دي مش موجودة على الشاشة؟")
+            .setSingleChoiceItems(options, current) { dialog, which ->
+                val chosen = when (which) {
+                    1 -> StepFallback.SKIP
+                    2 -> StepFallback.STOP
+                    else -> StepFallback.RETRY
+                }
+                dialog.dismiss()
+                if (chosen == step.fallback) return@setSingleChoiceItems
+                Thread {
+                    val saved = com.fishbot.store.EventRows.setStepFallback(
+                        activity, row.id, kind, step.id, chosen
+                    )
+                    activity.runOnUiThread { afterFallback(saved) }
+                }.start()
+            }
+            .setMessage(
+                "الإعداد بيمشي مع الخطوة دي في مكانها: لو علّمت الحدث من جديد بنفس الترتيب هيفضل، " +
+                    "ولو الترتيب اتغيّر ممكن يروح لخطوة تانية."
+            )
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun afterFallback(saved: Boolean) {
+        if (saved) onChanged() else say("مش قدرت أحفظ السلوك — جرّب تاني")
+    }
+
+    /**
+     * The step's own record, in his words: how often it was found, and which kind of trouble it is.
+     *
+     * A step that has never been attempted says nothing at all. A step found late (a low first-try
+     * rate beside a healthy hit rate) is «بتلاقيها متأخر»; a step missed half the time over at least
+     * three tries is «بتفشل كتير». The rates are what he can act on - no percentage is derived from
+     * bestScore here, because a high score on a wrong placement is exactly the number that lies.
+     */
+    private fun recordLine(note: com.fishbot.record.StepNote?): String? {
+        val record = note?.record ?: return null
+        if (record.attempts == 0) return null
+        val base = "نجحت " + record.hits + " من " + record.attempts
+        return when {
+            record.hitRate < 0.5 && record.attempts >= 3 -> base + " · بتفشل كتير"
+            record.firstTryRate < 0.5 && record.hitRate >= 0.5 -> base + " · بتلاقيها متأخر"
+            else -> base
+        }
+    }
+
+    /**
+     * What the step's own picture scored, and whether something else on that screen looked like it.
+     *
+     * A step taught before the recorder wrote these numbers has none (-1), and the row says nothing
+     * rather than «0%» - a number that is not a measurement is worse than no number. A picture under
+     * MatchThreshold.STEP is the one a run will stop on; a runner-up level with it means the same
+     * control appears twice on that screen, which is the failure a score alone never shows him.
+     */
+    private fun proofLine(note: com.fishbot.record.StepNote?): String? {
+        if (note == null || note.proof < 0.0) return null
+        val pct = Math.round(note.proof * 100).toInt()
+        val twin = note.runnerUp >= 0.0 && note.runnerUp >= note.proof - 0.05
+        return when {
+            note.proof < com.fishbot.record.MatchThreshold.STEP ->
+                "الصورة واخدة $pct% · ضعيفة — بدّلها"
+            twin -> "الصورة واخدة $pct% · وفيه زرار تاني شبهها على الشاشة"
+            else -> "الصورة واخدة $pct%"
+        }
     }
 
     /** «امسح» on one step: he is asked once, then the row is rebuilt without it. */
@@ -412,13 +566,7 @@ class EventDetailPage(
         // some days: there the step is either taught (and the run stops on the days it is absent) or
         // deleted (and the run misses it on the days it is there). The row says which of the three
         // it is, in his words, so the switch that changes it has something to sit next to.
-        bits.add(
-            when (step.fallback) {
-                StepFallback.STOP -> "لازم"
-                StepFallback.SKIP -> "لو مش لقتها تعدّي"
-                StepFallback.RETRY -> "تحاول تاني"
-            }
-        )
+        bits.add(fallbackWord(step.fallback))
         if (step.repeat) bits.add("تتكرر")
         if (!note?.note.isNullOrBlank()) bits.add(note!!.note)
         return bits.joinToString(" · ")
@@ -451,6 +599,19 @@ class EventDetailPage(
         override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    /**
+     * The run's own numbers in one line: how far it got, how long it took, and how much of it worked
+     * the first time. Read from the row's lastRun fields, which only a finished run writes.
+     */
+    private fun runLine(): String {
+        val of = if (row.lastRunOf > 0) row.lastRunOf else row.path.size + row.play.size
+        val done = row.lastRunDone.coerceIn(0, if (of > 0) of else row.lastRunDone)
+        val first = row.lastRunFirst.coerceIn(0, done)
+        val seconds = (row.lastRunMs / 1000L).coerceAtLeast(0L)
+        val took = String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60)
+        return "$done/$of خطوة في $took · $first منهم من أول محاولة"
     }
 
     private fun stamp(at: Long): String {

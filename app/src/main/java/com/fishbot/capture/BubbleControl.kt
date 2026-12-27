@@ -17,6 +17,35 @@ import android.provider.Settings
  */
 object BubbleControl {
 
+    /**
+     * Whether this build arrived as a downloaded or copied APK, which is how every build reaches him.
+     *
+     * Android 13+ greys out the accessibility service for an app installed from a file or a download,
+     * lists it under «Downloaded apps», and says the setting is unavailable. The app-op that holds the
+     * real answer needs MANAGE_APPOPS to read and AOSP made it unreadable on purpose, so the install
+     * source is the honest inference: a throw, an unknown source or an older system counts as not
+     * guarded, because a wrong «guarded» sends him to a dialog he does not need.
+     */
+    fun guardedInstall(context: Context): Boolean {
+        return try {
+            if (android.os.Build.VERSION.SDK_INT < 33) false
+            else {
+                val info = context.packageManager.getInstallSourceInfo(context.packageName)
+                if (android.os.Build.VERSION.SDK_INT >= 34) {
+                    info.packageSource == android.content.pm.PackageInstaller.PACKAGE_SOURCE_LOCAL_FILE ||
+                        info.packageSource == android.content.pm.PackageInstaller.PACKAGE_SOURCE_DOWNLOADED_FILE
+                } else {
+                    // getPackageSource() and the two constants above are API 34. On 33 the same question
+                    // is answered by there being no installer at all: a store or a package manager
+                    // always leaves one behind, a copied or downloaded file does not.
+                    info.installingPackageName == null && info.initiatingPackageName == null
+                }
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     /** What a press did, or what it needs first. The caller decides how to say it. */
     enum class State { ON, OFF, NEEDS_ACCESSIBILITY, NEEDS_OVERLAY }
 

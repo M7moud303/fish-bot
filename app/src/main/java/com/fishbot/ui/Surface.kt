@@ -361,15 +361,31 @@ object Surface {
      */
     fun bubblePanel(
         context: Context,
-        fill: Int = PANEL_FILL,
-        radiusDp: Float = CARD_RADIUS_DP
+        radiusDp: Float = 18f
     ): Drawable {
+        // The card material the pages use, at the panel's own radius: SlabFace - the lit top ramp, the
+        // specular, the 3dp side - inside a FrostCard, which in this window has no page to photograph
+        // and so draws the body alone. It replaces RowDrawable, the pre-slab fill with a rim, which is
+        // what made the panel read as the old app beside pages that had all moved on.
+        //
+        // Opaque, unlike a page card: this sheet floats over a game, and a see-through face would let
+        // the game's own words read through the panel's. SlabFace takes no colour from the theme, so
+        // the bubble stays dark whatever the page theme is - which is the property the material test
+        // already holds us to.
         val d = context.resources.displayMetrics.density
-        return RowDrawable(
-            fill, fill, radiusDp * d, 0x3DFFFFFF, RIM_BOTTOM, d * 1.0f, 0x24FFFFFF,
-            // The night floor, passed rather than looked up: the bubble must not move with the page.
-            floor = 0xFF14171C.toInt()
-        )
+        return FrostCard(SlabFace(d, radiusDp, opaque = true), radiusDp * d)
+    }
+
+    /**
+     * A row inside the bubble's panel: the same body as the sheet, at the row's own radius.
+     *
+     * On a page a row is [row] - the same slab under the page's frost. Here there is no page behind
+     * it, so it is the slab alone, opaque, at a radius that belongs to a 44dp row rather than to the
+     * card's 30.
+     */
+    fun bubbleRow(context: Context, radiusDp: Float = 16f): Drawable {
+        val d = context.resources.displayMetrics.density
+        return FrostCard(SlabFace(d, radiusDp, opaque = true), radiusDp * d)
     }
 
     private fun material(

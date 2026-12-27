@@ -13,7 +13,6 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.IBinder
@@ -64,6 +63,8 @@ class BubbleService : Service() {
     private var rowPause: View? = null
     private var rowRecord: View? = null
     private var rowRecordState: TextView? = null
+    /** The record row's own label, so the gold accent can move onto it while it is the next press. */
+    private var rowRecordLabel: TextView? = null
     private var rowSnapshot: View? = null
     private var panelState: TextView? = null
     private var panelRates: TextView? = null
@@ -456,6 +457,7 @@ class BubbleService : Service() {
         rowPause = null
         rowRecord = null
         rowRecordState = null
+        rowRecordLabel = null
         rowSnapshot = null
         panelState = null
         panelRates = null
@@ -470,10 +472,11 @@ class BubbleService : Service() {
         // soft bubbles inside it, so what is behind it - the game - is still there, softened. The
         // rows sit on the same translucent material as every row in the app.
         val root = android.widget.FrameLayout(this).apply {
-            background = com.fishbot.ui.Surface.bubblePanel(this@BubbleService)
+            background = com.fishbot.ui.Surface.bubblePanel(this@BubbleService, 16f)
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(v: View, outline: android.graphics.Outline) {
+                    // The same radius the body draws, so the outline clips the sheet to its own curve.
                     outline.setRoundRect(0, 0, v.width, v.height, dp(16).toFloat())
                 }
             }
@@ -509,9 +512,8 @@ class BubbleService : Service() {
             gravity = Gravity.CENTER_VERTICAL
         }
         panelState = TextView(this).apply {
-            textSize = 14f
             setTextColor(SECONDARY)
-            typeface = Typeface.DEFAULT_BOLD
+            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.HEADLINE)
             text = getString(R.string.state_stopped)
             gravity = Gravity.START
             layoutParams = LinearLayout.LayoutParams(
@@ -526,7 +528,7 @@ class BubbleService : Service() {
         headTop.addView(panelState)
         headTop.addView(panelChevron)
         panelRates = TextView(this).apply {
-            textSize = 11.5f
+            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
             setTextColor(SECONDARY)
             gravity = Gravity.START
             layoutParams = LinearLayout.LayoutParams(
@@ -561,10 +563,11 @@ class BubbleService : Service() {
             }
         }.also { row ->
             rowRecordState = TextView(this).apply {
-                textSize = 12f
+                com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
                 setTextColor(SECONDARY)
                 gravity = Gravity.START
             }
+            rowRecordLabel = row.getChildAt(1) as? TextView
             row.addView(
                 rowRecordState,
                 LinearLayout.LayoutParams(
@@ -583,8 +586,7 @@ class BubbleService : Service() {
         }
         // The one tinted row: the action that ends capture for good.
         actionRow(
-            body, R.drawable.ic_line_power, getString(R.string.bubble_stop), RED,
-            fill = 0x2A1014
+            body, R.drawable.ic_line_power, getString(R.string.bubble_stop), RED
         ) {
             collapsePanel()
             stopService(Intent(this, CaptureService::class.java))
@@ -664,19 +666,20 @@ class BubbleService : Service() {
         icon: Int,
         label: CharSequence,
         tint: Int,
-        fill: Int = 0x1FFFFFFF,
         onClick: () -> Unit
     ): LinearLayout {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_RTL
-            setPadding(dp(11), 0, dp(11), 0)
+            setPadding(dp(12), 0, dp(12), 0)
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(40)
-            ).also { it.setMargins(0, dp(1), 0, dp(1)) }
-            // Full-width rounded row, one flat fill: no nesting, nothing to stack.
-            background = com.fishbot.ui.Surface.bubblePanel(this@BubbleService, fill, 10f)
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)
+            ).also { it.setMargins(0, dp(2), 0, dp(2)) }
+            // The row material the pages use, at a radius that belongs to a 44dp row. It used to be
+            // the panel drawable at 10dp with a per-row fill - a flat tile, which is the look he
+            // called the old one.
+            background = com.fishbot.ui.Surface.bubbleRow(this@BubbleService)
             isClickable = true
             isFocusable = true
             setOnClickListener { onClick() }
@@ -688,7 +691,7 @@ class BubbleService : Service() {
         }
         val tv = TextView(this).apply {
             text = label
-            textSize = 13.5f
+            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.BODY)
             setTextColor(tint)
             gravity = Gravity.START
             layoutParams = LinearLayout.LayoutParams(
@@ -726,7 +729,11 @@ class BubbleService : Service() {
             CaptureService.recording -> getString(R.string.bubble_on)
             else -> getString(R.string.bubble_off)
         }
-        rowRecordState?.setTextColor(if (runningNow && CaptureService.recording) GREEN else SECONDARY)
+        rowRecordState?.setTextColor(
+            if (runningNow && CaptureService.recording) com.fishbot.ui.Surface.stateColor(
+                this, com.fishbot.ui.Surface.State.RECORDING
+            ) else SECONDARY
+        )
         val captureRate = String.format(Locale.US, "%.1f", CaptureService.measuredCaptureRate())
         val saveRate = String.format(Locale.US, "%.1f", CaptureService.measuredSaveRate())
         panelRates?.text = getString(R.string.bubble_capture_rate, captureRate) +
@@ -737,11 +744,21 @@ class BubbleService : Service() {
             else -> getString(R.string.state_running)
         }
         panelState?.setTextColor(
-            when {
-                !runningNow -> SECONDARY
-                paused -> AMBER
-                else -> GREEN
-            }
+            com.fishbot.ui.Surface.stateColor(
+                this,
+                when {
+                    !runningNow -> com.fishbot.ui.Surface.State.REST
+                    paused -> com.fishbot.ui.Surface.State.PAUSED
+                    CaptureService.recording -> com.fishbot.ui.Surface.State.RECORDING
+                    else -> com.fishbot.ui.Surface.State.RUNNING
+                }
+            )
+        )
+        // The gold accent, on the one row that is the thing to press: recording, when capture is up
+        // and it is not recording yet. The disc and the 303 rectangle already speak in these colours,
+        // so the panel's primary action does too rather than being another white label.
+        rowRecordLabel?.setTextColor(
+            if (runningNow && !CaptureService.recording) GOLD else LABEL
         )
     }
 
@@ -897,6 +914,8 @@ class BubbleService : Service() {
         private val BLUE: Int = 0xFF4C8DFF.toInt()
         private val LABEL: Int = 0xFFFFFFFF.toInt()
         private val SECONDARY: Int = 0xFFB9C4D6.toInt()
+        /** The 303 gold, on the one row that is the thing to press. */
+        private val GOLD: Int = 0xFFF7E3AE.toInt()
 
         @Volatile
         var running: Boolean = false

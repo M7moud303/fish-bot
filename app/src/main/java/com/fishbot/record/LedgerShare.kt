@@ -55,13 +55,27 @@ object LedgerShare {
                 " (sdk " + android.os.Build.VERSION.SDK_INT + ")"
         )
         head.appendLine("day " + day + " · now " + System.currentTimeMillis())
+        // Which account this file describes. The rows section below reads the active account's rows,
+        // and until now nothing in the file said which one that was.
+        val accountLabel = runCatching {
+            com.fishbot.store.AccountStore.activeLabel(context)
+        }.getOrDefault("?")
+        val accountId = runCatching { com.fishbot.store.AccountStore.active(context) }.getOrDefault("")
+        head.appendLine("account " + accountLabel + (if (accountId.isBlank()) "" else " · " + accountId))
 
         val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrDefault(emptyList())
+        val now = System.currentTimeMillis()
         var done = 0
         var benched = 0
         var review = 0
+        // Today's runs, from the run's own record and never from a row's modified time: finished is a
+        // run that got through every step, stopped is one that did not, and a row that has not run
+        // today counts in none of them.
+        var runs = 0
+        var finished = 0
         val state = FlowState(context)
         val events = StringBuilder()
+        events.appendLine("rows for " + accountLabel)
         for (row in rows) {
             val status = state.status(row.id)
             if (status == FlowState.DONE) done++
@@ -69,18 +83,54 @@ object LedgerShare {
             if (streak >= 3) benched++
             val reason = com.fishbot.store.EventStore.reviewReason(context, row.id)
             if (reason.isNotBlank()) review++
+            val of = if (row.lastRunOf > 0) row.lastRunOf else row.path.size + row.play.size
+            val lastRun = if (row.lastRunAt > 0L) {
+                if (sameDay(row.lastRunAt, now)) {
+                    runs++
+                    if (of > 0 && row.lastRunDone >= of) finished++
+                }
+                "last " + row.lastRunAt + " " + row.lastRunDone + "/" + of +
+                    " " + row.lastRunMs + "ms first " + row.lastRunFirst + "/" + of
+            } else {
+                "last none"
+            }
             events.appendLine(
                 "row " + row.name + " · path " + row.path.size + " · play " + row.play.size +
                     " · today " + status + " · streak " + streak +
+                    " · " + lastRun +
                     (if (reason.isNotBlank()) " · محل نظر: " + reason else "")
             )
         }
+        // The file is named for today and the rows above it are today's, but the ledger block used to
+        // be everything still in the file - today, yesterday and whatever KEEP had not rotated out -
+        // with no boundary, so two halves of one file disagreed about what «today» means. Every line
+        // carries its own epoch in t=, so the day is knowable per line and is used now: today's lines
+        // are pasted, anything older is summarised in one line instead.
+        val (todayLines, earlierLines) = split(ledgerLines, dayStartMs())
+        // Then by account, within the day: the capture track writes acct= on every new line, and an
+        // attempt under one account read beside another's is the mix-up this file exists to avoid.
+        // Every line already on his phone has no acct=, so those land in one unnamed block instead of
+        // being dropped, and the count is said per account.
+        val groups = groupByAccount(todayLines)
+        val perAccount = groups.joinToString(", ") { (acct, lines) ->
+            (if (acct.isBlank()) "بدون حساب" else acct) + " " + lines.size
+        }
         head.appendLine("rows " + rows.size + " · done " + done + " · benched " + benched +
-            " · review " + review + " · ledger lines " + ledgerLines.size)
+            " · review " + review + " · ledger lines " + todayLines.size + " today" +
+            (if (perAccount.isBlank()) "" else ", " + perAccount) + " · " +
+            earlierLines.size + " earlier")
+        head.appendLine("runs " + runs + " · finished " + finished + " · stopped " + (runs - finished))
 
         val tail = StringBuilder()
-        tail.appendLine("--- ledger ---")
-        ledgerLines.forEach { tail.appendLine(it) }
+        if (groups.isEmpty()) tail.appendLine("--- ledger (today) ---")
+        for ((acct, lines) in groups) {
+            tail.appendLine(
+                "--- ledger (today" + (if (acct.isBlank()) "" else ", " + acct) + ") ---"
+            )
+            lines.forEach { tail.appendLine(it) }
+        }
+        tail.appendLine("--- earlier ---")
+        tail.appendLine(earlierSummary(earlierLines))
         val crash = File(context.filesDir, "last-crash.txt")
         tail.appendLine("--- crashes ---")
         if (crash.isFile) tail.append(crash.readText().take(20000)) else tail.appendLine("none")
@@ -101,10 +151,89 @@ object LedgerShare {
         }
     }
 
+    /**
+     * Today's ledger lines and how many are older, from each line's own `t=`.
+     *
+     * Pure and Context-free so the day boundary can be tested without a phone: the caller passes the
+     * local midnight it means. A line whose `t=` will not read is counted as earlier, never silently
+     * kept - a line of unknown age in a section labelled today is the same lie the split removes.
+     */
+    fun splitByDay(lines: List<String>, dayStartMs: Long): Pair<List<String>, Int> {
+        val (today, earlier) = split(lines, dayStartMs)
+        return today to earlier.size
+    }
+
+    private fun split(lines: List<String>, dayStartMs: Long): Pair<List<String>, List<String>> {
+        val today = ArrayList<String>()
+        val earlier = ArrayList<String>()
+        for (line in lines) {
+            val at = lineTime(line)
+            if (at != null && at >= dayStartMs) today.add(line) else earlier.add(line)
+        }
+        return today to earlier
+    }
+
+    /** The line's own time, from the first field [RunLedger.line] writes, or null when it has none. */
+    private fun lineTime(line: String): Long? =
+        line.substringBefore(' ').takeIf { it.startsWith("t=") }?.removePrefix("t=")?.toLongOrNull()
+
+    /** Local midnight of today, the same clock the file's own day label is written in. */
+    private fun dayStartMs(): Long = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    /** What the older lines were, in one line: how many, and the span they cover. */
+    private fun earlierSummary(earlier: List<String>): String {
+        if (earlier.isEmpty()) return "none before today"
+        val times = earlier.mapNotNull { lineTime(it) }
+        val oldest = times.minOrNull() ?: return earlier.size.toString() + " lines before today"
+        val newest = times.maxOrNull() ?: oldest
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        return earlier.size.toString() + " lines before today, oldest " +
+            fmt.format(java.util.Date(oldest)) + ", newest " + fmt.format(java.util.Date(newest))
+    }
+
+    /**
+     * The day's lines split by the account each one was run under, in the order the accounts first
+     * appear. Pure and Context-free so the grouping can be tested without a phone.
+     *
+     * A line with no acct= - every line written before the capture track added it - lands in one
+     * unnamed group rather than being dropped, and one account keeps one group however the file is
+     * ordered.
+     */
+    fun groupByAccount(lines: List<String>): List<Pair<String, List<String>>> {
+        val order = ArrayList<String>()
+        val byAccount = LinkedHashMap<String, MutableList<String>>()
+        for (line in lines) {
+            val acct = accountOf(line)
+            val bucket = byAccount.getOrPut(acct) {
+                order.add(acct)
+                ArrayList<String>()
+            }
+            bucket.add(line)
+        }
+        return order.map { it to (byAccount[it] ?: emptyList()) }
+    }
+
+    /** The line's own account, from the acct= field RunLedger.line writes, or "" when it has none. */
+    private fun accountOf(line: String): String =
+        line.split(' ').firstOrNull { it.startsWith("acct=") }?.removePrefix("acct=") ?: ""
+
     private fun versionName(context: Context): String = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
     } catch (e: Exception) {
         "?"
+    }
+
+    /** Two times on the same calendar day, in the phone's own timezone. */
+    private fun sameDay(a: Long, b: Long): Boolean {
+        val one = java.util.Calendar.getInstance().apply { timeInMillis = a }
+        val two = java.util.Calendar.getInstance().apply { timeInMillis = b }
+        return one.get(java.util.Calendar.YEAR) == two.get(java.util.Calendar.YEAR) &&
+            one.get(java.util.Calendar.DAY_OF_YEAR) == two.get(java.util.Calendar.DAY_OF_YEAR)
     }
 
     /** Keeps the newest three day files: a heavy day must not fill the disk with reports. */

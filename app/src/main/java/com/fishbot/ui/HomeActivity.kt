@@ -139,6 +139,11 @@ class HomeActivity : Activity(), PageHost {
     private var eventsOpen = true
     /** Which event row is open. One at a time: opening another closes the one before it. */
     private var openEventId: String? = null
+    /**
+     * The row whose page is open over home, or null. «بدّلها» records with the game in front, so
+     * the answer comes back to a page that is already behind him: this is how resume finds it.
+     */
+    private var detailRowId: String? = null
     /** The row whose «امسح» has been pressed once and is waiting for the second press. */
     private var deleteArmedFor: String? = null
     /** The one field behind the page. */
@@ -344,6 +349,9 @@ class HomeActivity : Activity(), PageHost {
         }
         build()
         refresh()
+        // A step he replaced while the game was in front lands here, not in a callback: the record
+        // ends itself on the first landed press, so the page that armed it only learns on resume.
+        consumeStepRepair()
         handler.post(ticker)
         UiFrames.attach()
     }
@@ -1899,6 +1907,7 @@ class HomeActivity : Activity(), PageHost {
         // platform calls the most recently registered callback - so a closed gallery's dead
         // callback shadowed home's own and back stopped working for the rest of the session.
         if (tag == EVENTS_LIST_TAG) hideSystemBars(false)
+        if (tag == EVENT_DETAIL_TAG) detailRowId = null
         findGalleryPage(door)?.detach()
         host.removeView(door)
     }
@@ -1912,6 +1921,7 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openEventDetailPage(row: com.fishbot.store.EventRow) {
         if (isFinishing) return
+        detailRowId = row.id
         openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = false) {
             com.fishbot.ui.EventDetailPage(this, row, onRun = {
                 closeOverHome(EVENT_DETAIL_TAG)
@@ -1930,6 +1940,49 @@ class HomeActivity : Activity(), PageHost {
                     closeOverHome(EVENT_DETAIL_TAG)
                 }
             }).view
+        }
+    }
+
+    /**
+     * A step he repaired in the game comes back here.
+     *
+     * «بدّلها» arms a record that runs with the game in front, so the page that armed it is behind
+     * him when the press lands and no callback reaches it: the repair is read once, on resume, and
+     * the page is rebuilt from the row as it is now. The line then says what the new picture scored,
+     * so the press is not one he has to take on trust - a weak picture, or a control that appears
+     * twice on that screen, is said out loud instead of «تمام».
+     */
+    private fun consumeStepRepair() {
+        val id = detailRowId ?: return
+        val repair = runCatching {
+            com.fishbot.record.AutoRecord.takeStepRepair(id)
+        }.getOrNull() ?: return
+        if (!repair.ok) {
+            // The row was not touched, so there is nothing to re-read: the step is still the one he
+            // taught, and the line says the repair did not land rather than showing the old picture
+            // as if it were new.
+            Say.refuse(this, "الخطوة ما اتبدلتش — جرّب تاني")
+            return
+        }
+        val fresh = runCatching { com.fishbot.store.EventRows.get(this, id) }.getOrNull() ?: return
+        val notes = if (repair.side == com.fishbot.store.EventRows.KIND_PLAY) fresh.playNotes
+        else fresh.pathNotes
+        val note = notes.firstOrNull { it.id == repair.stepId }
+        closeOverHome(EVENT_DETAIL_TAG)
+        openEventDetailPage(fresh)
+        Say.show(this, repairLine(note))
+    }
+
+    /** What the repaired picture scored, in his words. No number at all when nothing was measured. */
+    private fun repairLine(note: com.fishbot.record.StepNote?): String {
+        if (note == null || note.proof < 0.0) return "الخطوة اتبدلت"
+        val pct = Math.round(note.proof * 100).toInt()
+        val twin = note.runnerUp >= 0.0 && note.runnerUp >= note.proof - 0.05
+        return when {
+            note.proof < com.fishbot.record.MatchThreshold.STEP ->
+                "الخطوة اتبدلت بس الصورة ضعيفة ($pct%) — بدّلها تاني"
+            twin -> "الخطوة اتبدلت ($pct%) · وفيه زرار تاني شبهها على الشاشة"
+            else -> "الخطوة اتبدلت — الصورة الجديدة واخدة $pct%"
         }
     }
 
@@ -2616,19 +2669,24 @@ class HomeActivity : Activity(), PageHost {
         // One row, and it carries the state: «مقفولة» is the thing he needs to see, not a second
         // row saying the same thing somewhere else. Pressing it goes where both rows used to go.
         val a11yOn = com.fishbot.capture.BubbleControl.accessibilityOn(this)
+        if (a11yOn) clearUnlockSent()
         card.addView(
             action(
                 "خدمة Accessibility",
-                if (a11yOn) "مفتوحة — البوت بيقرأ الشاشة" else "مقفولة — دوس تفتحها"
+                when {
+                    a11yOn -> "مفتوحة — البوت بيقرأ الشاشة"
+                    // Still off after he was sent for the unlock is the one signature the system gives
+                    // us, and it names the step instead of saying «مقفولة» a second time.
+                    unlockSent() -> "مقفولة — لسه محتاج «السماح بالإعدادات المقيدة» من صفحة التطبيق"
+                    else -> "مقفولة — دوس تفتحها"
+                }
             ) {
                 if (a11yOn) {
                     runCatching {
                         startActivity(android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
                     }
                 } else {
-                    com.fishbot.capture.BubbleControl.askFor(
-                        this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
-                    )
+                    askForAccessibility()
                 }
             }
         )
@@ -2642,14 +2700,7 @@ class HomeActivity : Activity(), PageHost {
                 "الظهور فوق التطبيقات",
                 if (overlayGranted) "مفتوح — الفقاعة تقدر تظهر فوق اللعبة" else "مقفول — دوس تفتحه"
             ) {
-                val said = openSystemScreen(
-                    Intent(
-                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        android.net.Uri.parse("package:$packageName")
-                    ),
-                    "فتحت صفحة الظهور فوق التطبيقات — فعّلها وارجع"
-                )
-                android.widget.Toast.makeText(this, said, android.widget.Toast.LENGTH_LONG).show()
+                askForOverlayPermission()
             }
         )
         // «الحساب» lives in this card now, next to the accessibility row it belongs with: they are
@@ -3244,16 +3295,38 @@ class HomeActivity : Activity(), PageHost {
                 }
             )
         }
-        line("لو قبلت: الخطوة هتدور على الصورة الجديدة بدل القديمة، والصف ده هيبقى معاه نسخته من الخطوة.")
-        line("لو رفضت: اللي علّمته بيفضل زي ما هو، والصف هيفضل يفشل بنفس الطريقة.")
+        // A step that lives in the shared library and is used by more than one row is one picture in
+        // several places: fixing it here and fixing it there are two different answers, and the card
+        // used to offer only the second one without saying that the first existed.
+        val ref = step.ref
+        val sharedUses = if (ref.isNullOrBlank()) 0 else runCatching {
+            com.fishbot.store.StepLibrary.get(this, ref)?.uses ?: 0
+        }.getOrDefault(0)
+        val shared = !ref.isNullOrBlank() && sharedUses > 1
+        if (shared) {
+            line(
+                "الخطوة دي مشتركة في $sharedUses صفوف — «حدّثها في كل الصفوف» تصلّحها فيهم كلهم، " +
+                    "و«الصف ده بس» ياخد نسخة لوحده."
+            )
+        } else {
+            line("لو قبلت: الخطوة هتدور على الصورة الجديدة بدل القديمة، والصف ده هيبقى معاه نسخته من الخطوة.")
+            line("لو رفضت: اللي علّمته بيفضل زي ما هو، والصف هيفضل يفشل بنفس الطريقة.")
+        }
 
         val presses = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             setPadding(0, dp(10), 0, 0)
         }
-        fun press(label: String, gold: Boolean, run: () -> Unit) {
-            presses.addView(
+        // The third answer, when there is one, goes on its own line: three weighted presses side by
+        // side in a card this wide would cut every one of their words.
+        val lastPress = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            setPadding(0, dp(6), 0, 0)
+        }
+        fun press(label: String, gold: Boolean, into: LinearLayout = presses, run: () -> Unit) {
+            into.addView(
                 TextView(this).apply {
                     text = label
                     IosTypography.apply(this, Style.BODY)
@@ -3273,10 +3346,14 @@ class HomeActivity : Activity(), PageHost {
                 }
             )
         }
-        press("اقبل", true) {
+        // This row's own copy, and only this row's: the library entry and every other row that
+        // carries the ref are left exactly as they were.
+        fun acceptThisRow() {
             // Accept first, forget second: forget deletes the candidate file, and the accept is
             // what copies it into the row.
-            val taken = EventRows.acceptCandidate(this, row.id, pending.stepId, pending.file)
+            val taken = EventRows.acceptCandidate(
+                this, row.id, pending.stepId, pending.file, keepBorrow = false
+            )
             if (taken) {
                 EventStore.clearBench(this, row.id)
                 Say.show(this, "الخطوة بقت على الصورة الجديدة")
@@ -3288,14 +3365,49 @@ class HomeActivity : Activity(), PageHost {
             refresh()
             refreshLogPageIfOpen()
         }
-        press("لا، سيبها", false) {
+        // Leaving the picture alone: the same answer in both shapes, so it is written once.
+        fun reject() {
             com.fishbot.record.FailedFrame.forget(this, row.id, pending.stepId)
             Say.show(this, "سبتها زي ما علّمتها")
             openEventId = row.id
             refresh()
             refreshLogPageIfOpen()
         }
-        card.addView(presses)
+        if (shared) {
+            press("حدّثها في كل الصفوف", true) {
+                Say.show(this, "بصلّحها في كل الصفوف…")
+                val picture = pending.file
+                val sharedRef = ref ?: ""
+                // It reads every row, so it is not work for the thread that draws the page.
+                Thread {
+                    val done = com.fishbot.store.EventStore.repairSharedStep(
+                        applicationContext, sharedRef, picture
+                    )
+                    runOnUiThread {
+                        if (done) {
+                            Say.show(this, "الخطوة اتصلحت في كل الصفوف اللي فيها")
+                            com.fishbot.record.FailedFrame.forget(this, row.id, pending.stepId)
+                        } else {
+                            // Nothing was written, so the card stays exactly as it is: the picture is
+                            // still there for him to try the other answer or look at it again.
+                            Say.refuse(this, "مش قدرت أصلّحها — كل حاجة زي ما هي")
+                        }
+                        openEventId = row.id
+                        refresh()
+                        refreshLogPageIfOpen()
+                    }
+                }.start()
+            }
+            press("الصف ده بس", false) { acceptThisRow() }
+            press("لا، سيبها", false, lastPress) { reject() }
+            card.addView(presses)
+            card.addView(lastPress)
+        } else {
+            // The single accept he already knows, untouched.
+            press("اقبل", true) { acceptThisRow() }
+            press("لا، سيبها", false) { reject() }
+            card.addView(presses)
+        }
         return card
     }
 
@@ -3981,9 +4093,7 @@ class HomeActivity : Activity(), PageHost {
                 if (listed) "الخدمة مفتوحة بس لسه ما وصلتش — اقفلها وافتحها من إعدادات Accessibility"
                 else getString(R.string.msg_a11y_off)
             )
-            com.fishbot.capture.BubbleControl.askFor(
-                this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
-            )
+            askForAccessibility()
             return false
         }
         // The stop control he uses mid-game is the bubble, and without this permission it never
@@ -3991,9 +4101,7 @@ class HomeActivity : Activity(), PageHost {
         // It was warned about on the page and never gated the start.
         if (!android.provider.Settings.canDrawOverlays(this)) {
             Say.refuse(this, "الظهور فوق التطبيقات مش مفعّل — من غيره زرار الإيقاف مش هيظهر")
-            com.fishbot.capture.BubbleControl.askFor(
-                this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
-            )
+            askForOverlayPermission()
             return false
         }
         // The session's own notification is the run's stop control, and the lines that say a save
@@ -4067,6 +4175,118 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
+    /**
+     * The accessibility screen, with the one step Android 13+ puts in front of it.
+     *
+     * A build that arrives as a downloaded APK - which is how every build reaches him - has the
+     * service greyed out under «Downloaded apps», and the list answers that the setting is
+     * unavailable. The unlock is «السماح بالإعدادات المقيدة» in the app's own page, and it only
+     * appears there after the restricted-setting message has been seen once, so the order is what
+     * the dialog says and the app's page is what the button opens.
+     */
+    private fun askForAccessibility() {
+        if (!com.fishbot.capture.BubbleControl.guardedInstall(this)) {
+            com.fishbot.capture.BubbleControl.askFor(
+                this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
+            )
+            return
+        }
+        noteUnlockSent()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("الخدمة مقفولة على النسخة دي")
+            .setMessage(
+                "أندرويد بيمنع خدمة Accessibility لتطبيق متحمّل من بره. الترتيب اللي بيفتحها:\n" +
+                    "١. من إعدادات Accessibility دوس اسم الخدمة واقفل رسالة «Restricted setting».\n" +
+                    "٢. إعدادات ← التطبيقات ← fishbot ← الثلاث نقط ← «السماح بالإعدادات المقيدة».\n" +
+                    "٣. اكتب بصمة أو رمز الجهاز، وارجع شغّل الخدمة.\n" +
+                    "ولو مفيش ثلاث نقط عندك، الجهاز مش مفعّل الحماية دي — شغّلها على طول."
+            )
+            .setPositiveButton("افتح صفحة التطبيق") { _, _ -> openAppInfo() }
+            .setNegativeButton("تمام", null)
+            .show()
+    }
+
+    /** The same unlock in front of «الظهور فوق التطبيقات»: some Android 15 ROMs guard it too. */
+    private fun askForOverlay() {
+        if (!com.fishbot.capture.BubbleControl.guardedInstall(this)) {
+            com.fishbot.capture.BubbleControl.askFor(
+                this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
+            )
+            return
+        }
+        noteOverlayAttempt()
+        android.app.AlertDialog.Builder(this)
+            .setTitle("الصلاحية مقفولة على النسخة دي")
+            .setMessage(
+                "لو «الظهور فوق التطبيقات» باين مقفول ومش بيتفتح:\n" +
+                    "إعدادات ← التطبيقات ← fishbot ← الثلاث نقط ← «السماح بالإعدادات المقيدة»، " +
+                    "وبعدين فعّل الصلاحية."
+            )
+            .setPositiveButton("افتح صفحة التطبيق") { _, _ -> openAppInfo() }
+            .setNegativeButton("تمام", null)
+            .show()
+    }
+
+    /**
+     * The overlay permission, and the unlock only when the first attempt already failed.
+     *
+     * Most ROMs do not guard this one, so the first press goes straight to the page that flips it -
+     * a dialog about restricted settings in front of a switch that works is friction for nothing. If
+     * he comes back still without it and the build is a downloaded APK, the block is the likely
+     * reason and the second press names the unlock instead.
+     */
+    private fun askForOverlayPermission() {
+        val page = Intent(
+            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            android.net.Uri.parse("package:$packageName")
+        )
+        if (!android.provider.Settings.canDrawOverlays(this) &&
+            com.fishbot.capture.BubbleControl.guardedInstall(this) && overlayAttempted()
+        ) {
+            askForOverlay()
+            return
+        }
+        if (!android.provider.Settings.canDrawOverlays(this)) noteOverlayAttempt()
+        val said = openSystemScreen(page, "فتحت صفحة الظهور فوق التطبيقات — فعّلها وارجع")
+        android.widget.Toast.makeText(this, said, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    /** The app's own page, where the three dots and the restricted-settings switch live. */
+    private fun openAppInfo() {
+        runCatching {
+            startActivity(
+                Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:$packageName")
+                )
+            )
+        }
+    }
+
+    /**
+     * He was sent to the app page for the unlock. The system does not let an app read whether the
+     * restricted setting was allowed, but «still off after an attempt» is its signature, and that is
+     * what the row says on his return instead of repeating «مقفولة» as if nothing had happened.
+     */
+    private fun noteUnlockSent() {
+        getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean(KEY_UNLOCK_SENT, true).apply()
+    }
+
+    private fun unlockSent(): Boolean =
+        getSharedPreferences("fishbot", MODE_PRIVATE).getBoolean(KEY_UNLOCK_SENT, false)
+
+    private fun clearUnlockSent() {
+        getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean(KEY_UNLOCK_SENT, false).apply()
+    }
+
+    /** The same «sent and still blocked» signature, kept apart from the accessibility one. */
+    private fun noteOverlayAttempt() {
+        getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean(KEY_OVERLAY_SENT, true).apply()
+    }
+
+    private fun overlayAttempted(): Boolean =
+        getSharedPreferences("fishbot", MODE_PRIVATE).getBoolean(KEY_OVERLAY_SENT, false)
+
     private fun requestProjection() {
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         consentPending = true
@@ -4107,6 +4327,12 @@ class HomeActivity : Activity(), PageHost {
 
         /** POST_NOTIFICATIONS, asked once on Android 13+. */
         private const val REQUEST_NOTIFICATIONS = 52
+
+        /** Set when he was sent to the app page for «السماح بالإعدادات المقيدة». */
+        private const val KEY_UNLOCK_SENT = "a11y_unlock_sent"
+
+        /** Set when he was sent to the overlay page and came back without the permission. */
+        private const val KEY_OVERLAY_SENT = "overlay_unlock_sent"
     }
 
     /**
