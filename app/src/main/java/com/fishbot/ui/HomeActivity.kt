@@ -1932,7 +1932,9 @@ class HomeActivity : Activity(), PageHost {
     fun openEventDetailPage(row: com.fishbot.store.EventRow) {
         if (isFinishing) return
         detailRowId = row.id
-        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = false) {
+        // The page's own column was already padded for a band (PageBands.TOP_DP + 16 at its top),
+        // which is where its empty half-screen came from while the shell opened it with none.
+        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = true) {
             com.fishbot.ui.EventDetailPage(this, row, onRun = {
                 closeOverHome(EVENT_DETAIL_TAG)
                 openEventId = null
@@ -2024,9 +2026,9 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openGalleryPage() {
         if (isFinishing) return
-        // The same system as the events and detail pages: the frosted home behind it, no band, the
-        // title floating centred on the chevron's line, the two edge fogs from the door.
-        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = false) { host ->
+        // The same system as the events and detail pages: the frosted home behind it, the band with
+        // the page's name in it, and the name climbing onto the bar as the grid moves.
+        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = true) { host ->
             com.fishbot.ui.GalleryPage(this).apply {
                 // The glass blurs the page underneath: home, which is what this page stands on.
                 blurSource = host.getChildAt(0)

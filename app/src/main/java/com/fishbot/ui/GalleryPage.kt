@@ -178,9 +178,10 @@ class GalleryPage(private val host: PageHost) :
         tvCount = findViewById(R.id.tvCount)
         // The grid starts under the band and nothing else.
         val d = resources.displayMetrics.density
-        // Under the floating title's line, not under a band that no longer exists: this was 96dp of
-        // band plus 8, which is where the empty half-page above «النهاردة» came from.
-        val topSpace = (com.fishbot.ui.FloatingBack.statusBarInset(context) + (44 * d).toInt())
+        // Under the band's own edge, the same number the events page uses: the band is 96dp and the
+        // grid starts 8dp below it, so the first pictures clear the title instead of sitting under it.
+        val topSpace = com.fishbot.ui.FloatingBack.statusBarInset(context) +
+            (com.fishbot.ui.PageBands.TOP_DP * d).toInt() + (8 * d).toInt()
         // The grid runs down to the bottom fog and the pill, with the pill's own height kept clear.
         val bottomSpace = ((56 + 14) * d).toInt()
         gridScroll?.setPadding(0, topSpace, 0, bottomSpace)
