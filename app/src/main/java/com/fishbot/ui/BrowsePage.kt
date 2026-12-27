@@ -663,6 +663,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // still floated over the content the page draws underneath it - «ما يراه البوت» and the
         // paragraph came out on top of each other in the top third. Nothing floats now: the name is
         // the band's, and the sentence is the first thing in the page like every other caption.
+        // The band is 88dp, and the content starts below it: without this inset the first heading
+        // sat on the title's own line and read through it - the same padding the other three pages
+        // get from their own layout.
+        root.addView(android.view.View(context), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageBands.TOP_DP * resources.displayMetrics.density).toInt()
+        ))
         title("ما يراه البوت")
         // The instruction that used to sit here - go to the game, then the profile, then come back
         // and check that text appears - is gone: there is no text to check for, and the line under
