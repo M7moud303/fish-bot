@@ -120,9 +120,10 @@ class FrostBand(
      * The darkness, as a gradient rather than a fill.
      *
      * «المفروض مش تبقا معتمه كدا ... ولا حاده كدا»: a flat scrim the height of the band read as a
-     * black bar with a line under it. This is the same darkness, at its peak only where the title
-     * needs it, thinning to nothing at both ends of the band, so the band has no edge of its own -
-     * the page shows through and the boundary is the blur fading out.
+     * black bar with a line under it. «خليه يمسح كل الخرا دا و يعمل ضباب متدرج طوله قصيييير»: the
+     * band is now one layer - a single sampled gradient, RAMP_DP tall, full strength at the edge it
+     * sits on and nothing at the far end. No body under it, no second layer, no peak constant and no
+     * branch that chooses between shapes.
      */
     /** One sample per dp row, so the ramp has no visible steps. */
     private fun curveSamples(): Int =
@@ -130,24 +131,14 @@ class FrostBand(
 
     /**
      * The band's strength at a fraction of its length: «من ٠ل ١٠ دا من ١٠٠%ل٥٠% و من ١٠ل ٢٠ دا من
-     * ٥٠% ل ٢٥% و من ٢٠ل ٣٠ دا من ٢٥%ل٠%» - halving every third of the band, then straight to nothing.
-     */
-    private fun curveAt(f: Float): Float {
-        // His three segments as thirds of the band, so the shape follows RAMP_DP instead of fixed
-        // tens: 100% at the edge, 50% at a third, 25% at two thirds, nothing at the far end.
-        val x = f.coerceIn(0f, 1f) * 3f
-        return if (x <= 2f) Math.pow(0.5, x.toDouble()).toFloat() else (0.25f * (3f - x)).coerceAtLeast(0f)
-    }
-
-    /**
-     * One layer's alpha for a target the two layers together have to reach.
+     * ٥٠% ل ٢٥% و من ٢٠ل ٣٠ دا من ٢٥%ل٠%» - compressed onto the band's own length.
      *
-     * The scrim and the body are both drawn, so the page sees 1-(1-a)^2 where each layer carries a.
-     * Feeding both the target itself made the fade stronger than his numbers - 65/35 where he asked
-     * for 50/25. This is the inverse, so the band as he sees it measures his curve.
+     * His four numbers are 100 at the edge, 50 at half, 25 at three quarters, 0 at the far end, and
+     * those four points lie on one straight line, so his shape at this length is that line. Written
+     * as the line rather than as four stops: a stop is a slope change, and a slope change on 8-bit
+     * alpha over 16dp is a visible band.
      */
-    private fun layerAlpha(target: Float): Float =
-        (1.0 - Math.sqrt(1.0 - target.coerceIn(0f, 0.999f))).toFloat()
+    private fun curveAt(f: Float): Float = 1f - f.coerceIn(0f, 1f)
 
     private fun buildScrim(h: Float) {
         val peak = Color.argb(
@@ -159,7 +150,7 @@ class FrostBand(
         val clear = Color.argb(0, Color.red(scrim), Color.green(scrim), Color.blue(scrim))
         val stops: FloatArray
         val colors: IntArray
-        if (peakAt >= 0.999f) {
+        if (peakAt >= 0.999f && !rampOnly) {
             // The bottom band, mirrored from the top: the ramp rises from the page and the dense
             // core is the last few dp at the screen's own edge.
             if (tailDp > 0f) {
@@ -186,8 +177,7 @@ class FrostBand(
             stops = FloatArray(n) { i -> i / (n - 1).toFloat() }
             colors = IntArray(n) { i ->
                 val t = stops[i]
-                val shaped = if (peakAt >= 0.999f) (t / 0.88f).coerceAtMost(1f) else t
-                val f = layerAlpha(curveAt(shaped) * PageBands.PEAK)
+                val f = curveAt(if (peakAt >= 0.999f) 1f - t else t)
                 Color.argb((a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim))
             }
         } else if (tailDp > 0f) {
@@ -223,8 +213,7 @@ class FrostBand(
                     // the empty end of a list, so a ramp that arrives exactly at the edge reads as a
                     // line drawn across the page - 17 of 255 one row inside, 23 one row outside.
                     val t = i / (n - 1).toFloat()
-                    val shaped = if (peakAt >= 0.999f) (t / 0.88f).coerceAtMost(1f) else t
-                    val f = layerAlpha(curveAt(shaped) * PageBands.PEAK)
+                    val f = curveAt(if (peakAt >= 0.999f) 1f - t else t)
                     android.graphics.Color.argb(
                         (b * f).toInt(),
                         android.graphics.Color.red(BODY_COLOR),
@@ -434,16 +423,7 @@ object PageBands {
      * fills the band edge to edge, so this number is the band's height as well as its ramp - 40 is a
      * one-number change and nothing else in the app has to move.
      */
-    const val RAMP_DP = 40
-
-    /**
-     * The strongest the fog gets, at the edge it sits on, as a fraction of full darkness.
-     *
-     * «الضباب غامق عالطرف»: 100% was his own number and he has seen it and rejected it. His
-     * progression scales under this - 70 at the edge, 35 at a third, 17.5 at two thirds, 0 at
-     * RAMP_DP - so this is the only number that moves when he says "still dark".
-     */
-    const val PEAK = 0.70f
+    const val RAMP_DP = 16
 
     const val TOP_CORE_DP = 0
     const val TOP_RAMP_DP = RAMP_DP
@@ -574,9 +554,10 @@ object PageBands {
         // No tail: with one ramp the whole view is the fall-off, and a tail here is what turns the
         // ramp back into a bar with a soft edge.
         tailDp = 0f,
-        // The page's own live blur under it, both ends: this is a fog, not a scrim.
-        body = true,
-        blurred = true,
+        // One layer: the gradient is the whole band. No body under it, no blur of what passes
+        // under it - «خليه يمسح كل الخرا دا و يعمل ضباب متدرج طوله قصيييير».
+        body = false,
+        blurred = false,
         // A two-stop ramp from the edge to nothing, in the direction [atTop] picks. The view is
         // exactly RAMP_DP tall at both ends, so the fade is the whole band with no flat margin.
         rampOnly = true
