@@ -33,7 +33,14 @@ enum class StopWhy(
      * not blame the event - a clean twenty-sweep run must not put the mode under review.
      */
     SWEPT_CLEAN("مفيش حاجة تتكرر", "خلص اللي ورا بعضه — البوت وقف لوحده", false),
-    STEP_IMAGE_GONE("صورة الخطوة مش موجودة", "افتح الحدث وبدّل الخطوة دي", true),
+    /**
+     * The step's picture could not be opened: the file is gone, or unreadable.
+     *
+     * That is the phone, not the event. It used to blame the event, so a lost file benched a row whose path was fine
+     * - and three of those took a working row out of the queue. The pointer to the step is still written by abort(),
+     * so he still reads which step needs re-teaching.
+     */
+    STEP_IMAGE_GONE("صورة الخطوة مش موجودة", "افتح الحدث وبدّل الخطوة دي", false),
     STEP_REPEATED("الخطوة اتكررت أكتر من اللازم", "افتح الحدث وشوف الخطوة دي", true),
     SCREEN_STILL("الشاشة مش بتتغير بعد الدوس", "افتح الحدث وشوف الخطوة دي", true),
     WRONG_SELECTION("الحدث مش اتحدد", "اختار الحدث بإيدك وشغّله", true),

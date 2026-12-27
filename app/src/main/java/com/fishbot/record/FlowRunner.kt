@@ -636,7 +636,11 @@ class FlowRunner(
         runCatching {
             EventRows.recordStepAttempt(
                 context, rowId, kind, step.id,
-                score = visitBest,
+                // A visit that hit is recorded with its best score; a visit that failed is recorded with the best
+                // placement that was still at the taught position, or nothing at all. visitBest stays what the
+                // ledger reports - it just stops deciding a bar.
+                score = if (visitHit) visitBest else visitNear.takeIf { it >= 0.0 },
+                atTaughtPosition = visitHit || visitNear >= 0.0,
                 hit = visitHit,
                 firstTry = visitFirstTry
             )
@@ -647,6 +651,7 @@ class FlowRunner(
     /** A new visit to a step starts with nothing scored and nothing found. */
     private fun resetVisit() {
         visitBest = -1.0
+        visitNear = -1.0
         visitHit = false
         visitFirstTry = false
         visitWritten = false
@@ -840,6 +845,18 @@ class FlowRunner(
 
     /** The best score this visit to the current step got, -1.0 when it was never scored. */
     private var visitBest = -1.0
+
+    /**
+     * The best score on a failing frame that was still at the taught position, or -1.0 when there was none.
+     *
+     * Separate from [visitBest] because the two answer different questions. [visitBest] is what the ledger and the log
+     * report - the closest anything came on this visit, wherever it was on the screen. This one is the only number a
+     * threshold may be raised or lowered from: a whole-screen probe finds a good-looking placement on some other
+     * control almost every time, and folding that into the record drove a step that failed half its visits down to the
+     * floor the app reads as "the picture is not recognised any more". A placement that is not where he taught it is
+     * not evidence about the picture.
+     */
+    private var visitNear = -1.0
 
     /** Whether this visit found the picture at all, and whether it found it on the first look. */
     private var visitHit = false
@@ -1158,10 +1175,16 @@ class FlowRunner(
         stepWait.end()
         // The note is written here, once, and the stop is a separate call: an event that fails and a
         // run that stops must never both count the same failure.
-        if (blamesTheEvent) {
-            current?.let { event ->
-                EventStore.noteFailure(context, event.id, reason, stepIndex + 1, event.steps.size)
-            }
+        //
+        // The pointer is written on every stop, blamed or not: which step the run stopped at is what he needs to
+        // repair it, and that is true whether the step broke or the phone lost the file. The flag decides only
+        // whether the stop counts against the event - it used to decide both, so an app-caused stop lost the one
+        // thing that would have told him where to look.
+        current?.let { event ->
+            EventStore.noteFailure(
+                context, event.id, reason, stepIndex + 1, event.steps.size,
+                counts = blamesTheEvent
+            )
         }
         stopNow(reason)
     }
@@ -2626,6 +2649,9 @@ class FlowRunner(
                 stepRecords[step.id] = AdaptiveThreshold.foldMiss(
                     recordFor(event, step), near.score, atTaught
                 )
+                // Kept for the store, not for the ledger: only a placement at the taught position is evidence
+                // about this step's picture.
+                if (atTaught && near.score > visitNear) visitNear = near.score
             }
             // The frame goes out with the placement that was on it, for whoever keeps failed frames.
             // Handed over, never acted on here: a picture the app cut is a proposal until he taps.

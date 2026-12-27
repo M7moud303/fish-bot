@@ -176,16 +176,26 @@ object EventStore {
         reason: String,
         step: Int = 0,
         steps: Int = 0,
-        lastRun: LastRun? = null
+        lastRun: LastRun? = null,
+        /**
+         * Whether this stop counts against the event: the failure count, the streak and the review state.
+         *
+         * False for a stop the app caused - a lost picture file, a phone that could not keep up - where benching the
+         * row would be blaming it for something it did not do. The pointer to the step is written either way, because
+         * where the run stopped is what he needs in order to repair it.
+         */
+        counts: Boolean = true
     ) {
         update(context, eventId) { json ->
-            val stats = json.optJSONObject("stats") ?: JSONObject()
-            stats.put("runs", stats.optInt("runs") + 1)
-            stats.put("failed", stats.optInt("failed") + 1)
-            stats.put("streak", stats.optInt("streak") + 1)
-            json.put("stats", stats)
-            json.put("state", REVIEW)
-            json.put("reviewReason", reason)
+            if (counts) {
+                val stats = json.optJSONObject("stats") ?: JSONObject()
+                stats.put("runs", stats.optInt("runs") + 1)
+                stats.put("failed", stats.optInt("failed") + 1)
+                stats.put("streak", stats.optInt("streak") + 1)
+                json.put("stats", stats)
+                json.put("state", REVIEW)
+                json.put("reviewReason", reason)
+            }
             if (step > 0) json.put("reviewAtStep", step)
             if (steps > 0) json.put("reviewOfSteps", steps)
             json.put("reviewedAt", System.currentTimeMillis())
@@ -204,6 +214,19 @@ object EventStore {
      * until he teaches it again: burning every run on a path that no longer matches is worse than
      * saying plainly that it needs him.
      */
+    /**
+     * The step a run stopped at, counting from one, or 0 when no stop has been recorded.
+     *
+     * Written by every stop, blamed or not, so the card can say where it stopped without the row being under review:
+     * a lost picture file is the phone's, and he still needs to know which step to repair.
+     */
+    fun stopStep(context: Context, eventId: String): Int =
+        read(context, eventId)?.optInt("reviewAtStep", 0) ?: 0
+
+    /** How many steps the event had when it stopped, or 0. */
+    fun stopOfSteps(context: Context, eventId: String): Int =
+        read(context, eventId)?.optInt("reviewOfSteps", 0) ?: 0
+
     /** Why an event is محل نظر, or "" when it is not. Read by the day report. */
     fun reviewReason(context: Context, eventId: String): String =
         read(context, eventId)?.optString("reviewReason").orEmpty()
