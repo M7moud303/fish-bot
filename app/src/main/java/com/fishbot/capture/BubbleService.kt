@@ -277,6 +277,14 @@ class BubbleService : Service() {
         }
     }
 
+    /**
+     * The settle in front of the bubble's own visibility.
+     *
+     * Separate from the one applyVisibility uses: they answer different questions - "is he in our app" and
+     * "should this window exist at all" - and one state machine cannot track two answers.
+     */
+    private val foregroundSettle = VisibilitySettle()
+
     private var foregroundListener: ((String) -> Unit)? = null
     private var screenReceiver: android.content.BroadcastReceiver? = null
 
@@ -287,12 +295,17 @@ class BubbleService : Service() {
      */
     private fun applyForeground(pkg: String) {
         val view = bubble ?: return
-        // Nothing reported is not the same as "he left": an empty package means the accessibility
-        // service has not said where he is, and acting on it hid the bubble for no reason.
-        if (pkg.isBlank()) return
-        val ours = pkg == packageName || pkg.startsWith("$packageName.")
+        val want = bubbleVisibleFor(pkg, packageName) ?: return
+        val ours = !want
         if (ours && expanded) collapsePanel()
-        view.visibility = if (ours) View.GONE else View.VISIBLE
+        // The answer has to hold before the window follows it. Every window state change is reported, ours
+        // included - the bubble's own window, the marker layer, a system dialog - so one report saying
+        // "ours" is not evidence that he opened the app. Following each report flashed the bubble on and
+        // off while he sat on the game doing nothing, and the settle that guards the capture half of this
+        // decision never guarded this half.
+        if (!foregroundSettle.shouldAct(want, android.os.SystemClock.elapsedRealtime())) return
+        appForeground = ours
+        view.visibility = if (want) View.VISIBLE else View.GONE
         // Coming back to our own window releases the screen, going to the game takes it.
         applyKeepScreenOn()
     }
@@ -1128,4 +1141,22 @@ internal fun bubbleClearOf(
         downRoom -> Point(bubble.left, (screenH - h).coerceAtLeast(0))
         else -> Point(0, bubble.top)
     }
+}
+
+/**
+ * Should the bubble be visible, given the app in front?
+ *
+ * Null means no answer: a blank package is the accessibility service not having said where he is, and acting
+ * on it hid the bubble for no reason. Our own app - the main process or a sub-process of it - is the one case
+ * where the bubble gets out of the way, because then he is looking at us and not at the game.
+ *
+ * Pure, so the rule can be tested without a service, a window or a screen.
+ */
+internal fun bubbleVisibleFor(pkg: String, ourPackage: String): Boolean? {
+    if (pkg.isBlank()) return null
+    if (ourPackage.isEmpty()) return true
+    val ours = pkg == ourPackage ||
+        pkg.startsWith("$ourPackage.") ||
+        pkg.startsWith("$ourPackage:")
+    return !ours
 }
