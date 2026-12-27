@@ -686,6 +686,19 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             (com.fishbot.ui.PageBands.TOP_DP * resources.displayMetrics.density).toInt()
         ))
         title("ما يراه البوت")
+        // His own words, from the mockup: «هذه قراءة فقط: لا تسجيل ولا تمس. افتح اللعبة، ثم المركز
+        // الشخصي، ثم ارجع إلى هنا وتحقق من ظهور النص». Not reworded, not shortened, and not
+        // reconciled with the «مفيش نص خالص» line further down - he wrote both and both are his.
+        root.addView(TextView(context).apply {
+            text = "هذه قراءة فقط: لا تسجيل ولا تمس. افتح اللعبة، ثم المركز الشخصي، " +
+                "ثم ارجع إلى هنا وتحقق من ظهور النص"
+            setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+            gravity = android.view.Gravity.CENTER
+            IosTypography.apply(this, Style.CAPTION)
+            setPadding(dp(24), dp(6), dp(24), 0)
+        }, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ))
         // The instruction that used to sit here - go to the game, then the profile, then come back
         // and check that text appears - is gone: there is no text to check for, and the line under
         // «النص» says so. Asking him to look for something that cannot appear is worse than saying

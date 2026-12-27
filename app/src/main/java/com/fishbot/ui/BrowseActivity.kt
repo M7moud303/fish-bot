@@ -87,7 +87,9 @@ class BrowseActivity : Activity(), PageHost {
             com.fishbot.ui.FloatingBack.statusBarInset(this) +
                 ((com.fishbot.ui.PageBands.TOP_CORE_DP + com.fishbot.ui.PageBands.TOP_RAMP_DP) * d).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
-        val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
+        // «ما يراه البوت» in his mockup spans about 280 of 720 - a third larger, scaled to our width,
+        // than the 18sp the other pages wear. This page's name is 28sp; the others do not move.
+        val bandTitle = com.fishbot.ui.PageBands.title(this, title, sizeSp = 28f).apply { elevation = 0f }
         frame.content.addView(bandTitle)
         // And the same band at the bottom, at the same 56dp: this window has a navigation bar inset
         // like every other page, so there is no reason for a second number.

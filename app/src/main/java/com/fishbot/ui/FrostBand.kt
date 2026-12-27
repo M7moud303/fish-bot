@@ -581,11 +581,11 @@ object PageBands {
         scroll?.setOnScrollChangeListener { _, _, _, _, _ -> bands.forEach { it?.invalidateCapture() } }
     }
 
-    fun title(context: Context, text: String): TextView = TextView(context).apply {
+    fun title(context: Context, text: String, sizeSp: Float = SIZE_SP): TextView = TextView(context).apply {
         tag = TITLE_TAG
         this.text = text
         setTextColor(Color.WHITE)
-        textSize = SIZE_SP
+        textSize = sizeSp
         // The box the name is drawn in: one line at 18sp, so the words sit right under the strip.
         minHeight = (TITLE_LINE_DP * context.resources.displayMetrics.density).toInt()
         typeface = android.graphics.Typeface.DEFAULT_BOLD
