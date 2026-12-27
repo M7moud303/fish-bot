@@ -112,6 +112,29 @@ object RunLedger {
     /** The last line of a run: which run ended, when, and why. */
     fun endLine(at: Long, why: String): String = "run=end at=$at why=${clean(why)}"
 
+    /**
+     * The game left the front and the run is waiting, not failing.
+     *
+     * One line when the wait starts and one when it ends, so a run that took longer than its steps
+     * should have can be read afterwards as the call it was. Without them a run that waited three
+     * minutes and a run whose steps were slow read the same, and the step gets the blame for a phone
+     * call. A blank foreground reading writes nothing: "the app cannot tell" is not "he left".
+     */
+    fun pauseLine(at: Long, app: String, step: String): String =
+        "run=pause at=$at app=${clean(app)} step=${clean(step)}"
+
+    /** The game is back: how long it was away, and which step starts its clock again. */
+    fun resumeLine(at: Long, afterMs: Long, step: String): String =
+        "run=resume at=$at after=$afterMs step=${clean(step)}"
+
+    /** Queues the start of a wait. Same queue and same file as every other line. */
+    fun paused(context: Context, at: Long, app: String, step: String): Boolean =
+        append(context, pauseLine(at, app, step))
+
+    /** Queues the end of a wait. */
+    fun resumed(context: Context, at: Long, afterMs: Long, step: String): Boolean =
+        append(context, resumeLine(at, afterMs, step))
+
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
     fun begin(context: Context, at: Long, event: String, loop: Int): Boolean =
         append(context, beginLine(at, event, loop))

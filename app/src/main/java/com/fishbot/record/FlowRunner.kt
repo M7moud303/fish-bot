@@ -236,6 +236,9 @@ class FlowRunner(
     /** Frames this step has been looked at since it started. */
     private var stepFrames = 0
 
+    /** True while the game is away and the wait has been written down, so it is written once. */
+    private var interruptedLogged = false
+
     /** What the step asks for, in one word for the ledger. */
     private fun howOf(step: FlowStep): String = when (step.action) {
         StepAction.TAP -> "دوس"
@@ -954,8 +957,26 @@ class FlowRunner(
         // the time to the step. Before the cover is taken, so an event's row is never given a
         // picture of a call screen as its own.
         if (!worldReady(screen, gapMs)) {
+            // Which of the three reasons it was decides what is written. A late frame and a flat
+            // screen are the capture, not him leaving; another app in front is an interruption, and
+            // it is written down once so a run that took longer than its steps should have can be
+            // read afterwards as the call it was. A blank reading is not evidence of anything and
+            // writes nothing at all.
+            val front = com.fishbot.capture.ForegroundApp.current
+            val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
+            if (front.isNotEmpty() && game.isNotEmpty() && front != game && !interruptedLogged) {
+                interruptedLogged = true
+                RunLedger.paused(context, nowMs, front, step()?.id.orEmpty())
+                log("اللعبة مش في المقدمة ($front) — وقفت مؤقتًا ومش بحسبها على الخطوة")
+            }
             enterSuspend(nowMs)
             return
+        }
+        if (interruptedLogged) {
+            interruptedLogged = false
+            val away = if (suspendStartedAt > 0L) nowMs - suspendStartedAt else 0L
+            RunLedger.resumed(context, nowMs, away, step()?.id.orEmpty())
+            log("رجعت اللعبة بعد ${away / 1000} ثانية — الخطوة بدأت من أولها")
         }
         if (phase == Phase.SUSPENDED) resume(nowMs)
         // The event that just started gets its picture from the first frame it is played on: the run
