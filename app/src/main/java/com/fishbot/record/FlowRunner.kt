@@ -1286,7 +1286,15 @@ class FlowRunner(
         // The prior is the first look of a step and every fifth look after it: the looks in between
         // search the whole screen, so a layout that really moved still gets today's search, and a
         // step that is waiting costs about a fifth of what it did.
-        val priorOn = step.matchX > 0f && step.matchY > 0f && (stepFrames == 1 || stepFrames % 5 == 0)
+        // The prior is passed on every look, not on one look in five. It used to be throttled on the
+        // reasoning that the looks in between must search the whole screen so a layout that really
+        // moved still gets today's search - but that is already how findTolerant works: the cheap look
+        // near the prior runs first and the full search runs on the same frame when it misses. So the
+        // throttle never protected recall; it only made four frames in five pay for a full walk of a
+        // screen where the step had not moved. Measured on the runner's own call: a step that is where
+        // it was taught costs 664 placements with the prior and 12,632 without, and a frame where the
+        // step is absent costs the same full walk it always did plus those 664.
+        val priorOn = step.matchX > 0f && step.matchY > 0f
         // The same shape for the size guesses: the first look of a step, every fourth after it, and
         // every look once half the step's time is gone. The count is the step's own and it resets
         // when the step changes or a press is made, so a cheap frame never outlives the step it was

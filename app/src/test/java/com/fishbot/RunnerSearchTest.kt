@@ -127,6 +127,51 @@ class RunnerSearchTest {
     }
 
     @Test
+    fun thePriorIsWhatMakesALookCheapAndItIsPassedEveryFrame() {
+        // The runner now passes the prior on every look, so this is the count that matters: a step
+        // where it was taught costs a fraction of a full walk, and the full search is still behind it
+        // on the same frame when it misses.
+        val screen = screenWith(261 to 702)
+        val template = templateOf(screen, 261, 702)
+        RunnerSearch.find(TemplateMatcher.Screen(screen), template, null, MatchThreshold.STEP)
+        val whole = TemplateMatcher.lastWalks
+        assertTrue("precondition: the whole screen is a real walk: $whole", whole > 1000)
+
+        val cheap = RunnerSearch.find(
+            screen = TemplateMatcher.Screen(screen),
+            template = template,
+            mask = null,
+            threshold = MatchThreshold.STEP,
+            priorFx = (261 + side / 2f) / w,
+            priorFy = (702 + side / 2f) / h
+        )
+        val near = TemplateMatcher.lastWalks
+        assertNotNull("the prior finds it", cheap)
+        assertTrue(
+            "a prior look must cost a tenth of the walk or less: whole=$whole near=$near",
+            whole >= near * 10
+        )
+    }
+
+    @Test
+    fun aPriorOnTheWindowWithNothingInItStillLetsTheGateRefuse() {
+        // The prior narrows the walk; it must not become the decision. With the taught window empty,
+        // the full search runs, sees both copies and refuses - the same answer as with no prior.
+        val screen = screenWith(42 to 81, 420 to 900)
+        val template = templateOf(screen, 42, 81)
+        val found = RunnerSearch.find(
+            screen = TemplateMatcher.Screen(screen),
+            template = template,
+            mask = null,
+            threshold = MatchThreshold.STEP,
+            priorFx = 0.5f,
+            priorFy = 0.02f
+        )
+        assertNull("two twins and an empty window: nothing is pressed", found)
+        assertTrue(RunnerSearch.refusedAsAmbiguous())
+    }
+
+    @Test
     fun anEmptyScreenIsNotAnAmbiguousOne() {
         // The two nulls a caller can get are different facts, and the runner's confirm-gone question
         // depends on telling them apart: nothing here is "gone", two twins are "cannot tell".
