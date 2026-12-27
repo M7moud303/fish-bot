@@ -2026,7 +2026,15 @@ class HomeActivity : Activity(), PageHost {
         hideSystemBars(true)
         // Its own surface is the glass now: home stays visible behind it, and the page wears the
         // band the shell builds - the blur of its own list, with its name on it.
-        openOverHome(EVENTS_LIST_TAG, title = "الأحداث", glassLayer = true, band = true) {
+        // The count belongs on the same line as the word, which is what this page's own comment
+        // has promised since the band was built: «الأحداث (10)» on the bar, and the list does not
+        // repeat the word underneath it. The number is the rows home has already loaded - the same
+        // list this page renders - so the two screens cannot disagree about it. With nothing
+        // loaded the count is left out rather than printed as a zero: a zero on screen is a claim
+        // about his data, and «الأحداث» alone claims nothing.
+        val count = rows.size
+        val name = if (count > 0) "الأحداث ($count)" else "الأحداث"
+        openOverHome(EVENTS_LIST_TAG, title = name, glassLayer = true, band = true) {
             buildEventsListPage()
         }
     }
