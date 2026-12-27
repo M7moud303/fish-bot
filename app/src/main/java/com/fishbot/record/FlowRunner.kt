@@ -1574,7 +1574,7 @@ class FlowRunner(
                             stepFrames, howOf(step)
                         )
                         if (!step.repeat) pressJudged = true
-                        val outcome = ScreenDiff.pressOutcome(diff, atTap)
+                        val outcome = pressOutcome(diff, atTap)
                         when {
                             outcome == PressOutcome.NOTHING -> {
                                 unchangedTaps++

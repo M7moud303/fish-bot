@@ -16,6 +16,14 @@ import android.graphics.Bitmap
  * spread across the whole frame instead of sitting in one place, is reported as ambiguous rather
  * than turned into a step.
  */
+/**
+ * Below this share of the screen a change is noise rather than evidence, and above it the whole screen
+ * moved. Both are the object's own floors as well: they are file-level so the rule that reads them can
+ * live beside the enum it answers with, instead of inside the object that measures.
+ */
+private const val MIN_CHANGED_FRACTION = 0.002f
+private const val MAX_CHANGED_FRACTION = 0.30f
+
 object ScreenDiff {
 
     data class Result(val x: Int, val y: Int, val changed: Int, val cells: Int, val note: String) {
@@ -24,8 +32,6 @@ object ScreenDiff {
 
     private const val COLS = 24
     private const val ROWS = 48
-    private const val MIN_CHANGED_FRACTION = 0.002f
-    private const val MAX_CHANGED_FRACTION = 0.30f
     private const val MAX_BOX_FRACTION = 0.45f
 
     /**
@@ -415,27 +421,28 @@ object ScreenDiff {
         return false
     }
 
-    /**
-     * What the press did, from the change the tap check already measured.
-     *
-     * [Result.changed] and [changedInBox] are both already computed on every matched frame - this only
-     * says what they mean together, in one place, so the runner is not left comparing a note string.
-     *
-     * A change that covers the screen is not evidence of a wrong press: tapping a row opens a page, and
-     * a page opening changes everything. That case is [PressOutcome.LANDED] on purpose, because the next
-     * step lives on the other side of the transition and stopping there would end a run on a page that
-     * did move.
-     */
-    fun pressOutcome(result: Result, changedInBox: Boolean): PressOutcome {
-        if (result.changed == 0) return PressOutcome.NOTHING
-        if (changedInBox) return PressOutcome.LANDED
-        val share = result.changed.toFloat() / result.cells.coerceAtLeast(1).toFloat()
-        // Below the floor this file already uses for "a change at all", it is noise rather than
-        // evidence: the ladder owns that case, not this rule.
-        if (share < MIN_CHANGED_FRACTION) return PressOutcome.NOTHING
-        if (share > MAX_CHANGED_FRACTION) return PressOutcome.LANDED
-        return PressOutcome.ELSEWHERE
-    }
+}
+
+/**
+ * What the press did, from the change the tap check already measured.
+ *
+ * [ScreenDiff.Result.changed] and [changedInBox] are both already computed on every matched frame - this only
+ * says what they mean together, in one place, so the runner is not left comparing a note string.
+ *
+ * A change that covers the screen is not evidence of a wrong press: tapping a row opens a page, and
+ * a page opening changes everything. That case is [PressOutcome.LANDED] on purpose, because the next
+ * step lives on the other side of the transition and stopping there would end a run on a page that
+ * did move.
+ */
+fun pressOutcome(result: ScreenDiff.Result, changedInBox: Boolean): PressOutcome {
+    if (result.changed == 0) return PressOutcome.NOTHING
+    if (changedInBox) return PressOutcome.LANDED
+    val share = result.changed.toFloat() / result.cells.coerceAtLeast(1).toFloat()
+    // Below the floor this file already uses for "a change at all", it is noise rather than
+    // evidence: the ladder owns that case, not this rule.
+    if (share < MIN_CHANGED_FRACTION) return PressOutcome.NOTHING
+    if (share > MAX_CHANGED_FRACTION) return PressOutcome.LANDED
+    return PressOutcome.ELSEWHERE
 }
 
 /** What a press did to the screen, in the three shapes the runner can act on. */
