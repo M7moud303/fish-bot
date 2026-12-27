@@ -249,6 +249,12 @@ class FlowRunner(
     /** True while the game is away and the wait has been written down, so it is written once. */
     private var interruptedLogged = false
 
+    /** Which rung of the press ladder has already been written down, so a hold writes one line. */
+    private var deadGapLogged = -1
+
+    /** True once the last press has been judged, so one press is judged once and not every frame. */
+    private var pressJudged = false
+
     /** What the step asks for, in one word for the ledger. */
     private fun howOf(step: FlowStep): String = when (step.action) {
         StepAction.TAP -> "دوس"
@@ -341,7 +347,7 @@ class FlowRunner(
     private val maxActionsPerMinute = 30
     private val repeatGapMs = 250L
     private val maxRepeatsPerStep = 12
-    private val unchangedTapsToAbort = 3
+    private val unchangedTapsToAbort = PressLadder.DEAD_TAPS_TO_STOP
 
     /**
      * How long the game is given to leave a stage's last screen after its last button is pressed.
@@ -782,6 +788,8 @@ class FlowRunner(
         // the last event's step must never agree with the first look of this one's.
         lastSeen = null
         marginalLooks = 0
+        deadGapLogged = -1
+        pressJudged = false
         // Bound once: the event is read three times below, and the !! pair used to re-read a field
         // another thread can clear between the null check and the read.
         val ev = current ?: run {
@@ -868,6 +876,9 @@ class FlowRunner(
         // A new step is looked at from nothing: the previous step's look says nothing about this one.
         lastSeen = null
         marginalLooks = 0
+        // The ladder is per step: a dead tap on one control says nothing about the next one.
+        deadGapLogged = -1
+        pressJudged = false
         stepRetries = 0
         awaitingSelection = event.confirmGoneAfter == stepIndex
         if (stepIndex + 1 < event.steps.size) {
@@ -1285,6 +1296,28 @@ class FlowRunner(
                     // redraws its background moved the hash with nothing happening, and a small
                     // button changing under a busy screen left the hash alone. Both readings were
                     // wrong in opposite directions, and neither said where.
+                    // The wait climbs with each press that changed nothing, and the press before this
+                    // one is judged once, when its rung has passed. Not on every frame in between:
+                    // before the rung the screen may simply not have redrawn yet, and a judgment taken
+                    // early is how a press that had worked got counted as dead.
+                    val rung = if (step.repeat) 0L else PressLadder.gapMs(unchangedTaps)
+                    val rungPassed = step.repeat || unchangedTaps == 0 || nowMs - lastTapAt >= rung
+                    if (!step.repeat && unchangedTaps > 0 && !rungPassed) {
+                        if (deadGapLogged != unchangedTaps) {
+                            deadGapLogged = unchangedTaps
+                            onAttempt?.invoke(
+                                event.id, step.id, stepRetries + 1, match, step.threshold,
+                                StepClock.elapsed(nowMs, stepStartedAt),
+                                RunLedger.heldDeadGap(rung), stepFrames, howOf(step)
+                            )
+                            log(
+                                "الشاشة مردّتش على الدوسة — هستنى ${rung / 1000} ثانية " +
+                                    "قبل الدوسة الجاية"
+                            )
+                        }
+                        status = "${event.name} • ${step.id} (مستني الشاشة ترد)"
+                        return
+                    }
                     val before = beforeTouch
                     // The copy kept for the comparison is 180 pixels wide; the frame it is compared
                     // with is the full capture. Comparing them directly answers "different
@@ -1308,7 +1341,7 @@ class FlowRunner(
                             null
                         }
                     }
-                    if (lastTapAt != 0L && before != null && after != null) {
+                    if (rungPassed && !pressJudged && lastTapAt != 0L && before != null && after != null) {
                         val diff = ScreenDiff.changedCentre(before, after)
                         // Where the change was, as well as whether there was one. A change that
                         // happened somewhere other than the thing this step tapped is not proof the
@@ -1338,11 +1371,13 @@ class FlowRunner(
                             },
                             stepFrames, howOf(step)
                         )
+                        if (!step.repeat) pressJudged = true
                         when {
                             diff.ok -> unchangedTaps = 0
                             diff.changed == 0 -> {
                                 unchangedTaps++
                                 if (unchangedTaps >= unchangedTapsToAbort) {
+                                    if (after !== screen) after.recycle()
                                     abort(StopWhy.SCREEN_STILL)
                                     return
                                 }
@@ -1351,8 +1386,10 @@ class FlowRunner(
                             // and stopping there would end a run on a page that did move.
                             else -> unchangedTaps = 0
                         }
-                        if (after !== screen) after.recycle()
                     }
+                    // Recycled whether the press was judged or held: a scaled copy made for a
+                    // comparison that did not happen is still a bitmap the capture thread cannot spare.
+                    if (after != null && after !== screen) after.recycle()
                     if (!TapGate.allow(nowMs, repeatStep = step.repeat)) {
                         status = "${event.name} • ${step.id} (مستني)"
                         return
@@ -1360,6 +1397,8 @@ class FlowRunner(
                     if (tap(x, y)) {
                         presses++
                         lastTapAt = nowMs
+                        deadGapLogged = -1
+                        pressJudged = false
                         rememberTouch(screen)
                         actionTimes.addLast(nowMs)
                         log("دوس ${step.id} (${match.score.toString().take(4)})")
@@ -1504,4 +1543,30 @@ class FlowRunner(
         }
         status = "${event.name} • ${step.id}"
     }
+}
+
+/**
+ * How long the run waits before pressing again after a press that changed nothing.
+ *
+ * The gate underneath refuses two touches closer than 700ms, and that is a floor, not a rhythm: three
+ * dead taps at the same interval gave a slow screen no more chance on the third than on the first, and
+ * then stopped the run. So the wait climbs - 700ms, two seconds, four seconds - and the stop stays at
+ * the third dead tap, which is about seven seconds of the game being given a chance to answer.
+ *
+ * A repeat step does not climb. A sweep or a tap-again control has a short gap on purpose, and slowing
+ * it would turn a sweep into a crawl.
+ *
+ * The three numbers live here, together, for the same reason MatchThreshold's do: one place to read
+ * them, one place to change them, and no literal in the middle of a frame path.
+ */
+internal object PressLadder {
+
+    /** The wait before the next press, by how many presses have already changed nothing. */
+    val gapsMs = longArrayOf(700L, 2_000L, 4_000L)
+
+    /** The dead tap that stops the run, unchanged from what it was before the ladder existed. */
+    const val DEAD_TAPS_TO_STOP = 3
+
+    /** The gap before the next press, given how many presses have already changed nothing. */
+    fun gapMs(deadTaps: Int): Long = gapsMs[deadTaps.coerceIn(0, gapsMs.size - 1)]
 }

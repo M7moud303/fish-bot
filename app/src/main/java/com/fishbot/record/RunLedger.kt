@@ -39,6 +39,14 @@ object RunLedger {
      */
     const val HELD_RESYNC = "held:resync"
 
+    /**
+     * A press held back because the last one changed nothing, and the wait it is climbing to.
+     *
+     * The number is in the reason on purpose: a run that stopped after climbing to four seconds and a
+     * run that pressed three times at 700ms and stopped must not read the same in the log.
+     */
+    fun heldDeadGap(gapMs: Long): String = "held:dead-gap:$gapMs"
+
     /** Lines kept before the file is halved. A ledger nobody prunes becomes a second bug. */
     private const val KEEP = 1500
 
