@@ -32,7 +32,12 @@ class BrowseActivity : Activity(), PageHost {
         // The page is built inside the window, the same container the settings page wears: one
         // owner for the insets, the corner, the emboss, the two fog bands and the day scrim, so the
         // two sub-pages cannot drift apart.
-        val frame = WindowFrame(this).apply { day = Theme.isDay(this@BrowseActivity) }
+        val frame = WindowFrame(this).apply {
+            day = Theme.isDay(this@BrowseActivity)
+            // Edge to edge, like the other four pages: the window's own inset frame made this the
+            // one screen that stood inside a rounded card instead of filling the display.
+            background = null
+        }
         frame.content.addView(
             p,
             android.widget.FrameLayout.LayoutParams(
@@ -58,7 +63,7 @@ class BrowseActivity : Activity(), PageHost {
                 intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
             )
             isClickable = false
-        }, android.widget.FrameLayout.LayoutParams(
+        }, 0, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(96)
         ).apply { gravity = android.view.Gravity.TOP })
         frame.content.addView(android.view.View(this).apply {
@@ -67,7 +72,7 @@ class BrowseActivity : Activity(), PageHost {
                 intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
             )
             isClickable = false
-        }, android.widget.FrameLayout.LayoutParams(
+        }, 0, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(96)
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // The title and the back button are the page's own: it draws one per level (الحسابات,

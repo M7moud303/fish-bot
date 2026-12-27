@@ -1131,12 +1131,18 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         IosTypography.apply(this, Style.CAPTION)
         // One button system: the text is the label colour, not an accent of its own.
         setTextColor(context.getColor(dev.glasskit.R.color.label))
-        background = Surface.button(context)
+        // The floating pill every other control in the app wears: its own opaque slab body, hugging
+        // its words, centred - not a bar across the page.
+        background = SlabFace(context.resources.displayMetrics.density, 28f, opaque = true)
         minWidth = 0
         minHeight = 0
+        setPadding(dp(28), 0, dp(28), 0)
         layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
-        ).apply { topMargin = dp(8) }
+            ViewGroup.LayoutParams.WRAP_CONTENT, dp(48)
+        ).apply {
+            topMargin = dp(8)
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        }
         setOnClickListener { action() }
     }
 
