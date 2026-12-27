@@ -153,7 +153,7 @@ object EventRecorder {
         private set
 
     fun startIdentity(accountId: String) {
-        taps.clear()
+        synchronized(tapsLock) { taps.clear() }
         clearFrames()
         identityTarget = accountId
         startedAt = System.currentTimeMillis()
@@ -165,7 +165,7 @@ object EventRecorder {
     fun start() {
         mergedPresses = 0
         lastCropFrame = null
-        taps.clear()
+        synchronized(tapsLock) { taps.clear() }
         clearFrames()
         startedAt = System.currentTimeMillis()
         autoStopped = false
@@ -180,7 +180,7 @@ object EventRecorder {
         active = false
         // Stopping the flag alone left the tap capture on and the markers attached.
         runCatching { com.fishbot.capture.FishAccessibilityService.instance?.stopTapCapture() }
-        taps.clear()
+        synchronized(tapsLock) { taps.clear() }
         clearFrames()
     }
 
@@ -237,7 +237,7 @@ object EventRecorder {
     /** One press must never become two steps, whichever signal reported it first. */
     fun onTap(x: Float, y: Float) {
         if (!active || autoStopped) return
-        val last = taps.lastOrNull()
+        val last = synchronized(tapsLock) { taps.lastOrNull() }
         val now = System.currentTimeMillis()
         if (last != null && now - last.ts < DEDUPE_MS &&
             kotlin.math.abs(last.x - x) < DEDUPE_PX && kotlin.math.abs(last.y - y) < DEDUPE_PX
@@ -283,7 +283,7 @@ object EventRecorder {
         val account = identityTarget
         identityTarget = null
         active = false
-        val tap = taps.lastOrNull() ?: return false
+        val tap = takeTaps().lastOrNull() ?: return false
         val ring = ArrayList<Triple<Long, Bitmap, Float>>()
         synchronized(frames) {
             ring.addAll(frames)
@@ -298,7 +298,6 @@ object EventRecorder {
             return AccountStore.saveIdentityAt(context, account, out, tap.x.toInt(), tap.y.toInt())
         } finally {
             ring.forEach { it.second?.recycle() }
-            taps.clear()
         }
     }
 
@@ -310,6 +309,15 @@ object EventRecorder {
      * per-tap anchor search and the matcher runs - seconds of work for a long teach - happen on a
      * worker, because doing them here is what froze the screen when he pressed stop.
      */
+    /**
+     * The taps, taken and emptied in one step under the lock.
+     *
+     * The list used to be read at the start of the drain and cleared at its end, seconds later while
+     * the crops and the matcher ran. A teach started in that window collected its first presses into
+     * a list the old drain then wiped, so the second teach came back empty.
+     */
+    internal fun takeTaps(): List<Tap> = synchronized(tapsLock) { ArrayList(taps).also { taps.clear() } }
+
     /** The taps as they stand. A draft is written from this the moment he presses stop. */
     fun tapsSnapshot(): List<Tap> = synchronized(tapsLock) { ArrayList(taps) }
 
@@ -337,7 +345,7 @@ object EventRecorder {
 
     /** The crops and the matching, with no say over whether a session is live. */
     private fun drainSteps(): List<Step> {
-        val recorded = synchronized(tapsLock) { ArrayList(taps) }
+        val recorded = takeTaps()
         val ring = ArrayList<Triple<Long, Bitmap, Float>>()
         synchronized(frames) {
             ring.addAll(frames)
@@ -422,7 +430,6 @@ object EventRecorder {
         } finally {
             ring.forEach { it.second?.recycle() }
         }
-        taps.clear()
         return steps
     }
 
