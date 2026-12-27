@@ -526,10 +526,17 @@ class FlowRunner(
     }
 
     /** Called with each processed frame. */
+    /** The size of the last frame, for the popup gate's idea of a small button. */
+    private var lastScreenWidth: Int = 0
+    private var lastScreenHeight: Int = 0
+
     fun onFrame(screen: Bitmap, nowMs: Long, tap: (Float, Float) -> Boolean, stop: () -> Unit) {
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
         stopFn = stop
+        // Kept for the popup gate, which needs the screen's own size to know what "small" means.
+        lastScreenWidth = screen.width
+        lastScreenHeight = screen.height
         if (awaitingStageEnd) {
             // Nothing else may look at this frame: the step is done, and the only question left is
             // whether the game left the stage.
@@ -601,6 +608,27 @@ class FlowRunner(
                 return
             }
             awaitingSelection = false
+        }
+        // A popup is not a step. Before matching, one small clickable close or skip node is
+        // dismissed, the touch and the time are remembered, and the step clock restarts so the
+        // dismissal cannot be read as a step that timed out. Never in DISCOVER, awaitingStageEnd or
+        // awaitingSelection - those are the states where a tap means something else, and this
+        // returns before them above.
+        if (PopupGate.canDismiss()) {
+            val popup = PopupGate.find(
+                com.fishbot.capture.TreeSnapshot.nodes,
+                lastScreenWidth, lastScreenHeight
+            )
+            if (popup != null) {
+                val (px, py) = PopupGate.centreOf(popup)
+                if (tap(px, py)) {
+                    PopupGate.landed(nowMs)
+                    stepStartedAt = nowMs
+                    status = "قفلت نافذة (${PopupGate.dismissals})"
+                    log("قفلت نافذة: ${popup.text.trim()}")
+                    return
+                }
+            }
         }
         var step = step() ?: run { finishEvent(event); return }
         // A step recovered from a cut-off teach has no picture: it cannot be matched, so the run
