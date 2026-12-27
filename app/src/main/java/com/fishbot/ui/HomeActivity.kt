@@ -2957,12 +2957,16 @@ class HomeActivity : Activity(), PageHost {
      * question's clothes.
      */
     /**
-     * «زرار التذكرة»: teach the gold-ticket guard another button.
+     * «زرار ممنوع»: teach the press guard another button it must refuse.
      *
      * The guard held one picture - a crop of the «المرحلة المتقدمة» button shipped with the app - and
      * there was no way to give it a second, so a ticket button that looks different elsewhere was
      * not covered. A step's crop is exactly the right picture: it is the control he pressed, at its
      * own size, cut by the app itself. One press here adds that step's picture to the guard.
+     *
+     * It is not a ticket button only: a gem purchase or an entries button is the same kind of press -
+     * it spends something he did not agree to spend - and the guard refuses it the same way, so the
+     * row is named for what it does (ممنوع) rather than for one of the buttons it covers.
      *
      * Adding can only make the guard stricter: a press it refused is still refused, and a press it
      * would have cleared is now refused too if the screen shows this button under the finger.
@@ -2979,12 +2983,12 @@ class HomeActivity : Activity(), PageHost {
             ).apply { topMargin = dp(8) }
         }
         card.addView(TextView(this).apply {
-            text = "زرار التذكرة"
+            text = "زرار ممنوع"
             IosTypography.apply(this, Style.CAPTION)
             setTextColor(getColor(dev.glasskit.R.color.secondary))
         })
         card.addView(TextView(this).apply {
-            text = "لو الحدث ده فيه زرار تذكرة، علّمه هنا: صورة الخطوة اللي دُست عليها بقت صورة التذكرة"
+            text = "أي زرار ممنوع تدوس عليه — تذكرة، أو شراء جواهر، أو دخول — علّمه هنا: صورة الخطوة اللي دُست عليها بقت صورة الزرار، والضغطة عليه بتترفض"
             IosTypography.apply(this, Style.CAPTION)
             setTextColor(getColor(dev.glasskit.R.color.secondary))
             setPadding(0, dp(4), 0, dp(8))
@@ -3004,7 +3008,7 @@ class HomeActivity : Activity(), PageHost {
                     val gone = com.fishbot.safety.TicketGuard.remove(this@HomeActivity, picture)
                     Say.show(
                         this@HomeActivity,
-                        if (gone) "شيلتها — مش هتتحسب زرار تذكرة" else "مش قدرت أشيلها"
+                        if (gone) "شيلتها — الزرار ده مش ممنوع" else "مش قدرت أشيلها"
                     )
                     refreshLogPageIfOpen()
                 }
@@ -3019,7 +3023,7 @@ class HomeActivity : Activity(), PageHost {
             // the moment the page was built.
             val image = step.image ?: continue
             card.addView(TextView(this).apply {
-                text = "خلّيها زرار تذكرة — ${step.id}"
+                text = "خلّيها زرار ممنوع — ${step.id}"
                 IosTypography.apply(this, Style.BODY)
                 setTextColor(getColor(dev.glasskit.R.color.label))
                 background = surface()
@@ -3032,7 +3036,7 @@ class HomeActivity : Activity(), PageHost {
                     )
                     Say.show(
                         this@HomeActivity,
-                        if (added) "اتضافت صورة التذكرة" else "مش قدرت أضيفها — الصورة مش موجودة"
+                        if (added) "اتضافت — الزرار ده ممنوع" else "مش قدرت أضيفها — الصورة مش موجودة"
                     )
                     refreshLogPageIfOpen()
                 }
