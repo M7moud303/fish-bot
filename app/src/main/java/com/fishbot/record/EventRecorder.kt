@@ -139,6 +139,15 @@ object EventRecorder {
         /** True on the last step of a block that repeats. See [loopTimes]. */
         val loopEnd: Boolean = false,
         /**
+         * How long he waited after the previous press before making this one, in milliseconds,
+         * clamped to a minute, and 0 for the first step of a teach.
+         *
+         * It is the step's own clock. Every taught step used to be given the same fifteen seconds,
+         * so a step behind a slow load could never be replayed however well its picture matched,
+         * and a run that started on the wrong screen burned fifteen seconds a step before giving up.
+         */
+        val waitedMs: Int = 0,
+        /**
          * The pixels of [crop] that stayed still before he pressed, white kept and black ignored,
          * or null when nothing moved or there was only one frame to judge by. The matcher leaves
          * the black ones out, so a count or a timer on the button cannot fail the step.
@@ -158,6 +167,9 @@ object EventRecorder {
     private const val FRAME_SCALE = 3
     private const val CROP_PX = 220f
     private const val SAME_POINT_PX = 60f
+
+    /** The longest pause between two presses that is still a step's clock: one minute. */
+    private const val MAX_WAITED_MS = 60_000L
 
     /** Below this share of still pixels, a step is called fragile the moment it is taught. */
     private const val STABLE_MIN = 0.45f
@@ -465,6 +477,8 @@ object EventRecorder {
         try {
             var lastX = Float.NaN
             var lastY = Float.NaN
+            // The clock the steps are given: the gap from the press before this one.
+            var lastTs = 0L
             var index = 0
             for (tap in recorded) {
                 val same = !lastX.isNaN() &&
@@ -474,7 +488,15 @@ object EventRecorder {
                     steps.add(previous.copy(taps = previous.taps + tap.presses))
                     lastX = tap.x
                     lastY = tap.y
+                    lastTs = tap.ts
                     continue
+                }
+                // How long he waited before this press, from the press before it. Clamped: a pause
+                // of five minutes is a pause in his play, not a step that needs five minutes.
+                val waited = if (lastTs > 0L) {
+                    (tap.ts - lastTs).coerceIn(0L, MAX_WAITED_MS).toInt()
+                } else {
+                    0
                 }
                 // The picture and the mask come from the frames that were in front of him when he
                 // pressed: they are kept on the press itself (see Tap), because by stop the ring
@@ -538,6 +560,7 @@ object EventRecorder {
                         // see Tap.frameW.
                         frameW = tap.frameW,
                         frameH = tap.frameH,
+                        waitedMs = waited,
                         stable = anchor?.stable ?: 0f,
                         mask = anchor?.mask,
                         fragile = anchor == null || anchor.stable < STABLE_MIN,
@@ -554,6 +577,7 @@ object EventRecorder {
                 )
                 lastX = tap.x
                 lastY = tap.y
+                lastTs = tap.ts
             }
         } finally {
             ring.forEach { it.second?.recycle() }

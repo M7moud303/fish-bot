@@ -303,7 +303,8 @@ object EventRows {
                     .put("draft", true)
                     .put("action", "tap")
                     .put("repeat", false)
-                    .put("timeoutMs", 15000)
+                    .put("waitedMs", step.waitedMs)
+                    .put("timeoutMs", timeoutFor(step.waitedMs))
                     .put("fallback", "skip")
                     .put("stable", 0.0)
                     .put("fragile", true)
@@ -511,6 +512,13 @@ object EventRows {
         }
         return true
     }
+
+    /**
+     * The timeout one step is given: what he waited, plus eight seconds of room for the screen,
+     * never under eight and never past a minute.
+     */
+    private fun timeoutFor(waitedMs: Int): Long =
+        (waitedMs.toLong() + 8_000L).coerceIn(8_000L, 60_000L)
 
     /** How wide an unknown screen is kept. The same width a row's cover is kept at. */
     private const val UNKNOWN_WIDTH = 240
@@ -821,7 +829,11 @@ object EventRows {
                 // thing he pressed was never pressed by the bot.
                 .put("action", "tap")
                 .put("repeat", step.taps > 1)
-                .put("timeoutMs", 15000)
+                // The rhythm he taught, not one number for every step: a step behind a slow load
+                // gets the time it needs, and a step he pressed straight away does not sit for
+                // fifteen seconds when the screen is wrong.
+                .put("waitedMs", step.waitedMs)
+                .put("timeoutMs", timeoutFor(step.waitedMs))
                 // A step that cannot be seen must not stop the run it is part of: the loader already
                 // understands "skip", so that is what an empty step is written as.
                 .put("fallback", if (crop == null) "skip" else "retry")
@@ -1345,6 +1357,8 @@ object EventRows {
         // The block that repeats from here, when one starts here; 0 is no loop.
         loopTimes = o.optJSONObject("loopStart")?.optInt("times", 0) ?: 0,
         loopEnd = o.optBoolean("loopEnd", false),
+        // How long he waited before this press. 0 is a step taught before the rhythm was kept.
+        waitedMs = o.optInt("waitedMs", 0).coerceIn(0, 60_000),
         pressX = o.optDouble("x", 0.0).toFloat(),
         pressY = o.optDouble("y", 0.0).toFloat(),
         label = o.optString("label"),

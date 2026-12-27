@@ -325,7 +325,8 @@ object ModeCatalogue {
                     .put("draft", crop == null)
                     .put("action", if (i == steps.size - 1) "finished" else "tap")
                     .put("repeat", step.taps > 1)
-                    .put("timeoutMs", 15000)
+                    .put("waitedMs", step.waitedMs)
+                    .put("timeoutMs", (step.waitedMs.toLong() + 8_000L).coerceIn(8_000L, 60_000L))
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
                     .put("stable", step.stable.toDouble())
                     .put("fragile", step.fragile)
@@ -462,6 +463,7 @@ object ModeCatalogue {
             .put("threshold", step.threshold)
             .put("fw", step.frameWidth)
             .put("fh", step.frameHeight)
+            .put("waitedMs", step.waitedMs)
         // The same shape the recorder writes: one key on the step the block starts at, one on the
         // step it ends at.
         if (step.loopTimes > 1) {
@@ -517,7 +519,8 @@ object ModeCatalogue {
                     frameHeight = o.optInt("fh", 0),
                     loopTimes = o.optJSONObject("loopStart")?.optInt("times", 0)
                         ?: o.optInt("loopTimes", 0),
-                    loopEnd = o.optBoolean("loopEnd", false)
+                    loopEnd = o.optBoolean("loopEnd", false),
+                    waitedMs = o.optInt("waitedMs", 0).coerceIn(0, 60_000)
                 )
             )
         }
