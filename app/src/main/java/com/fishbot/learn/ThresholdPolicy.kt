@@ -56,19 +56,59 @@ object ThresholdPolicy {
      * [current] is the threshold the step runs with today. [needsRecut] is set only when the evidence
      * says no number can help - never as a general "this step looks bad".
      */
-    data class Verdict(val proposal: Proposal?, val needsRecut: Boolean, val because: String)
+    data class Verdict(
+        val proposal: Proposal?,
+        val needsRecut: Boolean,
+        val because: String,
+        /**
+         * Which rule produced this verdict, for a reader that has to say it in its own words.
+         *
+         * [because] is a sentence; a caller that needs to know WHY - to prefix its own sentence, or
+         * to decide what evidence to show - would otherwise match on that sentence's text, and two
+         * copies of a rule is how a card ends up disagreeing with the policy it quotes.
+         */
+        val reason: Reason = Reason.NONE
+    )
+
+    /** The rule that decided a verdict. [NONE] only for a verdict built by hand. */
+    enum class Reason {
+        NONE,
+        /** No attempts at all for this step. */
+        NO_MEASUREMENTS,
+        /** Never found, and tried enough times that the picture is the suspect. */
+        NEVER_FOUND,
+        /** Never found, but not tried enough times to say anything. */
+        NEVER_TRIED,
+        /** Found only through the tree's words, so the picture was never tested. */
+        TEXT_ONLY,
+        /** Too few real hits to know what normal looks like. */
+        FEW_HITS,
+        /** Too few scored misses to know where they reach. */
+        FEW_MISSES,
+        /** Misses far below the line: the step was simply not on that screen. */
+        FAR_MISS,
+        /** Misses reach as high as the hits: no threshold separates them. */
+        NO_SEPARATION,
+        /** The line is already as high as one move may take it, and the misses are still close. */
+        AT_CEILING,
+        /** Nothing to change: today's line is enough for what was seen. */
+        ENOUGH,
+        /** A stricter line is supported by the evidence. */
+        RAISE
+    }
 
     fun judge(health: Health, current: Double): Verdict {
-        if (health.total == 0) return Verdict(null, false, "مفيش قياسات لسه")
+        if (health.total == 0) return Verdict(null, false, "مفيش قياسات لسه", Reason.NO_MEASUREMENTS)
         if (health.neverFound) {
             return if (health.misses + health.unscored >= MIN_MISSES) {
                 Verdict(
                     null,
                     needsRecut = true,
-                    because = "الخطوة ما اتلاقتش ولا مرة في ${health.misses + health.unscored} محاولة — المشكلة في الصورة مش في الرقم"
+                    because = "الخطوة ما اتلاقتش ولا مرة في ${health.misses + health.unscored} محاولة — المشكلة في الصورة مش في الرقم",
+                    reason = Reason.NEVER_FOUND
                 )
             } else {
-                Verdict(null, false, "لسه ما اتنفذتش على شاشة فيها الخطوة")
+                Verdict(null, false, "لسه ما اتنفذتش على شاشة فيها الخطوة", Reason.NEVER_TRIED)
             }
         }
         if (health.neverScored) {
@@ -78,22 +118,23 @@ object ThresholdPolicy {
             return Verdict(
                 null,
                 false,
-                "الخطوة اتلاقت من كلام الشجرة بس (${health.textHits} مرة) — الصورة نفسها ما اتجربتش لسه"
+                "الخطوة اتلاقت من كلام الشجرة بس (${health.textHits} مرة) — الصورة نفسها ما اتجربتش لسه",
+                Reason.TEXT_ONLY
             )
         }
         if (health.hits < MIN_HITS) {
-            return Verdict(null, false, "محتاج ${MIN_HITS} مرة اتلاقت على الأقل، عندنا ${health.hits}")
+            return Verdict(null, false, "محتاج ${MIN_HITS} مرة اتلاقت على الأقل، عندنا ${health.hits}", Reason.FEW_HITS)
         }
         if (health.misses < MIN_MISSES) {
             // Timeouts without a score cannot say where the misses reach, and guessing they were far
             // away would be inventing the very number this is meant to read.
-            return Verdict(null, false, "مفيش ولا miss مسجّل بدرجة يتكلم عنه")
+            return Verdict(null, false, "مفيش ولا miss مسجّل بدرجة يتكلم عنه", Reason.FEW_MISSES)
         }
         // Misses far below the line are the step simply not being on that screen, which is normal:
         // every event has steps that only appear on some screens. Only a miss that came near the
         // line says the line itself is in the wrong place.
         if (health.bestMiss < current - NEAR) {
-            return Verdict(null, false, "أعلى miss عند ${fmt(health.bestMiss)} — بعيد عن الحد، مفيش حاجة تتغير")
+            return Verdict(null, false, "أعلى miss عند ${fmt(health.bestMiss)} — بعيد عن الحد، مفيش حاجة تتغير", Reason.FAR_MISS)
         }
         val wanted = health.bestMiss + MARGIN
         val allowed = health.worstHit - MARGIN
@@ -103,7 +144,8 @@ object ThresholdPolicy {
             return Verdict(
                 null,
                 needsRecut = true,
-                because = "أعلى miss ${fmt(health.bestMiss)} وأقل hit ${fmt(health.worstHit)} — مفيش رقم يفصلهم"
+                because = "أعلى miss ${fmt(health.bestMiss)} وأقل hit ${fmt(health.worstHit)} — مفيش رقم يفصلهم",
+                reason = Reason.NO_SEPARATION
             )
         }
         val to = round(minOf(wanted, current + MAX_STEP, CEILING))
@@ -111,9 +153,9 @@ object ThresholdPolicy {
             // The misses demand a line this app does not allow, and today's line is already as high
             // as a single move may take it: the step is at the limit of what a number can do.
             return if (wanted > CEILING) {
-                Verdict(null, true, "وصلنا آخر رقم مسموح والـmisses لسه قريبة — محتاج صورة جديدة")
+                Verdict(null, true, "وصلنا آخر رقم مسموح والـmisses لسه قريبة — محتاج صورة جديدة", Reason.AT_CEILING)
             } else {
-                Verdict(null, false, "الحد الحالي ${fmt(current)} كفاية على اللي شفناه")
+                Verdict(null, false, "الحد الحالي ${fmt(current)} كفاية على اللي شفناه", Reason.ENOUGH)
             }
         }
         return Verdict(
@@ -124,7 +166,8 @@ object ThresholdPolicy {
                 because = "أعلى miss ${fmt(health.bestMiss)}، أقل hit ${fmt(health.worstHit)} — ارفع الحد"
             ),
             needsRecut = false,
-            because = ""
+            because = "",
+            reason = Reason.RAISE
         )
     }
 
@@ -155,5 +198,13 @@ object ThresholdPolicy {
     /** Two decimals, because a threshold is read by a person and stored as a number. */
     fun round(v: Double): Double = kotlin.math.round(v * 100.0) / 100.0
 
-    private fun fmt(v: Double): String = (round(v) * 100).toInt().let { "$it%" }
+    /**
+     * A threshold or a score as he reads it: 0.82 is «82%».
+     *
+     * Public because the review writes the same numbers into a sentence, and two formatters is how a
+     * card ends up saying 83% where the proposal says 0.83.
+     */
+    fun pct(v: Double): String = (round(v) * 100).toInt().let { "$it%" }
+
+    private fun fmt(v: Double): String = pct(v)
 }

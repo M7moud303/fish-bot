@@ -56,7 +56,26 @@ object AttemptHistory {
          */
         val fps: Double = -1.0,
         /** The colour separation the gate accepted this hit on, or -1 when it did not decide it. */
-        val colour: Double = -1.0
+        val colour: Double = -1.0,
+        /**
+         * The event this attempt belonged to, as the line wrote it.
+         *
+         * A step id is only unique inside its event: the same picture taught in two events is two
+         * steps with two ids, and a review that folded them together would argue about a threshold
+         * using another event's misses.
+         *
+         * Last in the list on purpose: every construction of an Attempt in this codebase and in its
+         * tests passes the older fields by position, and a field inserted in the middle renames them.
+         */
+        val event: String = "",
+        /**
+         * The account the line says this attempt ran on, or empty when it says nothing.
+         *
+         * Nothing writes this field yet - the ledger's attempt line has no `account=` - so it is
+         * empty on every line the app has produced so far. It is read anyway, because a reader that
+         * needs it must not invent a filter that silently does nothing when the field arrives.
+         */
+        val account: String = ""
     ) {
         /**
          * A hit is the word itself or the word with a route after it: found, found:exact,
@@ -144,6 +163,8 @@ object AttemptHistory {
         val outcome = fields["outcome"]?.takeIf { it.isNotBlank() } ?: return null
         return Attempt(
             stepId = id,
+            event = fields["event"]?.trim().orEmpty(),
+            account = fields["account"]?.trim().orEmpty(),
             score = fields["score"]?.toDoubleOrNull(),
             second = fields["second"]?.toDoubleOrNull(),
             threshold = fields["threshold"]?.toDoubleOrNull() ?: 0.0,
