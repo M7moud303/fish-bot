@@ -57,23 +57,28 @@ class BrowseActivity : Activity(), PageHost {
         // centred on the back button's line, two fogs at the edges, and nothing across the top.
         // It is its own screen, so there is no home behind it to frost; the field is the page's own.
         fun dpf(v: Int) = (v * d).toInt()
+        // The same fog home wears, the same numbers: one opaque gradient, the field's colour at the
+        // screen's edge and black where it ends, 96dp, no second layer. Measured on home at x=10,
+        // 30, 540 and 1050: 13 at y=0 falling to 0 by y=270, only ever decreasing. Browse is its own
+        // Activity, so nothing draws this for it; it is the same construction, not a lookalike.
         frame.content.addView(android.view.View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+                intArrayOf(com.fishbot.ui.HomeActivity.TopScrim.EDGE, 0xFF000000.toInt())
             )
             isClickable = false
         }, 0, android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(96)
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(com.fishbot.ui.HomeActivity.TopScrim.HEIGHT_DP)
         ).apply { gravity = android.view.Gravity.TOP })
+        // The mirror of the top, exactly as home's bottom band mirrors its top.
         frame.content.addView(android.view.View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
+                intArrayOf(com.fishbot.ui.HomeActivity.TopScrim.EDGE, 0xFF000000.toInt())
             )
             isClickable = false
         }, 0, android.widget.FrameLayout.LayoutParams(
-            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(96)
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT, dpf(com.fishbot.ui.HomeActivity.TopScrim.HEIGHT_DP)
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // The title and the back button are the page's own: it draws one per level (الحسابات,
         // الأحداث والأوضاع, the event's name), and drawing a second here put two titles and two
