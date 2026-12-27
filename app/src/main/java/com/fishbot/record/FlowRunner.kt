@@ -1562,10 +1562,18 @@ class FlowRunner(
 internal object PressLadder {
 
     /** The wait before the next press, by how many presses have already changed nothing. */
-    val gapsMs = longArrayOf(700L, 2_000L, 4_000L)
+    val gapsMs = longArrayOf(700L, 2_000L)
 
-    /** The dead tap that stops the run, unchanged from what it was before the ladder existed. */
-    const val DEAD_TAPS_TO_STOP = 3
+    /**
+     * The dead press that stops the run: two, not three.
+     *
+     * A second press is the one that lands wherever the button was, and on a screen that has just
+     * opened a purchase sheet that is the press that could spend his gold. The app cannot yet tell a
+     * spend control from any other picture - that is a marker on the taught step, still to come - so the
+     * ladder stops at the second dead press until it can. One extra press for a slow screen, and no
+     * third one.
+     */
+    const val DEAD_TAPS_TO_STOP = 2
 
     /** The gap before the next press, given how many presses have already changed nothing. */
     fun gapMs(deadTaps: Int): Long = gapsMs[deadTaps.coerceIn(0, gapsMs.size - 1)]

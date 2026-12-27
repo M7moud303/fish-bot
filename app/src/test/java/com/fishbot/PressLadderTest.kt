@@ -14,23 +14,22 @@ import org.junit.Test
 class PressLadderTest {
 
     @Test
-    fun theRungsAreSevenHundredTwoThousandFourThousand() {
+    fun theRungsAreSevenHundredAndTwoSeconds() {
         assertEquals(700L, PressLadder.gapMs(0))
         assertEquals(2_000L, PressLadder.gapMs(1))
-        assertEquals(4_000L, PressLadder.gapMs(2))
+        assertEquals("the top rung is the last one: the ladder is capped", 2_000L, PressLadder.gapMs(2))
     }
 
     @Test
-    fun theStopIsStillTheThirdDeadTap() {
+    fun theRunStopsOnTheSecondDeadPress() {
+        // The second press is the one that lands wherever the button was, and on a screen that has just
+        // opened a purchase sheet that is the press that could spend his gold. Until a taught step can
+        // say it is a spend control, the ladder stops at two.
+        assertEquals(2, PressLadder.DEAD_TAPS_TO_STOP)
         assertEquals(
-            "the stop does not move: three dead taps, as it was before the ladder",
-            3,
-            PressLadder.DEAD_TAPS_TO_STOP
-        )
-        assertEquals(
-            "about seven seconds of the game being given a chance: two plus four, plus the floor",
-            2_000L + 4_000L,
-            PressLadder.gapMs(1) + PressLadder.gapMs(2)
+            "one extra press and no third: two seconds after the first dead press",
+            2_000L,
+            PressLadder.gapMs(1)
         )
     }
 
@@ -38,7 +37,7 @@ class PressLadderTest {
     fun aNumberPastTheTopOfTheLadderDoesNotCrash() {
         // The rung is read from a counter that the stop keeps below three, but a rung read from a
         // number nobody bounded must answer the slowest wait, not throw inside a frame.
-        assertEquals(4_000L, PressLadder.gapMs(9))
+        assertEquals(2_000L, PressLadder.gapMs(9))
         assertEquals("and a negative one is the floor", 700L, PressLadder.gapMs(-1))
     }
 }

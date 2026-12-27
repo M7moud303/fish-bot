@@ -109,7 +109,7 @@ class PressGapLadderTest {
     }
 
     @Test
-    fun theWaitClimbsAndTheRunStopsOnTheThirdDeadPress() {
+    fun theWaitClimbsOnceAndTheRunStopsOnTheSecondDeadPress() {
         val run = runner()
         run.onFrame(screen, 1_000L, tapCounter(), {})
         assertEquals("the first press goes out at once", 1, taps)
@@ -130,24 +130,12 @@ class PressGapLadderTest {
         run.onFrame(screen, 3_100L, tapCounter(), {})
         assertEquals("two seconds after the dead press, the second press leaves", 2, taps)
 
-        // It changed nothing either, so the third waits four seconds from it.
+        // It changed nothing either: the ladder is capped, so this is the second and last dead press
+        // and the run stops here.
         run.onFrame(screen, 3_400L, tapCounter(), {})
         assertEquals("300ms after the second press is far too soon", 2, taps)
-        run.onFrame(screen, 4_500L, tapCounter(), {})
-        assertEquals("1.4s in is still inside the four-second rung", 2, taps)
-
-        run.onFrame(screen, 5_200L, tapCounter(), {})
-        assertEquals("four seconds after the second dead press, the third press leaves", 3, taps)
-        assertTrue(
-            "and the second rung is in the ledger too",
-            ledgerLines().any { it.contains("held:dead-gap:4000") }
-        )
-
-        // The third press changed nothing as well: the run stops here, as it always did.
-        run.onFrame(screen, 5_600L, tapCounter(), {})
-        assertEquals("inside the last rung", 3, taps)
-        run.onFrame(screen, 9_400L, tapCounter(), {})
-        assertEquals("nothing more leaves", 3, taps)
+        run.onFrame(screen, 5_100L, tapCounter(), {})
+        assertEquals("no third press: the ladder is capped at two", 2, taps)
         assertEquals(StopWhy.SCREEN_STILL.line(), TapGate.stopReason)
     }
 
