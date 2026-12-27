@@ -521,6 +521,9 @@ object Surface {
         private val paint = android.graphics.Paint(
             android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG
         )
+        /** Reused: the button's corner and the page's corner, in window pixels. */
+        private val hereAt = IntArray(2)
+        private val pageAt = IntArray(2)
 
         private fun hostOf(view: View?): View? {
             var p: android.view.ViewParent? = view?.parent
@@ -550,7 +553,18 @@ object Surface {
                     val r = minOf(bounds.width(), bounds.height()) / 2f
                     capsulePath.addRoundRect(capsuleRect, r, r, android.graphics.Path.Direction.CW)
                     val capsule = capsulePath
-                    if (backdrop.drawBlurred(canvas, capsule)) {
+                    // Where the page's origin is on this button's canvas: the node is drawn in the
+                    // page's coordinates, and the button's canvas starts at the button's own corner.
+                    // Without this every button showed the page's top-left pixels - the same defect
+                    // the cards had, in the one place the cards do not cover.
+                    view.getLocationInWindow(hereAt)
+                    backdrop.getLocationInWindow(pageAt)
+                    if (backdrop.drawBlurred(
+                            canvas, capsule,
+                            (pageAt[0] - hereAt[0]).toFloat(),
+                            (pageAt[1] - hereAt[1]).toFloat()
+                        )
+                    ) {
                         inner.bounds = bounds
                         inner.draw(canvas)
                         return
