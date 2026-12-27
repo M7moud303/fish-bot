@@ -263,6 +263,13 @@ class FlowRunner(
     /** True once the last press has been judged, so one press is judged once and not every frame. */
     private var pressJudged = false
 
+    /**
+     * Until when a one-shot step waits for the screen to answer its press, instead of pressing again.
+     *
+     * 0 means the wait has not started, -1 means it has been used up and the second judgment is due.
+     */
+    private var extendedUntil = 0L
+
     /** What the step asks for, in one word for the ledger. */
     private fun howOf(step: FlowStep): String = when (step.action) {
         StepAction.TAP -> "دوس"
@@ -798,6 +805,7 @@ class FlowRunner(
         marginalLooks = 0
         deadGapLogged = -1
         pressJudged = false
+        extendedUntil = 0L
         // Bound once: the event is read three times below, and the !! pair used to re-read a field
         // another thread can clear between the null check and the read.
         val ev = current ?: run {
@@ -895,6 +903,7 @@ class FlowRunner(
         // The ladder is per step: a dead tap on one control says nothing about the next one.
         deadGapLogged = -1
         pressJudged = false
+        extendedUntil = 0L
         stepRetries = 0
         awaitingSelection = event.confirmGoneAfter == stepIndex
         if (stepIndex + 1 < event.steps.size) {
@@ -1333,23 +1342,36 @@ class FlowRunner(
                     // one is judged once, when its rung has passed. Not on every frame in between:
                     // before the rung the screen may simply not have redrawn yet, and a judgment taken
                     // early is how a press that had worked got counted as dead.
+                    // A one-shot step that pressed and changed nothing does not press again. The second
+                    // press is the one that lands wherever the button was, and on a purchase sheet the
+                    // game drew itself - which he never marks and the app cannot see - that press is the
+                    // confirm. So the wait the second press was buying is given to the screen instead:
+                    // the deadline is extended once by the rung, the frames are still read, and if
+                    // nothing ever comes the run stops without blaming the step or the event.
                     val rung = if (step.repeat) 0L else PressLadder.gapMs(unchangedTaps)
                     val rungPassed = step.repeat || unchangedTaps == 0 || nowMs - lastTapAt >= rung
-                    if (!step.repeat && unchangedTaps > 0 && !rungPassed) {
-                        if (deadGapLogged != unchangedTaps) {
-                            deadGapLogged = unchangedTaps
-                            onAttempt?.invoke(
-                                event.id, step.id, stepRetries + 1, match, step.threshold,
-                                StepClock.elapsed(nowMs, stepStartedAt),
-                                RunLedger.heldDeadGap(rung), stepFrames, howOf(step)
-                            )
-                            log(
-                                "الشاشة مردّتش على الدوسة — هستنى ${rung / 1000} ثانية " +
-                                    "قبل الدوسة الجاية"
-                            )
+                    if (!step.repeat && unchangedTaps > 0) {
+                        if (extendedUntil == 0L) extendedUntil = nowMs + rung
+                        if (nowMs < extendedUntil) {
+                            if (deadGapLogged != unchangedTaps) {
+                                deadGapLogged = unchangedTaps
+                                onAttempt?.invoke(
+                                    event.id, step.id, stepRetries + 1, match, step.threshold,
+                                    StepClock.elapsed(nowMs, stepStartedAt),
+                                    RunLedger.heldDeadGap(rung), stepFrames, howOf(step)
+                                )
+                                log(
+                                    "الشاشة مردّتش على الدوسة — هستنى ${rung / 1000} ثانية " +
+                                        "وبعدها أقف من غير دوسة تانية"
+                                )
+                            }
+                            status = "${event.name} • ${step.id} (مستني الشاشة ترد)"
+                            return
                         }
-                        status = "${event.name} • ${step.id} (مستني الشاشة ترد)"
-                        return
+                        // The wait is used up. One more judgment, and it decides: still nothing changed
+                        // means the screen never answered, and the run stops saying exactly that.
+                        pressJudged = false
+                        extendedUntil = -1L
                     }
                     val before = beforeTouch
                     // The copy kept for the comparison is 180 pixels wide; the frame it is compared
@@ -1411,7 +1433,16 @@ class FlowRunner(
                                 unchangedTaps++
                                 if (unchangedTaps >= unchangedTapsToAbort) {
                                     if (after !== screen) after.recycle()
-                                    abort(StopWhy.SCREEN_STILL)
+                                    // A repeat step that changes nothing is the sweep running out: the
+                                    // screen is still. A one-shot step that pressed, waited the full
+                                    // rung and still changed nothing is a screen that never answered.
+                                    abort(
+                                        if (step.repeat) {
+                                            StopWhy.SCREEN_STILL
+                                        } else {
+                                            StopWhy.SCREEN_NEVER_ANSWERED
+                                        }
+                                    )
                                     return
                                 }
                             }
@@ -1629,13 +1660,12 @@ internal object PressLadder {
     val gapsMs = longArrayOf(700L, 2_000L)
 
     /**
-     * The dead press that stops the run: two, not three.
+     * How many dead judgments of the same press stop the run: two.
      *
-     * A second press is the one that lands wherever the button was, and on a screen that has just
-     * opened a purchase sheet that is the press that could spend his gold. The app cannot yet tell a
-     * spend control from any other picture - that is a marker on the taught step, still to come - so the
-     * ladder stops at the second dead press until it can. One extra press for a slow screen, and no
-     * third one.
+     * For a one-shot step the second judgment is not a second press - it is the same press, judged again
+     * after the wait - and that is the shape the gold rule wants: the screen gets exactly the time a
+     * second press would have bought it, and no second touch ever leaves. A repeat step keeps pressing,
+     * because a sweep is a control he expects to keep going, and it stops at the same two.
      */
     const val DEAD_TAPS_TO_STOP = 2
 

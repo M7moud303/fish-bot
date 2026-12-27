@@ -22,9 +22,8 @@ class PressLadderTest {
 
     @Test
     fun theRunStopsOnTheSecondDeadPress() {
-        // The second press is the one that lands wherever the button was, and on a screen that has just
-        // opened a purchase sheet that is the press that could spend his gold. Until a taught step can
-        // say it is a spend control, the ladder stops at two.
+        // For a one-shot step the second judgment is the same press judged again after the wait, so no
+        // second touch ever leaves: the screen gets the time, not the press.
         assertEquals(2, PressLadder.DEAD_TAPS_TO_STOP)
         assertEquals(
             "one extra press and no third: two seconds after the first dead press",

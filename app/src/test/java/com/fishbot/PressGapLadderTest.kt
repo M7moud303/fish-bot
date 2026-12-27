@@ -17,6 +17,7 @@ import com.fishbot.record.StepFallback
 import com.fishbot.record.StopWhy
 import com.fishbot.safety.TapGate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -109,34 +110,32 @@ class PressGapLadderTest {
     }
 
     @Test
-    fun theWaitClimbsOnceAndTheRunStopsOnTheSecondDeadPress() {
+    fun aOneShotStepWaitsAndNeverPressesAgain() {
         val run = runner()
         run.onFrame(screen, 1_000L, tapCounter(), {})
         assertEquals("the first press goes out at once", 1, taps)
 
         // 340ms later: the gate's own 700ms floor refuses, and the press before is judged - it changed
-        // nothing, so the ladder is on its first rung.
+        // nothing, so the step gets the wait instead of a second press.
         run.onFrame(screen, 1_340L, tapCounter(), {})
-        assertEquals("the gate's floor holds the second press", 1, taps)
+        assertEquals("the gate's floor holds", 1, taps)
 
         run.onFrame(screen, 1_700L, tapCounter(), {})
-        assertEquals("700ms after a dead press is inside the two-second rung", 1, taps)
+        assertEquals("inside the wait", 1, taps)
         assertTrue(
-            "and the wait is written with the rung it is climbing to",
+            "and the wait is written with the rung it is giving the screen",
             ledgerLines().any { it.contains("held:dead-gap:2000") }
         )
 
-        // Past the rung: the second press goes.
         run.onFrame(screen, 3_100L, tapCounter(), {})
-        assertEquals("two seconds after the dead press, the second press leaves", 2, taps)
+        assertEquals("the screen has not answered, and no second press leaves", 1, taps)
 
-        // It changed nothing either: the ladder is capped, so this is the second and last dead press
-        // and the run stops here.
-        run.onFrame(screen, 3_400L, tapCounter(), {})
-        assertEquals("300ms after the second press is far too soon", 2, taps)
-        run.onFrame(screen, 5_100L, tapCounter(), {})
-        assertEquals("no third press: the ladder is capped at two", 2, taps)
-        assertEquals(StopWhy.SCREEN_STILL.line(), TapGate.stopReason)
+        // The wait is used up and the screen still has not changed: the run stops, and the reason blames
+        // neither the event nor the step.
+        run.onFrame(screen, 3_800L, tapCounter(), {})
+        assertEquals("still one press", 1, taps)
+        assertEquals(StopWhy.SCREEN_NEVER_ANSWERED.line(), TapGate.stopReason)
+        assertFalse("and the event is not blamed for it", StopWhy.SCREEN_NEVER_ANSWERED.blamesTheEvent)
     }
 
     @Test

@@ -64,6 +64,14 @@ enum class StopWhy(
      * which is what a re-cut needs - this is the one stop where the picture itself is the suspect.
      */
     PRESS_ELSEWHERE("الضغطة نزلت في حتة تانية", "افتح الحدث وشوف الخطوة دي", true),
+    /**
+     * The press went, and the screen never answered it - not a change, not a popup, nothing.
+     *
+     * Not the event's fault and not the step's: the app pressed once, waited the full extra rung, and the
+     * screen stayed exactly as it was. Blaming either one would put a good row under review for a phone
+     * that was busy, which is why this stop is its own reason rather than a timeout.
+     */
+    SCREEN_NEVER_ANSWERED("الشاشة مردّتش على الدوسة", "جرّب تاني — الشاشة كانت مش بتستجيب", false),
     RUN_CUT_OFF("التشغيل اتقطع", "شغّله تاني لو عايز تكمّل", false),
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),
     NEEDS_GUILD("المود ده محتاج جيلد", "افتحه من الجيلد لو عايز — البوت مش بيدخل مود جيلد لوحده", false),
