@@ -268,6 +268,15 @@ class FlowRunner(
     /** The capture bitmap is smaller than the screen, so taps are scaled back to real pixels. */
     var screenScale: Float = 1f
 
+    /**
+     * Whether the run is waiting for the step it is on, and for how long.
+     *
+     * The one thing this class knows that nothing upstream of it does: a picture that is not on the
+     * screen yet. Read-only from outside - the runner is the only thing that can say a wait began or
+     * ended - so a capture path can consult it without being able to lie with it.
+     */
+    val stepWait = StepWait()
+
     /** Short line for the status area: what the bot is doing right now. */
     @Volatile
     var status: String = ""
@@ -626,6 +635,7 @@ class FlowRunner(
 
     private fun abort(reason: String, blamesTheEvent: Boolean = true) {
         if (aborted) return
+        stepWait.end()
         // The note is written here, once, and the stop is a separate call: an event that fails and a
         // run that stops must never both count the same failure.
         if (blamesTheEvent) {
@@ -639,6 +649,8 @@ class FlowRunner(
     /** The stop itself: the gate closes, the status says why, and the caller's stop runs. */
     private fun stopNow(reason: String) {
         if (aborted) return
+        // Nothing is being waited for once the run is over.
+        stepWait.end()
         aborted = true
         isAborted = true
         TapGate.close(reason)
@@ -770,6 +782,9 @@ class FlowRunner(
     }
 
     private fun nextEvent() {
+        // A different event is a different wait: carrying the old one over would say the next event's
+        // first step had already been missing for however long the last one took.
+        stepWait.end()
         val member = pending.poll()
         if (member != null) {
             eventQueue.played(member)
@@ -830,6 +845,7 @@ class FlowRunner(
     }
 
     private fun finishEvent(event: FlowEvent) {
+        stepWait.end()
         // The event got through: whatever failed before it, the run is not on a failing screen.
         eventFailures = 0
         // The step that ended the event is the one path that never passes through advanceStep - the
@@ -872,6 +888,7 @@ class FlowRunner(
     }
 
     private fun advanceStep() {
+        stepWait.end()
         val event = current ?: return
         // The step is being left, so this is where its visit is written: one call, not one per frame.
         step()?.let { leaving -> saveRecord(event, leaving) }
@@ -1169,6 +1186,9 @@ class FlowRunner(
             else AdaptiveThreshold.effective(step.threshold, recordFor(event, step))
         val recordedScale = expectedScaleForLook
         val match = look(TemplateMatcher.Screen(screen), reference, mask, threshold)
+        // A frame with the step on it ends the wait; a frame without it starts one, and a wait that
+        // is already running keeps its first timestamp so the length means something.
+        if (match == null) stepWait.begin(nowMs) else stepWait.end()
         // Whether the recorded size itself found it, or something else did. A hit from a guess is
         // not evidence that the recorded size works - it is evidence that it does not.
         if (match != null && SizeChoice.foundAtRecorded(recordedScale, match.templateScale)) {
