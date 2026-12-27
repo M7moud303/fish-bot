@@ -33,6 +33,13 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
+        <!-- The crash screen: its own platform theme and nothing of ours, because it runs in a
+             process that has already failed once. -->
+        <activity
+            android:name="com.fishbot.ui.CrashActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
+
         <activity
             android:name="com.fishbot.ui.HomeActivity"
             android:exported="true"

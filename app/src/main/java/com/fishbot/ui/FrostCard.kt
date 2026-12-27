@@ -42,6 +42,20 @@ class FrostCard(
     private val frostAlpha = 140
 
     override fun draw(canvas: Canvas) {
+        // Nothing in a draw may end the process: it is the one pass with no caller to catch it. If
+        // this body throws, the card draws as nothing this frame and the log names what tripped.
+        try {
+            drawFrost(canvas)
+        } catch (t: Throwable) {
+            (callback as? android.view.View)?.context?.let { ctx ->
+                com.fishbot.safety.SafetyLog.write(
+                    ctx, "draw: FrostCard: " + t.javaClass.simpleName + ": " + t.message
+                )
+            }
+        }
+    }
+
+    private fun drawFrost(canvas: Canvas) {
         val view = callback as? View
         // The live blur first. A page on API 31 and up has one RenderNode of its own content, blurred
         // by the GPU on the frame the content changes; a surface draws it clipped to itself, so the

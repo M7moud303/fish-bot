@@ -98,10 +98,16 @@ class BackdropHost(context: Context) : FrameLayout(context) {
         val n = node ?: return false
         if (!blurredLastFrame) return false
         val save = canvas.save()
-        canvas.clipPath(clip)
-        canvas.drawRenderNode(n)
+        // A draw call is the one place a throw ends the process with no page to catch it: a node that
+        // cannot execute on this canvas, a driver that refuses it, an allocation the device cannot
+        // make. It falls back to the software capture and says which class tripped, so the next run
+        // names the cause instead of dying silently.
+        val ok = runCatching {
+            canvas.clipPath(clip)
+            canvas.drawRenderNode(n)
+        }.onFailure { com.fishbot.safety.SafetyLog.write(context, "draw: BackdropHost: " + it.javaClass.simpleName + ": " + it.message) }.isSuccess
         canvas.restoreToCount(save)
-        return true
+        return ok
     }
 
     companion object {

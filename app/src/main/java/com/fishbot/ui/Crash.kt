@@ -18,6 +18,11 @@ object Crash {
     @Volatile
     private var lastLine: String = ""
 
+    /** The whole text of the last crash, for the screen that shows it. */
+    @Volatile
+    var lastText: String = ""
+        private set
+
     private const val FILE = "last-crash.txt"
 
     private fun file(context: Context): File = File(context.filesDir, FILE)
@@ -36,8 +41,22 @@ object Crash {
                     if (where != null) append(" — ${where.fileName}:${where.lineNumber}")
                 }
                 lastLine = line
-                file(app).writeJsonAtomic(line + "\n\n" + trace.take(4000))
+                lastText = line + "\n\n" + trace.take(4000)
+                file(app).writeJsonAtomic(lastText)
                 SafetyLog.write(app, "crash on ${thread.name}: $line")
+                // The screen he can photograph. It is started before the process is allowed to die,
+                // and the previous handler is not chained, so there is time to draw it. Once per
+                // launch: a second crash while the screen is up falls through and dies normally,
+                // which is the only thing that stops a crash screen from looping.
+                val prefs = app.getSharedPreferences("fishbot", Context.MODE_PRIVATE)
+                if (!prefs.getBoolean("crash_shown", false)) {
+                    prefs.edit().putBoolean("crash_shown", true).commit()
+                    val intent = android.content.Intent(app, CrashActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                            android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    app.startActivity(intent)
+                    return@setDefaultUncaughtExceptionHandler
+                }
             } catch (ignored: Throwable) {
                 // A crash handler that crashes is worse than none: always fall through.
             }
