@@ -217,6 +217,19 @@ object EventRows {
      */
     private val CARRIED_KEYS = listOf("fallback", "seen", "record")
 
+    /**
+     * The field that names the control a step presses, beside the id that names its position.
+     *
+     * A step's id is its slot ("path-3"), and a re-teach is exactly what he does when the sequence
+     * changed: nothing is inserted or deleted, he simply records it again. Carrying a step's
+     * learning by slot therefore hands the old slot 3's scores and attempts to whatever control now
+     * sits at slot 3, which is a bar measured on a button that is no longer there. This key is the
+     * picture's own hash and its action, so the same control keeps its learning wherever it has
+     * moved to, an inserted step brings nothing with it, and a control taught on a new picture
+     * starts clean.
+     */
+    private const val CONTROL = "control"
+
     fun list(context: Context, accountId: String = AccountStore.active(context)): List<EventRow> {
         // The steps every row shares are learned from what he already taught, on a worker: this is
         // file and picture work and it must never be in the way of a draw or of a run.
@@ -603,6 +616,10 @@ object EventRows {
             o.put("proof", step.proofScore)
             o.put("proofRunnerUp", step.proofRunnerUp)
             o.put("stable", step.stable.toDouble())
+            // The key that names the control follows the picture, or a re-teach after this repair
+            // would match the step by a picture it no longer shows.
+            val control = controlKey(crop)
+            if (control.isNotBlank()) o.put(CONTROL, control) else o.remove(CONTROL)
             // What the old picture was called about is not true of the new one: a repaired step is
             // not fragile until a run says so, and it has not been scored yet.
             o.remove("fragile")
@@ -898,21 +915,30 @@ object EventRows {
         rowId: String,
         kind: String,
         accountId: String
-    ): Map<String, JSONObject> {
+    ): List<JSONObject> {
         val file = rowFile(context, rowId, accountId)
-        if (!file.isFile) return emptyMap()
+        if (!file.isFile) return emptyList()
         val array = try {
             JSONObject(file.readText()).optJSONArray(kind)
         } catch (e: Exception) {
             null
-        } ?: return emptyMap()
-        val out = HashMap<String, JSONObject>(array.length())
+        } ?: return emptyList()
+        val out = ArrayList<JSONObject>(array.length())
         for (i in 0 until array.length()) {
-            val o = array.optJSONObject(i) ?: continue
-            val id = o.optString("id")
-            if (id.isNotBlank()) out[id] = o
+            out.add(array.optJSONObject(i) ?: continue)
         }
         return out
+    }
+
+    /**
+     * The key of the control a taught step presses: its picture's hash and its action.
+     *
+     * Empty when the picture has no detail to hash - a flat crop cannot tell one control from
+     * another, and a key that matches everything is worse than no key at all.
+     */
+    private fun controlKey(crop: android.graphics.Bitmap?): String {
+        val hash = StepLibrary.hash(crop)
+        return if (hash == 0L) "" else java.lang.Long.toHexString(hash) + ":tap"
     }
 
     fun saveSteps(
@@ -925,8 +951,21 @@ object EventRows {
     ): Boolean {
         if (steps.isEmpty()) return false
         val images = SharedStore.imagesDir(context).apply { mkdirs() }
-        // The steps this row already has, by id, before anything is overwritten.
-        val carried = carriedSteps(context, rowId, kind, accountId)
+        // The steps this row already has, before anything is overwritten: by the control they
+        // press, and by the id of the slot they sat in.
+        val old = carriedSteps(context, rowId, kind, accountId)
+        val byControl = HashMap<String, MutableList<JSONObject>>(old.size)
+        val byId = HashMap<String, JSONObject>(old.size)
+        for (o in old) {
+            val control = o.optString(CONTROL)
+            if (control.isNotBlank()) byControl.getOrPut(control) { ArrayList(1) }.add(o)
+            val id = o.optString("id")
+            if (id.isNotBlank()) byId[id] = o
+        }
+        // A row taught before the control was written has no picture to compare. Its measurements
+        // stay behind - they were taken of a picture the step in that slot may not be any more -
+        // and only the one thing he set himself travels, by slot.
+        val legacy = old.isNotEmpty() && old.none { it.optString(CONTROL).isNotBlank() }
         val array = JSONArray()
         var written = 0
         for ((i, step) in steps.withIndex()) {
@@ -1014,10 +1053,22 @@ object EventRows {
                 )
             }
             if (step.loopEnd) fresh.put("loopEnd", true)
-            // What he set on this step last time survives the re-teach: the recording says what the
-            // picture is, not whether the step is required or how it has held up on a real screen.
-            carried["$kind-$i"]?.let { old ->
-                for (key in CARRIED_KEYS) if (old.has(key)) fresh.put(key, old.get(key))
+            // What he set on this step, and what it has held up like, travels with the control it
+            // was measured on - not with the slot it happened to sit in. A control that moved keeps
+            // its learning, one that was inserted brings nothing, and one whose picture changed
+            // starts clean instead of inheriting a bar it was never measured against.
+            val control = controlKey(crop)
+            if (control.isNotBlank()) fresh.put(CONTROL, control)
+            val same = if (control.isNotBlank()) byControl[control]?.firstOrNull() else null
+            if (same != null) {
+                // One old step is inherited once only, or two new steps would share one history.
+                byControl[control]?.remove(same)
+                for (key in CARRIED_KEYS) if (same.has(key)) fresh.put(key, same.get(key))
+            } else if (legacy) {
+                // No picture to compare: only his own decision travels, and only by slot.
+                byId["$kind-$i"]?.let { slot ->
+                    if (slot.has("fallback")) fresh.put("fallback", slot.get("fallback"))
+                }
             }
             // Whatever the old step in this slot said, a step with no picture is optional: there is
             // nothing for the bot to look for, so it can only be passed over.
