@@ -1780,10 +1780,13 @@ class HomeActivity : Activity(), PageHost {
         // The band stands on the door beside the page, so it cannot find the page's node by walking
         // up the tree: it is handed the node. Without this it photographed the page instead, and a
         // photograph of a scroll is what «دا رسمه وبتتعمل عليها بلور» means.
+        // No elevation on the band: it is added after the page, so the order alone keeps it above the
+        // list, and elevation here bought it a shadow and the right to paint over the way back. A
+        // chevron at 0 behind a band at 24 is a chevron that is not there.
         val topBand = if (band) com.fishbot.ui.PageBands.top(this, bandScrim).apply {
             source = scrollUnder
             live = backdrop
-            elevation = 24f * d0
+            elevation = 0f
         } else null
         if (topBand != null) door.addView(topBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
@@ -1791,7 +1794,7 @@ class HomeActivity : Activity(), PageHost {
         ).apply { gravity = android.view.Gravity.TOP })
         if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
             source = scrollUnder
-            elevation = 24f * d0
+            elevation = 0f
         }, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             (com.fishbot.ui.PageBands.BOTTOM_DP * d0).toInt()
@@ -1799,15 +1802,15 @@ class HomeActivity : Activity(), PageHost {
         // The band's title is part of the band: on a page without one the door draws the floating
         // title instead, and drawing both put the name on the page twice, one over the other.
         if (band && title != null) {
-            val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 26f * d0 }
+            val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
             door.addView(bandTitle)
             // It starts low in the band and climbs onto the bar as the list moves, where it stays.
             com.fishbot.ui.PageBands.pinTitle(bandTitle, scrollUnder, topBand)
         }
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
-        // On a banded page the button belongs to the page's own layer: it sits on the band, not over
-        // everything with a shadow. Without a band it keeps its lift, because then there is nothing
-        // behind it but the list.
+        // On a banded page the button belongs to the page's own layer: it is added last, at the same
+        // elevation as the band and the title, so it sits on the bar with no shadow of its own.
+        // Without a band it keeps its lift, because then there is nothing behind it but the list.
         back.elevation = if (band) 0f else 28f * d0
         if (opaqueBlack) {
             // The shell's circle is a surface with a rim, and on this page the only lines allowed
@@ -2011,8 +2014,8 @@ class HomeActivity : Activity(), PageHost {
         // open and put back when it closes, and the list's inset is the cutout's, not a status
         // bar's.
         hideSystemBars(true)
-        // Its own surface is the glass now: home stays visible behind it, blurred by the one
-        // capture the door takes when the page opens. No black layer, no band.
+        // Its own surface is the glass now: home stays visible behind it, and the page wears the
+        // band the shell builds - the blur of its own list, with its name on it.
         openOverHome(EVENTS_LIST_TAG, title = "الأحداث", glassLayer = true, band = true) {
             buildEventsListPage()
         }
