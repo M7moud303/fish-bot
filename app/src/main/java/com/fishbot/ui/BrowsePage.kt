@@ -783,60 +783,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * every row on this page wears. A tap opens everything else the line carries - the score, the
      * runner-up, the template size, where on the screen it was - which is the shape he asked for.
      */
-    /** The pictures the bot recognises, as a section of the page rather than the page itself. */
-    private fun renderPictureSection() {
-        val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrElse { emptyList() }
-        root.addView(sectionHeader("الصور اللي البوت بيتعرف بيها (${rows.size})"))
-        if (rows.isEmpty()) {
-            root.addView(sub("مفيش أحداث متعلمة لسه"))
-            return
-        }
-        for (row in rows) {
-            val card = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                background = Surface.row(context)
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-            }
-            card.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(8) }
-            val entry = row.path.firstOrNull { !it.image.isNullOrBlank() }?.image
-                ?: row.play.firstOrNull { !it.image.isNullOrBlank() }?.image
-            val head = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-            }
-            head.addView(pictureView(entry, 40))
-            val name = TextView(context)
-            name.text = row.name
-            name.setTextColor(context.getColor(dev.glasskit.R.color.label))
-            IosTypography.apply(name, Style.BODY)
-            head.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(10)
-            })
-            card.addView(head)
-            row.path.filter { !it.image.isNullOrBlank() }.forEachIndexed { i, step ->
-                val line = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = android.view.Gravity.CENTER_VERTICAL
-                }
-                line.layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { topMargin = dp(6) }
-                line.addView(pictureView(step.image, 28))
-                val label = TextView(context)
-                label.text = "خطوة ${i + 1}"
-                label.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
-                IosTypography.apply(label, Style.CAPTION)
-                line.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    marginStart = dp(10)
-                })
-                card.addView(line)
-            }
-            root.addView(card)
-        }
-    }
-
     private fun readRow(line: String): LinearLayout {
         val fields = Regex("(\\w+)=([^=]*?)(?= \\w+=|$)").findAll(line)
             .associate { it.groupValues[1] to it.groupValues[2].trim() }
