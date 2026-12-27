@@ -703,6 +703,35 @@ object EventRows {
     }
 
     /**
+     * Writes the wait the app learned for one step, or clears it back to the taught timeout.
+     *
+     * One field, nothing else: no picture, no history, no id. It exists because the wait is the one thing a
+     * repair pass may change on a step it did not touch, and the row's own writer is private to this file -
+     * the alternative was a second copy of it in the caller, which is how two writers of one file start.
+     */
+    fun setStepWait(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        waitMs: Long,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return false
+        return change(context, rowId, accountId, create = false) { doc ->
+            val side = doc.optJSONArray(kind) ?: return@change
+            for (i in 0 until side.length()) {
+                val o = side.optJSONObject(i) ?: continue
+                if (o.optString("id") != stepId) continue
+                if (waitMs > 0L) o.put("waitMs", waitMs) else o.remove("waitMs")
+                doc.put("updatedAt", System.currentTimeMillis())
+                return@change
+            }
+        }
+    }
+
+    /**
      * Records one look at one step: what it scored, whether it was found, and whether it was found
      * on the first frame it was looked at.
      *

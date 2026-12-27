@@ -420,7 +420,14 @@ object AutoRecord {
                         // same id, the same place, the same timeout - only the picture and what was
                         // learned about it change.
                         aimed.stepId != null -> steps.firstOrNull()
-                            ?.let { one -> EventRows.replaceStep(app, aimed.id, aimed.side, aimed.stepId, one) }
+                            ?.let { one ->
+                                val ok = EventRows.replaceStep(app, aimed.id, aimed.side, aimed.stepId, one)
+                                // The row is being written anyway, so this is the one moment a step's learned
+                                // wait can be stored without a write of its own. The repaired step is skipped:
+                                // its history went with the picture it was measured on.
+                                if (ok && aimed.isRow) refreshLearnedWaits(app, aimed.id, aimed.stepId)
+                                ok
+                            }
                             ?: false
                         aimed.isRow -> EventRows.saveSteps(
                             app, aimed.id, aimed.name, aimed.side, steps
@@ -435,6 +442,33 @@ object AutoRecord {
                 }
                 main.post { saveSteps(app, target, steps, saved) }
             }.start()
+        }
+    }
+
+    /**
+     * Stores the waits the ledger has earned for the steps of a row a repair just wrote.
+     *
+     * Only here, and only for the steps the repair did not touch: the repaired step's history went with its
+     * picture, and a step whose history says nothing keeps the wait he taught it. Nothing is written when
+     * the ledger is empty or says no step has earned a different wait, and a row he never repairs never
+     * learns one - that step keeps running on his own number.
+     */
+    private fun refreshLearnedWaits(context: Context, rowId: String, repairedStepId: String) {
+        runCatching {
+            val row = EventRows.get(context, rowId) ?: return
+            val file = RunLedger.file(context)
+            if (!file.isFile) return
+            val health = com.fishbot.learn.AttemptHistory.healthOf(
+                com.fishbot.learn.AttemptHistory.parseAll(file.readText())
+            )
+            if (health.isEmpty()) return
+            for ((kind, steps) in listOf(ModeCatalogue.KIND_PATH to row.path, ModeCatalogue.KIND_PLAY to row.play)) {
+                for (step in steps) {
+                    if (step.id == repairedStepId) continue
+                    val learned = com.fishbot.learn.WaitBudget.learn(step, health[step.id]) ?: continue
+                    EventRows.setStepWait(context, rowId, kind, step.id, learned)
+                }
+            }
         }
     }
 
