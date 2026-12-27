@@ -1,12 +1,13 @@
 {
   "version": 2,
-  "note": "The game's modes. \"name\" stays empty until the Arabic string is read off the game's own screen; the list then shows the English name alone rather than an invented one.",
+  "note": "The game's modes. \"name\" stays empty until the Arabic string is read off the game's own screen; the list then shows the English name alone rather than an invented one. \"visibility\" answers one question: does another human see this happen - private nobody, coop the players in the run with him, public another player who can watch it back. A mode that is not solo can never be private.",
   "modes": [
     {
       "id": "dungeons",
       "name": "",
       "sub": "Dungeons",
       "party": "solo",
+      "visibility": "private",
       "cap": 20,
       "refillMinutes": 20,
       "reset": "clock",
@@ -17,13 +18,15 @@
       "id": "team_dungeons",
       "name": "",
       "sub": "Team Dungeons",
-      "party": "matchmade"
+      "party": "matchmade",
+      "visibility": "coop"
     },
     {
       "id": "hbm",
       "name": "",
       "sub": "Here Be Monsters",
       "party": "solo",
+      "visibility": "private",
       "cap": 6,
       "refillMinutes": 180,
       "reset": "clock",
@@ -33,19 +36,22 @@
       "id": "team_hbm",
       "name": "",
       "sub": "Team Here Be Monsters",
-      "party": "matchmade"
+      "party": "matchmade",
+      "visibility": "coop"
     },
     {
       "id": "raid",
       "name": "",
       "sub": "Raid",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "public"
     },
     {
       "id": "arena",
       "name": "",
       "sub": "Arena",
       "party": "solo",
+      "visibility": "public",
       "cap": 5,
       "refillMinutes": 30,
       "reset": "clock",
@@ -55,13 +61,15 @@
       "id": "lost_battlefield",
       "name": "",
       "sub": "Lost Battlefield",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "public"
     },
     {
       "id": "expedition",
       "name": "",
       "sub": "Expedition",
       "party": "solo",
+      "visibility": "public",
       "cap": 10,
       "reset": "daily"
     },
@@ -69,19 +77,22 @@
       "id": "lost_realm",
       "name": "",
       "sub": "Lost Realm",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "private"
     },
     {
       "id": "labyrinth",
       "name": "",
       "sub": "Labyrinth",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "private"
     },
     {
       "id": "heroes_trial",
       "name": "",
       "sub": "Heroes Trial",
       "party": "solo",
+      "visibility": "private",
       "cap": 6,
       "refillMinutes": 360,
       "reset": "clock"
@@ -91,6 +102,7 @@
       "name": "",
       "sub": "Guild Wars",
       "party": "guild",
+      "visibility": "public",
       "window": { "days": ["Thu", "Sun"], "from": "00:00", "to": "23:59", "server": true }
     },
     {
@@ -98,6 +110,7 @@
       "name": "",
       "sub": "Torch Battle",
       "party": "guild",
+      "visibility": "public",
       "window": { "days": ["Wed", "Sat"], "from": "09:00", "to": "21:00", "server": true },
       "cap": 2,
       "refillMinutes": 5040,
@@ -108,49 +121,57 @@
       "name": "",
       "sub": "Fortress Feud",
       "party": "guild",
+      "visibility": "public",
       "window": { "days": ["Sun"], "from": "00:00", "to": "23:59", "server": true }
     },
     {
       "id": "challenge_boss",
       "name": "",
       "sub": "Challenge a Boss",
-      "party": "guild"
+      "party": "guild",
+      "visibility": "coop"
     },
     {
       "id": "challenge_warden",
       "name": "",
       "sub": "Challenge a Warden",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "private"
     },
     {
       "id": "arid_ruins",
       "name": "",
       "sub": "Arid Ruins",
-      "party": "matchmade"
+      "party": "matchmade",
+      "visibility": "coop"
     },
     {
       "id": "forgotten_trial",
       "name": "",
       "sub": "Forgotten Trial",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "private"
     },
     {
       "id": "lostland",
       "name": "",
       "sub": "Lostland",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "private"
     },
     {
       "id": "blitz_gauntlet",
       "name": "",
       "sub": "Blitz Gauntlet",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "public"
     },
     {
       "id": "castle_crisis",
       "name": "",
       "sub": "Castle Crisis · Archdemon · Avaricer · Impster · Ember Army",
-      "party": "solo"
+      "party": "solo",
+      "visibility": "public"
     }
   ]
 }

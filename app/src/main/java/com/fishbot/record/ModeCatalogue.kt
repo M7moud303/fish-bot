@@ -57,6 +57,18 @@ data class GameMode(
      * says otherwise, which is what every mode was before the profile carried the word.
      */
     val party: String = PARTY_SOLO,
+    /**
+     * Who sees this happen: [VISIBILITY_PRIVATE] nobody but the game, [VISIBILITY_COOP] the players
+     * inside the run with him, [VISIBILITY_PUBLIC] another player who can watch it back or is being
+     * attacked by it.
+     *
+     * This is not a judgement about the game and it is not a rule. It is the one fact that decides
+     * whether a report is even possible: raid attacks another player's base and that player can watch
+     * a replay of exactly what was tapped, with his name on it, while dungeons is seen by nobody but
+     * the game's own telemetry. A mode the list does not name reads as public, because a wrong guess
+     * in that direction costs him one switch and the other direction costs him the account.
+     */
+    val visibility: String = VISIBILITY_PUBLIC,
     /** The window the game opens it in, or null when it runs all the time. */
     val window: ModeWindow? = null
 ) {
@@ -68,6 +80,15 @@ data class GameMode(
      * goes wrong in a guild event spends his guild's result, and that is not his to spend.
      */
     val needsCompany: Boolean get() = party != PARTY_SOLO
+
+    /** True when somebody other than him can see this mode happen. */
+    val seenByOthers: Boolean get() = visibility != VISIBILITY_PRIVATE
+
+    /**
+     * The one sentence a switch's caption shows when this mode is off for this reason, or "" when
+     * nobody sees it. The words live here so the page and the row cannot end up saying two things.
+     */
+    val visibilityNote: String get() = if (seenByOthers) "الناس بتشوفك هنا" else ""
 
     /** What a row says about the mode, or "" when it is solo. */
     val partyNote: String
@@ -98,6 +119,15 @@ const val PARTY_MATCHMADE = "matchmade"
 
 /** Runs on the guild's calendar. A bad run costs the guild's result. */
 const val PARTY_GUILD = "guild"
+
+/** Nobody but the game sees this mode happen. */
+const val VISIBILITY_PRIVATE = "private"
+
+/** The players inside the run with him see it: a team, a matchmade team, a guild boss. */
+const val VISIBILITY_COOP = "coop"
+
+/** Another player can watch it back, or is being attacked by it. */
+const val VISIBILITY_PUBLIC = "public"
 
 /**
  * The window the game opens a mode in, when it sets one: days of the week in server time, and from
@@ -149,6 +179,14 @@ data class ModeEntry(
     val path: List<FlowStep> = emptyList(),
     val play: List<FlowStep> = emptyList(),
     val autoPlay: Boolean = false,
+    /**
+     * True when he set this mode's switch himself rather than it being the default.
+     *
+     * A visible mode's switch starts off, and "off because nobody asked" and "off because he said so"
+     * are two different facts: the first is what the caption under the switch explains, the second is
+     * his decision, and the caption must not argue with it.
+     */
+    val autoPlayChosen: Boolean = false,
     val pathNotes: List<StepNote> = emptyList(),
     val playNotes: List<StepNote> = emptyList(),
     val hasOwnPath: Boolean = false,
@@ -170,6 +208,12 @@ data class ModeEntry(
      */
     val drainedFrame: String? = null
 ) {
+    /** Somebody other than him can see this mode happen: see [GameMode.visibility]. */
+    val seenByOthers: Boolean get() = mode.seenByOthers
+
+    /** The one sentence the switch's caption shows for a visible mode, or "" when nobody sees it. */
+    val visibilityNote: String get() = mode.visibilityNote
+
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
     val fragileCount: Int get() = pathNotes.count { it.fragile } + playNotes.count { it.fragile }
@@ -238,6 +282,7 @@ object ModeCatalogue {
                     closed = o.optString("closed", "").trim(),
                     sweep = sweepRule(o.optJSONObject("sweep")),
                     party = partyOf(o.optString("party")),
+                    visibility = visibilityOf(o.optString("visibility")),
                     window = windowOf(o.optJSONObject("window"))
                 )
             )
@@ -262,7 +307,13 @@ object ModeCatalogue {
             mode = mode,
             path = ownPath,
             play = ownPlay,
+            // Off until he turns it on, for every mode, and nothing in the app turns it on for him.
+            // A visible mode is not refused - his account is his call - it starts off, and the one
+            // sentence that says why is visibilityNote.
             autoPlay = own?.optBoolean("autoPlay", false) ?: false,
+            // A file written before this key existed but carrying a switch he set is still his
+            // decision, not a default: the key being present at all is the evidence.
+            autoPlayChosen = own?.optBoolean("autoPlayChosen", own?.has("autoPlay") == true) ?: false,
             pathNotes = notes(own?.optJSONArray("path")),
             playNotes = notes(own?.optJSONArray("play")),
             hasOwnPath = ownPath.isNotEmpty(),
@@ -307,6 +358,20 @@ object ModeCatalogue {
      * wrong must not end up on the autopilot, and the cost of the other mistake is one mode he runs
      * by hand. Nothing named at all is solo, which is every mode the profile has not classified.
      */
+    /**
+     * The stored word for who sees this mode.
+     *
+     * Anything the file does not name reads as public. The two directions are not the same size: a
+     * wrong guess towards public costs him one switch he can turn on, and towards private it costs a
+     * mode the bot plays in front of people who can report it. Public is also the only answer for a
+     * mode that is not solo - a matchmade team or a guild boss is other people by definition.
+     */
+    fun visibilityOf(raw: String): String = when (raw.trim().lowercase()) {
+        VISIBILITY_PRIVATE -> VISIBILITY_PRIVATE
+        VISIBILITY_COOP -> VISIBILITY_COOP
+        else -> VISIBILITY_PUBLIC
+    }
+
     private fun partyOf(raw: String): String = when (raw.trim().lowercase()) {
         PARTY_SOLO -> PARTY_SOLO
         PARTY_GUILD -> PARTY_GUILD
@@ -458,6 +523,10 @@ object ModeCatalogue {
             .put("play", JSONArray().also { a -> current.play.forEach { a.put(stepJson(it)) } })
             // Playing inside a mode only ever happens when he turned it on for that mode.
             .put("autoPlay", on && current.playTaught)
+            // And the fact that the switch is his decision and not the default. It is written even
+            // when there is nothing to play yet, so a mode he switched on before teaching it does not
+            // read afterwards as one he never asked for.
+            .put("autoPlayChosen", true)
         return write(context, modeId, accountId, json)
     }
 
