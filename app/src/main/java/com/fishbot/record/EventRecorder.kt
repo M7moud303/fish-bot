@@ -131,6 +131,14 @@ object EventRecorder {
         val frameW: Int = 0,
         val frameH: Int = 0,
         /**
+         * How many times the block that starts at this step is to be played, or 0 when no block
+         * starts here. It is what he showed - he played the block twice, so it is 2 - and the mode's
+         * own sweep rule raises it to the game's limit when there is one.
+         */
+        val loopTimes: Int = 0,
+        /** True on the last step of a block that repeats. See [loopTimes]. */
+        val loopEnd: Boolean = false,
+        /**
          * The pixels of [crop] that stayed still before he pressed, white kept and black ignored,
          * or null when nothing moved or there was only one frame to judge by. The matcher leaves
          * the black ones out, so a count or a timer on the button cannot fail the step.
@@ -551,7 +559,53 @@ object EventRecorder {
             ring.forEach { it.second?.recycle() }
             for (tap in recorded) for (b in tap.before) runCatching { b.recycle() }
         }
+        // The last thing a teach does: a block he played twice in a row is a block he wants
+        // repeated, and saying so here is what turns twenty hand-recorded sweeps into one.
+        markRepeatedBlock(steps)
         return steps
+    }
+
+    /**
+     * Turns the block he played twice in a row into one block that repeats.
+     *
+     * The sweep is two taps - the button and its confirm - and the game gives it twenty times a day.
+     * Without this he would have to record the same two presses twenty times, which is the tedium
+     * the app exists to remove; with it he records it twice and the run repeats the block until the
+     * control is gone or the mode's limit is reached.
+     *
+     * Only the tail is considered, only one loop per teach, and only when both copies are the same
+     * block by press point and label: a coincidence of two presses that happen to sit near each
+     * other is not a loop, and a wrong loop is worse than none - it would play the block on a screen
+     * that has moved on. The second copy is dropped because the loop expresses it.
+     */
+    private fun markRepeatedBlock(steps: MutableList<Step>) {
+        if (steps.size < 4) return
+        for (size in (steps.size / 2) downTo 2) {
+            val first = steps.subList(steps.size - 2 * size, steps.size - size)
+            val second = steps.subList(steps.size - size, steps.size)
+            if (!sameBlock(first, second)) continue
+            val kept = ArrayList<Step>(steps.size - size)
+            kept.addAll(steps.subList(0, steps.size - size))
+            val startAt = kept.size - size
+            kept[startAt] = kept[startAt].copy(loopTimes = 2)
+            kept[kept.size - 1] = kept[kept.size - 1].copy(loopEnd = true)
+            steps.clear()
+            steps.addAll(kept)
+            return
+        }
+    }
+
+    /** Two blocks are the same block when every press in them is the same press. */
+    private fun sameBlock(first: List<Step>, second: List<Step>): Boolean {
+        if (first.isEmpty() || first.size != second.size) return false
+        for (i in first.indices) {
+            val a = first[i]
+            val b = second[i]
+            if (kotlin.math.abs(a.pressX - b.pressX) > SAME_POINT_PX) return false
+            if (kotlin.math.abs(a.pressY - b.pressY) > SAME_POINT_PX) return false
+            if (a.label != b.label) return false
+        }
+        return true
     }
 
     /**

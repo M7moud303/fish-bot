@@ -849,6 +849,17 @@ object EventRows {
                 .put("proof", step.proofScore)
                 .put("proofRunnerUp", step.proofRunnerUp)
                 .put("mask", maskPath)
+            // A block that repeats: the run plays from this step to the one marked loopEnd, again
+            // and again, until the control is gone or the mode's limit is reached.
+            if (step.loopTimes > 1) {
+                fresh.put(
+                    "loopStart",
+                    JSONObject()
+                        .put("times", step.loopTimes)
+                        .put("stopWhen", com.fishbot.record.SWEEP_CONTROL_GONE)
+                )
+            }
+            if (step.loopEnd) fresh.put("loopEnd", true)
             // What he set on this step last time survives the re-teach: the recording says what the
             // picture is, not whether the step is required or how it has held up on a real screen.
             carried["$kind-$i"]?.let { old ->
@@ -1331,6 +1342,9 @@ object EventRows {
         // runner then searches the sizes it always did.
         frameWidth = o.optInt("fw", 0),
         frameHeight = o.optInt("fh", 0),
+        // The block that repeats from here, when one starts here; 0 is no loop.
+        loopTimes = o.optJSONObject("loopStart")?.optInt("times", 0) ?: 0,
+        loopEnd = o.optBoolean("loopEnd", false),
         pressX = o.optDouble("x", 0.0).toFloat(),
         pressY = o.optDouble("y", 0.0).toFloat(),
         label = o.optString("label"),

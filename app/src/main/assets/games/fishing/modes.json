@@ -9,6 +9,7 @@
       "cap": 20,
       "refillMinutes": 20,
       "reset": "clock",
+      "sweep": { "max": 20, "stopWhen": "control-gone" },
       "runs": { "ceiling": 20, "budgetMs": 2400000, "settleMs": 8000 }
     },
     {
@@ -22,7 +23,8 @@
       "sub": "Here Be Monsters",
       "cap": 6,
       "refillMinutes": 180,
-      "reset": "clock"
+      "reset": "clock",
+      "sweep": { "max": 6, "stopWhen": "control-gone" }
     },
     {
       "id": "team_hbm",

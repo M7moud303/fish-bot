@@ -27,6 +27,12 @@ enum class StopWhy(
      * teaches the wrong thing, which costs more than a stop.
      */
     STEP_UNSURE("الشاشة شبه الخطوة بس مش هي", "افتح الحدث وشوف الخطوة دي — بدّلها لو الشكل اتغير", true),
+    /**
+     * The repeat ran out of things to repeat: the sweep control is gone, which is the game saying
+     * there is nothing left. That is the loop finishing its job, not the event failing, so it does
+     * not blame the event - a clean twenty-sweep run must not put the mode under review.
+     */
+    SWEPT_CLEAN("مفيش حاجة تتكرر", "خلص اللي ورا بعضه — البوت وقف لوحده", false),
     STEP_IMAGE_GONE("صورة الخطوة مش موجودة", "افتح الحدث وبدّل الخطوة دي", true),
     STEP_REPEATED("الخطوة اتكررت أكتر من اللازم", "افتح الحدث وشوف الخطوة دي", true),
     SCREEN_STILL("الشاشة مش بتتغير بعد الدوس", "افتح الحدث وشوف الخطوة دي", true),

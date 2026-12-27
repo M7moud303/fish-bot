@@ -46,11 +46,28 @@ data class GameMode(
      * A window the mode is shut in, "HH:MM-HH:MM" in server time, or "" when it never closes. Arena
      * is the one that does: it takes no entries for twenty minutes around midnight.
      */
-    val closed: String = ""
+    val closed: String = "",
+    /**
+     * How this mode repeats, when the game lets it: a sweep ladder is pushed once and swept every
+     * day, and the number of sweeps is the mode's, not the code's.
+     */
+    val sweep: SweepRule? = null
 ) {
     val title: String get() = name.ifBlank { sub }
     val hasArabic: Boolean get() = name.isNotBlank()
 }
+
+/**
+ * How many times a mode's taught block repeats in one run, and what ends it.
+ *
+ * [max] is the safety ceiling, never the game's cap: the loop stops when the game says there is
+ * nothing left, and this is only what stops it if the game never does. [stopWhen] is what "nothing
+ * left" looks like on the screen - "control-gone" is the sweep button that is no longer there.
+ */
+data class SweepRule(val max: Int = 20, val stopWhen: String = SWEEP_CONTROL_GONE)
+
+/** The sweep control is gone from the screen: nothing left to sweep. */
+const val SWEEP_CONTROL_GONE = "control-gone"
 
 /**
  * What the catalogue knows about one mode: the path that reaches it from the home screen, the steps
@@ -174,7 +191,8 @@ object ModeCatalogue {
                     cap = o.optInt("cap", 1).coerceIn(0, 99),
                     refillMinutes = o.optInt("refillMinutes", 0).coerceIn(0, 20_160),
                     reset = if (reset == RESET_CLOCK) RESET_CLOCK else RESET_DAILY,
-                    closed = o.optString("closed", "").trim()
+                    closed = o.optString("closed", "").trim(),
+                    sweep = sweepRule(o.optJSONObject("sweep"))
                 )
             )
         }
@@ -236,6 +254,27 @@ object ModeCatalogue {
      * safety limit, not a game rule: a profile that writes 500 is pulled back to it, and a block
      * that names only a budget still gets one.
      */
+    /**
+     * The sweep rule in one mode's JSON, or null when the mode does not sweep.
+     *
+     * A block with no usable max is no rule: a mode that sweeps for ever is worse than one that
+     * does not sweep at all. The stop condition is a name, not a sentence, because the runner has to
+     * compare it.
+     */
+    private fun sweepRule(o: JSONObject?): SweepRule? {
+        if (o == null) return null
+        val max = o.optInt("max", 0)
+        if (max <= 0) return null
+        val stop = o.optString("stopWhen", SWEEP_CONTROL_GONE).trim().lowercase()
+        return SweepRule(
+            max = max.coerceIn(1, MAX_SWEEP),
+            stopWhen = if (stop.isBlank()) SWEEP_CONTROL_GONE else stop
+        )
+    }
+
+    /** The top of the sweep range: twenty is the Dungeons ladder, and nothing sane goes past it. */
+    private const val MAX_SWEEP = 50
+
     private const val MAX_RUN_CEILING = 30
 
     private const val DEFAULT_RUN_BUDGET_MS = 2_400_000L
@@ -296,6 +335,15 @@ object ModeCatalogue {
                     .put("fw", step.frameW)
                     .put("fh", step.frameH)
             )
+            // The same shape the row path writes: a block that repeats, from this step to the one
+            // marked loopEnd.
+            if (step.loopTimes > 1) {
+                array.getJSONObject(array.length() - 1).put(
+                    "loopStart",
+                    JSONObject().put("times", step.loopTimes).put("stopWhen", SWEEP_CONTROL_GONE)
+                )
+            }
+            if (step.loopEnd) array.getJSONObject(array.length() - 1).put("loopEnd", true)
         }
         if (written == 0) return false
         val current = entry(context, modeId, accountId) ?: ModeEntry(mode)
@@ -403,16 +451,25 @@ object ModeCatalogue {
     private fun modesDir(context: Context, accountId: String) =
         File(AccountStore.dir(context, accountId), "modes")
 
-    private fun stepJson(step: FlowStep): JSONObject = JSONObject()
-        .put("id", step.id)
-        .put("image", step.image ?: "")
-        .put("action", step.action.name.lowercase())
-        .put("repeat", step.repeat)
-        .put("timeoutMs", step.timeoutMs)
-        .put("fallback", step.fallback.name.lowercase())
-        .put("threshold", step.threshold)
-        .put("fw", step.frameWidth)
-        .put("fh", step.frameHeight)
+    private fun stepJson(step: FlowStep): JSONObject {
+        val o = JSONObject()
+            .put("id", step.id)
+            .put("image", step.image ?: "")
+            .put("action", step.action.name.lowercase())
+            .put("repeat", step.repeat)
+            .put("timeoutMs", step.timeoutMs)
+            .put("fallback", step.fallback.name.lowercase())
+            .put("threshold", step.threshold)
+            .put("fw", step.frameWidth)
+            .put("fh", step.frameHeight)
+        // The same shape the recorder writes: one key on the step the block starts at, one on the
+        // step it ends at.
+        if (step.loopTimes > 1) {
+            o.put("loopStart", JSONObject().put("times", step.loopTimes).put("stopWhen", SWEEP_CONTROL_GONE))
+        }
+        if (step.loopEnd) o.put("loopEnd", true)
+        return o
+    }
 
     private fun notes(array: JSONArray?): List<StepNote> {
         if (array == null) return emptyList()
@@ -457,7 +514,10 @@ object ModeCatalogue {
                     threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
                     // The capture size it was taught at; 0 is a step taught before this was written.
                     frameWidth = o.optInt("fw", 0),
-                    frameHeight = o.optInt("fh", 0)
+                    frameHeight = o.optInt("fh", 0),
+                    loopTimes = o.optJSONObject("loopStart")?.optInt("times", 0)
+                        ?: o.optInt("loopTimes", 0),
+                    loopEnd = o.optBoolean("loopEnd", false)
                 )
             )
         }
