@@ -185,7 +185,9 @@ class FrostBand(
             val n = curveSamples()
             stops = FloatArray(n) { i -> i / (n - 1).toFloat() }
             colors = IntArray(n) { i ->
-                val f = layerAlpha(curveAt(stops[i]))
+                val t = stops[i]
+                val shaped = if (peakAt >= 0.999f) (t / 0.88f).coerceAtMost(1f) else t
+                val f = layerAlpha(curveAt(shaped))
                 Color.argb((a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim))
             }
         } else if (tailDp > 0f) {
@@ -217,7 +219,12 @@ class FrostBand(
             android.graphics.LinearGradient(
                 0f, 0f, 0f, h,
                 IntArray(n) { i ->
-                    val f = layerAlpha(curveAt(i / (n - 1).toFloat()))
+                    // The bottom reaches nothing a little before its own boundary: the page there is
+                    // the empty end of a list, so a ramp that arrives exactly at the edge reads as a
+                    // line drawn across the page - 17 of 255 one row inside, 23 one row outside.
+                    val t = i / (n - 1).toFloat()
+                    val shaped = if (peakAt >= 0.999f) (t / 0.88f).coerceAtMost(1f) else t
+                    val f = layerAlpha(curveAt(shaped))
                     android.graphics.Color.argb(
                         (b * f).toInt(),
                         android.graphics.Color.red(BODY_COLOR),
