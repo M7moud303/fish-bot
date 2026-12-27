@@ -46,6 +46,19 @@ data class EventRow(
     val autoPlayChosen: Boolean = false,
     /** Failed the last three runs in a row: it needs a fresh teach before it runs again. */
     val benched: Boolean = false,
+    /**
+     * What the last run did, as the event's own file recorded it: when it ended, how long it took,
+     * how many steps it completed out of how many, how many touches it needed and how many steps
+     * were found on the first try. Zero and empty on a row that has never run.
+     */
+    val lastRunAt: Long = 0L,
+    val lastRunMs: Long = 0L,
+    val lastRunDone: Int = 0,
+    val lastRunOf: Int = 0,
+    val lastRunTries: Int = 0,
+    val lastRunFirst: Int = 0,
+    /** Why that run stopped, in his words, or empty when it finished. */
+    val lastRunWhy: String = "",
     /** What the last run stopped on, in his words, or empty when the last run was fine. */
     val stopNote: String = ""
 ) {
@@ -645,6 +658,9 @@ object EventRows {
 
     /** The row a parsed file describes, built apart so a fault while building is caught per row. */
     private fun row(json: JSONObject, context: Context, id: String): EventRow {
+        // The last run, if the event's file has one. A row that never ran has none, and a run that
+        // was recorded before this existed has none either - both read as zero, which is honest.
+        val last = EventStore.lastRunOf(json)
         return EventRow(
             id = json.optString("id", id),
             name = json.optString("name", id),
@@ -658,7 +674,14 @@ object EventRows {
             pathNotes = notes(json.optJSONArray("path")),
             playNotes = notes(json.optJSONArray("play")),
             updatedAt = json.optLong("updatedAt", 0L),
-            stopNote = stopNote(json)
+            stopNote = stopNote(json),
+            lastRunAt = last?.at ?: 0L,
+            lastRunMs = last?.ms ?: 0L,
+            lastRunDone = last?.done ?: 0,
+            lastRunOf = last?.of ?: 0,
+            lastRunTries = last?.tries ?: 0,
+            lastRunFirst = last?.first ?: 0,
+            lastRunWhy = last?.why.orEmpty()
         )
     }
 

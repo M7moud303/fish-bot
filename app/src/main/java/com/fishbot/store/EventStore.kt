@@ -61,6 +61,57 @@ object EventStore {
         }
     }
 
+    /**
+     * What one run of this event did, kept on the event's own file.
+     *
+     * Until this, a run left nothing behind but a count and a stop reason: how long it took, how far
+     * it got, how many touches it needed and how many steps were found on the first try were all
+     * computed and thrown away, so a row could only say "it failed" and never "it took 4 minutes and
+     * stopped at step 6 of 9". The runner fills it; this file only keeps it.
+     */
+    data class LastRun(
+        /** When the run ended, wall clock. */
+        val at: Long,
+        /** How long it took, in milliseconds. */
+        val ms: Long,
+        /** Steps it completed, out of the steps the event has. */
+        val done: Int,
+        val of: Int,
+        /** Touches it made, and how many of the steps were found on the first attempt. */
+        val tries: Int,
+        val first: Int,
+        /** Why it stopped, in his words, or empty when it finished cleanly. */
+        val why: String = "",
+        /** The build it ran on, so a change in behaviour can be dated. */
+        val v: String = ""
+    ) {
+        fun toJson(): JSONObject = JSONObject()
+            .put("at", at)
+            .put("ms", ms)
+            .put("done", done)
+            .put("of", of)
+            .put("tries", tries)
+            .put("first", first)
+            .put("why", why)
+            .put("v", v)
+    }
+
+    /** The last run recorded on an event file, or null when it has never run. */
+    fun lastRunOf(json: JSONObject?): LastRun? {
+        val o = json?.optJSONObject("lastRun") ?: return null
+        if (!o.has("at")) return null
+        return LastRun(
+            at = o.optLong("at", 0L),
+            ms = o.optLong("ms", 0L),
+            done = o.optInt("done", 0),
+            of = o.optInt("of", 0),
+            tries = o.optInt("tries", 0),
+            first = o.optInt("first", 0),
+            why = o.optString("why", ""),
+            v = o.optString("v", "")
+        )
+    }
+
     /** True when this event needs his eyes: it failed, or it was created without being confirmed. */
     fun isUnderReview(context: Context, eventId: String): Boolean =
         (read(context, eventId)?.optString("state") ?: OK) == REVIEW
@@ -81,7 +132,7 @@ object EventStore {
     }
 
     /** A run that worked: the event earns trust and keeps the score of how often it does. */
-    fun noteSuccess(context: Context, eventId: String) {
+    fun noteSuccess(context: Context, eventId: String, lastRun: LastRun? = null) {
         update(context, eventId) { json ->
             val stats = json.optJSONObject("stats") ?: JSONObject()
             stats.put("runs", stats.optInt("runs") + 1)
@@ -94,6 +145,8 @@ object EventStore {
             json.remove("reviewReason")
             json.remove("reviewAtStep")
             json.remove("reviewOfSteps")
+            // A run that finished leaves what it did, and the reason it once stopped goes with it.
+            if (lastRun != null) json.put("lastRun", lastRun.toJson())
         }
     }
 
@@ -101,7 +154,14 @@ object EventStore {
      * A run that failed: counted, and the event goes under review rather than being trusted. Where
      * it stopped is kept too, so the card can say it afterwards instead of going quiet.
      */
-    fun noteFailure(context: Context, eventId: String, reason: String, step: Int = 0, steps: Int = 0) {
+    fun noteFailure(
+        context: Context,
+        eventId: String,
+        reason: String,
+        step: Int = 0,
+        steps: Int = 0,
+        lastRun: LastRun? = null
+    ) {
         update(context, eventId) { json ->
             val stats = json.optJSONObject("stats") ?: JSONObject()
             stats.put("runs", stats.optInt("runs") + 1)
@@ -113,6 +173,9 @@ object EventStore {
             if (step > 0) json.put("reviewAtStep", step)
             if (steps > 0) json.put("reviewOfSteps", steps)
             json.put("reviewedAt", System.currentTimeMillis())
+            // Written through the same lock as the stats, so it can never race a teach landing on
+            // the row and put an old list of steps back over it.
+            if (lastRun != null) json.put("lastRun", lastRun.toJson())
         }
     }
 
