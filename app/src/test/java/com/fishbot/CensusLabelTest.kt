@@ -83,7 +83,7 @@ class CensusLabelTest {
             log = { line -> lines.add(line) },
             // The cave's picture is on the screen; nothing else is, including the step the run is looking for.
             find = { _, template, _, threshold ->
-                if (template === first && threshold <= 0.45) Match(10, 10, 40, 40, 0.71, -1.0, 1f) else null
+                if (template === first && threshold <= 0.45) Match(10, 10, 40, 40, 0.71, -1.0, templateScale = 1f) else null
             }
         )
     }

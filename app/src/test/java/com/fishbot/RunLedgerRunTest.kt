@@ -45,7 +45,7 @@ class RunLedgerRunTest {
 
     private fun attempt(step: String, outcome: String) = RunLedger.line(
         1_700_000_001_000, "الصيد بالرمح تحت الماء", step, 1,
-        Match(1, 2, 3, 4, 0.93, 0.4, 0.5f), 0.86, 420L, outcome
+        Match(1, 2, 3, 4, 0.93, 0.4, templateScale = 0.5f), 0.86, 420L, outcome
     )
 
     @Test

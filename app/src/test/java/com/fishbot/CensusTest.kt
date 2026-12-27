@@ -81,7 +81,7 @@ class CensusTest {
                 if (template === first) {
                     null
                 } else if (elsewhere >= threshold) {
-                    Match(10, 10, 40, 40, elsewhere, -1.0, 1f)
+                    Match(10, 10, 40, 40, elsewhere, -1.0, templateScale = 1f)
                 } else {
                     null
                 }

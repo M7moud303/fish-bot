@@ -69,7 +69,7 @@ class RepeatConfirmTest {
             directEvent = event(step),
             loadTemplate = { Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888) },
             log = {},
-            find = { _, _, _, _ -> Match(10, 10, 40, 40, 0.95, -1.0, 1f) }
+            find = { _, _, _, _ -> Match(10, 10, 40, 40, 0.95, -1.0, templateScale = 1f) }
         )
         var now = 1_000_000L
         repeat(20) {

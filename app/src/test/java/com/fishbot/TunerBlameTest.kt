@@ -24,7 +24,7 @@ class TunerBlameTest {
         event = "rowpath:event-1",
         step = "s1",
         attempt = 1,
-        match = score?.let { Match(10, 20, 30, 40, it, -1.0, 1f) },
+        match = score?.let { Match(10, 20, 30, 40, it, -1.0, templateScale = 1f) },
         threshold = 0.86,
         waitedMs = 12_000,
         outcome = outcome,

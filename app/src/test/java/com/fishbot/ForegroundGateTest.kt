@@ -78,7 +78,7 @@ class ForegroundGateTest {
             directEvent = event(),
             loadTemplate = { template },
             log = { line -> lines.add(line) },
-            find = { _, _, _, _ -> Match(10, 10, 40, 40, 0.95, -1.0, 1f) }
+            find = { _, _, _, _ -> Match(10, 10, 40, 40, 0.95, -1.0, templateScale = 1f) }
         )
     }
 

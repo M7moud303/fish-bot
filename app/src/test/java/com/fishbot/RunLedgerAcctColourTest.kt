@@ -27,7 +27,7 @@ class RunLedgerAcctColourTest {
     private fun line(
         acct: String = "حساب ١",
         colour: Double = 0.87,
-        match: Match? = Match(10, 20, 30, 40, 0.91, 0.42, 1f)
+        match: Match? = Match(10, 20, 30, 40, 0.91, 0.42, templateScale = 1f)
     ) = RunLedger.line(
         at = 1L,
         event = "rowpath:event-1",

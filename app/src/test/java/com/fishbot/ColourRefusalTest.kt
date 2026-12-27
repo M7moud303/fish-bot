@@ -70,7 +70,7 @@ class ColourRefusalTest {
         val taps = ArrayList<Pair<Float, Float>>()
         val attempts = ArrayList<Pair<Match?, String>>()
         val lines = ArrayList<String>()
-        val refused = Match(100, 200, 40, 40, 0.91, -1.0, 1f, chroma = 0.31)
+        val refused = Match(100, 200, 40, 40, 0.91, -1.0, templateScale = 1f, chroma = 0.31)
         val run = FlowRunner(
             context = context,
             flow = Flow(listOf(event())),
@@ -85,7 +85,7 @@ class ColourRefusalTest {
             // nothing else, which is what a screen holding the app's pictures but not the step looks like.
             find = { _, _, _, threshold ->
                 if (threshold > 0.4 && threshold <= MatchThreshold.CENSUS + 0.001) {
-                    Match(10, 10, 40, 40, 0.80, -1.0, 1f)
+                    Match(10, 10, 40, 40, 0.80, -1.0, templateScale = 1f)
                 } else {
                     null
                 }

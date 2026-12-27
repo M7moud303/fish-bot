@@ -76,7 +76,7 @@ class StageCreditTest {
             // The control is found and pressed; the entry picture never comes back afterwards, and the control
             // never moves, so the stage's fate stays unknown.
             find = { _, template, _, _ ->
-                if (template === control) Match(10, 10, 40, 40, 0.95, -1.0, 1f) else null
+                if (template === control) Match(10, 10, 40, 40, 0.95, -1.0, templateScale = 1f) else null
             }
         )
         var now = 1_000_000L

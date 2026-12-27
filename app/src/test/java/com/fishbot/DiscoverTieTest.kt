@@ -82,7 +82,7 @@ class DiscoverTieTest {
             log = { line -> lines.add(line) },
             find = { _, template, _, _ ->
                 val score = if (template === first) scores["a"]!! else scores["b"]!!
-                Match(10, 10, 40, 40, score, runnerUp, 1f)
+                Match(10, 10, 40, 40, score, runnerUp, templateScale = 1f)
             }
         )
     }

@@ -108,7 +108,7 @@ class LearnHistoryTest {
         event = "rowpath:event-1",
         step = step,
         attempt = 1,
-        match = Match(10, 20, 30, 40, score, second, 1f),
+        match = Match(10, 20, 30, 40, score, second, templateScale = 1f),
         threshold = 0.86,
         waitedMs = 900,
         outcome = RunLedger.AMBIGUOUS
@@ -145,7 +145,7 @@ class LearnHistoryTest {
         // picture, so the sum that earns "get a new picture" must not reach two on their back.
         val text = listOf(
             ambiguous(), ambiguous(), ambiguous(),
-            RunLedger.line(4L, "rowpath:event-1", "s1", 2, Match(1, 2, 3, 4, 0.71, 0.2, 1f), 0.86, 800, "timeout")
+            RunLedger.line(4L, "rowpath:event-1", "s1", 2, Match(1, 2, 3, 4, 0.71, 0.2, templateScale = 1f), 0.86, 800, "timeout")
         ).joinToString("\n")
         val health = AttemptHistory.healthOf(AttemptHistory.parseAll(text))["s1"]!!
         assertEquals(1, health.misses)

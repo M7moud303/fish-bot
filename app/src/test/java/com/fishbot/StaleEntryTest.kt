@@ -65,7 +65,7 @@ class StaleEntryTest {
         onlyEventId = null,
         loadTemplate = { entry },
         log = { line -> lines.add(line) },
-        find = { _, _, _, threshold -> if (score >= threshold) Match(10, 10, 40, 40, score, -1.0, 1f) else null }
+        find = { _, _, _, threshold -> if (score >= threshold) Match(10, 10, 40, 40, score, -1.0, templateScale = 1f) else null }
     )
 
     private fun drive(run: FlowRunner) {
