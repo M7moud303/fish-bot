@@ -133,9 +133,21 @@ class FrostBand(
      * ٥٠% ل ٢٥% و من ٢٠ل ٣٠ دا من ٢٥%ل٠%» - halving every third of the band, then straight to nothing.
      */
     private fun curveAt(f: Float): Float {
-        val x = f.coerceIn(0f, 1f) * 3f          // thirds of the band, because RAMP_DP is 30
+        // His three segments as thirds of the band, so the shape follows RAMP_DP instead of fixed
+        // tens: 100% at the edge, 50% at a third, 25% at two thirds, nothing at the far end.
+        val x = f.coerceIn(0f, 1f) * 3f
         return if (x <= 2f) Math.pow(0.5, x.toDouble()).toFloat() else (0.25f * (3f - x)).coerceAtLeast(0f)
     }
+
+    /**
+     * One layer's alpha for a target the two layers together have to reach.
+     *
+     * The scrim and the body are both drawn, so the page sees 1-(1-a)^2 where each layer carries a.
+     * Feeding both the target itself made the fade stronger than his numbers - 65/35 where he asked
+     * for 50/25. This is the inverse, so the band as he sees it measures his curve.
+     */
+    private fun layerAlpha(target: Float): Float =
+        (1.0 - Math.sqrt(1.0 - target.coerceIn(0f, 0.999f))).toFloat()
 
     private fun buildScrim(h: Float) {
         val peak = Color.argb(
@@ -173,7 +185,7 @@ class FrostBand(
             val n = curveSamples()
             stops = FloatArray(n) { i -> i / (n - 1).toFloat() }
             colors = IntArray(n) { i ->
-                val f = curveAt(stops[i])
+                val f = layerAlpha(curveAt(stops[i]))
                 Color.argb((a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim))
             }
         } else if (tailDp > 0f) {
@@ -205,7 +217,7 @@ class FrostBand(
             android.graphics.LinearGradient(
                 0f, 0f, 0f, h,
                 IntArray(n) { i ->
-                    val f = curveAt(i / (n - 1).toFloat())
+                    val f = layerAlpha(curveAt(i / (n - 1).toFloat()))
                     android.graphics.Color.argb(
                         (b * f).toInt(),
                         android.graphics.Color.red(BODY_COLOR),
@@ -410,7 +422,7 @@ object PageBands {
      * fills the band edge to edge, so this number is the band's height as well as its ramp - 40 is a
      * one-number change and nothing else in the app has to move.
      */
-    const val RAMP_DP = 30
+    const val RAMP_DP = 40
 
     const val TOP_CORE_DP = 0
     const val TOP_RAMP_DP = RAMP_DP

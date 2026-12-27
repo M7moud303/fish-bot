@@ -561,13 +561,13 @@ object RunLedger {
 
     private fun round(value: Double): String = String.format(java.util.Locale.US, "%.3f", value)
 
-    /**
     /** An outcome as its word and its route, from either shape: "found" or "found:exact". */
     private fun splitOutcome(outcome: String): Pair<String, String> {
         val at = outcome.indexOf(':')
         return if (at < 0) outcome to "" else outcome.substring(0, at) to outcome.substring(at + 1)
     }
 
+    /**
      * A name he typed can hold anything; a line with a newline in it is not one line.
      *
      * `=` goes too: every reader splits a line on `key=value`, and a name holding one would make the rest
