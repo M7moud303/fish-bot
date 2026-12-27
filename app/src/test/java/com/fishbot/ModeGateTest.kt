@@ -45,6 +45,39 @@ class ModeGateTest {
     }
 
     @Test
+    fun aModeWithNoCounterIsHisToStart() {
+        // The autopilot's only rule was presence on screen, and the one unlimited mode is always
+        // present - so it became the mode the bot ran hardest. A manual cadence says otherwise.
+        assertEquals(
+            StopWhy.MANUAL_ONLY,
+            ModeGate.refuses(ModeGate.SOLO, windowOpen = true, cadence = ModeGate.MANUAL)
+        )
+        assertFalse(ModeGate.takesItOnItsOwn(ModeGate.SOLO, windowOpen = true, cadence = " Manual "))
+        assertFalse(StopWhy.MANUAL_ONLY.blamesTheEvent)
+        // A mode with no cadence at all keeps running exactly as it does today.
+        assertTrue(ModeGate.takesItOnItsOwn(ModeGate.SOLO, windowOpen = true))
+        assertTrue(ModeGate.takesItOnItsOwn(ModeGate.SOLO, windowOpen = true, cadence = ModeGate.AUTO))
+    }
+
+    @Test
+    fun aModeThatNeedsPeopleIsStillRefusedFirst() {
+        // The party rule comes before the cadence: a guild mode is a guild mode whether or not it is
+        // manual, and the reason he is given must be the one he can act on.
+        assertEquals(
+            StopWhy.NEEDS_GUILD,
+            ModeGate.refuses(ModeGate.GUILD, windowOpen = true, cadence = ModeGate.MANUAL)
+        )
+    }
+
+    @Test
+    fun aLossBearingModeSaysSo() {
+        assertTrue(ModeGate.lossBearing(ModeGate.LOSS))
+        assertTrue(ModeGate.lossBearing(" Loss "))
+        assertFalse(ModeGate.lossBearing(""))
+        assertFalse(ModeGate.lossBearing("time"))
+    }
+
+    @Test
     fun aModeOutsideItsWindowIsSkippedAndNotBlamed() {
         assertEquals(StopWhy.OUT_OF_WINDOW, ModeGate.refuses(ModeGate.SOLO, windowOpen = false))
         assertFalse(ModeGate.takesItOnItsOwn(ModeGate.SOLO, windowOpen = false))
