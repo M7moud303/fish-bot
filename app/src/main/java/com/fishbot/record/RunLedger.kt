@@ -222,13 +222,17 @@ object RunLedger {
      * On a cool phone this is 30 to 80ms; after ten minutes of play on a hot one it is 300 to 600ms, and a
      * press on a frame that old lands where the control used to be. Written per press rather than per
      * attempt, because it is the press that pays for it.
+     *
+     * The two numbers are named apart on purpose: [at] is the monotonic clock the press happened on, and
+     * frameAge is how old the picture was when it left. A bare "age" beside a timestamp read as the same
+     * number twice.
      */
-    fun pressAgeLine(at: Long, step: String, ageMs: Long): String =
-        "press=age at=$at step=${clean(step)} age=$ageMs"
+    fun pressAgeLine(at: Long, step: String, frameAgeMs: Long): String =
+        "press=age at=$at step=${clean(step)} frameAge=$frameAgeMs"
 
     /** Queues the frame age of one press. */
-    fun pressAge(context: Context, at: Long, step: String, ageMs: Long): Boolean =
-        append(context, pressAgeLine(at, step, ageMs))
+    fun pressAge(context: Context, at: Long, step: String, frameAgeMs: Long): Boolean =
+        append(context, pressAgeLine(at, step, frameAgeMs))
 
     /** Queues that line. Same queue and same file as every other. */
     fun pressElsewhere(

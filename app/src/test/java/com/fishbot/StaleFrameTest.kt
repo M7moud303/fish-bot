@@ -148,7 +148,7 @@ class StaleFrameTest {
         assertEquals("the press happened", 1, taps)
         val line = ledgerLines().firstOrNull { it.contains("press=age") }
         assertTrue("the press carries its frame age", line != null)
-        assertTrue("and the age is the measured one", line!!.contains("age=$FRESH"))
+        assertTrue("and the age is the measured one", line!!.contains("frameAge=$FRESH"))
         assertTrue("with the step it was for", line.contains("step=step-0"))
     }
 
