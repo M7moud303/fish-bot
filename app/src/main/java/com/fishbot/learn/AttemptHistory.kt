@@ -75,7 +75,21 @@ object AttemptHistory {
         val worstHit: Double,
         val bestMiss: Double,
         val medianHit: Double,
-        val lastThreshold: Double
+        val lastThreshold: Double,
+        /**
+         * The 90th percentile of how long this step's hits took to appear, in milliseconds, or 0 when
+         * there are no hits. The step's own measured time, not the flat budget it was taught with.
+         */
+        val p90Wait: Long = 0L,
+        /**
+         * Timeouts that came close to the step's own measured wait rather than to a picture that was
+         * not there: the app's budget was short, not the step's.
+         *
+         * Kept apart from [misses] on purpose. A late timeout is not evidence that the step stopped
+         * matching, so it may not raise a threshold, bench a row or argue for a re-teach - the same
+         * reason [unscored] is kept out of every judgement below.
+         */
+        val lateTimeouts: Int = 0
     ) {
         val total: Int get() = hits + misses + unscored
 
@@ -122,10 +136,19 @@ object AttemptHistory {
         text.lineSequence().mapNotNull { parse(it) }.toList()
 
     /** Folds a step's attempts into the summary a threshold is judged from. */
-    fun health(stepId: String, attempts: List<Attempt>): Health? {
+    fun health(stepId: String, attempts: List<Attempt>, budgetMs: Long = 0L): Health? {
         if (attempts.isEmpty()) return null
         val hits = attempts.filter { it.found && it.score != null }.map { it.score!! }.sorted()
         val misses = attempts.filter { it.missed && it.score != null }.map { it.score!! }
+        // How long the hits took to appear: the number the budget is argued from.
+        val waits = attempts.filter { it.found }.map { it.waitedMs }.sorted()
+        val p90 = if (waits.isEmpty()) 0L else waits[((waits.size * 9 + 9) / 10 - 1).coerceIn(0, waits.size - 1)]
+        // A timeout is late when it waited most of what this step is known to need, or most of the
+        // budget it ran with: either is evidence that the wait ran out, not that the picture was absent.
+        val lateFloor = listOf(p90 * 3 / 5, budgetMs * 3 / 5).filter { it > 0L }.minOrNull() ?: Long.MAX_VALUE
+        val late = attempts.count {
+            (it.outcome == "timeout" || it.outcome == "late") && it.waitedMs >= lateFloor
+        }
         return Health(
             stepId = stepId,
             hits = hits.size,
@@ -139,7 +162,9 @@ object AttemptHistory {
             worstHit = hits.firstOrNull() ?: 0.0,
             bestMiss = misses.maxOrNull() ?: 0.0,
             medianHit = if (hits.isEmpty()) 0.0 else hits[hits.size / 2],
-            lastThreshold = attempts.lastOrNull { it.threshold > 0.0 }?.threshold ?: 0.0
+            lastThreshold = attempts.lastOrNull { it.threshold > 0.0 }?.threshold ?: 0.0,
+            p90Wait = p90,
+            lateTimeouts = late
         )
     }
 

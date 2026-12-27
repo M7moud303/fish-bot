@@ -54,6 +54,15 @@ enum class StopWhy(
      * that the screen has not made. It says nothing about the event, so it blames nothing.
      */
     NOT_BACK("اللعبة مش رجعت لشاشة الوضع", "افتح الوضع بإيدك وشغّل تاني", false),
+    /**
+     * The step did not appear in the time it was given, and it had already been measured as slow.
+     *
+     * A timeout is the app's answer to "the picture is not there". When the step's own hits say the
+     * control takes a while to appear, a timeout is the app's answer to "the app did not wait long
+     * enough" - which is not the event's fault, and must not bench a row that was working. This is the
+     * second answer, and it is deliberately the only one of the two that does not blame the event.
+     */
+    STEP_SLOW("الخطوة بتظهر متأخرة", "سيب اللعبة تهدى — البوت وسّع وقتها", false),
     SAFETY_CEILING("وصلت سقف الأمان", "زوّد السقف من صفحة الوضع لو عايز أكتر", false),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),

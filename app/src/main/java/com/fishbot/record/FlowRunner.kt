@@ -387,6 +387,16 @@ class FlowRunner(
         return seen[seen.size / 2]
     }
 
+    /**
+     * The time this step is given to appear: its own measured budget when it has one, its taught
+     * timeout when it has not.
+     *
+     * One function so the two places that read it cannot drift, and so a step with no measured budget -
+     * which is every step taught before this existed - behaves exactly as it did.
+     */
+    private fun budgetOf(step: FlowStep): Long =
+        if (step.waitMs > 0L) step.waitMs else step.timeoutMs
+
     /** How long the run waits for the game to come back before it gives up on it. */
     private val suspendLimitMs = 180_000L
 
@@ -1294,7 +1304,7 @@ class FlowRunner(
 
         val image = step.image
         if (image == null) {
-            if (StepClock.expired(nowMs, stepStartedAt, step.timeoutMs)) advanceStep()
+            if (StepClock.expired(nowMs, stepStartedAt, budgetOf(step))) advanceStep()
             status = "${event.name} • ${step.id}"
             return
         }
@@ -1342,6 +1352,12 @@ class FlowRunner(
                 recordFor(event, step), match.score, firstTry = stepFrames <= 1
             )
             if (match.score > visitBest) visitBest = match.score
+            // Whether this is the first frame of this visit that found the step. The attempt line below
+            // is written only then: the TAP branch has two exits that return before tap() - the repeat
+            // gap and the gate's refusal - and on the next frame the same step matches again and used to
+            // write a second found line with a larger waited. That mixed first-match times with
+            // gate-delayed repeats in the same set, and the p90 the budget is argued from was worse for it.
+            val firstHit = !visitHit
             visitHit = true
             if (stepFrames <= 1) visitFirstTry = true
             onStepScore?.invoke(event.id, step.id, match.score)
@@ -1428,14 +1444,20 @@ class FlowRunner(
                 lastSeen = seen
                 marginalLooks = 0
             }
-            onAttempt?.invoke(
-                event.id, step.id, stepRetries + 1, match, step.threshold, StepClock.elapsed(nowMs, stepStartedAt),
-                // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
-                // tree did. A flow that only ever reads "scaled" is one that will miss at another
-                // resolution, and now the log says so instead of it being a coin flip.
-                if (lastRoute.isEmpty()) "found" else "found:$lastRoute",
-                stepFrames, howOf(step)
-            )
+            // Written once per visit, on the first frame that found it: a second found line from a
+            // later frame of the same visit carries a larger waited and turns the set the budget is
+            // argued from into a mix of first-match times and gate-delayed repeats.
+            if (firstHit) {
+                onAttempt?.invoke(
+                    event.id, step.id, stepRetries + 1, match, step.threshold,
+                    StepClock.elapsed(nowMs, stepStartedAt),
+                    // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
+                    // tree did. A flow that only ever reads "scaled" is one that will miss at another
+                    // resolution, and now the log says so instead of it being a coin flip.
+                    if (lastRoute.isEmpty()) "found" else "found:$lastRoute",
+                    stepFrames, howOf(step)
+                )
+            }
             // Where the finger goes: his own spot inside the button when the step carries one, and a
             // little noise around it, so a press is not the same pixel to the float on every run.
             val (x, y) = TouchPoint.inside(match, step, screenScale)
@@ -1673,11 +1695,15 @@ class FlowRunner(
         // without two agreeing looks first.
         lastSeen = null
         marginalLooks = 0
-        if (StepClock.expired(nowMs, stepStartedAt, step.timeoutMs)) {
+        if (StepClock.expired(nowMs, stepStartedAt, budgetOf(step))) {
             // Before blaming the step: did it even get a fair look? Fewer looks than a step needs, or a
             // median gap between frames that the app cannot work with, means the phone was not keeping up -
             // and STEP_TIMEOUT would bench a row that was working and send him to re-teach a step that is
             // fine.
+            // Did this step run out of a budget that its own hits say was too short? Then the app is the
+            // one that was wrong, not the event, and STEP_TIMEOUT would bench a row that works.
+            val waited = StepClock.elapsed(nowMs, stepStartedAt)
+            val lateTimeout = budgetOf(step) > 0L && waited >= budgetOf(step) * 3 / 5
             if (stepFrames < minLooksBeforeBlame || medianGapMs() > slowGapMs) {
                 log(
                     "الخطوة ${step.id} أخدت $stepFrames لقطة بس، والفريمات كل " +
@@ -1738,6 +1764,9 @@ class FlowRunner(
                         when {
                             probeFailed -> "unmeasured"
                             TemplateMatcher.lastRefusal == TemplateMatcher.COLOUR_REFUSAL -> "rejected:colour"
+                            // Late is not the picture being absent: the step is known to take this long,
+                            // and its budget ran out while it was still on its way.
+                            lateTimeout -> "late"
                             else -> "timeout"
                         },
                         stepFrames, howOf(step)
@@ -1799,7 +1828,7 @@ class FlowRunner(
                     return
                 }
                 StepFallback.STOP -> {
-                    failEvent(StopWhy.STEP_TIMEOUT)
+                    failEvent(if (lateTimeout) StopWhy.STEP_SLOW else StopWhy.STEP_TIMEOUT)
                     return
                 }
             }

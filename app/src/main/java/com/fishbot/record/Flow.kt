@@ -52,6 +52,17 @@ data class FlowStep(
      */
     val waitedMs: Int = 0,
     /**
+     * The budget this step gets to appear, in milliseconds, or 0 to use [timeoutMs].
+     *
+     * Every step used to get a flat fifteen seconds, written at teach time and never argued with. That is
+     * a guess about the game, and a game update that adds a loading animation - or a phone running hot -
+     * turns every step into «الخطوة مش ظهرت في وقتها», calls noteFailure, and benches a working event
+     * whose picture is fine. This is the step's own budget: grown from what its hits actually measured,
+     * inside SelfTuning's bounds, and 0 on every step that has not earned a different one, so a step
+     * taught before this runs exactly as it did.
+     */
+    val waitMs: Long = 0L,
+    /**
      * How many times the block this step opens is to be run, or 0 when the step opens no block.
      *
      * A beaten stage is not re-fought tap by tap: it is swept in two taps, so a taught path needs a
@@ -316,6 +327,9 @@ object FlowLoader {
             // How long he waited before this step's press. Bounded so a teach that recorded an idle
             // afternoon cannot make a step wait a minute before it even starts looking.
             waitedMs = step.optInt("waitedMs", 0).coerceIn(0, 60_000),
+            // Bounded like every other number read from a file: a budget of an hour is a typo, not a
+            // decision, and 0 keeps the step on its taught timeout.
+            waitMs = step.optLong("waitMs", 0L).coerceIn(0L, 120_000L),
             stable = step.optDouble("stable", 0.0).toFloat(),
             // The block a sweep runs again. Read here as well as in the row's own reader, so a path
             // loaded from the flow file and one loaded from a row mean the same thing.
