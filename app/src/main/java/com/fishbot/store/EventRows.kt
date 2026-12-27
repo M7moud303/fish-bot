@@ -838,22 +838,34 @@ object EventRows {
      * Records one look at one step: what it scored, whether it was found, and whether it was found
      * on the first frame it was looked at.
      *
-     * One call is one visit to that step, not one frame. The engine passes the best score it got
-     * during the visit; a step that was never scored passes -1. Bounded: the last
-     * [MAX_RECORDED_SCORES] scores are kept and nothing else, because this is written into the row
-     * on every attempt.
+     * One call is one visit to that step, not one frame. Bounded: the last [MAX_RECORDED_SCORES]
+     * scores are kept and nothing else, because this is written into the row on every attempt.
+     *
+     * What counts as evidence is not decided here. [AdaptiveThreshold.fold] and
+     * [AdaptiveThreshold.foldMiss] decide it, and they are the same two functions the runner judges a
+     * step by - one implementation, so the number that decides whether a press is allowed cannot
+     * drift from the number that is written down. This used to append whatever the engine passed,
+     * including the -1 of a visit that never scored and the best placement of a whole-screen search
+     * on a screen that was not this step's: five 0.90 hits beside five such visits made a median of
+     * -0.05 and put a step that fails half its looks on the 0.70 floor.
+     *
+     * [score] is null (or negative, which is the engine's "nothing") for a visit that was never
+     * scored: the attempt is counted and no evidence is added. [atTaughtPosition] says whether a
+     * miss's best placement was where the step was taught; a miss away from there is the app looking
+     * at something that is not this step, and it never moves the bar.
      */
     fun recordStepAttempt(
         context: Context,
         rowId: String,
         kind: String,
         stepId: String,
-        score: Double,
+        score: Double?,
         hit: Boolean,
         firstTry: Boolean,
+        atTaughtPosition: Boolean = false,
         accountId: String = AccountStore.active(context)
     ): Boolean {
-        val value = if (score.isNaN()) -1.0 else score.coerceIn(-1.0, 1.0)
+        val evidence = score?.takeIf { !it.isNaN() && it >= 0.0 }?.coerceAtMost(1.0)
         var found = false
         val written = change(context, rowId, accountId, create = false) { doc ->
             val side = doc.optJSONArray(kind) ?: return@change
@@ -862,22 +874,26 @@ object EventRows {
                 if (o.optString("id") != stepId) continue
                 found = true
                 val old = recordOf(o)
-                val scores = (old.scores + value).takeLast(MAX_RECORDED_SCORES)
-                o.put(
-                    "record",
-                    JSONObject()
-                        .put("attempts", old.attempts + 1)
-                        .put("hits", old.hits + if (hit) 1 else 0)
-                        .put("firstTry", old.firstTryHits + if (hit && firstTry) 1 else 0)
-                        .put("best", maxOf(old.bestScore, value))
-                        .put("scores", JSONArray().also { a -> scores.forEach { a.put(it) } })
-                )
+                val folded = if (hit) {
+                    AdaptiveThreshold.fold(old, evidence, firstTry)
+                } else {
+                    AdaptiveThreshold.foldMiss(old, evidence, atTaughtPosition)
+                }
+                o.put("record", recordJson(folded))
                 doc.put("updatedAt", System.currentTimeMillis())
                 return@change
             }
         }
         return written && found
     }
+
+    /** One step's record as the row stores it, in the words [recordOf] reads back. */
+    private fun recordJson(record: StepRecord): JSONObject = JSONObject()
+        .put("attempts", record.attempts)
+        .put("hits", record.hits)
+        .put("firstTry", record.firstTryHits)
+        .put("best", record.bestScore)
+        .put("scores", JSONArray().also { array -> record.scores.forEach { array.put(it) } })
 
     /** One step's record, or null when it has never been looked at. */
     fun stepRecord(
@@ -907,7 +923,14 @@ object EventRows {
         val scores = r.optJSONArray("scores")
         val list = ArrayList<Double>(scores?.length() ?: 0)
         if (scores != null) {
-            for (i in 0 until scores.length()) list.add(scores.optDouble(i, -1.0))
+            for (i in 0 until scores.length()) {
+                val value = scores.optDouble(i, -1.0)
+                // A score below zero is not a score. Older builds wrote -1 into the list for a visit
+                // that never scored, and a sentinel like that in the evidence is exactly what drags a
+                // median down: it is dropped here, so a legacy record heals on its next write instead
+                // of carrying the sentinel for ever.
+                if (value >= 0.0) list.add(value)
+            }
         }
         return StepRecord(
             attempts = r.optInt("attempts", 0).coerceAtLeast(0),
