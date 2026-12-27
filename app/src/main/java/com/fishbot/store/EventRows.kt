@@ -94,9 +94,16 @@ data class EventRow(
     val autoPathEvent: FlowEvent?
         get() = if (!autoPlay) null else forcedPathEvent
 
-    /** The way in, whether or not the row is switched on: used when he picks the row himself. */
+    /**
+     * The way in, whether or not the row is switched on: used when he picks the row himself.
+     *
+     * The entry is the first step with a picture, not simply the first step: a press that came
+     * before the first frame has no screen to look for, and the runner passes over it - so the
+     * event is recognised by the first screen the bot can actually see, which is what it did when
+     * such a press used to be dropped instead of kept.
+     */
     val forcedPathEvent: FlowEvent?
-        get() = path.firstOrNull()?.image?.let { entry ->
+        get() = path.firstOrNull { !it.image.isNullOrBlank() }?.image?.let { entry ->
             FlowEvent(
                 id = "rowpath:$id",
                 name = "المسار إلى $name",
@@ -111,9 +118,9 @@ data class EventRow(
     val autoPlayEvent: FlowEvent?
         get() = if (!autoPlay) null else forcedPlayEvent
 
-    /** The steps inside, whether or not the row is switched on. */
+    /** The steps inside, whether or not the row is switched on. See [forcedPathEvent] for the entry. */
     val forcedPlayEvent: FlowEvent?
-        get() = play.firstOrNull()?.image?.let { entry ->
+        get() = play.firstOrNull { !it.image.isNullOrBlank() }?.image?.let { entry ->
             FlowEvent(
                 id = "rowplay:$id",
                 name = "جوه $name",
@@ -442,6 +449,8 @@ object EventRows {
             o.remove("fragile")
             o.remove("anchor")
             o.remove("seen")
+            // A repaired step is a step with a picture again, whatever it was before.
+            o.remove("draft")
             doc.put("updatedAt", System.currentTimeMillis())
         }
         if (!changed) {
@@ -534,33 +543,55 @@ object EventRows {
         val array = JSONArray()
         var written = 0
         for ((i, step) in steps.withIndex()) {
-            val crop = step.crop ?: continue
-            val file = File(images, "row-$rowId-$kind-$i.png")
-            try {
-                FileOutputStream(file).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            } catch (e: Exception) {
-                continue
+            val crop = step.crop
+            var image = ""
+            var maskPath = ""
+            if (crop != null) {
+                val file = File(images, "row-$rowId-$kind-$i.png")
+                try {
+                    FileOutputStream(file).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    image = file.absolutePath
+                } catch (e: Exception) {
+                    // A picture that cannot be written leaves a step pointing at a file that is not
+                    // there, so this press is dropped rather than stored broken.
+                    continue
+                }
+                // The mask the matcher must ignore, beside the picture and never inside it.
+                val mask = step.mask
+                if (mask != null) {
+                    val maskFile = File(images, "row-$rowId-$kind-$i.mask.png")
+                    val ok = runCatching {
+                        FileOutputStream(maskFile).use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    }.isSuccess
+                    if (ok) maskPath = maskFile.absolutePath
+                }
+                written++
             }
-            // The mask the matcher must ignore, beside the picture and never inside it.
-            val maskFile = File(images, "row-$rowId-$kind-$i.mask.png")
-            val mask = step.mask
-            if (mask != null) {
-                runCatching { FileOutputStream(maskFile).use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) } }
-            }
-            written++
             val fresh = JSONObject()
                 .put("id", "$kind-$i")
-                .put("image", file.absolutePath)
+                // Empty when capture was refused for that press. The press is kept rather than
+                // dropped: the runner already passes over a step it cannot see, so dropping it
+                // gained nothing except a path that looked complete and a step count that did not
+                // match what he pressed - and a step with no picture is now the one he repairs in
+                // one press, from the row, without re-teaching the event.
+                .put("image", image)
+                .put("draft", crop == null)
                 // The last step keeps its real action. It used to be written as "finished",
                 // which the runner reads as «seen it, end the event» with no tap - so the last
                 // thing he pressed was never pressed by the bot.
                 .put("action", "tap")
                 .put("repeat", step.taps > 1)
                 .put("timeoutMs", 15000)
-                .put("fallback", "retry")
+                // A step that cannot be seen must not stop the run it is part of: the loader already
+                // understands "skip", so that is what an empty step is written as.
+                .put("fallback", if (crop == null) "skip" else "retry")
                 .put("stable", step.stable.toDouble())
-                .put("fragile", step.fragile)
-                .put("anchor", step.anchorNote)
+                .put("fragile", crop == null || step.fragile)
+                .put(
+                    "anchor",
+                    if (crop == null && step.anchorNote.isBlank()) "مفيش صورة للخطوة — بدّلها"
+                    else step.anchorNote
+                )
                 // Where he pressed, and how well the crop found itself on its own frame: the
                 // position is what a later run can check a tap against, and the proof is what
                 // separates a bad teach from a screen that changed.
@@ -577,12 +608,15 @@ object EventRows {
                 .put("fh", step.frameH)
                 .put("proof", step.proofScore)
                 .put("proofRunnerUp", step.proofRunnerUp)
-                .put("mask", if (mask != null) maskFile.absolutePath else "")
+                .put("mask", maskPath)
             // What he set on this step last time survives the re-teach: the recording says what the
             // picture is, not whether the step is required or how it has held up on a real screen.
             carried["$kind-$i"]?.let { old ->
                 for (key in CARRIED_KEYS) if (old.has(key)) fresh.put(key, old.get(key))
             }
+            // Whatever the old step in this slot said, a step with no picture is optional: there is
+            // nothing for the bot to look for, so it can only be passed over.
+            if (crop == null) fresh.put("fallback", "skip")
             array.put(fresh)
         }
         if (written == 0) return false
