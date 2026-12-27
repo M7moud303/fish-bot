@@ -105,12 +105,17 @@ class EventDetailPage(
             }
         }
 
+        column.setPadding(0, 0, 0, dp(PILL_DP + PILL_GAP_DP + com.fishbot.ui.PageBands.FOOT_DP))
         scroll.addView(column)
         // The list ends above the pill instead of running under it: the scroll's own bottom edge is
         // the pill's height plus its margin and a gap, so no row is ever hidden under the control.
+        // «البار اللي تحت الكارت ده لازم يمشي»: the list used to stop at the top of the fog, so the
+        // third row was cut by a hard line. The scroll now runs to the screen's edge and the rows
+        // dissolve into the fog, the way they do on the events page; the column carries the room
+        // the pill needs, so the last step can still be scrolled clear of it.
         view.addView(scroll, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ).apply { bottomMargin = dp(PILL_DP + PILL_GAP_DP + 12) })
+        ))
 
         // The title is the shell's, in the frosted band. The line under it belongs to the page.
         // «شغل الحدث»: the one action, pinned, gold, with the same pool of light the events page's
