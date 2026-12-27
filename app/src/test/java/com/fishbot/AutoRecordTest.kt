@@ -134,11 +134,19 @@ class AutoRecordTest {
     }
 
     @Test
-    fun theProfileNamesTheGameAndLearningNeverOverridesIt() {
+    fun theProfileNamesTheGameUntilHeTeachesAndThenWhatHeTaughtWins() {
         GameProfiles.load(context)
-        // The profile carries the game, so a fresh install already knows when to record.
+        // The profile carries a game, so a fresh install already knows when to record: that is the
+        // fallback for the very first run, before anything has been learned.
         assertEquals("com.igg.castleclash", AutoRecord.gamePackage(context))
+        // What is actually in front when he starts a teach is the only evidence there is, and it
+        // wins. He plays the Arabic build, whose package is not the one the profile names, and with
+        // the profile as an override auto-record could never fire on his phone.
         AutoRecord.learnGamePackage(context, "com.other.thing")
-        assertEquals("com.igg.castleclash", AutoRecord.gamePackage(context))
+        assertEquals("com.other.thing", AutoRecord.gamePackage(context))
+        // One game package at a time: a later sighting does not move it, so a stray app coming to
+        // the front mid-teach cannot take the game's place.
+        AutoRecord.learnGamePackage(context, "com.igg.castleclash")
+        assertEquals("com.other.thing", AutoRecord.gamePackage(context))
     }
 }
