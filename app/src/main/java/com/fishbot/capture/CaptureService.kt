@@ -886,6 +886,10 @@ class CaptureService : Service() {
     }
 
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
+        // The moment the frame arrived. Everything below - decoding, diffing, the search - happens after
+        // it, and the runner needs the difference: a press on a frame that is a third of a second old lands
+        // where the control used to be.
+        val frameAt = SystemClock.elapsedRealtime()
         LiveStatus.onFrameSeen()
         // Both capture paths feed the recorder, so both must count. Counting only the accessibility
         // screenshots made "no frames arrived" possible on a session that had frames all along.
@@ -974,9 +978,9 @@ class CaptureService : Service() {
             }
             if (awaySaid) awaySaid = false
             if (ModeRun.pending() != null || ModeRun.running != null) {
-                runMode(bmp, now)
+                runMode(bmp, now, frameAt)
             } else {
-                runFlow(bmp, now)
+                runFlow(bmp, now, frameAt)
             }
         } catch (e: Throwable) {
             // Throwable, not Exception: an OutOfMemoryError from a full-resolution copy used to
@@ -1022,7 +1026,7 @@ class CaptureService : Service() {
      * Walks the active profile's event flow on each processed frame. Everything game-specific lives
      * in the profile; this only supplies the frame, the real screen scale and the tap bridge.
      */
-    private fun runFlow(bmp: Bitmap, now: Long) {
+    private fun runFlow(bmp: Bitmap, now: Long, frameAt: Long) {
         if (!config.autopilot && !autopilotEnabled) {
             TapGate.close("الأوتوبايلوت مقفول")
             return
@@ -1226,7 +1230,7 @@ class CaptureService : Service() {
             } else {
                 service.tap(x, y)
             }
-        }, { stopSelf() })
+        }, { stopSelf() }, frameAt)
         flowStatus = runner.status
     }
 
@@ -1235,7 +1239,7 @@ class CaptureService : Service() {
      * steps inside it. Every tap goes through the same gate and the same watchdogs as the autopilot,
      * and an unconfirmed account still stops everything before the first step.
      */
-    private fun runMode(bmp: Bitmap, now: Long) {
+    private fun runMode(bmp: Bitmap, now: Long, frameAt: Long) {
         // A farm owns the loop from its first run to its stop: the mode's path is walked once, and
         // every round after that is the taught play sequence again, not a second trip through the
         // path. Handing the frame over here is what keeps runMode's single-pass body untouched.
@@ -1301,7 +1305,7 @@ class CaptureService : Service() {
         // stale width makes every tap and the ticket guard use the wrong scale.
         flowScreenWidth = screenSizeCached().first
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
-        runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {})
+        runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {}, frameAt)
         flowStatus = runner.status
         ModeRun.report(runner.status)
     }

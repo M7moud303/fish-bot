@@ -216,6 +216,20 @@ object RunLedger {
     const val BOUNDARY_END = "end"
     const val BOUNDARY_KILLED = "killed"
 
+    /**
+     * How old the frame was when the press left, in milliseconds.
+     *
+     * On a cool phone this is 30 to 80ms; after ten minutes of play on a hot one it is 300 to 600ms, and a
+     * press on a frame that old lands where the control used to be. Written per press rather than per
+     * attempt, because it is the press that pays for it.
+     */
+    fun pressAgeLine(at: Long, step: String, ageMs: Long): String =
+        "press=age at=$at step=${clean(step)} age=$ageMs"
+
+    /** Queues the frame age of one press. */
+    fun pressAge(context: Context, at: Long, step: String, ageMs: Long): Boolean =
+        append(context, pressAgeLine(at, step, ageMs))
+
     /** Queues that line. Same queue and same file as every other. */
     fun pressElsewhere(
         context: Context,

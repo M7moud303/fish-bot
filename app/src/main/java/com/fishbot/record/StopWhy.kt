@@ -72,6 +72,16 @@ enum class StopWhy(
      * that was busy, which is why this stop is its own reason rather than a timeout.
      */
     SCREEN_NEVER_ANSWERED("الشاشة مردّتش على الدوسة", "جرّب تاني — الشاشة كانت مش بتستجيب", false),
+    /**
+     * The app is not keeping up with the screen: the frames arrived too slowly, or the step got too few
+     * looks before its clock ran out.
+     *
+     * A hot phone takes a frame, spends a third of a second searching it, and presses on a screen that has
+     * already moved. The step then times out - and STEP_TIMEOUT blames the event, so three of those bench a
+     * row that was working and tell him to re-teach a step that is fine. This reason says what is actually
+     * wrong, and it does not bench anything.
+     */
+    SLOW_DEVICE("التطبيق مش لاحق الشاشة", "اقفل تطبيقات تانية أو سيب الموبايل يبرد وجرّب تاني", false),
     RUN_CUT_OFF("التشغيل اتقطع", "شغّله تاني لو عايز تكمّل", false),
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),
     NEEDS_GUILD("المود ده محتاج جيلد", "افتحه من الجيلد لو عايز — البوت مش بيدخل مود جيلد لوحده", false),

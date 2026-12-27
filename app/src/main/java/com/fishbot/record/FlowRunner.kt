@@ -359,6 +359,34 @@ class FlowRunner(
      */
     private val frameGapMs = 1_500L
 
+    /**
+     * How old a frame may be when a press leaves, in milliseconds.
+     *
+     * The frame is taken, then searched, then pressed on: on a cool phone that is 30 to 80ms and the press
+     * lands where the control is. On a hot one the search alone is 200 to 400ms, so this is the line
+     * between "the picture is there" and "the picture was there".
+     */
+    private val frameBudgetMs = 250L
+
+    /** How many looks a step needs before its failure can be blamed on the step rather than the phone. */
+    private val minLooksBeforeBlame = 3
+
+    /** The median gap between frames above which the app is not keeping up with the screen. */
+    private val slowGapMs = 600L
+
+    /** The last few frame gaps, for the median the timeout blame is read from. */
+    private val gaps = LongArray(8)
+    private var gapCount = 0
+    private var gapNext = 0
+
+    /** The middle of the recent frame gaps: one slow frame is a hiccup, a slow median is the phone. */
+    private fun medianGapMs(): Long {
+        if (gapCount == 0) return 0L
+        val seen = gaps.copyOf(gapCount)
+        seen.sort()
+        return seen[seen.size / 2]
+    }
+
     /** How long the run waits for the game to come back before it gives up on it. */
     private val suspendLimitMs = 180_000L
 
@@ -565,6 +593,11 @@ class FlowRunner(
         // The screen it came back to is not known yet: the next looks read it before any of them is
         // acted on.
         resyncUntil = nowMs + resyncMs
+        // The minutes the world was away are not the phone being slow: the gap that closes here is the
+        // pause itself, and letting it into the median would make the first timeout after a resume
+        // blame the device for his own time away.
+        gapCount = 0
+        gapNext = 0
         // And the next scan must run whatever the screen looks like: the sample taken before he left can
         // match a screen the run has not actually seen since, so it is thrown away here rather than
         // trusted. This is the one case where "nothing changed" is not a reason to skip.
@@ -1047,7 +1080,13 @@ class FlowRunner(
         PopupGate.reset()
     }
 
-    fun onFrame(screen: Bitmap, nowMs: Long, tap: (Float, Float) -> Boolean, stop: () -> Unit) {
+    fun onFrame(
+        screen: Bitmap,
+        nowMs: Long,
+        tap: (Float, Float) -> Boolean,
+        stop: () -> Unit,
+        frameAtMs: Long = 0L
+    ) {
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
         stopFn = stop
@@ -1055,6 +1094,11 @@ class FlowRunner(
         // any decision, so a wait inside one phase is not read as a late frame later.
         val gapMs = if (lastFrameMs == 0L) 0L else nowMs - lastFrameMs
         lastFrameMs = nowMs
+        if (gapMs > 0L) {
+            gaps[gapNext] = gapMs
+            gapNext = (gapNext + 1) % gaps.size
+            if (gapCount < gaps.size) gapCount++
+        }
         // Kept for the popup gate, which needs the screen's own size to know what "small" means.
         lastScreenWidth = screen.width
         lastScreenHeight = screen.height
@@ -1285,6 +1329,24 @@ class FlowRunner(
             // clock across the pause, so nothing is lost by not pressing on the first frames - and a
             // press on the frame the game is still drawing is exactly how a call turned into a wrong
             // tap. Read, recorded, not pressed.
+            // A frame that is already old is a press aimed where the control used to be. On a hot phone the
+            // search alone is 200 to 400ms, so the frame in hand can be a third of a second stale - and a
+            // press on a moving target or a timed screen then lands wrong, times out, and blames the event
+            // for the phone being busy. The frame is skipped instead, and the next one gets the press.
+            if (step.action == StepAction.TAP && !monitorOnly && frameAtMs > 0L) {
+                val age = nowMs - frameAtMs
+                if (age > frameBudgetMs) {
+                    lastSeen = null
+                    marginalLooks = 0
+                    onAttempt?.invoke(
+                        event.id, step.id, stepRetries + 1, match, step.threshold,
+                        StepClock.elapsed(nowMs, stepStartedAt), "skipped-late",
+                        stepFrames, howOf(step)
+                    )
+                    status = "${event.name} • ${step.id} (الفريم قديم — بستنى واحد جديد)"
+                    return
+                }
+            }
             if (nowMs < resyncUntil && step.action == StepAction.TAP && !monitorOnly) {
                 onAttempt?.invoke(
                     event.id, step.id, stepRetries + 1, match, step.threshold,
@@ -1549,6 +1611,9 @@ class FlowRunner(
                         status = "${event.name} • ${step.id} (مستني)"
                         return
                     }
+                    if (frameAtMs > 0L) {
+                        RunLedger.pressAge(context, nowMs, step.id, nowMs - frameAtMs)
+                    }
                     if (tap(x, y)) {
                         presses++
                         lastTapAt = nowMs
@@ -1583,6 +1648,18 @@ class FlowRunner(
         lastSeen = null
         marginalLooks = 0
         if (StepClock.expired(nowMs, stepStartedAt, step.timeoutMs)) {
+            // Before blaming the step: did it even get a fair look? Fewer looks than a step needs, or a
+            // median gap between frames that the app cannot work with, means the phone was not keeping up -
+            // and STEP_TIMEOUT would bench a row that was working and send him to re-teach a step that is
+            // fine.
+            if (stepFrames < minLooksBeforeBlame || medianGapMs() > slowGapMs) {
+                log(
+                    "الخطوة ${step.id} أخدت $stepFrames لقطة بس، والفريمات كل " +
+                        "${medianGapMs()} ms — ده الموبايل مش الخطوة"
+                )
+                abort(StopWhy.SLOW_DEVICE)
+                return
+            }
             // A step that never matched is an attempt without a hit: the threshold rule reads attempts
             // as well as hits, and a step that only ever misses must never have its bar lowered.
             stepRecords[step.id] = AdaptiveThreshold.fold(recordFor(event, step), null, firstTry = false)
