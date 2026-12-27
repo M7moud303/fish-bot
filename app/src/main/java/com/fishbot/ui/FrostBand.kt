@@ -464,6 +464,10 @@ object PageBands {
                 // the same point instead of drifting sideways as it narrows.
                 title.pivotX = title.width / 2f
             }
+            // The plate arrives with the climb and only with it: at rest the name is in the page and
+            // gets nothing behind it, so a page nobody has scrolled looks exactly as it did.
+            val plate = (t * 255f).toInt().coerceIn(0, 255)
+            if (title.background?.alpha != plate) title.background?.alpha = plate
         }
         place(scroll?.scrollY ?: 0)
         // The same scroll the band photographs: one listener, so the title collapsing and the band
@@ -482,16 +486,42 @@ object PageBands {
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = android.view.Gravity.CENTER
         setShadowLayer(20f, 0f, 0f, 0xE6000000.toInt())
-        // The name can never reach the way back: the chevron is a 44dp circle 24dp down, and a long
-        // name centred on the bar would run under it once it has climbed to the top.
-        setPadding((76 * context.resources.displayMetrics.density).toInt(), 0,
-            (76 * context.resources.displayMetrics.density).toInt(), 0)
+        // The name can never reach the way back: the chevron is a 44dp circle at the top right, and
+        // a long name centred on the bar would run under it once it has climbed. The view is sized
+        // to its text now - the plate below has to be the words and nothing else - so the clearance
+        // is a max width rather than side padding.
+        val d = context.resources.displayMetrics.density
+        val clear = (76 * d).toInt()
+        maxWidth = (context.resources.displayMetrics.widthPixels - clear * 2).coerceAtLeast((120 * d).toInt())
+        setPadding((18 * d).toInt(), (4 * d).toInt(), (18 * d).toInt(), (4 * d).toInt())
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        // The plate: a capsule of the fog's own darkness behind the words, so what scrolls under the
+        // name cannot read through them.
+        //
+        // It is invisible at rest - the name is in the page there, over the page's own background,
+        // and a plate would be a box around a title that needs none - and it fades in with the
+        // climb, reaching full strength only once the name is on the bar. The alpha is set by
+        // pinTitle on every scroll event; the shape is built once here.
+        background = android.graphics.drawable.GradientDrawable().apply {
+            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+            cornerRadius = 999f
+            setColor(PLATE)
+            alpha = 0
+        }
         layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
-            gravity = android.view.Gravity.TOP
+            gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
             topMargin = restTopPx(context)
         }
     }
+
+    /**
+     * The plate's own darkness, and it is not a new number.
+     *
+     * It is the fog's 30% scrim, the same value the bands are built from: a surface that carries
+     * white words over a moving list is the problem the scrim already solves, and a second answer to
+     * it would be a second material.
+     */
+    private const val PLATE = SCRIM
 }
