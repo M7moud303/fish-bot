@@ -2606,7 +2606,18 @@ class HomeActivity : Activity(), PageHost {
             }
         )
         // «الحساب» lives in this card now, next to the accessibility row it belongs with: they are
-        // the same kind of thing - what is missing before anything can run.
+        // the same kind of thing - what is missing before anything can run. Battery optimisation is
+        // the third of those: it is what stops a foreground service in the middle of a run, and the
+        // start gate refuses on it, so the row that carries its state is next to the others.
+        val batteryFree = ignoresBatteryOptimizations()
+        card.addView(
+            action(
+                "توفير الطاقة",
+                if (batteryFree) "مفتوح — النظام سايب البوت يشتغل" else "مقفول — دوس تفتحه"
+            ) {
+                android.widget.Toast.makeText(this, askIgnoreBattery(), android.widget.Toast.LENGTH_LONG).show()
+            }
+        )
         preconditions()?.let { card.addView(it) }
         return card
     }
@@ -3950,7 +3961,48 @@ class HomeActivity : Activity(), PageHost {
             }
             SafetyGuard.exitSafeMode(this)
         }
+        // A foreground service is what keeps a run alive while the game is in front, and a
+        // battery-optimised app is the case where the system stops it anyway - the run then dies
+        // half way with nothing said. It is a gate and not a warning for the same reason the others
+        // are: a run that cannot survive to the end is not one worth starting. The press that fixes
+        // it is the same press that was refused, and the row in متقدم carries the state.
+        if (!ignoresBatteryOptimizations()) {
+            Say.refuse(this, "توفير الطاقة بيوقف البوت في نص التشغيل. " + askIgnoreBattery())
+            return false
+        }
         return true
+    }
+
+    /** Whether the system has been told to leave this app alone in the background. */
+    private fun ignoresBatteryOptimizations(): Boolean = try {
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        pm == null || pm.isIgnoringBatteryOptimizations(packageName)
+    } catch (_: Throwable) {
+        true
+    }
+
+    /**
+     * The screen that lets the app keep running, in one tap, with a sentence naming the one that
+     * actually opened.
+     *
+     * The direct request is what he needs - it asks about this app, not about a list of every app on
+     * the phone. It throws on a build that has not declared the request permission, so the list is
+     * the fallback, and the third sentence is the honest one when neither opens.
+     */
+    private fun askIgnoreBattery(): String {
+        val direct = Intent(
+            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            android.net.Uri.parse("package:$packageName")
+        )
+        if (runCatching { startActivity(direct) }.isSuccess) {
+            return "فتحت صفحة توفير الطاقة — دوس «مش محسّن» وارجع"
+        }
+        val list = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        return if (runCatching { startActivity(list) }.isSuccess) {
+            "فتحت قائمة توفير الطاقة — دور على BOT_303 واختار «مش محسّن»"
+        } else {
+            "مقدرتش أفتح توفير الطاقة — من إعدادات النظام: البطارية ← توفير الطاقة"
+        }
     }
 
     private fun requestProjection() {
