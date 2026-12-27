@@ -791,8 +791,10 @@ class ShotWindowTest {
             // Robolectric does not lay the child out at its content height, so the scroll went
             // nowhere. Measure the column unconstrained, then scroll by what is actually below.
             val child = sv.getChildAt(0)
-            // The scroll's own content width, not the screen's: measuring at the full width made the
-            // column wider than its viewport and shifted every row's labels in the frame.
+            // ALWAYS measure a scroll's child at the scroll's content width, never the screen's.
+            // Measuring at the screen width made the column 44px wider than its viewport, and every
+            // RTL row laid out clipped to its first letter («ح» instead of «حدث 1»). A harness that
+            // lies about width lies about every RTL row in the project.
             val contentWidth = (sv.width - sv.paddingLeft - sv.paddingRight).coerceAtLeast(1)
             child.measure(
                 View.MeasureSpec.makeMeasureSpec(contentWidth, View.MeasureSpec.EXACTLY),
