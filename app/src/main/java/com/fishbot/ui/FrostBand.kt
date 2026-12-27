@@ -474,7 +474,9 @@ object PageBands {
         val d = context.resources.displayMetrics.density
         // Centred in the fog: half the fog above the name and half below it. It used to sit below
         // the band, in the page, which is what put it on top of the first row with nothing behind it.
-        return FloatingBack.statusBarInset(context) + (((TOP_DP - TITLE_LINE_DP) / 2f) * d).toInt()
+        // A third of the fog, not half: the name sits higher with two thirds of the ramp below it,
+        // still centred across the screen. He asked for exactly this after seeing the half version.
+        return FloatingBack.statusBarInset(context) + (29 * d).toInt()
     }
 
     /**
