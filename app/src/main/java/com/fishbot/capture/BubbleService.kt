@@ -372,6 +372,20 @@ class BubbleService : Service() {
         } catch (e: Exception) {
             return
         }
+        // The panel goes back on top, and this is the whole point of the line: both windows are
+        // TYPE_APPLICATION_OVERLAY, and of two windows of the same type the one added later is
+        // drawn above. The dim is added after the panel, so without this it covered the panel -
+        // the rows sat under a 25% wash and every tap on إيقاف، سجل، صورة الآن hit the dim and
+        // closed the panel instead of doing anything. Re-adding the panel with the same params
+        // makes it the newer window, which puts it back over its own dim.
+        panel?.let { pv ->
+            panelParams?.let { pp ->
+                runCatching {
+                    wm.removeView(pv)
+                    wm.addView(pv, pp)
+                }
+            }
+        }
         handler.postDelayed(scrimTimeout, SCRIM_MAX_MS)
     }
 
@@ -412,6 +426,9 @@ class BubbleService : Service() {
         try {
             wm.addView(p, pp)
         } catch (e: Exception) {
+            // A panel that could not be added takes its dim with it: the old return left a scrim
+            // over the game with nothing behind it.
+            collapsePanel()
             return
         }
         // The numbers the window really gets, so they can be read back instead of guessed.

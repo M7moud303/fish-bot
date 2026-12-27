@@ -71,6 +71,8 @@ class GalleryPage(private val host: PageHost) :
     private val selected = LinkedHashSet<android.net.Uri>()
     private var pendingDeleteFrames: List<Frame> = emptyList()
     private var retryDeleteAfterApproval = false
+    /** One ask per page: a refused permission is not a prompt on every open. */
+    private var migrationAsked = false
 
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
@@ -320,7 +322,8 @@ class GalleryPage(private val host: PageHost) :
         // a second one in the opposite corner. One place, one button - the shell's.
         btnBack.visibility = android.view.View.GONE
         val systemChip = findViewById<TextView>(R.id.btnSystemGallery)
-        systemChip.setOnClickListener { FrameStore.openInSystemGallery(host.activity) }
+        // No jump to the phone's gallery any more: the frames are the app's own files and are not
+        // in it. The chip stays in the layout, invisible, so the title does not move.
         // It floats now, as he asked: out of the header's flow and over the page, in the same
         // corner it sat in. The chip stays in the layout, invisible, so the title does not move.
         // «ما فيها اي خط واحد غير العايم و الصور و التاريح و العنوان»: the square mark that sat
@@ -501,8 +504,8 @@ class GalleryPage(private val host: PageHost) :
             return
         }
         submit {
+            migrateOldFrames()
             // Clear-all must include every saved image, not only the display-page limit.
-            // Harness hook: a render run can show the grid without a real MediaStore behind it.
             val found = previewFrames ?: FrameStore.list(context, Int.MAX_VALUE)
             post {
                 frames.clear()
@@ -514,6 +517,33 @@ class GalleryPage(private val host: PageHost) :
                 updateSelectionUi()
             }
         }
+    }
+
+    /**
+     * Brings the frames the old version wrote into the phone's gallery over here, once.
+     *
+     * Called on the loader before the list is read, so the page shows them the first time it opens
+     * after the update. The originals are copied, never moved: they are his pictures. On API 29+
+     * reading them needs one permission, which is asked once per session - a refusal leaves them
+     * where they are and the flag unset, so a later open can try again.
+     */
+    private fun migrateOldFrames() {
+        if (!FrameStore.migrationNeeded(context)) return
+        if (!FrameStore.canReadOldGallery(context)) {
+            post {
+                if (migrationAsked) return@post
+                migrationAsked = true
+                val permission = FrameStore.migrationPermission() ?: return@post
+                try {
+                    host.activity.requestPermissions(arrayOf(permission), REQUEST_MIGRATE)
+                } catch (e: Exception) {
+                    // An activity that is already gone cannot ask; the next open will.
+                }
+            }
+            return
+        }
+        val copied = FrameStore.migrateOldGallery(context)
+        if (copied > 0) post { load() }
     }
 
     /** The day a frame belongs to, in the words the page uses: today, yesterday, or the date. */
@@ -774,6 +804,7 @@ class GalleryPage(private val host: PageHost) :
 
     companion object {
         private const val REQUEST_DELETE = 4302
+        private const val REQUEST_MIGRATE = 4303
 
         /** Set only by the render harness, so the page can be drawn with frames in it. */
         internal var previewFrames: List<Frame>? = null

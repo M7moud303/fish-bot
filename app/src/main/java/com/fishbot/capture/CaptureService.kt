@@ -10,7 +10,6 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -30,7 +29,6 @@ import android.os.HandlerThread
 import android.view.View
 import android.os.SystemClock
 import android.os.IBinder
-import android.provider.MediaStore
 import android.util.DisplayMetrics
 import android.view.Display
 import java.io.File
@@ -778,11 +776,6 @@ class CaptureService : Service() {
     }
 
     /**
-     * Saves one frame as Pictures/FishBot/<yyyy-MM-dd>/HH-mm-ss.jpg.
-     * API 29+ goes through MediaStore, so no storage permission is needed.
-     * Older APIs fall back to the app's own external files folder.
-     */
-    /**
      * Walks the active profile's event flow on each processed frame. Everything game-specific lives
      * in the profile; this only supplies the frame, the real screen scale and the tap bridge.
      */
@@ -1127,52 +1120,19 @@ class CaptureService : Service() {
 
     private fun loadStepTemplate(path: String): Bitmap? = FlowLoader.openImage(this, path)
 
+    /**
+     * Writes one frame into the app's own folder.
+     *
+     * One path on every Android version: the frames used to go into his phone gallery through
+     * MediaStore on 29+, which needed a system confirmation sheet to clear them and put a run's
+     * screenshots among his own photos. They are the app's working material, so they are written
+     * where the app owns them, and the cap runs after each save so a long recording cannot fill
+     * the phone.
+     */
     private fun saveFrame(bmp: Bitmap, whenMs: Long): Boolean {
         val d = Date(whenMs)
         val day = dayFormat.format(d)
         val name = timeFormat.format(d) + ".jpg"
-
-        if (Build.VERSION.SDK_INT >= 29) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                put(MediaStore.Images.Media.RELATIVE_PATH, "${FrameStore.RELATIVE_BASE}/$day")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-            if (uri == null) {
-                noteError("مش قادر أحفظ في المعرض: MediaStore رجّع مسار فاضي")
-                return false
-            }
-            val ok = try {
-                contentResolver.openOutputStream(uri).use { out ->
-                    out != null && bmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
-                }
-            } catch (e: Exception) {
-                noteError("الكتابة في المعرض فشلت: ${e.message}")
-                false
-            }
-            // A write that failed is not a picture: the pending entry is deleted as it stands. It
-            // used to be marked finished first and then deleted, which publishes a broken entry for
-            // as long as the delete takes, and leaves a visible one if the delete fails.
-            if (ok) {
-                val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
-                try {
-                    contentResolver.update(uri, done, null, null)
-                } catch (e: Exception) {
-                    log("record: finish failed: ${e.message}")
-                }
-            } else {
-                try {
-                    contentResolver.delete(uri, null, null)
-                } catch (e: Exception) {
-                    // nothing else to do
-                }
-                return false
-            }
-            noteSaved(name)
-            return true
-        }
 
         val dir = FrameStore.dayDir(this, day)
         if (!dir.exists() && !dir.mkdirs()) {
@@ -1182,6 +1142,7 @@ class CaptureService : Service() {
         return try {
             FileOutputStream(File(dir, name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
             noteSaved(name)
+            FrameStore.enforceCap(this)
             true
         } catch (e: Exception) {
             noteError("كتابة الصورة فشلت: ${e.message}")

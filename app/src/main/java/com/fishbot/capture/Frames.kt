@@ -8,17 +8,17 @@ import com.fishbot.R
 
 import android.content.ContentUris
 import android.content.Context
-import android.content.Intent
 import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
-import android.app.RecoverableSecurityException
 import android.os.Environment
 import android.provider.MediaStore
-import android.widget.Toast
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /** One frame that recording mode saved. */
 data class Frame(val uri: Uri, val name: String, val addedAt: Long)
@@ -29,55 +29,49 @@ sealed class FrameDeleteResult {
 }
 
 /**
- * Reads the frames recording mode wrote: Pictures/FishBot/<yyyy-MM-dd>/ through MediaStore on
- * API 29+, or the app's own external Pictures folder below that.
+ * The frames recording mode wrote, in the app's own folder: files/frames/<yyyy-MM-dd>/.
+ *
+ * They used to be written into the phone's gallery, Pictures/FishBot, through MediaStore. That put
+ * every frame of every run into his own pictures, where the app could not clear them without a
+ * system confirmation sheet, and where a year of runs is a year of screenshots in his gallery. The
+ * frames are the app's working material, not his photos, so they live where the app owns them: no
+ * permission to write, no sheet to delete, and clearing them cannot touch anything of his.
+ *
+ * What is already in the old folder is copied here once, and left where it is: nothing of his is
+ * ever deleted.
  */
 object FrameStore {
 
+    /** The old shared folder, in the gallery. Read once by [migrateOldGallery], never written again. */
     const val FOLDER = "FishBot"
 
-    /** MediaStore RELATIVE_PATH prefix; the writer and the gallery both use this one string. */
-    const val RELATIVE_BASE = "Pictures/" + FOLDER
+    private const val DIR = "frames"
+    private const val PREFS = "frames"
+    private const val MIGRATED = "migrated"
 
-    /** Pictures/FishBot/<day> under the app's external files, used below API 29. */
-    fun dayDir(context: Context, day: String): File = File(File(baseDir(context), FOLDER), day)
+    /** The cap: whichever comes first, dropped a whole day at a time, oldest first. */
+    const val CAP_BYTES = 1_000_000_000L
+    const val CAP_FRAMES = 3000
 
-    private fun baseDir(context: Context): File =
-        context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: context.filesDir
+    /** frames/<day>, in the app's own storage. */
+    fun root(context: Context): File = File(context.filesDir, DIR)
 
-    fun list(context: Context, limit: Int = 800): List<Frame> =
-        if (Build.VERSION.SDK_INT >= 29) fromMediaStore(context, limit) else fromFiles(context, limit)
+    fun dayDir(context: Context, day: String): File = File(root(context), day)
 
-    /** Delete the selected frames, requesting the system confirmation when MediaStore requires it. */
+    fun list(context: Context, limit: Int = 800): List<Frame> = fromFiles(context, limit)
+
+    /**
+     * Delete the selected frames. They are the app's own files now, so this is a plain delete: no
+     * confirmation sheet, no permission, and nothing of his in the way.
+     */
     fun delete(context: Context, frames: List<Frame>): FrameDeleteResult {
         if (frames.isEmpty()) return FrameDeleteResult.Completed(0, 0)
-        if (Build.VERSION.SDK_INT >= 30) {
-            // Called off the main thread; anything it throws used to kill the process instead of
-            // letting the system sheet appear.
-            val request = try {
-                MediaStore.createDeleteRequest(context.contentResolver, frames.map { it.uri })
-            } catch (e: Throwable) {
-                return FrameDeleteResult.Completed(0, 0)
-            }
-            return FrameDeleteResult.NeedsApproval(request.intentSender, retryAfterApproval = false)
-        }
-
         var deleted = 0
         var failed = 0
         for (frame in frames) {
+            val path = frame.uri.path
             try {
-                if (Build.VERSION.SDK_INT < 29 && frame.uri.scheme == "file") {
-                    if (File(frame.uri.path ?: "").delete()) deleted++ else failed++
-                } else {
-                    if (context.contentResolver.delete(frame.uri, null, null) > 0) deleted++
-                }
-            } catch (e: RecoverableSecurityException) {
-                if (Build.VERSION.SDK_INT == 29) {
-                    return FrameDeleteResult.NeedsApproval(
-                        e.userAction.actionIntent.intentSender, retryAfterApproval = true
-                    )
-                }
-                failed++
+                if (path != null && File(path).delete()) deleted++ else failed++
             } catch (e: Exception) {
                 failed++
             }
@@ -86,20 +80,16 @@ object FrameStore {
     }
 
     /** How many frames are saved, for the badge on the main screen. */
-    fun count(context: Context): Int = try {
-        if (Build.VERSION.SDK_INT >= 29) {
-            context.contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                arrayOf(MediaStore.Images.Media._ID),
-                "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
-                arrayOf("$RELATIVE_BASE%"),
-                null
-            )?.use { it.count } ?: 0
-        } else {
-            fileDir(context).walkTopDown().count { it.isFile && it.name.endsWith(".jpg", true) }
-        }
-    } catch (e: Exception) {
-        0
+    fun count(context: Context): Int = files(context).size
+
+    /** Every frame file, newest first. One walk, shared by the count, the cap and the list. */
+    private fun files(context: Context): List<File> {
+        val dir = root(context)
+        if (!dir.isDirectory) return emptyList()
+        return dir.walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".jpg", true) }
+            .sortedByDescending { it.lastModified() }
+            .toList()
     }
 
     /** Decodes a frame scaled down to about [reqSize] pixels on its long side. */
@@ -155,80 +145,158 @@ object FrameStore {
     }
 
     /**
-     * Hands the newest frame to the phone's gallery app, which is as close as an app can get to
-     * showing the folder itself. Falls back to the gallery root, then to a toast.
+     * Copies what the old version wrote into the phone's gallery, once, and leaves the originals
+     * where they are.
+     *
+     * Reading them back needs one permission on API 29+: the frames are in shared storage, which
+     * belongs to him. So this is asked once, and a refusal is remembered only for the session - the
+     * pictures stay his either way, and the gallery still shows whatever is already here.
      */
-    fun openInSystemGallery(context: Context) {
-        val newest = list(context, 1).firstOrNull()
-        if (newest != null) {
-            val open = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(newest.uri, "image/*")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            if (tryStart(context, open)) return
-        }
-        val gallery = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "image/*")
-        }
-        if (tryStart(context, gallery)) {
-            if (newest == null) {
-                Toast.makeText(context, R.string.msg_folder_empty, Toast.LENGTH_LONG).show()
-            }
-            return
-        }
-        Toast.makeText(context, R.string.msg_folder_no_app, Toast.LENGTH_LONG).show()
+    fun migrationNeeded(context: Context): Boolean =
+        !context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(MIGRATED, false)
+
+    /** The permission the old folder needs, or null when there is nothing to ask for. */
+    fun migrationPermission(): String? = when {
+        Build.VERSION.SDK_INT >= 33 -> android.Manifest.permission.READ_MEDIA_IMAGES
+        Build.VERSION.SDK_INT >= 29 -> android.Manifest.permission.READ_EXTERNAL_STORAGE
+        else -> null
     }
 
-    private fun tryStart(context: Context, intent: Intent): Boolean = try {
-        context.startActivity(intent)
+    fun canReadOldGallery(context: Context): Boolean {
+        val permission = migrationPermission() ?: return true
+        return context.checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    /**
+     * Copies the old folder in. Returns how many frames came over, or -1 when the permission is
+     * missing; a copy that could not read is retried on a later open rather than marked done.
+     */
+    fun migrateOldGallery(context: Context): Int {
+        if (!canReadOldGallery(context)) return -1
+        var copied = 0
+        try {
+            if (Build.VERSION.SDK_INT >= 29) copied += copyFromMediaStore(context) else copied += copyFromOldDir(context)
+        } catch (e: Exception) {
+            return copied
+        }
+        if (copied >= 0) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(MIGRATED, true).apply()
+        }
+        return copied
+    }
+
+    private fun copyFromOldDir(context: Context): Int {
+        val old = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: return 0, FOLDER
+        )
+        if (!old.isDirectory) return 0
+        var copied = 0
+        old.listFiles()?.forEach { day ->
+            if (!day.isDirectory) return@forEach
+            day.listFiles()?.forEach { from ->
+                if (!from.isFile || !from.name.endsWith(".jpg", true)) return@forEach
+                val to = File(dayDir(context, day.name), from.name)
+                if (to.exists()) return@forEach
+                if (copyFile(from, to)) copied++
+            }
+        }
+        return copied
+    }
+
+    private fun copyFromMediaStore(context: Context): Int {
+        var copied = 0
+        val projection = arrayOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.RELATIVE_PATH
+        )
+        context.contentResolver.query(
+            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
+            arrayOf("Pictures/$FOLDER%"),
+            null
+        )?.use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(1) ?: continue
+                if (!name.endsWith(".jpg", true)) continue
+                val relative = c.getString(2) ?: ""
+                val day = relative.trimEnd('/').substringAfterLast('/')
+                if (day.isBlank()) continue
+                val to = File(dayDir(context, day), name)
+                if (to.exists()) continue
+                val uri = ContentUris.withAppendedId(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, c.getLong(0)
+                )
+                val ok = try {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        to.parentFile?.mkdirs()
+                        to.outputStream().use { input.copyTo(it) }
+                        true
+                    } ?: false
+                } catch (e: Exception) {
+                    false
+                }
+                if (ok) copied++
+            }
+        }
+        return copied
+    }
+
+    private fun copyFile(from: File, to: File): Boolean = try {
+        to.parentFile?.mkdirs()
+        from.inputStream().use { input -> to.outputStream().use { input.copyTo(it) } }
         true
     } catch (e: Exception) {
         false
     }
 
-    private fun fromMediaStore(context: Context, limit: Int): List<Frame> {
-        val out = ArrayList<Frame>()
-        try {
-            context.contentResolver.query(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                arrayOf(
-                    MediaStore.Images.Media._ID,
-                    MediaStore.Images.Media.DISPLAY_NAME,
-                    MediaStore.Images.Media.DATE_ADDED
-                ),
-                "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
-                arrayOf("$RELATIVE_BASE%"),
-                "${MediaStore.Images.Media.DATE_ADDED} DESC"
-            )?.use { c ->
-                while (c.moveToNext() && out.size < limit) {
-                    val id = c.getLong(0)
-                    out.add(
-                        Frame(
-                            uri = ContentUris.withAppendedId(
-                                MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id
-                            ),
-                            name = c.getString(1) ?: "",
-                            addedAt = c.getLong(2)
-                        )
-                    )
-                }
-            }
-        } catch (e: Exception) {
-            // an unreadable MediaStore just means an empty gallery
+    /**
+     * Keeps the folder under the cap by dropping whole days, oldest first, and never today's.
+     *
+     * A run writes a frame a second, so a year of runs is hundreds of thousands of pictures and
+     * gigabytes the app never needs again. Dropping a day whole keeps what is left coherent: the
+     * gallery is read a day at a time, and half a day of frames reads as a run that lost pictures.
+     * Throttled, because it is called after every save.
+     */
+    fun enforceCap(context: Context, now: Long = System.currentTimeMillis()): Int {
+        synchronized(CAP_LOCK) {
+            if (now - lastCapAt < CAP_INTERVAL_MS) return 0
+            lastCapAt = now
         }
-        return out
+        val root = root(context)
+        if (!root.isDirectory) return 0
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+        val all = files(context)
+        var frames = all.size
+        var bytes = all.sumOf { it.length() }
+        if (frames <= CAP_FRAMES && bytes <= CAP_BYTES) return 0
+        var dropped = 0
+        // Day folders are named yyyy-MM-dd, so their names sort oldest first.
+        val days = root.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name } ?: return 0
+        for (day in days) {
+            if (frames <= CAP_FRAMES && bytes <= CAP_BYTES) break
+            if (day.name == today) continue
+            val inDay = day.listFiles()?.filter { it.isFile && it.name.endsWith(".jpg", true) } ?: continue
+            if (inDay.isEmpty()) {
+                day.delete()
+                continue
+            }
+            val dayBytes = inDay.sumOf { it.length() }
+            var gone = 0
+            for (file in inDay) if (file.delete()) gone++
+            if (gone == inDay.size) day.delete()
+            frames -= gone
+            bytes -= dayBytes
+            dropped += gone
+        }
+        return dropped
     }
 
-    private fun fromFiles(context: Context, limit: Int): List<Frame> {
-        val dir = fileDir(context)
-        if (!dir.exists()) return emptyList()
-        return dir.walkTopDown()
-            .filter { it.isFile && it.name.endsWith(".jpg", true) }
-            .sortedByDescending { it.lastModified() }
-            .take(limit)
-            .map { Frame(Uri.fromFile(it), it.name, it.lastModified()) }
-            .toList()
-    }
+    private val CAP_LOCK = Any()
+    private const val CAP_INTERVAL_MS = 60_000L
+    private var lastCapAt = 0L
 
-    private fun fileDir(context: Context): File = File(baseDir(context), FOLDER)
+    private fun fromFiles(context: Context, limit: Int): List<Frame> =
+        files(context).take(limit).map { Frame(Uri.fromFile(it), it.name, it.lastModified()) }
 }
