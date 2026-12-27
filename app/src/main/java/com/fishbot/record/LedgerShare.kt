@@ -142,6 +142,14 @@ object LedgerShare {
             "log lines " + logText.lines().count { it.isNotBlank() } +
                 " · safety lines " + safetyText.lines().count { it.isNotBlank() }
         )
+        // Runs, and how many of them the phone ended rather than the app. A killed run writes no end
+        // line, and without this count the file reads as a day of clean runs.
+        val began = todayLines.count { it.contains("run=begin ") || it.contains("run=start ") }
+        val ended = todayLines.count { it.contains("run=end ") }
+        val killed = todayLines.count { it.contains("run=killed ") }
+        head.appendLine(
+            "runs begun " + began + " · ended " + ended + " · cut off " + killed
+        )
         head.appendLine(captureHealth(todayLines))
 
         val tail = StringBuilder()

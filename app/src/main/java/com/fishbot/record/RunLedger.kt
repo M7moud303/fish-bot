@@ -137,12 +137,20 @@ object RunLedger {
      */
     data class RunStart(val at: Long, val loop: Int, val event: String)
 
-    /** The first line of a run. The event name is last, because it can hold spaces. */
-    fun beginLine(at: Long, event: String, loop: Int): String =
-        "run=begin at=$at loop=$loop event=${clean(event)}"
+    /**
+     * The first line of a run. The event name is last, because it can hold spaces.
+     *
+     * t= comes first and acct= is carried, the same shape the attempt lines use. The report's day filter
+     * reads a line's first field as t= and groups by acct=, so a marker written any other way lands in
+     * «lines before today» and in the unnamed account block - which is exactly what happened while these
+     * markers were only ever written by tests.
+     */
+    fun beginLine(at: Long, event: String, loop: Int, acct: String = ""): String =
+        "t=$at run=begin at=$at loop=$loop acct=${clean(acct)} event=${clean(event)}"
 
     /** The last line of a run: which run ended, when, and why. */
-    fun endLine(at: Long, why: String): String = "run=end at=$at why=${clean(why)}"
+    fun endLine(at: Long, why: String, acct: String = ""): String =
+        "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}"
 
     /**
      * The game left the front and the run is waiting, not failing.
@@ -196,9 +204,10 @@ object RunLedger {
         kind: String,
         event: String,
         step: String,
-        note: String
-    ): String = "run=$kind at=$at id=${clean(runId)} event=${clean(event)} " +
-        "step=${clean(step)} note=${clean(note)}"
+        note: String,
+        acct: String = ""
+    ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)} " +
+        "event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
     /** Queues a seam. Same queue and same file as every other line. */
     fun boundary(
@@ -208,8 +217,9 @@ object RunLedger {
         kind: String,
         event: String,
         step: String,
-        note: String
-    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note))
+        note: String,
+        acct: String = ""
+    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note, acct))
 
     /** The three kinds of seam. */
     const val BOUNDARY_START = "start"
@@ -273,11 +283,12 @@ object RunLedger {
     ): Boolean = append(context, pressElsewhereLine(at, step, box, share, popup))
 
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
-    fun begin(context: Context, at: Long, event: String, loop: Int): Boolean =
-        append(context, beginLine(at, event, loop))
+    fun begin(context: Context, at: Long, event: String, loop: Int, acct: String = ""): Boolean =
+        append(context, beginLine(at, event, loop, acct))
 
     /** Queues the end of a run. Every stop path that closes a run writes one. */
-    fun end(context: Context, at: Long, why: String): Boolean = append(context, endLine(at, why))
+    fun end(context: Context, at: Long, why: String, acct: String = ""): Boolean =
+        append(context, endLine(at, why, acct))
 
     /**
      * The newest run that began and never ended, or null when the last thing in the ledger is an
@@ -288,9 +299,13 @@ object RunLedger {
      */
     fun unfinished(context: Context): RunStart? {
         for (line in read(context, OPEN_SCAN).asReversed()) {
-            if (line.startsWith("run=end ")) return null
-            if (line.startsWith("run=begin ")) {
-                val at = field(line, "at")?.toLongOrNull() ?: return null
+            // The kind is no longer the first field: t= is, so the whole line is looked at.
+            if (line.contains("run=end ")) return null
+            if (line.contains("run=begin ")) {
+                // t= first on new lines, at= on the ones written before the shape changed: both are the
+                // same instant, and a reader that only knew one would call every old run unfinished.
+                val at = field(line, "t")?.toLongOrNull()
+                    ?: field(line, "at")?.toLongOrNull() ?: return null
                 val loop = field(line, "loop")?.toIntOrNull() ?: 0
                 return RunStart(at = at, loop = loop, event = field(line, "event").orEmpty())
             }
