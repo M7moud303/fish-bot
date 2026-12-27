@@ -48,6 +48,36 @@ class CaptureService : Service() {
         internal const val LOG_TAIL_BYTES = 150_000
 
         /**
+         * How often the dead-man looks, and how long a live run may go without a frame before it is
+         * stopped.
+         *
+         * Five seconds is longer than any gap a healthy capture makes - two frames a second while a
+         * run is live, one a second when nothing is - and shorter than the shortest step timeout, so
+         * a run that lost its frames is stopped by the truth instead of by a step that timed out for
+         * a reason nobody can see on the page.
+         */
+        internal const val DEAD_MAN_CHECK_MS = 2_000L
+        internal const val DEAD_MAN_SILENCE_MS = 5_000L
+
+        /** Said on the page and written in the log when the frames stopped arriving. */
+        internal const val DEAD_MAN_LINE = "مفيش صور من 5 ثواني"
+
+        /**
+         * True when a live run has gone [DEAD_MAN_SILENCE_MS] without a frame.
+         *
+         * The decision on its own, so it can be tested without a service, a projection or a phone:
+         * nothing is judged when no run is live, and a capture that has not delivered its first
+         * frame yet is not called dead (the session is still starting, and the run that needs frames
+         * has not looked at one either).
+         */
+        internal fun framesAreStale(
+            live: Boolean,
+            lastFrameAt: Long,
+            now: Long,
+            silenceMs: Long = DEAD_MAN_SILENCE_MS
+        ): Boolean = live && lastFrameAt > 0L && now - lastFrameAt > silenceMs
+
+        /**
          * The newest lines of a log that has outgrown its cap, measured in UTF-8 bytes.
          *
          * The file used to be deleted whole the moment it passed the cap, which threw away the
@@ -128,6 +158,18 @@ class CaptureService : Service() {
 
         /** Newest saved frame, so the app can confirm that saving actually works. */
         @Volatile var lastFrameName: String = ""
+
+        /**
+         * When a frame arrived at all, on the uptime clock, saved or not.
+         *
+         * It is the one fact about the capture that does not depend on the run's own loop: a
+         * projection the system took back, a virtual display that stopped, an ImageReader that went
+         * silent after a rotation and a capture thread that died all look exactly like a step that
+         * never matched. So the run's readiness gate reads this, and the dead-man in [deadMan] is
+         * what notices when it stops moving. It used to hold the time of the last *saved* frame,
+         * which only moves while recording is on - a gate on it would have called a healthy capture
+         * dead all through a run that records nothing.
+         */
         @Volatile var lastFrameAt: Long = 0L
 
         /** Set by snapshot(): the next frame is written immediately, even while paused. */
@@ -242,10 +284,25 @@ class CaptureService : Service() {
             return recording
         }
 
-        /** Pauses capture: frames stop being processed, the projection stays alive. */
+        /**
+         * Pauses capture: frames stop being processed, the projection stays alive.
+         *
+         * Refused while a run is live. A pause stops the frames the run is reading while the run
+         * keeps its own clock, so resume handed the runner a step that had been "waiting" for the
+         * whole call: the next frame timed that step out, spent its retries, and a working event was
+         * marked محل نظر and eventually benched. Suspending a run properly is a phase the runner
+         * owns; until it is there, the pause says no and says why, which costs him a press instead
+         * of costing him an event.
+         */
         @JvmStatic
         fun pause(): Boolean {
             if (!running) return false
+            val service = activeService
+            if (service != null && (service.flowRunner != null || service.modeRunner != null)) {
+                service.log("pause refused: a run is live")
+                com.fishbot.ui.Say.show(service, "فيه رن شغال — اقفله الأول وبعدين أوقف الالتقاط")
+                return false
+            }
             paused = true
             status = "موقوف مؤقتًا ⏸"
             fps = 0.0
@@ -477,6 +534,10 @@ class CaptureService : Service() {
         thread = t
         val h = Handler(t.looper)
         handler = h
+        // The dead-man starts with the capture thread it watches. It is one runnable every two
+        // seconds for the life of the session, and it is the only check that still runs when the
+        // run's own loop has stopped.
+        h.postDelayed(deadMan, DEAD_MAN_CHECK_MS)
 
         densityDpi = (resources.displayMetrics.densityDpi / 2).coerceAtLeast(1)
         lastSave = 0L
@@ -612,7 +673,7 @@ class CaptureService : Service() {
                     "fishbot", cw, chh, densityDpi,
 // جزء 3 من 3
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                    r.surface, null, h
+                    r.surface, displayCallback(), h
                 )
             } catch (e: Throwable) {
                 log("virtual display failed: ${e.javaClass.simpleName}: ${e.message}")
@@ -632,6 +693,29 @@ class CaptureService : Service() {
         // Only now, with the display on the new surface, is the old reader released.
         oldReader?.setOnImageAvailableListener(null, null)
         runCatching { oldReader?.close() }
+    }
+
+    /**
+     * What the virtual display says when the system stops it.
+     *
+     * This callback was null, so a display the system took away was never reported anywhere: the
+     * ImageReader simply stopped delivering frames, and the run sat on its last frame until every
+     * step timeout had spent its retries - and a working event was marked محل نظر and, after three
+     * of those, benched. The projection's own onStop was handled and this was not, and they are
+     * different failures: the projection can be alive with a display the system stopped (a rotation
+     * rebuild that lost its surface, Android 14's session checks), and the run is dead either way.
+     */
+    private fun displayCallback(): VirtualDisplay.Callback = object : VirtualDisplay.Callback() {
+        override fun onStopped() {
+            log("virtual display stopped by the system")
+            noteError("الشاشة وقفت — شغّل التسجيل تاني")
+            val live = flowRunner != null || modeRunner != null
+            if (live) {
+                abortRun("الشاشة وقفت — شغّل التسجيل تاني")
+            } else {
+                stopSelf()
+            }
+        }
     }
 
     /** The display size, read when capture starts and when the display changes, not every frame. */
@@ -665,11 +749,39 @@ class CaptureService : Service() {
     private val RUN_FRAME_GAP_MS = 200L
     private val IDLE_FRAME_GAP_MS = 1000L
 
+    /**
+     * The dead-man: the only check that survives the run's own loop dying.
+     *
+     * Every other guard a run has lives inside the loop - a step's timeout is measured on frames,
+     * the dead-tap check compares two of them, and the run's ceiling is read at the top of onFrame.
+     * When the frames stop, none of those can fire: the run is not slow, it is not looking at
+     * anything, and it stays that way until the screen comes back. A phone call, a locked screen, a
+     * rotation that leaves the ImageReader silent and a display the system stopped all ended with the
+     * bot frozen mid-run and the page still saying it was working. This runs on the capture thread's
+     * own handler and asks the one question that needs no frame: when did the last one arrive.
+     */
+    private val deadMan = object : Runnable {
+        override fun run() {
+            val h = handler ?: return
+            val live = flowRunner != null || modeRunner != null
+            val now = SystemClock.elapsedRealtime()
+            if (framesAreStale(live, lastFrameAt, now)) {
+                log("dead-man: no frame for ${(now - lastFrameAt) / 1000}s")
+                abortRun(DEAD_MAN_LINE)
+                return
+            }
+            h.postDelayed(this, DEAD_MAN_CHECK_MS)
+        }
+    }
+
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
         LiveStatus.onFrameSeen()
         // Both capture paths feed the recorder, so both must count. Counting only the accessibility
         // screenshots made "no frames arrived" possible on a session that had frames all along.
         RecordDiag.frames++
+        // A frame is here, whatever happens to it next: this is the stamp the dead-man and the
+        // runner's readiness gate read, so it is set before anything can return early.
+        lastFrameAt = SystemClock.elapsedRealtime()
         // A snapshot request is served even while paused, so "صورة الآن" always works.
         val shot = snapshotRequest
         if (paused && !shot) return
@@ -1179,7 +1291,6 @@ class CaptureService : Service() {
 
     private fun noteSaved(name: String) {
         lastFrameName = name
-        lastFrameAt = System.currentTimeMillis()
         lastError = ""
     }
 
@@ -1223,6 +1334,7 @@ class CaptureService : Service() {
         projection = null
         // The capture thread is stopped and then waited for: a frame still in flight would touch a
         // reader that is already closed.
+        handler?.removeCallbacks(deadMan)
         val t = thread
         t?.quitSafely()
         runCatching { t?.join(500L) }
