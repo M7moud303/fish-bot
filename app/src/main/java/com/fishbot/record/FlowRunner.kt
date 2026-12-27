@@ -776,7 +776,9 @@ class FlowRunner(
                     else -> {
                         looked++
                         val there = onScreen(look, member)
-                        sweepSeen[member.id] = there
+                        // A refusal for two twins is not an answer: the member stays unanswered so
+                        // the sweep asks again next frame instead of caching a "no" it cannot know.
+                        if (there != null) sweepSeen[member.id] = there
                         there
                     }
                 }
@@ -862,15 +864,24 @@ class FlowRunner(
         }
     }
 
-    /** Is this event's own picture on the screen right now? */
-    private fun onScreen(screen: TemplateMatcher.Screen, member: QueueMember): Boolean {
+    /**
+     * Is this event's own picture on the screen right now?
+     *
+     * Null is "cannot tell": the screen holds two of the same picture and the gate refused to decide
+     * which is his. That is not the same answer as "not here" - a sweep that read it as absent would
+     * drop the event for the whole sweep, and one that read it as present would offer an event it
+     * cannot see. The sweep leaves the member unanswered and asks again on the next frame.
+     */
+    private fun onScreen(screen: TemplateMatcher.Screen, member: QueueMember): Boolean? {
         val entry = member.entry ?: return false
         val reference = template(entry)
         if (reference == null) {
             log("صورة الحدث مش موجودة: $entry")
             return false
         }
-        return find(screen, reference, null, MatchThreshold.STEP) != null
+        val found = find(screen, reference, null, MatchThreshold.STEP)
+        if (found == null && RunnerSearch.refusedAsAmbiguous()) return null
+        return found != null
     }
 
     private fun nextEvent() {
@@ -1166,10 +1177,15 @@ class FlowRunner(
         val event = current ?: run { phase = Phase.DISCOVER; return }
         // Before the step that follows a tapped row: that row must be gone, or it never got selected.
         if (awaitingSelection) {
+            // Read straight after the look that produced it: the matcher's refusal is one fact about
+            // the last search, so asking it later would answer about some other look on this frame.
+            var refusedToTell = false
             val stillThere = event.confirmGoneAfter?.let { index ->
                 event.steps.getOrNull(index)?.image?.let { path ->
                     template(path)?.let { reference ->
-                        find(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.STEP) != null
+                        val look = find(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.STEP)
+                        refusedToTell = look == null && RunnerSearch.refusedAsAmbiguous()
+                        look != null
                     }
                 }
             }
@@ -1177,6 +1193,10 @@ class FlowRunner(
                 abort(StopWhy.WRONG_SELECTION)
                 return
             }
+            // Two twins and the gate refused to say which is his: "cannot tell" is not "gone". The
+            // check stays armed and is asked again next frame, until the step's own clock runs out -
+            // a run that stops here would be the app blaming a selection it never saw.
+            if (refusedToTell) return
             awaitingSelection = false
         }
         // A popup is not a step. Before matching, one small clickable close or skip node is
