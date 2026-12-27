@@ -93,6 +93,23 @@ class WindowFrame(context: Context) : FrameLayout(context) {
     var showRim = true
 
     /**
+     * How deep the fog reaches in from each edge, in dp.
+     *
+     * Home is 96; the four sub-pages were cut to half of it on his word, and browse is its own
+     * Activity with no door to tell it, so the depth is a property rather than a constant.
+     */
+    var fogDp: Float = Metrics.FOG_TOP
+
+    /**
+     * Whether the fog is black at the edge instead of the glass colour.
+     *
+     * «لونه اسود»: on the four sub-pages the fog is black at the screen's edge - darker than the page
+     * - and it opens up to the page's field by the end of the ramp. That is a shadow, not a haze, and
+     * it reads the opposite way: the pixels climb from black to the field instead of falling.
+     */
+    var fogBlack = false
+
+    /**
      * Whether this window draws its own two fog bands.
      *
      * A page opened from home already has the door's fog over it, and a second band inside its own
@@ -278,21 +295,23 @@ class WindowFrame(context: Context) : FrameLayout(context) {
             val h = height.toFloat()
             if (w <= 0f || h <= 0f) return
             val glass = if (day) Color.rgb(0xF3, 0xF4, 0xF6) else Color.rgb(0x2C, 0x31, 0x3A)
+            // Black at the edge on the sub-pages; the glass colour on a window that keeps the haze.
+            val edgeCol = if (fogBlack) Color.BLACK else glass
 
             // Top: alpha 1 at the edge to 0 at FOG_TOP, curved so it lets go late rather than
             // washing the first rows grey.
-            val topDepth = dp(Metrics.FOG_TOP)
+            val topDepth = dp(fogDp)
             paint.shader = LinearGradient(
                 0f, 0f, 0f, topDepth,
-                intArrayOf(glass, Color.argb(0, Color.red(glass), Color.green(glass), Color.blue(glass))),
+                intArrayOf(edgeCol, Color.argb(0, Color.red(edgeCol), Color.green(edgeCol), Color.blue(edgeCol))),
                 floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, 0f, w, topDepth, paint)
 
-            val bottomDepth = dp(Metrics.FOG_BOTTOM)
+            val bottomDepth = dp(fogDp)
             paint.shader = LinearGradient(
                 0f, h - bottomDepth, 0f, h,
-                intArrayOf(Color.argb(0, Color.red(glass), Color.green(glass), Color.blue(glass)), glass),
+                intArrayOf(Color.argb(0, Color.red(edgeCol), Color.green(edgeCol), Color.blue(edgeCol)), edgeCol),
                 floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
             )
             canvas.drawRect(0f, h - bottomDepth, w, h, paint)

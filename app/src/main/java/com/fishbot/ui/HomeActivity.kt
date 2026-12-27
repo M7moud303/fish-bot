@@ -1663,20 +1663,20 @@ class HomeActivity : Activity(), PageHost {
             door.addView(android.view.View(this).apply {
                 background = android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(TopScrim.EDGE_ON_FIELD, TopScrim.EDGE_ON_FIELD and 0x00FFFFFF)
+                    intArrayOf(0xFF000000.toInt(), 0x00000000)
                 )
                 isClickable = false
             }, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.HEIGHT_DP)
+                FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.SUB_HEIGHT_DP)
             ).apply { gravity = android.view.Gravity.TOP })
             door.addView(android.view.View(this).apply {
                 background = android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                    intArrayOf(TopScrim.EDGE_ON_FIELD, TopScrim.EDGE_ON_FIELD and 0x00FFFFFF)
+                    intArrayOf(0xFF000000.toInt(), 0x00000000)
                 )
                 isClickable = false
             }, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.HEIGHT_DP)
+                FrameLayout.LayoutParams.MATCH_PARENT, dpf(TopScrim.SUB_HEIGHT_DP)
             ).apply { gravity = android.view.Gravity.BOTTOM })
             if (title != null) {
                 door.addView(TextView(this).apply {
@@ -4012,6 +4012,15 @@ class TopScrim(context: android.content.Context) : View(context) {
 
         /** How far the fog reaches in from the edge, both edges. 96dp, the same at top and bottom. */
         const val HEIGHT_DP = 96
+
+        /**
+         * The same fog at half the depth, on the four sub-pages.
+         *
+         * «في الاربع صفحات فرعيه خلي الضباب ... طوله قصيير»: shorter on the pages opened from home,
+         * home itself unchanged. Same construction and the same two endpoints - the edge colour
+         * falling to the page's own field - so only the distance changes, 96dp to 48dp.
+         */
+        const val SUB_HEIGHT_DP = 48
 
         /**
          * The fog on a page that stands on the field rather than on black.

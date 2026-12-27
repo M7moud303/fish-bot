@@ -34,6 +34,10 @@ class BrowseActivity : Activity(), PageHost {
         // two sub-pages cannot drift apart.
         val frame = WindowFrame(this).apply {
             day = Theme.isDay(this@BrowseActivity)
+            // «طول قصير»: the sub-pages carry the fog at half home's depth.
+            fogDp = com.fishbot.ui.HomeActivity.TopScrim.SUB_HEIGHT_DP.toFloat()
+            // «لونه اسود»: black at the edge, opening to the field.
+            fogBlack = true
             // Edge to edge, like the other four pages: the window's own inset frame made this the
             // one screen that stood inside a rounded card instead of filling the display.
             background = null
