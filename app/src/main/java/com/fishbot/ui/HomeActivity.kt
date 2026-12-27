@@ -315,6 +315,12 @@ class HomeActivity : Activity(), PageHost {
         backUnregister = null
         // Every page still in the deck goes with the window, and each one shuts itself down.
         deck?.releasePages()
+        // A gallery still on the door when the window dies goes with it, and takes its back
+        // callback, its pool and its thumbnail cache with it.
+        runCatching {
+            (window?.decorView ?: findViewById<android.view.ViewGroup>(android.R.id.content))
+                ?.let { findGalleryPage(it)?.detach() }
+        }
         dropPage(preparedTree)
         preparedTree = null
         handler.removeCallbacksAndMessages(null)
@@ -1802,6 +1808,21 @@ class HomeActivity : Activity(), PageHost {
         else -> null
     }
 
+    /**
+     * The gallery page anywhere under [v], not only as a direct child.
+     *
+     * Every page opened from home stands inside a BackdropHost, so the gallery is a grandchild of
+     * the door. The scan here looked at direct children only, found nothing, and the page's detach
+     * - the back callback on this activity's dispatcher, the two-thread pool, the thumbnail cache -
+     * never ran on the one route to the gallery the app uses.
+     */
+    private fun findGalleryPage(v: android.view.View): com.fishbot.ui.GalleryPage? = when (v) {
+        is com.fishbot.ui.GalleryPage -> v
+        is android.view.ViewGroup -> (0 until v.childCount)
+            .firstNotNullOfOrNull { findGalleryPage(v.getChildAt(it)) }
+        else -> null
+    }
+
     /** Hides the system bars for a page that fills the screen, and puts them back afterwards. */
     private fun hideSystemBars(hide: Boolean) {
         val w = window ?: return
@@ -1831,11 +1852,7 @@ class HomeActivity : Activity(), PageHost {
         // platform calls the most recently registered callback - so a closed gallery's dead
         // callback shadowed home's own and back stopped working for the rest of the session.
         if (tag == EVENTS_LIST_TAG) hideSystemBars(false)
-        if (door is android.view.ViewGroup) {
-            for (i in 0 until door.childCount) {
-                (door.getChildAt(i) as? com.fishbot.ui.GalleryPage)?.detach()
-            }
-        }
+        findGalleryPage(door)?.detach()
         host.removeView(door)
     }
 

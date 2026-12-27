@@ -70,7 +70,6 @@ class GalleryPage(private val host: PageHost) :
     private val frames = ArrayList<Frame>()
     private val selected = LinkedHashSet<android.net.Uri>()
     private var pendingDeleteFrames: List<Frame> = emptyList()
-    private var retryDeleteAfterApproval = false
     /** One ask per page: a refused permission is not a prompt on every open. */
     private var migrationAsked = false
 
@@ -741,39 +740,9 @@ class GalleryPage(private val host: PageHost) :
                         }
                         load()
                     }
-                    is FrameDeleteResult.NeedsApproval -> {
-                        retryDeleteAfterApproval = result.retryAfterApproval
-                        try {
-                            host.activity.startIntentSenderForResult(
-                                result.intentSender, REQUEST_DELETE, null, 0, 0, 0
-                            )
-                        } catch (e: IntentSender.SendIntentException) {
-                            pendingDeleteFrames = emptyList()
-                            Toast.makeText(context, R.string.gallery_delete_failed, Toast.LENGTH_LONG).show()
-                        }
-                    }
                 }
             }
         }
-    }
-
-    @Deprecated("Used for MediaStore deletion confirmation on Android 10 and 11+")
-    fun onResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        // The host calls this method; nothing to chain to here.
-        if (requestCode != REQUEST_DELETE) return
-        if (resultCode == android.app.Activity.RESULT_OK && retryDeleteAfterApproval && pendingDeleteFrames.isNotEmpty()) {
-            deleteFrames(pendingDeleteFrames, preserveCount = true)
-            return
-        }
-        val after = FrameStore.count(context)
-        val removed = (countBeforeDelete - after).coerceAtLeast(0)
-        pendingDeleteFrames = emptyList()
-        retryDeleteAfterApproval = false
-        leaveSelectionMode()
-        if (resultCode == android.app.Activity.RESULT_OK) {
-            Toast.makeText(context, context.getString(R.string.gallery_delete_done, removed), Toast.LENGTH_SHORT).show()
-        }
-        load()
     }
 
     /** Opens one frame full size over black; tap anywhere to close. */
@@ -803,7 +772,6 @@ class GalleryPage(private val host: PageHost) :
 
 
     companion object {
-        private const val REQUEST_DELETE = 4302
         private const val REQUEST_MIGRATE = 4303
 
         /** Set only by the render harness, so the page can be drawn with frames in it. */

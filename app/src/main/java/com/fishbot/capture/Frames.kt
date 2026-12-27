@@ -8,7 +8,6 @@ import com.fishbot.R
 
 import android.content.ContentUris
 import android.content.Context
-import android.content.IntentSender
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -25,7 +24,6 @@ data class Frame(val uri: Uri, val name: String, val addedAt: Long)
 
 sealed class FrameDeleteResult {
     data class Completed(val deleted: Int, val failed: Int) : FrameDeleteResult()
-    data class NeedsApproval(val intentSender: IntentSender, val retryAfterApproval: Boolean) : FrameDeleteResult()
 }
 
 /**

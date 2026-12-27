@@ -61,11 +61,8 @@ class GalleryActivity : Activity(), PageHost {
         PageTransition.drop(this) { finish() }
     }
 
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        page?.onResult(requestCode, resultCode, data)
-    }
+    // No onActivityResult: deleting a frame is a plain file delete now, so there is no system
+    // confirmation result to route back into the page.
 
     override fun onDestroy() {
         page?.detach()
