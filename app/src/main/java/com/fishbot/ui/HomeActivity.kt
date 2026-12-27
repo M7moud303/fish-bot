@@ -1783,7 +1783,11 @@ class HomeActivity : Activity(), PageHost {
         // No elevation on the band: it is added after the page, so the order alone keeps it above the
         // list, and elevation here bought it a shadow and the right to paint over the way back. A
         // chevron at 0 behind a band at 24 is a chevron that is not there.
-        val topBand = if (band) com.fishbot.ui.PageBands.top(this, bandScrim).apply {
+        // The top fog takes its own, heavier start: 30% over a near-black page is a ramp nobody can
+        // see, and the distance is fixed by where the fog ends.
+        val headScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
+        else com.fishbot.ui.PageBands.TOP_SCRIM
+        val topBand = if (band) com.fishbot.ui.PageBands.top(this, headScrim).apply {
             source = scrollUnder
             live = backdrop
             elevation = 0f

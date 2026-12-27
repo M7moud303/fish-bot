@@ -343,6 +343,16 @@ object PageBands {
      */
     const val BOTTOM_SCRIM = 0x8C000000.toInt()
 
+    /**
+     * The top fog's own darkness.
+     *
+     * 30% over a near-black page is a ramp nobody can see - «لا تدريج» - because the difference
+     * between 30% black and the page's own black is a few points at most. The distance is fixed by
+     * where the fog has to end (the button's top), so the only thing that can make the graduation
+     * read is a stronger start: 60% at the very edge, nothing at the button.
+     */
+    const val TOP_SCRIM = 0x99000000.toInt()
+
     /** The ramp: the fog's own last 2dp, which is all the room there is before the button. */
     const val TOP_TAIL_DP = TOP_RAMP_DP
 
@@ -376,7 +386,7 @@ object PageBands {
      * It used to be a flat 55% fill with a 1dp hairline under it, which is the black bar he rejected.
      * There is no hairline now: the band ends where its blur and its gradient have faded out.
      */
-    fun top(context: Context, scrim: Int = SCRIM): FrostBand = FrostBand(
+    fun top(context: Context, scrim: Int = TOP_SCRIM): FrostBand = FrostBand(
         context,
         scrim = scrim,
         hairlineAt = 0,
