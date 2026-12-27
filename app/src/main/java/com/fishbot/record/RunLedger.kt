@@ -48,6 +48,19 @@ object RunLedger {
     const val HELD_MOVING = "held:moving"
 
     /**
+     * The step's control was on the screen twice and nothing said which one to press.
+     *
+     * Two placements that both pass the line are a coin flip, and a wrong press costs more than a step
+     * that did not run: it taps whatever else is under the picture, on a screen nobody chose. So the
+     * attempt is written with this word and the run stops with the step named, instead of pressing.
+     *
+     * Not a miss. A miss means the picture was not there - evidence that the line is too high or the
+     * picture is stale, which is what a threshold is argued from. This one means the picture was there
+     * twice, which is evidence about the screen, so it may never raise a line or bench a row.
+     */
+    const val AMBIGUOUS = "ambiguous"
+
+    /**
      * A press held back because the last one changed nothing, and the wait it is climbing to.
      *
      * The number is in the reason on purpose: a run that stopped after climbing to four seconds and a

@@ -1,5 +1,7 @@
 package com.fishbot.learn
 
+import com.fishbot.record.RunLedger
+
 /**
  * The run ledger read back as the thing a threshold can be argued from.
  *
@@ -28,6 +30,16 @@ object AttemptHistory {
      */
     private val HIT = "found"
     private val MISSES = setOf("timeout", "miss", "skipped", "skipped-late")
+
+    /**
+     * Words that say the runner refused to press, rather than that the step was not there.
+     *
+     * Kept out of [MISSES] and out of the unscored count on purpose: both of those feed judgements -
+     * a miss raises a line, and unscored attempts count toward "this step has never been found, the
+     * picture is the problem" - and a refusal to guess at a control that appeared twice says nothing
+     * about either. It is counted in [Health.refusals] so the day can say how often it happened.
+     */
+    private val REFUSALS = setOf(RunLedger.AMBIGUOUS)
 
     /**
      * One `key=value` field. The value runs to the next field, because a step id may hold a space:
@@ -59,6 +71,9 @@ object AttemptHistory {
 
         /** A word this reader knows to be a failure, as opposed to one it has never seen. */
         val missed: Boolean get() = outcome in MISSES
+
+        /** The runner would not press because the control appeared twice: neither a hit nor a miss. */
+        val refused: Boolean get() = outcome in REFUSALS
     }
 
     /**
@@ -89,9 +104,17 @@ object AttemptHistory {
          * matching, so it may not raise a threshold, bench a row or argue for a re-teach - the same
          * reason [unscored] is kept out of every judgement below.
          */
-        val lateTimeouts: Int = 0
+        val lateTimeouts: Int = 0,
+        /**
+         * Attempts the runner refused to press because the control appeared twice.
+         *
+         * Beside [unscored] rather than inside it: the two read the same from a distance and are
+         * different facts, and every rule that reads [unscored] reads it as "looked and found nothing
+         * usable". A refusal found the control twice and declined to choose.
+         */
+        val refusals: Int = 0
     ) {
-        val total: Int get() = hits + misses + unscored
+        val total: Int get() = hits + misses + unscored + refusals
 
         /** A step that has never been found is not a step with a bad threshold. */
         val neverFound: Boolean get() = hits == 0
@@ -156,7 +179,7 @@ object AttemptHistory {
             // Everything that was not a hit and cannot be read as a failure, scored or not: it is
             // counted so the step's history is honest about how much was looked at, and it is kept
             // out of every judgement below.
-            unscored = attempts.count { !it.found && (!it.missed || it.score == null) },
+            unscored = attempts.count { !it.found && !it.refused && (!it.missed || it.score == null) },
             // With no hit there is no floor to stay under, and a 0.0 would read as "any threshold
             // is safe". Zero is the honest answer and every rule below refuses to use it anyway.
             worstHit = hits.firstOrNull() ?: 0.0,
@@ -164,7 +187,8 @@ object AttemptHistory {
             medianHit = if (hits.isEmpty()) 0.0 else hits[hits.size / 2],
             lastThreshold = attempts.lastOrNull { it.threshold > 0.0 }?.threshold ?: 0.0,
             p90Wait = p90,
-            lateTimeouts = late
+            lateTimeouts = late,
+            refusals = attempts.count { it.refused }
         )
     }
 

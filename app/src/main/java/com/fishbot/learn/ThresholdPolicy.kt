@@ -61,11 +61,16 @@ object ThresholdPolicy {
     fun judge(health: Health, current: Double): Verdict {
         if (health.total == 0) return Verdict(null, false, "مفيش قياسات لسه")
         if (health.neverFound) {
-            return if (health.misses + health.unscored >= MIN_MISSES) {
+            // Refusals are subtracted, not assumed away. They are counted on their own today, so this
+            // reads the same as it did; it is here so that folding them into unscored later cannot make
+            // a screen with two identical buttons earn a new picture, which is the one fix that cannot
+            // help it. A refusal found the control twice and declined to choose between them.
+            val looked = health.misses + health.unscored - health.refusals
+            return if (looked >= MIN_MISSES) {
                 Verdict(
                     null,
                     needsRecut = true,
-                    because = "الخطوة ما اتلاقتش ولا مرة في ${health.misses + health.unscored} محاولة — المشكلة في الصورة مش في الرقم"
+                    because = "الخطوة ما اتلاقتش ولا مرة في $looked محاولة — المشكلة في الصورة مش في الرقم"
                 )
             } else {
                 Verdict(null, false, "لسه ما اتنفذتش على شاشة فيها الخطوة")

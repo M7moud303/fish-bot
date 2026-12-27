@@ -1,6 +1,7 @@
 package com.fishbot
 
 import com.fishbot.learn.AttemptHistory
+import com.fishbot.learn.ThresholdPolicy
 import com.fishbot.record.Match
 import com.fishbot.record.RunLedger
 import org.junit.Assert.assertEquals
@@ -99,6 +100,57 @@ class LearnHistoryTest {
         assertEquals(0.88, health.worstHit, 1e-9)
         assertEquals(0.79, health.bestMiss, 1e-9)
         assertEquals(0.09, health.gap, 1e-9)
+    }
+
+    /** Two placements that both passed the line, and the runner would not choose between them. */
+    private fun ambiguous(step: String = "s1", score: Double = 0.88, second: Double = 0.87) = RunLedger.line(
+        at = 3L,
+        event = "rowpath:event-1",
+        step = step,
+        attempt = 1,
+        match = Match(10, 20, 30, 40, score, second, 1f),
+        threshold = 0.86,
+        waitedMs = 900,
+        outcome = RunLedger.AMBIGUOUS
+    )
+
+    @Test
+    fun aRefusalToGuessIsNeitherAHitNorAMiss() {
+        val attempt = AttemptHistory.parse(ambiguous())!!
+        assertEquals("s1", attempt.stepId)
+        assertEquals(0.88, attempt.score!!, 1e-9)
+        assertFalse(attempt.found)
+        assertFalse(attempt.missed)
+        assertTrue(attempt.refused)
+    }
+
+    @Test
+    fun aRefusalNeverCountsAsAMissOrAsEvidenceTheStepIsGone() {
+        // Two refusals is what it takes for a miss count to reach MIN_MISSES, and it must not: a step
+        // whose control is on the screen twice has been found, not lost, and the verdict it would earn
+        // is a new picture - the one fix that cannot help a screen with two of the same button.
+        val text = listOf(ambiguous(), ambiguous(), ambiguous()).joinToString("\n")
+        val health = AttemptHistory.healthOf(AttemptHistory.parseAll(text))["s1"]!!
+        assertEquals(3, health.refusals)
+        assertEquals(0, health.misses)
+        assertEquals(0, health.unscored)
+        assertEquals(3, health.total)
+        assertEquals(0.0, health.bestMiss, 1e-9)
+        assertFalse(ThresholdPolicy.judge(health, 0.86).needsRecut)
+    }
+
+    @Test
+    fun oneMissAndThreeRefusalsStillIsNotEnoughToBlameThePicture() {
+        // One real miss is not a history; the refusals beside it are looks, not evidence about the
+        // picture, so the sum that earns "get a new picture" must not reach two on their back.
+        val text = listOf(
+            ambiguous(), ambiguous(), ambiguous(),
+            RunLedger.line(4L, "rowpath:event-1", "s1", 2, Match(1, 2, 3, 4, 0.71, 0.2, 1f), 0.86, 800, "timeout")
+        ).joinToString("\n")
+        val health = AttemptHistory.healthOf(AttemptHistory.parseAll(text))["s1"]!!
+        assertEquals(1, health.misses)
+        assertEquals(3, health.refusals)
+        assertFalse(ThresholdPolicy.judge(health, 0.86).needsRecut)
     }
 
     @Test
