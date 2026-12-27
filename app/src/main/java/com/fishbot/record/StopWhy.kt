@@ -78,6 +78,15 @@ enum class StopWhy(
      * second answer, and it is deliberately the only one of the two that does not blame the event.
      */
     STEP_SLOW("الخطوة بتظهر متأخرة", "سيب اللعبة تهدى — البوت وسّع وقتها", false),
+    /**
+     * The mode can be lost, and the app will not spend it.
+     *
+     * A wrong run in a mode like this costs him an attempt the game does not give back, and no screen the
+     * app can read says whether the run was good. It stops before the first press and leaves the mode to
+     * him, with the mode named: the alternative - offering it and quietly not playing it - reads as the
+     * mode not being there at all.
+     */
+    LOSS_RISK("الوضع ده ممكن يخسّرك لو البوت غلط", "العبه بإيدك — البوت مش بيلعب الأوضاع دي لوحده", false),
     SAFETY_CEILING("وصلت سقف الأمان", "زوّد السقف من صفحة الوضع لو عايز أكتر", false),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "note": "The game's modes. \"name\" stays empty until the Arabic string is read off the game's own screen; the list then shows the English name alone rather than an invented one. Nothing here is a number about his game: attempt counts, refill timers, reset kinds, closing times and opening windows were all removed, because none of them were ever read off his game - the wiki they came from was withdrawn and he says his game renews attempts daily. The real ones have to come from him or from a measurement on his phone, with a source, before anything depends on them.",
+  "note": "The game's modes. \"name\" stays empty until the Arabic string is read off the game's own screen; the list then shows the English name alone rather than an invented one. Nothing here is a number about his game: attempt counts, refill timers, reset kinds, closing times and opening windows were all removed, because none of them were ever read off his game - the wiki they came from was withdrawn and he says his game renews attempts daily. The real ones have to come from him or from a measurement on his phone, with a source, before anything depends on them. A mode may also carry \"risk\": \"loss\" when a bad run in it costs him something the game does not give back - the app then refuses to play that mode on its own and says so. Absent means it may be played unattended, and no mode carries it today: which ones do is his to say.",
   "modes": [
     {
       "id": "dungeons",

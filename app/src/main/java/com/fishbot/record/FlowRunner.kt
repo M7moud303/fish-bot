@@ -758,6 +758,38 @@ class FlowRunner(
     var skippedSteps: Int = 0
         private set
 
+    /** True once the run has asked whether its mode may be played unattended. */
+    private var lossChecked = false
+
+    /**
+     * The stop for a run whose mode is loss-bearing, or null when it may run.
+     *
+     * A mode run's event ids are `path-<mode>` and `play-<mode>`; a taught row's are `rowpath:`/`rowplay:`
+     * and carry no mode, so a row is never refused by a mode's word. The word itself comes from the
+     * profile and nowhere else: this asks the catalogue and does not decide anything about his game.
+     */
+    private fun lossRefusal(): StopWhy? {
+        val ids = flow.events.map { it.id } + listOfNotNull(directEvent?.id)
+        val modeId = ids.firstNotNullOfOrNull { id ->
+            when {
+                id.startsWith("path-") -> id.removePrefix("path-")
+                id.startsWith("play-") -> id.removePrefix("play-")
+                else -> null
+            }
+        } ?: return null
+        val mode = ModeCatalogue.modes(context).firstOrNull { it.id == modeId } ?: return null
+        if (!mode.lossBearing) return null
+        // The word itself when it is one this build does not know: a typo in the profile and a deliberate
+        // stop must never read the same, or he reads both as the app refusing for no reason.
+        val why = if (mode.riskUnknown) {
+            "وضع عليه كلمة مش فاهمها «${mode.risk.take(RISK_WORD_MAX)}»"
+        } else {
+            "وضع متسجل إنه بيخسّر: ${mode.title}"
+        }
+        log("$why — مش هبدأ من غير إيده")
+        return StopWhy.LOSS_RISK
+    }
+
     /**
      * How long a hold has left, in the words the log line uses.
      *
@@ -1365,6 +1397,16 @@ class FlowRunner(
     ) {
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
+        // Before anything else in the run, and before the first press: a mode whose bad run costs him
+        // something the game does not give back is not played by the app at all. Once per run, and it is
+        // a stop with a sentence - not a row that quietly never appears.
+        if (!lossChecked) {
+            lossChecked = true
+            lossRefusal()?.let { why ->
+                abort(why)
+                return
+            }
+        }
         lastNowMs = nowMs
         stopFn = stop
         // How long the world was away between the last frame and this one. Measured at arrival, before

@@ -35,7 +35,15 @@ data class GameMode(
      * How it is played: [PARTY_SOLO], [PARTY_MATCHMADE] or [PARTY_GUILD]. Solo unless the profile
      * says otherwise, which is what every mode was before the profile carried the word.
      */
-    val party: String = PARTY_SOLO
+    val party: String = PARTY_SOLO,
+    /**
+     * What a wrong run costs him, in the profile's own word: [RISK_NONE] unless it says otherwise.
+     *
+     * Read only by [lossBearing]. The word is not a number about his game and nothing here invents one:
+     * the game does not tell the app what an attempt is worth, so this is written down from his answer
+     * and stays absent until he gives it.
+     */
+    val risk: String = RISK_NONE
 ) {
     val title: String get() = name.ifBlank { sub }
     val hasArabic: Boolean get() = name.isNotBlank()
@@ -45,6 +53,24 @@ data class GameMode(
      * goes wrong in a guild event spends his guild's result, and that is not his to spend.
      */
     val needsCompany: Boolean get() = party != PARTY_SOLO
+
+    /**
+     * True when the app must not play this mode on its own.
+     *
+     * A run that goes wrong in a mode like this spends something he cannot get back, and the app has no
+     * way to tell a good run from a lost one. So it stops with a sentence and leaves the mode to him -
+     * never a silent skip, which reads as the mode simply not being offered.
+     */
+    val lossBearing: Boolean get() = risk.isNotBlank()
+
+    /**
+     * True when the mode carries a word this build does not know.
+     *
+     * Kept apart from [lossBearing] only so the stop can say which it was. A mode marked deliberately and a
+     * mode whose word was mistyped both stop, and a stop with no reason in it reads as the app refusing for
+     * nothing - so the word itself goes on the line.
+     */
+    val riskUnknown: Boolean get() = risk.isNotBlank() && risk != RISK_LOSS
 
     /** What a row says about the mode, or "" when it is solo. */
     val partyNote: String
@@ -66,6 +92,22 @@ data class SweepRule(val max: Int = 20, val stopWhen: String = SWEEP_CONTROL_GON
 
 /** The sweep control is gone from the screen: nothing left to sweep. */
 const val SWEEP_CONTROL_GONE = "control-gone"
+
+/** No risk word: the mode may be played unattended, which is every mode until one says otherwise. */
+const val RISK_NONE = ""
+
+/**
+ * A wrong run in this mode costs him something the app cannot give back: an attempt the game takes away,
+ * a run the game will not offer again.
+ *
+ * The app cannot know this and does not guess at it. It is written on the mode in the profile, by hand,
+ * from what he says - so the field is absent everywhere today and the guard below does nothing until a
+ * mode carries the word.
+ */
+const val RISK_LOSS = "loss"
+
+/** The longest risk word the log will print: a profile typo must not become a page of log. */
+const val RISK_WORD_MAX = 24
 
 /** Played alone. Every mode the profile does not name is this one. */
 const val PARTY_SOLO = "solo"
@@ -189,7 +231,8 @@ object ModeCatalogue {
                     o.optString("sub", ""),
                     runsRule(o.optJSONObject("runs")),
                     sweep = sweepRule(o.optJSONObject("sweep")),
-                    party = partyOf(o.optString("party"))
+                    party = partyOf(o.optString("party")),
+                    risk = riskOf(o.optString("risk"))
                 )
             )
         }
@@ -258,6 +301,17 @@ object ModeCatalogue {
      * wrong must not end up on the autopilot, and the cost of the other mistake is one mode he runs
      * by hand. Nothing named at all is solo, which is every mode the profile has not classified.
      */
+    /**
+     * The mode's risk word, read strictly.
+     *
+     * The word is kept as it was written, lowercased: absent is [RISK_NONE], [RISK_LOSS] is the one word
+     * this build understands, and anything else stops the run too - the app has been told something about
+     * this mode that it cannot read, and a mode it cannot read is one it must not play on its own. Keeping
+     * the word rather than flattening it to [RISK_LOSS] is what lets the stop print it, so a typo reads as
+     * «كلمة مخسرش فاهمها» instead of as a refusal with no reason.
+     */
+    fun riskOf(raw: String): String = raw.trim().lowercase()
+
     private fun partyOf(raw: String): String = when (raw.trim().lowercase()) {
         PARTY_SOLO -> PARTY_SOLO
         PARTY_GUILD -> PARTY_GUILD
