@@ -371,13 +371,7 @@ class FishAccessibilityService : AccessibilityService() {
                         // The system's own reason, in his words and with its number: this is the one
                         // line that separates "the screen is protected" from "we asked too often"
                         // from "the service lost its access", and it belongs on the screen.
-                        val meaning = when (errorCode) {
-                            1 -> "بطلب صور أسرع من اللي النظام بيسمح بيه"
-                            2 -> "الشاشة اللي بحاول أصورها مش موجودة"
-                            3 -> "خدمة Accessibility مش مفعّلة صح"
-                            4 -> "النافذة دي محمية من التصوير"
-                            else -> "النظام رفض التصوير"
-                        }
+                        val meaning = screenshotRefusalLine(errorCode)
                         LiveStatus.onCaptureRefused(errorCode, meaning)
                         // Every refusal is logged: one silent failure is how a whole session looks
                         // like it never happened.
@@ -651,4 +645,29 @@ class FishAccessibilityService : AccessibilityService() {
         }
     }
 
+}
+
+/**
+ * What a refused screenshot means, in his words, from the platform's own code.
+ *
+ * The numbers used to be read as if they were a different list: code 3 - which is what a capture
+ * asking faster than the system allows gets - was shown as «خدمة Accessibility مش مفعّلة صح», and
+ * code 1 as a throttle. Both sentences send him to the wrong place: one to a system setting that is
+ * already fine, the other to wait out a throttle that is not happening, while the real answer (a
+ * protected window, or lost access) never appears. The platform's list is: 1 internal error,
+ * 2 no accessibility access, 3 interval too short, 4 invalid display, 5 invalid window
+ * (Android 14+), 6 secure window (Android 14+).
+ *
+ * The numbers are spelled out rather than referenced through AccessibilityService: 5 and 6 are
+ * fields that only exist from Android 14, and a field that is not there on an older phone is a
+ * crash rather than a label.
+ */
+internal fun screenshotRefusalLine(errorCode: Int): String = when (errorCode) {
+    1 -> "التصوير وقع من جوه النظام"
+    2 -> "خدمة Accessibility مش مفعّلة صح"
+    3 -> "بطلب صور أسرع من اللي النظام بيسمح بيه"
+    4 -> "الشاشة اللي بحاول أصورها مش موجودة"
+    5 -> "النافذة اللي بحاول أصورها مش موجودة"
+    6 -> "النافذة دي محمية من التصوير"
+    else -> "النظام رفض التصوير"
 }
