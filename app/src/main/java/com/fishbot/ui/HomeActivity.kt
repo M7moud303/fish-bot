@@ -528,7 +528,6 @@ class HomeActivity : Activity(), PageHost {
             root.addView(advancedCard())
             renderStatus()
             syncBackCallback()
-            installTopFog()
             installBottomFog()
             return
         }
@@ -538,7 +537,6 @@ class HomeActivity : Activity(), PageHost {
         // The state belongs on the first frame, not one tick later.
         renderStatus()
         syncBackCallback()
-        installTopFog()
         installBottomFog()
     }
 
@@ -1347,8 +1345,6 @@ class HomeActivity : Activity(), PageHost {
     /** The band at the screen's bottom edge: the page's own colour, fading to nothing upward. */
     private var bottomFog: View? = null
 
-    /** Home's top fog: the mirror of the bottom one, under everything the page draws. */
-    private var topFog: android.view.View? = null
 
     fun pinCard() {
         val d = deck ?: return
@@ -1452,53 +1448,25 @@ class HomeActivity : Activity(), PageHost {
      * sits below the window and never draws. This is the layer the window itself ends at.
      */
     /**
-     * Home's top fog.
+     * Home's bottom fog.
      *
-     * His rule for every page is a fog at both edges; home had only the one at the bottom. It sits
-     * under the card, so it darkens the page's top edge without touching the gold.
+     * The mirror of the strip above the card: the page's own field at the screen's bottom edge,
+     * graduating to nothing upward. It was flat black, and on a black page that draws nothing at all
+     * - measured, the last two hundred rows were 0,0,0. The field colour graduates instead, so the
+     * fog is there to see and has no edge where it ends.
      */
-    private fun installTopFog() {
-        val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-        val band = topFog ?: View(this).apply {
-            background = android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x8C000000.toInt(), 0x4D000000, 0x00000000)
-            )
-            isClickable = false
-        }
-        if (band.parent == null) {
-            host.addView(band, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(96)
-            ).apply { gravity = android.view.Gravity.TOP })
-            topFog = band
-            // Home builds its page after this runs, so the band has to come back to the front once
-            // the page is in place - and the card has to stay over the band, or the fog dims the
-            // gold. Both are done on the next frame, when every child exists.
-            band.post {
-                band.bringToFront()
-                if (::cardOverlay.isInitialized) cardOverlay.bringToFront()
-            }
-        }
-    }
-
     private fun installBottomFog() {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
-        // «الضباب اسود»: the fade graduates into black, not into the page's own colour.
         val band = bottomFog ?: View(this).apply {
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(
-                    0xFF000000.toInt(),
-                    0xD9000000.toInt(),
-                    0x66000000,
-                    0x00000000
-                )
+                intArrayOf(TopScrim.EDGE, TopScrim.EDGE and 0x00FFFFFF)
             )
             isClickable = false
         }
         if (band.parent == null) {
             host.addView(band, FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, dp(56)
+                FrameLayout.LayoutParams.MATCH_PARENT, dp(TopScrim.HEIGHT_DP)
             ).apply { gravity = android.view.Gravity.BOTTOM })
             bottomFog = band
         }
@@ -2710,13 +2678,9 @@ class HomeActivity : Activity(), PageHost {
         })
         box.addView(header)
 
-        // The 1dp divider under the header, inset 16dp from each side.
-        box.addView(View(this).apply {
-            setBackgroundColor(0x1AFFFFFF)
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)
-            ).apply { marginStart = dp(16); marginEnd = dp(16) }
-        })
+        // No divider under the header: he says no lines anywhere, and this one was the last on the
+        // page - measured, a uniform 67 across the full width for three pixels, sitting between the
+        // «الكل» chip and the first row. The header's own spacing is what separates them.
 
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2728,11 +2692,14 @@ class HomeActivity : Activity(), PageHost {
                 // column the mark sat above the labels and the label column had no width.
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = dp(18).toFloat()
-                    setColor(0x0DFFFFFF)
-                    setStroke(Math.max(1, dp(1)), 0x14FFFFFF)
-                }
+                // The row is a card, so it wears the app's one card material - the slab body with
+                // the page's frost under it - instead of a flat 5% fill inside a hairline stroke.
+                // The stroke was a line on every row of the page, and the rule is no lines and
+                // every card glass; this is the same body the rows on every other page already use.
+                background = FrostCard(
+                    SlabFace(resources.displayMetrics.density, 18f),
+                    18f * resources.displayMetrics.density
+                )
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 isClickable = true
                 setOnClickListener {
@@ -3969,7 +3936,9 @@ class TopScrim(context: android.content.Context) : View(context) {
     /** Where the band ends - the card's own top edge, so the strip sits flush on it. */
     var bottomPx: Float = 0f
 
-    private val paint = android.graphics.Paint().apply { color = BAND }
+    private val paint = android.graphics.Paint()
+    /** The mask that thins the frost with the fog: the blur has to end where the fog ends. */
+    private val maskPaint = android.graphics.Paint()
 
     init {
         // A plain View is WILL_NOT_DRAW, so onDraw is never called and the band never appears -
@@ -4001,23 +3970,30 @@ class TopScrim(context: android.content.Context) : View(context) {
         val end = bottomPx.coerceIn(0f, height.toFloat())
         if (end - start <= 1f || width <= 0) return
 
-        // Frost first: the band is what the list slides under, and a 30% black over sharp content is
-        // still sharp content, just dimmer. His first words on it were "اعملها ضبابيه و تعتيم بنفس
-        // الخلفيه" - blurred and darkened - and we had only ever given him the darkening. The blur
-        // is the page's own capture, the same one the glass uses, so nothing is photographed twice.
-        // The host is resolved lazily: the band is built in pinCard, and on a page where the scroll
-        // is not initialised yet the field stayed null for good - no capture, so no frost, and only
-        // the 30% black landed. That is the strip he says is dimmed and still legible.
         val h = host
         lastFrosted = false
 
-        // The floor first, opaque. The page capture is transparent wherever the page has no content
-        // of its own - the scroll's background is null - so drawing it alone leaves the sharp row
-        // showing through every gap between the blurred glyphs. That is the "dimmed but crisp" the
-        // strip has shown on every frame: a 30% black over sharp text with a blurred ghost on top.
-        // Floor, then the frost, then the black - the same order the cards use.
-        floorPaint.color = FLOOR
+        // One gradient, full strength on the screen's edge and nothing at its inner end.
+        //
+        // It was flat rects - the field, the frost, then 30% black - and flat rects end on a line.
+        // Measured on the frame at x=30: 5 at y=0 rising to 11 at y=240 and then straight to 0, so
+        // the fog was dimmest at the edge and brightest where it stopped, with a hard cut after it.
+        // That is the band he keeps rejecting, one layer down. A gradient has no end to see: 14 at
+        // the very edge, 0 by the time it reaches the card, and nothing in between that steps.
+        val span = end - start
+        val edge = android.graphics.LinearGradient(
+            0f, start, 0f, start + span,
+            intArrayOf(EDGE, EDGE and 0x00FFFFFF), null,
+            android.graphics.Shader.TileMode.CLAMP
+        )
+
+        // The floor first, opaque at the edge: the page capture is transparent wherever the page has
+        // no content of its own, so the frost alone leaves the sharp row showing through every gap
+        // between the blurred glyphs.
+        floorPaint.shader = edge
         canvas.drawRect(0f, start, width.toFloat(), end, floorPaint)
+        floorPaint.shader = null
+
         if (h != null) {
             val bmp = PageGlass.hostFor(h)?.bitmap
             if (bmp != null && !bmp.isRecycled) {
@@ -4051,22 +4027,34 @@ class TopScrim(context: android.content.Context) : View(context) {
                 frostShader?.setLocalMatrix(frostMatrix)
                 frost.shader = frostShader
                 frost.alpha = 255
+                // In its own layer, then thinned by the same gradient: the blur is strongest where
+                // the fog is and gone where the fog is gone, so the two never disagree at the seam.
+                val layer = canvas.saveLayer(0f, start, width.toFloat(), end, null)
                 canvas.drawRect(0f, start, width.toFloat(), end, frost)
+                maskPaint.shader = edge
+                maskPaint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+                canvas.drawRect(0f, start, width.toFloat(), end, maskPaint)
+                maskPaint.xfermode = null
+                maskPaint.shader = null
+                canvas.restoreToCount(layer)
                 frost.shader = null
                 lastFrosted = true
             }
         }
-
-        // Then the 30% black over it, flat, exactly as he named it: #4D000000.
-        canvas.drawRect(0f, start, width.toFloat(), end, paint)
     }
 
-    private companion object {
+    companion object {
 
-        /** Black at 30%, as he named it. */
-        const val BAND = 0x4D000000
-        /** The page's own colour, the same floor the cards and the rows lay under their glass. */
-        const val FLOOR = 0xFF14171C.toInt()
+        /**
+         * The fog's colour at the screen's edge: the page's own field, held back to 70%.
+         *
+         * It is the colour the strip above the card already measured at - 13,13,15 - so the edge
+         * looks exactly as it did and only the shape of it changed: graduated now, flat before.
+         */
+        const val EDGE = 0xFF0E1014.toInt()
+
+        /** How far the fog reaches in from the edge, both edges. 96dp, the same at top and bottom. */
+        const val HEIGHT_DP = 96
     }
 }
 
