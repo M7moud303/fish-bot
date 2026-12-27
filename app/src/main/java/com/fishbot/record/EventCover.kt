@@ -106,7 +106,7 @@ object EventCover {
         if (keep.isEmpty()) return
         try {
             val dir = dir(context, accountId) ?: return
-            val wanted = keep.mapTo(HashSet()) { safe(it) + ".png" }
+            val wanted = keep.mapTo(HashSet()) { key(it) + ".png" }
             dir.listFiles()?.forEach { if (it.name !in wanted) it.delete() }
         } catch (e: Exception) {
             // A folder that cannot be read is not a reason to stop a run.
@@ -120,7 +120,20 @@ object EventCover {
     }
 
     private fun file(context: Context, accountId: String, eventId: String): File? =
-        dir(context, accountId)?.let { File(it, safe(eventId) + ".png") }
+        dir(context, accountId)?.let { File(it, key(eventId) + ".png") }
+
+    /**
+     * One key for one cover.
+     *
+     * A cover was written under the flow event's own id - `rowpath:<row>` - while [has], [load] and
+     * [prune] were handed the bare row id. So the file was never found again: [has] said no, the row
+     * drew no picture, and the prune at the start of the next run deleted it as an orphan. Every run
+     * deleted every cover it had made.
+     *
+     * The prefix is stripped here, in the one place the four entry points share, so a save and a read
+     * cannot disagree again whatever the caller passes.
+     */
+    private fun key(id: String): String = safe(id.substringAfterLast(':'))
 
     /** An id is a file name here: anything that is not a letter, a digit or a dash goes. */
     private fun safe(id: String): String =
