@@ -486,6 +486,8 @@ object EventRows {
             o.put("x", step.pressX.toDouble())
             o.put("y", step.pressY.toDouble())
             o.put("label", step.label)
+            // A repaired step stands on a new screen, so its signature moves with its picture.
+            o.put("screen", step.screen)
             o.put("matchX", step.matchFx.toDouble())
             o.put("matchY", step.matchFy.toDouble())
             o.put("fw", step.frameW)
@@ -850,6 +852,9 @@ object EventRows {
                 .put("x", step.pressX.toDouble())
                 .put("y", step.pressY.toDouble())
                 .put("label", step.label)
+                // The screen the step was taught on, as a signature: what tells a failure on this
+                // step's own screen from a failure on a screen that is not this step's at all.
+                .put("screen", step.screen)
                 // Fractions of the frame the step was taught on, never pixels; 0 is "no prior".
                 // readStep has always taken matchX/matchY and nothing ever wrote them.
                 .put("matchX", step.matchFx.toDouble())
@@ -1359,6 +1364,8 @@ object EventRows {
         loopEnd = o.optBoolean("loopEnd", false),
         // How long he waited before this press. 0 is a step taught before the rhythm was kept.
         waitedMs = o.optInt("waitedMs", 0).coerceIn(0, 60_000),
+        // The screen it was taught on, as a signature; empty is a step taught before this.
+        screen = o.optString("screen"),
         pressX = o.optDouble("x", 0.0).toFloat(),
         pressY = o.optDouble("y", 0.0).toFloat(),
         label = o.optString("label"),

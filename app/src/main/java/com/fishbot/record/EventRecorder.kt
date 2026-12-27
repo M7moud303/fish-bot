@@ -68,6 +68,15 @@ object EventRecorder {
         val frameH: Int = 0,
         /** The words on the control under the finger, read at the moment of the press. */
         val label: String = "",
+        /**
+         * The screen he pressed on, as a signature: 1152 bits saying where the structure is, not
+         * what colour it is, so a reskin moves it little.
+         *
+         * Taken at the press because that is when the frame is in hand. It is what lets a later
+         * failure tell "this step's screen, its picture changed" from "a different screen
+         * altogether" - and a candidate cut from a different screen is worse than no candidate.
+         */
+        val screen: String = "",
         /** How many presses this one stands for: one press seen by two signals counts once. */
         var presses: Int = 1
     )
@@ -147,6 +156,8 @@ object EventRecorder {
          * and a run that started on the wrong screen burned fifteen seconds a step before giving up.
          */
         val waitedMs: Int = 0,
+        /** The screen this step was taught on, as a signature. Empty when it could not be read. */
+        val screen: String = "",
         /**
          * The pixels of [crop] that stayed still before he pressed, white kept and black ignored,
          * or null when nothing moved or there was only one frame to judge by. The matcher leaves
@@ -335,6 +346,7 @@ object EventRecorder {
         var frameTs = 0L
         var frameW = 0
         var frameH = 0
+        var screen = ""
         var scale = frameScale
         synchronized(frames) {
             val frame = frames.lastOrNull { it.first <= now }
@@ -349,6 +361,9 @@ object EventRecorder {
                         frameTs = frame.first
                         frameW = frame.second.width
                         frameH = frame.second.height
+                        // The screen this press belongs to, read while the frame is here. Cheap: it
+                        // samples the same 24x48 cells the capture already uses for a diff.
+                        screen = runCatching { ScreenDiff.signature(frame.second) }.getOrDefault("")
                         // The frames before the press, cut to the same rectangle while they are
                         // still here. Two small pictures per press, and the only frames that can
                         // tell the still part of a button from the counter moving on it.
@@ -379,7 +394,7 @@ object EventRecorder {
             taps.add(
                 Tap(
                     now, x, y, crop, scale, before, frameTs,
-                    frameW = frameW, frameH = frameH, label = label
+                    frameW = frameW, frameH = frameH, label = label, screen = screen
                 )
             )
         }
@@ -561,6 +576,7 @@ object EventRecorder {
                         frameW = tap.frameW,
                         frameH = tap.frameH,
                         waitedMs = waited,
+                        screen = tap.screen,
                         stable = anchor?.stable ?: 0f,
                         mask = anchor?.mask,
                         fragile = anchor == null || anchor.stable < STABLE_MIN,
@@ -855,6 +871,10 @@ object EventRecorder {
                     .put("x", step.pressX.toDouble())
                     .put("y", step.pressY.toDouble())
                     .put("label", step.label)
+                    // The screen this step was taught on, as a signature. Empty when it could not
+                    // be read, and a step with none is never offered a candidate from a screen it
+                    // cannot be checked against.
+                    .put("screen", step.screen)
                     // Where the picture was found on its own frame, as a fraction of that frame;
                     // 0 is "no prior". The reader has always taken these two and nothing wrote them.
                     .put("matchX", step.matchFx.toDouble())
