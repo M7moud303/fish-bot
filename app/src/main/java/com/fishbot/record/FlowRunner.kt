@@ -340,6 +340,8 @@ class FlowRunner(
     private val sweepSeen = HashMap<String, Boolean>()
     /** Where each member's entry picture was found in this sweep: the numbers two members are compared on. */
     private val sweepPlaces = HashMap<String, Match>()
+    /** Entry pictures this sweep recognised below the step line: the row is there, its picture is stale. */
+    private val sweepNear = HashMap<String, Double>()
     private var sweeping = false
 
     /** How many events one frame of a sweep may look for, and how long it may spend doing it. */
@@ -1263,6 +1265,7 @@ class FlowRunner(
             // from what the sweep already learned; only the frame that finishes the sweep decides.
             sweepSeen.clear()
             sweepPlaces.clear()
+            sweepNear.clear()
             sweeping = true
         }
         // One screen object for the whole sweep: every event's entry picture is looked for on the
@@ -1287,7 +1290,7 @@ class FlowRunner(
                         when {
                             // Found: kept with its placement, because two members recognised on one
                             // frame are compared with each other before either is played.
-                            there != null -> {
+                            there != null && there.score >= MatchThreshold.STEP -> {
                                 sweepSeen[member.id] = true
                                 sweepPlaces[member.id] = there
                                 true
@@ -1296,6 +1299,13 @@ class FlowRunner(
                             // the sweep asks again next frame instead of caching a "no" it cannot know.
                             RunnerSearch.refusedAsAmbiguous() -> null
                             else -> {
+                                // Entry pictures that did not clear the step line but were still
+                                // recognised: the list was redrawn, the event is there, and nothing
+                                // will ever offer it again until he re-teaches a picture nothing told
+                                // him about.
+                                if (there != null && there.score >= MatchThreshold.CENSUS) {
+                                    sweepNear[member.id] = there.score
+                                }
                                 sweepSeen[member.id] = false
                                 false
                             }
@@ -1380,12 +1390,26 @@ class FlowRunner(
             log("مقطوع في نصه: ${cutOff.joinToString(", ") { it.name }} — افتح اللعبة وكمّل الخطوة")
         }
         if (plainMissing.isNotEmpty()) log("مش موجود النهارده: ${plainMissing.joinToString(", ")}")
+        // Said once, with the number: a picture that is recognised but under the line is stale art, and that is a
+        // different fact from an event that is not on this screen today. Below the census floor there is nothing to
+        // say and nothing is said.
+        if (sweepNear.isNotEmpty()) {
+            val named = flow.events.filter { sweepNear.containsKey(it.id) }.map { it.name to sweepNear[it.id]!! }
+            if (named.isNotEmpty()) {
+                log(
+                    "صور الدخول بقت قديمة: " + named.joinToString(" · ") { (name, score) ->
+                        "«$name» جابت ${String.format(java.util.Locale.US, "%.2f", score)}"
+                    }
+                )
+            }
+        }
         if (scan.nothingToTake) {
             phase = Phase.RESCAN
             // Said as what it is. The screen can hold nothing of his, or the only thing on it can be
             // an event this bot played minutes ago: the old line called both an empty screen.
             status = when {
                 cutOff.isNotEmpty() -> "مقطوع في نصه — افتح اللعبة وكمّل"
+                sweepNear.isNotEmpty() -> "صور الدخول بقت قديمة — بدّلها"
                 scan.missing.isEmpty() && scan.cooling.isNotEmpty() -> "لسه متلعب من قريب — هستنى"
                 else -> "مفيش أحداث ظاهرة — بستنى"
             }
@@ -1433,7 +1457,10 @@ class FlowRunner(
             log("صورة الحدث مش موجودة: $entry")
             return null
         }
-        return find(screen, reference, null, MatchThreshold.STEP)
+        // Asked at the census floor, not at the step line: a picture that scores between the two is a control
+        // drawn differently, and that is the difference between "the list changed" and "the event is not here".
+        // The caller decides presence by the score, so the answer to "is it there" is the same as before.
+        return find(screen, reference, null, MatchThreshold.CENSUS)
     }
 
     /**
