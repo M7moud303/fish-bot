@@ -289,6 +289,15 @@ class FlowRunner(
      * Ends the run and leaves the screen to him. The event is marked محل نظر with the reason, and
      * nothing resumes on its own: a new run has to be started by hand.
      */
+    /**
+     * Stops the run for a reason he can act on: [why] carries both the cause and the next action, so
+     * no call site can hand him a step id or a file name, and whether the event is blamed is a
+     * property of the reason rather than something each caller has to remember.
+     */
+    private fun abort(why: StopWhy) {
+        abort(why.line(), why.blamesTheEvent)
+    }
+
     private fun abort(reason: String, blamesTheEvent: Boolean = true) {
         if (aborted) return
         aborted = true
@@ -546,7 +555,7 @@ class FlowRunner(
         if (runStartedAt == 0L) runStartedAt = nowMs
         // Watchdog: a run has a ceiling, so a stuck screen can never become an all-night session.
         if (nowMs - runStartedAt > maxRunMs) {
-            abort("التشغيل قعد أطول من ${maxRunMs / 60000} دقيقة")
+            abort(StopWhy.RUN_TOO_LONG)
             return
         }
         // Fail safe: an unconfirmed account is never acted on. Stopping costs a run; acting on the
@@ -604,7 +613,7 @@ class FlowRunner(
                 }
             }
             if (stillThere == true) {
-                abort("الحدث مش متحدد — مش هدوس متابعة على حدث غلط")
+                abort(StopWhy.WRONG_SELECTION)
                 return
             }
             awaitingSelection = false
@@ -654,7 +663,7 @@ class FlowRunner(
         val reference = template(image)
         if (reference == null) {
             log("صورة الخطوة مش موجودة: $image")
-            abort("صورة الخطوة مش موجودة: $image")
+            abort(StopWhy.STEP_IMAGE_GONE)
             return
         }
         val mask = step.mask?.let { template(it) }
@@ -706,7 +715,7 @@ class FlowRunner(
                         }
                         repeatsThisStep++
                         if (repeatsThisStep > maxRepeatsPerStep) {
-                            abort("الخطوة ${step.id} اتكررت $repeatsThisStep مرة")
+                            abort(StopWhy.STEP_REPEATED)
                             return
                         }
                     }
@@ -715,7 +724,7 @@ class FlowRunner(
                         actionTimes.removeFirst()
                     }
                     if (actionTimes.size >= maxActionsPerMinute) {
-                        abort("عدد الدوسات في الدقيقة عدّى $maxActionsPerMinute")
+                        abort(StopWhy.TOO_MANY_TAPS)
                         return
                     }
                     // Did the last touch change anything? Judged on where the screen changed, not
@@ -781,7 +790,7 @@ class FlowRunner(
                             diff.changed == 0 -> {
                                 unchangedTaps++
                                 if (unchangedTaps >= unchangedTapsToAbort) {
-                                    abort("الشاشة مش بتتغير بعد الدوس — وقفت بدل ما أعيد")
+                                    abort(StopWhy.SCREEN_STILL)
                                     return
                                 }
                             }
@@ -806,9 +815,9 @@ class FlowRunner(
                         // A gold-ticket refusal is not this event failing: it stops the run and
                         // says so, and the row is not counted towards being benched.
                         if (TapGate.refusedForTicket()) {
-                            abort("وقفت: زرار التذاكر — مش هدوس عليه", blamesTheEvent = false)
+                            abort(StopWhy.TICKETS)
                         } else {
-                            abort("الدوسة اترفضت — الصلاحية أو بوابة اللمس")
+                            abort(StopWhy.TAP_REFUSED)
                         }
                     }
                 }
@@ -852,7 +861,7 @@ class FlowRunner(
                     )
                     stepRetries++
                     if (stepRetries > MAX_STEP_RETRIES) {
-                        abort("الخطوة ${step.id} مش اتطابقت — وقفت بدل ما أخمّن")
+                        abort(StopWhy.STEP_NOT_MATCHED)
                         return
                     }
                     // A retry starts the step again, so the frame count starts with it: the two
@@ -873,7 +882,7 @@ class FlowRunner(
                     status = "${event.name} • ${step.id} (مش لاقي · أحسن $best)"
                 }
                 StepFallback.SKIP, StepFallback.STOP -> {
-                    abort("الخطوة ${step.id} مش ظهرت — وقفت")
+                    abort(StopWhy.STEP_TIMEOUT)
                     return
                 }
             }

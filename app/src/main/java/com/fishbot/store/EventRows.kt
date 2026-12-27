@@ -626,14 +626,20 @@ object EventRows {
     private val reportedRows: MutableSet<String> =
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
-    /** The last stop, as one line: which step it stopped at, and why. */
+    /**
+     * The last stop, as one line: which step it stopped at, and why.
+     *
+     * The reason is already a finished line - what happened, then what to do - so the step is set
+     * apart with a colon rather than a second dash. A stop the app caused never reaches here: those
+     * runs do not bench the event, and a row is not blamed for them.
+     */
     private fun stopNote(json: JSONObject): String {
         if (json.optString("state") != EventStore.REVIEW) return ""
         val reason = json.optString("reviewReason")
         if (reason.isBlank()) return ""
         val step = json.optInt("reviewAtStep", 0)
         val steps = json.optInt("reviewOfSteps", 0)
-        return if (step > 0 && steps > 0) "وقفت عند الخطوة $step من $steps — $reason" else reason
+        return if (step > 0 && steps > 0) "وقفت عند الخطوة $step من $steps: $reason" else reason
     }
 
     /**

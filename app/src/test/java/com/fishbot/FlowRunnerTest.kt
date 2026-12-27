@@ -127,7 +127,8 @@ class FlowRunnerTest {
             run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
         }
         assertTrue(run.isAborted)
-        assertTrue(run.status.contains("الحدث مش متحدد"))
+        assertTrue(run.status.contains("الحدث مش اتحدد"))
+        assertTrue(run.status.contains("—"))
         // The two taps before it happened; متابعة never did.
         assertTrue(taps.size <= 2)
     }
@@ -145,7 +146,11 @@ class FlowRunnerTest {
         assertTrue(run.isAborted)
         assertTrue("never taps on a guess", taps.isEmpty())
         assertTrue(finished.isEmpty())
-        assertTrue(run.status.contains("step-0"))
+        // The stop is a line he can act on: what happened, then what to do. It used to name the
+        // step's internal id, which told him nothing he could use.
+        assertTrue(run.status.contains("الخطوة مش اتطابقت"))
+        assertTrue("the line carries a next action", run.status.contains("—"))
+        assertFalse("no internal id may leak", run.status.contains("step-"))
     }
 
     @Test
