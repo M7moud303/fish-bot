@@ -19,6 +19,7 @@ class RunSummaryTest {
 
     @Before
     fun setUp() {
+        TestGlobals.reset()
         TapGate.resetTicketCount()
         TapGate.lastTapRefusal = ""
     }

@@ -47,6 +47,7 @@ class SkipFallbackTest {
 
     @Before
     fun setUp() {
+        TestGlobals.reset()
         context = ApplicationProvider.getApplicationContext()
         context.getSharedPreferences("accounts", Context.MODE_PRIVATE).edit().clear().commit()
         screen = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)

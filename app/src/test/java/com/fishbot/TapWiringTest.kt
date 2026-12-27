@@ -46,6 +46,7 @@ class TapWiringTest {
 
     @Before
     fun setUp() {
+        TestGlobals.reset()
         context = ApplicationProvider.getApplicationContext()
         service = Robolectric.buildService(FishAccessibilityService::class.java).create().get()
         // A live run with nothing above the guard objecting: the gate is open, the run is on, and

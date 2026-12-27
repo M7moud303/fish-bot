@@ -42,6 +42,7 @@ class DiscoverPopupTest {
 
     @Before
     fun setUp() {
+        TestGlobals.reset()
         context = ApplicationProvider.getApplicationContext()
         screen = Bitmap.createBitmap(540, 960, Bitmap.Config.ARGB_8888)
         TapGate.runActive = true

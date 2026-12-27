@@ -44,6 +44,7 @@ class SkipStepTest {
 
     @Before
     fun setUp() {
+        TestGlobals.reset()
         context = ApplicationProvider.getApplicationContext()
         screen = patterned()
         one = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)

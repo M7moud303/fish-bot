@@ -51,6 +51,7 @@ class PressGapLadderTest {
 
     @Before
     fun setUp() {
+        TestGlobals.reset()
         context = ApplicationProvider.getApplicationContext()
         screen = patterned()
         TapGate.runActive = true

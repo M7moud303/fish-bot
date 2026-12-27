@@ -37,6 +37,7 @@ class SafetyTest {
 
     @Before
     fun setUp() {
+        TestGlobals.reset()
         logs.clear()
         TapGate.monitorOnly = true
         TapGate.runActive = false
