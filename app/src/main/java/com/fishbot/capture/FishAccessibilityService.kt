@@ -641,6 +641,23 @@ class FishAccessibilityService : AccessibilityService() {
             SafetyLog.write(this, "gesture refused: autopilot is off")
             return false
         }
+        // And the app's own windows, at the point the gesture starts: a swipe that begins inside the
+        // bubble is the bubble's, and one that begins on the panel is the panel's. Same rule as the tap
+        // path, so a caller that swipes without tapping first cannot skip it.
+        when (TapGate.overlayRefusal(x1, y1)) {
+            "bubble" -> {
+                SafetyLog.write(this, "gesture refused: the bubble is at ($x1,$y1)")
+                TapGate.lastTapRefusal = "bubble"
+                LiveStatus.onRefusal("الفقاعة في نص الدوسة — اسحبها من مكانها")
+                return false
+            }
+            "panel" -> {
+                SafetyLog.write(this, "gesture refused: the panel is over the screen")
+                TapGate.lastTapRefusal = "panel"
+                return false
+            }
+            else -> {}
+        }
         // Which app is in front decides whether a press may leave at all. A step's picture can match
         // something on another app's screen by accident - the same colours, the same shape - and a press
         // that leaves there is the bot touching something it never aimed at, in an app it was never
@@ -747,7 +764,12 @@ class FishAccessibilityService : AccessibilityService() {
                     else "tap refused: the bubble is over ($x,$y) and there is nowhere to move it"
                 )
                 TapGate.lastTapRefusal = "bubble"
-                if (!moved) return false
+                if (!moved) {
+                    // He can fix this himself in a second, so the line tells him how rather than just
+                    // reporting that the press did not happen.
+                    LiveStatus.onRefusal("الفقاعة في نص الدوسة — اسحبها من مكانها")
+                    return false
+                }
             }
             "panel" -> {
                 SafetyLog.write(this, "tap refused: the panel is over the screen")
