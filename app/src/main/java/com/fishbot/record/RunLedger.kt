@@ -184,6 +184,38 @@ object RunLedger {
     ): String = "press=elsewhere at=$at step=${clean(step)} box=${clean(box)} " +
         "share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)}"
 
+    /**
+     * A seam in the ledger: where a run began, where it ended, or where one was found to have been killed.
+     *
+     * Without these the last forty lines are forty attempts with nothing saying which run they belong to,
+     * so "the run before this one stopped at step 3" cannot be read out of the file at all.
+     */
+    fun boundaryLine(
+        at: Long,
+        runId: String,
+        kind: String,
+        event: String,
+        step: String,
+        note: String
+    ): String = "run=$kind at=$at id=${clean(runId)} event=${clean(event)} " +
+        "step=${clean(step)} note=${clean(note)}"
+
+    /** Queues a seam. Same queue and same file as every other line. */
+    fun boundary(
+        context: Context,
+        at: Long,
+        runId: String,
+        kind: String,
+        event: String,
+        step: String,
+        note: String
+    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note))
+
+    /** The three kinds of seam. */
+    const val BOUNDARY_START = "start"
+    const val BOUNDARY_END = "end"
+    const val BOUNDARY_KILLED = "killed"
+
     /** Queues that line. Same queue and same file as every other. */
     fun pressElsewhere(
         context: Context,

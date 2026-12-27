@@ -57,6 +57,14 @@ class FlowRunner(
      * draws it only when the file is there.
      */
     private val onEventStart: ((eventId: String, screen: Bitmap) -> Unit)? = null,
+    /**
+     * Told where the run is, every time the step index is committed: the event, its name, the index, how
+     * many steps it has, and the step's own id.
+     *
+     * Not folded into [onAttempt], which is ledger-shaped and carries no index - and the position has to
+     * survive a kill, so it is written when it changes rather than when an attempt ends.
+     */
+    private val onPosition: ((eventId: String, name: String, index: Int, steps: Int, stepId: String) -> Unit)? = null,
     private val loadTemplate: (String) -> Bitmap?,
     private val log: (String) -> Unit,
     /**
@@ -823,6 +831,7 @@ class FlowRunner(
         coverWanted = true
         status = "${ev.name} • بداية"
         log("ببدأ ${ev.name}")
+        notePosition()
     }
 
     private fun finishEvent(event: FlowEvent) {
@@ -867,6 +876,13 @@ class FlowRunner(
         nextEvent()
     }
 
+    /** Tells the caller where the run is, once, whenever the step index is committed. */
+    private fun notePosition() {
+        val ev = current ?: return
+        val index = stepIndex
+        onPosition?.invoke(ev.id, ev.name, index, ev.steps.size, ev.steps.getOrNull(index)?.id.orEmpty())
+    }
+
     private fun advanceStep() {
         val event = current ?: return
         // The step is being left, so this is where its visit is written: one call, not one per frame.
@@ -884,6 +900,7 @@ class FlowRunner(
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
+            notePosition()
         } else if (event.mustFinish && event.steps.lastOrNull()?.action == StepAction.TAP && !monitorOnly) {
             // A stage is not over because its last button was pressed: it is over when the game
             // leaves that screen. Ending the event on the press marked a stage finished while the

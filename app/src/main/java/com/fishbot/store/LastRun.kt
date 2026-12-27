@@ -1,0 +1,246 @@
+package com.fishbot.store
+
+import android.content.Context
+import org.json.JSONObject
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * The one record of the run that is going on, kept where a kill cannot take it.
+ *
+ * Everything the app knew about a run used to be lost when the process died: log.txt has the story and he
+ * cannot read it, the ledger has attempts with no seams, FlowState only writes when an event finishes, and
+ * the guard's own sentence is about the service rather than about his run. So a run cut off at step 3 of 4
+ * replayed from step 0 with nothing anywhere saying why - and the sentence he got said the service had come
+ * back on its own, which is true and useless.
+ *
+ * One record, one file, written three times: when a run starts, when it moves to another step, and when it
+ * ends. First end wins, because a run has one ending and the first one to say so is the one that happened.
+ *
+ * commit(), not apply(): the whole point is to survive a kill that lands immediately after the write, and
+ * apply() would hand the bytes to a background flush that the kill can take with it.
+ */
+object LastRun {
+
+    private const val PREFS = "last_run"
+    private const val KEY = "record"
+
+    /** One run, as it is written. */
+    data class Record(
+        val id: String,
+        val startedAt: Long,
+        val account: String,
+        val eventId: String,
+        val eventName: String,
+        /** The step it is on, counted from 0, and how many the event has. */
+        val step: Int,
+        val steps: Int,
+        val stepId: String,
+        /** 0 while the run is going. A run that never wrote an end was cut off. */
+        val endedAt: Long,
+        val reason: String
+    ) {
+        val open: Boolean get() = endedAt == 0L
+
+        /** «الحدث الأول» خطوة 3 من 4 - the position as he sees it, never the internal id. */
+        fun where(): String {
+            if (eventName.isBlank()) return ""
+            if (steps <= 0) return "«$eventName»"
+            return "«$eventName» خطوة ${(step + 1).coerceIn(1, steps)} من $steps"
+        }
+
+        fun toJson(): String = JSONObject().apply {
+            put("id", id)
+            put("startedAt", startedAt)
+            put("account", account)
+            put("eventId", eventId)
+            put("eventName", eventName)
+            put("step", step)
+            put("steps", steps)
+            put("stepId", stepId)
+            put("endedAt", endedAt)
+            put("reason", reason)
+        }.toString()
+
+        companion object {
+            fun fromJson(text: String): Record? = try {
+                val o = JSONObject(text)
+                Record(
+                    id = o.optString("id"),
+                    startedAt = o.optLong("startedAt"),
+                    account = o.optString("account"),
+                    eventId = o.optString("eventId"),
+                    eventName = o.optString("eventName"),
+                    step = o.optInt("step"),
+                    steps = o.optInt("steps"),
+                    stepId = o.optString("stepId"),
+                    endedAt = o.optLong("endedAt"),
+                    reason = o.optString("reason")
+                )
+            } catch (e: Throwable) {
+                null
+            }
+        }
+    }
+
+    /**
+     * One worker for the position writes, and one slot that always holds the newest.
+     *
+     * atStep runs on the frame path, and a disk write there would turn a slow frame into a stall on the
+     * thread that takes frames. So the position is posted here: the slot is overwritten rather than
+     * queued, so a burst of steps can never leave writes waiting behind each other, and a write is only
+     * started when none is already in flight.
+     *
+     * The cost of that choice, said plainly: a kill that lands between the post and the write loses the
+     * last position, typically tens of milliseconds of it. The record then names the step before. For
+     * "which step was it on when it died" that is the right trade; for an audit trail it would not be.
+     */
+    private val worker = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "last-run").apply { isDaemon = true }
+    }
+    private val writing = AtomicBoolean(false)
+    private val slot = Any()
+    private var pendingStep = -1
+    private var pendingSteps = -1
+    private var pendingId = ""
+
+    fun begin(
+        context: Context,
+        id: String,
+        startedAt: Long,
+        account: String,
+        eventId: String,
+        eventName: String,
+        steps: Int,
+        stepId: String
+    ): Record {
+        val record = Record(
+            id = id, startedAt = startedAt, account = account,
+            eventId = eventId, eventName = eventName,
+            step = 0, steps = steps, stepId = stepId,
+            endedAt = 0L, reason = ""
+        )
+        write(context.applicationContext, record)
+        return record
+    }
+
+    /** The run moved to another step. Posted, never written on the caller's thread. */
+    fun atStep(context: Context, index: Int, steps: Int, stepId: String) {
+        val app = context.applicationContext
+        synchronized(slot) {
+            pendingStep = index
+            pendingSteps = steps
+            pendingId = stepId
+        }
+        if (!writing.compareAndSet(false, true)) return
+        try {
+            worker.execute {
+                try {
+                    drain(app)
+                } finally {
+                    writing.set(false)
+                }
+            }
+        } catch (e: Exception) {
+            writing.set(false)
+        }
+    }
+
+    private fun drain(context: Context) {
+        while (true) {
+            val index: Int
+            val steps: Int
+            val stepId: String
+            synchronized(slot) {
+                if (pendingStep < 0) return
+                index = pendingStep
+                steps = pendingSteps
+                stepId = pendingId
+                pendingStep = -1
+            }
+            val current = read(context) ?: return
+            // A record that already ended is not moved: the end is the last thing that happened to it.
+            if (!current.open) return
+            write(
+                context,
+                current.copy(step = index, steps = steps.coerceAtLeast(0), stepId = stepId)
+            )
+        }
+    }
+
+    /**
+     * The run ended, with the reason it ended for.
+     *
+     * First end wins: a run has one ending, and a second call - the service tearing down after the run
+     * already stopped - must not overwrite the reason the run actually stopped for.
+     */
+    fun end(context: Context, endedAt: Long, reason: String): Record? {
+        val app = context.applicationContext
+        val current = read(app) ?: return null
+        if (!current.open) return current
+        val closed = current.copy(endedAt = endedAt, reason = reason)
+        write(app, closed)
+        return closed
+    }
+
+    /**
+     * Closes a record that was never ended, as a run that was killed, and returns it.
+     *
+     * Called once when the service starts: an open record at that moment is a run the process did not
+     * outlive. The caller decides what to say about it - this only records that it happened, and it
+     * records it before anything else runs, so a second kill cannot lose it again.
+     */
+    fun reconcile(context: Context, now: Long): Record? {
+        val app = context.applicationContext
+        val current = read(app) ?: return null
+        if (!current.open) return null
+        val closed = current.copy(endedAt = now, reason = KILLED)
+        write(app, closed)
+        return closed
+    }
+
+    fun open(context: Context): Record? = read(context.applicationContext)?.takeIf { it.open }
+
+    fun last(context: Context): Record? = read(context.applicationContext)
+
+    /** The reason a reconciled record carries. Its own word, so the caller can tell it from a clean stop. */
+    const val KILLED = "killed"
+
+    /**
+     * The sentence for the home block, when nothing is recording.
+     *
+     * Pure, so what he reads can be tested without a context: a run that ended cleanly says so and does
+     * not alarm him, and a run that was killed says where it was, which is the only thing he can act on.
+     */
+    fun line(record: Record?): String {
+        if (record == null) return ""
+        val where = record.where()
+        return when {
+            record.open -> if (where.isEmpty()) "التشغيل شغال" else "شغال على $where"
+            record.reason == KILLED ->
+                if (where.isEmpty()) {
+                    "آخر تشغيل: وقف فجأة"
+                } else {
+                    "آخر تشغيل: وقف فجأة عند $where"
+                }
+            record.reason.isBlank() -> if (where.isEmpty()) "" else "آخر تشغيل: خلص $where"
+            else -> "آخر تشغيل: وقف — ${record.reason}" + if (where.isEmpty()) "" else " ($where)"
+        }
+    }
+
+    private fun read(context: Context): Record? = try {
+        prefs(context).getString(KEY, null)?.let { Record.fromJson(it) }
+    } catch (e: Throwable) {
+        null
+    }
+
+    private fun write(context: Context, record: Record) {
+        try {
+            prefs(context).edit().putString(KEY, record.toJson()).commit()
+        } catch (e: Throwable) {
+            // A record that cannot be written is a missing sentence, not a failed run.
+        }
+    }
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}
