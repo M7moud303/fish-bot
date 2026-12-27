@@ -763,7 +763,11 @@ class FlowRunner(
             // The app's own pacing, never the game's counter: an event the screen shows is offered,
             // and the only thing that can hold one back is that this bot walked into it a few
             // minutes ago. A named event is his pick, and the queue never holds that back.
-            now = now,
+            // Wall clock, not the frame clock: the stamp it is compared against is the app's own
+            // record of when it last played an event, and that has to survive a restart, so it is
+            // written with System.currentTimeMillis(). Handed the frame clock here, the difference
+            // came out as minus a year and a half, which read as "played a moment ago" for ever.
+            now = System.currentTimeMillis(),
             skipIfPlayedWithin = COOLDOWN_MS
         )
         if (!scan.complete) {
@@ -881,7 +885,10 @@ class FlowRunner(
                 return
             }
             phase = Phase.RESCAN
-            lastScanAt = System.currentTimeMillis()
+            // The frame clock, which is what the rescan timer measures against: onFrame is handed
+            // SystemClock.elapsedRealtime(). This used to stamp the wall clock here, so the
+            // comparison at the rescan was always negative and the sweep never came back.
+            lastScanAt = lastFrameMs
             status = "خلصت اللي موجود — بعمل سكان"
             log("خلصت الأحداث الموجودة — بستنى سكان جديد")
             return
