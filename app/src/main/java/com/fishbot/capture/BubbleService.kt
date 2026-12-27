@@ -372,24 +372,12 @@ class BubbleService : Service() {
         } catch (e: Exception) {
             return
         }
-        // The panel goes back on top, and this is the whole point of the line: both windows are
-        // TYPE_APPLICATION_OVERLAY, and of two windows of the same type the one added later is
-        // drawn above. The dim is added after the panel, so without this it covered the panel -
-        // the rows sat under a 25% wash and every tap on إيقاف، سجل، صورة الآن hit the dim and
-        // closed the panel instead of doing anything. Re-adding the panel with the same params
-        // makes it the newer window, which puts it back over its own dim.
-        panel?.let { pv ->
-            panelParams?.let { pp ->
-                runCatching {
-                    wm.removeView(pv)
-                    wm.addView(pv, pp)
-                }
-            }
-        }
+        raiseOverDim(wm, panel, panelParams)
         handler.postDelayed(scrimTimeout, SCRIM_MAX_MS)
     }
 
     private val scrimTimeout = Runnable { collapsePanel() }
+
 
     private fun togglePanel() {
         if (expanded) collapsePanel() else expandPanel()
@@ -891,5 +879,23 @@ class BubbleService : Service() {
 
         @Volatile
         private var pendingForeground: Boolean? = null
+    }
+}
+
+/**
+ * Puts [view] back above the dim that was just added.
+ *
+ * Both the panel and the dim are TYPE_APPLICATION_OVERLAY, and of two windows of the same type
+ * the one added later is drawn above the other. The dim has to be added after the panel (a
+ * panel that fails to add must not leave a dim behind), so the panel is re-added with the same
+ * params to become the newer window again. Without this the dim covered the panel: its rows sat
+ * under a 25% wash and every tap on إيقاف، سجل، صورة الآن hit the dim and only closed the
+ * panel. A ViewManager parameter, not a WindowManager, so the order is testable.
+ */
+internal fun raiseOverDim(manager: android.view.ViewManager?, view: View?, params: WindowManager.LayoutParams?) {
+    if (manager == null || view == null || params == null) return
+    runCatching {
+        manager.removeView(view)
+        manager.addView(view, params)
     }
 }
