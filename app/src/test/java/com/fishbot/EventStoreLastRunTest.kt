@@ -118,6 +118,26 @@ class EventStoreLastRunTest {
     }
 
     @Test
+    fun aRunThatPassedAStepOverSaysSo() {
+        rowFile("e6")
+        EventStore.noteSuccess(
+            context, "e6",
+            EventStore.LastRun(at = 9L, ms = 10L, done = 4, of = 5, tries = 6, first = 3, skipped = 1)
+        )
+
+        assertEquals(1, stored("e6").getJSONObject("lastRun").getInt("skipped"))
+        assertEquals(1, EventRows.get(context, "e6")?.lastRunSkipped)
+    }
+
+    @Test
+    fun aRunThatPassedNothingOverReadsAsZero() {
+        rowFile("e7")
+        EventStore.noteSuccess(context, "e7", EventStore.LastRun(at = 1L, ms = 2L, done = 5, of = 5, tries = 5, first = 5))
+
+        assertEquals(0, EventRows.get(context, "e7")?.lastRunSkipped)
+    }
+
+    @Test
     fun theRowCarriesWhatTheLastRunDid() {
         rowFile("e5")
         EventStore.noteSuccess(
@@ -131,6 +151,7 @@ class EventStoreLastRunTest {
         assertEquals(5, row?.lastRunOf)
         assertEquals(6, row?.lastRunTries)
         assertEquals(2, row?.lastRunFirst)
+        assertEquals(0, row?.lastRunSkipped)
         assertEquals("", row?.lastRunWhy)
     }
 }

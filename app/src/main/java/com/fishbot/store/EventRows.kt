@@ -57,6 +57,8 @@ data class EventRow(
     val lastRunOf: Int = 0,
     val lastRunTries: Int = 0,
     val lastRunFirst: Int = 0,
+    /** Steps that run passed over instead of playing: any of them means it did not finish cleanly. */
+    val lastRunSkipped: Int = 0,
     /** Why that run stopped, in his words, or empty when it finished. */
     val lastRunWhy: String = "",
     /** What the last run stopped on, in his words, or empty when the last run was fine. */
@@ -681,6 +683,7 @@ object EventRows {
             lastRunOf = last?.of ?: 0,
             lastRunTries = last?.tries ?: 0,
             lastRunFirst = last?.first ?: 0,
+            lastRunSkipped = last?.skipped ?: 0,
             lastRunWhy = last?.why.orEmpty()
         )
     }

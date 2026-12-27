@@ -83,7 +83,13 @@ object EventStore {
         /** Why it stopped, in his words, or empty when it finished cleanly. */
         val why: String = "",
         /** The build it ran on, so a change in behaviour can be dated. */
-        val v: String = ""
+        val v: String = "",
+        /**
+         * Steps the run passed over rather than played: a step whose fallback is skip advanced
+         * without pressing anything. A run that finished with any of these did not really do the
+         * whole event, and a card that says «تمام» for it is wrong.
+         */
+        val skipped: Int = 0
     ) {
         fun toJson(): JSONObject = JSONObject()
             .put("at", at)
@@ -94,6 +100,7 @@ object EventStore {
             .put("first", first)
             .put("why", why)
             .put("v", v)
+            .put("skipped", skipped)
     }
 
     /** The last run recorded on an event file, or null when it has never run. */
@@ -108,7 +115,8 @@ object EventStore {
             tries = o.optInt("tries", 0),
             first = o.optInt("first", 0),
             why = o.optString("why", ""),
-            v = o.optString("v", "")
+            v = o.optString("v", ""),
+            skipped = o.optInt("skipped", 0)
         )
     }
 
