@@ -39,8 +39,28 @@ class BackdropHost(context: Context) : FrameLayout(context) {
     /** How far the blur reaches, in dp. One value for the whole app. */
     var blurRadiusDp: Float = 20f
 
-    private val node: RenderNode? =
+    /**
+     * The recording node, held as Any so the class can load on Android 9 and 10.
+     *
+     * RenderNode does not exist below API 29, and a field of that type is a NoClassDefFoundError at
+     * class load on those phones - the harness runs 34 and can never see it. It is cast inside the
+     * version checks instead.
+     */
+    private val nodeAny: Any? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) RenderNode("page-backdrop") else null
+
+    private val node: RenderNode? get() = nodeAny as? RenderNode
+
+    /**
+     * True while the children are being recorded into [nodeAny].
+     *
+     * A surface inside the page draws the node back to get its blur, and it is one of the children
+     * being recorded - so without this flag the node's own display list contains a reference to
+     * itself. The first frame is clean; from the second the render thread replays a list that
+     * includes itself, which on a real GPU is a native death with no Java trace to catch.
+     */
+    @Volatile
+    private var recording = false
 
     private var effectRadius = -1f
 
@@ -78,7 +98,12 @@ class BackdropHost(context: Context) : FrameLayout(context) {
         // either way, so no path here can leave a page blank.
         blurredLastFrame = try {
             val rec = n.beginRecording()
-            drawChildren(rec)
+            recording = true
+            try {
+                drawChildren(rec)
+            } finally {
+                recording = false
+            }
             n.endRecording()
             true
         } catch (t: Throwable) {
@@ -95,6 +120,7 @@ class BackdropHost(context: Context) : FrameLayout(context) {
      * then takes the software capture, so nothing ever drops to no blur at all.
      */
     fun drawBlurred(canvas: Canvas, clip: Path): Boolean {
+        if (recording) return false
         val n = node ?: return false
         if (!blurredLastFrame) return false
         val save = canvas.save()

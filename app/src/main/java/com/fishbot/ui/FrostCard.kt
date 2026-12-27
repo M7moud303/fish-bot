@@ -41,6 +41,10 @@ class FrostCard(
     // instead, the frost can only add light, which is what glass over a dark page actually does.
     private val frostAlpha = 140
 
+    /** Reused every frame: the clip the frost is drawn in. */
+    private val outlinePath = android.graphics.Path()
+    private val outlineRect = android.graphics.RectF()
+
     override fun draw(canvas: Canvas) {
         // Nothing in a draw may end the process: it is the one pass with no caller to catch it. If
         // this body throws, the card draws as nothing this frame and the log names what tripped.
@@ -64,12 +68,15 @@ class FrostCard(
         if (view != null) {
             val host = BackdropHost.of(view)
             if (host != null && bounds.width() > 0 && bounds.height() > 0) {
-                val outline = android.graphics.Path().apply {
-                    addRoundRect(
-                        android.graphics.RectF(bounds), radiusPx, radiusPx,
-                        android.graphics.Path.Direction.CW
-                    )
-                }
+                // Hoisted: a Path and a RectF built on every draw is the allocation a low-memory
+                // phone refuses while the blur is running, and a refused allocation inside a draw
+                // takes the process down.
+                outlinePath.reset()
+                outlineRect.set(bounds)
+                outlinePath.addRoundRect(
+                    outlineRect, radiusPx, radiusPx, android.graphics.Path.Direction.CW
+                )
+                val outline = outlinePath
                 if (host.drawBlurred(canvas, outline)) {
                     body.draw(canvas)
                     return

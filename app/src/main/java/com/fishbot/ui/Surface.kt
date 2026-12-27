@@ -499,6 +499,8 @@ object Surface {
     private class GlassButton(private val inner: Drawable) : Drawable() {
 
         private val path = android.graphics.Path()
+        private val capsulePath = android.graphics.Path()
+        private val capsuleRect = android.graphics.RectF()
         private val src = android.graphics.Rect()
         private val dst = android.graphics.RectF()
         private val paint = android.graphics.Paint(
@@ -525,14 +527,14 @@ object Surface {
             if (view != null && bounds.width() > 0 && bounds.height() > 0) {
                 val backdrop = BackdropHost.of(view)
                 if (backdrop != null) {
-                    val capsule = android.graphics.Path().apply {
-                        addRoundRect(
-                            android.graphics.RectF(bounds),
-                            minOf(bounds.width(), bounds.height()) / 2f,
-                            minOf(bounds.width(), bounds.height()) / 2f,
-                            android.graphics.Path.Direction.CW
-                        )
-                    }
+                    // Reused every frame: a Path and a RectF built inside draw is an allocation a
+                    // tight-heap phone can refuse mid-blur, and a refused allocation in draw ends
+                    // the process.
+                    capsulePath.reset()
+                    capsuleRect.set(bounds)
+                    val r = minOf(bounds.width(), bounds.height()) / 2f
+                    capsulePath.addRoundRect(capsuleRect, r, r, android.graphics.Path.Direction.CW)
+                    val capsule = capsulePath
                     if (backdrop.drawBlurred(canvas, capsule)) {
                         inner.bounds = bounds
                         inner.draw(canvas)

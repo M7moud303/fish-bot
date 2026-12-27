@@ -40,15 +40,25 @@
             android:exported="false"
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
 
+        <!-- The launcher, in a process of its own: if the app's process dies the diagnostic still
+             opens, and it is the only thing that can tell a Java crash from a native one. -->
         <activity
-            android:name="com.fishbot.ui.HomeActivity"
+            android:name="com.fishbot.ui.LauncherActivity"
             android:exported="true"
-            android:launchMode="singleTop">
+            android:process=":diag"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- No launcher filter of its own: the launcher activity in :diag starts it by name, so
+             there is one entry point and one place a dying app is reported. -->
+        <activity
+            android:name="com.fishbot.ui.HomeActivity"
+            android:exported="true"
+            android:launchMode="singleTop" />
 
         <!-- A sub-page is a window over home: transparent, and with no window animation of its
              own, so the page underneath stays drawn and the move belongs to the page. -->

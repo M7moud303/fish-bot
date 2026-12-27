@@ -15,10 +15,24 @@ import com.fishbot.ui.NavTrace
  */
 class FishApp : Application() {
 
+    private fun versionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "?"
+    } catch (e: Exception) {
+        "?"
+    }
+
     override fun onCreate() {
         super.onCreate()
-        // First, before anything else can throw: a crash before a page exists still leaves its text
-        // in the app's own file, so the next launch can say what happened instead of nothing.
+        // Before anything else, and flushed straight to disk: a line that says this process got as
+        // far as starting. If the app dies without a Java crash, this file is new and the crash file
+        // is not - and that is the only way to tell a native death from one our handler can see.
+        runCatching {
+            val line = System.currentTimeMillis().toString() + " " + versionName()
+            val one = java.io.File(filesDir, "boot.txt")
+            one.writeText(line)
+            getExternalFilesDir(null)?.let { java.io.File(it, "boot.txt").writeText(line) }
+        }
+        // First of our own code: a crash before a page exists still leaves its text on disk.
         com.fishbot.ui.Crash.install(this)
         NavTrace.install(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

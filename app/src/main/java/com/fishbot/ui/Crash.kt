@@ -27,9 +27,33 @@ object Crash {
 
     private fun file(context: Context): File = File(context.filesDir, FILE)
 
+    /**
+     * The first line of the last crash that home has not said yet, or null.
+     *
+     * The text is on disk, not in this process: the crash that matters happened in a process that
+     * died, so it is read back at install and reported once. Reporting it again on every launch
+     * would leave the home screen permanently complaining about a crash that is long gone.
+     */
+    fun unreportedLine(context: Context): String? {
+        val text = lastText
+        if (text.isBlank()) return null
+        val prefs = context.getSharedPreferences("fishbot", Context.MODE_PRIVATE)
+        if (prefs.getString(KEY_REPORTED, "") == text) return null
+        prefs.edit().putString(KEY_REPORTED, text).apply()
+        return text.lineSequence().firstOrNull { it.isNotBlank() }
+    }
+
+    private const val KEY_REPORTED = "crash_reported"
+
     /** Installs once; a second call replaces the handler harmlessly. */
     fun install(context: Context) {
         val app = context.applicationContext
+        // What the previous launch died of, if anything: this process is new, so the file is the
+        // only place it survives.
+        runCatching {
+            val f = file(app)
+            if (f.isFile) lastText = f.readText()
+        }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
@@ -43,6 +67,13 @@ object Crash {
                 lastLine = line
                 lastText = line + "\n\n" + trace.take(4000)
                 file(app).writeJsonAtomic(lastText)
+                // And where a file manager or a cable can reach it: filesDir is the app's own, and
+                // nothing on the phone can open it.
+                runCatching {
+                    app.getExternalFilesDir(null)?.let { dir ->
+                        java.io.File(dir, "last-crash.txt").writeText(lastText)
+                    }
+                }
                 SafetyLog.write(app, "crash on ${thread.name}: $line")
                 // The screen he can photograph. It is started before the process is allowed to die,
                 // and the previous handler is not chained, so there is time to draw it. Once per

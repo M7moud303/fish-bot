@@ -210,6 +210,11 @@ class HomeActivity : Activity(), PageHost {
         // A theme change recreates this activity. The page he was on is part of what he asked to
         // keep, and the deck came back on home every time.
         pendingDeckPage = savedInstanceState?.getInt(STATE_DECK_PAGE, 0) ?: 0
+        // What the last launch died of, in one line, read from the file the handler already writes:
+        // he can read it back instead of us guessing at it again.
+        com.fishbot.ui.Crash.unreportedLine(this)?.let { line ->
+            Say.refuse(this, "آخر مرة التطبيق وقع: " + line.take(160))
+        }
         // Predictive back is the platform's here: home registers a back callback only while one of
         // its own panels is open (see syncBackCallback), so with nothing open the system's own
         // predictive back takes the gesture and goes to the launcher, as it should.
