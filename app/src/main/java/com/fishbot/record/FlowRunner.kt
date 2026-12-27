@@ -406,6 +406,15 @@ class FlowRunner(
     /** When the run started waiting for the world, or 0 while it is not waiting. */
     private var suspendStartedAt = 0L
 
+    /**
+     * How much of this run the world was away for: calls, other apps, the screen off.
+     *
+     * The budget is the app's own time for the work in hand, and the time the game was not even on screen is not
+     * the app working. Without this a three-minute call spent most of a five-minute budget and the next boundary
+     * ended the run with the second event never played - the run was punished for his phone ringing.
+     */
+    private var awayMs = 0L
+
     /** The phase the run was in before it started waiting, so it resumes into the same one. */
     private var phaseBeforeSuspend = Phase.DISCOVER
 
@@ -756,6 +765,8 @@ class FlowRunner(
     /** The first frame that is the game again: the step starts its clock over, from here. */
     private fun resume(nowMs: Long) {
         phase = phaseBeforeSuspend
+        // Counted before the stamp is cleared: this is the only place the length of the wait is still known.
+        if (suspendStartedAt > 0L) awayMs += (nowMs - suspendStartedAt).coerceAtLeast(0L)
         suspendStartedAt = 0L
         stepStartedAt = nowMs
         stepFrames = 0
@@ -1436,7 +1447,7 @@ class FlowRunner(
         // The budget is checked here, between two events, and never inside one: a run that stopped in the
         // middle of a step leaves a stage half-played, and the game holds that stage and refuses the next
         // entry. This is the checkpoint the whole rule is about.
-        if (runStartedAt > 0L && lastNowMs - runStartedAt > runBudgetMs()) {
+        if (runStartedAt > 0L && lastNowMs - runStartedAt - awayMs > runBudgetMs()) {
             endRun(StopWhy.RUN_BUDGET_DONE)
             return
         }
@@ -1522,7 +1533,7 @@ class FlowRunner(
         notePosition()
     }
 
-    private fun finishEvent(event: FlowEvent) {
+    private fun finishEvent(event: FlowEvent, credit: Boolean = true) {
         stepWait.end()
         // The event got through: whatever failed before it, the run is not on a failing screen.
         eventFailures = 0
@@ -1548,6 +1559,13 @@ class FlowRunner(
             // working event is the worst thing this log can say.
             log("خلص ${event.name} من غير أي دوسة — مش هتحسب نجاح")
             status = "خلص من غير أي دوسة"
+        } else if (!credit) {
+            // The stage never closed, or the app could not tell whether it did: nothing is credited, the day is
+            // not marked done and the bench streak is left alone. Crediting here was worse than the old stop - it
+            // said "finished" about the one verdict that means "I do not know".
+            state.mark(event.id, FlowState.SKIPPED)
+            log("خلص ${event.name} — المرحلة مش متأكدة إنها قفلت، مش هتحسب نجاح")
+            status = "خلص — المرحلة مش متأكدة إنها قفلت"
         } else if (skippedSteps > 0) {
             // A run that walked past steps did not play everything he taught, so it is not called
             // clean. It is not a failure either - nothing was wrong with the row - so no streak is
@@ -1620,7 +1638,10 @@ class FlowRunner(
             awaitingStageEnd = true
             stageStep = event.steps.lastOrNull()
             stageHints = 0
-            stageEndAt = System.currentTimeMillis() + stageEndMs
+            // The frame clock, not the wall clock: every other deadline in this file is measured from the frame
+            // time the caller passes, and this one was the exception. A clock correction ended the wait instantly
+            // or never, and a phone asleep did not pause it - on the one branch that decides a stage's fate.
+            stageEndAt = lastNowMs + stageEndMs
             status = "${event.name} • آخر دوسة — بستنى المرحلة تقفل"
         } else {
             finishEvent(event)
@@ -1653,7 +1674,7 @@ class FlowRunner(
      * `hints=N` is how many frames hinted at a change before the verdict, so the old behaviour is
      * countable rather than gone without trace.
      */
-    private fun closeStage(event: FlowEvent, by: String) {
+    private fun closeStage(event: FlowEvent, by: String, credit: Boolean) {
         awaitingStageEnd = false
         stageStep = null
         RunLedger.stageClosed(context, nowMsForLedger(), event.id, by, stageHints)
@@ -1667,7 +1688,9 @@ class FlowRunner(
                 else -> "المرحلة مش متأكدة إنها قفلت — مش هحسبها فشل"
             }
         )
-        finishEvent(event)
+        // The verdict is passed, not implied: "the stage closed" credits the event and clears its bench streak,
+        // and a stage the app could not see close is the one case where it has no idea whether it did.
+        finishEvent(event, credit = credit)
     }
 
     /** The clock the ledger lines use, kept in one place so the line and the attempt lines agree. */
@@ -1712,12 +1735,13 @@ class FlowRunner(
         return kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > MatchThreshold.settlePx(screen.width)
     }
 
-    private fun watchStageEnd(screen: Bitmap) {
+    private fun watchStageEnd(screen: Bitmap, nowMs: Long) {
         val event = current ?: run { awaitingStageEnd = false; return }
         val before = beforeTouch
         if (before == null) {
             awaitingStageEnd = false
-            finishEvent(event)
+            // Nothing to compare against, so nothing is known about the stage: no credit.
+            finishEvent(event, credit = false)
             return
         }
         val after = try {
@@ -1728,7 +1752,7 @@ class FlowRunner(
         }
         if (after == null) {
             awaitingStageEnd = false
-            finishEvent(event)
+            finishEvent(event, credit = false)
             return
         }
         val changed = ScreenDiff.anyChange(before, after)
@@ -1741,11 +1765,11 @@ class FlowRunner(
         when {
             // Positive recognition: the events list is back, because this event's own entry picture is
             // on screen again. That is the look DISCOVER already makes, not a second invention.
-            entryPictureOn(screen, event) -> closeStage(event, "list")
+            entryPictureOn(screen, event) -> closeStage(event, "list", credit = true)
             // A stage that auto-advances never returns to the list, so it needs its own two positives:
             // the screen changed AND the control it pressed is no longer where it pressed it.
-            changed && pressedControlGone(screen) -> closeStage(event, "moved")
-            System.currentTimeMillis() >= stageEndAt -> closeStage(event, "timeout")
+            changed && pressedControlGone(screen) -> closeStage(event, "moved", credit = true)
+            nowMs >= stageEndAt -> closeStage(event, "timeout", credit = false)
             else -> status = "${event.name} • بستنى المرحلة تقفل"
         }
     }
@@ -1807,12 +1831,6 @@ class FlowRunner(
         // Kept for the popup gate, which needs the screen's own size to know what "small" means.
         lastScreenWidth = screen.width
         lastScreenHeight = screen.height
-        if (awaitingStageEnd) {
-            // Nothing else may look at this frame: the step is done, and the only question left is
-            // whether the game left the stage.
-            watchStageEnd(screen)
-            return
-        }
         if (runStartedAt == 0L) {
             runStartedAt = nowMs
             // The run starts as progress: a run that never advances a step - the empty screen - must still
@@ -1864,6 +1882,15 @@ class FlowRunner(
             log("رجعت اللعبة بعد ${away / 1000} ثانية — الخطوة بدأت من أولها")
         }
         if (phase == Phase.SUSPENDED) resume(nowMs)
+        // The stage wait is not a hole in the run's own safety. It used to return before the ceiling, the account
+        // fail-safe and the world check, so while the run was waiting for a stage to close a phone call went
+        // unnoticed and the only exit was a timeout. All three have run above by the time this line is reached.
+        if (awaitingStageEnd) {
+            // Nothing else may look at this frame: the step is done, and the only question left is whether the
+            // game left the stage.
+            watchStageEnd(screen, nowMs)
+            return
+        }
         // The event that just started gets its picture from the first frame it is played on: the run
         // is about to match against this same frame, so nothing extra is captured for it.
         if (coverWanted) {
