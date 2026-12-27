@@ -3,7 +3,7 @@ package com.fishbot
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
-import com.fishbot.capture.GameProfiles
+import com.fishbot.store.GameProfiles
 import com.fishbot.record.EventRecorder
 import com.fishbot.store.AccountStore
 import com.fishbot.store.EventRows
