@@ -6,6 +6,8 @@ import com.fishbot.safety.*
 import com.fishbot.ui.*
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 
 /**
@@ -18,7 +20,12 @@ object AccountStore {
     private const val KEY_ACTIVE = "active"
     private const val KEY_COUNT = "count"
 
-    fun count(context: Context): Int = prefs(context).getInt(KEY_COUNT, 1).coerceIn(1, 20)
+    fun count(context: Context): Int {
+        // A removal that was interrupted is finished before any number is read: every read of the
+        // accounts goes through here, so the half-done state can never be acted on.
+        finishPendingRemoval(context)
+        return prefs(context).getInt(KEY_COUNT, 1).coerceIn(1, 20)
+    }
 
     fun active(context: Context): String {
         val saved = prefs(context).getString(KEY_ACTIVE, null)
@@ -123,87 +130,198 @@ object AccountStore {
      * own state moves with it: nothing is left behind under an old number and nothing is merged
      * into another account.
      */
+    /**
+     * Removes one account and everything it owns, then closes the gap so the accounts stay a
+     * numbered run (acc1..accN).
+     *
+     * The work is written down before any of it happens, in [PENDING], and finished by
+     * [finishPendingRemoval]. The order used to be: move the folders, then write the numbers, with
+     * apply() at the end. A process killed between the two - the ordinary way a phone takes an app
+     * away - left the folders shifted and the numbers not, so the name, the confirmation and the
+     * screen key of the removed account were read as belonging to the account that had just moved
+     * into its slot. The resolver uses exactly those to decide which account the screen is showing,
+     * so the bot could act on one account's state while the screen was another's.
+     *
+     * Now every step is one that can be run twice with the same result, and the numbers come from
+     * the journal as absolute values rather than as a shift of whatever is there. A kill at any
+     * point leaves a journal that the next start finishes.
+     */
     fun remove(context: Context, accountId: String) {
         val total = count(context)
         val index = accountId.removePrefix("acc").toIntOrNull() ?: return
         if (total <= 1 || index !in 1..total) return
+        if (!planRemoval(context, index, total)) return
+        finishPendingRemoval(context)
+    }
+
+    /** The journal of a removal that has been decided but not finished. */
+    private fun pendingFile(context: Context): File = File(context.filesDir, PENDING)
+
+    /**
+     * Writes down what the numbering becomes, before anything is moved.
+     *
+     * The values are absolute - the name, the confirmation, the key and the alias for each slot
+     * after the removal - so writing them twice is writing them once, which is what lets a killed
+     * removal be finished rather than guessed at.
+     */
+    internal fun planRemoval(context: Context, index: Int, total: Int): Boolean {
+        if (index !in 1..total || total <= 1) return false
         val p = prefs(context)
-        val names = (1..total).map { p.getString("name.${id(it)}", null) }
-        val confirmed = (1..total).map { p.getBoolean("confirmed.${id(it)}", false) }
+        val finalCount = total - 1
+        val names = JSONArray()
+        val confirmed = JSONArray()
+        val keys = JSONArray()
+        val aliases = JSONArray()
+        for (slot in 1..finalCount) {
+            val source = if (slot < index) slot else slot + 1
+            names.put(p.getString("name.${id(source)}", null) ?: JSONObject.NULL)
+            confirmed.put(p.getBoolean("confirmed.${id(source)}", false))
+            keys.put(p.getString("key.${id(source)}", null) ?: JSONObject.NULL)
+            aliases.put(p.getString("alias.${id(source)}", null) ?: JSONObject.NULL)
+        }
         val activeWas = p.getString(KEY_ACTIVE, id(1))
         val activeIndex = activeWas?.removePrefix("acc")?.toIntOrNull() ?: 1
-
-        // The folders above the removed one move down a slot, and nothing is deleted until every
-        // one of them has moved. The old order deleted the target folder and then renamed into it,
-        // so a rename that failed left the account above with no folder and its data under a number
-        // the count no longer covers - invisible, and on the one path whose promise is that accounts
-        // never mix. Staged first, so a failure puts everything back where it was.
-        val root = File(context.filesDir, "accounts")
-        val staged = ArrayList<Pair<File, File>>()
-        var allMoved = true
-        for (i in index + 1..total) {
-            val from = File(root, id(i))
-            if (!from.exists()) continue
-            val stage = File(root, "${id(i)}.moving")
-            if (stage.exists()) stage.deleteRecursively()
-            if (from.renameTo(stage)) {
-                staged.add(stage to File(root, id(i - 1)))
-            } else {
-                allMoved = false
-                break
-            }
-        }
-        if (!allMoved) {
-            // Nothing is lost: every folder that moved goes back under its own number.
-            for ((stage, _) in staged) {
-                val home = File(root, stage.name.removeSuffix(MOVING))
-                if (home.exists()) home.deleteRecursively()
-                stage.renameTo(home)
-            }
-            return
-        }
-        File(root, accountId).deleteRecursively()
-        for ((stage, target) in staged) {
-            if (target.exists()) target.deleteRecursively()
-            if (!stage.renameTo(target)) {
-                // The slot could not take it: the folder keeps its staged name, and the count below
-                // still moves, so the account is one slot up rather than gone.
-                continue
-            }
-            moveAccountState(context, stage.name.removeSuffix(MOVING), target.name)
-        }
-
-        val edit = p.edit().putInt(KEY_COUNT, total - 1)
-        for (i in 1..total - 1) {
-            val source = if (i < index) i else i + 1
-            val name = names[source - 1]
-            if (name != null) edit.putString("name.${id(i)}", name) else edit.remove("name.${id(i)}")
-            edit.putBoolean("confirmed.${id(i)}", confirmed[source - 1])
-        }
-        edit.remove("name.${id(total)}")
-        edit.remove("confirmed.${id(total)}")
         val newActive = when {
-            activeIndex == index -> id(index.coerceAtMost(total - 1))
+            activeIndex == index -> id(index.coerceAtMost(finalCount))
             activeIndex > index -> id(activeIndex - 1)
-            else -> id(activeIndex)
+            else -> id(activeIndex.coerceIn(1, finalCount))
         }
-        edit.putString(KEY_ACTIVE, newActive).putBoolean("confirmed.$newActive", false)
-        edit.apply()
+        val journal = JSONObject()
+            .put("index", index)
+            .put("total", total)
+            .put("count", finalCount)
+            .put("active", newActive)
+            .put("names", names)
+            .put("confirmed", confirmed)
+            .put("keys", keys)
+            .put("aliases", aliases)
+        return try {
+            pendingFile(context).writeJsonAtomic(journal.toString(2))
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Finishes a removal that was interrupted, and does nothing when there is none.
+     *
+     * Every step is safe to repeat: the journal records that the removed account's folder is gone
+     * before it is deleted, so a second run never deletes the account that has moved into the slot;
+     * each folder above is staged under its own name before any slot is touched; a stage that is
+     * already in its slot is simply not there any more; and the numbers are written from the
+     * journal as absolute values. A rename that fails leaves the journal in place, so the next
+     * start tries again rather than leaving the two halves disagreeing for good.
+     */
+    fun finishPendingRemoval(context: Context) {
+        val file = pendingFile(context)
+        if (!file.isFile) return
+        synchronized(removalLock) {
+            if (!file.isFile) return
+            val journal = try {
+                JSONObject(file.readText())
+            } catch (e: Exception) {
+                // A journal that cannot be read is not a plan: the accounts are left exactly as
+                // they are, and the file is left for someone to look at.
+                return
+            }
+            val index = journal.optInt("index", 0)
+            val total = journal.optInt("total", 0)
+            // Removing the last account is a real removal (total == index): the guard is for a
+            // journal that makes no sense at all, not for that one.
+            if (index <= 0 || total < index || total <= 1) {
+                file.delete()
+                return
+            }
+            val root = File(context.filesDir, "accounts")
+            // 1. Before anything moves, the removed account's own folder goes - and the journal
+            //    says so on the disk first. That flag is what makes this step safe to skip for
+            //    ever after: once a folder above has taken the slot, "accN" is no longer the
+            //    account being removed, and deleting it would delete the account that moved down.
+            if (!journal.optBoolean("staged", false)) {
+                journal.put("staged", true)
+                if (!writeJournal(file, journal)) return
+                runCatching { File(root, id(index)).takeIf { it.exists() }?.deleteRecursively() }
+            }
+            // 2. every folder above it is staged under its own name, which loses nothing.
+            for (i in index + 1..total) {
+                val from = File(root, id(i))
+                if (!from.exists()) continue
+                val stage = File(root, "${id(i)}$MOVING")
+                if (stage.exists()) stage.deleteRecursively()
+                if (!from.renameTo(stage)) return
+            }
+            // 3. and each one takes the slot below, with its own run state. The state moves first:
+            //    a kill between the two leaves a stage that is still there, so the next run moves
+            //    the state again - and moving an empty source does nothing - while a folder rename
+            //    that lands before its state would leave the account's run state under the number
+            //    it no longer has, which is the mix this whole change is about.
+            for (i in index + 1..total) {
+                val stage = File(root, "${id(i)}$MOVING")
+                if (!stage.exists()) continue
+                moveAccountState(context, id(i), id(i - 1))
+                val target = File(root, id(i - 1))
+                if (target.exists()) target.deleteRecursively()
+                if (!stage.renameTo(target)) return
+            }
+            // 4. the numbers, as the journal wrote them down.
+            applyJournal(context, journal)
+            file.delete()
+        }
+    }
+
+    /** Writes the journal back, so a step already taken is never taken twice. */
+    private fun writeJournal(file: File, journal: JSONObject): Boolean = try {
+        file.writeJsonAtomic(journal.toString(2))
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    /** The numbering from a journal: absolute values, so running it twice changes nothing. */
+    private fun applyJournal(context: Context, journal: JSONObject) {
+        val finalCount = journal.optInt("count", 1).coerceIn(1, 20)
+        val names = journal.optJSONArray("names")
+        val confirmed = journal.optJSONArray("confirmed")
+        val keys = journal.optJSONArray("keys")
+        val aliases = journal.optJSONArray("aliases")
+        val edit = prefs(context).edit().putInt(KEY_COUNT, finalCount)
+        for (slot in 1..finalCount) {
+            put(edit, "name.${id(slot)}", names, slot - 1)
+            put(edit, "key.${id(slot)}", keys, slot - 1)
+            put(edit, "alias.${id(slot)}", aliases, slot - 1)
+            edit.putBoolean("confirmed.${id(slot)}", confirmed?.optBoolean(slot - 1, false) ?: false)
+        }
+        // Every slot above the new count goes, so nothing of the removed account is left behind.
+        for (slot in finalCount + 1..20) {
+            edit.remove("name.${id(slot)}")
+            edit.remove("key.${id(slot)}")
+            edit.remove("alias.${id(slot)}")
+            edit.remove("confirmed.${id(slot)}")
+        }
+        val active = journal.optString("active", id(1))
+        edit.putString(KEY_ACTIVE, active).putBoolean("confirmed.$active", false)
+        edit.commit()
+    }
+
+    private fun put(edit: android.content.SharedPreferences.Editor, key: String, array: JSONArray?, at: Int) {
+        val value = array?.optString(at)?.takeIf { it.isNotEmpty() && !array.isNull(at) }
+        if (value != null) edit.putString(key, value) else edit.remove(key)
     }
 
     /** The per-account run state moves with the account when the slots shift down. */
     private fun moveAccountState(context: Context, from: String, to: String) {
         val old = context.getSharedPreferences("flow_state_$from", Context.MODE_PRIVATE)
         val target = context.getSharedPreferences("flow_state_$to", Context.MODE_PRIVATE)
+        // Nothing to move is not the same as moving nothing: the source is empty on a second run
+        // of the same removal, and clearing the slot for it would wipe the state that the first
+        // run had already put there.
+        if (old.all.isEmpty()) return
         // The slot's previous owner's state goes with the account that was removed. Copying over it
         // left the newcomer holding the removed account's keys that it happened not to have, so the
         // moved account inherited a run state it never had.
         val edit = target.edit()
         edit.clear()
-        if (old.all.isEmpty()) {
-            edit.apply()
-            return
-        }
         for ((key, value) in old.all) {
             when (value) {
                 is String -> edit.putString(key, value)
@@ -213,12 +331,18 @@ object AccountStore {
                 is Float -> edit.putFloat(key, value)
             }
         }
-        edit.apply()
-        old.edit().clear().apply()
+        edit.commit()
+        old.edit().clear().commit()
     }
 
     /** The suffix a folder carries while it is being moved between account slots. */
     private const val MOVING = ".moving"
+
+    /** The journal of a removal that has been decided and not yet finished. */
+    private const val PENDING = "accounts.removing.json"
+
+    /** One removal at a time: the journal is a file, and two finishers would move the same folder. */
+    private val removalLock = Any()
 
     fun activeLabel(context: Context): String = label(context, active(context))
 
