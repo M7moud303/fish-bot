@@ -134,16 +134,25 @@ class FishAccessibilityService : AccessibilityService() {
                 // too, throttled, and only for an app that is not ours.
                 snapshotTree(event.packageName?.toString())
             }
+            // Both touch branches belong to recording only. They used to run before the recording
+            // guard below, so every finger lift anywhere on the phone took a full screenshot with
+            // force = true - which skips the throttle - and ran its decode on the frame thread,
+            // with the accessibility service enabled for good. Nothing is recording most of the
+            // time, and a screenshot per touch is real work for no answer.
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
-                RecordDiag.touchStarts++
-                LiveStatus.onTouch("لمسة")
-                // A new touch before the last one resolved must not strand the old frame.
-                pendingDiffFrom?.recycle()
-                pendingDiffFrom = EventRecorder.latestFrame()
+                if (EventRecorder.active) {
+                    RecordDiag.touchStarts++
+                    LiveStatus.onTouch("لمسة")
+                    // A new touch before the last one resolved must not strand the old frame.
+                    pendingDiffFrom?.recycle()
+                    pendingDiffFrom = EventRecorder.latestFrame()
+                }
             }
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_END -> {
-                RecordDiag.touchEnds++
-                captureFrame(force = true)
+                if (EventRecorder.active) {
+                    RecordDiag.touchEnds++
+                    captureFrame(force = true)
+                }
             }
         }
 
