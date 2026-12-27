@@ -19,6 +19,14 @@ import android.view.WindowManager
  *
  * A full-screen touchable overlay is what made the phone feel dead: it swallowed every touch on the
  * device, and it came back on every restart because its open state was remembered.
+ *
+ * The type is not a detail. Android treats an accessibility overlay as trusted and an application
+ * overlay as not, and while an untrusted overlay is up every touch the game receives carries
+ * FLAG_WINDOW_IS_PARTIALLY_OBSCURED - and a touch inside its square carries FLAG_WINDOW_IS_OBSCURED.
+ * Those bits are the standard "something is drawn over me" signal, and the bubble is up for the whole
+ * of every run. The marker window was already built the trusted way, which is the proof that it works
+ * on this phone; the visible windows are built the same way now, and nothing here is ever an
+ * application overlay again.
  */
 object OverlayWindows {
 
@@ -26,7 +34,7 @@ object OverlayWindows {
         WindowManager.LayoutParams(
             size,
             size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -56,7 +64,7 @@ object OverlayWindows {
         WindowManager.LayoutParams(
             width,
             height,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -78,7 +86,7 @@ object OverlayWindows {
         WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT

@@ -45,7 +45,15 @@ object AttemptHistory {
         val threshold: Double,
         /** What came of it: found, timeout, and whatever else the runner learns to say. */
         val outcome: String,
-        val waitedMs: Long = 0L
+        val waitedMs: Long = 0L,
+        /**
+         * The capture's frame rate when this attempt ran, or -1 when the line did not say.
+         *
+         * It is what lets a later verdict say "this step only times out when the capture is slow"
+         * instead of "this step is bad", and it is the difference between a report that explains a
+         * run and one that only lists it.
+         */
+        val fps: Double = -1.0
     ) {
         val found: Boolean get() = outcome == HIT
 
@@ -104,7 +112,8 @@ object AttemptHistory {
             second = fields["second"]?.toDoubleOrNull(),
             threshold = fields["threshold"]?.toDoubleOrNull() ?: 0.0,
             outcome = outcome,
-            waitedMs = fields["waited"]?.toLongOrNull() ?: 0L
+            waitedMs = fields["waited"]?.toLongOrNull() ?: 0L,
+            fps = fields["fps"]?.toDoubleOrNull() ?: -1.0
         )
     }
 

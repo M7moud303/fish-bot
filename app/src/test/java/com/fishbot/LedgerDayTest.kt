@@ -41,6 +41,22 @@ class LedgerDayTest {
     }
 
     @Test
+    fun captureHealthSkipsLinesWithNoFpsAndSaysDashWhenThereAreNone() {
+        val none = LedgerShare.captureHealth(
+            listOf("t=1 event=x step=p attempt=1 outcome=miss", "t=2 event=x step=p")
+        )
+        assertEquals("capture —", none)
+        val some = LedgerShare.captureHealth(
+            listOf(
+                "t=1 fps=30.0 screen=1080x2400 cost=12.5 event=x",
+                "t=2 fps=60.0 screen=1080x2400 cost=8.0 event=x",
+                "t=3 event=x"
+            )
+        )
+        assertEquals("capture 30–60 fps · 1080x2400 · cost 8–12.5 ms", some)
+    }
+
+    @Test
     fun linesAreGroupedByAccountAndOldOnesKeepTheirOwnBlock() {
         val dayStart = 1_800_000_000_000L
         val lines = listOf(

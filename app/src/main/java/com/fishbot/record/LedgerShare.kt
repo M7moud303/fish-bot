@@ -120,6 +120,7 @@ object LedgerShare {
             (if (perAccount.isBlank()) "" else ", " + perAccount) + " · " +
             earlierLines.size + " earlier")
         head.appendLine("runs " + runs + " · finished " + finished + " · stopped " + (runs - finished))
+        head.appendLine(captureHealth(todayLines))
 
         val tail = StringBuilder()
         if (groups.isEmpty()) tail.appendLine("--- ledger (today) ---")
@@ -221,6 +222,47 @@ object LedgerShare {
     /** The line's own account, from the acct= field RunLedger.line writes, or "" when it has none. */
     private fun accountOf(line: String): String =
         line.split(' ').firstOrNull { it.startsWith("acct=") }?.removePrefix("acct=") ?: ""
+
+    /**
+     * The day's capture health, from the ledger lines themselves: the spread of the frame rate, the
+     * screen it was captured at, and what a frame cost.
+     *
+     * A line with no fps is skipped - an attempt that never got a frame is not evidence about the
+     * frame rate - and a day with no such line at all prints a dash, never a zero, because a zero
+     * there reads as a measurement that was taken. This is the line that lets a report answer «was the
+     * step missing or was the phone slow» without asking him anything.
+     *
+     * Pure, so it can be tested without a phone. The three keys are the ones the capture track writes
+     * on each line: fps=, screen= (WxH) and cost= (ms per frame).
+     */
+    fun captureHealth(lines: List<String>): String {
+        val fps = ArrayList<Double>()
+        val cost = ArrayList<Double>()
+        var screen = ""
+        for (line in lines) {
+            field(line, "fps=")?.toDoubleOrNull()?.let { fps.add(it) }
+            field(line, "cost=")?.toDoubleOrNull()?.let { cost.add(it) }
+            if (screen.isBlank()) field(line, "screen=")?.let { if (it.isNotBlank()) screen = it }
+        }
+        if (fps.isEmpty()) return "capture —"
+        val spent = if (cost.isEmpty()) "—" else spread(cost)
+        return "capture " + spread(fps) + " fps · " + screen.ifBlank { "—" } + " · cost " + spent + " ms"
+    }
+
+    /** One field of a line by its key, or null when the line does not carry it. */
+    private fun field(line: String, key: String): String? =
+        line.split(' ').firstOrNull { it.startsWith(key) }?.removePrefix(key)
+
+    /** Smallest–largest, with whole numbers written whole so «30–60» does not read «30.0–60.0». */
+    private fun spread(values: List<Double>): String {
+        val lo = values.minOrNull() ?: return "—"
+        val hi = values.maxOrNull() ?: lo
+        return trim(lo) + "–" + trim(hi)
+    }
+
+    private fun trim(value: Double): String =
+        if (value == value.toLong().toDouble()) value.toLong().toString()
+        else String.format(java.util.Locale.US, "%.1f", value)
 
     private fun versionName(context: Context): String = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"

@@ -67,6 +67,16 @@ class FrostCard(
         // Only when the page has no host, or the device has no system blur, does the capture run.
         if (view != null) {
             val host = BackdropHost.of(view)
+            // The host is recording this page into the node right now, which means this very draw is
+            // going into the blur that will be laid under the surface a moment later. Drawing the
+            // software capture here would bake a stale photograph of the page INTO the node - the
+            // frost would then be a blur of a blur of an old frame, which is exactly what «دا رسمه
+            // وبتتعمل عليها بلور» describes. The node holds the page's own content and nothing else;
+            // the surface adds its material, and the live blur is laid under it on the screen pass.
+            if (host != null && host.recordingNow) {
+                body.draw(canvas)
+                return
+            }
             if (host != null && bounds.width() > 0 && bounds.height() > 0) {
                 // Hoisted: a Path and a RectF built on every draw is the allocation a low-memory
                 // phone refuses while the blur is running, and a refused allocation inside a draw
@@ -81,6 +91,10 @@ class FrostCard(
                     body.draw(canvas)
                     return
                 }
+                // On a phone that can blur for real, taking the capture is a defect, and a defect with
+                // no name is the one that costs another day of guessing: the first time it happens the
+                // reason goes to the log, once per process.
+                if (host.real) noteFallback(view, host.lastRefusal)
             }
         }
         val bmp = if (view != null) captureFor(view) else null
@@ -119,9 +133,31 @@ class FrostCard(
         body.draw(canvas)
     }
 
+    /**
+     * One line, once per process, when a surface takes the capture on a device that can blur.
+     *
+     * The reason comes from the host: no-node, no-size, software-canvas, inside-record,
+     * record:<Class>, draw:<Class>, or no-frame when the surface asked before the page had drawn. It
+     * is the difference between «the blur is not real» as a complaint and as a diagnosis.
+     */
+    private fun noteFallback(view: View, reason: String) {
+        if (!notedFallback.compareAndSet(false, true)) return
+        runCatching {
+            com.fishbot.safety.SafetyLog.write(
+                view.context,
+                "blur: a surface took the capture while the host is real - " +
+                    reason.ifBlank { "no-reason" } + " (sdk " + android.os.Build.VERSION.SDK_INT + ")"
+            )
+        }
+    }
+
+    private companion object {
+        /** Set once, so a page of twenty cards writes one line and not twenty a frame. */
+        val notedFallback = java.util.concurrent.atomic.AtomicBoolean(false)
+    }
+
     /** The page's capture, if this card has one above it. Nothing is captured here. */
-    private fun captureFor(view: View): Bitmap? {
-        if (PageGlass.capturing) return null
+    private fun captureFor(view: View): Bitmap? {        if (PageGlass.capturing) return null
         val host = hostOf(view) ?: return null
         val bmp = PageGlass.of(host)?.bitmap ?: return null
         return if (bmp.isRecycled) null else bmp

@@ -62,10 +62,27 @@ class BackdropHost(context: Context) : FrameLayout(context) {
     @Volatile
     private var recording = false
 
+    /** True while the page's children are being recorded into the node for this frame. */
+    val recordingNow: Boolean get() = recording
+
     private var effectRadius = -1f
 
     /** True when the last frame was recorded into a blurred node. For the tests, and for the report. */
     var blurredLastFrame: Boolean = false
+        private set
+
+    /**
+     * Why the last frame could not be recorded, or "" when it could.
+     *
+     * The surfaces ask this host for a blur and fall back to the software capture when it says no.
+     * On a phone that can blur for real, that fallback is a defect, and a defect with no name is the
+     * one that costs another day of guessing: this is the name. One of no-node, no-size,
+     * software-canvas, record:<Class>.
+     */
+    private var frameRefusal: String = ""
+
+    /** Why the last [drawBlurred] said no, or "" when it said yes. Read by the surface that fell back. */
+    var lastRefusal: String = ""
         private set
 
     /** True when this device can blur for real. Below 31 the software capture is the only path. */
@@ -83,6 +100,11 @@ class BackdropHost(context: Context) : FrameLayout(context) {
         // software capture, so a page is never empty.
         if (n == null || width <= 0 || height <= 0 || !canvas.isHardwareAccelerated) {
             blurredLastFrame = false
+            frameRefusal = when {
+                n == null -> "no-node"
+                width <= 0 || height <= 0 -> "no-size"
+                else -> "software-canvas"
+            }
             drawChildren(canvas)
             return
         }
@@ -105,8 +127,10 @@ class BackdropHost(context: Context) : FrameLayout(context) {
                 recording = false
             }
             n.endRecording()
+            frameRefusal = ""
             true
         } catch (t: Throwable) {
+            frameRefusal = "record:" + t.javaClass.simpleName
             false
         }
         // And the same content drawn sharp, on top: the surfaces are translucent, so the blurred
@@ -120,9 +144,19 @@ class BackdropHost(context: Context) : FrameLayout(context) {
      * then takes the software capture, so nothing ever drops to no blur at all.
      */
     fun drawBlurred(canvas: Canvas, clip: Path): Boolean {
-        if (recording) return false
-        val n = node ?: return false
-        if (!blurredLastFrame) return false
+        if (recording) {
+            lastRefusal = "inside-record"
+            return false
+        }
+        val n = node
+        if (n == null) {
+            lastRefusal = "no-node"
+            return false
+        }
+        if (!blurredLastFrame) {
+            lastRefusal = frameRefusal.ifBlank { "no-frame" }
+            return false
+        }
         val save = canvas.save()
         // A draw call is the one place a throw ends the process with no page to catch it: a node that
         // cannot execute on this canvas, a driver that refuses it, an allocation the device cannot
@@ -131,7 +165,11 @@ class BackdropHost(context: Context) : FrameLayout(context) {
         val ok = runCatching {
             canvas.clipPath(clip)
             canvas.drawRenderNode(n)
-        }.onFailure { com.fishbot.safety.SafetyLog.write(context, "draw: BackdropHost: " + it.javaClass.simpleName + ": " + it.message) }.isSuccess
+        }.onFailure {
+            lastRefusal = "draw:" + it.javaClass.simpleName
+            com.fishbot.safety.SafetyLog.write(context, "draw: BackdropHost: " + it.javaClass.simpleName + ": " + it.message)
+        }.isSuccess
+        if (ok) lastRefusal = ""
         canvas.restoreToCount(save)
         return ok
     }

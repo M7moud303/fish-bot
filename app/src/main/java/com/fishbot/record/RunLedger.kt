@@ -3,6 +3,7 @@ package com.fishbot.record
 import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
+import java.util.Locale
 
 /**
  * One line per attempt, so a threshold or a timeout can be argued from evidence later.
@@ -44,7 +45,22 @@ object RunLedger {
         waitedMs: Long,
         outcome: String,
         frames: Int = -1,
-        how: String = ""
+        how: String = "",
+        /**
+         * The capture's own numbers while this attempt ran: frames a second, the frame's size, and
+         * what processing a frame cost. Written as `fps=` (one decimal), `screen=` (WxH) and
+         * `cost=` (milliseconds), which is the shape the interface track's report header reads.
+         *
+         * A ledger that says what the bot matched and never what the capture was doing reads the same
+         * for a step that was missing and for a phone feeding 0.7 frames a second. They are read per
+         * attempt, not once per run, because they are the condition that attempt ran under - and a
+         * stopped capture writing 0 is a fact, not an unknown. -1 means the caller had no number,
+         * which is different from a real zero.
+         */
+        fps: Double = -1.0,
+        capW: Int = 0,
+        capH: Int = 0,
+        costMs: Long = -1L
     ): String {
         val score = match?.score?.let { round(it) } ?: "-"
         val second = match?.runnerUp?.takeIf { it >= 0.0 }?.let { round(it) } ?: "-"
@@ -69,7 +85,12 @@ object RunLedger {
             "waited=$waitedMs",
             "outcome=${clean(outcome)}",
             "frames=${if (frames < 0) "-" else frames}",
-            "how=${clean(how)}"
+            "how=${clean(how)}",
+            // One decimal and a dot whatever his phone's language is: an Arabic locale writes
+            // «٢٫٤», and the reader parses these lines with ASCII.
+            "fps=${if (fps < 0.0) "-" else String.format(Locale.US, "%.1f", fps)}",
+            "screen=${if (capW > 0 && capH > 0) "${capW}x$capH" else "-"}",
+            "cost=${if (costMs < 0L) "-" else costMs.toString()}"
         ).joinToString(" ")
     }
 

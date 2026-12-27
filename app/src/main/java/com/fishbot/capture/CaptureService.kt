@@ -1058,7 +1058,14 @@ class CaptureService : Service() {
                         this,
                         RunLedger.line(
                             System.currentTimeMillis(), eventId, stepId, attempt,
-                            match, threshold, waitedMs, outcome, frames, how
+                            match, threshold, waitedMs, outcome, frames, how,
+                            // Read per attempt, not once per run: these are the condition this
+                            // attempt ran under. A stopped capture writing 0 is a fact, not an
+                            // unknown, and it is what tells a missing step from a starved one.
+                            fps = fps,
+                            capW = frameWidth,
+                            capH = frameHeight,
+                            costMs = costMs
                         )
                     )
                 },
@@ -1245,7 +1252,11 @@ class CaptureService : Service() {
                     this,
                     RunLedger.line(
                         System.currentTimeMillis(), eventId, stepId, attempt,
-                        match, threshold, waitedMs, outcome, frames, how
+                        match, threshold, waitedMs, outcome, frames, how,
+                        fps = fps,
+                        capW = frameWidth,
+                        capH = frameHeight,
+                        costMs = costMs
                     )
                 )
             },

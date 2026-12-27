@@ -211,7 +211,17 @@ class BubbleService : Service() {
         // showing, and a light pill disappears on a light game. Its panels carry those colours
         // themselves (Surface.bubblePanel) rather than the process-wide theme flag - setting that
         // here turned every page behind the bubble night and left it there until the next window.
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        // A trusted accessibility overlay has to come from the accessibility service's own window
+        // manager. Without it there is no bubble at all rather than an untrusted one: an untrusted
+        // window is what puts FLAG_WINDOW_IS_PARTIALLY_OBSCURED on every touch the game receives for
+        // the whole of a run, and the bot cannot press without accessibility anyway.
+        val wm = trustedWindowManager()
+        if (wm == null) {
+            SafetyLog.write(this, "bubble: no accessibility service, so no trusted window")
+            Say.show(this, "الفقاعة محتاجة خدمة الـaccessibility — شغّلها من الإعدادات")
+            stopSelf()
+            return
+        }
         windowManager = wm
         val size = dp(56)
         val view = BubbleView(this).apply {
@@ -221,7 +231,7 @@ class BubbleService : Service() {
         val p = WindowManager.LayoutParams(
             size,
             size,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -871,6 +881,18 @@ class BubbleService : Service() {
         prefs().edit().putInt(KEY_X, p.x).putInt(KEY_Y, p.y).apply()
     }
 
+    /**
+     * The window manager a TYPE_ACCESSIBILITY_OVERLAY window has to be added through.
+     *
+     * Null when the accessibility service is not connected: that is a refusal, not a reason to fall
+     * back to the untrusted type this app is moving away from.
+     */
+    private fun trustedWindowManager(): WindowManager? = try {
+        FishAccessibilityService.instance?.getSystemService(WINDOW_SERVICE) as? WindowManager
+    } catch (e: Throwable) {
+        null
+    }
+
     private fun prefs() = getSharedPreferences(PREFS, MODE_PRIVATE)
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
@@ -960,7 +982,7 @@ class BubbleService : Service() {
 /**
  * Puts [view] back above the dim that was just added.
  *
- * Both the panel and the dim are TYPE_APPLICATION_OVERLAY, and of two windows of the same type
+ * Both the panel and the dim are TYPE_ACCESSIBILITY_OVERLAY, and of two windows of the same type
  * the one added later is drawn above the other. The dim has to be added after the panel (a
  * panel that fails to add must not leave a dim behind), so the panel is re-added with the same
  * params to become the newer window again. Without this the dim covered the panel: its rows sat

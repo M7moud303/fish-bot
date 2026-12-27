@@ -259,27 +259,65 @@ class FishAccessibilityService : AccessibilityService() {
             null
         }
         if (changed != null && changed == packageName) return
+        // The no-text line is said once per run, so a new run starts with it unsaid.
+        if (!EventRecorder.active) noTextSaid = false
         val now = SystemClock.uptimeMillis()
         if (now - lastScreenReadAt < SCREEN_READ_MS) return
         lastScreenReadAt = now
         val texts = screenTexts()
-        val signature = texts.sorted().joinToString("|").hashCode().toString()
-        if (!AccountResolver.isNewScreen(signature)) return
-        try {
-            if (texts.isNotEmpty()) {
-                AccountResolver.observe(this, texts)
-                return
-            }
-            // Nothing readable in the tree: fall back to the taught identity crop on the frame.
-            val frame = EventRecorder.latestFrame() ?: return
+        if (texts.isNotEmpty()) {
+            // The tree said something, so the screen is its text and no frame is read for it.
+            val signature = accountScreenSignature(texts, null) ?: return
+            if (!AccountResolver.isNewScreen(signature)) return
             try {
-                AccountResolver.observeFrame(this, frame)
-            } finally {
-                frame.recycle()
+                AccountResolver.observe(this, texts)
+            } catch (t: Throwable) {
+                SafetyLog.write(this, "account read failed: ${t.javaClass.simpleName}: ${t.message}")
             }
+            return
+        }
+        // Nothing readable anywhere: this game draws its screens as pictures, so the only identity
+        // there is, is the taught crop on the frame. With no crop taught for any account there is
+        // nothing to recognise, and walking the tree every 400ms to find that out is work for no
+        // answer - so the reading is skipped entirely rather than repeated to no effect.
+        if (!anyIdentityTaught()) {
+            sayNoTextOnce()
+            return
+        }
+        val frame = EventRecorder.latestFrame() ?: return
+        try {
+            val signature = accountScreenSignature(emptyList(), ScreenDiff.signature(frame)) ?: return
+            // The throttle stays. This is the other half of it: the same screen photographed twice
+            // is not a new screen, and reading the crop on every frame is how a 400ms throttle turns
+            // into four expensive reads a second.
+            if (sameAccountScreen(lastAccountScreen, signature)) return
+            lastAccountScreen = signature
+            AccountResolver.observeFrame(this, frame)
         } catch (t: Throwable) {
             SafetyLog.write(this, "account read failed: ${t.javaClass.simpleName}: ${t.message}")
+        } finally {
+            frame.recycle()
         }
+    }
+
+    /** The last screen the account crop was read from, when that screen had no text to name it. */
+    private var lastAccountScreen: String? = null
+
+    /** Said once per run: on this game every screen is a picture, and that is not a fault. */
+    private var noTextSaid = false
+
+    private fun sayNoTextOnce() {
+        if (noTextSaid) return
+        noTextSaid = true
+        LiveStatus.onRefusal(NO_TEXT_LINE)
+    }
+
+    /** True when some account has a crop taught from a screen, so there is something to recognise. */
+    private fun anyIdentityTaught(): Boolean {
+        for (n in 1..AccountStore.count(this)) {
+            if (AccountStore.identityFromScreen(this, "acc$n")) return true
+        }
+        return false
     }
 
     /** Every piece of text the current screen exposes, capped so a huge tree cannot stall us. */
@@ -671,3 +709,45 @@ internal fun screenshotRefusalLine(errorCode: Int): String = when (errorCode) {
     6 -> "النافذة دي محمية من التصوير"
     else -> "النظام رفض التصوير"
 }
+
+/**
+ * What a screen is, for deciding whether the account crop has to be read again.
+ *
+ * The reader decided that from a hash of the screen's texts alone, and this game exposes none: every
+ * screen hashed the same, that hash answered "new" exactly once per service lifetime, and the taught
+ * crop was consulted once per process instead of once per screen. Teach account A, switch to B in the
+ * game, and the app never looked at the picture again until the service restarted.
+ *
+ * Text decides when there is text. A screen with none is named by [ScreenDiff.signature], the
+ * structure signature the teaching set already writes, so this app has one idea of what a screen
+ * looks like and not two. Null is no answer, which is never the same thing as a new screen.
+ */
+internal fun accountScreenSignature(texts: List<String>, frameSignature: String?): String? =
+    if (texts.isNotEmpty()) {
+        "text:" + texts.sorted().joinToString("|").hashCode().toString(16)
+    } else {
+        frameSignature?.takeIf { it.isNotEmpty() }?.let { "frame:$it" }
+    }
+
+/**
+ * Two of those signatures: the same screen, or not.
+ *
+ * Text is compared exactly - it either said the same thing or it did not. A picture is compared with
+ * [ScreenDiff.sameScreen]'s own tolerance, because the same screen photographed twice differs a
+ * little everywhere: an exact hash would call every frame a new screen and read the crop on every one.
+ */
+internal fun sameAccountScreen(a: String?, b: String?): Boolean {
+    if (a == null || b == null) return false
+    if (a == b) return true
+    if (a.startsWith("text:") || b.startsWith("text:")) return false
+    return ScreenDiff.sameScreen(a.removePrefix("frame:"), b.removePrefix("frame:"))
+}
+
+/**
+ * Said once per run on the status line when the screen has no text at all.
+ *
+ * Four of the five text-reading paths are silently absent on this game, and a silent absence reads as
+ * a bug the next time one of them is expected to work. It says what the bot is doing instead, so it
+ * never reads as a failure when the state is normal.
+ */
+internal const val NO_TEXT_LINE = "الشاشة من غير نص — البوت شغال بالصور بس"
