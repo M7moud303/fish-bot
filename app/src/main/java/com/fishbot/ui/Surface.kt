@@ -198,18 +198,6 @@ object Surface {
     fun card(context: Context): Drawable =
         glass(context, SlabFace(context.resources.displayMetrics.density, CARD_RADIUS_DP), CARD_RADIUS_DP)
 
-    /** A card's body at any radius: the fuller fill, the same rim and specular. */
-    fun cardBody(context: Context, radiusDp: Float = CARD_RADIUS_DP): Drawable =
-        material(context, CARD_FILL, radiusDp, fillBottom = darkened(CARD_FILL, 0.86f), specular = SPECULAR)
-
-    /**
-     * A card on a page that photographs itself: the card's body with the page's one blurred capture
-     * under it. One blur per page, shared; nothing is captured or blurred here.
-     */
-    fun glassCardBody(context: Context, radiusDp: Float = CARD_RADIUS_DP): Drawable = FrostCard(
-        cardBody(context, radiusDp), radiusDp * context.resources.displayMetrics.density
-    )
-
     /**
      * A surface that floats over the list, in the same material at a heavier weight.
      *
@@ -252,11 +240,16 @@ object Surface {
     fun kpi(context: Context): Drawable =
         material(context, SECONDARY_FILL, KPI_RADIUS_DP, fillBottom = darkened(SECONDARY_FILL, 0.86f), specular = SPECULAR)
 
-    /** The background behind a row icon: 10dp. */
-    fun iconBg(context: Context): Drawable = material(context, 0x1FFFFFFF, ICON_RADIUS_DP)
-
-    /** The inner divider: 12% white, half a dp. */
-    fun divider(context: Context): Drawable = material(context, DIVIDER, 0f, rimTop = 0, rimBottom = 0)
+    /**
+     * The box behind a step's picture: the same slab and the same glass as every other surface.
+     *
+     * It was the last live caller of the old flat material - a tint with rims, no side, no blur -
+     * and on the detail page it is the one thing that read as a painted rectangle: the step's own
+     * picture sits in it, and its «?» placeholder is the same box. Small, so it costs one clipped
+     * draw of the page's node like every other surface, not a blur of its own.
+     */
+    fun iconBg(context: Context): Drawable =
+        glass(context, SlabFace(context.resources.displayMetrics.density, ICON_RADIUS_DP), ICON_RADIUS_DP)
 
     /** A control: the same material one step lighter, so "this opens something" reads at a glance. */
     fun control(context: Context): Drawable = button(context)
@@ -326,20 +319,6 @@ object Surface {
             thicknessDp = if (pressed) 1f else 3f
         )
         return GlassButton(face)
-    }
-
-    /**
-     * Gold as an accent, not as a surface: the card stays dark and the gold is a thin edge. A gold
-     * fill across a whole card reads as muddy olive, which is what he rejected.
-     */
-    fun goldBorder(context: Context): Drawable {
-        val d = context.resources.displayMetrics.density
-        return RowDrawable(
-            ROW_FILL, ROW_FILL_BOTTOM, ROW_RADIUS_DP * d,
-            0xCCD4AF37.toInt(), 0x66D4AF37.toInt(),
-            d * 1.0f, 0, false, d,
-            radiusFraction = ROUNDING_FRACTION, maxRadiusPx = MAX_ROUNDING_DP * d
-        )
     }
 
     /**
