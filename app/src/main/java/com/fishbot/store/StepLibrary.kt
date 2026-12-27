@@ -73,6 +73,16 @@ object StepLibrary {
     private const val FILE = "steps.json"
     private const val DIR = "steps"
 
+    /**
+     * The one lock every write to steps.json takes.
+     *
+     * The library is a single document that three things change: a teach, the score a run got on a
+     * shared step, and the startup pass that counts how many rows use one. Two of them read the
+     * list, change their own entry and write the whole thing back, so the second write put back the
+     * list it had read a moment earlier and the other change was gone.
+     */
+    private val LIBRARY_LOCK = Any()
+
     /** What one migration pass did, in numbers he can be shown. */
     data class Report(
         val shared: Int,
@@ -103,7 +113,19 @@ object StepLibrary {
 
     // ---- reading ---------------------------------------------------------------------------
 
-    fun all(context: Context): List<LibraryStep> = cache.getOrPut(key(context)) { read(context) }
+    /**
+     * The library as it is now.
+     *
+     * A file that cannot be read is not cached as an empty library: that would hide every shared
+     * step from every row until the process restarted, and - before [update] - the next write would
+     * have replaced the whole file with the one entry it was adding.
+     */
+    fun all(context: Context): List<LibraryStep> {
+        cache[key(context)]?.let { return it }
+        val steps = readOrNull(context) ?: return emptyList()
+        cache[key(context)] = steps
+        return steps
+    }
 
     fun get(context: Context, id: String): LibraryStep? = all(context).firstOrNull { it.id == id }
 
@@ -117,43 +139,73 @@ object StepLibrary {
 
     private fun key(context: Context): String = context.filesDir.absolutePath
 
-    private fun read(context: Context): List<LibraryStep> {
+    /** The library, or null when the file is there and cannot be read. No file is an empty library. */
+    private fun readOrNull(context: Context): List<LibraryStep>? {
         val f = file(context)
         if (!f.isFile) return emptyList()
         return try {
-            val array = JSONObject(f.readText()).optJSONArray("steps") ?: return emptyList()
-            val out = ArrayList<LibraryStep>(array.length())
-            for (i in 0 until array.length()) {
-                val o = array.optJSONObject(i) ?: continue
-                val id = o.optString("id")
-                val image = o.optString("image")
-                // An entry with no id or no picture is not a step anybody can play.
-                if (id.isBlank() || image.isBlank()) continue
-                out.add(
-                    LibraryStep(
-                        id = id,
-                        name = o.optString("name", id),
-                        image = image,
-                        action = o.optString("action", "tap"),
-                        repeat = o.optBoolean("repeat", false),
-                        timeoutMs = o.optLong("timeoutMs", 15000L),
-                        fallback = o.optString("fallback", "retry"),
-                        threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
-                        stable = o.optDouble("stable", 0.0),
-                        fragile = o.optBoolean("fragile", false),
-                        anchor = o.optString("anchor", ""),
-                        hash = o.optString("hash", "").toLongOrNull(16) ?: 0L,
-                        taughtAt = o.optLong("taughtAt", 0L),
-                        seen = o.optDouble("seen", -1.0),
-                        uses = o.optInt("uses", 0)
-                    )
-                )
-            }
-            out
+            parse(f)
         } catch (e: Exception) {
-            emptyList()
+            null
         }
     }
+
+    private fun parse(f: File): List<LibraryStep> {
+        val array = JSONObject(f.readText()).optJSONArray("steps") ?: return emptyList()
+        val out = ArrayList<LibraryStep>(array.length())
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            val id = o.optString("id")
+            val image = o.optString("image")
+            // An entry with no id or no picture is not a step anybody can play.
+            if (id.isBlank() || image.isBlank()) continue
+            out.add(
+                LibraryStep(
+                    id = id,
+                    name = o.optString("name", id),
+                    image = image,
+                    action = o.optString("action", "tap"),
+                    repeat = o.optBoolean("repeat", false),
+                    timeoutMs = o.optLong("timeoutMs", 15000L),
+                    fallback = o.optString("fallback", "retry"),
+                    threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
+                    stable = o.optDouble("stable", 0.0),
+                    fragile = o.optBoolean("fragile", false),
+                    anchor = o.optString("anchor", ""),
+                    hash = o.optString("hash", "").toLongOrNull(16) ?: 0L,
+                    taughtAt = o.optLong("taughtAt", 0L),
+                    seen = o.optDouble("seen", -1.0),
+                    uses = o.optInt("uses", 0)
+                )
+            )
+        }
+        return out
+    }
+
+    /**
+     * Read the library, change it and write it back as one step, under one lock, from the file as it
+     * is at that moment.
+     *
+     * Every writer used to read the list, change its own part and write the whole thing back: a
+     * teach landing while the startup migration pass was adding the step it had just learned put
+     * back the list it had read a moment earlier, and one of the two entries was gone. The entries
+     * are his taught steps - the one thing this app must never lose - so the read and the write are
+     * now one transaction, and the change is always made against what is on disk.
+     *
+     * False means nothing was written: a file that is there and cannot be read is left exactly as
+     * it is, because replacing it with the one entry in hand would lose every other one.
+     */
+    private fun update(context: Context, change: (MutableList<LibraryStep>) -> Unit): Boolean =
+        synchronized(LIBRARY_LOCK) {
+            val current = readOrNull(context)
+            if (current == null) {
+                SafetyLog.write(context, "step library not written: steps.json could not be read")
+                return@synchronized false
+            }
+            val steps = current.toMutableList()
+            change(steps)
+            write(context, steps)
+        }
 
     private fun write(context: Context, steps: List<LibraryStep>): Boolean = try {
         val array = JSONArray()
@@ -283,37 +335,45 @@ object StepLibrary {
         val hash = hashOf(picture.absolutePath)
         if (hash == 0L) return null
         val id = StepMerge.ref(hash)
-        val existing = get(context, id)
         val target = File(imagesDir(context), "$id.png")
-        if (!target.isFile) {
-            try {
-                picture.copyTo(target, overwrite = false)
-            } catch (e: Exception) {
-                SafetyLog.write(context, "step library copy failed: ${e.message}")
+        // Whole or not at all, and an empty file is a copy that never finished: a copy killed
+        // halfway used to leave a truncated png under the name every row that references this step
+        // reads, and because the file existed it was never written again.
+        if (target.length() <= 0L) {
+            if (!picture.copyFileAtomic(target)) {
+                SafetyLog.write(context, "step library copy failed: $id")
                 return null
             }
         }
-        val step = LibraryStep(
-            id = id,
-            name = name.ifBlank { existing?.name ?: id },
-            image = target.absolutePath,
-            action = action,
-            repeat = repeat,
-            timeoutMs = timeoutMs,
-            fallback = fallback,
-            threshold = threshold,
-            stable = stable,
-            fragile = fragile || (existing?.fragile ?: false),
-            anchor = anchor.ifBlank { existing?.anchor ?: "" },
-            hash = hash,
-            taughtAt = existing?.taughtAt ?: System.currentTimeMillis(),
-            seen = existing?.seen ?: -1.0,
-            uses = existing?.uses ?: 0
-        )
-        val steps = all(context).toMutableList()
-        val at = steps.indexOfFirst { it.id == id }
-        if (at >= 0) steps[at] = step else steps.add(step)
-        return if (write(context, steps)) step else null
+        // Merged against the entry as it is on disk, inside the library's own lock: the fields that
+        // belong to the entry and not to this teach - when it was first taught, the score it first
+        // got, whether it turned fragile, how many rows use it - are read at that moment, not from
+        // a list another writer may have replaced since.
+        var merged: LibraryStep? = null
+        val saved = update(context) { steps ->
+            val at = steps.indexOfFirst { it.id == id }
+            val existing = if (at >= 0) steps[at] else null
+            val step = LibraryStep(
+                id = id,
+                name = name.ifBlank { existing?.name ?: id },
+                image = target.absolutePath,
+                action = action,
+                repeat = repeat,
+                timeoutMs = timeoutMs,
+                fallback = fallback,
+                threshold = threshold,
+                stable = stable,
+                fragile = fragile || (existing?.fragile ?: false),
+                anchor = anchor.ifBlank { existing?.anchor ?: "" },
+                hash = hash,
+                taughtAt = existing?.taughtAt ?: System.currentTimeMillis(),
+                seen = existing?.seen ?: -1.0,
+                uses = existing?.uses ?: 0
+            )
+            if (at >= 0) steps[at] = step else steps.add(step)
+            merged = step
+        }
+        return if (saved) merged else null
     }
 
     /**
@@ -322,21 +382,24 @@ object StepLibrary {
      * fragile, which is worth saying out loud.
      */
     fun noteScore(context: Context, id: String, score: Double, drop: Double = 0.05): Boolean {
-        val step = get(context, id) ?: return false
-        val steps = all(context).toMutableList()
-        val at = steps.indexOfFirst { it.id == id }
-        if (at < 0) return false
-        if (step.seen < 0.0) {
-            // The first sighting only remembers the score.
-            steps[at] = step.copy(seen = score)
-            write(context, steps)
-            return false
+        var note: String? = null
+        val written = update(context) { steps ->
+            val at = steps.indexOfFirst { it.id == id }
+            if (at < 0) return@update
+            val step = steps[at]
+            if (step.seen < 0.0) {
+                // The first sighting only remembers the score.
+                steps[at] = step.copy(seen = score)
+                return@update
+            }
+            if (score >= step.seen - drop || step.fragile) return@update
+            val text = "الدرجة نزلت من ${(step.seen * 100).toInt()}% لـ${(score * 100).toInt()}% — خطوة هشة"
+            steps[at] = step.copy(fragile = true, anchor = text)
+            note = text
         }
-        if (score >= step.seen - drop || step.fragile) return false
-        val note = "الدرجة نزلت من ${(step.seen * 100).toInt()}% لـ${(score * 100).toInt()}% — خطوة هشة"
-        steps[at] = step.copy(fragile = true, anchor = note)
-        if (!write(context, steps)) return false
-        markRowsFragile(context, id, note)
+        if (!written) return false
+        val text = note ?: return false
+        markRowsFragile(context, id, text)
         return true
     }
 
@@ -553,16 +616,12 @@ object StepLibrary {
                 }
             }
         }
-        val steps = all(context).toMutableList()
-        var changed = false
-        for (i in steps.indices) {
-            val uses = counts[steps[i].id]?.size ?: 0
-            if (uses != steps[i].uses) {
-                steps[i] = steps[i].copy(uses = uses)
-                changed = true
+        update(context) { steps ->
+            for (i in steps.indices) {
+                val uses = counts[steps[i].id]?.size ?: 0
+                if (uses != steps[i].uses) steps[i] = steps[i].copy(uses = uses)
             }
         }
-        if (changed) write(context, steps)
     }
 
     private fun nameFor(side: String, role: String): String {
