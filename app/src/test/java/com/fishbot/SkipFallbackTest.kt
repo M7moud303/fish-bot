@@ -92,7 +92,7 @@ class SkipFallbackTest {
             log = {},
             // The middle step's picture is nowhere on this frame; the other two are.
             find = { _, template, _, _ ->
-                if (template === absent) null else Match(10, 10, 40, 40, 0.95, -1.0, 1f)
+                if (template === absent) null else Match(10, 10, 40, 40, 0.95, -1.0, templateScale = 1f)
             },
             onAttempt = { _, _, _, _, _, _, outcome, _, _, _ -> outcomes.add(outcome) }
         )
@@ -150,7 +150,7 @@ class SkipFallbackTest {
             ),
             loadTemplate = { path -> if (path == "/tmp/s3.png") third else absent },
             log = { line -> lines.add(line) },
-            find = { _, template, _, _ -> if (template === absent) null else Match(10, 10, 40, 40, 0.95, -1.0, 1f) }
+            find = { _, template, _, _ -> if (template === absent) null else Match(10, 10, 40, 40, 0.95, -1.0, templateScale = 1f) }
         )
         var now = 1_000_000L
         repeat(40) {

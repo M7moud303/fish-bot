@@ -83,10 +83,10 @@ class BrowseActivity : Activity(), PageHost {
         }
         frame.content.addView(band, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            // The same 24dp of fade the foot wears, measured from the screen's own top edge - the
-            // status strip is inside it, not added to it. Adding the strip here made the top ramp
-            // 54dp long while the foot's was 24, which is why the two ends never matched.
-            (com.fishbot.ui.PageBands.TOP_RAMP_DP * d).toInt()
+            // The same fade the foot wears, measured from the screen's own top edge - the status
+            // strip is inside it, not added to it. Adding the strip here made the top ramp longer
+            // than the foot's, which is why the two ends never matched.
+            (com.fishbot.ui.PageBands.RAMP_DP * d).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
         // «ضغبر بقا العنوان و خليه زي الباقي»: the shared size, after all. He asked for the larger one
         // and took it back himself, so this page asks for the default and the parameter stays for
@@ -103,7 +103,7 @@ class BrowseActivity : Activity(), PageHost {
         // scrolled out from under it.
         frame.content.addView(footBand, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            com.fishbot.ui.PageBands.footEdgePx(this)
+            (com.fishbot.ui.PageBands.RAMP_DP * d).toInt()
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // Set before the page renders, so the first name on the bar is the level's own.
         p.bandTitle = { words -> bandTitle.text = words }

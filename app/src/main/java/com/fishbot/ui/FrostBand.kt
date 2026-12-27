@@ -358,8 +358,17 @@ object PageBands {
      * is that one. 88dp is three name-lines: the name centred in it, and a ramp below the name that
      * is still visible on the way down.
      */
+    /**
+     * How long the fade is, in dp, at both ends of every page that wears a fog.
+     *
+     * «عايز التدريج اكبر من كدا حتا لو هتكبر الضباب ٥ او ٦» and «ادي مساحه اكبر للتدريج»: the fade
+     * fills the band edge to edge, so this number is the band's height as well as its ramp - 40 is a
+     * one-number change and nothing else in the app has to move.
+     */
+    const val RAMP_DP = 30
+
     const val TOP_CORE_DP = 0
-    const val TOP_RAMP_DP = 24
+    const val TOP_RAMP_DP = RAMP_DP
 
     /** How far the fog reaches below the strip: the whole of it is the ramp. */
     const val TOP_DP = TOP_CORE_DP + TOP_RAMP_DP
@@ -490,7 +499,8 @@ object PageBands {
         // The page's own live blur under it, both ends: this is a fog, not a scrim.
         body = true,
         blurred = true,
-        // A two-stop ramp from the edge to nothing, in the direction [atTop] picks.
+        // A two-stop ramp from the edge to nothing, in the direction [atTop] picks. The view is
+        // exactly RAMP_DP tall at both ends, so the fade is the whole band with no flat margin.
         rampOnly = true
     )
 

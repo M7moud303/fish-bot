@@ -1795,7 +1795,7 @@ class HomeActivity : Activity(), PageHost {
         // The top fog takes its own, heavier start: 30% over a near-black page is a ramp nobody can
         // see, and the distance is fixed by where the fog ends.
         val headScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
-        else com.fishbot.ui.PageBands.TOP_SCRIM
+        else com.fishbot.ui.PageBands.FOOT_SCRIM
         val topBand = if (band) com.fishbot.ui.PageBands.top(this, headScrim).apply {
             source = scrollUnder
             live = backdrop
@@ -1803,15 +1803,14 @@ class HomeActivity : Activity(), PageHost {
         } else null
         if (topBand != null) door.addView(topBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            // The strip plus the 48dp bar: the bar is measured below the status icons, and the band
-            // still has to be the blur behind them.
-            com.fishbot.ui.FloatingBack.statusBarInset(this) +
-                ((com.fishbot.ui.PageBands.TOP_CORE_DP + com.fishbot.ui.PageBands.TOP_RAMP_DP) * d0).toInt()
+            // The same fade as the foot, measured from the screen's own top edge: the strip is
+            // inside it, not added to it, or the top ramp is longer than the bottom one.
+            (com.fishbot.ui.PageBands.RAMP_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
         // The bottom fog takes its own, heavier darkness: the shape is the top's, mirrored, but the
         // top's 30% sits over a blur and this one sits over rows that are already near-black.
         val footScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
-        else com.fishbot.ui.PageBands.BOTTOM_SCRIM
+        else com.fishbot.ui.PageBands.FOOT_SCRIM
         // Held in a val: the foot band photographs the page too, and the page's one scroll listener
         // has to tell it to shoot again. Without that it kept the first frame while the list moved.
         val footBand = if (band && foot) com.fishbot.ui.PageBands.footBand(this, footScrim).apply {
@@ -1821,7 +1820,7 @@ class HomeActivity : Activity(), PageHost {
         } else null
         if (footBand != null) door.addView(footBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.FOOT_DP * d0).toInt()
+            (com.fishbot.ui.PageBands.RAMP_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // The band's title is part of the band: on a page without one the door draws the floating
         // title instead, and drawing both put the name on the page twice, one over the other.
