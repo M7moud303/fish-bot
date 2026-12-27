@@ -74,6 +74,14 @@ class FlowRunner(
      */
     private var expectedScaleForLook: Float = 0f,
     /**
+     * Whether this frame is worth trying every size at, or only the two that find a working step.
+     *
+     * Set per look from [SearchBudget] and read by the default search below. It is a field for the
+     * same reason the two above are: the search is a default argument and cannot read a member of an
+     * object that does not exist yet. A test that injects its own find never reads it.
+     */
+    private var fullSearchForLook: Boolean = true,
+    /**
      * Where a template was found; injectable so tests can drive the tap branch for certain. The
      * mask is the step's own, and is what keeps a count or a timer from failing the step. The
      * default is the chain, which lives in the body so it can read the label and record the route.
@@ -87,7 +95,11 @@ class FlowRunner(
             // item from a green one of the same brightness, and the tap that follows would land on
             // the wrong one. The ticket guard is not on this path, on purpose: its asymmetry is the
             // other way round, and a colour veto must never be able to clear a grey match.
-            colourMin = MatchThreshold.CHROMA
+            colourMin = MatchThreshold.CHROMA,
+            // The guessed sizes are the expensive half of the search. The step's own size and the
+            // size the app knows are tried on every look, so this can only find a step later, never
+            // press the wrong one.
+            fullSearch = fullSearchForLook
         )
     }
 ) {
@@ -1098,6 +1110,13 @@ class FlowRunner(
         // search the whole screen, so a layout that really moved still gets today's search, and a
         // step that is waiting costs about a fifth of what it did.
         val priorOn = step.matchX > 0f && step.matchY > 0f && (stepFrames == 1 || stepFrames % 5 == 0)
+        // The same shape for the size guesses: the first look of a step, every fourth after it, and
+        // every look once half the step's time is gone. The count is the step's own and it resets
+        // when the step changes or a press is made, so a cheap frame never outlives the step it was
+        // decided on.
+        fullSearchForLook = SearchBudget.fullSearch(
+            stepFrames, StepClock.elapsed(nowMs, stepStartedAt), step.timeoutMs
+        )
         priorFx = if (priorOn) step.matchX else 0f
         priorFy = if (priorOn) step.matchY else 0f
         // The size the picture really is, when the step knows the frame it was cut from. Guessing it

@@ -263,9 +263,11 @@ object TemplateMatcher {
         expectFx: Float = 0f,
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
-    ): Match? =
-        findTolerant(Screen(screen), template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
+    ): Match? = findTolerant(
+        Screen(screen), template, threshold, mask, expectFx, expectFy, expectedScale, colourMin, fullSearch
+    )
 
     fun findTolerant(
         screen: Screen,
@@ -275,7 +277,8 @@ object TemplateMatcher {
         expectFx: Float = 0f,
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
     ): Match? {
         lastRefusal = ""
         // Where he pressed when he taught the step, as a fraction of the frame. A game screen holds
@@ -286,11 +289,13 @@ object TemplateMatcher {
         // Searching near where he pressed first is the fix, and the full search stays behind it for
         // the day the layout really did move.
         if (expectFx > 0f && expectFy > 0f) {
-            findIn(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
+            findIn(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin, fullSearch)
                 ?.let { return it }
         }
-        findIn(screen, template, threshold, mask, expectedScale = expectedScale, colourMin = colourMin)
-            ?.let { return it }
+        findIn(
+            screen, template, threshold, mask, expectedScale = expectedScale,
+            colourMin = colourMin, fullSearch = fullSearch
+        )?.let { return it }
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
         val left = (template.width - side) / 2
@@ -302,7 +307,7 @@ object TemplateMatcher {
         }
         // The centre is a different picture, so it has no mask: the step's mask belongs to the whole
         // picture and its size would not match this one anyway.
-        val match = findIn(screen, centre, threshold, null, colourMin = colourMin)
+        val match = findIn(screen, centre, threshold, null, colourMin = colourMin, fullSearch = fullSearch)
         centre.recycle()
         return match
     }
@@ -323,8 +328,9 @@ object TemplateMatcher {
         threshold: Double,
         mask: Bitmap? = null,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
-    ): Match? = find(Screen(screen), template, threshold, mask, expectedScale, colourMin)
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
+    ): Match? = find(Screen(screen), template, threshold, mask, expectedScale, colourMin, fullSearch)
 
     fun find(
         screen: Screen,
@@ -332,7 +338,8 @@ object TemplateMatcher {
         threshold: Double,
         mask: Bitmap? = null,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
     ): Match? {
         lastRefusal = ""
         // A picture and a capture are not always the same size. The capture is half the screen
@@ -347,7 +354,10 @@ object TemplateMatcher {
         // bot its next picture. The read itself now lives on Screen, so a scan that asks about
         // several pictures on one frame reads it once for all of them, and the averaged grid every
         // size is compared against is built there once too.
-        return findIn(screen, template, threshold, mask, expectedScale = expectedScale, colourMin = colourMin)
+        return findIn(
+            screen, template, threshold, mask, expectedScale = expectedScale,
+            colourMin = colourMin, fullSearch = fullSearch
+        )
     }
 
     /**
@@ -365,7 +375,8 @@ object TemplateMatcher {
         expectFx: Float = 0f,
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
     ): Match? {
         val prior = priorOf(screen, expectFx, expectFy)
         // The size the picture really is, when the app knows it: the run's capture is a fraction of
@@ -377,6 +388,11 @@ object TemplateMatcher {
             findAtScale(screen, template, threshold, mask, expectedScale, prior, colourMin)?.let { return it }
         }
         findAtScale(screen, template, threshold, mask, 1f, prior, colourMin)?.let { return it }
+        // The guesses for another phone's size are the expensive half of the search, and the two
+        // sizes above are the ones that find a working step. Skipping them costs recall, never
+        // precision: a scale is another size of the same picture, still under the same threshold and
+        // the same colour check.
+        if (!fullSearch) return null
         for (tryScale in TEMPLATE_SCALES) {
             findAtScale(screen, template, threshold, mask, tryScale, prior, colourMin)?.let { return it }
         }
@@ -493,9 +509,11 @@ object TemplateMatcher {
         mask: Bitmap? = null,
         label: String? = null,
         targets: (() -> List<Target>)? = null,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
     ): Found? {
         findAtScale(screen, template, threshold, mask, 1f, null, colourMin)?.let { return Found(it, Route.EXACT) }
+        if (!fullSearch) return null
         for (tryScale in TEMPLATE_SCALES) {
             findAtScale(screen, template, threshold, mask, tryScale, null, colourMin)?.let {
                 return Found(it, Route.SCALED)
