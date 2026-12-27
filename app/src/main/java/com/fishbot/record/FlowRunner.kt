@@ -2763,9 +2763,7 @@ class FlowRunner(
                     // threshold" are different reports, and only one of them tells him whether the
                     // art moved a little or the screen is somewhere else entirely. The number was
                     // already computed for the probe; it just was not written down.
-<<<<<<< HEAD
-<<<<<<< HEAD
-                    val best = near?.score?.toString()?.take(4) ?: "—"
+                    val best = (near ?: refusedPlacement)?.score?.toString()?.take(4) ?: "—"
                     // The gate refused because the screen holds two of this picture, and the probe
                     // above is refused for the same reason - so "no score" here means "two of them",
                     // not "nothing". Said in the same sentence he already reads, not left for the
@@ -2784,12 +2782,6 @@ class FlowRunner(
                         stepFrames = 0
                         return
                     }
-=======
-                    val best = (near ?: refusedPlacement)?.score?.toString()?.take(4) ?: "—"
->>>>>>> fb53f78 (a refused placement keeps its number)
-=======
-                    val best = near?.score?.toString()?.take(4) ?: "—"
->>>>>>> 87648f5 (a colour refusal is not an unknown screen)
                     log("مش لاقي ${step.id} (أحسن $best) — محاولة ${stepRetries + 1}")
                     // And on the page, not only in the file. A stop that is only in log.txt is the
                     // defect that was fixed on the page hours ago; this is the same door, and the
