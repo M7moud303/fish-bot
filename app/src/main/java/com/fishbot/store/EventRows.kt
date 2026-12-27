@@ -384,9 +384,40 @@ object EventRows {
 
         val out = JSONArray()
         for (i in 0 until array.length()) if (i != index) out.put(array.get(i))
+        carryLoopOverDrop(array.getJSONObject(index), out, index)
         json.put(kind, out)
         json.put("updatedAt", System.currentTimeMillis())
         return if (write(context, rowId, json, accountId)) StepDrop.DROPPED else StepDrop.FAILED
+    }
+
+    /**
+     * Keeps a repeating block whole when one of its own steps is dropped.
+     *
+     * The block is carried by two steps - loopStart on its first, loopEnd on its last - so dropping
+     * either of those two used to delete the loop without a word, and a sweep that ran twenty times
+     * ran once. Here the marker moves to the block's next surviving step, and a block left with a
+     * single step stops being a block: both markers go, because one step that repeats is the step's
+     * own "repeat", not a loop.
+     *
+     * [out] is the list after the drop and [index] is where the dropped step was, so the step that
+     * follows it now sits at [index] and the one before it at [index] - 1.
+     */
+    private fun carryLoopOverDrop(dropped: JSONObject, out: JSONArray, index: Int) {
+        val start = dropped.optJSONObject("loopStart")
+        val ended = dropped.optBoolean("loopEnd", false)
+        if (start == null && !ended) return
+        val next = out.optJSONObject(index)
+        val previous = if (index > 0) out.optJSONObject(index - 1) else null
+        // A two-step block that loses one of them has nothing left to repeat.
+        val collapses = (start != null && next?.optBoolean("loopEnd") == true) ||
+            (ended && previous?.has("loopStart") == true)
+        if (collapses) {
+            next?.remove("loopEnd")
+            previous?.remove("loopStart")
+            return
+        }
+        if (start != null && next != null) next.put("loopStart", start)
+        if (ended && previous != null) previous.put("loopEnd", true)
     }
 
     /**
