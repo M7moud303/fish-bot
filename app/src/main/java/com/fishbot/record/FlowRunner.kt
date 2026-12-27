@@ -1576,7 +1576,7 @@ class FlowRunner(
                         if (!step.repeat) pressJudged = true
                         val outcome = ScreenDiff.pressOutcome(diff, atTap)
                         when {
-                            outcome == ScreenDiff.PressOutcome.NOTHING -> {
+                            outcome == PressOutcome.NOTHING -> {
                                 unchangedTaps++
                                 if (unchangedTaps >= unchangedTapsToAbort) {
                                     if (after !== screen) after.recycle()
@@ -1597,7 +1597,7 @@ class FlowRunner(
                             // is a change everywhere, and the next step is on the other side of it.
                             else -> unchangedTaps = 0
                         }
-                        if (outcome == ScreenDiff.PressOutcome.ELSEWHERE) {
+                        if (outcome == PressOutcome.ELSEWHERE) {
                             // The press landed on something, and it was not the control the step points
                             // at. Acting again is the gold risk, so the run stops here - and whether the
                             // event is to blame depends on evidence the app may not have: on this game
