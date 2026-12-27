@@ -538,6 +538,7 @@ class HomeActivity : Activity(), PageHost {
         // The state belongs on the first frame, not one tick later.
         renderStatus()
         syncBackCallback()
+        installTopFog()
         installBottomFog()
     }
 
@@ -1466,6 +1467,13 @@ class HomeActivity : Activity(), PageHost {
                 FrameLayout.LayoutParams.MATCH_PARENT, dp(96)
             ).apply { gravity = android.view.Gravity.TOP })
             topFog = band
+            // Home builds its page after this runs, so the band has to come back to the front once
+            // the page is in place - and the card has to stay over the band, or the fog dims the
+            // gold. Both are done on the next frame, when every child exists.
+            band.post {
+                band.bringToFront()
+                if (::cardOverlay.isInitialized) cardOverlay.bringToFront()
+            }
         }
     }
 
