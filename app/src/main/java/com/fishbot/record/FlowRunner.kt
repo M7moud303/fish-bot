@@ -1245,7 +1245,14 @@ class FlowRunner(
         // the record is what stops its bar being lowered later.
         step()?.let { failing -> saveRecord(event, failing) }
         resetVisit()
-        EventStore.noteFailure(context, event.id, why.line(), stepIndex + 1, event.steps.size)
+        // The verdict decides whether this counts against the row. It used to default to true here, so
+        // every stop declared blamesTheEvent = false - the slow phone, the unknown screen, the notice,
+        // the ambiguous picture - still moved the streak and benched the row after three. abort() has
+        // always passed it; this path never did.
+        EventStore.noteFailure(
+            context, event.id, why.line(), stepIndex + 1, event.steps.size,
+            counts = why.blamesTheEvent
+        )
         log("فشل ${event.name}: ${why.line()} — بكمل على غيره")
         if (eventFailures >= MAX_EVENT_FAILURES) {
             stopNow(why.line())
@@ -1287,8 +1294,22 @@ class FlowRunner(
         /** The frame's own tap: the gate and the dispatch both live in onFrame, so it is handed in. */
         tap: (Float, Float) -> Boolean
     ): Boolean {
-        if (!PopupGate.canDismiss() || !treeUsable()) return false
+        if (!treeUsable()) return false
         val nodes = com.fishbot.capture.TreeSnapshot.nodes
+        // The gate presses things he never taught, and it cannot tell a reward from a challenge: both
+        // are a small «تم» in the same corner. So the dialog's own words are read before anything is
+        // pressed. A screen that asks him to prove himself is neither dismissed nor acknowledged - the
+        // run stops and says what it saw, because a bot that taps through an account challenge and
+        // carries on farming is the one behaviour that reads as contempt. Deliberately outside the
+        // dismissal budget below: a challenge that arrives as the twenty-first dialog is the one that
+        // matters most, and this check presses nothing, so there is nothing to ration.
+        val notice = PopupGate.notice(nodes)
+        if (notice != null) {
+            log("اللعبة طلبت حاجة: $notice")
+            abort(StopWhy.NOTICE)
+            return true
+        }
+        if (!PopupGate.canDismiss()) return false
         // A sheet that asks for money is not a popup to dismiss. «تم» on it is the confirm, and a run
         // that pressed it bought the next entry with his gems. The gate refuses such a screen too; this
         // is where the refusal becomes a stop with a reason he can act on, instead of a run that waits
@@ -1304,7 +1325,15 @@ class FlowRunner(
             nodes,
             (lastScreenWidth * screenScale).toInt(),
             (lastScreenHeight * screenScale).toInt()
-        ) ?: return false
+        )
+        // A confirm word that was on screen beside other clickables: the gate refused it on purpose,
+        // and the log says so rather than letting a stopped run look like a mystery.
+        if (popup == null) {
+            if (PopupGate.blockedConfirm.isNotEmpty()) {
+                log("شفت «${PopupGate.blockedConfirm}» ومعاها زراير تانية — مش هدوس عليها")
+            }
+            return false
+        }
         val (px, py) = PopupGate.centreOf(popup)
         // The same gate a step's tap goes through: the minimum gap, the per-minute budget and the
         // dispatch stamp. Twenty dismissals back to back at a 200ms frame gap were invisible to the

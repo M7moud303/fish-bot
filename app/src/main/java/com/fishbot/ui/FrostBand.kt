@@ -142,14 +142,26 @@ class FrostBand(
                 stops = floatArrayOf(0f, coreFrom, 1f)
                 colors = intArrayOf(clear, peak, peak)
             } else {
-                // Nothing at its top edge, darkest at the screen's own edge.
-                stops = floatArrayOf(0f, 1f)
-                colors = intArrayOf(clear, peak)
+                // Nothing at its top edge, darkest at the screen's own edge - the same four points
+                // as the top, turned over: 0%, 25%, 50%, 100%.
+                val a = Color.alpha(scrim)
+                fun fade(f: Float) = Color.argb(
+                    (a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
+                )
+                stops = floatArrayOf(0f, 1f / 3f, 2f / 3f, 1f)
+                colors = intArrayOf(fade(0f), fade(0.25f), fade(0.5f), fade(1f))
             }
         } else if (rampOnly) {
-            // Dense at the very top edge, nothing at the bottom of the view: one ramp, all of it.
-            stops = floatArrayOf(0f, 1f)
-            colors = intArrayOf(peak, clear)
+            // His own curve, in his own numbers: «من ٠ل ١٠ دا من ١٠٠%ل٥٠% و من ١٠ل ٢٠ دا من ٥٠% ل ٢٥%
+            // و من ٢٠ل ٣٠ دا من ٢٥%ل٠%». Four stops at 0, 1/3, 2/3 and 1 of the band - 100%, 50%,
+            // 25%, 0 - because a two-stop linear ramp reads as a flat dark edge rather than a fade.
+            // The stops are fractions of the view, so a band of 40 keeps the same shape.
+            val a = Color.alpha(scrim)
+            fun fade(f: Float) = Color.argb(
+                (a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim)
+            )
+            stops = floatArrayOf(0f, 1f / 3f, 2f / 3f, 1f)
+            colors = intArrayOf(fade(1f), fade(0.5f), fade(0.25f), fade(0f))
         } else if (tailDp > 0f) {
             // The top fog: dense from the very edge, then its last few dp ramp to nothing. The ramp's
             // start is worked out from the tail and the view's height, so the shape follows the
@@ -171,7 +183,28 @@ class FrostBand(
         val solid = if (tailDp > 0f) {
             ((h - tailDp * resources.displayMetrics.density) / h).coerceIn(0.2f, 0.97f)
         } else 0.88f
-        bodyPaint.shader = if (peakAt >= 0.999f) {
+        bodyPaint.shader = if (rampOnly) {
+            // The body is the blur, and it has to follow the same four points as the scrim or the
+            // band reads as a solid block with a thin fade at its end: that is what made 316 look
+            // flat. 100/50/25/0 from the edge it sits on, whichever edge that is.
+            val b = android.graphics.Color.alpha(BODY_COLOR)
+            fun bodyAt(f: Float) = android.graphics.Color.argb(
+                (b * f).toInt(),
+                android.graphics.Color.red(BODY_COLOR),
+                android.graphics.Color.green(BODY_COLOR),
+                android.graphics.Color.blue(BODY_COLOR)
+            )
+            val at = if (peakAt >= 0.999f) {
+                intArrayOf(bodyAt(0f), bodyAt(0.25f), bodyAt(0.5f), bodyAt(1f))
+            } else {
+                intArrayOf(bodyAt(1f), bodyAt(0.5f), bodyAt(0.25f), bodyAt(0f))
+            }
+            android.graphics.LinearGradient(
+                0f, 0f, 0f, h, at,
+                floatArrayOf(0f, 1f / 3f, 2f / 3f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        } else if (peakAt >= 0.999f) {
             android.graphics.LinearGradient(
                 0f, 0f, 0f, h,
                 intArrayOf(fade, BODY_COLOR, BODY_COLOR),
