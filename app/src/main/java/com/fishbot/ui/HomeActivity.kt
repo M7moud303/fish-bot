@@ -1849,11 +1849,23 @@ class HomeActivity : Activity(), PageHost {
     fun openEventDetailPage(row: com.fishbot.store.EventRow) {
         if (isFinishing) return
         openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = false) {
-            com.fishbot.ui.EventDetailPage(this, row) {
+            com.fishbot.ui.EventDetailPage(this, row, onRun = {
                 closeOverHome(EVENT_DETAIL_TAG)
                 openEventId = null
                 pickRow(row)
-            }.view
+            }, onChanged = {
+                // The row as it is now, not the copy this page was built from: a page rebuilt from
+                // the old copy would still show the step he just dropped.
+                val fresh = runCatching {
+                    com.fishbot.store.EventRows.list(this).firstOrNull { it.id == row.id }
+                }.getOrNull()
+                if (fresh != null) {
+                    closeOverHome(EVENT_DETAIL_TAG)
+                    openEventDetailPage(fresh)
+                } else {
+                    closeOverHome(EVENT_DETAIL_TAG)
+                }
+            }).view
         }
     }
 

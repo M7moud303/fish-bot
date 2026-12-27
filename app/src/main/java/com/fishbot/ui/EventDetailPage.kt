@@ -36,7 +36,9 @@ import java.util.Locale
 class EventDetailPage(
     private val activity: com.fishbot.ui.HomeActivity,
     private val row: EventRow,
-    private val onRun: () -> Unit
+    private val onRun: () -> Unit,
+    /** Called after a step was dropped, so the page is rebuilt from the row as it is now. */
+    private val onChanged: () -> Unit = {}
 ) {
 
     private val d = activity.resources.displayMetrics.density
@@ -76,7 +78,9 @@ class EventDetailPage(
             column.addView(emptyLine("مفيش خطوات مسار متعلمة للحدث ده"))
         } else {
             for ((i, step) in row.path.withIndex()) {
-                column.addView(stepRow(step, i, row.pathNotes.firstOrNull { it.id == step.id }))
+                column.addView(
+                    stepRow(step, i, row.pathNotes.firstOrNull { it.id == step.id }, "path", row.path.size)
+                )
             }
         }
         column.addView(sectionTitle("جو الحدث (${row.play.size})"))
@@ -91,7 +95,9 @@ class EventDetailPage(
             column.addView(emptyLine("مفيش خطوات لعب متعلمة للحدث ده"))
         } else {
             for ((i, step) in row.play.withIndex()) {
-                column.addView(stepRow(step, i, row.playNotes.firstOrNull { it.id == step.id }))
+                column.addView(
+                    stepRow(step, i, row.playNotes.firstOrNull { it.id == step.id }, "play", row.play.size)
+                )
             }
         }
 
@@ -268,7 +274,13 @@ class EventDetailPage(
      * note for it, that note. A step with a picture that did not decode says so instead of leaving a
      * hole where the picture should be.
      */
-    private fun stepRow(step: FlowStep, index: Int, note: com.fishbot.record.StepNote?): LinearLayout {
+    private fun stepRow(
+        step: FlowStep,
+        index: Int,
+        note: com.fishbot.record.StepNote?,
+        kind: String,
+        total: Int
+    ): LinearLayout {
         val line = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
@@ -339,8 +351,52 @@ class EventDetailPage(
         })
         line.addView(thumb)
         line.addView(body)
+        // The one edit a taught row has: dropping a step he got wrong, instead of re-teaching the
+        // whole path for it. Not on the first step (its picture is how the bot recognises the
+        // event) and not when it is the only one left - the store refuses those two as well, and
+        // this is only the reason he never sees a control that cannot work.
+        if (index > 0 && total > 1) {
+            line.addView(TextView(activity).apply {
+                text = "امسح"
+                setTextColor(0xFF9AA0A6.toInt())
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                setOnClickListener { confirmDrop(step, kind) }
+            })
+        }
 
         return line
+    }
+
+    /** «امسح» on one step: he is asked once, then the row is rebuilt without it. */
+    private fun confirmDrop(step: FlowStep, kind: String) {
+        android.app.AlertDialog.Builder(activity)
+            .setTitle("تمسح الخطوة دي؟")
+            .setMessage("الخطوة ${row.path.indexOfFirst { it.id == step.id }.let { if (it >= 0) it + 1 else 0 }} هتتشال من الحدث. صورتها تفضل محفوظة.")
+            .setNegativeButton("لا", null)
+            .setPositiveButton("امسح") { _, _ ->
+                Thread {
+                    val result = com.fishbot.store.EventRows.dropStep(activity, row.id, kind, step.id)
+                    activity.runOnUiThread { afterDrop(result) }
+                }.start()
+            }
+            .show()
+    }
+
+    private fun afterDrop(result: com.fishbot.store.EventRows.StepDrop) {
+        when (result) {
+            com.fishbot.store.EventRows.StepDrop.DROPPED -> onChanged()
+            com.fishbot.store.EventRows.StepDrop.ENTRY ->
+                say("الخطوة الأولى مش بتتشال — صورتها اللي البوت بيعرف بيها الحدث")
+            com.fishbot.store.EventRows.StepDrop.LAST ->
+                say("لو شلت آخر خطوة الحدث مش هيدوس حاجة")
+            com.fishbot.store.EventRows.StepDrop.MISSING -> say("الخطوة مش موجودة في الحدث")
+            com.fishbot.store.EventRows.StepDrop.FAILED -> say("مش قادر أحفظ التغيير")
+        }
+    }
+
+    private fun say(line: String) {
+        android.widget.Toast.makeText(activity, line, android.widget.Toast.LENGTH_LONG).show()
     }
 
     private fun subtitle(step: FlowStep, note: com.fishbot.record.StepNote?): String {

@@ -1,0 +1,91 @@
+package com.fishbot
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.fishbot.store.EventRows
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * One step can be dropped, and the two that must not be are refused.
+ *
+ * The first step's picture is how the bot recognises the event at all, and the last step is the press
+ * that ends the stage: a row with either one gone does not work, so the store refuses them itself
+ * rather than trusting the page not to offer them.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class StepDropTest {
+
+    private lateinit var context: Context
+    private lateinit var file: File
+
+    private fun step(index: Int) = JSONObject()
+        .put("id", "path-$index")
+        .put("image", "/tmp/row-path-$index.png")
+        .put("action", "tap")
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        val dir = com.fishbot.store.SharedStore.windowDir(context).apply { mkdirs() }
+        file = File(dir, "row-underwater.json")
+        val path = JSONArray()
+        for (i in 0 until 4) path.put(step(i))
+        file.writeText(
+            JSONObject()
+                .put("id", "row-underwater")
+                .put("name", "الغواصة")
+                .put("path", path)
+                .toString()
+        )
+    }
+
+    private fun ids(): List<String> {
+        val array = JSONObject(file.readText()).optJSONArray("path")!!
+        return (0 until array.length()).map { array.getJSONObject(it).getString("id") }
+    }
+
+    @Test
+    fun aMiddleStepIsDroppedAndKeptInAnUndoFile() {
+        val result = EventRows.dropStep(context, "row-underwater", "path", "path-1")
+
+        assertEquals(EventRows.StepDrop.DROPPED, result)
+        assertEquals(listOf("path-0", "path-2", "path-3"), ids())
+        val undo = File(context.filesDir, "undo").listFiles()?.singleOrNull()
+        assertTrue("the dropped step is kept", undo != null && undo.readText().contains("path-1"))
+        // The pictures keep their names: a step's image is named by its index, so renumbering would
+        // rewrite every picture after it while a run may be matching against them.
+        val remaining = JSONObject(file.readText()).optJSONArray("path")!!
+        assertEquals("/tmp/row-path-2.png", remaining.getJSONObject(1).getString("image"))
+    }
+
+    @Test
+    fun theFirstStepIsRefused() {
+        assertEquals(EventRows.StepDrop.ENTRY, EventRows.dropStep(context, "row-underwater", "path", "path-0"))
+        assertEquals(4, ids().size)
+    }
+
+    @Test
+    fun theLastStepIsRefused() {
+        assertEquals(EventRows.StepDrop.DROPPED, EventRows.dropStep(context, "row-underwater", "path", "path-1"))
+        assertEquals(EventRows.StepDrop.DROPPED, EventRows.dropStep(context, "row-underwater", "path", "path-2"))
+        // One press left: it ends the stage, so it stays.
+        assertEquals(EventRows.StepDrop.LAST, EventRows.dropStep(context, "row-underwater", "path", "path-3"))
+        assertEquals(listOf("path-0", "path-3"), ids())
+    }
+
+    @Test
+    fun aStepThatIsNotThereIsSaidSo() {
+        assertEquals(EventRows.StepDrop.MISSING, EventRows.dropStep(context, "row-underwater", "path", "path-9"))
+        assertEquals(4, ids().size)
+    }
+}

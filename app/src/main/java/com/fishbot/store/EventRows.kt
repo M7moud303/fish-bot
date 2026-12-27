@@ -225,6 +225,69 @@ object EventRows {
         return write(context, rowId, json, accountId)
     }
 
+    /** What dropping one step did, so the page can say it instead of guessing. */
+    enum class StepDrop { DROPPED, ENTRY, LAST, MISSING, FAILED }
+
+    /**
+     * Drops one step from a row by its id, and keeps what it dropped.
+     *
+     * Two steps are never droppable. The first one is how the bot recognises the event at all - its
+     * picture is the entry, and without it the row can never start. The last one is the press that
+     * ends the stage, and a row with no press left is a row that only looks at the screen.
+     *
+     * The picture files are left where they are, with their names: a step's image is named by its
+     * index, so renumbering would rewrite the pictures of every step after it, and a run in flight
+     * would then be matching against files that changed under it.
+     *
+     * What is removed goes to an undo file first, so a step he did not mean to drop is still there.
+     */
+    fun dropStep(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        accountId: String = AccountStore.active(context)
+    ): StepDrop {
+        val file = rowFile(context, rowId, accountId)
+        val json = try {
+            JSONObject(file.readText())
+        } catch (e: Exception) {
+            return StepDrop.MISSING
+        }
+        val array = json.optJSONArray(kind) ?: return StepDrop.MISSING
+        var index = -1
+        for (i in 0 until array.length()) {
+            if (array.optJSONObject(i)?.optString("id") == stepId) {
+                index = i
+                break
+            }
+        }
+        if (index < 0) return StepDrop.MISSING
+        // The first step is the entry, the last one is the press that ends the stage. A row with
+        // either gone does not work, so both are refused here rather than in the page.
+        if (index == 0) return StepDrop.ENTRY
+        if (index == array.length() - 1) return StepDrop.LAST
+
+        runCatching {
+            val undoDir = File(context.filesDir, "undo").apply { mkdirs() }
+            File(undoDir, "$rowId-$stepId-${System.currentTimeMillis()}.json").writeText(
+                JSONObject()
+                    .put("rowId", rowId)
+                    .put("kind", kind)
+                    .put("index", index)
+                    .put("removedAt", System.currentTimeMillis())
+                    .put("step", array.getJSONObject(index))
+                    .toString(2)
+            )
+        }
+
+        val out = JSONArray()
+        for (i in 0 until array.length()) if (i != index) out.put(array.get(i))
+        json.put(kind, out)
+        json.put("updatedAt", System.currentTimeMillis())
+        return if (write(context, rowId, json, accountId)) StepDrop.DROPPED else StepDrop.FAILED
+    }
+
     fun saveSteps(
         context: Context,
         rowId: String,
