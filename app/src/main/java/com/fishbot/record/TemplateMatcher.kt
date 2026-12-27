@@ -59,6 +59,7 @@ object TemplateMatcher {
 
         private var grey: IntArray? = null
         private var grid: IntArray? = null
+        private var lattice: Lattice? = null
         val width: Int = bitmap.width
         val height: Int = bitmap.height
 
@@ -95,6 +96,82 @@ object TemplateMatcher {
             val out = average(brightness(), width, height, gridWidth, gridHeight)
             grid = out
             return out
+        }
+
+        /**
+         * The grid's sums, taken once for the whole search.
+         *
+         * The walk compares a patch at every position, and until this it made two passes over the
+         * patch's pixels: one for the sum and the sum of squares, one for the dot product. On a
+         * 180x400 grid with a 110x110 picture that was 98 million inner iterations for one frame
+         * that had not found its step yet, on the thread that also feeds the bot its next picture.
+         * With the sums precomputed, the first pass becomes four reads, and only the dot product is
+         * left.
+         */
+        fun lattice(): Lattice? {
+            lattice?.let { return it }
+            val g = grid()
+            val out = Lattice.of(g, gridWidth, gridHeight)
+            lattice = out
+            return out
+        }
+    }
+
+    /**
+     * Running sums of the grid on the sampling lattice, so any patch's sum and sum of squares are
+     * four reads each instead of a pass over the patch.
+     *
+     * The walk only ever samples every [SAMPLE_STEP]-th pixel of the grid, so the lattice is built
+     * from those pixels alone: (cols + 1) x (rows + 1) sums, which for a 180x400 grid is 91 by 201
+     * and 150 KB, built once per screen and reused by every size the search tries.
+     *
+     * The arithmetic is the same arithmetic in a different order, so a score is the same score: the
+     * test that matters compares this against the plain loop on random grids and requires the same
+     * answer to 1e-9.
+     */
+    class Lattice(
+        /** How many lattice points across, which is half the grid's width rounded up. */
+        val cols: Int,
+        val rows: Int,
+        private val sum: DoubleArray,
+        private val square: DoubleArray
+    ) {
+        private val stride = cols + 1
+
+        /** Sum of the lattice patch that starts at ([x0], [y0]) and covers [nx] by [ny] points. */
+        fun sum(x0: Int, y0: Int, nx: Int, ny: Int): Double =
+            sum[y0 * stride + x0] + sum[(y0 + ny) * stride + x0 + nx] -
+                sum[y0 * stride + x0 + nx] - sum[(y0 + ny) * stride + x0]
+
+        /** The same rectangle, of squares. */
+        fun square(x0: Int, y0: Int, nx: Int, ny: Int): Double =
+            square[y0 * stride + x0] + square[(y0 + ny) * stride + x0 + nx] -
+                square[y0 * stride + x0 + nx] - square[(y0 + ny) * stride + x0]
+
+        companion object {
+            /** The lattice over one grid, or null when the grid is too small to be worth it. */
+            fun of(grid: IntArray, gridWidth: Int, gridHeight: Int): Lattice? {
+                if (gridWidth < 2 || gridHeight < 2) return null
+                val cols = (gridWidth + 1) / SAMPLE_STEP
+                val rows = (gridHeight + 1) / SAMPLE_STEP
+                if (cols < 1 || rows < 1) return null
+                val stride = cols + 1
+                val sum = DoubleArray((rows + 1) * stride)
+                val square = DoubleArray((rows + 1) * stride)
+                for (r in 0 until rows) {
+                    var rowSum = 0.0
+                    var rowSquare = 0.0
+                    val gy = r * SAMPLE_STEP
+                    for (c in 0 until cols) {
+                        val v = grid[gy * gridWidth + c * SAMPLE_STEP].toDouble()
+                        rowSum += v
+                        rowSquare += v * v
+                        sum[(r + 1) * stride + c + 1] = sum[r * stride + c + 1] + rowSum
+                        square[(r + 1) * stride + c + 1] = square[r * stride + c + 1] + rowSquare
+                    }
+                }
+                return Lattice(cols, rows, sum, square)
+            }
         }
     }
 
@@ -281,7 +358,7 @@ object TemplateMatcher {
     ): Match? {
         val found = findAt(
             screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
-            template, threshold, templateScale, mask, prior
+            template, threshold, templateScale, mask, prior, screen.lattice()
         ) ?: return null
         // Colour is read on the winner and only on the winner: one small resample of the placement
         // the brightness walk already chose, not another walk. A winner whose colour is wrong is no
@@ -399,7 +476,8 @@ object TemplateMatcher {
         threshold: Double,
         templateScale: Float,
         mask: Bitmap?,
-        prior: Prior? = null
+        prior: Prior? = null,
+        lattice: Lattice? = null
     ): Match? {
         lastWalks = 0
         val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
@@ -420,12 +498,15 @@ object TemplateMatcher {
         } else {
             null
         }
+        // Counted once for the attempt, not once per placement: it is the same array every time, and
+        // scoreAt used to walk it again for every position it scored.
+        var kept = -1
         if (keep != null) {
-            var kept = 0
+            kept = 0
             for (k in keep.indices) if (keep[k]) kept++
             // A mask that ignores nearly everything would match anything: it is not used.
             if (kept < MIN_KEPT_SAMPLES) {
-                return findAt(s, sw, sh, scale, template, threshold, templateScale, null, prior)
+                return findAt(s, sw, sh, scale, template, threshold, templateScale, null, prior, lattice)
             }
         }
         var tMean = 0.0
@@ -462,7 +543,7 @@ object TemplateMatcher {
             for (x in 0..(sw - tw) step SAMPLE_STEP) {
                 if (prior != null && kotlin.math.abs(x + tw / 2 - prior.x) > prior.rx) continue
                 walks++
-                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y, keep)
+                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y, keep, lattice, kept)
                 if (score > best) {
                     best = score
                     bestX = x
@@ -666,28 +747,43 @@ object TemplateMatcher {
         th: Int,
         x: Int,
         y: Int,
-        keep: BooleanArray? = null
+        keep: BooleanArray? = null,
+        lattice: Lattice? = null,
+        wantedCount: Int = -1
     ): Double {
         if (sampled.isEmpty() || templateEnergy <= 0.0) return -1.0
-        val wanted = if (keep == null) sampled.size else keep.count { it }
+        val wanted = if (keep == null) sampled.size else if (wantedCount >= 0) wantedCount else keep.count { it }
         var sum = 0.0
         var sumSq = 0.0
         var count = 0
+        val nx = (tw + SAMPLE_STEP - 1) / SAMPLE_STEP
+        val ny = (th + SAMPLE_STEP - 1) / SAMPLE_STEP
+        // Four reads instead of a pass, when there is no mask to leave holes in the patch. The
+        // lattice is built on the same lattice the walk samples, so this is the same sum.
         var ti = 0
         var y2 = 0
-        while (y2 < th) {
-            var x2 = 0
-            while (x2 < tw) {
-                if (keep == null || keep[ti]) {
-                    val v = screen[(y + y2) * screenWidth + (x + x2)].toDouble()
-                    sum += v
-                    sumSq += v * v
-                    count++
+        val sums = lattice
+        val latticeHit = sums != null && keep == null && x % SAMPLE_STEP == 0 && y % SAMPLE_STEP == 0 &&
+            x / SAMPLE_STEP + nx <= sums.cols && y / SAMPLE_STEP + ny <= sums.rows
+        if (latticeHit) {
+            sum = sums!!.sum(x / SAMPLE_STEP, y / SAMPLE_STEP, nx, ny)
+            sumSq = sums.square(x / SAMPLE_STEP, y / SAMPLE_STEP, nx, ny)
+            count = nx * ny
+        } else {
+            while (y2 < th) {
+                var x2 = 0
+                while (x2 < tw) {
+                    if (keep == null || keep[ti]) {
+                        val v = screen[(y + y2) * screenWidth + (x + x2)].toDouble()
+                        sum += v
+                        sumSq += v * v
+                        count++
+                    }
+                    ti++
+                    x2 += SAMPLE_STEP
                 }
-                ti++
-                x2 += SAMPLE_STEP
+                y2 += SAMPLE_STEP
             }
-            y2 += SAMPLE_STEP
         }
         if (count == 0 || count != wanted) return -1.0
         val mean = sum / count
