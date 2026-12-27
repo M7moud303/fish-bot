@@ -332,8 +332,11 @@ object Surface {
     fun dot(context: Context, color: Int): Drawable = material(context, color, -1f, rimTop = 0, rimBottom = 0)
 
     /** A round holder for an icon. */
-    fun disc(context: Context, lit: Boolean): Drawable =
-        material(context, if (lit) 0x3DF2D79E else 0x1EFFFFFF, -1f)
+    fun disc(context: Context, lit: Boolean): Drawable = FrostCard(
+        material(context, if (lit) 0x3DF2D79E else 0x1EFFFFFF, -1f),
+        // Half a disc's own short side: the frost is clipped to the same round shape the body draws.
+        14f * context.resources.displayMetrics.density
+    )
 
     /** The overlay's surfaces: the same rectangle, a little more rounded, filled to read over a game. */
     fun panel(context: Context, fill: Int = PANEL_FILL, radiusDp: Float = CARD_RADIUS_DP): Drawable =
@@ -517,6 +520,26 @@ object Surface {
             // Every button answers a press, from the material rather than from the page: the view
             // that wears this drawable is the view that gets the sink, once.
             if (view != null) Press.attach(view)
+            // The live blur first: on a page with a backdrop host every button has glass, whether or
+            // not it happens to sit inside a scroll view. The capture is the fallback below API 31.
+            if (view != null && bounds.width() > 0 && bounds.height() > 0) {
+                val backdrop = BackdropHost.of(view)
+                if (backdrop != null) {
+                    val capsule = android.graphics.Path().apply {
+                        addRoundRect(
+                            android.graphics.RectF(bounds),
+                            minOf(bounds.width(), bounds.height()) / 2f,
+                            minOf(bounds.width(), bounds.height()) / 2f,
+                            android.graphics.Path.Direction.CW
+                        )
+                    }
+                    if (backdrop.drawBlurred(canvas, capsule)) {
+                        inner.bounds = bounds
+                        inner.draw(canvas)
+                        return
+                    }
+                }
+            }
             val host = hostOf(view)
             val page = host?.let { PageGlass.of(it)?.bitmap }
             if (view != null && host != null && page != null && !page.isRecycled &&
