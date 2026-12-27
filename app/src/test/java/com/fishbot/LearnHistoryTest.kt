@@ -22,7 +22,7 @@ class LearnHistoryTest {
         event = "rowpath:event-1",
         step = step,
         attempt = 1,
-        match = Match(10, 20, 30, 40, score, second, 1f),
+        match = Match(x = 10, y = 20, width = 30, height = 40, score = score, runnerUp = second, templateScale = 1f),
         threshold = 0.86,
         waitedMs = 900,
         outcome = "found"

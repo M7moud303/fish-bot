@@ -23,6 +23,9 @@ data class Match(
      * kept beside it.
      */
     val runnerUp: Double = -1.0,
+    /** Where that runner-up was, in the screen's own pixels, or -1 when it is not known. */
+    val runnerUpX: Int = -1,
+    val runnerUpY: Int = -1,
     /** The multiple of the picture's own size that found it, so two attempts can be compared. */
     val templateScale: Float = 1f
 ) {
@@ -509,6 +512,27 @@ object TemplateMatcher {
         // cuts its candidate here would be offered a picture of the twin. The runner-up is the number
         // that says so, and until now nothing read it.
         if (found.runnerUp >= 0.0 && found.score - found.runnerUp < MatchThreshold.AMBIGUITY) {
+            // Colour first, because it is the cheap answer and it settles the commonest pair: two
+            // controls of one shape that are not the same colour are not two of the same thing, and
+            // the brightness score cannot see the difference - that is what the chroma check exists
+            // for. Read as a mean on both placements rather than as a correlation, for the reason in
+            // chromaOf: a correlation abstains on flat colour and an abstention reads as agreement.
+            if (colourMin > 0.0 && found.runnerUpX >= 0 && found.runnerUpY >= 0) {
+                val other = Match(
+                    x = found.runnerUpX, y = found.runnerUpY,
+                    width = found.width, height = found.height, score = found.runnerUp
+                )
+                val mine = chromaOf(screen.bitmap(), found)
+                val theirs = chromaOf(screen.bitmap(), other)
+                if (mine != null && theirs != null) {
+                    val dr = mine[0] - theirs[0]
+                    val dg = mine[1] - theirs[1]
+                    if (kotlin.math.sqrt(dr * dr + dg * dg) > MatchThreshold.COLOUR_SEPARATION) {
+                        // Two different things that happen to share a shape: the winner is his.
+                        return found
+                    }
+                }
+            }
             // Two of them: look again inside the window around where he taught it, and take only a
             // placement from there that clears the threshold on its own. With no taught position
             // there is nothing to decide by, and a refusal costs a run where a coin flip costs an
@@ -648,7 +672,10 @@ object TemplateMatcher {
                     // A control's own rectangle, with no score to argue about: the tree said this is
                     // the label, and the score is what a picture match would have given a perfect one.
                     return Found(
-                        Match(hit.left, hit.top, hit.width, hit.height, 1.0, -1.0, 1f),
+                        Match(
+                            x = hit.left, y = hit.top, width = hit.width, height = hit.height,
+                            score = 1.0, runnerUp = -1.0, templateScale = 1f
+                        ),
                         Route.TEXT
                     )
                 }
@@ -872,6 +899,8 @@ object TemplateMatcher {
         return Match(
             x = (bestX * inverse).toInt(),
             y = (bestY * inverse).toInt(),
+            runnerUpX = if (secondCell >= 0 && coarseX[secondCell] >= 0) (coarseX[secondCell] * inverse).toInt() else -1,
+            runnerUpY = if (secondCell >= 0 && coarseY[secondCell] >= 0) (coarseY[secondCell] * inverse).toInt() else -1,
             width = (tw * inverse).toInt(),
             height = (th * inverse).toInt(),
             score = best,
@@ -1025,6 +1054,46 @@ object TemplateMatcher {
         }
         if (planes == 0) return 1.0
         return total / planes
+    }
+
+    /**
+     * The mean colour of a placement, as the two differences the chroma check already uses: red minus
+     * green, and green minus blue. Null when the placement is not wholly on the screen.
+     *
+     * This is not [colourScore] and it is not a replacement for it. colourScore answers "is this the
+     * colour I taught", correlates the two planes, and returns 1.0 when it cannot judge - which is
+     * the right rule for a veto, because a check that cannot be made must never refuse a step. But
+     * that same rule reads as agreement when the question is whether two placements are the same
+     * thing: a flat-coloured control has one constant chroma plane, correlate abstains on it, and two
+     * placements in completely different colours both come back 1.0. Measured on the fixture: a red
+     * control and a blue one of the same shape read 1.000 and 1.000 through colourScore, a separation
+     * of 0.000, while their mean colours are 90 apart in red-minus-green and 90 apart the other way.
+     *
+     * So this answers the other question, and nothing uses it except the ambiguity gate.
+     */
+    fun chromaOf(screen: Bitmap, match: Match): DoubleArray? {
+        if (match.width < 2 || match.height < 2) return null
+        if (match.x < 0 || match.y < 0) return null
+        if (match.x + match.width > screen.width || match.y + match.height > screen.height) return null
+        val g = CHROMA_GRID
+        var rg = 0.0
+        var gb = 0.0
+        var n = 0
+        for (j in 0 until g) {
+            val sy = match.y + ((j + 0.5) * match.height / g).toInt().coerceIn(0, match.height - 1)
+            for (i in 0 until g) {
+                val sx = match.x + ((i + 0.5) * match.width / g).toInt().coerceIn(0, match.width - 1)
+                val s = screen.getPixel(sx, sy)
+                val r = s shr 16 and 0xFF
+                val gr = s shr 8 and 0xFF
+                val b = s and 0xFF
+                rg += (r - gr).toDouble()
+                gb += (gr - b).toDouble()
+                n++
+            }
+        }
+        if (n == 0) return null
+        return doubleArrayOf(rg / n, gb / n)
     }
 
     /**

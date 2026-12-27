@@ -79,4 +79,20 @@ object MatchThreshold {
      * once, this is the constant to raise, and the ledger now says which refusals were this one.
      */
     const val AMBIGUITY = 0.15
+
+    /**
+     * How far apart two placements have to be in mean colour before they are read as two different
+     * things.
+     *
+     * The answer to the gate refusing too much: the commonest pair on his screens is two controls of
+     * one shape in different colours, and the brightness score cannot tell them apart. Their mean
+     * chroma is read on both placements - red-minus-green and green-minus-blue - and the distance
+     * between the two is what this compares against.
+     *
+     * Calibrated on the fixture in MatcherAmbiguityTest: a red control and a blue one of the same
+     * shape measure 153.2 apart; two copies of the same colour are 0 apart; and a copy at 70%
+     * brightness - a shadow, or a panel over it - is 38.2 apart, which is a difference of light
+     * rather than of colour and must not be read as two things. 60 sits between 38.2 and 153.2.
+     */
+    const val COLOUR_SEPARATION = 60.0
 }

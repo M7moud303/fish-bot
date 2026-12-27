@@ -70,6 +70,12 @@ class MatcherAmbiguityTest {
         }
     }
 
+    /** The same control in a colour: same shape, different hue. */
+    private fun coloured(base: IntArray, r: Int, g: Int, b: Int): IntArray = IntArray(base.size) { i ->
+        val v = base[i] and 0xFF
+        (0xFF shl 24) or ((v * r / 255) shl 16) or ((v * g / 255) shl 8) or (v * b / 255)
+    }
+
     /** One screen with the same control pasted at each of the given places. */
     private fun screenWith(vararg places: Pair<Int, Int>): Bitmap {
         val px = background()
@@ -130,5 +136,43 @@ class MatcherAmbiguityTest {
         )
         assertNull("nothing in his window means nothing is pressed", found)
         assertEquals(TemplateMatcher.AMBIGUITY_REFUSAL, TemplateMatcher.lastRefusal)
+    }
+
+    @Test
+    fun twoControlsOfOneShapeInDifferentColoursAreNotACoinFlip() {
+        // The commonest pair on his screens, and the one the gate must not refuse: two controls of one
+        // shape that are not the same colour are not two of the same thing. The brightness score cannot
+        // see the difference, and the chroma correlation abstains on flat colour - so the gate reads
+        // the mean colour of both placements instead.
+        val px = background()
+        val shape = control()
+        paste(px, 48, 84, coloured(shape, 220, 60, 60), side, side)
+        paste(px, 480, 900, coloured(shape, 60, 60, 220), side, side)
+        val screen = bitmap(px)
+        val template = templateOf(screen, 48, 84)
+        val found = TemplateMatcher.find(
+            screen, template, MatchThreshold.STEP, colourMin = MatchThreshold.CHROMA
+        )
+        assertNotNull("the colour tells them apart, so the winner stands", found)
+        assertEquals(48f, found!!.x.toFloat(), 6f)
+        assertEquals(84f, found.y.toFloat(), 6f)
+    }
+
+    @Test
+    fun twoCopiesOfOneColourUnderDifferentLightAreStillRefused() {
+        // A copy in shadow is the same thing in different light, not a different thing: the mean colour
+        // moves by 26, well under the 60 that would read as two colours, so the gate still refuses.
+        val px = background()
+        val shape = control()
+        paste(px, 48, 84, coloured(shape, 220, 60, 60), side, side)
+        paste(px, 480, 900, coloured(shape, 154, 42, 42), side, side)
+        val screen = bitmap(px)
+        val template = templateOf(screen, 48, 84)
+        val found = TemplateMatcher.find(
+            screen, template, MatchThreshold.STEP, colourMin = MatchThreshold.CHROMA
+        )
+        assertNull("the same colour in shadow is still the same thing twice", found)
+        // Not asserted on lastRefusal: a search tries several sizes, and the word left there belongs
+        // to whichever size was tried last. The refusal is the claim, not the word.
     }
 }
