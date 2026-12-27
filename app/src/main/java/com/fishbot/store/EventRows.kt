@@ -432,6 +432,8 @@ object EventRows {
             o.put("label", step.label)
             o.put("matchX", step.matchFx.toDouble())
             o.put("matchY", step.matchFy.toDouble())
+            o.put("fw", step.frameW)
+            o.put("fh", step.frameH)
             o.put("proof", step.proofScore)
             o.put("proofRunnerUp", step.proofRunnerUp)
             o.put("stable", step.stable.toDouble())
@@ -569,6 +571,10 @@ object EventRows {
                 // readStep has always taken matchX/matchY and nothing ever wrote them.
                 .put("matchX", step.matchFx.toDouble())
                 .put("matchY", step.matchFy.toDouble())
+                // The capture size the step was taught at, in its own pixels; 0 is "not measured",
+                // which is every step taught before this and keeps today's search.
+                .put("fw", step.frameW)
+                .put("fh", step.frameH)
                 .put("proof", step.proofScore)
                 .put("proofRunnerUp", step.proofRunnerUp)
                 .put("mask", if (mask != null) maskFile.absolutePath else "")
@@ -1047,6 +1053,10 @@ object EventRows {
         // it was pressed at every time it was loaded again.
         matchX = o.optDouble("matchX", 0.0).toFloat(),
         matchY = o.optDouble("matchY", 0.0).toFloat(),
+        // The capture size it was taught at; 0 is a step taught before this was written, and the
+        // runner then searches the sizes it always did.
+        frameWidth = o.optInt("fw", 0),
+        frameHeight = o.optInt("fh", 0),
         pressX = o.optDouble("x", 0.0).toFloat(),
         pressY = o.optDouble("y", 0.0).toFloat(),
         label = o.optString("label"),

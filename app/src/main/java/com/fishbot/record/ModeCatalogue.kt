@@ -286,6 +286,10 @@ object ModeCatalogue {
                     .put("stable", step.stable.toDouble())
                     .put("fragile", step.fragile)
                     .put("anchor", step.anchorNote)
+                    // The capture size the step was taught at; 0 is "not measured", which keeps
+                    // the search the runner does today.
+                    .put("fw", step.frameW)
+                    .put("fh", step.frameH)
             )
         }
         if (written == 0) return false
@@ -402,6 +406,8 @@ object ModeCatalogue {
         .put("timeoutMs", step.timeoutMs)
         .put("fallback", step.fallback.name.lowercase())
         .put("threshold", step.threshold)
+        .put("fw", step.frameWidth)
+        .put("fh", step.frameHeight)
 
     private fun notes(array: JSONArray?): List<StepNote> {
         if (array == null) return emptyList()
@@ -443,7 +449,10 @@ object ModeCatalogue {
                         else -> StepFallback.RETRY
                     },
                     repeat = o.optBoolean("repeat", false),
-                    threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP))
+                    threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
+                    // The capture size it was taught at; 0 is a step taught before this was written.
+                    frameWidth = o.optInt("fw", 0),
+                    frameHeight = o.optInt("fh", 0)
                 )
             )
         }

@@ -57,6 +57,15 @@ object EventRecorder {
         val before: List<Bitmap> = emptyList(),
         /** The stamp of the frame [crop] was cut from, so the proof can find that frame again. */
         val frameTs: Long = 0L,
+        /**
+         * The size of the frame [crop] was cut from, in its own pixels, or 0 when there was no
+         * frame. It travels on the press because by stop the ring has rolled past most of the
+         * teach, and the one number a run needs is the width it was taught at: the right scale is
+         * exactly runCaptureWidth / teachCaptureWidth, and a step taught at 1280 and run at 1080
+         * needs 0.844, which is not one of the sizes the matcher tries.
+         */
+        val frameW: Int = 0,
+        val frameH: Int = 0,
         /** The words on the control under the finger, read at the moment of the press. */
         val label: String = "",
         /** How many presses this one stands for: one press seen by two signals counts once. */
@@ -118,6 +127,9 @@ object EventRecorder {
          */
         val matchFx: Float = 0f,
         val matchFy: Float = 0f,
+        /** The frame the step was taught on, in its own pixels; 0 when it was not measured. */
+        val frameW: Int = 0,
+        val frameH: Int = 0,
         /**
          * The pixels of [crop] that stayed still before he pressed, white kept and black ignored,
          * or null when nothing moved or there was only one frame to judge by. The matcher leaves
@@ -301,6 +313,8 @@ object EventRecorder {
         var crop: Bitmap? = null
         var before: List<Bitmap> = emptyList()
         var frameTs = 0L
+        var frameW = 0
+        var frameH = 0
         var scale = frameScale
         synchronized(frames) {
             val frame = frames.lastOrNull { it.first <= now }
@@ -313,6 +327,8 @@ object EventRecorder {
                     }.getOrNull()
                     if (crop != null) {
                         frameTs = frame.first
+                        frameW = frame.second.width
+                        frameH = frame.second.height
                         // The frames before the press, cut to the same rectangle while they are
                         // still here. Two small pictures per press, and the only frames that can
                         // tell the still part of a button from the counter moving on it.
@@ -339,7 +355,14 @@ object EventRecorder {
         // Read while his finger is on it: the tree at stop describes the screen he stopped on, so a
         // step taught three minutes earlier carried the label of whatever was under that point then.
         val label = runCatching { TreeSnapshot.labelAt(x, y) }.getOrDefault("")
-        synchronized(tapsLock) { taps.add(Tap(now, x, y, crop, scale, before, frameTs, label)) }
+        synchronized(tapsLock) {
+            taps.add(
+                Tap(
+                    now, x, y, crop, scale, before, frameTs,
+                    frameW = frameW, frameH = frameH, label = label
+                )
+            )
+        }
         // A tap that has landed is the only moment a teach has something new worth keeping. The
         // caller checkpoints the draft on it, so a teach that is killed loses the last two seconds
         // instead of the five minutes before them.
@@ -503,6 +526,10 @@ object EventRecorder {
                         proofRunnerUp = proof?.runnerUp ?: -1.0,
                         matchFx = matchFx,
                         matchFy = matchFy,
+                        // The size it was taught at, from the press rather than from the ring:
+                        // see Tap.frameW.
+                        frameW = tap.frameW,
+                        frameH = tap.frameH,
                         stable = anchor?.stable ?: 0f,
                         mask = anchor?.mask,
                         fragile = anchor == null || anchor.stable < STABLE_MIN,
@@ -754,6 +781,10 @@ object EventRecorder {
                     // 0 is "no prior". The reader has always taken these two and nothing wrote them.
                     .put("matchX", step.matchFx.toDouble())
                     .put("matchY", step.matchFy.toDouble())
+                    // The capture size the step was taught at, in its own pixels; 0 is "not
+                    // measured", which is every step taught before this and keeps today's search.
+                    .put("fw", step.frameW)
+                    .put("fh", step.frameH)
                     .put("proof", step.proofScore)
                     .put("mask", if (crop != null && step.mask != null) maskFile.absolutePath else "")
                     .put("timeoutMs", 15000)
