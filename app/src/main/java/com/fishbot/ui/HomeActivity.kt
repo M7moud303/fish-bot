@@ -3858,7 +3858,25 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun startAllowed(): Boolean {
         if (FishAccessibilityService.instance == null) {
-            Say.refuse(this, getString(R.string.msg_a11y_off))
+            // Two states wear the same refusal. «مقفولة» is the service switched off, and the row in
+            // متقدم says so. The other is the service listed as on in the system settings while the
+            // app has no connection to it - the process was killed and has not come back, which is
+            // what an OEM battery saver does to an accessibility service. The row then says «مفتوحة
+            // — البوت بيقرأ الشاشة» and this gate said «مش مفعّلة», which is a page contradicting
+            // itself and a fix that cannot be found.
+            //
+            // The line said where to go and left him to get there: the overlay gate already opens
+            // its own system screen on the same press, so this one does too. One press, the screen
+            // that fixes it, and a sentence that matches the state he is actually in.
+            val listed = com.fishbot.capture.BubbleControl.accessibilityOn(this)
+            Say.refuse(
+                this,
+                if (listed) "الخدمة مفتوحة بس لسه ما وصلتش — اقفلها وافتحها من إعدادات Accessibility"
+                else getString(R.string.msg_a11y_off)
+            )
+            com.fishbot.capture.BubbleControl.askFor(
+                this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
+            )
             return false
         }
         // The stop control he uses mid-game is the bubble, and without this permission it never
