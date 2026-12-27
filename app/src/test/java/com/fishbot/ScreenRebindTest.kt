@@ -5,9 +5,12 @@ import android.graphics.Color
 import com.fishbot.record.MatchThreshold
 import com.fishbot.record.TemplateMatcher
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -89,6 +92,52 @@ class ScreenRebindTest {
         assertEquals("the answer came from the old frame: x", 300.0, after!!.x.toDouble(), 4.0)
         assertEquals("the answer came from the old frame: y", 150.0, after.y.toDouble(), 4.0)
         assertNotSame(before, after)
+    }
+
+    @Test
+    fun aRebindGivesTheGridOfTheNewFrameAndNotTheOldOne() {
+        // The reuse is only safe if every array is written over in full. This is the direct test of
+        // that: the grid after binding B must equal a grid computed fresh for B, and must not equal
+        // the grid of A. assertSame in the test above proves the allocation is gone; this proves the
+        // contents are the new frame's, which is the half that a stale buffer would break silently.
+        val a = frame(crop(), 200, 120)
+        val b = frame(crop(), 40, 20, w = 640, h = 360)
+        val screen = TemplateMatcher.Screen(a)
+        val gridA = screen.grid().copyOf()
+
+        screen.rebind(b)
+        val gridB = screen.grid()
+        assertFalse("the grid is still the old frame's", gridB.contentEquals(gridA))
+        assertTrue(
+            "the grid is not the new frame's",
+            gridB.contentEquals(TemplateMatcher.Screen(b).grid())
+        )
+    }
+
+    @Test
+    fun theCentreCropIsRefilledForEveryPictureThatUsesIt() {
+        // The centre crop is a scratch bitmap now, filled for each look instead of cut and recycled.
+        // A scratch that was not refilled would answer the second look with the first picture's
+        // middle, so this asks for a picture that is on the screen and then for one that is not.
+        val picture = crop()
+        val screen = frame(picture, 200, 120)
+
+        // Same middle, a corner repainted: the whole picture scores under the line, the crop does not.
+        val cornered = picture.copy(Bitmap.Config.ARGB_8888, true)
+        for (y in 0 until 12) for (x in 0 until 12) cornered.setPixel(x, y, Color.rgb(10, 200, 10))
+        val viaCentre = TemplateMatcher.findTolerant(screen, cornered, MatchThreshold.STEP)
+        assertNotNull("the centre route did not rescue the repainted corner", viaCentre)
+
+        // A picture of the same size whose middle is nothing like it: nothing to find, unless the
+        // scratch still holds the previous picture.
+        val other = Bitmap.createBitmap(cornered.width, cornered.height, Bitmap.Config.ARGB_8888)
+        for (y in 0 until other.height) {
+            for (x in 0 until other.width) other.setPixel(x, y, Color.rgb(200, 30, 30))
+        }
+        assertNull(
+            "the centre crop answered with the previous picture's middle",
+            TemplateMatcher.findTolerant(screen, other, MatchThreshold.STEP)
+        )
     }
 
     @Test

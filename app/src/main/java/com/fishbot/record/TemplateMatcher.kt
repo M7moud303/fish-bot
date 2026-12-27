@@ -355,19 +355,56 @@ object TemplateMatcher {
         if (side < 16 || side >= template.width || side >= template.height) return null
         val left = (template.width - side) / 2
         val top = (template.height - side) / 2
-        val centre = try {
-            Bitmap.createBitmap(template, left, top, side, side)
-        } catch (e: Throwable) {
-            return null
-        }
         // The centre is a different picture, so it has no mask: the step's mask belongs to the whole
         // picture and its size would not match this one anyway.
-        val match = findIn(
+        val centre = centreCrop(template, left, top, side) ?: return null
+        return findIn(
             screen, centre, threshold, null, colourMin = colourMin, fullSearch = fullSearch,
             anchorFx = anchorFx, anchorFy = anchorFy
         )
-        centre.recycle()
-        return match
+    }
+
+    /**
+     * The scratch the centre crop is filled into, and the row it is copied a line at a time.
+     *
+     * A look that missed used to cut a fresh bitmap here and recycle it again, so a step that was
+     * waiting cut one every look: the same per-frame allocation the capture path and [Screen] had
+     * already stopped doing, on the thread that feeds the bot its frames. The crop is a few kilobytes
+     * rather than megabytes, but it is cut on the miss path, which is the one that repeats.
+     *
+     * The scratch is this object's, never the caller's: it is filled and handed straight to one
+     * search, and nothing may hold it past that call. It is never recycled - a recycled bitmap throws
+     * on the next read, and the next look would find it there. Grown only when the crop's side changes.
+     */
+    private var cropScratch: Bitmap? = null
+    private var cropRow: IntArray? = null
+
+    private fun centreCrop(template: Bitmap, left: Int, top: Int, side: Int): Bitmap? {
+        val held = cropScratch
+        val scratch = if (held == null || held.width != side || held.height != side) {
+            val fresh = try {
+                Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            } catch (t: Throwable) {
+                return null
+            }
+            cropScratch = fresh
+            cropRow = IntArray(side)
+            fresh
+        } else {
+            held
+        }
+        val row = cropRow ?: IntArray(side).also { cropRow = it }
+        return try {
+            for (y in 0 until side) {
+                template.getPixels(row, 0, side, left, top + y, side, 1)
+                scratch.setPixels(row, 0, side, 0, y, side, 1)
+            }
+            scratch
+        } catch (t: Throwable) {
+            // A picture that cannot be read is not a picture that is absent, but there is nothing to
+            // search either way: the look fails and the step waits another frame.
+            null
+        }
     }
 
     /**
