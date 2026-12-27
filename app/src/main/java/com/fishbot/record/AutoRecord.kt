@@ -70,9 +70,26 @@ object AutoRecord {
             profileLoaded = true
         }
         val fromProfile = GameProfiles.current().packageName
-        if (fromProfile.isNotBlank()) return fromProfile
-        return prefs(context).getString(KEY_PACKAGE, "") ?: ""
+        val learned = prefs(context).getString(KEY_PACKAGE, "") ?: ""
+        // What is actually in front, once he has taught or run anything, wins over the profile's
+        // default. The profile names one build of the game; he plays the Arabic one, which is a
+        // different package, so the profile's value as an override meant auto-record never fired on
+        // his phone and nothing anywhere said why. The profile is the fallback for the very first
+        // run, before anything has been learned.
+        if (learned.isBlank()) return fromProfile
+        if (fromProfile.isNotBlank() && learned != fromProfile && !packageMismatchLogged) {
+            packageMismatchLogged = true
+            SafetyLog.write(
+                context,
+                "game package: learned $learned, profile says $fromProfile — using the learned one"
+            )
+        }
+        return learned
     }
+
+    /** One line per process, so a profile that disagrees with the phone is visible and not noise. */
+    @Volatile
+    private var packageMismatchLogged = false
 
     fun setGamePackage(context: Context, packageName: String) {
         prefs(context).edit().putString(KEY_PACKAGE, packageName).apply()
@@ -96,7 +113,10 @@ object AutoRecord {
         // Never learn a system surface as the game: the side-gesture pad and the system UI sit in
         // front of everything and would otherwise be stored as "the game".
         if (SYSTEM_SURFACES.any { packageName.startsWith(it) }) return
-        if (gamePackage(context).isNotBlank()) return
+        // Learned once, and only when nothing has been learned yet. This used to ask the effective
+        // package, which is the profile's default - so a profile that named any build at all meant
+        // nothing was ever learned, and the phone's own build never took over.
+        if (!prefs(context).getString(KEY_PACKAGE, "").isNullOrBlank()) return
         setGamePackage(context, packageName)
         SafetyLog.write(context, "game package learned: $packageName")
     }
