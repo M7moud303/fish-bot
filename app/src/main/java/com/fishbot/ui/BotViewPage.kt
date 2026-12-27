@@ -204,8 +204,12 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             // height is a floor now, not a wrap the parent can collapse.
             // An explicit height: with WRAP_CONTENT (and with minHeight) the row measured zero and
             // painted nothing, whatever the reason the parent was not offering it a size.
+            // It hugs its content now. A fixed 96dp was a workaround for a row that measured to
+            // nothing inside a scroll, and the scroll is gone - so the height only made a one-line
+            // entry float in the middle of a tall slab. The floor stays as a minimum, not a height.
+            minimumHeight = dp(44)
             layoutParams = LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, dp(96)
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = dp(8) }
         }
     }
