@@ -7,6 +7,14 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!--
+      The direct per-app battery-optimisation request. It is a normal permission - nothing to ask
+      for at runtime - and it exists for one call: the battery gate opens the system dialog that
+      exempts THIS app, instead of dropping him on the list of every app to find us himself. Without
+      it the call throws and the gate falls back to the list: nothing breaks, it is one tap more.
+    -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <application
         android:name=".FishApp"
         android:icon="@mipmap/ic_launcher"
