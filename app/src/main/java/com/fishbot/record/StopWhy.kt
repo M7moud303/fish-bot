@@ -49,6 +49,21 @@ enum class StopWhy(
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),
     WORLD_GONE("اللعبة مش قدامي", "افتح اللعبة وشغّل تاني", false),
+    /**
+     * The screen changed somewhere other than the press, and something was on top of the game.
+     *
+     * Not the event's fault: a sheet, a notice or a reward panel came up over the screen the press was
+     * aimed at, so the press could not land where it was meant to.
+     */
+    POPUP_ABOVE("حاجة ظهرت فوق اللعبة", "اقفلها بإيدك وشغّل تاني", false),
+    /**
+     * The screen changed somewhere other than the press, and nothing was on top of the game.
+     *
+     * That is the step's picture matching a control that was not the one he taught: the press landed on
+     * something, and it was the wrong thing. The ledger line carries the box and the share that moved,
+     * which is what a re-cut needs - this is the one stop where the picture itself is the suspect.
+     */
+    PRESS_ELSEWHERE("الضغطة نزلت في حتة تانية", "افتح الحدث وشوف الخطوة دي", true),
     RUN_CUT_OFF("التشغيل اتقطع", "شغّله تاني لو عايز تكمّل", false),
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),
     NEEDS_GUILD("المود ده محتاج جيلد", "افتحه من الجيلد لو عايز — البوت مش بيدخل مود جيلد لوحده", false),

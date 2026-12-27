@@ -1388,9 +1388,9 @@ class FlowRunner(
                             stepFrames, howOf(step)
                         )
                         if (!step.repeat) pressJudged = true
+                        val outcome = ScreenDiff.pressOutcome(diff, atTap)
                         when {
-                            diff.ok -> unchangedTaps = 0
-                            diff.changed == 0 -> {
+                            outcome == ScreenDiff.PressOutcome.NOTHING -> {
                                 unchangedTaps++
                                 if (unchangedTaps >= unchangedTapsToAbort) {
                                     if (after !== screen) after.recycle()
@@ -1398,9 +1398,35 @@ class FlowRunner(
                                     return
                                 }
                             }
-                            // It changed, but not in one place: a screen transition is a change,
-                            // and stopping there would end a run on a page that did move.
+                            // It landed where it was aimed, or the whole screen moved: a page opening
+                            // is a change everywhere, and the next step is on the other side of it.
                             else -> unchangedTaps = 0
+                        }
+                        if (outcome == ScreenDiff.PressOutcome.ELSEWHERE) {
+                            // The press landed on something, and it was not the control the step points
+                            // at. Acting again is the gold risk, so the run stops here - and whether the
+                            // event is to blame depends on evidence the app may not have: on this game
+                            // the tree carries no text, so "no popup" can only be proven when the tree is
+                            // usable at all. Unproven goes to the reason that does not blame the event,
+                            // because benching a good row is the worse mistake.
+                            val popup = when {
+                                !treeUsable() -> "unknown"
+                                purchaseOnScreen() -> "yes"
+                                else -> "no"
+                            }
+                            val share = diff.changed.toFloat() / diff.cells.coerceAtLeast(1).toFloat()
+                            if (after !== screen) after.recycle()
+                            RunLedger.pressElsewhere(
+                                context, nowMs, step.id,
+                                "${match.x},${match.y},${match.width}x${match.height}",
+                                share, popup
+                            )
+                            log(
+                                "الدوسة نزلت برة الخطوة — التغيير حصل في حتة تانية " +
+                                    "(نسبة ${String.format(java.util.Locale.US, "%.2f", share)}، نافذة=$popup)"
+                            )
+                            abort(if (popup == "no") StopWhy.PRESS_ELSEWHERE else StopWhy.POPUP_ABOVE)
+                            return
                         }
                     }
                     // Recycled whether the press was judged or held: a scaled copy made for a

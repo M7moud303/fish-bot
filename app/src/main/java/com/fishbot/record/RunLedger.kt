@@ -167,6 +167,33 @@ object RunLedger {
     fun resumed(context: Context, at: Long, afterMs: Long, step: String): Boolean =
         append(context, resumeLine(at, afterMs, step))
 
+    /**
+     * A press that landed somewhere other than the control it was aimed at.
+     *
+     * The box is the control's own, in capture pixels, and the share is how much of the screen moved -
+     * together they are what a re-cut needs, and what tells a wrong picture apart from a page opening.
+     * [popup] is "yes", "no" or "unknown": on this game the accessibility tree carries no text, so
+     * "unknown" is the honest answer most of the time, and it is written rather than guessed at.
+     */
+    fun pressElsewhereLine(
+        at: Long,
+        step: String,
+        box: String,
+        share: Float,
+        popup: String
+    ): String = "press=elsewhere at=$at step=${clean(step)} box=${clean(box)} " +
+        "share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)}"
+
+    /** Queues that line. Same queue and same file as every other. */
+    fun pressElsewhere(
+        context: Context,
+        at: Long,
+        step: String,
+        box: String,
+        share: Float,
+        popup: String
+    ): Boolean = append(context, pressElsewhereLine(at, step, box, share, popup))
+
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
     fun begin(context: Context, at: Long, event: String, loop: Int): Boolean =
         append(context, beginLine(at, event, loop))

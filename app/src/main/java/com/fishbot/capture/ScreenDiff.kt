@@ -389,4 +389,37 @@ object ScreenDiff {
         }
         return false
     }
+    /**
+     * What the press did, from the change the tap check already measured.
+     *
+     * [Result.changed] and [changedInBox] are both already computed on every matched frame - this only
+     * says what they mean together, in one place, so the runner is not left comparing a note string.
+     *
+     * A change that covers the screen is not evidence of a wrong press: tapping a row opens a page, and
+     * a page opening changes everything. That case is [PressOutcome.LANDED] on purpose, because the next
+     * step lives on the other side of the transition and stopping there would end a run on a page that
+     * did move.
+     */
+    fun pressOutcome(result: Result, changedInBox: Boolean): PressOutcome {
+        if (result.changed == 0) return PressOutcome.NOTHING
+        if (changedInBox) return PressOutcome.LANDED
+        val share = result.changed.toFloat() / result.cells.coerceAtLeast(1).toFloat()
+        // Below the floor this file already uses for "a change at all", it is noise rather than
+        // evidence: the ladder owns that case, not this rule.
+        if (share < MIN_CHANGED_FRACTION) return PressOutcome.NOTHING
+        if (share > MAX_CHANGED_FRACTION) return PressOutcome.LANDED
+        return PressOutcome.ELSEWHERE
+    }
+}
+
+/** What a press did to the screen, in the three shapes the runner can act on. */
+internal enum class PressOutcome {
+    /** The change was where the press was: it landed. */
+    LANDED,
+
+    /** The screen changed, but not where the press was - something else moved, or something opened. */
+    ELSEWHERE,
+
+    /** Nothing changed at all. The ladder owns this one: a slow screen, not a wrong press. */
+    NOTHING
 }
