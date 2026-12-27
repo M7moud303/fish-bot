@@ -21,6 +21,7 @@ class GalleryActivity : Activity(), PageHost {
 
     private var page: GalleryPage? = null
     private var drag: SheetDrag? = null
+    private var swipe: WindowSwipeBack? = null
 
     override val activity: Activity get() = this
 
@@ -33,10 +34,17 @@ class GalleryActivity : Activity(), PageHost {
         p.resume()
         PageTransition.rise(this)
         drag = SheetDrag(this, p) { finish() }
+        // «السحب شغال ف كله»: the sideways drag back, from anywhere on the page, on top of the
+        // pull-down the window already had. This is the rule the pages opened from home have had
+        // since he asked for it; this window never did, so a horizontal swipe on it did nothing.
+        swipe = WindowSwipeBack(this, p) { finish() }
     }
 
     /** A pull on the window's own chrome is the window's; everything else belongs to the page. */
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        // The sideways drag first: a horizontal move is the way back wherever it starts, including on
+        // a list that scrolls vertically. A vertical move is left to the page.
+        if (swipe?.onTouch(ev) == true) return true
         if (drag?.onTouch(ev) == true) return true
         return super.dispatchTouchEvent(ev)
     }
