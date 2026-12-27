@@ -472,11 +472,12 @@ object PageBands {
      */
     fun restTopPx(context: Context): Int {
         val d = context.resources.displayMetrics.density
-        // Centred in the fog: half the fog above the name and half below it. It used to sit below
-        // the band, in the page, which is what put it on top of the first row with nothing behind it.
-        // A third of the fog, not half: the name sits higher with two thirds of the ramp below it,
-        // still centred across the screen. He asked for exactly this after seeing the half version.
-        return FloatingBack.statusBarInset(context) + (29 * d).toInt()
+        // «انا عايزه يكون تحت حافه الشاشه العلويه مباشره»: no gap above the name. It has been in the
+        // middle of the fog, then a third of the way down, and both were still too low - the name
+        // belongs at the top of the fog, which is where it goes when the list moves, so at rest and
+        // scrolled are now nearly the same place. That is what he asked for; the fog is what moved,
+        // not the name.
+        return FloatingBack.statusBarInset(context) + (2 * d).toInt()
     }
 
     /**
