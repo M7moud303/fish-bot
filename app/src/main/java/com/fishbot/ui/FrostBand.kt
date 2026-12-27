@@ -260,7 +260,12 @@ class FrostBand(
         // The live blur first: the page's own content, blurred by the GPU on this frame. The capture
         // below is only the fallback for a device that cannot blur or a frame that failed to record -
         // it is a photograph of a moment, and «دا رسمه وبتتعمل عليها بلور» is what he called that.
-        val liveHost = if (blurred) (live ?: BackdropHost.of(this)) else null
+        // The edge fog always draws the same two layers. The live-blur shortcut below paints the
+        // scrim alone ("no body under a live blur"), so a band that took it came out lighter than one
+        // that did not - which is exactly the difference between the two ends: the top measured
+        // 95/40/20 and the bottom 95/50/35 at the same three points. A fog that is two layers at one
+        // end and one at the other is not "اللي فوق زي اللي تحت" whatever the curve says.
+        val liveHost = if (blurred && !rampOnly) (live ?: BackdropHost.of(this)) else null
         if (liveHost != null && liveHost.real) {
             if (!liveHost.recordingNow) {
                 outlineRect.set(0f, 0f, w.toFloat(), h.toFloat())
