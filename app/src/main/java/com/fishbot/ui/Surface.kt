@@ -248,7 +248,7 @@ object Surface {
     fun button(context: Context, selected: Boolean): Drawable = stateful(
         context,
         buttonShape(context, if (selected) SELECTED_FILL else SECONDARY_FILL),
-        buttonShape(context, PRESSED_FILL)
+        buttonShape(context, PRESSED_FILL, pressed = true)
     )
 
     /** The bottom of the body: the same colour, darker, so the piece turns away from the light. */
@@ -266,29 +266,28 @@ object Surface {
         return if (a > 0x99) 0xB3FFFFFF.toInt() else 0x8CFFFFFF.toInt()
     }
 
-    private fun buttonShape(context: Context, fill: Int): Drawable {
+    private fun buttonShape(context: Context, fill: Int, pressed: Boolean = false): Drawable {
         val d = context.resources.displayMetrics.density
-        // Radius 0 with a half-the-short-side fraction: the same circle-ended shape at 36dp and at
-        // 48dp, which a fixed radius cannot do.
-        // Thickness, on the shared style so every button inherits it: the body turns from a lit
-        // top to a darker bottom, the top rim catches the light and the bottom rim goes dark. That
-        // is what makes a capsule read as a solid piece rather than a drawn outline.
-        // It has to read at arm's length, not by comparing two frames: the top is lit hard, the
-        // body falls away to nearly black at the bottom, and the bottom rim is a dark line.
-        // Derived from whatever fill comes in, so normal, selected and pressed all keep the same
-        // thickness. The special case this replaces left the selected segment flat.
-        val lit = litFor(fill)
-        val bodyBottom = darkened(fill, 0.45f)
-        // The embossed body, with the page's own capture laid under it: one capture of the page,
-        // every button reading the rectangle that is actually behind it. A button that has no
-        // capture yet, or sits on a page with no scroll host, is the same embossed capsule without
-        // the frost - it never falls back to a flat fill.
-        return GlassButton(
-            RowDrawable(
-                fill, bodyBottom, 0f, lit, 0x4D000000, d * 1.5f, 0x2EFFFFFF, false, d,
-                radiusFraction = 0.5f, maxRadiusPx = MAX_ROUNDING_DP * d
-            )
+        // The same body the cards are built from - a lit top, a face falling away from the light, a
+        // visible side along the bottom and one rim - in the button's own fill, and a pill because a
+        // button is round on its short side. It used to be RowDrawable: a ramp and two rims with no
+        // side at all, which is a painted capsule rather than a piece he can press («الازرار مش مجسمه»).
+        //
+        // Pressed goes the other way: the side thins from 3dp to 1dp and the face darkens, so the
+        // piece sinks under the finger instead of only changing colour. Both are built once and
+        // cached in the state list; nothing here runs per frame.
+        val face = SlabFace(
+            d,
+            // A large radius clamps to half the short side: the same pill at 36dp and at 56dp.
+            999f,
+            false,
+            faceTopColor = fill,
+            faceMidColor = darkened(fill, if (pressed) 0.62f else 0.82f),
+            faceBottomColor = darkened(fill, if (pressed) 0.42f else 0.58f),
+            sideColor = darkened(fill, if (pressed) 0.34f else 0.48f),
+            thicknessDp = if (pressed) 1f else 3f
         )
+        return GlassButton(face)
     }
 
     /**

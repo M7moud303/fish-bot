@@ -37,7 +37,20 @@ class SlabFace(
      * A card over a page can afford its face to be slightly see-through - the page behind it is the
      * page. A control floating over a scrolling list cannot: a row reads straight through the words.
      */
-    private val opaque: Boolean = false
+    private val opaque: Boolean = false,
+    /**
+     * The body's own colours, so a button can wear the same construction in its own fill.
+     *
+     * The card keeps the defaults: the dark metal measured off the tiles he pointed at. A button
+     * passes its fill's ramp instead, and gets the identical light - a lit top, a face falling away,
+     * a visible side - in the tone it is supposed to be.
+     */
+    private val faceTopColor: Int = FACE_TOP,
+    private val faceMidColor: Int = FACE_MID,
+    private val faceBottomColor: Int = FACE_BOTTOM,
+    private val sideColor: Int = SIDE,
+    /** How much of the bottom is the piece's side, in dp. A pressed button is thinner, so it sinks. */
+    private val thicknessDp: Float = THICK_DP
 ) : Drawable() {
 
     private companion object {
@@ -96,7 +109,7 @@ class SlabFace(
         // and no square corner can appear under the rounded ones.
         val save = canvas.save()
         canvas.clipPath(path)
-        canvas.drawRect(rect.left, rect.bottom - THICK_DP * density, rect.right, rect.bottom, side)
+        canvas.drawRect(rect.left, rect.bottom - thicknessDp * density, rect.right, rect.bottom, side)
         canvas.restoreToCount(save)
         canvas.drawPath(path, rim)
     }
@@ -106,9 +119,9 @@ class SlabFace(
         builtH = h
         val top = rect.top
         val bottom = rect.bottom
-        val faceTop = if (opaque) FACE_TOP or 0xFF000000.toInt() else FACE_TOP
-        val faceMid = if (opaque) FACE_MID or 0xFF000000.toInt() else FACE_MID
-        val faceBottom = if (opaque) FACE_BOTTOM or 0xFF000000.toInt() else FACE_BOTTOM
+        val faceTop = if (opaque) faceTopColor or 0xFF000000.toInt() else faceTopColor
+        val faceMid = if (opaque) faceMidColor or 0xFF000000.toInt() else faceMidColor
+        val faceBottom = if (opaque) faceBottomColor or 0xFF000000.toInt() else faceBottomColor
         face.shader = LinearGradient(
             rect.left, top, rect.left, bottom,
             intArrayOf(faceTop, faceMid, faceBottom),
@@ -128,7 +141,7 @@ class SlabFace(
             floatArrayOf(0f, 0.62f, 1f),
             Shader.TileMode.CLAMP
         )
-        side.color = SIDE
+        side.color = sideColor
         rim.shader = LinearGradient(
             rect.left, top, rect.left, bottom,
             intArrayOf(RIM_TOP, RIM_BOTTOM),
