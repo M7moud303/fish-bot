@@ -1347,7 +1347,12 @@ class FlowRunner(
             watchStageEnd(screen)
             return
         }
-        if (runStartedAt == 0L) runStartedAt = nowMs
+        if (runStartedAt == 0L) {
+            runStartedAt = nowMs
+            // The run starts as progress: a run that never advances a step - the empty screen - must still
+            // be able to reach the idle exit, and it would never do that if "no progress yet" read as zero.
+            lastProgressAt = nowMs
+        }
         // Watchdog: a run has a ceiling, so a stuck screen can never become an all-night session.
         // Two clocks, and they answer different questions. The ceiling is the pathological case and it
         // says so; the budget is the app's own time for the work in hand and it stops at a boundary, not
