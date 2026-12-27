@@ -31,6 +31,28 @@ fun File.writeJsonAtomic(text: String) = writeAtomic { out -> out.write(text.toB
 fun File.writeBytesAtomic(bytes: ByteArray) = writeAtomic { out -> out.write(bytes) }
 
 /**
+ * Copies [source] over this file, whole or not at all.
+ *
+ * The startup migration that moves his taught rows and their pictures into the shared folder used
+ * to copy straight onto the real path, and a process killed halfway through that copy - the phone
+ * reclaiming memory during the first start after an update is the ordinary way - left a truncated
+ * row or a truncated picture exactly where the app reads it. The next start skipped it for ever,
+ * because the file existed.
+ *
+ * Here the bytes go to a temp file beside the target, are flushed to the disk, and only then
+ * replace it, so a target is either the file that was there before, the whole copy, or missing.
+ * False means the copy did not land and the target is untouched.
+ */
+fun File.copyFileAtomic(source: File): Boolean = try {
+    writeAtomic { out ->
+        source.inputStream().use { input -> input.copyTo(out, DEFAULT_BUFFER_SIZE) }
+    }
+    true
+} catch (e: Exception) {
+    false
+}
+
+/**
  * Read, change and write one JSON file as one step, under that file's lock.
  *
  * Two writers that each read the document, change their own part and write the whole thing back lose

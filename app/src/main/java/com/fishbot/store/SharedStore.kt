@@ -31,22 +31,31 @@ object SharedStore {
                 ?.filter { it.isFile && it.name.endsWith(".json") }.orEmpty()
             for (file in rows) {
                 val target = File(windowDir(context), file.name)
-                if (target.exists()) continue
-                val ok = runCatching {
-                    target.writeText(file.readText())
-                    // verified before it counts: a half copy is worse than no copy
-                    JSONObject(target.readText()).has("name")
-                }.getOrDefault(false)
+                // A row that is already here and reads is his copy and is left alone. One that is
+                // here and does not read is the wreck of a copy killed halfway: it is replaced from
+                // the account's own file, which this migration never deletes.
+                if (target.exists() && readsAsRow(target)) continue
+                // Whole or not at all, so a kill during this copy cannot leave another wreck.
+                val ok = target.copyFileAtomic(file) && readsAsRow(target)
                 if (ok) copied++ else target.delete()
             }
             val images = File(account, "images").listFiles()?.filter { it.isFile }.orEmpty()
             for (image in images) {
                 val target = File(imagesDir(context), image.name)
-                if (target.exists()) continue
-                runCatching { image.copyTo(target, overwrite = false) }
+                // An empty file is a copy that never finished; a picture with bytes in it is kept,
+                // because a later teach may have replaced it and this pass must not undo that.
+                if (target.exists() && target.length() > 0L) continue
+                if (!target.copyFileAtomic(image)) target.delete()
             }
         }
         return copied
+    }
+
+    /** True when this file is a taught row the app can actually read. */
+    private fun readsAsRow(file: File): Boolean = try {
+        file.isFile && JSONObject(file.readText()).has("name")
+    } catch (e: Exception) {
+        false
     }
 
     /** Every taught row in the one folder, newest name first. */
