@@ -104,9 +104,17 @@ class FrostBand(
         val stops: FloatArray
         val colors: IntArray
         if (peakAt >= 0.999f) {
-            // The bottom band: nothing at its top edge, darkest at the screen's own edge.
-            stops = floatArrayOf(0f, 1f)
-            colors = intArrayOf(clear, peak)
+            // The bottom band, mirrored from the top: the ramp rises from the page and the dense
+            // core is the last few dp at the screen's own edge.
+            if (tailDp > 0f) {
+                val coreFrom = (1f - (tailDp * resources.displayMetrics.density) / h).coerceIn(0.2f, 0.95f)
+                stops = floatArrayOf(0f, coreFrom, 1f)
+                colors = intArrayOf(clear, peak, peak)
+            } else {
+                // Nothing at its top edge, darkest at the screen's own edge.
+                stops = floatArrayOf(0f, 1f)
+                colors = intArrayOf(clear, peak)
+            }
         } else if (tailDp > 0f) {
             // The top fog: dense from the very edge through the core, then one long ramp to nothing.
             // A fade-in at the edge would spend the darkest part where the core is supposed to be.
@@ -314,13 +322,16 @@ object PageBands {
     const val TOP_TAIL_DP = TOP_RAMP_DP
 
     /**
-     * The bottom fog: the last 20dp of the screen and nothing above them.
+     * The bottom fog is the top one turned over: «و حط ضباب تحت زي فوق».
      *
-     * Measured off his own picture - «الضباب اللي تحت انا عايزه كدا» - where the darkening is a
-     * faint short edge, not a band: dark enough to seat a floating pill, light enough that it never
-     * reads as a surface. It was 56, then 48, and both were more than the picture shows.
+     * Same two numbers, reflected - 16dp of dense fog at the bottom edge and a 40dp ramp rising from
+     * it into the page - so the two edges are one object and can be tuned together. It stays a
+     * gradient with no body and no blur: what he asked for is the shape and the proportion, not a
+     * second glass surface at the bottom.
      */
-    const val BOTTOM_DP = 20
+    const val BOTTOM_CORE_DP = TOP_CORE_DP
+    const val BOTTOM_RAMP_DP = TOP_RAMP_DP
+    const val BOTTOM_DP = BOTTOM_CORE_DP + BOTTOM_RAMP_DP
 
     /**
      * The room a page leaves under the bar for the resting name.
@@ -362,6 +373,8 @@ object PageBands {
         scrim = scrim,
         hairlineAt = 0,
         peakAt = 1f,
+        // The same ramp as the top, mirrored: it tells the scrim where the dense core begins.
+        tailDp = BOTTOM_RAMP_DP.toFloat(),
         // A short fog at the edge, not a surface: he asked for the fog of the first version back,
         // and a 48dp band with a body over the last row is a bar, not a fog.
         body = false,
