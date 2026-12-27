@@ -292,12 +292,14 @@ object PageBands {
      */
     /**
      * The bar's height, derived from the way back rather than chosen: the chevron is a 44dp circle
-     * 2dp under the status strip, so the bar ends at its bottom edge, 46dp down.
+     * 2dp under the status strip, so its centre line is 2 + 22 = 24dp down, and the fog's body ends
+     * there.
      *
-     * «عايز الضباب يادوب يوصل اول مستوي الزرار» - it ends where the button ends. Nobody should
-     * round this to 48 again; the number is the button's, and the button is the reason.
+     * «الضباب كله يخلص في نص الزرار»: not at the button's bottom edge - at its middle. So the
+     * chevron's lower half stands on the page and the tail dissolves around it. Nobody should round
+     * this either; the number is the circle's, and the circle is the reason.
      */
-    const val TOP_DP = 46
+    const val TOP_DP = 24
 
     /** The dissolve under the bar's edge, so the fog fades into the page instead of stopping. */
     const val TOP_TAIL_DP = 10
@@ -333,8 +335,8 @@ object PageBands {
         context,
         scrim = scrim,
         hairlineAt = 0,
-        // The darkness holds to the bar's edge and lets go over the tail: 46 of 56 is 0.82.
-        peakAt = 0.80f,
+        // The darkness holds to the bar's edge and lets go over the tail: 24 of 34 is 0.70.
+        peakAt = 0.70f,
         tailDp = TOP_TAIL_DP.toFloat()
     )
 
