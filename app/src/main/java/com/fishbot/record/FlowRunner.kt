@@ -501,7 +501,7 @@ class FlowRunner(
      *    front, because a flat frame with no foreground information at all is just a frame the app
      *    cannot judge.
      */
-    private fun worldReady(screen: Bitmap, gapMs: Long): Boolean {
+    private fun worldReady(screen: Bitmap, gapMs: Long, sample: IntArray?): Boolean {
         if (gapMs > frameGapMs) return false
         val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
         val front = com.fishbot.capture.ForegroundApp.current
@@ -509,7 +509,7 @@ class FlowRunner(
         // One flat frame is a capture that came back empty and the next one is usually fine; a flat
         // screen that stays flat is the screen being off. Two in a row is what makes the difference,
         // and one is deliberately not enough: a single blank frame must never stop a run.
-        if (front.isNotEmpty() && flat(screen)) {
+        if (front.isNotEmpty() && flat(screen, sample)) {
             flatFrames++
             if (flatFrames >= 2) return false
         } else {
@@ -525,8 +525,8 @@ class FlowRunner(
      * between them. A range this small is a screen that is off, an all-white splash, or a capture
      * that came back empty.
      */
-    private fun flat(screen: Bitmap): Boolean {
-        val sample = try {
+    private fun flat(screen: Bitmap, given: IntArray? = null): Boolean {
+        val sample = given ?: try {
             ScreenDiff.sampleFrame(screen)
         } catch (e: Throwable) {
             // A sample that cannot be read is not evidence of a blank screen.
@@ -1085,7 +1085,15 @@ class FlowRunner(
         nowMs: Long,
         tap: (Float, Float) -> Boolean,
         stop: () -> Unit,
-        frameAtMs: Long = 0L
+        frameAtMs: Long = 0L,
+        /**
+         * This frame, sampled once by the caller: the same 180-pixel reading the flat-screen check needs.
+         *
+         * The service builds it anyway - the noise floor is learned from it - and this used to be a second
+         * array of ten thousand ints for the same picture, on every frame of a run. Null means the caller
+         * has none and it is built here.
+         */
+        frameSample: IntArray? = null
     ) {
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
@@ -1127,7 +1135,7 @@ class FlowRunner(
         // Is this frame a picture of the game, now? If it is not, the run waits instead of charging
         // the time to the step. Before the cover is taken, so an event's row is never given a
         // picture of a call screen as its own.
-        if (!worldReady(screen, gapMs)) {
+        if (!worldReady(screen, gapMs, frameSample)) {
             // Which of the three reasons it was decides what is written. A late frame and a flat
             // screen are the capture, not him leaving; another app in front is an interruption, and
             // it is written down once so a run that took longer than its steps should have can be

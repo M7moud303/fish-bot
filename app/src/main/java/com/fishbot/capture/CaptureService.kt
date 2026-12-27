@@ -919,10 +919,15 @@ class CaptureService : Service() {
             // While no touch is in flight, this frame and the one before it are what "nothing
             // happened" looks like on this screen. It is only ever used to raise the change
             // threshold, so a wrong reading here cannot let a tap through.
-            if (!shot && SystemClock.elapsedRealtime() - TapGate.lastDispatchAt > IDLE_GAP_MS) {
-                val now = ScreenDiff.sampleFrame(bmp)
-                lastIdleFrame?.let { before -> NoiseFloor.observe(ScreenDiff.maxCellDiff(before, now)) }
-                lastIdleFrame = now
+            // One sample of this frame, built once. The noise floor is learned from it while no touch is
+            // in flight, and the runner's flat-screen check reads the same reading instead of building a
+            // second ten-thousand-int array for the same picture - which it used to do on every frame.
+            val sample = runCatching { ScreenDiff.sampleFrame(bmp) }.getOrNull()
+            if (!shot && sample != null &&
+                SystemClock.elapsedRealtime() - TapGate.lastDispatchAt > IDLE_GAP_MS
+            ) {
+                lastIdleFrame?.let { before -> NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample)) }
+                lastIdleFrame = sample
             }
             val cost = System.currentTimeMillis() - t0
             lastSave = now
@@ -978,9 +983,9 @@ class CaptureService : Service() {
             }
             if (awaySaid) awaySaid = false
             if (ModeRun.pending() != null || ModeRun.running != null) {
-                runMode(bmp, now, frameAt)
+                runMode(bmp, now, frameAt, sample)
             } else {
-                runFlow(bmp, now, frameAt)
+                runFlow(bmp, now, frameAt, sample)
             }
         } catch (e: Throwable) {
             // Throwable, not Exception: an OutOfMemoryError from a full-resolution copy used to
@@ -1026,7 +1031,7 @@ class CaptureService : Service() {
      * Walks the active profile's event flow on each processed frame. Everything game-specific lives
      * in the profile; this only supplies the frame, the real screen scale and the tap bridge.
      */
-    private fun runFlow(bmp: Bitmap, now: Long, frameAt: Long) {
+    private fun runFlow(bmp: Bitmap, now: Long, frameAt: Long, sample: IntArray?) {
         if (!config.autopilot && !autopilotEnabled) {
             TapGate.close("الأوتوبايلوت مقفول")
             return
@@ -1230,7 +1235,7 @@ class CaptureService : Service() {
             } else {
                 service.tap(x, y)
             }
-        }, { stopSelf() }, frameAt)
+        }, { stopSelf() }, frameAt, sample)
         flowStatus = runner.status
     }
 
@@ -1239,12 +1244,12 @@ class CaptureService : Service() {
      * steps inside it. Every tap goes through the same gate and the same watchdogs as the autopilot,
      * and an unconfirmed account still stops everything before the first step.
      */
-    private fun runMode(bmp: Bitmap, now: Long, frameAt: Long) {
+    private fun runMode(bmp: Bitmap, now: Long, frameAt: Long, sample: IntArray?) {
         // A farm owns the loop from its first run to its stop: the mode's path is walked once, and
         // every round after that is the taught play sequence again, not a second trip through the
         // path. Handing the frame over here is what keeps runMode's single-pass body untouched.
         farm?.let { loop ->
-            runFarm(loop, bmp)
+            runFarm(loop, bmp, frameAt, sample)
             return
         }
         var runner = modeRunner
@@ -1299,13 +1304,13 @@ class CaptureService : Service() {
     }
 
     /** One frame to a live runner, and its own words back to the page. */
-    private fun feed(runner: FlowRunner, bmp: Bitmap) {
+    private fun feed(runner: FlowRunner, bmp: Bitmap, frameAt: Long, sample: IntArray?) {
         TapGate.runActive = true
         // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
         // stale width makes every tap and the ticket guard use the wrong scale.
         flowScreenWidth = screenSizeCached().first
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
-        runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {}, frameAt)
+        runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {}, frameAt, sample)
         flowStatus = runner.status
         ModeRun.report(runner.status)
     }
@@ -1403,7 +1408,7 @@ class CaptureService : Service() {
      * state is there, or a purchase is being offered) or when the settle has run out of time; asking
      * it on every frame of a results screen would answer "not offered" the instant a run ended.
      */
-    private fun runFarm(loop: Farm, bmp: Bitmap) {
+    private fun runFarm(loop: Farm, bmp: Bitmap, frameAt: Long, sample: IntArray?) {
         val live = modeRunner
         if (live != null) {
             if (live.isAborted) {
@@ -1413,7 +1418,7 @@ class CaptureService : Service() {
                 endMode()
                 return
             }
-            feed(live, bmp)
+            feed(live, bmp, frameAt, sample)
             return
         }
         if (!loop.settling) return
