@@ -476,6 +476,9 @@ object EventRows {
                     .toString(2)
             )
         }
+        // One row keeps the newest of its records: the folder is the only account of what he
+        // dropped, and it must not grow for the life of the install.
+        runCatching { UndoJournal.keep(context, rowId) }
 
         val out = JSONArray()
         for (i in 0 until array.length()) if (i != index) out.put(array.get(i))
@@ -592,6 +595,7 @@ object EventRows {
                     .toString(2)
             )
         }
+        runCatching { UndoJournal.keep(context, rowId) }
         val hasMask = step.mask != null
         val changed = change(context, rowId, accountId, create = false) { doc ->
             val side = doc.optJSONArray(kind) ?: return@change
