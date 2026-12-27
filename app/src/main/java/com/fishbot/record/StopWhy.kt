@@ -57,6 +57,16 @@ enum class StopWhy(
      * Not the event's fault, so the row is not benched for it.
      */
     NOTICE("اللعبة طلبت حاجة", "مش هدوس، شوف الشاشة", false),
+    /**
+     * The step's picture is on the screen more than once, and nothing tells the two apart.
+     *
+     * A screen that looks like the step but is not it, and a screen holding two copies of it, are
+     * different faults, and he reads the words rather than the enum: this one says there are two of
+     * them, so he knows what to do about it. Nothing was pressed - a coin flip between two identical
+     * controls is a tap on the wrong thing, which costs more than a stop. Not the event's fault: the
+     * app could not tell them apart.
+     */
+    AMBIGUOUS("الصورة دي موجودة مرتين على الشاشة", "افتح الحدث وعلّم الخطوة على حاجة مش مكررة", false),
     WORLD_GONE("اللعبة مش قدامي", "افتح اللعبة وشغّل تاني", false),
     RUN_CUT_OFF("التشغيل اتقطع", "شغّله تاني لو عايز تكمّل", false),
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),

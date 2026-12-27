@@ -1603,9 +1603,9 @@ class FlowRunner(
                         status = "${event.name} • ${step.id} (الصورة مكررة · مش عارف أنهي واحدة)"
                         stepRetries++
                         if (stepRetries > MAX_STEP_RETRIES) {
-                            // The same verdict the retry path reaches: the step was not matched with
-                            // confidence. The reason is in the line above, which is where he reads it.
-                            failEvent(StopWhy.STEP_NOT_MATCHED)
+                            // Its own verdict, because it is its own fault: the picture is there twice
+                            // and the app cannot tell which one is his. The line above says it too.
+                            failEvent(StopWhy.AMBIGUOUS)
                             return
                         }
                         stepStartedAt = nowMs
