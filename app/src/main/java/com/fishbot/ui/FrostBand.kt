@@ -107,6 +107,11 @@ class FrostBand(
             // The bottom band: nothing at its top edge, darkest at the screen's own edge.
             stops = floatArrayOf(0f, 1f)
             colors = intArrayOf(clear, peak)
+        } else if (tailDp > 0f) {
+            // The top fog: dense from the very edge through the core, then one long ramp to nothing.
+            // A fade-in at the edge would spend the darkest part where the core is supposed to be.
+            stops = floatArrayOf(0f, peakAt, 1f)
+            colors = intArrayOf(peak, peak, clear)
         } else {
             stops = floatArrayOf(0f, peakAt, 1f)
             colors = intArrayOf(light, peak, clear)
@@ -291,18 +296,22 @@ object PageBands {
      * pages' own fog had before any band existed - «زي اول واحد، قصير على الطرفين».
      */
     /**
-     * The bar's height, derived from the way back rather than chosen: the chevron is a 44dp circle
-     * 2dp under the status strip, so its centre line is 2 + 22 = 24dp down, and the fog's body ends
-     * there.
+     * The top fog's shape: a short dense core at the edge, then a long ramp under it.
      *
-     * «الضباب كله يخلص في نص الزرار»: not at the button's bottom edge - at its middle. So the
-     * chevron's lower half stands on the page and the tail dissolves around it. Nobody should round
-     * this either; the number is the circle's, and the circle is the reason.
+     * «قصره كمان اكتر و خلي التدريج اكبر»: he wants less bar and a wider spread, and the number has
+     * already moved three times - 96, 48, 46, 24 - because it was one height trying to be two
+     * things. So it is two numbers now: 16dp of dense fog at the top edge, then 40dp of ramp that
+     * fades to nothing. The whole thing ends at 56dp, around where the chevron sits, and it can be
+     * tuned by moving either number without re-cutting the geometry.
      */
-    const val TOP_DP = 24
+    const val TOP_CORE_DP = 16
+    const val TOP_RAMP_DP = 40
 
-    /** The dissolve under the bar's edge, so the fog fades into the page instead of stopping. */
-    const val TOP_TAIL_DP = 10
+    /** The dense part's height: the one number a page needs to clear the fog's edge. */
+    const val TOP_DP = TOP_CORE_DP
+
+    /** The ramp under the core: how far the fog takes to reach nothing. */
+    const val TOP_TAIL_DP = TOP_RAMP_DP
 
     /**
      * The bottom fog: the last 20dp of the screen and nothing above them.
@@ -335,8 +344,8 @@ object PageBands {
         context,
         scrim = scrim,
         hairlineAt = 0,
-        // The darkness holds to the bar's edge and lets go over the tail: 24 of 34 is 0.70.
-        peakAt = 0.70f,
+        // Dense to the core's edge, then the ramp: 16 of 56.
+        peakAt = TOP_CORE_DP.toFloat() / (TOP_CORE_DP + TOP_RAMP_DP).toFloat(),
         tailDp = TOP_TAIL_DP.toFloat()
     )
 
@@ -383,7 +392,7 @@ object PageBands {
      * sits 8dp under the band's edge at rest.
      */
     fun restTopPx(context: Context): Int =
-        ((TOP_DP + 8) * context.resources.displayMetrics.density).toInt() +
+        ((TOP_CORE_DP + TOP_RAMP_DP / 2 + 8) * context.resources.displayMetrics.density).toInt() +
             FloatingBack.statusBarInset(context)
 
     /**

@@ -83,7 +83,7 @@ class BrowseActivity : Activity(), PageHost {
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             // The status strip plus the 48dp bar, the same as the pages over home.
             com.fishbot.ui.FloatingBack.statusBarInset(this) +
-                ((com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TOP_TAIL_DP) * d).toInt()
+                ((com.fishbot.ui.PageBands.TOP_CORE_DP + com.fishbot.ui.PageBands.TOP_RAMP_DP) * d).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
         val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
         frame.content.addView(bandTitle)

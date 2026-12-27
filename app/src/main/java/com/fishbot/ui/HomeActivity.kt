@@ -1793,7 +1793,7 @@ class HomeActivity : Activity(), PageHost {
             // The strip plus the 48dp bar: the bar is measured below the status icons, and the band
             // still has to be the blur behind them.
             com.fishbot.ui.FloatingBack.statusBarInset(this) +
-                ((com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TOP_TAIL_DP) * d0).toInt()
+                ((com.fishbot.ui.PageBands.TOP_CORE_DP + com.fishbot.ui.PageBands.TOP_RAMP_DP) * d0).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
         if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
             source = scrollUnder
