@@ -67,12 +67,32 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     /** Removes this page's back callback when the page goes away. */
     private var backUnregister: (() -> Unit)? = null
 
+    /**
+     * Where the window wants this page's name drawn, when the window wears a band.
+     *
+     * «دا طبقه علي الاربع صفحات»: the name belongs on the frosted bar with the way back, not in the
+     * list where it scrolls away under the thumb. The page hands the words over and adds nothing of
+     * its own, because a page that drew both put two names on one screen - which is how this window
+     * came to look like a different app from the rest.
+     */
+    var bandTitle: ((String) -> Unit)? = null
+
+    /** The list the page scrolls in, so the window's band can photograph and follow it. */
+    fun scrollView(): android.view.View? = contentScroll
+
     fun attach() {
         backUnregister = Back.install(host.activity) { closePage() }
         val scroll = ScrollView(context)
         root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(28), dp(16), dp(40))
+            // Under the band when the window wears one: the name is on the bar, and the page's first
+            // line starts below the band's edge. The scroll's own inset already covers the status
+            // bar, so the band's height is taken off it rather than added to it.
+            val top = if (bandTitle != null) {
+                (dp(com.fishbot.ui.PageBands.TOP_DP + 8) -
+                    com.fishbot.ui.FloatingBack.statusBarInset(context)).coerceAtLeast(dp(28))
+            } else dp(28)
+            setPadding(dp(16), top, dp(16), dp(40))
         }
         scroll.addView(root)
         addView(scroll, android.widget.FrameLayout.LayoutParams(
@@ -83,7 +103,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // The field and its glows go on after the page is set: the glows are a view inside the page
         // container, and a page that installs them before it sets its own content lands on top of them.
         AppBackdrop.install(host.activity)
-        EdgeToEdge.setup(host.activity, scroll)
+        // No fog at the top when the window wears the band: the band is the top edge now, and two
+        // darknesses over the same pixels read as a black bar.
+        EdgeToEdge.setup(host.activity, scroll, topBand = bandTitle == null)
         Surface.applyTo(context, root)
         // The page's own surface: a real blur of the page behind it, under everything else.
         val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
@@ -531,6 +553,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     private fun renderTree() {
         // The heading and its line float as one unit over a light haze, the way the gallery's title
         // and its count do. The column keeps a spacer of the same height so nothing below moves.
+        // The name goes on the bar; this unit keeps the line under it, and the heading takes no room.
         val heading = title("ما يراه البوت").apply { gravity = android.view.Gravity.CENTER }
         val line = sub(
             "هذه قراءة فقط: لا تسجيل ولا لمس. افتح اللعبة، ثم المركز الشخصي، " +
@@ -1367,7 +1390,21 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         host.openLevel(level, accountId, eventId)
     }
 
+    /**
+     * The page's name, drawn by the window when the window wears a band.
+     *
+     * Every one of these is a level's name, including the tree's «ما يراه البوت», which was a
+     * heading floating over a haze and is now the name on the bar: one name per screen, and the
+     * explanation line under it stays where it was.
+     */
     private fun title(text: String): TextView = TextView(context).apply {
+        val sink = bandTitle
+        if (sink != null) {
+            sink(text)
+            // The band carries the name; this stands in its place and takes no room.
+            visibility = android.view.View.GONE
+            layoutParams = LinearLayout.LayoutParams(0, 0)
+        }
         this.text = text
         setTextColor(context.getColor(dev.glasskit.R.color.label))
         IosTypography.apply(this, Style.LARGE_TITLE)

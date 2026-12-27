@@ -69,16 +69,30 @@ class BrowseActivity : Activity(), PageHost {
             LEVEL_TREE -> "اللي البوت شايفه على الشاشة"
             else -> "التصفح"
         }
-        // No band: this page wears the same system as the pages over home - the title floating
-        // centred on the back button's line, two fogs at the edges, and nothing across the top.
-        // It is its own screen, so there is no home behind it to frost; the field is the page's own.
+        // The band every page wears, on the window's own chrome: the page's own live blur with the
+        // level's name on it. This window drew the name inside the page, where it scrolled away with
+        // the list; the page hands the words over now, and the bar keeps them.
+        val band = com.fishbot.ui.PageBands.top(this).apply {
+            live = backdrop
+            elevation = 0f
+        }
+        frame.content.addView(band, android.widget.FrameLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
+        ).apply { gravity = android.view.Gravity.TOP })
+        val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
+        frame.content.addView(bandTitle)
+        // Set before the page renders, so the first name on the bar is the level's own.
+        p.bandTitle = { words -> bandTitle.text = words }
+        // It is its own screen, so there is no home behind it to frost: the band blurs this page's
+        // own list, which is the node handed to it above. The page hands it the name for each level.
         fun dpf(v: Int) = (v * d).toInt()
         // The fog is not drawn here any more. Two strips added to the content sat at the bottom of
         // the stack, under the page, which is why this page never showed a fog at all; the window
         // frame owns it now, in the one place every window page gets it from.
-        // The title and the back button are the page's own: it draws one per level (الحسابات,
-        // الأحداث والأوضاع, the event's name), and drawing a second here put two titles and two
-        // chevrons on the same line. The Activity owns the two fogs above and nothing else.
+        // The name is the band's now, and the page hands it over per level (الحسابات, الأحداث
+        // والأوضاع, the event's name) instead of drawing a second one under it. The back button is
+        // still the page's, moved into the window's chrome below.
         // The field: the picture home handed over, drawn behind everything. Browse is its own
         // Activity, so this is the only way it can stand on the screen he left rather than on a flat
         // colour. When the handoff is stale the page falls back to its own dark field.
@@ -96,6 +110,10 @@ class BrowseActivity : Activity(), PageHost {
         }
         setContentView(frame)
         p.attach()
+        // The list exists now: the band photographs it, and the name follows its scroll - the same
+        // pair the pages over home use.
+        band.source = p.scrollView()
+        com.fishbot.ui.PageBands.pinTitle(bandTitle, p.scrollView(), band)
         // The way back goes over the fog: a control under a band is a control he reads as disabled.
         // The page adds it to itself, and the page is under the window's fog, so it is moved into the
         // window's own chrome layer once it exists.
