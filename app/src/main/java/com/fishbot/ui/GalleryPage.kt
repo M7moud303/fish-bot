@@ -236,6 +236,10 @@ class GalleryPage(private val host: PageHost) :
             day = runCatching {
                 com.fishbot.store.BotConfigLoader.load(context).theme == com.fishbot.store.BotConfig.THEME_DAY
             }.getOrDefault(false)
+            // The door's fog owns both edges of a page opened from home - this class's own comment
+            // says so - and this window was still drawing a second one at 96dp over the band. That
+            // is the tall band in the render, and why the gallery read as a different app.
+            showFog = false
         }
         windowFrame = frame
         val moved = (0 until childCount).map { getChildAt(it) }
