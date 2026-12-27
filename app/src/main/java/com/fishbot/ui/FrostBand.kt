@@ -302,7 +302,14 @@ object PageBands {
     /** The dissolve under the bar's edge, so the fog fades into the page instead of stopping. */
     const val TOP_TAIL_DP = 10
 
-    const val BOTTOM_DP = 48
+    /**
+     * The bottom fog: the last 20dp of the screen and nothing above them.
+     *
+     * Measured off his own picture - «الضباب اللي تحت انا عايزه كدا» - where the darkening is a
+     * faint short edge, not a band: dark enough to seat a floating pill, light enough that it never
+     * reads as a surface. It was 56, then 48, and both were more than the picture shows.
+     */
+    const val BOTTOM_DP = 20
 
     /**
      * The room a page leaves under the bar for the resting name.
