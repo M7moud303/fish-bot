@@ -734,6 +734,28 @@ class FishAccessibilityService : AccessibilityService() {
             TapGate.lastTapRefusal = "ticket"
             return false
         }
+        // And the app's own windows: a press inside the bubble or the panel never reaches the game,
+        // because Android gives the touch to whichever touchable window is on top - which is the
+        // bubble, which is his stop button. A bubble can be moved and the press tried once more; a
+        // panel or its dim means the screen is not the game at all.
+        when (val blocked = TapGate.overlayRefusal(x, y)) {
+            "bubble" -> {
+                val moved = BubbleService.instance?.moveOffPress(x, y) == true
+                SafetyLog.write(
+                    this,
+                    if (moved) "tap: the bubble was moved off the press at ($x,$y)"
+                    else "tap refused: the bubble is over ($x,$y) and there is nowhere to move it"
+                )
+                TapGate.lastTapRefusal = "bubble"
+                if (!moved) return false
+            }
+            "panel" -> {
+                SafetyLog.write(this, "tap refused: the panel is over the screen")
+                TapGate.lastTapRefusal = "panel"
+                return false
+            }
+            else -> {}
+        }
         TapGate.lastTapRefusal = ""
         if (!CaptureService.isAutopilotOn()) return false
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs

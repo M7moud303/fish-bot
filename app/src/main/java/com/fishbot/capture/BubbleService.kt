@@ -78,6 +78,9 @@ class BubbleService : Service() {
 
     private var expanded = false
 
+    /** Whether the bubble has already been moved out of a press's way this run: see [moveOffPress]. */
+    private var movedOffPress = false
+
     /**
      * The visibility decision, with a settle period.
      *
@@ -484,6 +487,7 @@ class BubbleService : Service() {
         // The dim goes on only after the panel is really there. It used to go on first, so a panel
         // that failed to add left a dim over the game with nothing behind it.
         showScrim(wm)
+        publishGeometry()
         // It comes out of the bubble: a short grow from the bubble's side, not a window that
         // appears beside it.
         val fromRight = px < bp.x
@@ -506,6 +510,9 @@ class BubbleService : Service() {
         scrim = null
         panelParams = null
         expanded = false
+        // He has taken the bubble over, so the next press that finds it in the way may move it again.
+        movedOffPress = false
+        publishGeometry()
         rowResume = null
         rowPause = null
         rowRecord = null
@@ -877,6 +884,7 @@ class BubbleService : Service() {
         p.x = if (p.x + p.width / 2 < width / 2) margin else width - p.width - margin
         clamp(p)
         windowManager?.updateViewLayout(view, p)
+        publishGeometry()
     }
 
     /**
@@ -911,7 +919,54 @@ class BubbleService : Service() {
         p.y = move.y
         clamp(p)
         runCatching { windowManager?.updateViewLayout(view, p) }
+        publishGeometry()
         return true
+    }
+
+    /**
+     * Publishes where the bubble and the panel are, for the tap path to read.
+     *
+     * Android gives an injected gesture to the topmost touchable window at that point, exactly as it
+     * gives a finger - so the tap path has to know where this app's own windows are, or a press aimed at
+     * a button inside the bubble opens the panel instead. Called wherever a window of ours appears,
+     * moves, opens or goes: an add, a drag that snapped, an expand, a collapse, a remove.
+     */
+    private fun publishGeometry() {
+        val bp = bubbleParams
+        val pp = panelParams
+        val bubbleRect = if (bubble != null && bp != null) {
+            Rect(bp.x, bp.y, bp.x + bp.width, bp.y + bp.height)
+        } else null
+        val panelRect = if (expanded && pp != null) {
+            Rect(pp.x, pp.y, pp.x + pp.width, pp.y + pp.height)
+        } else null
+        AppOverlay.publish(bubbleRect, panelRect, scrim != null)
+    }
+
+    /**
+     * Moves the bubble off a press, once per run, and says whether it moved.
+     *
+     * The press is not sent somewhere else and the bubble's own spot is not saved: it goes to the nearest
+     * free edge that still lands on the screen, which is [bubbleClearOf]'s rule, and it stays there.
+     * Moving it back would be a second jump while he is watching, and the spot it left is the one he
+     * chose - if he wants it back he drags it.
+     *
+     * Once per run, not once per step: a bubble parked on a button must cost one move, not one per step
+     * of every round. The flag is cleared when the panel collapses, which is the moment he has taken the
+     * bubble over himself.
+     *
+     * When there is nowhere to move it to, this answers false and the press is refused rather than sent
+     * into the bubble. That is the honest answer: a press that would open his panel is not a press.
+     */
+    fun moveOffPress(x: Float, y: Float): Boolean {
+        if (movedOffPress) return false
+        val target = Rect(x.toInt(), y.toInt(), x.toInt(), y.toInt())
+        val moved = nudgeOff(target)
+        if (moved) {
+            movedOffPress = true
+            publishGeometry()
+        }
+        return moved
     }
 
     private fun savePosition(p: WindowManager.LayoutParams) {
@@ -937,6 +992,9 @@ class BubbleService : Service() {
     override fun onDestroy() {
         running = false
         instance = null
+        // No window of ours is on the screen any more: the tap path must stop refusing presses for a
+        // bubble that is not there.
+        AppOverlay.clear()
         foregroundListener?.let { ForegroundApp.removeListener(it) }
         foregroundListener = null
         screenReceiver?.let { runCatching { unregisterReceiver(it) } }
@@ -1014,8 +1072,9 @@ class BubbleService : Service() {
         var running: Boolean = false
             private set
 
+        /** The live bubble service, or null. Read by the tap path to move the bubble off a press. */
         @Volatile
-        private var instance: BubbleService? = null
+        internal var instance: BubbleService? = null
 
         @Volatile
         private var pendingForeground: Boolean? = null

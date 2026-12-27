@@ -22,6 +22,46 @@ import com.fishbot.ui.*
  *
  * Defaults are the safe side: monitor only, no run, nothing leaves the app.
  */
+/**
+ * Where the app's own touchable windows are, in screen pixels.
+ *
+ * The bubble is a touchable 56dp overlay and the panel is a full window with a dim behind it. Android
+ * routes an injected gesture to the topmost touchable window at that point exactly as it routes a
+ * finger - so a press that lands inside one of these never reaches the game. It opens the panel, the dim
+ * covers the screen, and every later tap of the run lands on the panel or is eaten by the dim. A press
+ * that happens to land on the panel's own rows can toggle recording or stop the capture mid-run, which
+ * is worse than a step that failed.
+ *
+ * [BubbleService] publishes this whenever its windows move or open or close, and [TapGate] is the only
+ * reader. Null means "no such window", not "unknown": nothing here is guessed.
+ */
+object AppOverlay {
+
+    /** The bubble's window, or null when there is no bubble. */
+    @Volatile
+    var bubble: android.graphics.Rect? = null
+        private set
+
+    /** The panel's window, or null when the panel is closed. */
+    @Volatile
+    var panel: android.graphics.Rect? = null
+        private set
+
+    /** True while the panel's dim is on screen: the screen is the panel's, not the game's. */
+    @Volatile
+    var scrimUp: Boolean = false
+        private set
+
+    fun publish(bubbleRect: android.graphics.Rect?, panelRect: android.graphics.Rect?, scrim: Boolean) {
+        bubble = bubbleRect
+        panel = panelRect
+        scrimUp = scrim
+    }
+
+    /** Every window of ours is gone: the bubble was removed, or the service stopped. */
+    fun clear() = publish(null, null, false)
+}
+
 object TapGate {
 
     /** Monitor mode refuses every touch, whatever the runner thinks it is doing. */
@@ -35,6 +75,22 @@ object TapGate {
     /** Why the last run stopped, for the status line and the log. */
     @Volatile
     var stopReason: String = ""
+
+    /**
+     * Why a press at this point must not leave because one of the app's own windows is there, or null
+     * when the way is clear.
+     *
+     * Read here rather than at each caller, for the same reason the ticket clearance is: a caller added
+     * later must not be able to skip it. The three answers are distinct because the run's answer differs
+     * - a panel or a dim means the screen is not the game and the run stops, while a bubble can be moved
+     * out of the way and the press tried again.
+     */
+    fun overlayRefusal(x: Float, y: Float): String? {
+        if (AppOverlay.scrimUp) return "panel"
+        AppOverlay.panel?.let { if (it.contains(x.toInt(), y.toInt())) return "panel" }
+        AppOverlay.bubble?.let { if (it.contains(x.toInt(), y.toInt())) return "bubble" }
+        return null
+    }
 
     /** Last time a gesture was actually dispatched; also how a real finger is told apart. */
     @Volatile
