@@ -1798,9 +1798,12 @@ class HomeActivity : Activity(), PageHost {
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // The band's title is part of the band: on a page without one the door draws the floating
         // title instead, and drawing both put the name on the page twice, one over the other.
-        if (band && title != null) door.addView(com.fishbot.ui.PageBands.title(this, title).apply {
-            elevation = 26f * d0
-        })
+        if (band && title != null) {
+            val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 26f * d0 }
+            door.addView(bandTitle)
+            // It starts low in the band and climbs onto the bar as the list moves, where it stays.
+            com.fishbot.ui.PageBands.pinTitle(bandTitle, scrollUnder, topBand)
+        }
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
         // On a banded page the button belongs to the page's own layer: it sits on the band, not over
         // everything with a shadow. Without a band it keeps its lift, because then there is nothing

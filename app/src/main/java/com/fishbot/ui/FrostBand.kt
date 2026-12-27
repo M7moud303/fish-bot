@@ -310,6 +310,56 @@ object PageBands {
     /** The band's title carries this tag, so a page can find it to shrink it as the list scrolls. */
     const val TITLE_TAG = "page_band_title"
 
+    /** Where the title sits at rest: low in the band, clear of its faded bottom edge. */
+    fun restTopPx(context: Context): Int =
+        ((TOP_DP - 52) * context.resources.displayMetrics.density).toInt() +
+            FloatingBack.statusBarInset(context)
+
+    /** Where it sits once the list has moved: up on the bar's own line, level with the way back. */
+    fun pinnedTopPx(context: Context): Int =
+        (18 * context.resources.displayMetrics.density).toInt() + FloatingBack.statusBarInset(context)
+
+    /**
+     * The title that collapses into the bar.
+     *
+     * «لما انزل بالصفحه العنوان يصغر ويطلع يقف على البار»: at rest it is 26sp low in the band; over
+     * the first 56dp of scroll it shrinks to 18sp and rises to the bar's line, and it stays there for
+     * the rest of the list. It runs off the scroll the page already reports - one small TextView
+     * measure per scroll event, no animator, nothing allocated per frame.
+     */
+    fun pinTitle(title: TextView, scroll: View?, band: FrostBand?) {
+        val restTop = restTopPx(title.context)
+        val pinnedTop = pinnedTopPx(title.context)
+        val travel = (56 * title.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        var lastSize = -1f
+        var lastTop = Int.MIN_VALUE
+        fun place(y: Int) {
+            val t = (y.toFloat() / travel).coerceIn(0f, 1f)
+            val size = 26f - 8f * t
+            val top = (restTop + (pinnedTop - restTop) * t).toInt()
+            if (size != lastSize) {
+                lastSize = size
+                title.textSize = size
+            }
+            if (top != lastTop) {
+                lastTop = top
+                (title.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+                    if (lp.topMargin != top) {
+                        lp.topMargin = top
+                        title.layoutParams = lp
+                    }
+                }
+            }
+        }
+        place(scroll?.scrollY ?: 0)
+        // The same scroll the band photographs: one listener, so the title collapsing and the band
+        // shooting again cannot get out of step, and setting this one cannot take the band's away.
+        scroll?.setOnScrollChangeListener { _, _, y, _, _ ->
+            band?.invalidateCapture()
+            place(y)
+        }
+    }
+
     fun title(context: Context, text: String): TextView = TextView(context).apply {
         tag = TITLE_TAG
         this.text = text
@@ -323,8 +373,7 @@ object PageBands {
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = android.view.Gravity.TOP
-            topMargin = ((TOP_DP - 52) * context.resources.displayMetrics.density).toInt() +
-                FloatingBack.statusBarInset(context)
+            topMargin = restTopPx(context)
         }
     }
 }
