@@ -169,6 +169,26 @@ class WindowFrame(context: Context) : FrameLayout(context) {
         // to carry, the page read as a slate panel with home nowhere in it. Day is 74% white, the
         // lightest the face goes, because below that the text on it stops being readable.
         face.color = if (day) Color.argb(0xBD, 0xF3, 0xF4, 0xF6) else Color.argb(0x73, 0x2C, 0x31, 0x3A)
+        // The glass first: the page's own capture, held back, over the whole face. It used to be in
+        // the refraction ring only, so the window's face was a flat tint with a live band inside its
+        // border - the one surface in the app that was neither glass nor a card.
+        val pageGlass = backdrop ?: backdropForTest ?: com.fishbot.ui.PageGlass.hostFor(this)?.bitmap
+        if (pageGlass != null && !pageGlass.isRecycled && pageGlass.width > 2 && pageGlass.height > 2) {
+            val save = canvas.save()
+            canvas.clipPath(android.graphics.Path().apply {
+                addRoundRect(
+                    android.graphics.RectF(0f, 0f, w, h),
+                    dp(Metrics.RADIUS), dp(Metrics.RADIUS), android.graphics.Path.Direction.CW
+                )
+            })
+            canvas.drawBitmap(
+                pageGlass, null, android.graphics.RectF(0f, 0f, w, h),
+                Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+                    alpha = if (day) 120 else 150
+                }
+            )
+            canvas.restoreToCount(save)
+        }
         if (showFace) canvas.drawRoundRect(0f, 0f, w, h, dp(Metrics.RADIUS), dp(Metrics.RADIUS), face)
 
         // The emboss: a lit edge inside the top, a darker one inside the bottom, a sheen over the

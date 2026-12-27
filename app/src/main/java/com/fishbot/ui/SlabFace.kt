@@ -57,6 +57,16 @@ class SlabFace(
     private val face = Paint(Paint.ANTI_ALIAS_FLAG)
     private val specular = Paint(Paint.ANTI_ALIAS_FLAG)
     private val side = Paint(Paint.ANTI_ALIAS_FLAG)
+    /**
+     * The reflections: one language, on every card and every button body, lit from the top like
+     * everything else in the app.
+     *
+     *  - the specular across the upper face, which the slab already carried;
+     *  - the rim, brighter along the top than the bottom, which is the edge catching light;
+     *  - this, a very soft sheen low on the face, as if the light is bouncing back up inside the
+     *    body. It is a gradient to nothing at both ends, so it has no edge to see.
+     */
+    private val sheen = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
@@ -77,6 +87,11 @@ class SlabFace(
         if (builtW != w || builtH != h) build(w, h)
         canvas.drawPath(path, face)
         canvas.drawPath(path, specular)
+        // The bounce: inside the body only, so it cannot lift the outline.
+        val bounce = canvas.save()
+        canvas.clipPath(path)
+        canvas.drawRect(rect.left, rect.top + h * 0.55f, rect.right, rect.bottom, sheen)
+        canvas.restoreToCount(bounce)
         // The side: the last few dp of the card, inside its own curve, so the outline still closes
         // and no square corner can appear under the rounded ones.
         val save = canvas.save()
@@ -104,6 +119,13 @@ class SlabFace(
             rect.left, top, rect.left, top + h * 0.42f,
             intArrayOf(SPECULAR, 0x00000000),
             floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        // Lowest in the middle of its band, nothing at either end: a bounce, not a band.
+        sheen.shader = LinearGradient(
+            rect.left, top + h * 0.55f, rect.left, bottom,
+            intArrayOf(0x00000000, 0x0DFFFFFF, 0x00000000),
+            floatArrayOf(0f, 0.62f, 1f),
             Shader.TileMode.CLAMP
         )
         side.color = SIDE
