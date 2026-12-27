@@ -885,6 +885,41 @@ class FlowRunner(
     /** True once the run has asked whether its mode may be played unattended. */
     private var lossChecked = false
 
+    /** Consecutive frames of another app's screen, and whether the line about it has been said. */
+    private var foreignFrames = 0
+    private var foreignLogged = false
+
+    /** How many frames of a foreign screen before the run stops. Five is about a second at this app's rate. */
+    private val foreignLimit = 5
+
+    /** The game's package, read once: it is a file read and the gate runs on every frame. */
+    private var gamePackageCache: String? = null
+
+    private fun gamePackage(): String =
+        gamePackageCache ?: runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
+            .also { gamePackageCache = it }
+
+    /**
+     * Whether this frame is a picture of the game and not of something else.
+     *
+     * The matcher never asked whose screen it was looking at. It reads the whole display and the scale chain
+     * exists to find a picture at another size, so a thumbnail of a taught step on the app's own gallery page was
+     * a match - and a press there edits or deletes that step. When he alt-tabs away the run used to time out
+     * fifteen seconds later and blame the event.
+     *
+     * Fail open, always: an empty report means the service has not said where he is, and an unknown package must
+     * never stop a run - the accessibility service reports nothing for some OEM windows, and a wrong stop costs the
+     * whole run while a stray frame costs nothing.
+     */
+    private fun gameInFront(): Boolean {
+        val front = com.fishbot.capture.ForegroundApp.current
+        if (front.isBlank()) return true
+        if (front == context.packageName || front.startsWith(context.packageName + ".")) return false
+        val game = gamePackage()
+        if (game.isBlank()) return true
+        return front == game
+    }
+
     /** The app's own pictures for this run, built once and capped: the census's whole input. */
     private var knownCache: List<Pair<String, Bitmap>>? = null
 
@@ -1867,6 +1902,32 @@ class FlowRunner(
                 abort(why)
                 return
             }
+        }
+        // Whose screen is this? Before anything looks at the frame: matching, tapping and judging a press's region
+        // all assume the picture belongs to the game.
+        if (!gameInFront()) {
+            foreignFrames++
+            if (!foreignLogged) {
+                foreignLogged = true
+                status = "اللعبة مش قدام"
+                log("اللعبة مش قدام (${com.fishbot.capture.ForegroundApp.current}) — مش بدوس ولا بطابق")
+            }
+            if (foreignFrames >= foreignLimit) {
+                // The package goes on the line: it is also the only thing that says which window the service
+                // failed to report, if it ever does.
+                abort(
+                    StopWhy.NOT_THE_GAME.line() + " · " + com.fishbot.capture.ForegroundApp.current,
+                    blamesTheEvent = false
+                )
+            }
+            return
+        }
+        if (foreignFrames > 0) {
+            // Nothing was pressed on the foreign screen, so there is nothing to undo: the run continues where it
+            // was, and says it is back.
+            foreignFrames = 0
+            foreignLogged = false
+            log("اللعبة رجعت قدام — بكمل من مكاني")
         }
         // A press's declared effect is judged on every frame until it is settled, whichever step the run has
         // moved on to: the region is the previous press's own box, and the answer arrives after the press.

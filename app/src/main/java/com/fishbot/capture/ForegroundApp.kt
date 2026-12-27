@@ -19,6 +19,11 @@ object ForegroundApp {
 
     private val listeners = CopyOnWriteArrayList<(String) -> Unit>()
 
+    /** Test seam: no report at all, which is the state a phone starts in. */
+    fun clearForTest() {
+        current = ""
+    }
+
     fun set(packageName: String) {
         if (packageName.isEmpty() || packageName == current) return
         current = packageName

@@ -79,6 +79,14 @@ enum class StopWhy(
      */
     STEP_SLOW("الخطوة بتظهر متأخرة", "سيب اللعبة تهدى — البوت وسّع وقتها", false),
     /**
+     * The game is not in front: another app, or one of the app's own pages.
+     *
+     * The matcher never asked whose screen it was looking at, and the scale chain exists to find a picture at
+     * another size - so a thumbnail of its own step on the gallery page was a match, and a press there edits or
+     * deletes a step. The row is not blamed: nothing about it was wrong.
+     */
+    NOT_THE_GAME("اللعبة مش قدام", "افتح اللعبة لو عايز البوت يكمّل", false),
+    /**
      * The screen holds none of the app's own pictures: it is not the game, or not the game's screen at all.
      *
      * An ad, a maintenance notice, a level-up, a shop page - the run asked "is my step here", got no, and used
