@@ -305,6 +305,9 @@ class FlowRunner(
     // ---- watchdogs -------------------------------------------------------------------------
     private var stopFn: (() -> Unit)? = null
     private var runStartedAt = 0L
+
+    /** The last time the run made progress: a step was committed, or an event started. */
+    private var lastProgressAt = 0L
     private var lastTapAt = 0L
     private var repeatsThisStep = 0
     /**
@@ -356,6 +359,40 @@ class FlowRunner(
     private var flatFrames = 0
 
     private val maxRunMs = 10 * 60_000L
+
+    /**
+     * How long a run may go without the step index moving before it ends.
+     *
+     * A run with nothing to play was rescanning every fifteen seconds for ten minutes - five matches a
+     * second on an empty screen with the phone awake - and then stopping with the hard-ceiling sentence.
+     * Ninety seconds is long enough for a slow screen to answer and short enough that an empty run ends
+     * while he is still watching it.
+     */
+    private val maxIdleMs = 90_000L
+
+    /** Two minutes of overhead, and a minute and a half for each event the run was given. */
+    private val BUDGET_BASE_MS = 2 * 60_000L
+    private val BUDGET_PER_EVENT_MS = 90_000L
+
+    /**
+     * The time the run's own work is given: two minutes, plus a minute and a half for every event it has.
+     *
+     * A flat ten minutes is a guess about his queue that is wrong in both directions - one event that
+     * legitimately takes longer hits the ceiling mid-step, and an empty screen spends the whole ten
+     * minutes doing nothing. This scales with what is actually in hand, and the hard ceiling stays for
+     * the case where the app has lost the plot entirely.
+     */
+    private fun runBudgetMs(): Long =
+        BUDGET_BASE_MS + BUDGET_PER_EVENT_MS * flow.events.size.coerceAtLeast(1)
+
+    /**
+     * The clock everything in this file is measured on: the one the caller passes with each frame.
+     *
+     * Not a second clock read from the system. The frame time is what every other duration here uses, and
+     * a budget measured on a different clock than the frames would be off by however long the run has
+     * been going - and unreadable in a test that drives frames with its own numbers.
+     */
+    private var lastNowMs = 0L
 
     /**
      * A gap between frames longer than this is the world being away, not a slow frame.
@@ -740,6 +777,19 @@ class FlowRunner(
      * no call site can hand him a step id or a file name, and whether the event is blamed is a
      * property of the reason rather than something each caller has to remember.
      */
+    /**
+     * Ends the run cleanly: the same stop, with no failure written and nothing benched.
+     *
+     * The distinction is the whole reason this exists. abort() is for a run that went wrong - it notes the
+     * failure against the event, and enough of those bench a row that worked. An empty screen, or a budget
+     * spent between events, is not the event failing: it is the app finishing what it was asked to do, and
+     * the row must be left alone.
+     */
+    private fun endRun(why: StopWhy) {
+        log("خلص التشغيل: ${why.line()}")
+        stopNow(why.line())
+    }
+
     private fun abort(why: StopWhy) {
         abort(why.line(), why.blamesTheEvent)
     }
@@ -965,6 +1015,13 @@ class FlowRunner(
     }
 
     private fun nextEvent() {
+        // The budget is checked here, between two events, and never inside one: a run that stopped in the
+        // middle of a step leaves a stage half-played, and the game holds that stage and refuses the next
+        // entry. This is the checkpoint the whole rule is about.
+        if (runStartedAt > 0L && lastNowMs - runStartedAt > runBudgetMs()) {
+            endRun(StopWhy.RUN_BUDGET_DONE)
+            return
+        }
         val member = pending.poll()
         if (member != null) {
             eventQueue.played(member)
@@ -1077,6 +1134,9 @@ class FlowRunner(
     /** Tells the caller where the run is, once, whenever the step index is committed. */
     private fun notePosition() {
         val ev = current ?: return
+        // Progress, for the idle exit: a step that was committed is the only thing that says the run is
+        // getting anywhere. A frame that keeps arriving is not progress - the empty screen sends frames.
+        lastProgressAt = lastNowMs
         val index = stepIndex
         onPosition?.invoke(ev.id, ev.name, index, ev.steps.size, ev.steps.getOrNull(index)?.id.orEmpty())
     }
@@ -1267,6 +1327,7 @@ class FlowRunner(
     ) {
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
+        lastNowMs = nowMs
         stopFn = stop
         // How long the world was away between the last frame and this one. Measured at arrival, before
         // any decision, so a wait inside one phase is not read as a late frame later.
@@ -1288,10 +1349,14 @@ class FlowRunner(
         }
         if (runStartedAt == 0L) runStartedAt = nowMs
         // Watchdog: a run has a ceiling, so a stuck screen can never become an all-night session.
+        // Two clocks, and they answer different questions. The ceiling is the pathological case and it
+        // says so; the budget is the app's own time for the work in hand and it stops at a boundary, not
+        // in the middle of a step. Both are checked here, between frames, never inside one.
         if (nowMs - runStartedAt > maxRunMs) {
             abort(StopWhy.RUN_TOO_LONG)
             return
         }
+
         // Fail safe: an unconfirmed account is never acted on. Stopping costs a run; acting on the
         // wrong account costs him real progress on five of them.
         if (!accountConfirmed) {
@@ -1366,6 +1431,13 @@ class FlowRunner(
                 return
             }
             Phase.RESCAN -> {
+                // Nothing to play, and nothing has progressed: end the run instead of rescanning an empty
+                // screen until the hard ceiling. This is a clean finish - endRun writes no failure and
+                // benches nothing - because an empty screen is not a broken event.
+                if (lastProgressAt > 0L && nowMs - lastProgressAt >= maxIdleMs) {
+                    endRun(StopWhy.NOTHING_ON_SCREEN)
+                    return
+                }
                 if (nowMs - lastScanAt >= idleRescanMs) {
                     phase = Phase.DISCOVER
                 } else {

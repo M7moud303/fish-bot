@@ -40,6 +40,21 @@ enum class StopWhy(
     ACCOUNT_UNCONFIRMED("الحساب مش متأكد", "أكّد الحساب من صفحة الحسابات", false),
     SERVICE_OFF("الخدمة مش شغالة", "شغّل خدمة الوصول من إعدادات النظام", false),
     RUN_TOO_LONG("التشغيل قعد أطول من اللازم", "جرّب الحدث لوحده", false),
+    /**
+     * Nothing to play, and nothing has moved for a minute and a half.
+     *
+     * The run used to keep rescanning an empty screen until the ten-minute ceiling, five matches a second
+     * with the phone awake, and then stop with the hard-ceiling sentence - advice for a mistake he did not
+     * make. This is the honest end: the screen held nothing of his, and it said so.
+     */
+    NOTHING_ON_SCREEN("مفيش حاجة على الشاشة", "افتح قايمة الأحداث لو المفروض يكون فيه حاجة", false),
+    /**
+     * The run's time for the work it had is spent, and it stopped between two events.
+     *
+     * Not the hard ceiling: this is the app's own budget running out with the queue still holding events,
+     * and it stops at a boundary rather than in the middle of a step, so no stage is left half-played.
+     */
+    RUN_BUDGET_DONE("وقت التشغيل خلص", "شغّله تاني لو لسه فاضل حاجة", false),
     TOO_MANY_TAPS("عدد الدوسات في الدقيقة عدّى الحد", "سيب اللعبة تهدى لحظة وجرّب تاني", false),
     POPUP_IN_THE_WAY("نافذة قافلة الشاشة", "اقفل النافذة بإيدك مرة واحدة", false),
     TICKETS("زرار ممنوع", "الزرار ده البوت مش بيدوسه — دوس بإيدك لو محتاجه", false),
