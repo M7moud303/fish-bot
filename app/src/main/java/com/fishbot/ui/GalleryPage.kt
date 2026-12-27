@@ -182,8 +182,8 @@ class GalleryPage(private val host: PageHost) :
         // the inset is NOT added again here: it was, and the strip, that 12dp and the band were all
         // measured into the same space, which is the empty band above «النهاردة» in the render. The
         // page adds only what is left of the band's bar and the room for the resting name.
-        val topSpace = ((com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP -
-            com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP) * d).toInt()
+        val topSpace = ((com.fishbot.ui.PageBands.CONTENT_TOP_DP -
+            com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP) * d).toInt().coerceAtLeast(0)
         // The grid runs down to the bottom fog and the pill, with the pill's own height kept clear.
         val bottomSpace = ((56 + 14) * d).toInt()
         gridScroll?.setPadding(0, topSpace, 0, bottomSpace)

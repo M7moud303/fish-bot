@@ -254,7 +254,7 @@ class HomeActivity : Activity(), PageHost {
         PageGlass.install(scroll)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(com.fishbot.ui.PageBands.TOP_DP + 8), dp(18), dp(96))
+            setPadding(dp(18), dp(10), dp(18), dp(96))
         }
         scroll.addView(root)
         val newDeck = PageDeck(this)
@@ -2552,10 +2552,11 @@ class HomeActivity : Activity(), PageHost {
             // above it is not a hole in the page.
             setPadding(
                 dp(18),
-                // Under the band: the title lives in it and the band is 96dp of real blur, so the
-                // first row starts below the band's own edge instead of under a floating word.
+                // The rows run up under the fog: a band over nothing is a band over black, and that
+                // is the frame he circled. The list starts 8dp under the strip, so the ramp has the
+                // page to darken from the very top and the name sits on the rows, inside the fog.
                 com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) +
-                    dp(com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP),
+                    dp(com.fishbot.ui.PageBands.CONTENT_TOP_DP),
                 // Room under the last row for the pill and the fog it stands in.
                 dp(18), dp(200)
             )
@@ -2624,6 +2625,13 @@ class HomeActivity : Activity(), PageHost {
             ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
         }
         wrap.addView(button)
+        // The fog the control stands in: the top fog's mirror, and added before the control so the
+        // pill stands in it crisp. A band on the door would paint over the pill - the door adds its
+        // bands after the page - and the control would be the one thing in the fog that is dark.
+        holder.addView(com.fishbot.ui.PageBands.footFog(this), android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            dp(com.fishbot.ui.PageBands.FOOT_DP)
+        ).apply { gravity = android.view.Gravity.BOTTOM })
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
         // rather than as the page's own action.
@@ -2631,8 +2639,8 @@ class HomeActivity : Activity(), PageHost {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = android.view.Gravity.BOTTOM
-            // On the fog, not floating in the list: the fog is the last 20dp and the pill comes down
-            // to its own 12dp of air, so its foot sits in the fog instead of above it.
+            // On the fog, not floating in the list: the fog is the last 88dp and the pill comes down
+            // to its own 12dp of air, so it stands in the fog instead of above it.
             bottomMargin = dp(12)
         })
         return holder

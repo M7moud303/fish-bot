@@ -66,10 +66,9 @@ class EventDetailPage(
             // used to run under both, and the pill sat on top of it.
             setPadding(
                 dp(18),
-                // Below the band's edge: the strip plus the 48dp bar plus 8dp, the same number the
-                // events page uses. It used to be a flat 96 + 16 with the strip folded in, which
-                // only worked while the band was tall.
-                FloatingBack.statusBarInset(activity) + dp(PageBands.TOP_DP + PageBands.TITLE_SPACE_DP),
+                // The same 8dp under the strip the events page uses: the rows run up under the
+                // fog, so the ramp has the page to darken and the name sits on them, inside it.
+                FloatingBack.statusBarInset(activity) + dp(PageBands.CONTENT_TOP_DP),
                 dp(18),
                 dp(PageBands.BOTTOM_DP + PILL_DP + PILL_GAP_DP + 20)
             )

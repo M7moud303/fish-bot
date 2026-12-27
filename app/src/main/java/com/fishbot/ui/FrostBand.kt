@@ -318,20 +318,20 @@ object PageBands {
      * pages' own fog had before any band existed - «زي اول واحد، قصير على الطرفين».
      */
     /**
-     * The top fog's shape: a short dense core at the edge, then a long ramp under it.
+     * The top fog's height: 88dp below the strip, one ramp from its top edge to its clear end.
      *
-     * «آخر التدريج عند اول زرار الرجوع»: the fog ends where the way back begins - its own top
-     * margin, 2dp below the status strip - and there is no fog below that at all. So the height is
-     * the button's, not a number: the strip, then 2dp, and the ramp is those 2dp.
-     *
-     * The height has moved six times now - 96, 48, 46, 24, 56, 36 - and every one of them was a
-     * guess at where the fog should stop. This one is not a guess: it stops at the button.
+     * It was 2dp - the distance to the back button's top - and a 2dp gradient is not a fog, it is a
+     * line. On the frame he circled there was no band to point at - «فين الضباب المتدرج» - so the
+     * name had nothing to sit in and the climb into it could not be seen. The fog has to be tall enough to
+     * hold a 26sp name and to graduate over that height, and the only rule that can decide its size
+     * is that one. 88dp is three name-lines: the name centred in it, and a ramp below the name that
+     * is still visible on the way down.
      */
     const val TOP_CORE_DP = 0
-    const val TOP_RAMP_DP = 2
+    const val TOP_RAMP_DP = 88
 
-    /** How far the fog reaches below the strip: the button's own top margin. */
-    const val TOP_DP = TOP_RAMP_DP
+    /** How far the fog reaches below the strip: the whole of it is the ramp. */
+    const val TOP_DP = TOP_CORE_DP + TOP_RAMP_DP
 
     /**
      * The bottom fog's own darkness, which is not the top's.
@@ -347,13 +347,14 @@ object PageBands {
      * The top fog's own darkness.
      *
      * 30% over a near-black page is a ramp nobody can see - «لا تدريج» - because the difference
-     * between 30% black and the page's own black is a few points at most. The distance is fixed by
-     * where the fog has to end (the button's top), so the only thing that can make the graduation
-     * read is a stronger start: 60% at the very edge, nothing at the button.
+     * between 30% black and the page's own black is a few points at most. The fog now has height,
+     * and it needs a start strong enough to be pointed at: 70% at the very edge, nothing at 88dp.
+     * What is under the ramp is the page - the rows run up into it - so the graduation is read off
+     * the rows darkening, not off the scrim's own colour.
      */
-    const val TOP_SCRIM = 0x99000000.toInt()
+    const val TOP_SCRIM = 0xB3000000.toInt()
 
-    /** The ramp: the fog's own last 2dp, which is all the room there is before the button. */
+    /** The ramp is the whole fog: there is no dense part and no tail. */
     const val TOP_TAIL_DP = TOP_RAMP_DP
 
     /**
@@ -364,18 +365,47 @@ object PageBands {
      * gradient with no body and no blur: what he asked for is the shape and the proportion, not a
      * second glass surface at the bottom.
      */
-    const val BOTTOM_CORE_DP = TOP_CORE_DP
-    const val BOTTOM_RAMP_DP = TOP_RAMP_DP
+    const val BOTTOM_CORE_DP = 0
+    const val BOTTOM_RAMP_DP = 2
     const val BOTTOM_DP = BOTTOM_CORE_DP + BOTTOM_RAMP_DP
 
     /**
-     * The room a page leaves under the bar for the resting name.
+     * The fog a page's own control stands in: the top fog's mirror, at the bottom of the page.
      *
-     * A 48dp bar cannot hold a 26sp title, so at rest the name lives in the page, just under the bar,
-     * and climbs onto the bar as the list moves - the large-title pattern. The page's first row
-     * starts below the name, not under it: 34dp of name, 8dp of air on each side of it.
+     * Built by the page and added under the control, not by the door. The door adds its bands after
+     * the page, so a band there paints over the pill - the control would stand UNDER the fog instead
+     * of in it, which is the opposite of «و حواليه ضباب». Same shape as the top one and the same
+     * height, so the two edges are one object; heavier at the edge, for the reason the bottom band
+     * has always been: this darkness sits over rows that are already near-black.
      */
-    const val TITLE_SPACE_DP = 42
+    const val FOOT_DP = 88
+    const val FOOT_SCRIM = 0xCC000000.toInt()
+
+    fun footFog(context: Context): View = View(context).apply {
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x00000000, FOOT_SCRIM)
+        )
+        isClickable = false
+        isFocusable = false
+    }
+
+    /**
+     * The name's own line, in dp: what the fog is measured against to centre the name in it.
+     *
+     * 26sp of DEFAULT_BOLD sets about 30dp tall with the font's padding off; 34dp is that line with
+     * a little air, and it is the box the name is drawn in, so its centre is the fog's centre.
+     */
+    const val TITLE_LINE_DP = 34
+
+    /**
+     * Where a page's first row starts, under the strip.
+     *
+     * It used to start below the band, which is why no fog was ever visible: a band over nothing is
+     * a band over black. The rows now run up under the fog, so the ramp has the page to darken and
+     * the fog can be seen - and the name sits over the rows, inside it, the way he drew it.
+     */
+    const val CONTENT_TOP_DP = 8
 
     /** The band's darkness at its peak, when the page has not asked for none. */
     const val SCRIM = 0x4D000000
@@ -440,9 +470,12 @@ object PageBands {
      * starts in the page and climbs onto the bar as the list moves, which is what he described. It
      * sits 8dp under the band's edge at rest.
      */
-    fun restTopPx(context: Context): Int =
-        ((TOP_DP + 6) * context.resources.displayMetrics.density).toInt() +
-            FloatingBack.statusBarInset(context)
+    fun restTopPx(context: Context): Int {
+        val d = context.resources.displayMetrics.density
+        // Centred in the fog: half the fog above the name and half below it. It used to sit below
+        // the band, in the page, which is what put it on top of the first row with nothing behind it.
+        return FloatingBack.statusBarInset(context) + (((TOP_DP - TITLE_LINE_DP) / 2f) * d).toInt()
+    }
 
     /**
      * Where it sits once the list has moved: at the top of the usable bar.
@@ -452,8 +485,7 @@ object PageBands {
      * and that centring is deliberate, not an oversight to be "fixed" to 24 later - so its centre is
      * 24dp down and the 18sp name is centred on it at 13dp.
      */
-    fun pinnedTopPx(context: Context): Int =
-        FloatingBack.statusBarInset(context) + (13 * context.resources.displayMetrics.density).toInt()
+    fun pinnedTopPx(context: Context): Int = FloatingBack.statusBarInset(context)
 
     /**
      * The title that collapses into the bar.

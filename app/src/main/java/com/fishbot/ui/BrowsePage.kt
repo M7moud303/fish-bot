@@ -85,13 +85,14 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val scroll = ScrollView(context)
         root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // Under the band when the window wears one: the name is on the bar, and the page's first
-            // line starts below the band's edge. The scroll's own inset already covers the status
-            // bar, so the band's height is taken off it rather than added to it.
+            // Under the fog when the window wears one: the page's first line starts inside the
+            // band, so the ramp has the page under it and the fog can be seen. The scroll's own
+            // inset already covers the status bar, so the band's height is taken off it rather than
+            // added to it.
             // EdgeToEdge has already padded this page by the status strip plus its own 12dp, so
             // the inset is not taken off here - it was, and the strip ended up counted twice.
             val top = if (bandTitle != null) {
-                (dp(com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP -
+                (dp(com.fishbot.ui.PageBands.CONTENT_TOP_DP -
                     com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP)).coerceAtLeast(dp(28))
             } else dp(28)
             setPadding(dp(16), top, dp(16), dp(40))
@@ -144,10 +145,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // The bubble floats over the bottom of the screen, so a page never ends under it.
         // The column starts below the floating back circle, so the first line of the page is
         // never under it.
-        // The column's top comes from the same three numbers attach() uses, so the two cannot drift
-        // apart: the bar, the room for the resting name, less the 12dp EdgeToEdge already added.
-        val topPad = dp(com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP -
-            com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP)
+        // The column's top comes from the same number attach() uses, so the two cannot drift apart:
+        // where the fog wants the first row, less the 12dp EdgeToEdge has already added, and never
+        // so high that the first line runs under the way back.
+        val topPad = dp(com.fishbot.ui.PageBands.CONTENT_TOP_DP -
+            com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP).coerceAtLeast(dp(28))
         root.setPadding(dp(16), topPad, dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
         // A visible way back on the page itself. The pull on the window's chrome is the other way,
         // and a gesture is never the
