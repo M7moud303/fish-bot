@@ -5,11 +5,13 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.fishbot.store.AccountStore
 import com.fishbot.store.EventRows
+import com.fishbot.store.EventStore
 import com.fishbot.store.SharedStore
 import com.fishbot.store.StepLibrary
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -49,12 +51,18 @@ class StepLibraryRepairTest {
         StepLibrary.invalidate(context)
     }
 
-    /** A picture with detail in it: a flat one hashes to zero and is never shared. */
+    /**
+     * A picture with detail in it: a flat one hashes to zero and is never shared.
+     *
+     * The block size changes with the phase as well as the parity, because parity alone only gives
+     * two patterns - and two patterns that differ by an even phase would hash the same.
+     */
     private fun picture(file: File, phase: Int): File {
+        val block = if (phase % 2 == 0) 5 else 4
         val bitmap = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)
         for (y in 0 until 40) {
             for (x in 0 until 40) {
-                val on = ((x / 5) + (y / 5) + phase) % 2 == 0
+                val on = ((x / block) + (y / block) + phase) % 2 == 0
                 bitmap.setPixel(x, y, if (on) 0xFFFFFFFF.toInt() else 0xFF202020.toInt())
             }
         }
@@ -87,6 +95,20 @@ class StepLibraryRepairTest {
         row("acc2", "rowB", "الصيد بالرمح", shared)
         StepLibrary.migrate(context)
         return shared
+    }
+
+    /** A row in the shared folder, which is where a taught row actually lives. */
+    private fun sharedRow(id: String, name: String, image: File) {
+        val dir = SharedStore.windowDir(context).apply { mkdirs() }
+        val step = JSONObject().put("id", "step-a").put("image", image.absolutePath).put("action", "tap")
+        File(dir, "$id.json").writeText(
+            JSONObject()
+                .put("id", id)
+                .put("name", name)
+                .put("path", JSONArray().put(step))
+                .put("play", JSONArray())
+                .toString(2)
+        )
     }
 
     private fun rowStep(rowId: String, account: String = "acc1"): JSONObject {
@@ -160,5 +182,65 @@ class StepLibraryRepairTest {
         assertTrue("the row did not take its own copy of the picture",
             File(stepAfter.getString("image")).isFile)
         assertTrue("the library grew for a step that borrows nothing", StepLibrary.all(context).size <= 1)
+    }
+
+    /**
+     * The one call the card makes for «حدّثها في كل الصفوف»: correct the entry, then take every row
+     * that was benched for that picture off the bench - and leave the rows that borrowed a different
+     * entry exactly where they were.
+     */
+    @Test
+    fun repairingASharedStepTakesEveryRowThatUsesItOffTheBench() {
+        val door = picture(File(SharedStore.imagesDir(context), "door.png"), 0)
+        val rod = picture(File(SharedStore.imagesDir(context), "rod.png"), 2)
+        sharedRow("rowA", "الصيد العادي", door)
+        sharedRow("rowB", "الصيد بالرمح", door)
+        sharedRow("rowC", "صيد تاني", rod)
+        sharedRow("rowD", "صيد تالت", rod)
+        StepLibrary.migrate(context)
+
+        val entries = StepLibrary.all(context)
+        assertEquals(2, entries.size)
+        val doorHash = StepLibrary.hashOf(door.absolutePath)
+        val doorEntry = entries.first { it.hash == doorHash }
+        val rodEntry = entries.first { it.id != doorEntry.id }
+        val doorRef = doorEntry.id
+        val rodRef = rodEntry.id
+        val rodImage = rodEntry.image
+        assertNotEquals(doorRef, rodRef)
+        assertEquals("the pass did not learn the shared step", 2, doorEntry.uses)
+
+        for (row in listOf("rowA", "rowB", "rowC", "rowD")) {
+            repeat(3) { EventStore.noteFailure(context, row, "الخطوة مش ظهرت") }
+            assertTrue("$row is not benched, so the fixture proves nothing", EventStore.isBenched(context, row))
+        }
+
+        val corrected = picture(File(context.cacheDir, "corrected.png"), 1)
+        assertTrue(EventStore.repairSharedStep(context, doorRef, corrected))
+
+        assertFalse("the row that shares the repaired step is still benched", EventStore.isBenched(context, "rowA"))
+        assertFalse("the other row that shares it is still benched", EventStore.isBenched(context, "rowB"))
+        assertEquals(0, EventStore.consecutiveFailures(context, "rowA"))
+        assertEquals(0, EventStore.consecutiveFailures(context, "rowB"))
+        assertTrue("a row that borrowed a different entry was taken off the bench too",
+            EventStore.isBenched(context, "rowC"))
+        assertTrue(EventStore.isBenched(context, "rowD"))
+        assertEquals("the other entry's picture was touched", rodImage,
+            StepLibrary.all(context).first { it.id == rodRef }.image)
+    }
+
+    /** «الصف ده بس»: this row takes its own picture and stops borrowing. */
+    @Test
+    fun aRowOnlyCorrectionDropsTheBorrowAndLeavesTheEntryAlone() {
+        twoRowsSharingOneStep()
+        val entry = StepLibrary.all(context).single()
+        val corrected = picture(File(context.cacheDir, "corrected3.png"), 1)
+
+        assertTrue(EventRows.acceptCandidate(context, "rowA", "step-a", corrected, "acc1", keepBorrow = false))
+
+        assertEquals("the row is still borrowing", "", rowStep("rowA").optString("ref"))
+        assertTrue("the row did not take its own copy", File(rowStep("rowA").getString("image")).isFile)
+        assertEquals("the shared entry was repaired for everyone instead of this row only",
+            entry.image, StepLibrary.all(context).single().image)
     }
 }

@@ -214,6 +214,34 @@ object EventStore {
         }
     }
 
+    /**
+     * Corrects a shared step and takes every row that uses it off the bench.
+     *
+     * One call, so the page can show the card and act on one answer without knowing how the library,
+     * the rows and the bench fit together. The entry keeps its id (StepLibrary.repair), so every row
+     * that borrows it resolves the corrected picture; each of those rows then has its failure streak
+     * cleared, because the reason it was benched was the picture that has just been replaced. A row
+     * that borrows a different entry is left exactly as it was.
+     *
+     * Returns true only when the entry was actually repaired.
+     */
+    fun repairSharedStep(context: Context, ref: String, picture: java.io.File?): Boolean {
+        if (ref.isBlank()) return false
+        val repaired = StepLibrary.repair(context, ref, picture) ?: return false
+        var cleared = 0
+        for (row in EventRows.list(context)) {
+            val carries = (row.path + row.play).any { it.ref == ref }
+            if (!carries) continue
+            clearBench(context, row.id)
+            cleared++
+        }
+        SafetyLog.write(
+            context,
+            "shared step ${repaired.id} repaired to rev ${repaired.rev}; $cleared row(s) taken off the bench"
+        )
+        return true
+    }
+
     /** Remembers where a step's control was last found, so a later run can look there first. */
     fun noteAnchor(context: Context, eventId: String, stepId: String, x: Float, y: Float) {
         update(context, eventId) { json ->

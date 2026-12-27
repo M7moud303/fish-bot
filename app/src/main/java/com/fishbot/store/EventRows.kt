@@ -472,13 +472,20 @@ object EventRows {
      * It is all or nothing. The picture is written to a temporary file first and moved into place
      * only after the row file has taken the change, so a failure partway leaves the row with the
      * picture it had rather than a step pointing at a picture that is not there.
+     *
+     * [keepBorrow] is the one decision the card puts in front of him. True (the default) corrects
+     * the shared entry, so every row that borrows it is fixed at once; false corrects this row only
+     * and drops the borrow, which is the path a step with no ref takes anyway. The flag exists so
+     * that "this row only" is something the caller says on purpose instead of something that
+     * happens because a step had no ref.
      */
     fun acceptCandidate(
         context: Context,
         rowId: String,
         stepId: String,
         candidate: File,
-        accountId: String = AccountStore.active(context)
+        accountId: String = AccountStore.active(context),
+        keepBorrow: Boolean = true
     ): Boolean {
         if (!candidate.isFile || candidate.length() == 0L) return false
         val file = rowFile(context, rowId, accountId)
@@ -509,7 +516,7 @@ object EventRows {
         // one repair instead of one per event. Dropping the borrow here would fix this row and
         // leave every other row that shares the step matching the old picture.
         val borrowed = json.optJSONArray(kind)?.optJSONObject(index)?.optString("ref").orEmpty()
-        if (borrowed.isNotBlank() && StepLibrary.get(context, borrowed) != null) {
+        if (keepBorrow && borrowed.isNotBlank() && StepLibrary.get(context, borrowed) != null) {
             val repaired = StepLibrary.repair(context, borrowed, candidate) ?: return false
             return change(context, rowId, accountId, create = false) { doc ->
                 val array = doc.optJSONArray(kind) ?: return@change
