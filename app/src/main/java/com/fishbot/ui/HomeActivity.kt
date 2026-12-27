@@ -1795,7 +1795,11 @@ class HomeActivity : Activity(), PageHost {
             com.fishbot.ui.FloatingBack.statusBarInset(this) +
                 ((com.fishbot.ui.PageBands.TOP_CORE_DP + com.fishbot.ui.PageBands.TOP_RAMP_DP) * d0).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
-        if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
+        // The bottom fog takes its own, heavier darkness: the shape is the top's, mirrored, but the
+        // top's 30% sits over a blur and this one sits over rows that are already near-black.
+        val footScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
+        else com.fishbot.ui.PageBands.BOTTOM_SCRIM
+        if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, footScrim).apply {
             source = scrollUnder
             live = backdrop
             elevation = 0f

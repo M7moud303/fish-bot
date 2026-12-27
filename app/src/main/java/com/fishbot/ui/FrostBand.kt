@@ -306,17 +306,26 @@ object PageBands {
     /**
      * The top fog's shape: a short dense core at the edge, then a long ramp under it.
      *
-     * «قصره كمان اكتر و خلي التدريج اكبر»: he wants less bar and a wider spread, and the number has
-     * already moved three times - 96, 48, 46, 24 - because it was one height trying to be two
-     * things. So it is two numbers now: 16dp of dense fog at the top edge, then 40dp of ramp that
-     * fades to nothing. The whole thing ends at 56dp, around where the chevron sits, and it can be
-     * tuned by moving either number without re-cutting the geometry.
+     * «قصره كمان اكتر و خلي التدريج اكبر»: he wants less bar and a wider spread, and the height has
+     * moved five times - 96, 48, 46, 24, 56 - because one number was trying to be two things. So it
+     * is two: 12dp of dense fog at the top edge, then 24dp of ramp that fades to nothing - 36dp in
+     * all, about two thirds of the 56 it was, at the same core-to-ramp proportion.
      */
-    const val TOP_CORE_DP = 16
-    const val TOP_RAMP_DP = 40
+    const val TOP_CORE_DP = 12
+    const val TOP_RAMP_DP = 24
 
     /** The dense part's height: the one number a page needs to clear the fog's edge. */
     const val TOP_DP = TOP_CORE_DP
+
+    /**
+     * The bottom fog's own darkness, which is not the top's.
+     *
+     * The top's 30% sits over a blur - light, detailed page content - and reads. The bottom sits
+     * over rows that are already near-black, so the same 30% was invisible: he has asked for the
+     * bottom fog twice and got nothing on screen either time. The shape stays the top's, mirrored;
+     * only the alpha is heavier, because black over black needs more than black over glass.
+     */
+    const val BOTTOM_SCRIM = 0x8C000000.toInt()
 
     /** The ramp under the core: how far the fog takes to reach nothing. */
     const val TOP_TAIL_DP = TOP_RAMP_DP
@@ -368,7 +377,7 @@ object PageBands {
      * body, the same live blur of the page, the same 30% scrim, fading up into the page instead of
      * down. Short at 56dp, because what passes under it is a pill's foot and the last row.
      */
-    fun bottom(context: Context, scrim: Int = SCRIM): FrostBand = FrostBand(
+    fun bottom(context: Context, scrim: Int = BOTTOM_SCRIM): FrostBand = FrostBand(
         context,
         scrim = scrim,
         hairlineAt = 0,
