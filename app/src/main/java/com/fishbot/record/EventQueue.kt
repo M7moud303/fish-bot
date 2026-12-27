@@ -35,7 +35,10 @@ data class QueueMember(
 
 /** One look at the screen: what can be played now, and what was asked for but is not there. */
 data class QueueScan(
-    /** The events that are on screen right now, in his order, ready to be played one after another. */
+    /**
+     * The events that are on screen right now, ready to be played one after another, oldest run
+     * first - not the order he taught them in.
+     */
     val queue: List<QueueMember>,
     /** Events that are known and fine but were not on the screen this time. */
     val missing: List<String>,
@@ -117,7 +120,16 @@ class EventQueue(
             }
             if (present(member)) queue.add(member) else missing.add(member.name)
         }
-        return QueueScan(queue, missing, benched, broken, cooling)
+        // The order he taught them in is fixed, and a loop only plays the first few of it: with more
+        // events on the screen than a loop may play, the tail of a fixed order is never reached, so
+        // the same few ran in the same order every loop and the rest waited on a cooldown that
+        // someone who plays once a day never reaches. Oldest first, and never-run before that: the
+        // event that just ran carries the newest stamp, so it lands at the back by itself and every
+        // event eventually gets played. The sort is stable, so equal stamps keep his order - on a
+        // fresh install, where every stamp is zero, nothing he taught first jumps the queue.
+        // Only what will run is sorted: missing, benched and cooling are reports, not a run order.
+        val ordered = queue.sortedBy { it.lastRunAt }
+        return QueueScan(ordered, missing, benched, broken, cooling)
     }
 
     /** Records that this member was handed to the runner, so no later scan offers it again. */

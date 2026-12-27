@@ -127,4 +127,47 @@ class EventQueueTest {
         assertEquals(listOf("a"), scan.queue.map { it.id })
         assertTrue(scan.cooling.isEmpty())
     }
+
+    @Test
+    fun theEventThatRanLastGoesToTheBack() {
+        // The order is fixed at teach time and a loop plays only the first few of it, so without
+        // rotation the tail is never reached: the same events played in the same order every loop,
+        // and the cooldown never shook it for someone who plays once a day.
+        val queue = EventQueue(
+            listOf(
+                QueueMember("a", "a", "/tmp/a.png", lastRunAt = 0L),
+                QueueMember("b", "b", "/tmp/b.png", lastRunAt = 900_000L),
+                QueueMember("c", "c", "/tmp/c.png", lastRunAt = 300_000L)
+            )
+        )
+        val scan = queue.scan(present = { true })
+        assertEquals("never-run first, then the oldest", listOf("a", "c", "b"), scan.queue.map { it.id })
+    }
+
+    @Test
+    fun everyoneNeverRunKeepsTheOrderHeTaught() {
+        // A fresh install, everything taught today: every stamp is zero, and nothing he taught first
+        // may jump the queue for no reason.
+        val queue = EventQueue(listOf(member("a"), member("b"), member("c")))
+        val scan = queue.scan(present = { true })
+        assertEquals(listOf("a", "b", "c"), scan.queue.map { it.id })
+    }
+
+    @Test
+    fun onlyWhatWillRunIsReordered() {
+        // Missing, benched and broken are reports he reads, not a run order: they keep the order he
+        // taught so the lines do not shuffle between looks.
+        val queue = EventQueue(
+            listOf(
+                QueueMember("a", "a", "/tmp/a.png", lastRunAt = 900_000L),
+                QueueMember("b", "b", "/tmp/b.png", benched = true, lastRunAt = 0L),
+                member("c"),
+                member("d")
+            )
+        )
+        val scan = queue.scan(present = { it.id == "a" || it.id == "c" })
+        assertEquals(listOf("c", "a"), scan.queue.map { it.id })
+        assertEquals(listOf("b"), scan.benched)
+        assertEquals(listOf("d"), scan.missing)
+    }
 }
