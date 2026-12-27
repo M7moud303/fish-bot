@@ -1594,6 +1594,24 @@ class FlowRunner(
                     // art moved a little or the screen is somewhere else entirely. The number was
                     // already computed for the probe; it just was not written down.
                     val best = near?.score?.toString()?.take(4) ?: "—"
+                    // The gate refused because the screen holds two of this picture, and the probe
+                    // above is refused for the same reason - so "no score" here means "two of them",
+                    // not "nothing". Said in the same sentence he already reads, not left for the
+                    // ledger: a refusal that only exists in a field is a refusal he cannot act on.
+                    if (TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL) {
+                        log("${step.id}: فيه نسختين من الصورة على الشاشة — مش عارف أنهي واحدة هي — مش هدوس")
+                        status = "${event.name} • ${step.id} (الصورة مكررة · مش عارف أنهي واحدة)"
+                        stepRetries++
+                        if (stepRetries > MAX_STEP_RETRIES) {
+                            // The same verdict the retry path reaches: the step was not matched with
+                            // confidence. The reason is in the line above, which is where he reads it.
+                            failEvent(StopWhy.STEP_NOT_MATCHED)
+                            return
+                        }
+                        stepStartedAt = nowMs
+                        stepFrames = 0
+                        return
+                    }
                     log("مش لاقي ${step.id} (أحسن $best) — محاولة ${stepRetries + 1}")
                     // And on the page, not only in the file. A stop that is only in log.txt is the
                     // defect that was fixed on the page hours ago; this is the same door, and the
