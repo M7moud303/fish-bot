@@ -416,32 +416,6 @@ object ScreenDiff {
     }
 
     /**
-     * Is the screen different enough from the last one scanned that the same search could answer
-     * differently?
-     *
-     * The rescan runs every fifteen seconds over every taught event, and its answer is a pure function of
-     * the frame and the pictures: an identical frame gets an identical answer. So the frames are compared
-     * first, on the same 24x48 sample the dead-tap check uses, and a screen whose worst cell has not moved
-     * beyond the noise floor is not searched at all. A button appearing in the game moves a cell far beyond
-     * that floor, so the scan still runs whenever anything actually happened.
-     *
-     * A null or differently sized [before] is not evidence of a quiet screen: it means there is nothing to
-     * compare with, and the scan runs.
-     */
-    fun scanNeeded(before: IntArray?, now: IntArray, floor: Int): Boolean {
-        if (before == null || before.size != now.size || now.isEmpty()) return true
-        for (i in now.indices) {
-            val p = now[i]
-            val q = before[i]
-            val d = kotlin.math.abs((p shr 16 and 0xFF) - (q shr 16 and 0xFF)) +
-                kotlin.math.abs((p shr 8 and 0xFF) - (q shr 8 and 0xFF)) +
-                kotlin.math.abs((p and 0xFF) - (q and 0xFF))
-            if (d > floor) return true
-        }
-        return false
-    }
-
-    /**
      * What the press did, from the change the tap check already measured.
      *
      * [Result.changed] and [changedInBox] are both already computed on every matched frame - this only
@@ -465,7 +439,7 @@ object ScreenDiff {
 }
 
 /** What a press did to the screen, in the three shapes the runner can act on. */
-internal enum class PressOutcome {
+enum class PressOutcome {
     /** The change was where the press was: it landed. */
     LANDED,
 

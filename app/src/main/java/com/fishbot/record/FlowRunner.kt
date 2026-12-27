@@ -1299,7 +1299,10 @@ class FlowRunner(
                     score = match.score,
                     centreX = match.x + match.width / 2,
                     centreY = match.y + match.height / 2,
-                    scale = match.templateScale,
+                    // Thousandths of the template's scale: two looks that found the same control at
+                    // the same size agree exactly, and 0.75 against 0.8 are different placements rather
+                    // than the same one twice.
+                    scale = (match.templateScale * 1000f).toInt(),
                     atMs = nowMs
                 )
                 val settle = MatchThreshold.settlePx(screen.width)
@@ -1513,9 +1516,15 @@ class FlowRunner(
                             // the tree carries no text, so "no popup" can only be proven when the tree is
                             // usable at all. Unproven goes to the reason that does not blame the event,
                             // because benching a good row is the worse mistake.
+                            // The runner reads the tree it already reads for popups, and nothing more:
+                            // there is no interface between this and the capture service for "is a
+                            // purchase up", and widening a private method to make one would be a
+                            // dependency invented for one line. On this game the tree carries no text at
+                            // all, so the honest answer is usually "unknown" - and unknown is written as
+                            // unknown rather than guessed at.
                             val popup = when {
                                 !treeUsable() -> "unknown"
-                                purchaseOnScreen() -> "yes"
+                                PopupGate.purchaseOffered(com.fishbot.capture.TreeSnapshot.nodes) -> "yes"
                                 else -> "no"
                             }
                             val share = diff.changed.toFloat() / diff.cells.coerceAtLeast(1).toFloat()
