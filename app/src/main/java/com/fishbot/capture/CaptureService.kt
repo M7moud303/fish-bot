@@ -364,6 +364,23 @@ class CaptureService : Service() {
     private var flowScreenWidth = 0
     private var autopilotSeenGeneration = -1
 
+    /**
+     * Starts the play clock, once per run.
+     *
+     * Called where a run actually begins - the two places a runner is built - and never on the frames
+     * that keep it going: the tap gate flag these sit beside is set on every frame, and a stamp reset
+     * every frame would count no minutes at all. PlayBudget owns the stamp and zeroes it on the count,
+     * which is what stops a session that ends through two doors counting twice.
+     */
+    private fun armRunClock() {
+        PlayBudget.armRun(SystemClock.elapsedRealtime())
+    }
+
+    /** Adds this run's time to today. Safe to call from every door a session can end through. */
+    private fun countRunMinutes() {
+        PlayBudget.countRun(this, SystemClock.elapsedRealtime())
+    }
+
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
     private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     private val timeFormat = SimpleDateFormat("HH-mm-ss-SSS", Locale.US)
@@ -609,6 +626,7 @@ class CaptureService : Service() {
      */
     fun abortRun(reason: String) {
         TapGate.close(reason)
+        countRunMinutes()
         autopilotEnabled = false
         autopilotGeneration++
         flowRunner = null
@@ -941,6 +959,7 @@ class CaptureService : Service() {
             val monitor = FlowPrefs.monitorOnly(this)
             TapGate.monitorOnly = monitor
             TapGate.runActive = true
+            armRunClock()
             // What day it is, read once at the start of the run: some of what the game does depends
             // on the date, and the whole run should agree on which day it is playing.
             log("flow: ${TodaySource.refresh(this).today.line}")
@@ -1144,6 +1163,7 @@ class CaptureService : Service() {
             // so an armed session there would run the whole autopilot flow during a teach.
             if (ModeRun.handStarted) autopilotEnabled = true
             TapGate.runActive = true
+            armRunClock()
             runner = buildModeRunner(pathEvent) { afterPath(id) }
             modeRunner = runner
             ModeRun.report("رايح $title")
@@ -1242,6 +1262,7 @@ class CaptureService : Service() {
     }
 
     private fun endMode() {
+        countRunMinutes()
         modeRunner = null
         modeId = null
         TapGate.runActive = false
@@ -1310,6 +1331,7 @@ class CaptureService : Service() {
         scratchFull = null
         scratchCropped?.recycle()
         scratchCropped = null
+        countRunMinutes()
         SessionStats.endSession(this)
         paused = false
         snapshotRequest = false

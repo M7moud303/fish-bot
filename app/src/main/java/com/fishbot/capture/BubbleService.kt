@@ -76,6 +76,17 @@ class BubbleService : Service() {
 
     private var expanded = false
 
+    /**
+     * The visibility decision, with a settle period.
+     *
+     * applyVisibility runs on a 400ms tick and its inputs can flap - a foreground package that
+     * alternates, a capture session that is being restarted - so a single reading used to add and
+     * remove the window 400ms apart, which is unusable whatever is causing it. The window now follows
+     * a wanted state only once it has held for a second; a value that changes and changes back inside
+     * that second moves nothing.
+     */
+    private val visibility = VisibilitySettle()
+
     /** True while an activity of this app is in front; the bubble belongs to the game, not to it. */
     @Volatile
     private var appForeground = false
@@ -160,10 +171,13 @@ class BubbleService : Service() {
             return
         }
         val wanted = !appForeground && CaptureService.running
+        if (!visibility.shouldAct(wanted, android.os.SystemClock.elapsedRealtime())) return
         if (!wanted) {
+            if (bubble != null) SafetyLog.write(this, "bubble: hidden (run=" + CaptureService.running + ")")
             removeBubble()
             if (!CaptureService.running) stopSelf()
         } else if (bubble == null) {
+            SafetyLog.write(this, "bubble: shown")
             addBubble()
         }
     }
@@ -190,6 +204,9 @@ class BubbleService : Service() {
     // ---------------------------------------------------------------- bubble
 
     private fun addBubble() {
+        // One window, whatever asks for it: a second add is a second view on the screen and only one
+        // of them is ever removed.
+        if (bubble != null) return
         // The bubble is deliberately dark, in both themes: it floats over whatever the game is
         // showing, and a light pill disappears on a light game. Its panels carry those colours
         // themselves (Surface.bubblePanel) rather than the process-wide theme flag - setting that
@@ -226,6 +243,14 @@ class BubbleService : Service() {
         try {
             wm.addView(view, p)
         } catch (e: Exception) {
+            // A refused add used to stop the service in silence. On a phone that refuses overlays
+            // during a window transition this is a loop - add refused, service stopped, the system
+            // restarts it, add refused - and it is exactly the shape of a bubble that appears and
+            // disappears. It is written down now, with the exception, so the log settles it.
+            SafetyLog.write(
+                this,
+                "bubble: add refused: ${e.javaClass.simpleName}: ${e.message}"
+            )
             stopSelf()
             return
         }
@@ -250,6 +275,9 @@ class BubbleService : Service() {
      */
     private fun applyForeground(pkg: String) {
         val view = bubble ?: return
+        // Nothing reported is not the same as "he left": an empty package means the accessibility
+        // service has not said where he is, and acting on it hid the bubble for no reason.
+        if (pkg.isBlank()) return
         val ours = pkg == packageName || pkg.startsWith("$packageName.")
         if (ours && expanded) collapsePanel()
         view.visibility = if (ours) View.GONE else View.VISIBLE
@@ -959,4 +987,37 @@ internal fun keepScreenOnFlags(flags: Int, want: Boolean): Int = if (want) {
     flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 } else {
     flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
+}
+
+/**
+ * When a visibility decision may be acted on.
+ *
+ * The window used to follow every reading, and its inputs are read on a 400ms tick: a foreground
+ * package that alternates between our app and another, or a capture session being restarted, added and
+ * removed the bubble 400ms apart. A wanted state now has to hold for [settleMs] before the window
+ * follows it, and a value that changes and changes back inside that window moves nothing at all.
+ *
+ * Pure and time-injected, so the rule can be tested without a service or a screen.
+ */
+internal class VisibilitySettle(private val settleMs: Long = 1_000L) {
+
+    private var last = false
+    private var since = 0L
+    private var primed = false
+
+    /** True when [want] has been the wanted state for long enough to act on it now. */
+    fun shouldAct(want: Boolean, nowMs: Long): Boolean {
+        if (!primed) {
+            primed = true
+            last = want
+            since = nowMs
+            return false
+        }
+        if (want != last) {
+            last = want
+            since = nowMs
+            return false
+        }
+        return nowMs - since >= settleMs
+    }
 }

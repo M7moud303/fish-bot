@@ -24,6 +24,14 @@ data class BotConfig(
     /** Empty runs every event found on the screen; otherwise only this event id. */
     val runEvent: String = "",
     /**
+     * The cap he may set on a day's play, in minutes. 0 means no cap, and that is the default.
+     *
+     * Nothing reads it yet. It exists so his number has somewhere to go the day he wants one: the app
+     * measures how long it has played (PlayBudget) and never decides for him, so a key with no reader
+     * is the honest shape until he asks for the cap itself.
+     */
+    val dailyBudgetMinutes: Int = 0,
+    /**
      * Which face the windows wear: "auto" follows the phone, "night" and "day" force one.
      *
      * Auto is the default because he turns night and day on his phone for everything else, and an
@@ -120,6 +128,10 @@ object BotConfigLoader {
             matchThreshold = o.optDouble("matchThreshold", d.matchThreshold),
             autopilot = o.optBoolean("autopilot", d.autopilot),
             runEvent = o.optString("runEvent", d.runEvent),
+            // Validated on the way in, like every other number here: a hand-edited config cannot
+            // produce a cap of eleven hours or a negative one.
+            dailyBudgetMinutes = o.optInt("dailyBudgetMinutes", d.dailyBudgetMinutes)
+                .coerceIn(0, 600),
             theme = o.optString("theme", d.theme)
                 .takeIf { it in setOf(BotConfig.THEME_AUTO, BotConfig.THEME_NIGHT, BotConfig.THEME_DAY) }
                 ?: d.theme
