@@ -757,7 +757,9 @@ class ShotWindowTest {
                 }
             )
         }
-        listOf("صيد", "كهف", "حرب القبائل").forEachIndexed { i, n -> seedRow("list-$i", n, 4 - i) }
+        // Seeded rows, named as placeholders: a row called «صيد» reads like something the app
+        // invented about his game, and it is only a harness row.
+        listOf("حدث 1", "حدث 2", "حدث 3").forEachIndexed { i, n -> seedRow("list-$i", n, 4 - i) }
         GameProfiles.load(app)
         com.fishbot.ui.PageTransition.enabled = false
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
