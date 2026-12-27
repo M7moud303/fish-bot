@@ -224,23 +224,28 @@ class HomeActivity : Activity(), PageHost {
             android.widget.FrameLayout.LayoutParams.MATCH_PARENT
         ))
         setContentView(shell)
-        // «الشريط الي فوق الكارت»: home wears the same band every page carries - 96dp, the blurred
-        // backdrop, the gradient scrim, no hairline - with the app's name as its title and no back
-        // button, because home has nothing above it. The list scrolls under it, and the 303 card
-        // starts below it (the page's own top padding clears it).
+        // The fog at the top edge: one opaque ramp, the mirror of the bottom band, and nothing else.
+        //
+        // What was here was PageBands.top - a 96dp band with a blurred backdrop and a gradient
+        // scrim, the last survivor of the band he told us to delete. It drew OVER everything the
+        // page put there, which is why two rounds of work on the top fog changed nothing: measured
+        // on three frames, the top read the same bowl every time - 13, 11, back up to 13, then a
+        // cliff at 96dp - because that band's scrim was what we were looking at. It is gone, and the
+        // edge is the bottom band's own construction: the field's colour to black, opaque, so no
+        // layer under it can lift it back up.
         run {
             val d = resources.displayMetrics.density
-            shell.addView(com.fishbot.ui.PageBands.top(this).apply {
-                source = scroll
+            shell.addView(View(this).apply {
+                background = android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(TopScrim.EDGE, 0xFF000000.toInt())
+                )
+                isClickable = false
                 elevation = 24f * d
             }, android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
+                (TopScrim.HEIGHT_DP * d).toInt()
             ).apply { gravity = android.view.Gravity.TOP })
-            // No title in home's band: the card is what sits at the top of this page, and the band's
-            // body is only there to carry what passes under it.
-            // The bottom edge already has its own short black gradient (installBottomFog). A second
-            // one here would be two stacked surfaces over the same strip.
         }
         // The pinned card and its fog live in the deck's home slot, so they are created once the
         // page is in its window.
@@ -3970,76 +3975,29 @@ class TopScrim(context: android.content.Context) : View(context) {
         val end = bottomPx.coerceIn(0f, height.toFloat())
         if (end - start <= 1f || width <= 0) return
 
-        val h = host
-        lastFrosted = false
-
-        // One gradient, full strength on the screen's edge and nothing at its inner end.
+        // ONE ramp, and it is opaque, so nothing under it can lift it back up.
         //
-        // It was flat rects - the field, the frost, then 30% black - and flat rects end on a line.
-        // Measured on the frame at x=30: 5 at y=0 rising to 11 at y=240 and then straight to 0, so
-        // the fog was dimmest at the edge and brightest where it stopped, with a hard cut after it.
-        // That is the band he keeps rejecting, one layer down. A gradient has no end to see: 14 at
-        // the very edge, 0 by the time it reaches the card, and nothing in between that steps.
-        val span = end - start
-        val edge = android.graphics.LinearGradient(
-            0f, start, 0f, start + span,
-            intArrayOf(EDGE, EDGE and 0x00FFFFFF), null,
+        // Every version before this drew several layers here - the field, the frost, then black -
+        // and each layer's own shape showed through the others: measured, the top read 13, 11, then
+        // back up to 13 and off a cliff, which is a bowl, not a ramp. He named the rule exactly:
+        // one monotonic ramp, 13 at the edge, only ever decreasing, no rise anywhere. A single
+        // opaque gradient from the field's colour to black cannot do anything else, and it is the
+        // same construction as the bottom band, which he says reads right.
+        paint.shader = android.graphics.LinearGradient(
+            0f, start, 0f, end,
+            intArrayOf(EDGE, 0xFF000000.toInt()), null,
             android.graphics.Shader.TileMode.CLAMP
         )
+        canvas.drawRect(0f, start, width.toFloat(), end, paint)
+        paint.shader = null
 
-        // The floor first, opaque at the edge: the page capture is transparent wherever the page has
-        // no content of its own, so the frost alone leaves the sharp row showing through every gap
-        // between the blurred glyphs.
-        floorPaint.shader = edge
-        canvas.drawRect(0f, start, width.toFloat(), end, floorPaint)
-        floorPaint.shader = null
-
+        // The capture is still resolved so the band knows when a new one lands; it is not drawn.
+        // The fog is a ramp now, and a blur under an opaque ramp can never show.
+        lastFrosted = false
+        val h = host
         if (h != null) {
             val bmp = PageGlass.hostFor(h)?.bitmap
-            if (bmp != null && !bmp.isRecycled) {
-                if (frostFor !== bmp) {
-                    frostShader = android.graphics.BitmapShader(
-                        bmp, android.graphics.Shader.TileMode.CLAMP,
-                        android.graphics.Shader.TileMode.CLAMP
-                    )
-                    frostFor = bmp
-                }
-                // The capture is the whole document at PageGlass.SCALE - draw() on a scrolling view
-                // does not apply its own scroll - so the sample is the band's own point, plus where
-                // the band sits relative to the host, plus how far the page has scrolled. The same
-                // three terms EdgeFog uses; without the scroll the strip is only right at rest and
-                // shows the top of the document the moment he scrolls.
-                val vLoc = IntArray(2)
-                val hLoc = IntArray(2)
-                getLocationInWindow(vLoc)
-                h.getLocationInWindow(hLoc)
-                frostMatrix.reset()
-                frostMatrix.setScale(1f / PageGlass.SCALE, 1f / PageGlass.SCALE)
-                // The sign, checked against the algebra rather than a frame: the matrix maps
-                // bitmap -> canvas, so a canvas point p samples bitmap (p - t) * SCALE. To sample
-                // the document point under the strip, t must be -(vLoc - hLoc + scroll), which is
-                // hLoc - vLoc - scroll. At rest the scroll term vanishes, which is why every frame
-                // looked right until the page moved.
-                frostMatrix.postTranslate(
-                    (hLoc[0] - vLoc[0] - h.scrollX).toFloat(),
-                    (hLoc[1] - vLoc[1] - h.scrollY).toFloat()
-                )
-                frostShader?.setLocalMatrix(frostMatrix)
-                frost.shader = frostShader
-                frost.alpha = 255
-                // In its own layer, then thinned by the same gradient: the blur is strongest where
-                // the fog is and gone where the fog is gone, so the two never disagree at the seam.
-                val layer = canvas.saveLayer(0f, start, width.toFloat(), end, null)
-                canvas.drawRect(0f, start, width.toFloat(), end, frost)
-                maskPaint.shader = edge
-                maskPaint.xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-                canvas.drawRect(0f, start, width.toFloat(), end, maskPaint)
-                maskPaint.xfermode = null
-                maskPaint.shader = null
-                canvas.restoreToCount(layer)
-                frost.shader = null
-                lastFrosted = true
-            }
+            if (bmp != null && !bmp.isRecycled) frostFor = bmp
         }
     }
 
