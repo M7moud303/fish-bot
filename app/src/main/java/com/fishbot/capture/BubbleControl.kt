@@ -53,6 +53,26 @@ object BubbleControl {
     fun isOn(context: Context): Boolean =
         prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false) && canRun(context)
 
+    /**
+     * Starts the bubble for a session that is now running, when he has it switched on and both
+     * gates are open.
+     *
+     * The bubble is the stop and pause control he uses over the game, and it is a service of its own.
+     * Nothing started it when a capture session started, so the only session that ever had a bubble
+     * was the one right after he flipped the switch: the capture service stops the bubble when a
+     * session ends, and the next session began with no control on the screen. He had to come back to
+     * the app and toggle the switch twice to get it again.
+     *
+     * Returns false when the bubble is off, or when a gate is shut - in which case nothing is started
+     * and the capture notification is still his stop control.
+     */
+    fun startForSession(context: Context): Boolean {
+        if (!isOn(context)) return false
+        return runCatching {
+            context.startService(Intent(context, BubbleService::class.java))
+        }.isSuccess
+    }
+
     fun canRun(context: Context): Boolean =
         accessibilityOn(context) && Settings.canDrawOverlays(context) && overlayOn(context)
 

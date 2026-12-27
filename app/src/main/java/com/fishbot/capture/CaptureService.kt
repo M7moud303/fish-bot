@@ -591,6 +591,13 @@ class CaptureService : Service() {
         dmgr.registerDisplayListener(listener, h)
 
         running = true
+        // The bubble is his control over a session once he is in the game, and it is a service of its
+        // own: nothing started it when a session started. Only the switch on the home page did, so
+        // the first session after he flipped it had a bubble and every later one - including the one
+        // that matters, after the last capture stopped and took the bubble with it - ran with no
+        // control on the screen at all. Started after running=true, because the bubble's own
+        // visibility rule is "capture is running": a start before that stops it again.
+        BubbleControl.startForSession(this)
         AutoRecord.start(this)
         status = "بدأ… استنى ثانية"
         return START_NOT_STICKY
