@@ -3717,8 +3717,13 @@ class HomeActivity : Activity(), PageHost {
         }
         setIsland(live)
 
-        setTextIfChanged(statusSub, lines)
-        statusSub.visibility = if (lines.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+        // During a run the line under the counts is the run's own sentence, the same one the
+        // bubble shows a shorter version of: the page used to read flowStatus only to decide
+        // whether a run existed, so the one screen he is on while a run starts said nothing about
+        // where the bot had got to.
+        val shown = if (flow.isNotBlank()) flow else lines
+        setTextIfChanged(statusSub, shown)
+        statusSub.visibility = if (shown.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         val warning = TeachDiag.line
         setTextIfChanged(warnLine, warning)
         warnLine.visibility = if (warning.isBlank()) android.view.View.GONE else android.view.View.VISIBLE

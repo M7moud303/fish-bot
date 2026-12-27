@@ -778,9 +778,15 @@ class BubbleService : Service() {
         val saveRate = String.format(Locale.US, "%.1f", CaptureService.measuredSaveRate())
         panelRates?.text = getString(R.string.bubble_capture_rate, captureRate) +
             "  ·  " + getString(R.string.bubble_saved_rate, saveRate)
+        // While a run is live the header says where it is, not that it exists: «خطوة 7 من 20» is
+        // the one thing he cannot get from the bubble otherwise, and the state word («بيصور») said
+        // nothing about how far through a long run he was. The panel is 212dp, so it carries the
+        // step alone; the tail of a miss stays on the app's own page, which has the room.
+        val flow = com.fishbot.capture.CaptureService.flowStatus
         panelState?.text = when {
             !runningNow -> getString(R.string.state_stopped)
             paused -> getString(R.string.state_paused)
+            flow.isNotBlank() -> com.fishbot.ui.RunLine.stepOnly(flow)
             else -> getString(R.string.state_running)
         }
         panelState?.setTextColor(
