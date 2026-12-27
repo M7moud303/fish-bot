@@ -38,4 +38,87 @@ object MatchThreshold {
      * next stop, which is why it lives here with the other dials rather than in the matcher.
      */
     const val CHROMA = 0.55
+
+    /**
+     * How far above its own threshold a match has to score before one frame is enough to press on.
+     *
+     * The app's own measured band: after a reskin the shipped pictures scored 0.53 to 0.59, and at 0.5
+     * the matcher matched a different item. Six hundredths above the step's line is far enough that an
+     * animation crossing the control does not reach it, and close enough that a step which really does
+     * sit at its threshold is not held on every look.
+     */
+    const val MARGIN = 0.06
+
+    /**
+     * How far a marginal match's centre may move between two looks, as a share of the capture's width.
+     *
+     * Two per cent is a few pixels on his screen: the same control found twice lands within it, and a
+     * different item a thumb away does not.
+     */
+    const val SETTLE_SHARE = 0.02
+
+    /** How far apart two looks may be and still count as consecutive: about two frame gaps. */
+    const val AGREEMENT_MS = 600L
+
+    /**
+     * How many marginal looks in a row are accepted before the wait is called long enough.
+     *
+     * The escape hatch: a step whose true score sits in the marginal band on animating art would
+     * otherwise wait for ever. Three looks is roughly 600ms at this app's frame rate, which a player
+     * does not notice and a coin animation cannot fake three times.
+     */
+    const val ESCAPE_LOOKS = 3
+
+    /** [SETTLE_SHARE] in the capture's own pixels, never less than one. */
+    fun settlePx(captureWidth: Int): Int = (captureWidth * SETTLE_SHARE).toInt().coerceAtLeast(1)
+}
+
+/**
+ * One look at the screen, as the two-frame rule needs it.
+ *
+ * The score, where the placement's centre was, the size that found it and when - which is exactly
+ * what "did the look before this one see the same thing" needs, and nothing else.
+ */
+internal data class Seen(
+    val score: Double,
+    val centreX: Int,
+    val centreY: Int,
+    val scale: Int,
+    val atMs: Long
+)
+
+/**
+ * May this look be pressed on, or is one more look owed first?
+ *
+ * The app decided from one frame, and at three to five looks a second one frame is a weak sample: a
+ * coin animation flying over a button, a fish passing in front of the control, a popup fading in on
+ * the same spot, or a screen still settling after a transition can each put a single frame above the
+ * line, and the touch left on that frame. Afterwards the app could tell him the tap was wrong; this is
+ * the part that stops it.
+ *
+ * A clear match - [MatchThreshold.MARGIN] above the step's own line - is pressed at once, so the fast
+ * path keeps its timing. A marginal one waits for a look that agrees with it: close enough in time,
+ * within [settlePx] on both axes, and found at the same size. Failing that it waits at most
+ * [MatchThreshold.ESCAPE_LOOKS] marginal looks and then presses anyway, so the wait is bounded - and
+ * the bot still never presses on a picture it did not find.
+ */
+internal fun mayPress(
+    now: Seen,
+    previous: Seen?,
+    threshold: Double,
+    settlePx: Int,
+    marginalLooks: Int
+): Boolean {
+    if (now.score >= threshold + MatchThreshold.MARGIN) return true
+    if (previous != null) {
+        val gap = now.atMs - previous.atMs
+        if (gap in 0..MatchThreshold.AGREEMENT_MS &&
+            kotlin.math.abs(now.centreX - previous.centreX) <= settlePx &&
+            kotlin.math.abs(now.centreY - previous.centreY) <= settlePx &&
+            now.scale == previous.scale
+        ) {
+            return true
+        }
+    }
+    return marginalLooks + 1 >= MatchThreshold.ESCAPE_LOOKS
 }

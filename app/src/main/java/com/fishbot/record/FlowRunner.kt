@@ -236,6 +236,16 @@ class FlowRunner(
     /** Frames this step has been looked at since it started. */
     private var stepFrames = 0
 
+    /**
+     * The look before this one, when it found the step's picture, and how many marginal looks in a
+     * row have found it without being pressed on.
+     *
+     * The evidence the two-frame rule reads: one frame at three to five looks a second is a weak
+     * sample, and a single frame above the line is how a passing animation became a tap.
+     */
+    private var lastSeen: Seen? = null
+    private var marginalLooks = 0
+
     /** True while the game is away and the wait has been written down, so it is written once. */
     private var interruptedLogged = false
 
@@ -751,6 +761,10 @@ class FlowRunner(
         // Per event, like the other watchdogs: a step skipped in one event must not make the next
         // event's run read as a run that walked past something.
         skippedSteps = 0
+        // The two-frame rule is per step, like every other per-step watchdog: a look that belonged to
+        // the last event's step must never agree with the first look of this one's.
+        lastSeen = null
+        marginalLooks = 0
         // Bound once: the event is read three times below, and the !! pair used to re-read a field
         // another thread can clear between the null check and the read.
         val ev = current ?: run {
@@ -834,6 +848,9 @@ class FlowRunner(
         step()?.let { leaving -> saveRecord(event, leaving) }
         resetVisit()
         repeatsThisStep = 0
+        // A new step is looked at from nothing: the previous step's look says nothing about this one.
+        lastSeen = null
+        marginalLooks = 0
         stepRetries = 0
         awaitingSelection = event.confirmGoneAfter == stepIndex
         if (stepIndex + 1 < event.steps.size) {
@@ -1148,6 +1165,39 @@ class FlowRunner(
             visitHit = true
             if (stepFrames <= 1) visitFirstTry = true
             onStepScore?.invoke(event.id, step.id, match.score)
+            // One frame is a weak sample at this app's frame rate: a coin animation crossing the
+            // control, a fish in front of it, a popup fading in on the same spot, or a screen still
+            // settling after a transition can each put a single frame over the line - and the touch
+            // used to leave on that frame. The app could tell him afterwards that the tap was wrong;
+            // this is the part that stops it. A wait is written down as its own reason, never as a
+            // miss, and a picture that was not found at all is still never pressed.
+            if (step.action == StepAction.TAP && !monitorOnly) {
+                val seen = Seen(
+                    score = match.score,
+                    centreX = match.x + match.width / 2,
+                    centreY = match.y + match.height / 2,
+                    scale = match.templateScale,
+                    atMs = nowMs
+                )
+                val settle = MatchThreshold.settlePx(screen.width)
+                if (!mayPress(seen, lastSeen, step.threshold, settle, marginalLooks)) {
+                    lastSeen = seen
+                    marginalLooks++
+                    onAttempt?.invoke(
+                        event.id, step.id, stepRetries + 1, match, step.threshold,
+                        StepClock.elapsed(nowMs, stepStartedAt), RunLedger.HELD_UNSETTLED,
+                        stepFrames, howOf(step)
+                    )
+                    status = "${event.name} • ${step.id} (بستنى يتثبت)"
+                    log(
+                        "شفت ${step.id} بس بستنى لقطة تانية (" +
+                            String.format(java.util.Locale.US, "%.2f", match.score) + ")"
+                    )
+                    return
+                }
+                lastSeen = seen
+                marginalLooks = 0
+            }
             onAttempt?.invoke(
                 event.id, step.id, stepRetries + 1, match, step.threshold, StepClock.elapsed(nowMs, stepStartedAt),
                 // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
@@ -1298,6 +1348,11 @@ class FlowRunner(
             return
         }
 
+        // A look that found nothing clears the agreement: the escape hatch counts looks that all
+        // found the picture, so a step flickering between found and not-found must not reach it
+        // without two agreeing looks first.
+        lastSeen = null
+        marginalLooks = 0
         if (StepClock.expired(nowMs, stepStartedAt, step.timeoutMs)) {
             // A step that never matched is an attempt without a hit: the threshold rule reads attempts
             // as well as hits, and a step that only ever misses must never have its bar lowered.

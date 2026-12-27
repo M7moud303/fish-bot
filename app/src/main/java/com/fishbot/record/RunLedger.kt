@@ -23,6 +23,13 @@ object RunLedger {
     private const val DIR = "runledger"
     private const val FILE = "attempts.jsonl"
 
+    /**
+     * A look that found the step's picture and was not pressed on yet, because one frame is not
+     * enough evidence. Its own word, never a miss: a wait that reads as a failure is a step the app
+     * would raise a threshold on for waiting.
+     */
+    const val HELD_UNSETTLED = "held:unsettled"
+
     /** Lines kept before the file is halved. A ledger nobody prunes becomes a second bug. */
     private const val KEEP = 1500
 
