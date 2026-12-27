@@ -214,7 +214,11 @@ class HomeActivity : Activity(), PageHost {
         deck = newDeck
         // Home is black, by his word: «حط خلفيه سوده للرئيسيه و جلاس بلور للفرعيه». The game behind
         // the page belongs to the sub-screens now, so nothing is drawn behind home.
-        val shell = android.widget.FrameLayout(this)
+        // Home stands on a live backdrop too, for one material everywhere. Its field is black, so
+        // there is nothing for the blur to show through - the surfaces sample the node and the page
+        // looks exactly as it does today. It is wired so that home is not the one page that would
+        // fall behind if the material changes again.
+        val shell = com.fishbot.ui.BackdropHost(this)
         // His instruction: «حط خلفيه سوده للرئيسيه». The field is black, and the glass over it reads
         // as black - which is why a still of a page over home cannot show the transparency at all.
         // The harness sets this to a light colour for those frames; the app never does.
