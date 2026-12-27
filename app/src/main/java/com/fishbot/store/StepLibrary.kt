@@ -35,6 +35,14 @@ data class LibraryStep(
     val image: String,
     val action: String,
     val repeat: Boolean,
+    /**
+     * Whether repeating this step was his decision, as opposed to what the step does.
+     *
+     * `repeat` is the behaviour; this is who decided it. The runner repeats a step only when both
+     * are true, and a library entry that kept one without the other would give every row that
+     * borrows the step a repeat he never asked for - or lose the one he did.
+     */
+    val repeatChosen: Boolean = false,
     val timeoutMs: Long,
     val fallback: String,
     val threshold: Double,
@@ -82,6 +90,9 @@ data class LibraryStep(
             else -> StepFallback.RETRY
         },
         repeat = repeat,
+        // The choice is part of the step, not of the row that taught it: without this line the
+        // library keeps the behaviour and every row that borrows it loses who decided.
+        repeatChosen = repeatChosen,
         threshold = MatchThreshold.taught(threshold),
         ref = id,
         // The rhythm is part of the step, not of the row that taught it: without this line the
@@ -189,6 +200,7 @@ object StepLibrary {
                     action = o.optString("action", "tap"),
                     repeat = o.optBoolean("repeat", false),
                     repeatChosen = o.optBoolean("repeatChosen", false),
+                    repeatChosen = o.optBoolean("repeatChosen", false),
                     timeoutMs = o.optLong("timeoutMs", 15000L),
                     fallback = o.optString("fallback", "retry"),
                     threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
@@ -243,6 +255,7 @@ object StepLibrary {
                     .put("image", step.image)
                     .put("action", step.action)
                     .put("repeat", step.repeat)
+                    .put("repeatChosen", step.repeatChosen)
                     .put("timeoutMs", step.timeoutMs)
                     .put("fallback", step.fallback)
                     .put("threshold", step.threshold)
@@ -353,6 +366,7 @@ object StepLibrary {
         picture: File?,
         action: String = "tap",
         repeat: Boolean = false,
+        repeatChosen: Boolean = false,
         timeoutMs: Long = 15000L,
         fallback: String = "retry",
         threshold: Double = MatchThreshold.STEP,
@@ -397,6 +411,9 @@ object StepLibrary {
                 image = existing?.image?.takeIf { File(it).length() > 0L } ?: image,
                 action = action,
                 repeat = repeat,
+                // A put that is told nothing about the choice must not erase one already made:
+                // the entry keeps his decision until he changes it.
+                repeatChosen = repeatChosen || existing?.repeatChosen == true,
                 timeoutMs = timeoutMs,
                 fallback = fallback,
                 threshold = threshold,
@@ -593,6 +610,9 @@ object StepLibrary {
                 picture = picture,
                 action = seed?.optString("action", cluster.seed.action) ?: cluster.seed.action,
                 repeat = seed?.optBoolean("repeat", cluster.seed.repeat) ?: cluster.seed.repeat,
+                // The choice is read from the row's own document, which is where a teach writes it;
+                // the candidate carries the behaviour and not the decision.
+                repeatChosen = seed?.optBoolean("repeatChosen", false) ?: false,
                 timeoutMs = seed?.optLong("timeoutMs", 15000L) ?: 15000L,
                 fallback = seed?.optString("fallback", "retry") ?: "retry",
                 threshold = MatchThreshold.taught(seed?.optDouble("threshold", MatchThreshold.STEP) ?: MatchThreshold.STEP),

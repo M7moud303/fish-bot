@@ -727,6 +727,59 @@ object EventRows {
         }
     }
 
+    /**
+     * Confirms whether one step repeats, as his decision and not as an observation.
+     *
+     * A taught step is unconfirmed until he touches this: the recorder noticing a second press is not
+     * him deciding, which is why the runner repeats a step only when it repeats AND he chose it. So
+     * this writes the choice, not the behaviour.
+     *
+     * With one exception, and it is deliberate: turning it on also makes the step repeat. A step the
+     * recorder saw pressed once carries `repeat = false`, so a switch that only wrote the choice
+     * would show ON and do nothing at all - the worst shape a control can have. Turning it off
+     * leaves the behaviour exactly as it was taught, so turning it back on restores what he taught
+     * rather than inventing something new.
+     *
+     * A re-teach does not carry this: the steps are rewritten, and the step he chose about is gone.
+     * The new one is not the same step, so the choice starts from nothing rather than following a
+     * picture onto a control he has not decided about yet.
+     */
+    fun setStepRepeat(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        repeat: Boolean,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return false
+        val array = try {
+            JSONObject(file.readText()).optJSONArray(kind)
+        } catch (e: Exception) {
+            null
+        } ?: return false
+        var found = false
+        for (i in 0 until array.length()) {
+            if (array.optJSONObject(i)?.optString("id") == stepId) {
+                found = true
+                break
+            }
+        }
+        if (!found) return false
+        return change(context, rowId, accountId, create = false) { doc ->
+            val side = doc.optJSONArray(kind) ?: return@change
+            for (i in 0 until side.length()) {
+                val o = side.optJSONObject(i) ?: continue
+                if (o.optString("id") != stepId) continue
+                o.put("repeatChosen", repeat)
+                if (repeat) o.put("repeat", true)
+                doc.put("updatedAt", System.currentTimeMillis())
+                return@change
+            }
+        }
+    }
+
     /** How wide an unknown screen is kept. The same width a row's cover is kept at. */
     private const val UNKNOWN_WIDTH = 240
 
@@ -1580,6 +1633,10 @@ object EventRows {
         )
     }
 
+        // Whether repeating was his decision, or only what the recorder saw. The runner repeats a
+        // step only when both are true, so a row that lost this on the way in would stop repeating
+        // a step he had chosen.
+        repeatChosen = o.optBoolean("repeatChosen", false),
     /** Whether this row is benched. A stats read that fails does not take the row with it. */
     private fun isBenched(context: Context, file: File, id: String): Boolean = try {
         EventStore.isBenched(context, id)
