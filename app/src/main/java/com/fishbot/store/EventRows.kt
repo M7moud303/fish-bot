@@ -1446,9 +1446,6 @@ object EventRows {
             o.remove("ref")
             o.put("image", target.absolutePath)
             // What the old picture was called about is not true of this one, and it has not been
-            // The date the stop note was written, from the key the run already writes beside the
-            // reason. Absent on a row that never stopped and on one written before this existed.
-            reviewedAt = json.optLong("reviewedAt", EventRow.NOT_KNOWN),
             // scored: a candidate accepted on a new screen starts clean, exactly as a step repaired
             // by hand does. Left in place, the bar measured on the old screen followed the step to
             // the new one, which is the one thing this repair is for.
@@ -1619,6 +1616,9 @@ object EventRows {
             playNotes = notes(json.optJSONArray("play")),
             updatedAt = json.optLong("updatedAt", 0L),
             stopNote = stopNote(json),
+            // The date the stop note was written, from the key the run already writes beside the
+            // reason. Absent on a row that never stopped and on one written before this existed.
+            reviewedAt = json.optLong("reviewedAt", EventRow.NOT_KNOWN),
             drainedFrame = json.optString("drainedFrame").takeIf { it.isNotBlank() },
             // The same clamps a mode's block goes through, so a hand edit cannot make a row farm for a night.
             runs = ModeCatalogue.runsRule(json.optJSONObject("runs")),
@@ -1633,10 +1633,6 @@ object EventRows {
         )
     }
 
-        // Whether repeating was his decision, or only what the recorder saw. The runner repeats a
-        // step only when both are true, so a row that lost this on the way in would stop repeating
-        // a step he had chosen.
-        repeatChosen = o.optBoolean("repeatChosen", false),
     /** Whether this row is benched. A stats read that fails does not take the row with it. */
     private fun isBenched(context: Context, file: File, id: String): Boolean = try {
         EventStore.isBenched(context, id)
@@ -1742,9 +1738,12 @@ object EventRows {
             else -> StepFallback.RETRY
         },
         repeat = o.optBoolean("repeat", false),
+        // Whether repeating was his decision, or only what the recorder saw. The runner repeats a
+        // step only when both are true, so a row that lost this on the way in would stop repeating
+        // a step he had chosen.
+        repeatChosen = o.optBoolean("repeatChosen", false),
         // An older row has the mark and not the choice: it plays one press until he confirms it on the step, which
         // is the whole point - the count was the recorder's, not his.
-        repeatChosen = o.optBoolean("repeatChosen", false),
         threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
         ref = ref,
         // Written since the proof work landed, and dropped on read until now: a row lost the point

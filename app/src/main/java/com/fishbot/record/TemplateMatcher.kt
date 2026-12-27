@@ -339,7 +339,7 @@ object TemplateMatcher {
         anchorFy: Float = 0f
     ): Match? {
         lastRefusedMatch = null
-        val found = findTolerantRaw(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
+        val found = findTolerantRaw(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin, fullSearch, anchorFx, anchorFy)
             ?: return null
         // A route that measured colour already carries it. The ones that did not - the search without a
         // colour floor - get one reading here, so every attempt line can say what the colour was.
@@ -354,7 +354,10 @@ object TemplateMatcher {
         expectFx: Float = 0f,
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true,
+        anchorFx: Float = 0f,
+        anchorFy: Float = 0f
     ): Match? {
         lastRefusal = ""
         lastColourSeparation = -1.0

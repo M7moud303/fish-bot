@@ -2285,7 +2285,7 @@ class FlowRunner(
                     onAttempt?.invoke(
                         event.id, step.id, stepRetries + 1, match, step.threshold,
                         StepClock.elapsed(nowMs, stepStartedAt), "skipped-late",
-                        stepFrames, howOf(step)
+                        stepFrames, howOf(step), match?.chroma ?: -1.0
                     )
                     status = "${event.name} • ${stepLabel(event)} (الفريم قديم — بستنى واحد جديد)"
                     return
@@ -2295,7 +2295,7 @@ class FlowRunner(
                 onAttempt?.invoke(
                     event.id, step.id, stepRetries + 1, match, step.threshold,
                     StepClock.elapsed(nowMs, stepStartedAt), RunLedger.HELD_RESYNC,
-                    stepFrames, howOf(step)
+                    stepFrames, howOf(step), match?.chroma ?: -1.0
                 )
                 status = "${event.name} • ${stepLabel(event)} (بستنى الشاشة تستقر)"
                 return
@@ -2329,7 +2329,7 @@ class FlowRunner(
                         event.id, step.id, stepRetries + 1, match, step.threshold,
                         StepClock.elapsed(nowMs, stepStartedAt),
                         if (moving) RunLedger.HELD_MOVING else RunLedger.HELD_UNSETTLED,
-                        stepFrames, howOf(step)
+                        stepFrames, howOf(step), match?.chroma ?: -1.0
                     )
                     status = if (moving) {
                         "${event.name} • ${stepLabel(event)} (بستنى الحتة تثبت)"
@@ -2365,7 +2365,7 @@ class FlowRunner(
                     } else {
                         "found:$lastRoute"
                     },
-                    stepFrames, howOf(step)
+                    stepFrames, howOf(step), match?.chroma ?: -1.0
                 )
             }
             // Where the finger goes: his own spot inside the button when the step carries one, and a
@@ -2443,7 +2443,7 @@ class FlowRunner(
                                 onAttempt?.invoke(
                                     event.id, step.id, stepRetries + 1, match, step.threshold,
                                     StepClock.elapsed(nowMs, stepStartedAt),
-                                    RunLedger.heldDeadGap(rung), stepFrames, howOf(step)
+                                    RunLedger.heldDeadGap(rung), stepFrames, howOf(step), match?.chroma ?: -1.0
                                 )
                                 log(
                                     "الشاشة مردّتش على الدوسة — هستنى ${rung / 1000} ثانية " +
@@ -2703,7 +2703,7 @@ class FlowRunner(
             if (refusedPlacement != null) {
                 onAttempt?.invoke(
                     event.id, step.id, stepRetries + 1, refusedPlacement, step.threshold,
-                    StepClock.elapsed(nowMs, stepStartedAt), "rejected:colour", stepFrames, howOf(step)
+                    StepClock.elapsed(nowMs, stepStartedAt), "rejected:colour", stepFrames, howOf(step), refusedPlacement.chroma
                 )
                 val nearScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.score)
                 val colourScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.chroma)
@@ -2711,12 +2711,6 @@ class FlowRunner(
                 failEvent(StopWhy.COLOUR_REFUSED)
                 return
             }
-            if (found.hits == 0 && !probeFailed) {
-                val words = if (treeUsable()) {
-                    com.fishbot.capture.TreeSnapshot.nodes.mapNotNull { it.text?.trim() }
-                        .filter { it.isNotEmpty() }.distinct().take(8)
-                } else {
-                    emptyList()
             // Only if the shape route did not already stop the run: a reskin is a question about this step,
             // and an unknown screen is a statement about the whole screen - the question has to be asked
             // first, or the census answers it for him with a dead end.

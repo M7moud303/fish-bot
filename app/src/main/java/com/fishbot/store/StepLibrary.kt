@@ -200,7 +200,6 @@ object StepLibrary {
                     action = o.optString("action", "tap"),
                     repeat = o.optBoolean("repeat", false),
                     repeatChosen = o.optBoolean("repeatChosen", false),
-                    repeatChosen = o.optBoolean("repeatChosen", false),
                     timeoutMs = o.optLong("timeoutMs", 15000L),
                     fallback = o.optString("fallback", "retry"),
                     threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),

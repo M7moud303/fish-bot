@@ -130,7 +130,8 @@ object RunLedger {
         fps: Double = -1.0,
         capW: Int = 0,
         capH: Int = 0,
-        costMs: Long = -1L
+        costMs: Long = -1L,
+        blame: Boolean? = null
     ): String {
         val score = match?.score?.let { round(it) } ?: "-"
         val second = match?.runnerUp?.takeIf { it >= 0.0 }?.let { round(it) } ?: "-"
@@ -140,17 +141,6 @@ object RunLedger {
             "-"
         }
         val size = match?.templateScale?.let { round(it.toDouble()) } ?: "-"
-        /**
-         * Whether this attempt is evidence against the step, or the phone's fault: true, false, or null when the
-         * line did not say.
-         *
-         * The tuner may only argue from attempts that were the step's to fail. A step that timed out while the
-         * phone had no network, or while another app was in front, or while the capture was not running, is not
-         * evidence that its picture needs more confidence - and a tuner that took it as evidence would tighten the
-         * matcher until everything timed out. null is not false: an older line says nothing, and a reader must not
-         * treat silence as a verdict.
-         */
-        blame: Boolean? = null,
         val at_ = if (match != null) "${match.x},${match.y}" else "-"
         return listOf(
             "t=$at",
