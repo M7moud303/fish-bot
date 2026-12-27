@@ -2068,7 +2068,7 @@ class FlowRunner(
                             val share = diff.changed.toFloat() / diff.cells.coerceAtLeast(1).toFloat()
                             if (after !== screen) after.recycle()
                             RunLedger.pressElsewhere(
-                                context, nowMs, step.id,
+                                context, nowMs, event.id, step.id,
                                 "${match.x},${match.y},${match.width}x${match.height}",
                                 share, popup
                             )

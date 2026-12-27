@@ -198,12 +198,13 @@ object RunLedger {
      */
     fun pressElsewhereLine(
         at: Long,
+        event: String,
         step: String,
         box: String,
         share: Float,
         popup: String
-    ): String = "press=elsewhere at=$at step=${clean(step)} box=${clean(box)} " +
-        "share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)}"
+    ): String = "t=$at press=elsewhere event=${clean(event)} step=${clean(step)} " +
+        "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)}"
 
     /**
      * A seam in the ledger: where a run began, where it ended, or where one was found to have been killed.
@@ -332,11 +333,12 @@ object RunLedger {
     fun pressElsewhere(
         context: Context,
         at: Long,
+        event: String,
         step: String,
         box: String,
         share: Float,
         popup: String
-    ): Boolean = append(context, pressElsewhereLine(at, step, box, share, popup))
+    ): Boolean = append(context, pressElsewhereLine(at, event, step, box, share, popup))
 
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
     fun begin(context: Context, at: Long, event: String, loop: Int, acct: String = ""): Boolean =
