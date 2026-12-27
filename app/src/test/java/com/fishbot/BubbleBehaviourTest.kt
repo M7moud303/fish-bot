@@ -33,6 +33,11 @@ class BubbleBehaviourTest {
 
     private fun service(): Any {
         val svc = Robolectric.buildService(com.fishbot.capture.BubbleService::class.java).create().get()
+        // The bubble is built from the accessibility service's own window manager, and a unit test has none - the
+        // seam is the only way in. It is null in production, where the same call answers what it always answered.
+        val wm = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSystemService(android.content.Context.WINDOW_SERVICE) as WindowManager
+        svc.javaClass.getDeclaredField("windowManagerForTest").apply { isAccessible = true }.set(svc, wm)
         // The overlay is added from the service's own start path; in the harness that path is
         // skipped, so it is invoked directly and the rest of the service is the real one.
         if (field(svc, "bubble") == null) {

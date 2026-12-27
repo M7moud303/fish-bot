@@ -985,10 +985,24 @@ class BubbleService : Service() {
      * Null when the accessibility service is not connected: that is a refusal, not a reason to fall
      * back to the untrusted type this app is moving away from.
      */
+    /**
+     * A window manager for tests only, and null everywhere else.
+     *
+     * The bubble is built from the accessibility service's own window manager, because an untrusted overlay puts
+     * FLAG_WINDOW_IS_PARTIALLY_OBSCURED on every touch the game receives for the whole of a run. A unit test has no
+     * accessibility service, so the harness has no way in - and the four behaviour tests were dying on a null bubble
+     * because of it, which is why this seam exists at all.
+     *
+     * Production needs no seam: this is null there, and [trustedWindowManager] then answers exactly what it answered
+     * before - the accessibility service's manager, or null.
+     */
+    internal var windowManagerForTest: WindowManager? = null
+
     private fun trustedWindowManager(): WindowManager? = try {
-        FishAccessibilityService.instance?.getSystemService(WINDOW_SERVICE) as? WindowManager
+        (FishAccessibilityService.instance?.getSystemService(WINDOW_SERVICE) as? WindowManager)
+            ?: windowManagerForTest
     } catch (e: Throwable) {
-        null
+        windowManagerForTest
     }
 
     private fun prefs() = getSharedPreferences(PREFS, MODE_PRIVATE)
