@@ -187,7 +187,7 @@ class FrostBand(
             colors = IntArray(n) { i ->
                 val t = stops[i]
                 val shaped = if (peakAt >= 0.999f) (t / 0.88f).coerceAtMost(1f) else t
-                val f = layerAlpha(curveAt(shaped))
+                val f = layerAlpha(curveAt(shaped) * PageBands.PEAK)
                 Color.argb((a * f).toInt(), Color.red(scrim), Color.green(scrim), Color.blue(scrim))
             }
         } else if (tailDp > 0f) {
@@ -224,7 +224,7 @@ class FrostBand(
                     // line drawn across the page - 17 of 255 one row inside, 23 one row outside.
                     val t = i / (n - 1).toFloat()
                     val shaped = if (peakAt >= 0.999f) (t / 0.88f).coerceAtMost(1f) else t
-                    val f = layerAlpha(curveAt(shaped))
+                    val f = layerAlpha(curveAt(shaped) * PageBands.PEAK)
                     android.graphics.Color.argb(
                         (b * f).toInt(),
                         android.graphics.Color.red(BODY_COLOR),
@@ -435,6 +435,15 @@ object PageBands {
      * one-number change and nothing else in the app has to move.
      */
     const val RAMP_DP = 40
+
+    /**
+     * The strongest the fog gets, at the edge it sits on, as a fraction of full darkness.
+     *
+     * «الضباب غامق عالطرف»: 100% was his own number and he has seen it and rejected it. His
+     * progression scales under this - 70 at the edge, 35 at a third, 17.5 at two thirds, 0 at
+     * RAMP_DP - so this is the only number that moves when he says "still dark".
+     */
+    const val PEAK = 0.70f
 
     const val TOP_CORE_DP = 0
     const val TOP_RAMP_DP = RAMP_DP
