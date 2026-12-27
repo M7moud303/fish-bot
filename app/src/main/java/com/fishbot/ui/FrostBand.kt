@@ -34,6 +34,15 @@ class FrostBand(
     private val blurred: Boolean = true
 ) : View(context) {
 
+    /**
+     * The page's own live node, when the band stands beside the page instead of inside it.
+     *
+     * BackdropHost.of walks up the tree, and a band on a door is a sibling of the page's host, not a
+     * child of it - so it found no host at all and fell back to a photograph, which is the thing
+     * «دا رسمه وبتتعمل عليها بلور» names. The shell hands it the node instead.
+     */
+    var live: BackdropHost? = null
+
     /** The view the band photographs: the page's own content. */
     var source: View? = null
         set(value) {
@@ -55,6 +64,9 @@ class FrostBand(
     /** The band's own rectangle as a clip for the live blur, hoisted: nothing is built per frame. */
     private val outlineRect = RectF()
     private val bandOutline = android.graphics.Path()
+    /** Reused: the band's corner and the page's corner, in window pixels. */
+    private val bandAt = IntArray(2)
+    private val hostAt = IntArray(2)
     private var captured: Bitmap? = null
     private var capturedAt = 0L
     private var lastY = Int.MIN_VALUE
@@ -117,13 +129,22 @@ class FrostBand(
         // The live blur first: the page's own content, blurred by the GPU on this frame. The capture
         // below is only the fallback for a device that cannot blur or a frame that failed to record -
         // it is a photograph of a moment, and «دا رسمه وبتتعمل عليها بلور» is what he called that.
-        val liveHost = if (blurred) BackdropHost.of(this) else null
+        val liveHost = if (blurred) (live ?: BackdropHost.of(this)) else null
         if (liveHost != null && liveHost.real) {
             if (!liveHost.recordingNow) {
                 outlineRect.set(0f, 0f, w.toFloat(), h.toFloat())
                 bandOutline.reset()
                 bandOutline.addRect(outlineRect, android.graphics.Path.Direction.CW)
-                if (liveHost.drawBlurred(canvas, bandOutline)) {
+                // Where the page's origin is on this band's canvas: the node is drawn in the page's
+                // coordinates, and the band's canvas starts at the band's own corner.
+                getLocationInWindow(bandAt)
+                liveHost.getLocationInWindow(hostAt)
+                if (liveHost.drawBlurred(
+                        canvas, bandOutline,
+                        (hostAt[0] - bandAt[0]).toFloat(),
+                        (hostAt[1] - bandAt[1]).toFloat()
+                    )
+                ) {
                     // No body under a live blur: the blur is the body, and an opaque fill here would
                     // be a bar over it. The scrim is the only thing on top, and it is a gradient.
                     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
@@ -286,7 +307,11 @@ object PageBands {
      * The title, sitting low in the band. It is drawn by the shell, not by the page, because a title
      * the page draws scrolls with the page - which is exactly what he circled.
      */
+    /** The band's title carries this tag, so a page can find it to shrink it as the list scrolls. */
+    const val TITLE_TAG = "page_band_title"
+
     fun title(context: Context, text: String): TextView = TextView(context).apply {
+        tag = TITLE_TAG
         this.text = text
         setTextColor(Color.WHITE)
         textSize = 26f

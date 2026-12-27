@@ -143,7 +143,7 @@ class BackdropHost(context: Context) : FrameLayout(context) {
      * False when this device has no real blur, or the frame has not been recorded yet - the caller
      * then takes the software capture, so nothing ever drops to no blur at all.
      */
-    fun drawBlurred(canvas: Canvas, clip: Path): Boolean {
+    fun drawBlurred(canvas: Canvas, clip: Path, dx: Float = 0f, dy: Float = 0f): Boolean {
         if (recording) {
             lastRefusal = "inside-record"
             return false
@@ -164,6 +164,10 @@ class BackdropHost(context: Context) : FrameLayout(context) {
         // names the cause instead of dying silently.
         val ok = runCatching {
             canvas.clipPath(clip)
+            // The node's content is in the host's own coordinates, while the surface drawing it has a
+            // canvas whose origin is its own corner. Without the offset the node landed at that
+            // corner: every card showed the page's top-left pixels instead of the ones behind it.
+            if (dx != 0f || dy != 0f) canvas.translate(dx, dy)
             canvas.drawRenderNode(n)
         }.onFailure {
             lastRefusal = "draw:" + it.javaClass.simpleName

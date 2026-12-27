@@ -35,6 +35,25 @@ class FrostCard(
     private val dst = RectF()
     private val clip = Path()
 
+    /** Reused: where the page's origin is on the surface's canvas. */
+    private val offsetHere = IntArray(2)
+    private val offsetHost = IntArray(2)
+
+    /**
+     * The page's own origin, in this surface's canvas coordinates.
+     *
+     * The node holds the page, and a card draws it clipped to itself - so the node has to be placed
+     * where the page actually is, not where the card is. Hoisted: a pair of IntArrays per draw is
+     * the allocation a low-memory phone refuses while a blur is running.
+     */
+    private fun surfaceOffset(view: View, host: View): IntArray {
+        view.getLocationInWindow(offsetHere)
+        host.getLocationInWindow(offsetHost)
+        offsetHere[0] = offsetHost[0] - offsetHere[0]
+        offsetHere[1] = offsetHost[1] - offsetHere[1]
+        return offsetHere
+    }
+
     /** How much of the blurred page shows through the card's own fill. */
     // Measured: laid on as a normal layer, the capture under a card is darker than the page's own
     // field, so the card came out 8 to 13 points darker than the row fill instead of fuller. Screened
@@ -87,7 +106,8 @@ class FrostCard(
                     outlineRect, radiusPx, radiusPx, android.graphics.Path.Direction.CW
                 )
                 val outline = outlinePath
-                if (host.drawBlurred(canvas, outline)) {
+                val at = surfaceOffset(view, host)
+                if (host.drawBlurred(canvas, outline, at[0].toFloat(), at[1].toFloat())) {
                     body.draw(canvas)
                     return
                 }

@@ -1777,10 +1777,15 @@ class HomeActivity : Activity(), PageHost {
                 })
             }
         }
-        if (band) door.addView(com.fishbot.ui.PageBands.top(this, bandScrim).apply {
+        // The band stands on the door beside the page, so it cannot find the page's node by walking
+        // up the tree: it is handed the node. Without this it photographed the page instead, and a
+        // photograph of a scroll is what «دا رسمه وبتتعمل عليها بلور» means.
+        val topBand = if (band) com.fishbot.ui.PageBands.top(this, bandScrim).apply {
             source = scrollUnder
+            live = backdrop
             elevation = 24f * d0
-        }, FrameLayout.LayoutParams(
+        } else null
+        if (topBand != null) door.addView(topBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
@@ -1797,7 +1802,10 @@ class HomeActivity : Activity(), PageHost {
             elevation = 26f * d0
         })
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
-        back.elevation = 28f * d0
+        // On a banded page the button belongs to the page's own layer: it sits on the band, not over
+        // everything with a shadow. Without a band it keeps its lift, because then there is nothing
+        // behind it but the list.
+        back.elevation = if (band) 0f else 28f * d0
         if (opaqueBlack) {
             // The shell's circle is a surface with a rim, and on this page the only lines allowed
             // are the floating bar, the pictures, the date and the title. The chevron stands alone.
@@ -2000,7 +2008,7 @@ class HomeActivity : Activity(), PageHost {
         hideSystemBars(true)
         // Its own surface is the glass now: home stays visible behind it, blurred by the one
         // capture the door takes when the page opens. No black layer, no band.
-        openOverHome(EVENTS_LIST_TAG, title = "الأحداث", glassLayer = true, band = false) {
+        openOverHome(EVENTS_LIST_TAG, title = "الأحداث", glassLayer = true, band = true) {
             buildEventsListPage()
         }
     }
@@ -2510,7 +2518,10 @@ class HomeActivity : Activity(), PageHost {
             // above it is not a hole in the page.
             setPadding(
                 dp(18),
-                com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) + dp(84),
+                // Under the band: the title lives in it and the band is 96dp of real blur, so the
+                // first row starts below the band's own edge instead of under a floating word.
+                com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) +
+                    dp(com.fishbot.ui.PageBands.TOP_DP) + dp(8),
                 dp(18), dp(200)
             )
         }
