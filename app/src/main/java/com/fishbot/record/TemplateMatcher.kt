@@ -52,7 +52,9 @@ object TemplateMatcher {
      * the whole capture again - its pixels copied, its brightness computed, both thrown away - so a
      * scan with eight taught events read the same screen eight times for eight answers about it.
      */
-    class Screen(private val bitmap: Bitmap) {
+    class Screen(bitmap: Bitmap) {
+
+        private var bitmap: Bitmap = bitmap
 
         /** The capture this screen was read from, for the one check that has to see colour. */
         fun bitmap(): Bitmap = bitmap
@@ -60,25 +62,75 @@ object TemplateMatcher {
         private var grey: IntArray? = null
         private var grid: IntArray? = null
         private var lattice: Lattice? = null
-        val width: Int = bitmap.width
-        val height: Int = bitmap.height
+
+        /** False until this frame has been read into [grey]: a rebind clears it. */
+        private var read = false
+
+        /** False until the lattice has been filled from this frame's grid. */
+        private var latticeReady = false
+
+        var width: Int = bitmap.width
+            private set
+        var height: Int = bitmap.height
+            private set
 
         /** How many screen pixels one grid pixel is. */
-        val gridScale: Float = WORK_WIDTH.toFloat() / width
+        var gridScale: Float = WORK_WIDTH.toFloat() / width
+            private set
 
         /** The working grid's width: [WORK_WIDTH], whatever the capture's own size. */
-        val gridWidth: Int = WORK_WIDTH
+        var gridWidth: Int = WORK_WIDTH
+            private set
 
         /** The grid's height, so the screen's aspect is kept rather than stretched. */
-        val gridHeight: Int = (height * gridScale).toInt().coerceAtLeast(1)
+        var gridHeight: Int = (height * gridScale).toInt().coerceAtLeast(1)
+            private set
+
+        /**
+         * Points this screen at the next frame, keeping every array it already has.
+         *
+         * A run reads a frame every 200ms or so, and each look built a new Screen: a screen-sized
+         * brightness array, a grid array and a lattice, all thrown away one frame later. On a
+         * 1080x2400 capture that is megabytes a frame and tens of megabytes a second of garbage on
+         * the capture thread, which comes back as a collection pause every few seconds and as frames
+         * that are 200 to 400ms old by the time a press leaves. Rebound, the arrays are the same
+         * arrays and only their contents change.
+         *
+         * Two things this must not get wrong. The lattice is sums of this frame's pixels, so it is
+         * dropped on every rebind: a lattice that survived a rebind would answer with the last
+         * frame's sums and raise nothing anywhere. And nothing may key on the bitmap's identity - the
+         * capture reuses one scratch bitmap for every frame, so next === bitmap is true for a frame
+         * that has nothing in common with the one before it. Only the size is compared.
+         */
+        fun rebind(next: Bitmap) {
+            bitmap = next
+            if (next.width != width || next.height != height) {
+                width = next.width
+                height = next.height
+                gridScale = WORK_WIDTH.toFloat() / width
+                gridHeight = (height * gridScale).toInt().coerceAtLeast(1)
+                grey = null
+                grid = null
+            }
+            // Same size or not, the pixels are new: nothing read from the last frame may be kept.
+            read = false
+            latticeReady = false
+        }
 
         /** The screen as brightness, read on first use so a look that is never taken costs nothing. */
         fun brightness(): IntArray {
-            grey?.let { return it }
+            val cached = grey
+            if (cached != null && read) return cached
             val pixels = IntArray(width * height)
             bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-            val out = TemplateMatcher.brightness(pixels)
+            val out = if (cached != null && cached.size == pixels.size) {
+                for (i in pixels.indices) cached[i] = greyOf(pixels[i])
+                cached
+            } else {
+                TemplateMatcher.brightness(pixels)
+            }
             grey = out
+            read = true
             return out
         }
 
@@ -92,7 +144,8 @@ object TemplateMatcher {
          * search looks twice at one screen and now pays for the grid once for both looks.
          */
         fun grid(): IntArray {
-            grid?.let { return it }
+            val g = grid
+            if (g != null && read && g.size == gridWidth * gridHeight) return g
             val out = average(brightness(), width, height, gridWidth, gridHeight)
             grid = out
             return out
@@ -109,10 +162,16 @@ object TemplateMatcher {
          * left.
          */
         fun lattice(): Lattice? {
-            lattice?.let { return it }
+            if (latticeReady) return lattice
             val g = grid()
-            val out = Lattice.of(g, gridWidth, gridHeight)
+            val kept = lattice
+            val out = if (kept != null && kept.fits(gridWidth, gridHeight)) kept
+            else Lattice.of(g, gridWidth, gridHeight) ?: return null
+            // Reused or new, it is filled from this frame: the sums belong to the pixels they were
+            // taken from, and a lattice that outlived its frame would answer with the last one.
+            out.fill(g, gridWidth, gridHeight)
             lattice = out
+            latticeReady = true
             return out
         }
     }
@@ -132,11 +191,39 @@ object TemplateMatcher {
     class Lattice(
         /** How many lattice points across, which is half the grid's width rounded up. */
         val cols: Int,
-        val rows: Int,
-        private val sum: DoubleArray,
-        private val square: DoubleArray
+        val rows: Int
     ) {
         private val stride = cols + 1
+        private val sum = DoubleArray((rows + 1) * stride)
+        private val square = DoubleArray((rows + 1) * stride)
+
+        /**
+         * Fills this lattice from one grid, in place.
+         *
+         * The arrays are the same arrays every time: a frame's lattice is rebuilt from the new
+         * pixels rather than allocated again, which is the difference between a hundred kilobytes of
+         * garbage per frame and none.
+         */
+        fun fill(grid: IntArray, gridWidth: Int, gridHeight: Int) {
+            for (r in 0 until rows) {
+                var rowSum = 0.0
+                var rowSquare = 0.0
+                val gy = r * SAMPLE_STEP
+                for (c in 0 until cols) {
+                    val v = grid[gy * gridWidth + c * SAMPLE_STEP].toDouble()
+                    rowSum += v
+                    rowSquare += v * v
+                    sum[(r + 1) * stride + c + 1] = sum[r * stride + c + 1] + rowSum
+                    square[(r + 1) * stride + c + 1] = square[r * stride + c + 1] + rowSquare
+                }
+            }
+        }
+
+        /** True when this lattice has exactly the shape a grid of that size needs. */
+        fun fits(gridWidth: Int, gridHeight: Int): Boolean {
+            val size = sizeFor(gridWidth, gridHeight) ?: return false
+            return size.first == cols && size.second == rows
+        }
 
         /** Sum of the lattice patch that starts at ([x0], [y0]) and covers [nx] by [ny] points. */
         fun sum(x0: Int, y0: Int, nx: Int, ny: Int): Double =
@@ -151,26 +238,19 @@ object TemplateMatcher {
         companion object {
             /** The lattice over one grid, or null when the grid is too small to be worth it. */
             fun of(grid: IntArray, gridWidth: Int, gridHeight: Int): Lattice? {
+                val size = sizeFor(gridWidth, gridHeight) ?: return null
+                val out = Lattice(size.first, size.second)
+                out.fill(grid, gridWidth, gridHeight)
+                return out
+            }
+
+            /** How many lattice points across and down a grid of that size needs, or null. */
+            fun sizeFor(gridWidth: Int, gridHeight: Int): Pair<Int, Int>? {
                 if (gridWidth < 2 || gridHeight < 2) return null
                 val cols = (gridWidth + 1) / SAMPLE_STEP
                 val rows = (gridHeight + 1) / SAMPLE_STEP
                 if (cols < 1 || rows < 1) return null
-                val stride = cols + 1
-                val sum = DoubleArray((rows + 1) * stride)
-                val square = DoubleArray((rows + 1) * stride)
-                for (r in 0 until rows) {
-                    var rowSum = 0.0
-                    var rowSquare = 0.0
-                    val gy = r * SAMPLE_STEP
-                    for (c in 0 until cols) {
-                        val v = grid[gy * gridWidth + c * SAMPLE_STEP].toDouble()
-                        rowSum += v
-                        rowSquare += v * v
-                        sum[(r + 1) * stride + c + 1] = sum[r * stride + c + 1] + rowSum
-                        square[(r + 1) * stride + c + 1] = square[r * stride + c + 1] + rowSquare
-                    }
-                }
-                return Lattice(cols, rows, sum, square)
+                return cols to rows
             }
         }
     }
