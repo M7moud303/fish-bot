@@ -252,6 +252,8 @@ class BubbleService : Service() {
         val ours = pkg == packageName || pkg.startsWith("$packageName.")
         if (ours && expanded) collapsePanel()
         view.visibility = if (ours) View.GONE else View.VISIBLE
+        // Coming back to our own window releases the screen, going to the game takes it.
+        applyKeepScreenOn()
     }
 
     /**
@@ -750,7 +752,29 @@ class BubbleService : Service() {
             CaptureService.recording -> BubbleView.RECORDING
             else -> BubbleView.CAPTURING
         }
+        applyKeepScreenOn()
         if (expanded) refreshPanel()
+    }
+
+    /**
+     * Holds the screen on while a run is live and the app is not in front.
+     *
+     * On Android 15 the screen going to sleep ends the projection, and a projection that stops takes
+     * the run with it: he starts a run, puts the phone down, and the bot stops pressing when the
+     * screen dims. The flag lives on the bubble's own window - a window the app owns and keeps while
+     * the game is in front - so it is held exactly while there is a run and no app window of ours on
+     * screen. With the bubble off there is no window to hold it, and nothing is claimed.
+     */
+    private fun applyKeepScreenOn() {
+        val manager = windowManager ?: return
+        val view = bubble ?: return
+        val params = bubbleParams ?: return
+        val ours = ForegroundApp.current == packageName || ForegroundApp.current.startsWith("$packageName.")
+        val want = keepsScreenOn(CaptureService.running, ours)
+        val has = (params.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+        if (want == has) return
+        params.flags = keepScreenOnFlags(params.flags, want)
+        runCatching { manager.updateViewLayout(view, params) }
     }
 
     // ---------------------------------------------------------------- helpers
@@ -898,4 +922,18 @@ internal fun raiseOverDim(manager: android.view.ViewManager?, view: View?, param
         manager.removeView(view)
         manager.addView(view, params)
     }
+}
+
+/**
+ * True when the bubble window should hold the screen awake: a run is live and none of our own
+ * windows is in front. Our app in front means he is looking at us, not at the game, and the run is
+ * either not started or stopped by hand - nothing to keep awake for.
+ */
+internal fun keepsScreenOn(running: Boolean, oursInFront: Boolean): Boolean = running && !oursInFront
+
+/** The bubble window's flags with FLAG_KEEP_SCREEN_ON set or cleared, and nothing else touched. */
+internal fun keepScreenOnFlags(flags: Int, want: Boolean): Int = if (want) {
+    flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+} else {
+    flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON.inv()
 }

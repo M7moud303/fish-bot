@@ -448,8 +448,17 @@ class CaptureService : Service() {
         projection = p
         p.registerCallback(object : MediaProjection.Callback() {
             override fun onStop() {
+                // The system took the capture permission back - on Android 15 that is what a locked
+                // screen does. It used to stop silently: he looked at the phone and the bot had
+                // simply gone, with the run's last line still saying it was running.
                 log("projection stopped by system")
-                stopSelf()
+                val running = flowRunner != null || modeRunner != null
+                noteError("الصلاحية اتقفلت — لازم تشغّل التسجيل تاني")
+                if (running) {
+                    abortRun("الصلاحية اتقفلت — شغّل التسجيل تاني")
+                } else {
+                    stopSelf()
+                }
             }
         }, null)
         log("projection obtained")
