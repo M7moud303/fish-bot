@@ -56,7 +56,12 @@ class BackdropHost(context: Context) : FrameLayout(context) {
 
     override fun dispatchDraw(canvas: Canvas) {
         val n = node
-        if (n == null || width <= 0 || height <= 0) {
+        // A RenderNode only draws on a hardware canvas. Software rendering - the render harness, a
+        // screenshot path, a device with acceleration off - cannot execute it, so the page would go
+        // blank rather than lose its blur. Measured: without this guard the merged page rendered as
+        // its field alone. The children are drawn normally on that path, and the surfaces take the
+        // software capture, so a page is never empty.
+        if (n == null || width <= 0 || height <= 0 || !canvas.isHardwareAccelerated) {
             blurredLastFrame = false
             drawChildren(canvas)
             return
