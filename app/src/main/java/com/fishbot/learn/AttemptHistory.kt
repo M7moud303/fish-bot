@@ -58,6 +58,12 @@ object AttemptHistory {
         val threshold: Double,
         /** What came of it: found, timeout, and whatever else the runner learns to say. */
         val outcome: String,
+        /**
+         * Whether this attempt was the step's to fail: true, false when the phone caused it, null when the line
+         * predates the field. A phone-caused attempt is not evidence about the step and is dropped before anything
+         * is judged from it - see [health].
+         */
+        val blame: Boolean? = null,
         val waitedMs: Long = 0L,
         /**
          * The capture's frame rate when this attempt ran, or -1 when the line did not say.
@@ -106,7 +112,7 @@ object AttemptHistory {
 
 
         /** A word this reader knows to be a failure, as opposed to one it has never seen. */
-        val missed: Boolean get() = outcome in MISSES
+        val missed: Boolean get() = outcome in MISSES && blame != false
 
         /** The runner would not press because the control appeared twice: neither a hit nor a miss. */
         val refused: Boolean get() = outcome in REFUSALS
@@ -206,6 +212,8 @@ object AttemptHistory {
             second = fields["second"]?.toDoubleOrNull(),
             threshold = fields["threshold"]?.toDoubleOrNull() ?: 0.0,
             outcome = outcome,
+            // Silence is not a verdict: only an explicit 0 marks an attempt as the phone's.
+            blame = when (fields["blame"]) { "1" -> true; "0" -> false; else -> null },
             waitedMs = fields["waited"]?.toLongOrNull() ?: 0L,
             fps = fields["fps"]?.toDoubleOrNull() ?: -1.0,
             colour = fields["colour"]?.toDoubleOrNull() ?: -1.0
@@ -218,20 +226,25 @@ object AttemptHistory {
 
     /** Folds a step's attempts into the summary a threshold is judged from. */
     fun health(stepId: String, attempts: List<Attempt>, budgetMs: Long = 0L): Health? {
-        if (attempts.isEmpty()) return null
-        val scoredHits = attempts.filter { it.found && it.score != null }
+        // Only attempts that were the step's to fail are evidence about the step. A step that timed out while the
+        // phone had no network, or another app was in front, says nothing about its picture - and a tuner that read
+        // it as a miss would tighten the matcher until every step timed out. Dropped here, once, rather than in each
+        // rule below, so no future rule can forget to drop it.
+        val evidence = attempts.filter { it.blame != false }
+        if (evidence.isEmpty()) return null
+        val scoredHits = evidence.filter { it.found && it.score != null }
         // Only the hits the matcher scored are measurements. A text hit's 1.0 is written by the
         // runner because the line needs a score, not because a picture produced one.
         val pictureHits = scoredHits.filter { !it.textHit }.map { it.score!! }.sorted()
         val hits = scoredHits.map { it.score!! }.sorted()
-        val misses = attempts.filter { it.missed && it.score != null }.map { it.score!! }
+        val misses = evidence.filter { it.missed && it.score != null }.map { it.score!! }
         // How long the hits took to appear: the number the budget is argued from.
-        val waits = attempts.filter { it.found }.map { it.waitedMs }.sorted()
+        val waits = evidence.filter { it.found }.map { it.waitedMs }.sorted()
         val p90 = if (waits.isEmpty()) 0L else waits[((waits.size * 9 + 9) / 10 - 1).coerceIn(0, waits.size - 1)]
         // A timeout is late when it waited most of what this step is known to need, or most of the
         // budget it ran with: either is evidence that the wait ran out, not that the picture was absent.
         val lateFloor = listOf(p90 * 3 / 5, budgetMs * 3 / 5).filter { it > 0L }.minOrNull() ?: Long.MAX_VALUE
-        val late = attempts.count {
+        val late = evidence.count {
             (it.outcome == "timeout" || it.outcome == "late") && it.waitedMs >= lateFloor
         }
         return Health(
@@ -243,16 +256,16 @@ object AttemptHistory {
             // Everything that was not a hit and cannot be read as a failure, scored or not: it is
             // counted so the step's history is honest about how much was looked at, and it is kept
             // out of every judgement below.
-            unscored = attempts.count { !it.found && !it.refused && (!it.missed || it.score == null) },
+            unscored = evidence.count { !it.found && !it.refused && (!it.missed || it.score == null) },
             // With no hit there is no floor to stay under, and a 0.0 would read as "any threshold
             // is safe". Zero is the honest answer and every rule below refuses to use it anyway.
             worstHit = pictureHits.firstOrNull() ?: 0.0,
             bestMiss = misses.maxOrNull() ?: 0.0,
             medianHit = if (pictureHits.isEmpty()) 0.0 else pictureHits[pictureHits.size / 2],
-            lastThreshold = attempts.lastOrNull { it.threshold > 0.0 }?.threshold ?: 0.0,
+            lastThreshold = evidence.lastOrNull { it.threshold > 0.0 }?.threshold ?: 0.0,
             p90Wait = p90,
             lateTimeouts = late,
-            refusals = attempts.count { it.refused }
+            refusals = evidence.count { it.refused }
         )
     }
 
