@@ -71,6 +71,17 @@ object ElementSlots {
      */
     private val templates = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
 
+    /**
+     * Lets go of the four slot pictures, for a phone that is short of memory.
+     *
+     * Dropped, not recycled: a press may be matching one of them on the capture thread at the moment the
+     * trim arrives on the main thread, and recycling a bitmap that is being read is a native crash. The
+     * collector frees them; they are decoded again on the next look, which is one file read.
+     */
+    fun release() {
+        templates.clear()
+    }
+
     private fun templateOf(context: Context, name: String): Bitmap? {
         templates[name]?.let { return it }
         val bitmap = try {

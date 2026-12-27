@@ -235,6 +235,19 @@ class SoftGlass(
         /** One fine noise tile for every frosted edge in the app: white, alpha only, seamless. */
         private var noiseTile: android.graphics.Bitmap? = null
 
+        /**
+         * Drops the noise tile, for a phone that is short of memory.
+         *
+         * This one is recycled: it is only ever read by the draw pass, which is the same main thread the
+         * trim arrives on, so there is no match holding it. It is built again on the next frosted edge,
+         * which is a 64 by 64 loop.
+         */
+        fun releaseNoiseTile() {
+            val tile = noiseTile ?: return
+            noiseTile = null
+            if (!tile.isRecycled) tile.recycle()
+        }
+
         fun noise(): android.graphics.Bitmap {
             noiseTile?.let { return it }
             val size = 64

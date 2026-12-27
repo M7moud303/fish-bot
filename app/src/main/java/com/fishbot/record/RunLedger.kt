@@ -217,6 +217,19 @@ object RunLedger {
     const val BOUNDARY_KILLED = "killed"
 
     /**
+     * A frame the run lost because the phone was short of memory.
+     *
+     * Written into the same file as the presses so that a run which later fails has this in its record:
+     * a step that missed while frames were being skipped for want of memory is not a step that broke, and
+     * the row must not be read as one.
+     */
+    fun memoryLine(at: Long, why: String): String = "run=memory at=$at why=${clean(why)}"
+
+    /** Queues that line. Same queue and same file as every other. */
+    fun memoryShort(context: Context, at: Long, why: String): Boolean =
+        append(context, memoryLine(at, why))
+
+    /**
      * How old the frame was when the press left, in milliseconds.
      *
      * On a cool phone this is 30 to 80ms; after ten minutes of play on a hot one it is 300 to 600ms, and a

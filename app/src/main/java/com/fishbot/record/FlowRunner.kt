@@ -410,7 +410,25 @@ class FlowRunner(
     private val tapRegionPad = 8f
     private val MAX_STEP_RETRIES = 3
 
-    private fun template(path: String): Bitmap? = templates.getOrPut(path) { loadTemplate(path) }
+    private fun template(path: String): Bitmap? =
+        synchronized(templates) { templates.getOrPut(path) { loadTemplate(path) } }
+
+    /**
+     * Lets go of the decoded step pictures, for a phone that is short of memory.
+     *
+     * Called from the trim callback, which arrives on the main thread while a frame may be being matched
+     * on the capture thread - so the references are dropped, never recycled: recycling a bitmap another
+     * thread is reading is a native crash, and the collector frees an unreferenced bitmap anyway. The
+     * lock is the same one the look takes, so a trim can never empty the map under a match.
+     *
+     * The cost of letting go is a decode on the next look at each step: one file read on the capture
+     * thread, charged to the frame that first looks at it. That is the right trade against a process the
+     * system is about to kill, and the stale-frame gate already refuses to press on a frame that took too
+     * long to produce.
+     */
+    fun releaseTemplates() {
+        synchronized(templates) { templates.clear() }
+    }
 
     /**
      * This step's record: what the row already holds, or what has been folded in since the look.

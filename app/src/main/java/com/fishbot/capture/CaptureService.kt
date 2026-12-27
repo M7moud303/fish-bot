@@ -10,6 +10,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -46,6 +47,33 @@ class CaptureService : Service() {
 
         /** How much of the log survives a trim. Under the cap, so the next line still fits. */
         internal const val LOG_TAIL_BYTES = 150_000
+
+        /**
+         * How soon a second shortage of memory means "there is nothing left to free".
+         *
+         * Longer than a frame at the run's two a second, so the frame that triggered the release does not
+         * count against the one after it - shorter than a step timeout, so a phone that is really out of
+         * room stops the run instead of skipping frames for a minute.
+         */
+        internal const val MEMORY_RELEASE_QUIET_MS = 2_000L
+
+        /**
+         * Whether a trim level is the system saying this process is the one short of room.
+         *
+         * RUNNING_LOW and RUNNING_CRITICAL are about the app in front, which is this one while a run is
+         * going. The background levels are about other apps, and a capture is not running in them.
+         * Pure, so the two levels can be asserted without a service.
+         */
+        internal fun trimMeansPressure(level: Int): Boolean =
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+
+        /**
+         * Whether a shortage of memory came so soon after the caches were freed that there is nothing
+         * left to free. Pure for the same reason.
+         */
+        internal fun nothingLeftToFree(lastReleaseAt: Long, now: Long): Boolean =
+            lastReleaseAt > 0L && now - lastReleaseAt < MEMORY_RELEASE_QUIET_MS
 
         /**
          * How often the dead-man looks, and how long a live run may go without a frame before it is
@@ -372,6 +400,9 @@ class CaptureService : Service() {
      */
     private var farm: Farm? = null
 
+    /** When the caches were last let go for memory, so a second shortage at once is not a loop. */
+    private var lastMemoryReleaseAt = 0L
+
     /**
      * One mode being farmed: what to replay, the rule that bounds it, and where the settle is.
      *
@@ -423,6 +454,61 @@ class CaptureService : Service() {
 
     /** Appends one timestamped line to filesDir/log.txt. Never throws. */
     @Synchronized
+    /**
+     * The system saying memory is getting tight.
+     *
+     * A run is the thing allocating here - a full-size frame, a diff sample, a decode per step - so this
+     * is where the caches that belong to it are let go. Both levels that mean "this process is the one
+     * under pressure" are taken; the lower background levels are about other apps and this service is not
+     * running a capture in them.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (trimMeansPressure(level)) {
+            releaseCaches("الذاكرة تحت ضغط ($level) — سيبت الكاشات")
+        }
+    }
+
+    /**
+     * Lets go of everything a run keeps that can be built again.
+     *
+     * The step pictures and the four slot pictures are the big ones - decoded bitmaps that live for the
+     * whole run - and the drawn surfaces behind them are cheap to rebuild. Nothing here is recycled on a
+     * cache another thread may be reading; see the notes on each release.
+     */
+    private fun releaseCaches(line: String) {
+        flowRunner?.releaseTemplates()
+        modeRunner?.releaseTemplates()
+        ElementSlots.release()
+        SoftGlass.releaseNoiseTile()
+        DrawCost.clear()
+        log(line)
+    }
+
+    /**
+     * One frame is lost to a shortage of memory: let the caches go, say so, and take the next frame.
+     *
+     * It used to be `System.gc()` and `stopSelf()`, so the first hiccup ended a run that was otherwise
+     * fine - and a run that ends for memory looks, in the record, exactly like a run that was stopped by
+     * something else. The frame is skipped instead, the reason is written where a later failure will be
+     * read against it, and only a second shortage right after the caches were let go stops the service,
+     * because then there is nothing left to free and the phone cannot hold the capture at all.
+     *
+     * @return true when the service should stop rather than take the next frame
+     */
+    private fun frameLostToMemory(): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val justReleased = nothingLeftToFree(lastMemoryReleaseAt, now)
+        lastMemoryReleaseAt = now
+        if (justReleased) {
+            log("الذاكرة لسه ضايقة بعد ما سيبت الكاشات — بوقف")
+            return true
+        }
+        releaseCaches("الذاكرة ضاقت — سبت الفريم وسيبت الكاشات")
+        RunLedger.memoryShort(this, now, "frame")
+        return false
+    }
+
     private fun log(msg: String) {
         try {
             val f = File(filesDir, "log.txt")
@@ -742,12 +828,13 @@ class CaptureService : Service() {
                 handleFrame(img, cw, chh)
             } catch (e: Throwable) {
                 // Every frame allocates a full-size bitmap plus a diff sample plus a teach copy, so
-                // an OutOfMemoryError is a real outcome here. Caught as Throwable, it stops the run
-                // with a reason instead of walking out of the listener on the cap thread.
-                log("frame error: ${e.message}")
+                // an OutOfMemoryError is a real outcome here. Caught as Throwable, it is turned into a
+                // sentence instead of walking out of the listener on the cap thread - and a shortage of
+                // memory loses one frame rather than the whole run, unless the caches were just freed.
                 if (e is OutOfMemoryError) {
-                    System.gc()
-                    runCatching { stopSelf() }
+                    if (frameLostToMemory()) runCatching { stopSelf() }
+                } else {
+                    log("frame error: ${e.message}")
                 }
             } finally {
                 runCatching { img?.close() }
@@ -990,9 +1077,18 @@ class CaptureService : Service() {
         } catch (e: Throwable) {
             // Throwable, not Exception: an OutOfMemoryError from a full-resolution copy used to
             // escape this handler and take the whole service down into a permanent safe mode,
-            // where a caught error leaves a sentence and the next frame a chance.
-            noteError("حفظ الفريم فشل: ${e.message}")
-            status = "خطأ في الحفظ: ${e.message}"
+            // where a caught error leaves a sentence and the next frame a chance. A shortage of memory
+            // is not a failed save and must not be recorded as one: the frame is skipped, the caches go,
+            // and the line says which of the two happened.
+            if (e is OutOfMemoryError) {
+                if (frameLostToMemory()) {
+                    noteError("الذاكرة ضاقت أكتر من مرة — وقفت")
+                    runCatching { stopSelf() }
+                }
+            } else {
+                noteError("حفظ الفريم فشل: ${e.message}")
+                status = "خطأ في الحفظ: ${e.message}"
+            }
         }
     }
 
