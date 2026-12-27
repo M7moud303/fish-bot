@@ -81,6 +81,6 @@ object FrameMeter {
     }
 
     private fun trim(queue: ArrayDeque<Long>, now: Long) {
-        while (queue.isNotEmpty() && now - queue.peekFirst() > WINDOW_MS) queue.removeFirst()
+        while (queue.isNotEmpty() && now - queue.first() > WINDOW_MS) queue.removeFirst()
     }
 }
