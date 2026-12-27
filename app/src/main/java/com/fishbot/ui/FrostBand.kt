@@ -39,7 +39,15 @@ class FrostBand(
      * under it, so the edge of the bar is a fade and not a border. The blur keeps covering the tail
      * and the body and scrim fade through it.
      */
-    private val tailDp: Float = 0f
+    private val tailDp: Float = 0f,
+    /**
+     * One ramp from the top edge to the bottom of the view, with no dense part at all.
+     *
+     * «آخر التدريج عند اول الزرار» is a gradient that ends there - and a 2dp ramp under a 24dp
+     * solid strip is not a gradient, it is a strip with a soft edge. When the whole fog is the
+     * gradient, the ramp is the view.
+     */
+    private val rampOnly: Boolean = false
 ) : View(context) {
 
     /**
@@ -115,6 +123,10 @@ class FrostBand(
                 stops = floatArrayOf(0f, 1f)
                 colors = intArrayOf(clear, peak)
             }
+        } else if (rampOnly) {
+            // Dense at the very top edge, nothing at the bottom of the view: one ramp, all of it.
+            stops = floatArrayOf(0f, 1f)
+            colors = intArrayOf(peak, clear)
         } else if (tailDp > 0f) {
             // The top fog: dense from the very edge, then its last few dp ramp to nothing. The ramp's
             // start is worked out from the tail and the view's height, so the shape follows the
@@ -368,9 +380,10 @@ object PageBands {
         context,
         scrim = scrim,
         hairlineAt = 0,
-        // The ramp's start comes from the tail and the height, not from a second number.
+        // One ramp, from the screen's top edge to the button's: the fog has no solid part left.
         peakAt = 0f,
-        tailDp = TOP_TAIL_DP.toFloat()
+        tailDp = TOP_TAIL_DP.toFloat(),
+        rampOnly = true
     )
 
     /**
