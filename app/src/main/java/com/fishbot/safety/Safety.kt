@@ -71,6 +71,13 @@ object TapGate {
     /** True only while a run is live. Cleared by every stop path, never restored by itself. */
     @Volatile
     var runActive: Boolean = false
+        set(value) {
+            // Arming a run clears the dispatch stamp. The 700ms floor is between two presses of the
+            // same run, not between the last press of the run before and the first of this one - and
+            // it was a static that no fixture reset, so a suite could pass or fail on test order.
+            if (value && !field) lastDispatchAt = 0L
+            field = value
+        }
 
     /** Why the last run stopped, for the status line and the log. */
     @Volatile
@@ -196,18 +203,49 @@ object TapGate {
      * Synchronized: two capture paths can reach this at the same time, and an unsynchronized
      * check-then-set lets both through.
      */
+    /** Why a press may not leave, when it may not. One answer, so the caller can act on it. */
+    enum class Refusal { NONE, MONITOR_ONLY, NOT_ARMED, RATE_LIMIT }
+
     @Synchronized
-    fun allow(now: Long = android.os.SystemClock.elapsedRealtime(), repeatStep: Boolean = false): Boolean {
+    fun allow(now: Long, repeatStep: Boolean = false): Boolean =
+        allowWhy(now, repeatStep) == Refusal.NONE
+
+    /**
+     * The same gate, saying which refusal it was.
+     *
+     * A boolean made every refusal look alike, so the runner had one answer for four different facts:
+     * not armed, monitor only, too soon, and - from the tap below - a ticket or a foreign screen. Only
+     * one of them is the run being wrong, and the rate limit is not it: a press 300ms after the last
+     * one is a press to make on the next frame.
+     *
+     * [now] is required and is the caller's own clock - the frame's time, for the runner. It used to
+     * default to the uptime clock while callers passed frame time, so the two were compared to each
+     * other and a frame older than the last dispatch read as a refusal.
+     */
+    @Synchronized
+    fun allowWhy(now: Long, repeatStep: Boolean = false): Refusal {
         if (monitorOnly) {
             refusedInMonitor++
-            return false
+            return Refusal.MONITOR_ONLY
         }
-        if (!runActive) return false
+        if (!runActive) return Refusal.NOT_ARMED
+        if (now < lastDispatchAt) {
+            // A stamp newer than this press's own clock is not a press 700ms ago: it is another clock,
+            // or the run before this one. Cleared rather than trusted.
+            lastDispatchAt = 0L
+        }
         val gap = if (repeatStep) REPEAT_GAP_MS else MIN_GAP_MS
-        if (now - lastDispatchAt < gap) return false
+        if (now - lastDispatchAt < gap) return Refusal.RATE_LIMIT
         lastDispatchAt = now
         dispatched++
-        return true
+        return Refusal.NONE
+    }
+
+    /** Everything the gate remembers about the run that just ended. */
+    fun reset() {
+        lastDispatchAt = 0L
+        lastTapRefusal = ""
+        refusedInMonitor = 0
     }
 
     /**

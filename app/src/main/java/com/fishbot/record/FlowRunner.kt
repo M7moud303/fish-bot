@@ -2608,8 +2608,19 @@ class FlowRunner(
                     // Recycled whether the press was judged or held: a scaled copy made for a
                     // comparison that did not happen is still a bitmap the capture thread cannot spare.
                     if (after != null && after !== screen) after.recycle()
-                    if (!TapGate.allow(nowMs, repeatStep = repeats(step))) {
+                    val refusal = TapGate.allowWhy(nowMs, repeatStep = repeats(step))
+                    if (refusal != TapGate.Refusal.NONE) {
                         status = "${event.name} • ${stepLabel(event)} (مستني)"
+                        // The floor between two presses is a wait, not a stop. Ending the run here is
+                        // how a run that pressed twice inside 700ms reported itself as a refused tap
+                        // and stopped, with nothing on the line to say it was only too soon.
+                        // Monitor only is the runner and the gate disagreeing about whether the run
+                        // is live, not a broken run: it waits, and the monitor line is what tells him
+                        // nothing was pressed. Only a gate that is closed under a live run stops it.
+                        if (refusal == TapGate.Refusal.NOT_ARMED) {
+                            log("الهجمة مش مسموحة (NOT_ARMED) — بوقف")
+                            abort(StopWhy.TAP_REFUSED)
+                        }
                         return
                     }
                     if (frameAtMs > 0L) {
