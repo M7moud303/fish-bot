@@ -69,6 +69,9 @@ object TemplateMatcher {
         /** False until the lattice has been filled from this frame's grid. */
         private var latticeReady = false
 
+        /** The grid as edges, read on first use and dropped on every rebind. */
+        private var edge: IntArray? = null
+
         var width: Int = bitmap.width
             private set
         var height: Int = bitmap.height
@@ -115,6 +118,7 @@ object TemplateMatcher {
             // Same size or not, the pixels are new: nothing read from the last frame may be kept.
             read = false
             latticeReady = false
+            edge = null
         }
 
         /** The screen as brightness, read on first use so a look that is never taken costs nothing. */
@@ -161,6 +165,22 @@ object TemplateMatcher {
          * With the sums precomputed, the first pass becomes four reads, and only the dot product is
          * left.
          */
+        /**
+         * The grid as edges: how fast the brightness changes from one pixel to the next, with the
+         * fills thrown away.
+         *
+         * A reskin changes colours and fills and keeps the outline, so after one the luma score falls
+         * to 0.53-0.59 on art the app shipped - below any threshold worth having - while the shape is
+         * still there. This is the shape, taken once per frame and shared by every lookup, the way the
+         * grid and its sums are.
+         */
+        fun edges(): IntArray {
+            edge?.let { return it }
+            val out = edgeOf(grid(), gridWidth, gridHeight)
+            edge = out
+            return out
+        }
+
         fun lattice(): Lattice? {
             if (latticeReady) return lattice
             val g = grid()
@@ -467,6 +487,51 @@ object TemplateMatcher {
         return found
     }
 
+    /**
+     * The same search over the shape instead of the brightness.
+     *
+     * Used only after the luma search has found nothing: a reskin changes fills and colours and keeps
+     * the outline, so this is what still sees a control the app shipped a picture of. It is a proposal
+     * and never a press - two controls can share an outline, and a wrong press in this game costs a
+     * ticket or a stage - so the caller is expected to offer the match to him rather than tap it.
+     *
+     * No mask and no colour check here on purpose: the mask is about fills, and the colour check is
+     * exactly what a reskin breaks.
+     */
+    fun findEdges(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double = MatchThreshold.EDGE,
+        expectedScale: Float = 0f
+    ): Match? {
+        val prior = null
+        if (expectedScale > 0f) {
+            findEdgeAt(screen, template, threshold, expectedScale, prior)?.let { return it }
+        }
+        return findEdgeAt(screen, template, threshold, 1f, prior)
+    }
+
+    private fun findEdgeAt(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double,
+        templateScale: Float,
+        prior: Prior?
+    ): Match? {
+        val gw = screen.gridWidth
+        val gh = screen.gridHeight
+        val tw = (template.width * templateScale * screen.gridScale).toInt().coerceAtLeast(3)
+        val th = (template.height * templateScale * screen.gridScale).toInt().coerceAtLeast(3)
+        if (tw >= gw || th >= gh) return null
+        // The template's edges at the size being tried, so the walk compares like with like: edges of
+        // the screen at the grid's resolution against edges of the picture at the same one.
+        val edges = edgeOf(shrink(template, tw, th), tw, th)
+        return findAt(
+            screen.edges(), gw, gh, screen.gridScale,
+            template, threshold, templateScale, null, prior, null, edges
+        )
+    }
+
     /** Which route found the step. The log says it, so a flow that only works one way is visible. */
     enum class Route(val label: String) {
         /** The picture at its own size, at the step's threshold. The answer when it hits. */
@@ -474,6 +539,12 @@ object TemplateMatcher {
 
         /** The same picture at one of the sizes a capture can be cut at. */
         SCALED("scaled"),
+
+        /**
+         * The same search over edges, after a reskin took the fills away. A proposal, never a press:
+         * two controls can share an outline.
+         */
+        EDGE("edge"),
 
         /** The label of the control, read from the accessibility tree. */
         TEXT("text")
@@ -519,6 +590,8 @@ object TemplateMatcher {
                 return Found(it, Route.SCALED)
             }
         }
+        // Last, and only when the fills have failed: the shape, which a reskin leaves alone.
+        findEdges(screen, template, MatchThreshold.EDGE)?.let { return Found(it, Route.EDGE) }
         if (!label.isNullOrBlank() && targets != null) {
             val wanted = normaliseLabel(label)
             if (wanted.isNotEmpty()) {
@@ -575,14 +648,16 @@ object TemplateMatcher {
         templateScale: Float,
         mask: Bitmap?,
         prior: Prior? = null,
-        lattice: Lattice? = null
+        lattice: Lattice? = null,
+        templatePixels: IntArray? = null
     ): Match? {
         lastWalks = 0
         val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
         val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
 
-        val t = shrink(template, tw, th)
+        // The edge route hands its own template here: the same walk, over a different picture.
+        val t = templatePixels ?: shrink(template, tw, th)
 
         // The template as the window walk will see it: one array, sampled on the same grid, so the
         // dot product and the normaliser are about the same pixels.
@@ -695,6 +770,31 @@ object TemplateMatcher {
             runnerUp = second,
             templateScale = templateScale
         )
+    }
+
+    /**
+     * One array as edges: the change in brightness to the next pixel across and down, added.
+     *
+     * Central differences, so a one-pixel-wide line produces two edges rather than none, and clamped
+     * at 255 because the walk scores a 0..255 array either way. The edges of a picture and the edges
+     * of the same picture after a reskin are close; the fills are not, and that is the whole point.
+     */
+    fun edgeOf(grey: IntArray, w: Int, h: Int): IntArray {
+        val out = IntArray(w * h)
+        if (w < 3 || h < 3) return out
+        for (y in 0 until h) {
+            val y0 = if (y > 0) y - 1 else y
+            val y1 = if (y < h - 1) y + 1 else y
+            for (x in 0 until w) {
+                val x0 = if (x > 0) x - 1 else x
+                val x1 = if (x < w - 1) x + 1 else x
+                val gx = grey[y * w + x1] - grey[y * w + x0]
+                val gy = grey[y1 * w + x] - grey[y0 * w + x]
+                val v = kotlin.math.abs(gx) + kotlin.math.abs(gy)
+                out[y * w + x] = if (v > 255) 255 else v
+            }
+        }
+        return out
     }
 
     /** The template's pixels on the sampling grid, in the order the window walk visits them. */

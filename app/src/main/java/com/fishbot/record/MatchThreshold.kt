@@ -38,4 +38,15 @@ object MatchThreshold {
      * next stop, which is why it lives here with the other dials rather than in the matcher.
      */
     const val CHROMA = 0.55
+
+    /**
+     * What a placement has to score on the edge route to be worth proposing.
+     *
+     * The edge route is what still sees a control after a reskin: the fills changed, the outline did
+     * not. It runs only when the luma search has found nothing, and its answer is a proposal rather
+     * than a press - two controls can share an outline - so this number decides what he is offered,
+     * not what is tapped. It is lower than [STEP] because an outline is a coarser thing to compare
+     * than a picture, and higher than [CHROMA] because a shape match is the only evidence there is.
+     */
+    const val EDGE = 0.78
 }

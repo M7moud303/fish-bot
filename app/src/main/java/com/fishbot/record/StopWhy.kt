@@ -53,7 +53,12 @@ enum class StopWhy(
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),
     NEEDS_GUILD("المود ده محتاج جيلد", "افتحه من الجيلد لو عايز — البوت مش بيدخل مود جيلد لوحده", false),
     NEEDS_PARTY("المود ده محتاج فريق", "ادخل مع فريقك لو عايز — البوت مش بيدخل مود فريق لوحده", false),
-    OUT_OF_WINDOW("المود مقفول دلوقتي", "استنى معاده، أو افتحه بإيدك", false);
+    OUT_OF_WINDOW("المود مقفول دلوقتي", "استنى معاده، أو افتحه بإيدك", false),
+    PICTURE_CHANGED(
+        "الصورة دي شكلها اتغيرت",
+        "أحدّثها من الشاشة لو الشكل اللي لقيتُه هو الصح — مش هدوس على الشكل لوحده",
+        false
+    );
 
     /** The whole line: what happened, then what to do about it. */
     fun line(): String = "$cause — $next"

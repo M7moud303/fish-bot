@@ -50,6 +50,14 @@ class FlowRunner(
      */
     private val onFailedStep: ((eventId: String, stepId: String, screen: Bitmap, near: Match, threshold: Double, pressX: Float, pressY: Float) -> Unit)? = null,
     /**
+     * The outline found the step where its fills could not: a reskin, and a question for him.
+     *
+     * Called instead of a press, with the frame the shape was found on and where it was found, so the
+     * page can offer «الصورة دي شكلها اتغيرت. أحدّثها من الشاشة؟» and, if he says yes, replace the
+     * step's picture with the crop from that frame. Null in every caller that does not offer it.
+     */
+    private val onPictureChanged: ((eventId: String, stepId: String, screen: Bitmap, shape: Match) -> Unit)? = null,
+    /**
      * Told the frame an event's run started on, once per event: the picture on its row.
      *
      * The frame the run is about to match against is the one it starts on, so the cover costs no
@@ -1336,6 +1344,25 @@ class FlowRunner(
                     event.id, step.id, screen, near, step.threshold,
                     step.pressX / scale, step.pressY / scale
                 )
+            }
+            // The outline found it where the fills could not: that is a reskin, not a broken step,
+            // and the run stops with a question instead of a verdict. Nothing is pressed - a shape is
+            // shared by more than one control - and nothing is written against the event.
+            // Asked once, here, and not on every frame: the shape search is a full walk of the edge
+            // image, and a step that is merely slow must not pay for it sixty times.
+            val shape = if (reference != null) {
+                TemplateMatcher.findEdges(
+                    TemplateMatcher.Screen(screen), reference, MatchThreshold.EDGE, expectedScaleForLook
+                )
+            } else {
+                null
+            }
+            if (shape != null) {
+                status = "${event.name} • ${step.id} — الصورة دي شكلها اتغيرت"
+                log("${step.id}: المطابقة بالشكل بس (${"%.3f".format(shape.score)}) — مش هدوس، هستأذن")
+                onPictureChanged?.invoke(event.id, step.id, screen, shape)
+                abort(StopWhy.PICTURE_CHANGED)
+                return
             }
             // A step that cannot be matched with confidence ends the run and says which one it was.
             // Skipping or retrying for ever would mean acting on a screen nobody verified.
