@@ -71,6 +71,16 @@ object ThresholdPolicy {
                 Verdict(null, false, "لسه ما اتنفذتش على شاشة فيها الخطوة")
             }
         }
+        if (health.neverScored) {
+            // Found, but never by its picture: every hit came through the tree's words. The picture has
+            // not been tested at all, so "the picture is wrong" would be a verdict about something no
+            // attempt measured - and its own sentence is a different thing to be told.
+            return Verdict(
+                null,
+                false,
+                "الخطوة اتلاقت من كلام الشجرة بس (${health.textHits} مرة) — الصورة نفسها ما اتجربتش لسه"
+            )
+        }
         if (health.hits < MIN_HITS) {
             return Verdict(null, false, "محتاج ${MIN_HITS} مرة اتلاقت على الأقل، عندنا ${health.hits}")
         }

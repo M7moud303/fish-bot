@@ -27,6 +27,7 @@ object AttemptHistory {
      * change this track exists to avoid.
      */
     private val HIT = "found"
+    private val TEXT_ROUTE = "text"
     private val MISSES = setOf("timeout", "miss", "skipped", "skipped-late")
 
     /**
@@ -69,6 +70,9 @@ object AttemptHistory {
          */
         val found: Boolean get() = outcome == HIT || outcome.startsWith("$HIT:")
 
+        /** Found through the tree's words rather than the picture: its score is not a measurement. */
+        val textHit: Boolean get() = outcome == "$HIT:$TEXT_ROUTE"
+
 
         /** A word this reader knows to be a failure, as opposed to one it has never seen. */
         val missed: Boolean get() = outcome in MISSES
@@ -85,6 +89,17 @@ object AttemptHistory {
         val misses: Int,
         /** Attempts that failed without a score: a timeout that never said how near it came. */
         val unscored: Int,
+        /**
+         * Hits whose score came from the matcher, and hits whose score did not.
+         *
+         * A text hit - found through the tree's words rather than the picture - is written with a
+         * synthetic score of 1.0, because the runner has to put something on the line. That number is
+         * not a measurement: no picture produced it. Counted among the hits it flatters every figure a
+         * threshold is judged by, and the step looks healthy on a picture that has never once been
+         * looked for.
+         */
+        val exactHits: Int = hits,
+        val textHits: Int = 0,
         val worstHit: Double,
         val bestMiss: Double,
         val medianHit: Double,
@@ -95,8 +110,16 @@ object AttemptHistory {
         /** A step that has never been found is not a step with a bad threshold. */
         val neverFound: Boolean get() = hits == 0
 
+        /**
+         * Found, but never by its own picture: every hit came through the tree's words.
+         *
+         * The picture has not been tested at all, so no verdict about it can be drawn from these
+         * attempts - and [worstHit] and [medianHit] are empty on purpose rather than zero-filled.
+         */
+        val neverScored: Boolean get() = exactHits == 0
+
         /** The room between the highest miss and the lowest hit. Nothing when either side is empty. */
-        val gap: Double get() = if (hits == 0 || misses == 0) Double.NaN else worstHit - bestMiss
+        val gap: Double get() = if (exactHits == 0 || misses == 0) Double.NaN else worstHit - bestMiss
     }
 
     /**
@@ -138,11 +161,17 @@ object AttemptHistory {
     /** Folds a step's attempts into the summary a threshold is judged from. */
     fun health(stepId: String, attempts: List<Attempt>): Health? {
         if (attempts.isEmpty()) return null
-        val hits = attempts.filter { it.found && it.score != null }.map { it.score!! }.sorted()
+        val scoredHits = attempts.filter { it.found && it.score != null }
+        // Only the hits the matcher scored are measurements. A text hit's 1.0 is written by the
+        // runner because the line needs a score, not because a picture produced one.
+        val pictureHits = scoredHits.filter { !it.textHit }.map { it.score!! }.sorted()
+        val hits = scoredHits.map { it.score!! }.sorted()
         val misses = attempts.filter { it.missed && it.score != null }.map { it.score!! }
         return Health(
             stepId = stepId,
             hits = hits.size,
+            exactHits = pictureHits.size,
+            textHits = scoredHits.size - pictureHits.size,
             misses = misses.size,
             // Everything that was not a hit and cannot be read as a failure, scored or not: it is
             // counted so the step's history is honest about how much was looked at, and it is kept
@@ -150,9 +179,9 @@ object AttemptHistory {
             unscored = attempts.count { !it.found && (!it.missed || it.score == null) },
             // With no hit there is no floor to stay under, and a 0.0 would read as "any threshold
             // is safe". Zero is the honest answer and every rule below refuses to use it anyway.
-            worstHit = hits.firstOrNull() ?: 0.0,
+            worstHit = pictureHits.firstOrNull() ?: 0.0,
             bestMiss = misses.maxOrNull() ?: 0.0,
-            medianHit = if (hits.isEmpty()) 0.0 else hits[hits.size / 2],
+            medianHit = if (pictureHits.isEmpty()) 0.0 else pictureHits[pictureHits.size / 2],
             lastThreshold = attempts.lastOrNull { it.threshold > 0.0 }?.threshold ?: 0.0
         )
     }

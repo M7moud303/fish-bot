@@ -137,4 +137,23 @@ class LearnHistoryTest {
             -1.0, AttemptHistory.parse(found())!!.colour, 1e-9
         )
     }
+
+    @Test
+    fun aTextHitIsCountedButNeverAsAMeasurement() {
+        // A text hit is written with a score of 1.0 because the line needs a number, not because a
+        // picture produced one. Counted among the hits it flatters every figure a threshold is judged
+        // by, and a step whose picture has never matched looks healthy. The lines here are built with
+        // the runner's own vocabulary - found:exact, found:text - so this fails the day those words
+        // change rather than quietly reading them as something else.
+        val text = listOf(
+            RunLedger.line(1L, "rowpath:event-1", "s1", 1, Match(x = 1, y = 2, width = 3, height = 4, score = 0.9, runnerUp = 0.4, templateScale = 1f), 0.86, 800, "found:exact"),
+            RunLedger.line(2L, "rowpath:event-1", "s1", 2, Match(x = 1, y = 2, width = 3, height = 4, score = 1.0, runnerUp = -1.0, templateScale = 1f), 0.86, 800, "found:text")
+        ).joinToString("\n")
+        val health = AttemptHistory.healthOf(AttemptHistory.parseAll(text))["s1"]!!
+        assertEquals("both are hits", 2, health.hits)
+        assertEquals("one of them measured by the picture", 1, health.exactHits)
+        assertEquals("one of them by the tree's words", 1, health.textHits)
+        assertEquals("and the floor is the picture's score, not the synthetic 1.0", 0.9, health.worstHit, 1e-9)
+        assertFalse(health.neverScored)
+    }
 }

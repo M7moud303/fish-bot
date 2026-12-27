@@ -125,4 +125,25 @@ class LearnThresholdTest {
     fun aStepStillOnItsTaughtNumberIsNotTouchedByANewPicture() {
         assertNull(ThresholdPolicy.afterNewPicture(from = 0.86, taught = 0.86))
     }
+
+    @Test
+    fun aStepFoundOnlyThroughTheTreesWordsGetsItsOwnSentence() {
+        // Its hits came from the tree's words, so its picture has never been scored: "the picture is
+        // wrong" would be a verdict about something no attempt measured, and the sentence it gets is
+        // a different one.
+        val attempts = (1..3).map { AttemptHistory.Attempt("step-1", 1.0, null, 0.86, "found:text") } +
+            (1..3).map { AttemptHistory.Attempt("step-1", 0.5, null, 0.86, "timeout") }
+        val health = AttemptHistory.health("step-1", attempts)!!
+        assertEquals("three hits", 3, health.hits)
+        assertEquals("none of them from a picture", 0, health.exactHits)
+        assertEquals(3, health.textHits)
+        assertTrue(health.neverScored)
+        val verdict = ThresholdPolicy.judge(health, current = 0.86)
+        assertNull(verdict.proposal)
+        assertFalse("a picture that was never scored is not a picture that failed", verdict.needsRecut)
+        assertTrue(
+            "and it says so in its own words: ${verdict.because}",
+            verdict.because.contains("الشجرة")
+        )
+    }
 }
