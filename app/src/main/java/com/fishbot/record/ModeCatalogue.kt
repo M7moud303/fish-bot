@@ -43,7 +43,8 @@ data class GameMode(
      * the game does not tell the app what an attempt is worth, so this is written down from his answer
      * and stays absent until he gives it.
      */
-    val risk: String = RISK_NONE
+    val risk: String = RISK_NONE,
+    /**
      * Who sees this happen: [VISIBILITY_PRIVATE] nobody but the game, [VISIBILITY_COOP] the players
      * inside the run with him, [VISIBILITY_PUBLIC] another player who can watch it back or is being
      * attacked by it.
@@ -244,6 +245,20 @@ data class ModeEntry(
  * The list of the game's modes and what he has taught the app about each one. The list itself comes
  * from the profile's modes.json, so a new mode is one line there and nothing here changes.
  */
+/**
+ * The window the game opens a mode in, when it sets one: days of the week in server time, and from
+ * and to as "HH:MM". No days means every day.
+ */
+data class ModeWindow(
+    val days: List<String> = emptyList(),
+    val from: String = "",
+    val to: String = "",
+    val server: Boolean = true
+) {
+    /** A window that covers the whole day: Guild Wars runs 24 hours on its two days. */
+    val allDay: Boolean get() = from == "00:00" && (to == "23:59" || to == "24:00")
+}
+
 object ModeCatalogue {
 
     const val KIND_PATH = "path"
@@ -276,13 +291,56 @@ object ModeCatalogue {
                     runsRule(o.optJSONObject("runs")),
                     sweep = sweepRule(o.optJSONObject("sweep")),
                     party = partyOf(o.optString("party")),
-                    risk = riskOf(o.optString("risk"))
+                    risk = riskOf(o.optString("risk")),
                     visibility = visibilityOf(o.optString("visibility")),
                     window = windowOf(o.optJSONObject("window"))
                 )
             )
         }
         return out
+    }
+
+    /**
+     * The window a mode opens in, or null when it has none.
+     *
+     * A window that cannot be read is dropped rather than kept half-read: a mode stuck outside a
+     * window it can never match would never run at all. Days are three letters, in any case.
+     */
+    private fun windowOf(o: JSONObject?): ModeWindow? {
+        if (o == null) return null
+        val days = ArrayList<String>()
+        o.optJSONArray("days")?.let { a ->
+            for (i in 0 until a.length()) {
+                val day = a.optString(i).trim().lowercase().take(3)
+                if (day.length == 3) days.add(day)
+            }
+        }
+        val from = o.optString("from", "").trim()
+        val to = o.optString("to", "").trim()
+        if (!isTime(from) || !isTime(to)) return null
+        return ModeWindow(days, from, to, o.optBoolean("server", true))
+    }
+
+    /** "HH:MM" in server time, with 24:00 allowed as the end of a day. */
+    private fun isTime(s: String): Boolean =
+        s == "24:00" || Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(s)
+
+    /**
+     * The sweep rule in one mode's JSON, or null when the mode does not sweep.
+     *
+     * A block with no usable max is no rule: a mode that sweeps for ever is worse than one that
+     * does not sweep at all. The stop condition is a name, not a sentence, because the runner has to
+     * compare it.
+     */
+    private fun sweepRule(o: JSONObject?): SweepRule? {
+        if (o == null) return null
+        val max = o.optInt("max", 0)
+        if (max <= 0) return null
+        val stop = o.optString("stopWhen", SWEEP_CONTROL_GONE).trim().lowercase()
+        return SweepRule(
+            max = max.coerceIn(1, MAX_SWEEP),
+            stopWhen = if (stop.isBlank()) SWEEP_CONTROL_GONE else stop
+        )
     }
 
     fun load(context: Context, accountId: String = AccountStore.active(context)): List<ModeEntry> =
@@ -363,6 +421,8 @@ object ModeCatalogue {
      * «كلمة مخسرش فاهمها» instead of as a refusal with no reason.
      */
     fun riskOf(raw: String): String = raw.trim().lowercase()
+
+    /**
      * The stored word for who sees this mode.
      *
      * Anything the file does not name reads as public. The two directions are not the same size: a
@@ -384,23 +444,6 @@ object ModeCatalogue {
         else -> PARTY_MATCHMADE
     }
 
-    /**
-     * The sweep rule in one mode's JSON, or null when the mode does not sweep.
-     *
-     * A block with no usable max is no rule: a mode that sweeps for ever is worse than one that
-     * does not sweep at all. The stop condition is a name, not a sentence, because the runner has to
-     * compare it.
-     */
-    private fun sweepRule(o: JSONObject?): SweepRule? {
-        if (o == null) return null
-        val max = o.optInt("max", 0)
-        if (max <= 0) return null
-        val stop = o.optString("stopWhen", SWEEP_CONTROL_GONE).trim().lowercase()
-        return SweepRule(
-            max = max.coerceIn(1, MAX_SWEEP),
-            stopWhen = if (stop.isBlank()) SWEEP_CONTROL_GONE else stop
-        )
-    }
 
     /** The top of the sweep range: twenty is the Dungeons ladder, and nothing sane goes past it. */
     private const val MAX_SWEEP = 50
