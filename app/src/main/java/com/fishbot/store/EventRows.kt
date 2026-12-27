@@ -70,7 +70,16 @@ data class EventRow(
      * could only end with «اللعبة مش رجعت», which is the app saying it does not know why the game stopped. With
      * it, a row ends with «المحاولات خلصت» when the game said so, and with the other ending when it did not.
      */
-    val drainedFrame: String? = null
+    val drainedFrame: String? = null,
+    /**
+     * How this row repeats, or null when it runs once.
+     *
+     * A row could not farm at all: the rule lived on the catalogue mode, and a row is not a mode, so every event he
+     * taught from the game's own window ran once per press while the same event reached through the app's list
+     * farmed until the game said no. Nothing here inherits a rule by being listed under a mode - the row carries its
+     * own block or it has none, and a row with none still runs once.
+     */
+    val runs: RunsRule? = null
 ) {
     // Taught means a step the bot can actually see: a recovered draft has steps with no pictures,
     // and running one would press nothing while the log called it a success.
@@ -290,6 +299,31 @@ object EventRows {
      * Returns the path it wrote, or null when the copy or the write failed. A null here is not a failed farm: the
      * loop falls back to the ending that says it does not know why the game stopped, which is what it had before.
      */
+    /**
+     * Stores how this row repeats, or clears it when [rule] is null.
+     *
+     * Written through the same merge as every other row writer, so a teach, a switch or a note keeps it and this
+     * keeps everything it does not name. Clearing writes an empty block rather than deleting the key: a reader that
+     * sees a block with no ceiling reads null, which is the same answer as an absent key and one fewer shape.
+     */
+    fun saveRuns(
+        context: Context,
+        rowId: String,
+        rule: RunsRule?,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val block = JSONObject()
+        if (rule != null) {
+            block.put("ceiling", rule.ceilingUsed())
+            block.put("budgetMs", rule.budgetMs)
+            block.put("settleMs", rule.settleMs)
+        }
+        val json = JSONObject()
+            .put("id", rowId)
+            .put("runs", block)
+        return write(context, rowId, json, accountId)
+    }
+
     fun saveDrainedFrame(
         context: Context,
         rowId: String,
@@ -1336,6 +1370,8 @@ object EventRows {
             updatedAt = json.optLong("updatedAt", 0L),
             stopNote = stopNote(json),
             drainedFrame = json.optString("drainedFrame").takeIf { it.isNotBlank() },
+            // The same clamps a mode's block goes through, so a hand edit cannot make a row farm for a night.
+            runs = ModeCatalogue.runsRule(json.optJSONObject("runs")),
             lastRunAt = last?.at ?: 0L,
             lastRunMs = last?.ms ?: 0L,
             lastRunDone = last?.done ?: 0,

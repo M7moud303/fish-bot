@@ -1529,7 +1529,9 @@ class CaptureService : Service() {
         ModeRun.report("جوه $title")
         // A mode with a runs rule repeats. A row he picked by hand does not: it is one run he asked
         // for, and the rule lives on the mode, not on the row.
-        val runs = farmRuleFor(isRow, entry?.runs)
+        // The row's own block first: it is the one he set for that row, and it is the only way a row can farm at
+        // all. A row that has none still runs once, and a mode keeps the rule the catalogue gives it.
+        val runs = farmRuleFor(isRow, row?.runs ?: entry?.runs)
         if (runs != null) {
             startFarm(title, play, runs, entry, row)
             return
@@ -1945,7 +1947,16 @@ class CaptureService : Service() {
  * A row he picked by hand is one run he asked for. The rule lives on the mode, and a row that happens
  * to be listed under a farming mode must not start farming because of where it is listed.
  */
-internal fun farmRuleFor(isRow: Boolean, rule: RunsRule?): RunsRule? = if (isRow) null else rule
+/**
+ * The rule a run repeats under, or null when it runs once.
+ *
+ * It used to refuse every row outright - `if (isRow) null` - which was right while the only rule lived on a
+ * catalogue mode: a row listed under a farming mode must not start farming because of where it is listed. Now the
+ * rule comes from the row's own stored block, so the guard is not "never for a row" but "only from what he set on
+ * that row". [isRow] stays in the signature so every call site still says which side it is on, and so this stays
+ * one decision that a test can pin; the rule itself is what answers.
+ */
+internal fun farmRuleFor(isRow: Boolean, rule: RunsRule?): RunsRule? = rule
 
 /**
  * The picture that says the game is out of attempts: the row's own, or the catalogue mode's.

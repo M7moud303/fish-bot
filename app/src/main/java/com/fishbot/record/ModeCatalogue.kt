@@ -386,7 +386,7 @@ object ModeCatalogue {
      * pause to let the screen settle, is worse than a mode that runs once. A block with no usable
      * max is no rule at all, which is how every mode behaves today.
      */
-    private fun runsRule(o: JSONObject?): RunsRule? {
+    internal fun runsRule(o: JSONObject?): RunsRule? {
         if (o == null) return null
         // "ceiling" is his safety limit, never the game's cap: the loop stops when the game says no,
         // and this is only what stops it if the game never does. A block with no ceiling is no rule.

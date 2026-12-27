@@ -7,19 +7,26 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
- * A row he picked by hand is one run, however it is listed.
+ * A rule repeats what he set it on, and nothing is inherited by being listed.
  *
- * The runs rule lives on the mode. A row that happens to sit under a farming mode must not start
- * farming because of where it is listed - that would repeat something he asked for once, on his
- * account, with his entries.
+ * A row that happens to sit under a farming mode must not start farming because of where it is listed - that would
+ * repeat something he asked for once, on his account, with his entries. It was the other way round for a while: the
+ * guard refused every row outright, so an event he taught from the game's own window could never repeat at all, and
+ * the repeat he asked for was stranded on the older of the two event systems.
  */
 class FarmRuleTest {
 
     private val rule = RunsRule(ceiling = 5, budgetMs = 30 * 60_000L, settleMs = 8_000L)
 
     @Test
-    fun aHandPickedRowNeverFarms() {
-        assertNull("a row he picked is one run", farmRuleFor(isRow = true, rule = rule))
+    fun aRowWithItsOwnRuleFarms() {
+        assertSame("the rule he set on that row", rule, farmRuleFor(isRow = true, rule = rule))
+    }
+
+    @Test
+    fun aRowWithoutARuleRunsOnce() {
+        // Nothing is inherited by listing: a row under a farming mode has no rule of its own, so it runs once.
+        assertNull(farmRuleFor(isRow = true, rule = null))
     }
 
     @Test
