@@ -51,6 +51,45 @@ class AtomicAndBenchTest {
         assertFalse("no half-written sibling left behind", File(dir, "profile.json.tmp").exists())
     }
 
+    /**
+     * A pass that works from a copy of a file must never write its copy back over a newer one.
+     *
+     * The startup migration rewrites his taught rows from text it read at the start of the pass,
+     * and its failure path used to put that old text back - so a teach landing while the pass ran
+     * was undone, silently. These three cases are that rule: unchanged means replace, changed means
+     * hands off, and a replacement that does not come out whole restores what was there.
+     */
+    @Test
+    fun aFileThatStillHoldsWhatWasReadIsReplaced() {
+        val dir = File(context.cacheDir, "cas-${System.nanoTime()}").apply { mkdirs() }
+        val file = File(dir, "row.json")
+        file.writeJsonAtomic("{\"a\":1}")
+
+        assertTrue(file.replaceIfUnchanged("{\"a\":1}", "{\"a\":2}"))
+        assertEquals("{\"a\":2}", file.readText())
+    }
+
+    @Test
+    fun aFileThatChangedIsLeftExactlyAsItIs() {
+        val dir = File(context.cacheDir, "cas-${System.nanoTime()}").apply { mkdirs() }
+        val file = File(dir, "row.json")
+        file.writeJsonAtomic("{\"a\":1}")
+        file.writeJsonAtomic("{\"a\":3}")          // a teach landed while the pass was running
+
+        assertFalse(file.replaceIfUnchanged("{\"a\":1}", "{\"a\":4}"))
+        assertEquals("{\"a\":3}", file.readText())
+    }
+
+    @Test
+    fun aReplacementThatDoesNotVerifyPutsTheOldBytesBack() {
+        val dir = File(context.cacheDir, "cas-${System.nanoTime()}").apply { mkdirs() }
+        val file = File(dir, "row.json")
+        file.writeJsonAtomic("{\"a\":5}")
+
+        assertFalse(file.replaceIfUnchanged("{\"a\":5}", "{\"a\":6}") { false })
+        assertEquals("{\"a\":5}", file.readText())
+    }
+
     @Test
     fun aFailedWriteKeepsTheOldFileIntact() {
         val dir = File(context.cacheDir, "atomic-${System.nanoTime()}").apply { mkdirs() }

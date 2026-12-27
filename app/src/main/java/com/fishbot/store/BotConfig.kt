@@ -54,12 +54,46 @@ object BotConfigLoader {
         val userEdited = json.optJSONObject("_userEdited") ?: JSONObject()
         json.put("_schemaVersion", 2)
         file.writeJsonAtomic(json.toString(2))
+        invalidate()
         true
     } catch (_: Throwable) {
         false
     }
 
+    /** The last config read, and what the file looked like when it was read. */
+    private class Cached(val dir: String, val stamp: String, val config: BotConfig)
+
+    /**
+     * load() is called on the accessibility thread for every tap and every swipe - once for the
+     * duration of the tap, and again inside swipe for the swipe's own - and it used to read and
+     * parse config.json from the disk each time. Theme.kt already caches the same call for exactly
+     * this reason. The stamp is the file's size and its last write, so a change made by anything at
+     * all - the settings page, a hand edit, another process - is seen on the next call, and every
+     * writer below drops the cache outright so a change from the UI is seen at once even when the
+     * file system's clock is too coarse to show it.
+     */
+    @Volatile
+    private var cached: Cached? = null
+
+    /** Drops the in-memory copy: the next load comes from the file. */
+    fun invalidate() {
+        cached = null
+    }
+
+    private fun stampOf(file: File): String =
+        if (file.isFile) "${file.length()}:${file.lastModified()}" else "asset"
+
     fun load(context: Context): BotConfig {
+        val file = File(context.filesDir, "config.json")
+        val dir = context.filesDir.absolutePath
+        val stamp = stampOf(file)
+        cached?.let { if (it.dir == dir && it.stamp == stamp) return it.config }
+        val loaded = read(context)
+        cached = Cached(dir, stamp, loaded)
+        return loaded
+    }
+
+    private fun read(context: Context): BotConfig {
         val d = BotConfig()
         val text = readWritableConfig(context) ?: readAsset(context, "config.json") ?: return d
         val o = try {
@@ -213,6 +247,7 @@ object BotConfigLoader {
         }
         json.put("_schemaVersion", 2)
         file.writeJsonAtomic(json.toString(2))
+        invalidate()
         true
     } catch (_: Throwable) {
         false

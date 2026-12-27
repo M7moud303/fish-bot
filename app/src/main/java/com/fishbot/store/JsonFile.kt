@@ -53,6 +53,44 @@ fun File.copyFileAtomic(source: File): Boolean = try {
 }
 
 /**
+ * Replace this file with [replacement], but only while it still holds [expected].
+ *
+ * A pass that works from a copy of a file - the startup migration that rewrites his taught rows -
+ * used to write its version back over whatever was there when it finished, and on the failure path
+ * it put its own copy of the old text back. Both undid anything that landed in between, and what
+ * lands in between is a teach. Here the file is read, compared and replaced under its own lock, so
+ * a file that changed since the pass read it is left exactly as it is.
+ *
+ * [verify] is handed the file as it now reads, still under the lock. When it says no, the file is
+ * put back to [expected] - safe, because nothing else can have written it while the lock is held -
+ * and the call reports false.
+ */
+fun File.replaceIfUnchanged(
+    expected: String,
+    replacement: String,
+    verify: (String) -> Boolean = { true }
+): Boolean = synchronized(lockFor(absoluteFile.path)) {
+    val current = try {
+        if (!isFile) return@synchronized false
+        readText()
+    } catch (e: Exception) {
+        return@synchronized false
+    }
+    if (current != expected) return@synchronized false
+    try {
+        writeJsonAtomic(replacement)
+        val after = readText()
+        if (verify(after)) return@synchronized true
+        // The rewrite did not come out whole: the bytes that were there are the ones to keep.
+        writeJsonAtomic(expected)
+        false
+    } catch (e: Exception) {
+        runCatching { writeJsonAtomic(expected) }
+        false
+    }
+}
+
+/**
  * Read, change and write one JSON file as one step, under that file's lock.
  *
  * Two writers that each read the document, change their own part and write the whole thing back lose

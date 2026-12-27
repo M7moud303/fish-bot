@@ -539,12 +539,19 @@ object StepLibrary {
                     placed++
                 }
             }
-            if (parsed.doc.write(parsed.json) && sameShape(parsed.doc.json(), before)) {
+            // Written back only while the file still holds the text this pass read. A row he
+            // taught again while the pass was running is newer than anything this pass has, and
+            // the pass has no business replacing it with its own copy of the old one - which is
+            // exactly what the old rollback below did, and it undid a fresh teach.
+            val kept = parsed.doc.replaceIfUnchanged(parsed.original, parsed.json.toString(2)) { after ->
+                sameShape(runCatching { JSONObject(after) }.getOrNull(), before)
+            }
+            if (kept) {
                 rewritten++
             } else {
-                // Put back exactly what was there: a path that lost a step is worse than a step
-                // that stayed its own copy.
-                parsed.doc.writeText(parsed.original)
+                // Nothing is put back by hand any more: replaceIfUnchanged restores the old bytes
+                // itself when its own check fails, and never touched the file when the row had
+                // changed. Either way the row is as he left it, and the next pass picks it up.
                 skipped++
                 placed -= mine
             }
@@ -692,6 +699,18 @@ object StepLibrary {
         } catch (e: Exception) {
             false
         }
+
+        /**
+         * Writes [replacement] only if the file still holds [expected], and only if the result
+         * passes [verify]. See [replaceIfUnchanged]: a row that changed while the pass was running
+         * is left alone, and one whose rewrite does not come out whole gets its old bytes back.
+         */
+        fun replaceIfUnchanged(expected: String, replacement: String, verify: (String) -> Boolean): Boolean =
+            try {
+                file.replaceIfUnchanged(expected, replacement, verify)
+            } catch (e: Exception) {
+                false
+            }
     }
 
     private class Parsed(val doc: Doc, val json: JSONObject, val original: String)
