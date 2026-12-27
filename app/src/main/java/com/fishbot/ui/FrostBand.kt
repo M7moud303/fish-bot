@@ -493,8 +493,14 @@ object PageBands {
         setTextColor(Color.WHITE)
         textSize = 26f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
+        // Centred on the screen's own axis, and hugging its glyphs: the font's own padding would
+        // push the words a few dp off the edge he asked them to reach, and it would also make the
+        // text look off-centre in the line at 18sp.
         gravity = android.view.Gravity.CENTER
-        setShadowLayer(20f, 0f, 0f, 0xE6000000.toInt())
+        includeFontPadding = false
+        // A halo, because there is no capsule behind the words any more: it is what holds white
+        // against whatever the page puts under the name, at both sizes and at the edge.
+        setShadowLayer(24f, 0f, 2f, 0xF0000000.toInt())
         // The name can never reach the way back: the chevron is a 44dp circle at the top right, and
         // a long name centred on the bar would run under it once it has climbed. The view is sized
         // to its text now - the plate below has to be the words and nothing else - so the clearance
