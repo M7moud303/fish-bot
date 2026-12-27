@@ -1,0 +1,84 @@
+package com.fishbot.learn
+
+import com.fishbot.record.FlowStep
+
+/**
+ * The wait a step has earned, learned from its own hits.
+ *
+ * Every step is taught with one timeout and runs on it for ever. That is a flat guess about the game: a
+ * step behind a slow load, or one on a phone running hot, times out while its picture was on the way - and
+ * the line he reads blames the event. MatchThreshold fixed the same mistake for matching; this is the same
+ * argument about time, and it is deliberately the slowest moving number in the app.
+ *
+ * What it may do:
+ *
+ *  - only after five hits, because two or three on a slow phone is not a measurement;
+ *  - only between what he taught and half again as much, so a learned wait is never shorter than his own
+ *    number and never more than 1.5x of it;
+ *  - one fifth of the way per proposal, so a single slow evening cannot set a step's budget;
+ *  - never written by this file: [apply] hands back the steps and the caller saves them on the path that
+ *    already stores steps, so `waitMs 0` on a row clears it back to the flat timeout without a re-teach.
+ *
+ * The number it produces is always visible: [note] is what a row says when its wait was learned, so a
+ * figure the app invented is never invisible to him.
+ */
+object WaitBudget {
+
+    /** Below this many hits there is no measurement, only a slow evening. */
+    const val MIN_HITS = 5
+
+    /** The ceiling as a share of what he taught: never more than half again. */
+    const val CEILING_SHARE = 1.5
+
+    /** How much of the remaining distance one proposal may close. */
+    const val GROWTH_SHARE = 0.2
+
+    /** A change smaller than this is not worth writing to a taught file. */
+    const val MIN_CHANGE_MS = 250L
+
+    /**
+     * The wait this step should run with, or null when its history does not support a change.
+     *
+     * [health] is the step's own reading of the ledger. The target is its p90 wait, which is the time its
+     * hits actually took to appear - not the slowest one, which a single stalled frame would set.
+     */
+    fun learn(step: FlowStep, health: AttemptHistory.Health?): Long? {
+        if (health == null || health.hits < MIN_HITS || health.p90Wait <= 0L) return null
+        val taught = step.timeoutMs
+        if (taught <= 0L) return null
+        val ceiling = (taught * 3L) / 2L
+        val target = health.p90Wait.coerceIn(taught, ceiling)
+        // A step with no learned wait runs on what he taught it.
+        val current = if (step.waitMs > 0L) step.waitMs.coerceIn(taught, ceiling) else taught
+        if (target <= current + MIN_CHANGE_MS) return null
+        val grow = ((target - current) * GROWTH_SHARE).toLong()
+        val next = (current + grow.coerceAtLeast(MIN_CHANGE_MS / 2L)).coerceAtMost(ceiling)
+        return if (next <= current) null else next
+    }
+
+    /**
+     * The same list with every step's wait learned from its own history.
+     *
+     * Pure, and it hands back the list: nothing here writes a file. A step whose history says nothing comes
+     * back unchanged, and so does a step that has already reached its ceiling.
+     */
+    fun apply(
+        steps: List<FlowStep>,
+        health: Map<String, AttemptHistory.Health>
+    ): List<FlowStep> = steps.map { step ->
+        val next = learn(step, health[step.id])
+        if (next == null) step else step.copy(waitMs = next)
+    }
+
+    /**
+     * What a row says about a wait the app learned, or null when the step runs on the wait he taught.
+     *
+     * The row is the only place he sees this number: a budget that grew and is never shown is the app
+     * quietly changing his step behind his back.
+     */
+    fun note(step: FlowStep): String? {
+        if (step.waitMs <= 0L) return null
+        val seconds = String.format(java.util.Locale.US, "%.1f", step.waitMs / 1000.0)
+        return "وقت الخطوة $seconds ثانية (اتعلم)"
+    }
+}

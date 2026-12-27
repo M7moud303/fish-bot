@@ -79,6 +79,19 @@ enum class StopWhy(
      */
     STEP_SLOW("الخطوة بتظهر متأخرة", "سيب اللعبة تهدى — البوت وسّع وقتها", false),
     /**
+     * The step ran past a wait the app itself had grown for it.
+     *
+     * Three different faults used to share one sentence. A step that never appeared is the picture's
+     * problem; a step whose taught wait was short is the app's guess being short; and this one is the step
+     * being slower than its own measurement, which is the learned wait going stale. Each says what to do
+     * about it, and only one of them is about the picture - so none of them may read like the others.
+     */
+    STEP_OUTGREW_WAIT(
+        "الخطوة عدّت الوقت اللي اتعلمته ليها",
+        "سيب اللعبة تهدى وجرّب تاني — أو علّم الخطوة من جديد لو بتظهر متأخرة دايمًا",
+        false
+    ),
+    /**
      * The mode can be lost, and the app will not spend it.
      *
      * A wrong run in a mode like this costs him an attempt the game does not give back, and no screen the

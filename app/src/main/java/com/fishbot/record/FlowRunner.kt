@@ -2189,7 +2189,24 @@ class FlowRunner(
                     return
                 }
                 StepFallback.STOP -> {
-                    failEvent(if (lateTimeout) StopWhy.STEP_SLOW else StopWhy.STEP_TIMEOUT)
+                    // Three faults, three words. A step that never appeared is the picture; a step whose
+                    // taught wait was short is the app's flat guess; and a step that ran past a wait the app
+                    // itself had grown for it is the learned number going stale. The last one used to read
+                    // exactly like the first.
+                    val grown = step.waitMs > 0L && lateTimeout
+                    if (grown) {
+                        log(
+                            "الخطوة ${step.id} عدّت وقتها المتعلم (${step.waitMs} ms) — " +
+                                "الوقت اللي اتعلمته بقى قصير"
+                        )
+                    }
+                    failEvent(
+                        when {
+                            grown -> StopWhy.STEP_OUTGREW_WAIT
+                            lateTimeout -> StopWhy.STEP_SLOW
+                            else -> StopWhy.STEP_TIMEOUT
+                        }
+                    )
                     return
                 }
             }
