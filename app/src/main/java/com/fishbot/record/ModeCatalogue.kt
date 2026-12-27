@@ -93,7 +93,16 @@ data class ModeEntry(
      * The game's own list (modes.json) says how a mode repeats; a mode's stored file may say it
      * again, and what he has on his phone wins over what shipped in the app.
      */
-    val runs: RunsRule? = null
+    val runs: RunsRule? = null,
+    /**
+     * The picture of the screen this mode ends on - the one he confirmed as «دي شاشة الخلاص؟» - as a
+     * path in the app's own folder, or null until he confirms one.
+     *
+     * Optional and absent by default: a mode nobody has confirmed a drained screen for has no
+     * picture, and nothing that reads it may treat that as an error. It is one per mode, the latest
+     * confirmation, because the screen a farm ends on changes with the stage.
+     */
+    val drainedFrame: String? = null
 ) {
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
@@ -191,7 +200,8 @@ object ModeCatalogue {
             hasOwnPlay = ownPlay.isNotEmpty(),
             // His own file first, then the game's list: a mode that repeats is a property of the
             // mode, not of the account that taught it, but a stored rule is the later word.
-            runs = runsRule(own?.optJSONObject("runs")) ?: mode.runs
+            runs = runsRule(own?.optJSONObject("runs")) ?: mode.runs,
+            drainedFrame = own?.optString("drainedFrame")?.takeIf { it.isNotBlank() }
         )
     }
 
@@ -205,20 +215,26 @@ object ModeCatalogue {
      */
     private fun runsRule(o: JSONObject?): RunsRule? {
         if (o == null) return null
-        val max = o.optInt("max", 0)
-        if (max <= 0) return null
+        // "ceiling" is his safety limit, never the game's cap: the loop stops when the game says no,
+        // and this is only what stops it if the game never does. A block with no ceiling is no rule.
+        val ceiling = o.optInt("ceiling", 0)
+        if (ceiling <= 0) return null
         return RunsRule(
-            max.coerceIn(1, 20),
+            ceiling.coerceIn(1, MAX_RUN_CEILING),
             o.optLong("budgetMs", DEFAULT_RUN_BUDGET_MS).coerceIn(60_000L, 7_200_000L),
             o.optLong("settleMs", DEFAULT_RUN_SETTLE_MS).coerceIn(1_000L, 30_000L)
         )
     }
 
-    /** Half an hour of repeating when the profile gives a max but no budget. */
-    private const val DEFAULT_RUN_BUDGET_MS = 1_800_000L
+    /**
+     * The top of the ceiling range, and the same number the engine's RunsRule defaults to. It is a
+     * safety limit, not a game rule: a profile that writes 500 is pulled back to it, and a block
+     * that names only a budget still gets one.
+     */
+    private const val MAX_RUN_CEILING = 30
 
-    /** Five seconds between passes when the profile gives a max but no settle time. */
-    private const val DEFAULT_RUN_SETTLE_MS = 5_000L
+    private const val DEFAULT_RUN_BUDGET_MS = 2_400_000L
+    private const val DEFAULT_RUN_SETTLE_MS = 8_000L
 
     private fun read(context: Context, modeId: String, accountId: String): JSONObject? {
         val file = fileFor(context, modeId, accountId)
@@ -298,6 +314,44 @@ object ModeCatalogue {
             // Playing inside a mode only ever happens when he turned it on for that mode.
             .put("autoPlay", on && current.playTaught)
         return write(context, modeId, accountId, json)
+    }
+
+    /**
+     * Keeps the picture of the screen the mode ended on, the one he confirmed as «دي شاشة الخلاص؟»,
+     * and returns where it was kept, or null when nothing could be read or written.
+     *
+     * The frame is copied into the app's own folder instead of being referenced where the capture
+     * left it: the capture service rotates its frames, so a path into that ring is a picture that
+     * will not be there tomorrow. One per mode, the latest confirmation. It is optional - a mode
+     * without one is a mode nobody has confirmed yet, not a mode in error.
+     */
+    fun saveDrainedFrame(
+        context: Context,
+        modeId: String,
+        source: File,
+        accountId: String = AccountStore.active(context)
+    ): String? {
+        if (!source.isFile || source.length() == 0L) return null
+        val mode = modes(context).firstOrNull { it.id == modeId } ?: return null
+        val images = AccountStore.imagesDir(context, accountId).apply { mkdirs() }
+        val target = File(images, "mode-$modeId-drained.png")
+        val copied = try {
+            source.inputStream().use { input -> target.outputStream().use { out -> input.copyTo(out) } }
+            target.length() > 0L
+        } catch (e: Exception) {
+            false
+        }
+        if (!copied) {
+            target.delete()
+            return null
+        }
+        // Only the key this call owns: write() keeps every key the file already holds, so a mode
+        // that has a path, steps and a repeat rule keeps all of them.
+        val json = JSONObject()
+            .put("id", modeId)
+            .put("name", mode.name)
+            .put("drainedFrame", target.absolutePath)
+        return if (write(context, modeId, accountId, json)) target.absolutePath else null
     }
 
     fun clear(

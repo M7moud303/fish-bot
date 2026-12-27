@@ -9,7 +9,7 @@
       "cap": 20,
       "refillMinutes": 20,
       "reset": "clock",
-      "runs": { "max": 20, "budgetMs": 2400000, "settleMs": 8000 }
+      "runs": { "ceiling": 20, "budgetMs": 2400000, "settleMs": 8000 }
     },
     {
       "id": "team_dungeons",
