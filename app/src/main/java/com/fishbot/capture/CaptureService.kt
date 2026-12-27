@@ -1292,7 +1292,12 @@ class CaptureService : Service() {
                             fps = fps,
                             capW = frameWidth,
                             capH = frameHeight,
-                            costMs = costMs
+                            costMs = costMs,
+                            // Which account this attempt was made on, and how well the placement agreed
+                            // in colour. Both are read here because this is the only place the line is
+                            // written; nothing downstream needs a new call.
+                            acct = AccountStore.activeLabel(this),
+                            colour = match?.chroma ?: -1.0
                         )
                     )
                 },
@@ -1690,7 +1695,9 @@ class CaptureService : Service() {
                         fps = fps,
                         capW = frameWidth,
                         capH = frameHeight,
-                        costMs = costMs
+                        costMs = costMs,
+                        acct = AccountStore.activeLabel(this),
+                        colour = match?.chroma ?: -1.0
                     )
                 )
             },

@@ -92,6 +92,23 @@ object RunLedger {
         frames: Int = -1,
         how: String = "",
         /**
+         * The account this attempt ran on, as he named it.
+         *
+         * The line carried the event but not the account, so a review could narrow by event and never by
+         * account: two accounts playing the same row produce lines nobody can tell apart, and a day's
+         * numbers read as the row's when they were one account's. Same key as the run markers use, so the
+         * reader groups the whole file by the same field.
+         */
+        acct: String = "",
+        /**
+         * The colour agreement of the placement this attempt pressed, 0..1, or -1 when it was not read.
+         *
+         * Beside outcome= because it is read against it: a hit with a low colour is the floor being too
+         * low, a refusal with a high one is the floor being too high, and neither is visible from the
+         * score. -1 is a fact too - nothing was measured - and must never be written as 0.
+         */
+        colour: Double = -1.0,
+        /**
          * The capture's own numbers while this attempt ran: frames a second, the frame's size, and
          * what processing a frame cost. Written as `fps=` (one decimal), `screen=` (WxH) and
          * `cost=` (milliseconds), which is the shape the interface track's report header reads.
@@ -119,6 +136,7 @@ object RunLedger {
         return listOf(
             "t=$at",
             "event=${clean(event)}",
+            "acct=${clean(acct)}",
             "step=${clean(step)}",
             "attempt=$attempt",
             "score=$score",
@@ -129,6 +147,7 @@ object RunLedger {
             "threshold=${round(threshold)}",
             "waited=$waitedMs",
             "outcome=${clean(outcome)}",
+            "colour=${if (colour < 0.0) "-" else String.format(Locale.US, "%.2f", colour)}",
             "frames=${if (frames < 0) "-" else frames}",
             "how=${clean(how)}",
             // One decimal and a dot whatever his phone's language is: an Arabic locale writes
@@ -517,6 +536,13 @@ object RunLedger {
 
     private fun round(value: Double): String = String.format(java.util.Locale.US, "%.3f", value)
 
-    /** A name he typed can hold anything; a line with a newline in it is not one line. */
-    private fun clean(value: String): String = value.replace('\n', ' ').replace('\r', ' ').trim()
+    /**
+     * A name he typed can hold anything; a line with a newline in it is not one line.
+     *
+     * `=` goes too: every reader splits a line on `key=value`, and a name holding one would make the rest
+     * of the line look like a different field - an account he called «حساب =١» would swallow the fields
+     * after it. A dash in the name is worth less than a line that still reads.
+     */
+    private fun clean(value: String): String =
+        value.replace('\n', ' ').replace('\r', ' ').replace('=', '-').trim()
 }

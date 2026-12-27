@@ -27,7 +27,17 @@ data class Match(
     val runnerUpX: Int = -1,
     val runnerUpY: Int = -1,
     /** The multiple of the picture's own size that found it, so two attempts can be compared. */
-    val templateScale: Float = 1f
+    val templateScale: Float = 1f,
+    /**
+     * How much the found placement agrees with the picture in colour alone, 0..1, or -1 when colour was
+     * never read for this placement.
+     *
+     * Carried on the match because it is the only measurement of whether [MatchThreshold.CHROMA] is set
+     * where it should be: a floor that is too high refuses the right control on a reskin, and one that is
+     * too low lets a same-shape, same-brightness neighbour through. Neither can be argued from the
+     * scores, because the score cannot see colour at all.
+     */
+    val chroma: Double = -1.0
 ) {
     val centerX: Float get() = x + width / 2f
     val centerY: Float get() = y + height / 2f
@@ -328,6 +338,23 @@ object TemplateMatcher {
         anchorFx: Float = 0f,
         anchorFy: Float = 0f
     ): Match? {
+        val found = findTolerantRaw(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
+            ?: return null
+        // A route that measured colour already carries it. The ones that did not - the search without a
+        // colour floor - get one reading here, so every attempt line can say what the colour was.
+        return if (found.chroma >= 0.0) found else found.copy(chroma = colourScore(screen.bitmap(), template, found))
+    }
+
+    private fun findTolerantRaw(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double,
+        mask: Bitmap? = null,
+        expectFx: Float = 0f,
+        expectFy: Float = 0f,
+        expectedScale: Float = 0f,
+        colourMin: Double = 0.0
+    ): Match? {
         lastRefusal = ""
         lastColourSeparation = -1.0
         // Where he pressed when he taught the step, as a fraction of the frame. A game screen holds
@@ -573,7 +600,8 @@ object TemplateMatcher {
         // the brightness walk already chose, not another walk. A winner whose colour is wrong is no
         // winner at all, and the next size is tried as if this one had missed - which is what keeps
         // the search honest when two items of the same shape and brightness are both on screen.
-        if (colourMin > 0.0 && colourScore(screen.bitmap(), template, found) < colourMin) {
+        val chroma = if (colourMin > 0.0) colourScore(screen.bitmap(), template, found) else -1.0
+        if (colourMin > 0.0 && chroma < colourMin) {
             lastRefusal = COLOUR_REFUSAL
             return null
         }
@@ -602,7 +630,7 @@ object TemplateMatcher {
                         // Two different things that happen to share a shape: the winner is his, and the
                         // number it was accepted on is kept for the line that records this look.
                         lastColourSeparation = separation
-                        return found
+                        return if (chroma >= 0.0) found.copy(chroma = chroma) else found
                     }
                 }
             }
@@ -623,13 +651,16 @@ object TemplateMatcher {
                 lastRefusal = AMBIGUITY_REFUSAL
                 return null
             }
-            if (colourMin > 0.0 && colourScore(screen.bitmap(), template, resolved) < colourMin) {
+            // The colour of the placement that was decided on, carried out with it: the line that
+            // records the look reads it, and a second resample here would be the same number twice.
+            val resolvedChroma = if (colourMin > 0.0) colourScore(screen.bitmap(), template, resolved) else -1.0
+            if (colourMin > 0.0 && resolvedChroma < colourMin) {
                 lastRefusal = COLOUR_REFUSAL
                 return null
             }
-            return resolved
+            return if (resolvedChroma >= 0.0) resolved.copy(chroma = resolvedChroma) else resolved
         }
-        return found
+        return if (chroma >= 0.0) found.copy(chroma = chroma) else found
     }
 
     /**
