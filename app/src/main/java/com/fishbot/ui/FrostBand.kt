@@ -477,13 +477,6 @@ object PageBands {
                 // the same point instead of drifting sideways as it narrows.
                 title.pivotX = title.width / 2f
             }
-            // The plate arrives early, not at the end: «ي بقى باين كده» - the name has to be legible
-            // the whole way up, and a plate that only reaches full strength on the bar leaves the
-            // middle of the travel with white text over the cards it is crossing. It is complete by
-            // a third of the travel, and it is still nothing at rest, where the name sits in the page
-            // over the page's own background and needs no box around it.
-            val plate = ((t / 0.33f).coerceIn(0f, 1f) * 255f).toInt().coerceIn(0, 255)
-            if (title.background?.alpha != plate) title.background?.alpha = plate
         }
         place(scroll?.scrollY ?: 0)
         // The same scroll the band photographs: one listener, so the title collapsing and the band
@@ -511,19 +504,8 @@ object PageBands {
         maxWidth = (context.resources.displayMetrics.widthPixels - clear * 2).coerceAtLeast((120 * d).toInt())
         setPadding((18 * d).toInt(), (4 * d).toInt(), (18 * d).toInt(), (4 * d).toInt())
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        // The plate: a capsule of the fog's own darkness behind the words, so what scrolls under the
-        // name cannot read through them.
-        //
-        // It is invisible at rest - the name is in the page there, over the page's own background,
-        // and a plate would be a box around a title that needs none - and it fades in with the
-        // climb, reaching full strength only once the name is on the bar. The alpha is set by
-        // pinTitle on every scroll event; the shape is built once here.
-        background = android.graphics.drawable.GradientDrawable().apply {
-            shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadius = 999f
-            setColor(PLATE)
-            alpha = 0
-        }
+        // No capsule: he asked for the box gone and a halo instead, and the halo is the shadow
+        // layer above. The plate was a box around a name that needed none once the fog got short.
         layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
