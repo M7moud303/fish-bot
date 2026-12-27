@@ -598,13 +598,11 @@ object Surface {
             if (view != null && host != null && page != null && !page.isRecycled &&
                 view.width > 0 && view.height > 0
             ) {
-                val loc = IntArray(2)
-                view.getLocationInWindow(loc)
-                val hl = IntArray(2)
-                host.getLocationInWindow(hl)
+                view.getLocationInWindow(hereAt)
+                host.getLocationInWindow(pageAt)
                 val s = PageGlass.SCALE
-                val x = ((loc[0] - hl[0] + host.scrollX) * s).toInt()
-                val y = ((loc[1] - hl[1] + host.scrollY) * s).toInt()
+                val x = ((hereAt[0] - pageAt[0] + host.scrollX) * s).toInt()
+                val y = ((hereAt[1] - pageAt[1] + host.scrollY) * s).toInt()
                 val w = (view.width * s).toInt().coerceAtLeast(1)
                 val h = (view.height * s).toInt().coerceAtLeast(1)
                 if (x >= 0 && y >= 0 && x + w <= page.width && y + h <= page.height) {

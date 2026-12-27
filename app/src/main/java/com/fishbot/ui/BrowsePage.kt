@@ -85,14 +85,26 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val scroll = ScrollView(context)
         root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            // Under the band when the window wears one: the name is on the bar, and the page's first
-            // line starts below the band's edge. The scroll's own inset already covers the status
-            // bar, so the band's height is taken off it rather than added to it.
+            // Under the fog when the window wears one: the page's first line starts inside the
+            // band, so the ramp has the page under it and the fog can be seen. The scroll's own
+            // inset already covers the status bar, so the band's height is taken off it rather than
+            // added to it.
+            // EdgeToEdge has already padded this page by the status strip plus its own 12dp, so
+            // the inset is not taken off here - it was, and the strip ended up counted twice.
             val top = if (bandTitle != null) {
-                (dp(com.fishbot.ui.PageBands.TOP_DP + 8) -
-                    com.fishbot.ui.FloatingBack.statusBarInset(context)).coerceAtLeast(dp(28))
+                (dp(com.fishbot.ui.PageBands.CONTENT_TOP_DP -
+                    com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP)).coerceAtLeast(dp(28))
             } else dp(28)
-            setPadding(dp(16), top, dp(16), dp(40))
+            // The list has to scroll clear of the foot fog: the fog's own height, the navigation
+            // inset it sits on, and 12dp of air. A permanent fog over the last row is the same
+            // mistake as content starting inside the title band.
+            // The fog's own height plus the inset it sits on plus 12dp of air: the last row can
+            // always be scrolled clear of the edge and read.
+            val navInset = rootWindowInsets?.systemWindowInsets?.bottom ?: 0
+            setPadding(
+                dp(16), top, dp(16),
+                com.fishbot.ui.PageBands.footEdgePx(context, navInset) + navInset + dp(12)
+            )
         }
         scroll.addView(root)
         addView(scroll, android.widget.FrameLayout.LayoutParams(
@@ -105,7 +117,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         AppBackdrop.install(host.activity)
         // No fog at the top when the window wears the band: the band is the top edge now, and two
         // darknesses over the same pixels read as a black bar.
-        EdgeToEdge.setup(host.activity, scroll, topBand = bandTitle == null)
+        // One fog per edge: the window already adds the 88dp foot band, so the extra edge fog here
+        // was a second slab over the same pixels - which is what read as half the screen.
+        EdgeToEdge.setup(host.activity, scroll, topBand = bandTitle == null, bottomBand = false)
         Surface.applyTo(context, root)
         // The page's own surface: a real blur of the page behind it, under everything else.
         val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
@@ -142,7 +156,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // The bubble floats over the bottom of the screen, so a page never ends under it.
         // The column starts below the floating back circle, so the first line of the page is
         // never under it.
-        root.setPadding(dp(16), dp(86), dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
+        // The column's top comes from the same number attach() uses, so the two cannot drift apart:
+        // where the fog wants the first row, less the 12dp EdgeToEdge has already added, and never
+        // so high that the first line runs under the way back.
+        val topPad = dp(com.fishbot.ui.PageBands.CONTENT_TOP_DP -
+            com.fishbot.ui.EdgeToEdge.CONTENT_TOP_DP).coerceAtLeast(dp(28))
+        root.setPadding(dp(16), topPad, dp(16), if (level == LEVEL_MODE) dp(150) else dp(40))
         // A visible way back on the page itself. The pull on the window's chrome is the other way,
         // and a gesture is never the
         // only route out of a page.
@@ -369,7 +388,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 toast("النظام رفض تشغيل التقاط الشاشة")
                 return
             }
-            if (pendingIsRow) ModeRun.requestRow(mode) else ModeRun.request(mode)
+            // Read once and cleared here: it was set when he started a row by hand and cleared
+            // nowhere, so the next start of any kind - a mode, not a row - was taken as a row start.
+            val forRow = pendingIsRow
+            pendingIsRow = false
+            if (forRow) ModeRun.requestRow(mode) else ModeRun.request(mode)
             host.closePage()
             return
         }
@@ -550,19 +573,123 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     // ---------------------------------------------------------------- what the bot can see
 
-    private fun renderTree() {
-        // The heading and its line float as one unit over a light haze, the way the gallery's title
-        // and its count do. The column keeps a spacer of the same height so nothing below moves.
-        // The name goes on the bar; this unit keeps the line under it, and the heading takes no room.
-        val heading = title("ما يراه البوت").apply { gravity = android.view.Gravity.CENTER }
-        val line = sub(
-            "هذه قراءة فقط: لا تسجيل ولا لمس. افتح اللعبة، ثم المركز الشخصي، " +
-                "ثم ارجع إلى هنا وتحقق من ظهور النص"
-        ).apply { gravity = android.view.Gravity.CENTER }
+    /**
+     * «قائمة اللي البوت شايفه»: the pictures the bot recognises, not the screen's words.
+     *
+     * One card per event - its entry picture and its name - and under it one row per step, with the
+     * step's own picture and its number. Everything here is read from the row files: a step already
+     * carries its picture, and the entry is the first step that has one. Nothing is written.
+     */
+    private fun renderPictureList() {
+        // The pinned name sits on the window's bar; this is the room under it, so the first card
+        // starts below the fog's ramp rather than inside it.
         root.addView(android.view.View(context), LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(96)
         ))
-        installFloatingHeading(heading, line)
+        root.addView(
+            sub("الصور اللي البوت بيتعرف بيها. اللعبة دي مالهاش نص على الشاشة، فالمطابقة بالصور وبس.")
+        )
+        val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrElse { emptyList() }
+        if (rows.isEmpty()) {
+            root.addView(sub("مفيش أحداث متعلمة لسه"))
+            return
+        }
+        for (row in rows) {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Surface.row(context)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            card.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            val entry = row.path.firstOrNull { !it.image.isNullOrBlank() }?.image
+                ?: row.play.firstOrNull { !it.image.isNullOrBlank() }?.image
+            val head = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            head.addView(pictureView(entry, 44))
+            val name = TextView(context)
+            name.text = row.name
+            name.setTextColor(context.getColor(dev.glasskit.R.color.label))
+            IosTypography.apply(name, Style.BODY)
+            head.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(10)
+            })
+            card.addView(head)
+            row.path.filter { !it.image.isNullOrBlank() }.forEachIndexed { i, step ->
+                val line = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+                line.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+                line.addView(pictureView(step.image, 30))
+                val label = TextView(context)
+                label.text = "خطوة ${i + 1}"
+                label.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+                IosTypography.apply(label, Style.CAPTION)
+                line.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(10)
+                })
+                card.addView(line)
+            }
+            root.addView(card)
+        }
+    }
+
+    /** One picture from the row files, or a plain box when it cannot be read. */
+    private fun pictureView(path: String?, sizeDp: Int): android.view.View {
+        val bmp = runCatching {
+            path?.let { p ->
+                if (p.startsWith("content:")) {
+                    context.contentResolver.openInputStream(android.net.Uri.parse(p))?.use {
+                        BitmapFactory.decodeStream(it)
+                    }
+                } else {
+                    BitmapFactory.decodeFile(p)
+                }
+            }
+        }.getOrNull()
+        return if (bmp != null) {
+            android.widget.ImageView(context).apply {
+                setImageBitmap(bmp)
+                scaleType = android.widget.ImageView.ScaleType.CENTER_CROP
+                layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            }
+        } else {
+            android.view.View(context).apply {
+                setBackgroundColor(0xFF2A2A2E.toInt())
+                layoutParams = LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp))
+            }
+        }
+    }
+
+    private fun renderTree() {
+        // «احنا قلنا كتابه و جايبه كل التفاصيل»: the written detail is the page - the text it reads,
+        // the status and its counts, the honest line about a game with no text on screen. The
+        // pictures are one section at the end, not the page.
+        // The name is on the bar, and the explanation is a line of the page's own.
+        //
+        // It used to be a heading and a line floating as one unit over a haze, with a 96dp spacer
+        // holding their room. With the name on the bar the unit was left with only the line, and it
+        // still floated over the content the page draws underneath it - «ما يراه البوت» and the
+        // paragraph came out on top of each other in the top third. Nothing floats now: the name is
+        // the band's, and the sentence is the first thing in the page like every other caption.
+        // The band is drawn over the content, not behind it, so content that sits inside its dense
+        // core is invisible, not faded. The list starts below the band's full height, which is what
+        // 303 had and what he read without complaint.
+        root.addView(android.view.View(context), LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            (com.fishbot.ui.PageBands.TOP_DP * resources.displayMetrics.density).toInt()
+        ))
+        title("ما يراه البوت")
+        // The instruction that used to sit here - go to the game, then the profile, then come back
+        // and check that text appears - is gone: there is no text to check for, and the line under
+        // «النص» says so. Asking him to look for something that cannot appear is worse than saying
+        // nothing at all.
         val snap = TreeSnapshot
         val age = if (snap.takenAt == 0L) "لسه مفيش قراءة" else {
             val seconds = ((System.currentTimeMillis() - snap.takenAt) / 1000).coerceAtLeast(0)
@@ -610,6 +737,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             root.addView(
                 sub("مفيش نص خالص — اللعبة بترسم شاشتها بنفسها، فالحساب بيتعرف بالصورة اللي هتعلمها")
             )
+            // The page does not end here: the pictures are the section that answers "so what does it
+            // recognise", and on his game this is the state it is always in.
+            renderPictureSection()
             return
         }
         for (node in snap.nodes) {
@@ -633,6 +763,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             row.addView(detail)
             root.addView(row)
         }
+        renderPictureSection()
     }
 
     /**
@@ -640,6 +771,60 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * every row on this page wears. A tap opens everything else the line carries - the score, the
      * runner-up, the template size, where on the screen it was - which is the shape he asked for.
      */
+    /** The pictures the bot recognises, as a section of the page rather than the page itself. */
+    private fun renderPictureSection() {
+        val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrElse { emptyList() }
+        root.addView(sectionHeader("الصور اللي البوت بيتعرف بيها (${rows.size})"))
+        if (rows.isEmpty()) {
+            root.addView(sub("مفيش أحداث متعلمة لسه"))
+            return
+        }
+        for (row in rows) {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Surface.row(context)
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            card.layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8) }
+            val entry = row.path.firstOrNull { !it.image.isNullOrBlank() }?.image
+                ?: row.play.firstOrNull { !it.image.isNullOrBlank() }?.image
+            val head = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+            }
+            head.addView(pictureView(entry, 40))
+            val name = TextView(context)
+            name.text = row.name
+            name.setTextColor(context.getColor(dev.glasskit.R.color.label))
+            IosTypography.apply(name, Style.BODY)
+            head.addView(name, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = dp(10)
+            })
+            card.addView(head)
+            row.path.filter { !it.image.isNullOrBlank() }.forEachIndexed { i, step ->
+                val line = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
+                line.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(6) }
+                line.addView(pictureView(step.image, 28))
+                val label = TextView(context)
+                label.text = "خطوة ${i + 1}"
+                label.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+                IosTypography.apply(label, Style.CAPTION)
+                line.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    marginStart = dp(10)
+                })
+                card.addView(line)
+            }
+            root.addView(card)
+        }
+    }
+
     private fun readRow(line: String): LinearLayout {
         val fields = Regex("(\\w+)=([^=]*?)(?= \\w+=|$)").findAll(line)
             .associate { it.groupValues[1] to it.groupValues[2].trim() }

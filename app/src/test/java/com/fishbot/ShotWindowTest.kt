@@ -739,6 +739,27 @@ class ShotWindowTest {
     fun theBrowseTree() {
         val app = RuntimeEnvironment.getApplication()
         if (AccountStore.count(app) == 0) AccountStore.add(app)
+        // Rows for the picture list: each step stores a small bitmap, which is what the page reads.
+        val paintA = android.graphics.Paint().apply { color = 0xFF2E4A3A.toInt() }
+        val paintB = android.graphics.Paint().apply { color = 0xFFDDB75D.toInt() }
+        fun shotBitmap(i: Int): android.graphics.Bitmap =
+            android.graphics.Bitmap.createBitmap(48, 48, android.graphics.Bitmap.Config.ARGB_8888).apply {
+                val c = android.graphics.Canvas(this)
+                c.drawColor(0xFF101012.toInt())
+                c.drawCircle(24f, 24f, 14f, if (i % 2 == 0) paintA else paintB)
+            }
+        fun seedRow(id: String, name: String, steps: Int) {
+            com.fishbot.store.EventRows.rename(app, id, name)
+            com.fishbot.store.EventRows.saveSteps(
+                app, id, "", com.fishbot.store.EventRows.KIND_PATH,
+                (0 until steps).map { i ->
+                    com.fishbot.record.EventRecorder.Step("$id-p$i", shotBitmap(i), 1)
+                }
+            )
+        }
+        // Seeded rows, named as placeholders: a row called «صيد» reads like something the app
+        // invented about his game, and it is only a harness row.
+        listOf("حدث 1", "حدث 2", "حدث 3").forEachIndexed { i, n -> seedRow("list-$i", n, 4 - i) }
         GameProfiles.load(app)
         com.fishbot.ui.PageTransition.enabled = false
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
@@ -765,6 +786,29 @@ class ShotWindowTest {
         )
         root.layout(0, 0, 1080, 1920)
         shot(root, "browse-tree.png")
+        // And the bottom of the list, so the last picture row can be seen clear of the foot fog.
+        findScroll(root)?.let { sv ->
+            // Robolectric does not lay the child out at its content height, so the scroll went
+            // nowhere. Measure the column unconstrained, then scroll by what is actually below.
+            val child = sv.getChildAt(0)
+            // ALWAYS measure a scroll's child at the scroll's content width, never the screen's.
+            // Measuring at the screen width made the column 44px wider than its viewport, and every
+            // RTL row laid out clipped to its first letter («ح» instead of «حدث 1»). A harness that
+            // lies about width lies about every RTL row in the project.
+            val contentWidth = (sv.width - sv.paddingLeft - sv.paddingRight).coerceAtLeast(1)
+            child.measure(
+                View.MeasureSpec.makeMeasureSpec(contentWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            sv.scrollTo(0, (child.measuredHeight - sv.height).coerceAtLeast(0))
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY)
+            )
+            root.layout(0, 0, 1080, 1920)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            shot(root, "browse-bottom.png")
+        }
         activity.finish()
     }
 

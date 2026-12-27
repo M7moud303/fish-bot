@@ -254,7 +254,7 @@ class HomeActivity : Activity(), PageHost {
         PageGlass.install(scroll)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(com.fishbot.ui.PageBands.TOP_DP + 8), dp(18), dp(96))
+            setPadding(dp(18), dp(10), dp(18), dp(96))
         }
         scroll.addView(root)
         val newDeck = PageDeck(this)
@@ -1644,6 +1644,15 @@ class HomeActivity : Activity(), PageHost {
         band: Boolean = true,
         /** True for a page whose own surface is the glass: no black, no wash, the page shows home. */
         glassLayer: Boolean = false,
+        /**
+         * False for a page that builds its own bottom fog under its own control.
+         *
+         * The door adds its bands after the page, so a door band is a sibling that draws over the
+         * whole page subtree - the record control included. The events page builds the fog its pill
+         * stands in, inside the page, and a second band on the door put the one action on that page
+         * under an 88dp blur and darkened the page's foot twice.
+         */
+        foot: Boolean = true,
         build: (android.view.ViewGroup) -> android.view.View
     ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
@@ -1783,22 +1792,36 @@ class HomeActivity : Activity(), PageHost {
         // No elevation on the band: it is added after the page, so the order alone keeps it above the
         // list, and elevation here bought it a shadow and the right to paint over the way back. A
         // chevron at 0 behind a band at 24 is a chevron that is not there.
-        val topBand = if (band) com.fishbot.ui.PageBands.top(this, bandScrim).apply {
+        // The top fog takes its own, heavier start: 30% over a near-black page is a ramp nobody can
+        // see, and the distance is fixed by where the fog ends.
+        val headScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
+        else com.fishbot.ui.PageBands.TOP_SCRIM
+        val topBand = if (band) com.fishbot.ui.PageBands.top(this, headScrim).apply {
             source = scrollUnder
             live = backdrop
             elevation = 0f
         } else null
         if (topBand != null) door.addView(topBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
+            // The strip plus the 48dp bar: the bar is measured below the status icons, and the band
+            // still has to be the blur behind them.
+            com.fishbot.ui.FloatingBack.statusBarInset(this) +
+                ((com.fishbot.ui.PageBands.TOP_CORE_DP + com.fishbot.ui.PageBands.TOP_RAMP_DP) * d0).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
-        if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
+        // The bottom fog takes its own, heavier darkness: the shape is the top's, mirrored, but the
+        // top's 30% sits over a blur and this one sits over rows that are already near-black.
+        val footScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
+        else com.fishbot.ui.PageBands.BOTTOM_SCRIM
+        // Held in a val: the foot band photographs the page too, and the page's one scroll listener
+        // has to tell it to shoot again. Without that it kept the first frame while the list moved.
+        val footBand = if (band && foot) com.fishbot.ui.PageBands.footBand(this, footScrim).apply {
             source = scrollUnder
             live = backdrop
             elevation = 0f
-        }, FrameLayout.LayoutParams(
+        } else null
+        if (footBand != null) door.addView(footBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.BOTTOM_DP * d0).toInt()
+            (com.fishbot.ui.PageBands.FOOT_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // The band's title is part of the band: on a page without one the door draws the floating
         // title instead, and drawing both put the name on the page twice, one over the other.
@@ -1806,9 +1829,15 @@ class HomeActivity : Activity(), PageHost {
             val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
             door.addView(bandTitle)
             // It starts low in the band and climbs onto the bar as the list moves, where it stays.
-            com.fishbot.ui.PageBands.pinTitle(bandTitle, scrollUnder, topBand)
+            com.fishbot.ui.PageBands.pinTitle(bandTitle, scrollUnder, topBand, footBand)
         }
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
+        if (band) (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            // A 48dp bar holds a 44dp circle with 2dp at each end, and that centring is deliberate:
+            // the name ends on this line too, so the two share it.
+            lp.topMargin = com.fishbot.ui.FloatingBack.statusBarInset(this) + (2 * d0).toInt()
+            back.layoutParams = lp
+        }
         // On a banded page the button belongs to the page's own layer: it is added last, at the same
         // elevation as the band and the title, so it sits on the bar with no shadow of its own.
         // Without a band it keeps its lift, because then there is nothing behind it but the list.
@@ -1839,7 +1868,7 @@ class HomeActivity : Activity(), PageHost {
                     // Only the button's own margin: the window's inset is the door's, applied as a
                     // translation when the door lays out (see DoorFrame.onLayout).
                     val wantEnd = (com.fishbot.ui.FloatingBack.MARGIN_START_DP * d).toInt()
-                    val wantTop = (com.fishbot.ui.FloatingBack.MARGIN_TOP_DP * d).toInt() +
+                    val wantTop = ((if (band) 2 else com.fishbot.ui.FloatingBack.MARGIN_TOP_DP) * d).toInt() +
                         com.fishbot.ui.FloatingBack.statusBarInset(this)
                     if (lp.marginEnd != wantEnd || lp.topMargin != wantTop) {
                         lp.marginEnd = wantEnd
@@ -1938,7 +1967,7 @@ class HomeActivity : Activity(), PageHost {
         detailRowId = row.id
         // The page's own column was already padded for a band (PageBands.TOP_DP + 16 at its top),
         // which is where its empty half-screen came from while the shell opened it with none.
-        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = true) {
+        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = true, foot = false) {
             com.fishbot.ui.EventDetailPage(this, row, onRun = {
                 closeOverHome(EVENT_DETAIL_TAG)
                 openEventId = null
@@ -2017,7 +2046,16 @@ class HomeActivity : Activity(), PageHost {
         hideSystemBars(true)
         // Its own surface is the glass now: home stays visible behind it, and the page wears the
         // band the shell builds - the blur of its own list, with its name on it.
-        openOverHome(EVENTS_LIST_TAG, title = "الأحداث", glassLayer = true, band = true) {
+        // The count belongs on the same line as the word, which is what this page's own comment
+        // has promised since the band was built: «الأحداث (10)» on the bar, and the list does not
+        // repeat the word underneath it. The number is the rows home has already loaded - the same
+        // list this page renders - so the two screens cannot disagree about it. With nothing
+        // loaded the count is left out rather than printed as a zero: a zero on screen is a claim
+        // about his data, and «الأحداث» alone claims nothing.
+        val count = rows.size
+        val name = if (count > 0) "الأحداث ($count)" else "الأحداث"
+        // No foot band on the door: this page builds its own, under its control.
+        openOverHome(EVENTS_LIST_TAG, title = name, glassLayer = true, band = true, foot = false) {
             buildEventsListPage()
         }
     }
@@ -2032,7 +2070,7 @@ class HomeActivity : Activity(), PageHost {
         if (isFinishing) return
         // The same system as the events and detail pages: the frosted home behind it, the band with
         // the page's name in it, and the name climbing onto the bar as the grid moves.
-        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = true) { host ->
+        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = true, foot = false) { host ->
             com.fishbot.ui.GalleryPage(this).apply {
                 // The glass blurs the page underneath: home, which is what this page stands on.
                 blurSource = host.getChildAt(0)
@@ -2527,13 +2565,13 @@ class HomeActivity : Activity(), PageHost {
             // above it is not a hole in the page.
             setPadding(
                 dp(18),
-                // Under the band: the title lives in it and the band is 96dp of real blur, so the
-                // first row starts below the band's own edge instead of under a floating word.
+                // The rows run up under the fog: a band over nothing is a band over black, and that
+                // is the frame he circled. The list starts 8dp under the strip, so the ramp has the
+                // page to darken from the very top and the name sits on the rows, inside the fog.
                 com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) +
-                    dp(com.fishbot.ui.PageBands.TOP_DP) + dp(8),
-                // The pill stands on the bottom band now, 38dp higher than it did: the list keeps
-                // its own room under the last row so nothing hides behind either.
-                dp(18), dp(238)
+                    dp(com.fishbot.ui.PageBands.CONTENT_TOP_DP),
+                // Room under the last row for the pill and the fog it stands in.
+                dp(18), dp(200)
             )
         }
         // No section label: the band's title already carries the word and the count, and printing
@@ -2600,6 +2638,13 @@ class HomeActivity : Activity(), PageHost {
             ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
         }
         wrap.addView(button)
+        // The fog the control stands in: the top fog's mirror, and added before the control so the
+        // pill stands in it crisp. A band on the door would paint over the pill - the door adds its
+        // bands after the page - and the control would be the one thing in the fog that is dark.
+        holder.addView(com.fishbot.ui.PageBands.footFog(this), android.widget.FrameLayout.LayoutParams(
+            android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+            dp(com.fishbot.ui.PageBands.FOOT_DP)
+        ).apply { gravity = android.view.Gravity.BOTTOM })
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
         // rather than as the page's own action.
@@ -2607,10 +2652,9 @@ class HomeActivity : Activity(), PageHost {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = android.view.Gravity.BOTTOM
-            // On the bottom band, not floating in the list: the band is 56dp and the pill stands on
-            // it with 12dp of its own air. The list's bottom padding grew by the same amount, so no
-            // row hides under the pill.
-            bottomMargin = dp(com.fishbot.ui.PageBands.BOTTOM_DP + 12)
+            // On the fog, not floating in the list: the fog is the last 88dp and the pill comes down
+            // to its own 12dp of air, so it stands in the fog instead of above it.
+            bottomMargin = dp(12)
         })
         return holder
     }
@@ -3700,8 +3744,13 @@ class HomeActivity : Activity(), PageHost {
         }
         setIsland(live)
 
-        setTextIfChanged(statusSub, lines)
-        statusSub.visibility = if (lines.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
+        // During a run the line under the counts is the run's own sentence, the same one the
+        // bubble shows a shorter version of: the page used to read flowStatus only to decide
+        // whether a run existed, so the one screen he is on while a run starts said nothing about
+        // where the bot had got to.
+        val shown = if (flow.isNotBlank()) flow else lines
+        setTextIfChanged(statusSub, shown)
+        statusSub.visibility = if (shown.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         val warning = TeachDiag.line
         setTextIfChanged(warnLine, warning)
         warnLine.visibility = if (warning.isBlank()) android.view.View.GONE else android.view.View.VISIBLE

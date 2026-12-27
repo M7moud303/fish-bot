@@ -36,7 +36,9 @@ class BrowseActivity : Activity(), PageHost {
         val frame = WindowFrame(this).apply {
             day = Theme.isDay(this@BrowseActivity)
             // «طول قصير»: the sub-pages carry the fog at half home's depth.
-            fogDp = com.fishbot.ui.HomeActivity.TopScrim.SUB_HEIGHT_DP.toFloat()
+            // No window fog at all: the page wears the same two bands as the pages over home now,
+            // and a third darkness under them only washed the top instead of dissolving the rows.
+            fogDp = 0f
             // «لونه اسود»: black at the edge, opening to the field.
             fogBlack = true
             // Edge to edge, like the other four pages: the window's own inset frame made this the
@@ -81,19 +83,23 @@ class BrowseActivity : Activity(), PageHost {
         }
         frame.content.addView(band, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
+            // The status strip plus the 48dp bar, the same as the pages over home.
+            com.fishbot.ui.FloatingBack.statusBarInset(this) +
+                ((com.fishbot.ui.PageBands.TOP_CORE_DP + com.fishbot.ui.PageBands.TOP_RAMP_DP) * d).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
         val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
         frame.content.addView(bandTitle)
         // And the same band at the bottom, at the same 56dp: this window has a navigation bar inset
         // like every other page, so there is no reason for a second number.
-        val footBand = com.fishbot.ui.PageBands.bottom(this).apply {
+        val footBand = com.fishbot.ui.PageBands.footBand(this).apply {
             live = backdrop
             elevation = 0f
         }
+        // An edge, not a slab: the navigation inset plus 24dp of fade, so a row can always be
+        // scrolled out from under it.
         frame.content.addView(footBand, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.BOTTOM_DP * d).toInt()
+            com.fishbot.ui.PageBands.footEdgePx(this)
         ).apply { gravity = android.view.Gravity.BOTTOM })
         // Set before the page renders, so the first name on the bar is the level's own.
         p.bandTitle = { words -> bandTitle.text = words }
@@ -125,14 +131,26 @@ class BrowseActivity : Activity(), PageHost {
         p.attach()
         // The list exists now: the band photographs it, and the name follows its scroll - the same
         // pair the pages over home use.
+        // The page was added to the content after these bands, so it painted over them: the fog was
+        // in the tree and under the list, which is why the rows never dissolved at the top edge. The
+        // bands are lifted once the page exists, which is the order the pages over home get by
+        // construction - the door adds its bands after the page.
+        band.bringToFront()
+        footBand.bringToFront()
+        bandTitle.bringToFront()
         band.source = p.scrollView()
         footBand.source = p.scrollView()
-        com.fishbot.ui.PageBands.pinTitle(bandTitle, p.scrollView(), band)
+        com.fishbot.ui.PageBands.pinTitle(bandTitle, p.scrollView(), band, footBand)
         // The way back goes over the fog: a control under a band is a control he reads as disabled.
         // The page adds it to itself, and the page is under the window's fog, so it is moved into the
         // window's own chrome layer once it exists.
         p.backControl()?.let { b ->
             (b.parent as? android.view.ViewGroup)?.removeView(b)
+            // 2dp under the strip: a 44dp circle in a 48dp bar, the same line the name ends on.
+            (b.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+                lp.topMargin = com.fishbot.ui.FloatingBack.statusBarInset(this) + (2 * d).toInt()
+                b.layoutParams = lp
+            }
             frame.above.addView(b)
         }
         PageTransition.rise(this)

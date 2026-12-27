@@ -31,7 +31,23 @@ class FrostBand(
     /** Whether the band owns a body of its own, or is only darkness over what is under it. */
     private val body: Boolean = true,
     /** Whether it photographs what passes under it. The bottom strip is only a gradient. */
-    private val blurred: Boolean = true
+    private val blurred: Boolean = true,
+    /**
+     * The last few dp of the band, which dissolve instead of ending on a line.
+     *
+     * «يكون متدرج»: the surface ends exactly where the chevron does and the darkness fades out
+     * under it, so the edge of the bar is a fade and not a border. The blur keeps covering the tail
+     * and the body and scrim fade through it.
+     */
+    private val tailDp: Float = 0f,
+    /**
+     * One ramp from the top edge to the bottom of the view, with no dense part at all.
+     *
+     * «آخر التدريج عند اول الزرار» is a gradient that ends there - and a 2dp ramp under a 24dp
+     * solid strip is not a gradient, it is a strip with a soft edge. When the whole fog is the
+     * gradient, the ramp is the view.
+     */
+    private val rampOnly: Boolean = false
 ) : View(context) {
 
     /**
@@ -47,11 +63,13 @@ class FrostBand(
     var source: View? = null
         set(value) {
             field = value
-            // The band photographs the page under it; without this it kept the first frame and the
-            // blur froze while the list scrolled past. Anything scrollable tells it to shoot again.
-            (value as? android.widget.ScrollView)?.setOnScrollChangeListener { _, _, _, _, _ ->
-                invalidateCapture()
-            }
+            // No listener of its own. A band that installs one on the page's scroll view replaces
+            // whatever was there, and two bands plus the title meant three listeners on one view and
+            // only the last one surviving - so the band that lost the race kept a frozen blur of the
+            // first frame while the list moved. The shell installs one listener, through pinTitle,
+            // and it tells every band on the page to shoot again.
+            liveOffsetDirty = true
+            invalidateCapture()
         }
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -68,6 +86,25 @@ class FrostBand(
     private val bandAt = IntArray(2)
     private val hostAt = IntArray(2)
     private var captured: Bitmap? = null
+    /**
+     * The shot one generation behind [captured], freed when the next one lands.
+     *
+     * A capture is a full-page bitmap and nothing ever freed one, so a fling on a device without the
+     * live node allocated a bitmap every 120ms per band and let the collector carry them. Keeping
+     * exactly one generation means the bitmap being drawn is never the one being recycled.
+     */
+    private var stale: Bitmap? = null
+    /**
+     * Where the page's node sits on this band's canvas, in window pixels.
+     *
+     * This used to be two getLocationInWindow calls inside onDraw - a tree walk per band per frame
+     * for two numbers that only change on layout. They are cached here and refreshed when the band
+     * is laid out or the node it photographs changes.
+     */
+    private var liveOffsetX = 0f
+    private var liveOffsetY = 0f
+    private var liveOffsetFor: BackdropHost? = null
+    private var liveOffsetDirty = true
     private var capturedAt = 0L
     private var lastY = Int.MIN_VALUE
     private var lastRequestAt = 0L
@@ -75,6 +112,8 @@ class FrostBand(
 
     init {
         setWillNotDraw(false)
+        // The offset between this band and the node it photographs is a layout fact, not a draw one.
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> liveOffsetDirty = true }
     }
 
     /**
@@ -96,9 +135,28 @@ class FrostBand(
         val stops: FloatArray
         val colors: IntArray
         if (peakAt >= 0.999f) {
-            // The bottom band: nothing at its top edge, darkest at the screen's own edge.
+            // The bottom band, mirrored from the top: the ramp rises from the page and the dense
+            // core is the last few dp at the screen's own edge.
+            if (tailDp > 0f) {
+                val coreFrom = (1f - (tailDp * resources.displayMetrics.density) / h).coerceIn(0.2f, 0.95f)
+                stops = floatArrayOf(0f, coreFrom, 1f)
+                colors = intArrayOf(clear, peak, peak)
+            } else {
+                // Nothing at its top edge, darkest at the screen's own edge.
+                stops = floatArrayOf(0f, 1f)
+                colors = intArrayOf(clear, peak)
+            }
+        } else if (rampOnly) {
+            // Dense at the very top edge, nothing at the bottom of the view: one ramp, all of it.
             stops = floatArrayOf(0f, 1f)
-            colors = intArrayOf(clear, peak)
+            colors = intArrayOf(peak, clear)
+        } else if (tailDp > 0f) {
+            // The top fog: dense from the very edge, then its last few dp ramp to nothing. The ramp's
+            // start is worked out from the tail and the view's height, so the shape follows the
+            // height instead of a second number that has to be kept in step with it.
+            val rampFrom = (1f - (tailDp * resources.displayMetrics.density) / h).coerceIn(0f, 0.98f)
+            stops = floatArrayOf(0f, rampFrom, 1f)
+            colors = intArrayOf(peak, peak, clear)
         } else {
             stops = floatArrayOf(0f, peakAt, 1f)
             colors = intArrayOf(light, peak, clear)
@@ -109,6 +167,10 @@ class FrostBand(
         // is the mirror of that - gone at its top edge, solid at the screen's. One construction, and
         // the direction comes from the same number the scrim uses, so the two can never disagree.
         val fade = android.graphics.Color.argb(0, 16, 16, 18)
+        // Where the body stops being solid: the bar's own edge, so the tail is a dissolve.
+        val solid = if (tailDp > 0f) {
+            ((h - tailDp * resources.displayMetrics.density) / h).coerceIn(0.2f, 0.97f)
+        } else 0.88f
         bodyPaint.shader = if (peakAt >= 0.999f) {
             android.graphics.LinearGradient(
                 0f, 0f, 0f, h,
@@ -120,7 +182,7 @@ class FrostBand(
             android.graphics.LinearGradient(
                 0f, 0f, 0f, h,
                 intArrayOf(BODY_COLOR, BODY_COLOR, fade),
-                floatArrayOf(0f, 0.88f, 1f),
+                floatArrayOf(0f, solid, 1f),
                 android.graphics.Shader.TileMode.CLAMP
             )
         }
@@ -148,15 +210,17 @@ class FrostBand(
                 bandOutline.reset()
                 bandOutline.addRect(outlineRect, android.graphics.Path.Direction.CW)
                 // Where the page's origin is on this band's canvas: the node is drawn in the page's
-                // coordinates, and the band's canvas starts at the band's own corner.
-                getLocationInWindow(bandAt)
-                liveHost.getLocationInWindow(hostAt)
-                if (liveHost.drawBlurred(
-                        canvas, bandOutline,
-                        (hostAt[0] - bandAt[0]).toFloat(),
-                        (hostAt[1] - bandAt[1]).toFloat()
-                    )
-                ) {
+                // coordinates, and the band's canvas starts at the band's own corner. Read once per
+                // layout, not once per frame.
+                if (liveOffsetDirty || liveOffsetFor !== liveHost) {
+                    getLocationInWindow(bandAt)
+                    liveHost.getLocationInWindow(hostAt)
+                    liveOffsetX = (hostAt[0] - bandAt[0]).toFloat()
+                    liveOffsetY = (hostAt[1] - bandAt[1]).toFloat()
+                    liveOffsetFor = liveHost
+                    liveOffsetDirty = false
+                }
+                if (liveHost.drawBlurred(canvas, bandOutline, liveOffsetX, liveOffsetY)) {
                     // No body under a live blur: the blur is the body, and an opaque fill here would
                     // be a bar over it. The scrim is the only thing on top, and it is a gradient.
                     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
@@ -186,7 +250,13 @@ class FrostBand(
         val due = now - capturedAt >= CAPTURE_GAP_MS
         val canBlurLive = liveHost != null && liveHost.real
         if (!canBlurLive && host != null && (captured == null || ((moved || now - capturedAt > FRESH_MS) && due))) {
-            captured = CardBlur.captureView(host, this, BLUR)
+            val shot = CardBlur.captureView(host, this, BLUR)
+            // Free the shot two generations back, and only then take its place: the one being drawn
+            // now is never the one being recycled. Under the capture lock, which guards every capture
+            // and every recycle in this app.
+            synchronized(CardBlur.captureLock) { stale?.recycle() }
+            stale = captured
+            captured = shot
             capturedAt = now
             if (host is android.widget.ScrollView) lastY = host.scrollY
         }
@@ -271,8 +341,111 @@ object PageBands {
      * «ولا كبيره بالشكل دا»: it was 132dp, which is 20% of a phone screen and read as a bar across
      * the top. 96dp holds the title and the air above it and is a tenth of the screen.
      */
-    const val TOP_DP = 96
-    const val BOTTOM_DP = 56
+    /**
+     * The usable bar at each edge: 48dp, measured below the status strip at the top and above the
+     * navigation bar at the bottom, so the two edges are the same thin fog.
+     *
+     * It was 96 at the top, and he has now told us twice that it is too tall. 48 is the number the
+     * pages' own fog had before any band existed - «زي اول واحد، قصير على الطرفين».
+     */
+    /**
+     * The top fog's height: 88dp below the strip, one ramp from its top edge to its clear end.
+     *
+     * It was 2dp - the distance to the back button's top - and a 2dp gradient is not a fog, it is a
+     * line. On the frame he circled there was no band to point at - «فين الضباب المتدرج» - so the
+     * name had nothing to sit in and the climb into it could not be seen. The fog has to be tall enough to
+     * hold a 26sp name and to graduate over that height, and the only rule that can decide its size
+     * is that one. 88dp is three name-lines: the name centred in it, and a ramp below the name that
+     * is still visible on the way down.
+     */
+    const val TOP_CORE_DP = 0
+    const val TOP_RAMP_DP = 88
+
+    /** How far the fog reaches below the strip: the whole of it is the ramp. */
+    const val TOP_DP = TOP_CORE_DP + TOP_RAMP_DP
+
+    /**
+     * The bottom fog's own darkness, which is not the top's.
+     *
+     * The top's 30% sits over a blur - light, detailed page content - and reads. The bottom sits
+     * over rows that are already near-black, so the same 30% was invisible: he has asked for the
+     * bottom fog twice and got nothing on screen either time. The shape stays the top's, mirrored;
+     * only the alpha is heavier, because black over black needs more than black over glass.
+     */
+    const val BOTTOM_SCRIM = 0x8C000000.toInt()
+
+    /**
+     * The top fog's own darkness.
+     *
+     * 30% over a near-black page is a ramp nobody can see - «لا تدريج» - because the difference
+     * between 30% black and the page's own black is a few points at most. The fog now has height,
+     * and it needs a start strong enough to be pointed at: 70% at the very edge, nothing at 88dp.
+     * What is under the ramp is the page - the rows run up into it - so the graduation is read off
+     * the rows darkening, not off the scrim's own colour.
+     */
+    const val TOP_SCRIM = 0xB3000000.toInt()
+
+    /** The ramp is the whole fog: there is no dense part and no tail. */
+    const val TOP_TAIL_DP = TOP_RAMP_DP
+
+    /**
+     * The bottom fog is the top one turned over: «و حط ضباب تحت زي فوق».
+     *
+     * Same two numbers, reflected - 16dp of dense fog at the bottom edge and a 40dp ramp rising from
+     * it into the page - so the two edges are one object and can be tuned together. It stays a
+     * gradient with no body and no blur: what he asked for is the shape and the proportion, not a
+     * second glass surface at the bottom.
+     */
+    const val BOTTOM_CORE_DP = 0
+    const val BOTTOM_RAMP_DP = 2
+    const val BOTTOM_DP = BOTTOM_CORE_DP + BOTTOM_RAMP_DP
+
+    /**
+     * The fog a page's own control stands in: the top fog's mirror, at the bottom of the page.
+     *
+     * Built by the page and added under the control, not by the door. The door adds its bands after
+     * the page, so a band there paints over the pill - the control would stand UNDER the fog instead
+     * of in it, which is the opposite of «و حواليه ضباب». Same shape as the top one and the same
+     * height, so the two edges are one object; heavier at the edge, for the reason the bottom band
+     * has always been: this darkness sits over rows that are already near-black.
+     */
+    const val FOOT_DP = 88
+
+    /**
+     * The foot fog's height as an edge rather than a slab: the navigation inset plus 24dp.
+     *
+     * «الحافه السفليه انت حرفيا واكل نص الشاشه»: 88dp of fog over a scrolling list is a band the last
+     * row can never be brought out from under. An edge is a short fade over the bar and nothing more.
+     */
+    fun footEdgePx(context: android.content.Context, navInsetPx: Int = 0): Int =
+        navInsetPx + (24 * context.resources.displayMetrics.density).toInt()
+    const val FOOT_SCRIM = 0xCC000000.toInt()
+
+    fun footFog(context: Context): View = View(context).apply {
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(0x00000000, FOOT_SCRIM)
+        )
+        isClickable = false
+        isFocusable = false
+    }
+
+    /**
+     * The name's own line, in dp: the box the name is drawn in.
+     *
+     * 18sp of DEFAULT_BOLD sets about 21dp tall with the font's padding off; 22dp is that line with
+     * the descender's air, so the box is the words and nothing above them.
+     */
+    const val TITLE_LINE_DP = 22
+
+    /**
+     * Where a page's first row starts, under the strip.
+     *
+     * It used to start below the band, which is why no fog was ever visible: a band over nothing is
+     * a band over black. The rows now run up under the fog, so the ramp has the page to darken and
+     * the fog can be seen - and the name sits over the rows, inside it, the way he drew it.
+     */
+    const val CONTENT_TOP_DP = 8
 
     /** The band's darkness at its peak, when the page has not asked for none. */
     const val SCRIM = 0x4D000000
@@ -283,11 +456,17 @@ object PageBands {
      * It used to be a flat 55% fill with a 1dp hairline under it, which is the black bar he rejected.
      * There is no hairline now: the band ends where its blur and its gradient have faded out.
      */
-    fun top(context: Context, scrim: Int = SCRIM): FrostBand = FrostBand(
+    fun top(context: Context, scrim: Int = TOP_SCRIM): FrostBand = FrostBand(
         context,
         scrim = scrim,
         hairlineAt = 0,
-        peakAt = 0.62f
+        // One ramp, from the screen's top edge to the button's: the fog has no solid part left.
+        peakAt = 0f,
+        // A dense core from the top edge to about 56dp, then a 32dp tail to nothing: one ramp the
+        // whole way down left the band's lower half thin, which is why content under it read
+        // through the name. The total is still 88dp.
+        tailDp = 32f,
+        rampOnly = true
     )
 
     /**
@@ -298,11 +477,38 @@ object PageBands {
      * body, the same live blur of the page, the same 30% scrim, fading up into the page instead of
      * down. Short at 56dp, because what passes under it is a pill's foot and the last row.
      */
-    fun bottom(context: Context, scrim: Int = SCRIM): FrostBand = FrostBand(
+    fun bottom(context: Context, scrim: Int = BOTTOM_SCRIM): FrostBand = FrostBand(
         context,
         scrim = scrim,
         hairlineAt = 0,
         peakAt = 1f,
+        // The same ramp as the top, mirrored: it tells the scrim where the dense core begins.
+        tailDp = BOTTOM_RAMP_DP.toFloat(),
+        // A short fog at the edge, not a surface: he asked for the fog of the first version back,
+        // and a 48dp band with a body over the last row is a bar, not a fog.
+        body = false,
+        blurred = false
+    )
+
+    /**
+     * The bottom fog as the events page wears it, as a band: [top] turned over.
+     *
+     * «حط التعديلات دي على الأربع قوائم»: the other lists wore [bottom], which is a 2dp gradient, in a
+     * slot 2dp tall - so their bottom edge had no fog at all, only a line. Stretched to the events
+     * page's 88dp it read as a hard cut across a row, because a 2dp ramp stretched is 86dp of flat
+     * scrim and then an edge. This is the same construction as [top] mirrored: one ramp, no solid
+     * core, the page's own live blur under it, clear where it meets the page and solid at the
+     * screen's edge.
+     */
+    fun footBand(context: Context, scrim: Int = FOOT_SCRIM): FrostBand = FrostBand(
+        context,
+        scrim = scrim,
+        hairlineAt = 0,
+        // The first branch of the scrim: clear at its top edge, darkest at the screen's own edge.
+        peakAt = 1f,
+        // No tail: with peakAt at the far edge there is no core to place, and a tail here is what
+        // turns the ramp back into a bar with a soft top - the thing he rejected at the top edge.
+        tailDp = 0f,
         body = true,
         blurred = true
     )
@@ -320,78 +526,85 @@ object PageBands {
      * The title, sitting low in the band. It is drawn by the shell, not by the page, because a title
      * the page draws scrolls with the page - which is exactly what he circled.
      */
-    /** The band's title carries this tag, so a page can find it to shrink it as the list scrolls. */
+    /** The band's title carries this tag, so a page or a frame can find it on the band. */
     const val TITLE_TAG = "page_band_title"
 
-    /** Where the title sits at rest: low in the band, clear of its faded bottom edge. */
-    fun restTopPx(context: Context): Int =
-        ((TOP_DP - 52) * context.resources.displayMetrics.density).toInt() +
-            FloatingBack.statusBarInset(context)
+    /**
+     * The name's size, in both states.
+     *
+     * «حليها صغيره سواء سحب او غيره»: small whether he scrolls or not. The name is pinned at the top
+     * edge - no travel, no shrink - so there is one size, 18sp, and it is 2dp under the strip.
+     */
+    const val SIZE_SP = 18f
 
     /**
-     * Where it sits once the list has moved: at the top of the usable bar.
+     * Where the title sits: directly under the top edge, 2dp below the strip.
      *
-     * «يصغر ويطلع فوق أول الضباب»: the end of the travel is the band's own top edge, not a line
-     * partway down it. The line used is the status strip's own height plus 6dp - the top of the
-     * bar, not the top of the window, so the collapsed name clears the clock and the icons.
+     * «انا عايزه يكون تحت حافه الشاشه العلويه مباشره»: no gap above the name. It has been in the
+     * middle of the fog and then a third of the way down, and both were too low.
      */
-    fun pinnedTopPx(context: Context): Int =
-        FloatingBack.statusBarInset(context) + (6 * context.resources.displayMetrics.density).toInt()
+    fun restTopPx(context: Context): Int {
+        val d = context.resources.displayMetrics.density
+        return FloatingBack.statusBarInset(context) + (2 * d).toInt()
+    }
 
     /**
-     * The title that collapses into the bar.
+     * Where the name ends up: the same place it starts. There is no second position any more.
      *
-     * «لما انزل بالصفحه العنوان يصغر ويطلع يقف على البار»: at rest it is 26sp low in the band; over
-     * the first 56dp of scroll it shrinks to 18sp and rises to the bar's line, and it stays there for
-     * the rest of the list. It runs off the scroll the page already reports - one small TextView
-     * measure per scroll event, no animator, nothing allocated per frame.
+     * «بص ثبتها فوق»: it is pinned, so this is the pair to [restTopPx] and not a destination.
      */
-    fun pinTitle(title: TextView, scroll: View?, band: FrostBand?) {
-        val restTop = restTopPx(title.context)
-        val pinnedTop = pinnedTopPx(title.context)
-        val travel = (56 * title.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        var lastSize = -1f
-        var lastTop = Int.MIN_VALUE
-        fun place(y: Int) {
-            val t = (y.toFloat() / travel).coerceIn(0f, 1f)
-            val size = 26f - 8f * t
-            val top = (restTop + (pinnedTop - restTop) * t).toInt()
-            if (size != lastSize) {
-                lastSize = size
-                title.textSize = size
-            }
-            if (top != lastTop) {
-                lastTop = top
-                (title.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                    if (lp.topMargin != top) {
-                        lp.topMargin = top
-                        title.layoutParams = lp
-                    }
-                }
-            }
-        }
-        place(scroll?.scrollY ?: 0)
-        // The same scroll the band photographs: one listener, so the title collapsing and the band
-        // shooting again cannot get out of step, and setting this one cannot take the band's away.
-        scroll?.setOnScrollChangeListener { _, _, y, _, _ ->
-            band?.invalidateCapture()
-            place(y)
-        }
+    fun pinnedTopPx(context: Context): Int = restTopPx(context)
+
+    /**
+     * Puts the name where it belongs: pinned at the top edge, whatever the scroll is.
+     *
+     * «بص ثبتها فوق»: no travel, no shrink, nothing changes when the list moves - the list is the
+     * only thing that moves on this page. This stays a call rather than a layout attribute so a
+     * renderer that cannot scroll draws the same state the phone shows, and it writes the state
+     * every time so a translation left over from an older build cannot survive.
+     */
+    fun placeTitle(title: TextView, scrollY: Int) {
+        title.translationY = 0f
+        title.scaleX = 1f
+        title.scaleY = 1f
+    }
+
+    /**
+     * One scroll listener for the whole page, and every band it names shoots again from it.
+     *
+     * setOnScrollChangeListener replaces whatever was installed before, so a band cannot own its own
+     * listener while another band and the title want the same scroll: the last one wins and the
+     * others keep a frozen blur. This is the single installation point.
+     */
+    fun pinTitle(title: TextView, scroll: View?, vararg bands: FrostBand?) {
+        placeTitle(title, 0)
+        scroll?.setOnScrollChangeListener { _, _, _, _, _ -> bands.forEach { it?.invalidateCapture() } }
     }
 
     fun title(context: Context, text: String): TextView = TextView(context).apply {
         tag = TITLE_TAG
         this.text = text
         setTextColor(Color.WHITE)
-        textSize = 26f
+        textSize = SIZE_SP
+        // The box the name is drawn in: one line at 18sp, so the words sit right under the strip.
+        minHeight = (TITLE_LINE_DP * context.resources.displayMetrics.density).toInt()
         typeface = android.graphics.Typeface.DEFAULT_BOLD
+        // Centred on the screen's own axis, and hugging its glyphs: the font's own padding would
+        // push the words a few dp off the edge he asked them to reach, and it would also make the
+        // text look off-centre in the line at 18sp.
         gravity = android.view.Gravity.CENTER
-        setShadowLayer(20f, 0f, 0f, 0xE6000000.toInt())
-        // The name can never reach the way back: the chevron is a 44dp circle 24dp down, and a long
-        // name centred on the bar would run under it once it has climbed to the top.
+        includeFontPadding = false
+        // A halo, because there is no capsule behind the words any more: it is what holds white
+        // against whatever the page puts under the name, at both sizes and at the edge.
+        setShadowLayer(24f, 0f, 2f, 0xF0000000.toInt())
+        // The name can never reach the way back: the chevron is a 44dp circle at the top right, and
+        // a long name centred on the line would run under it once it has climbed.
         setPadding((76 * context.resources.displayMetrics.density).toInt(), 0,
             (76 * context.resources.displayMetrics.density).toInt(), 0)
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        // No capsule, no plate, no background: «خليها بدون أي كبسولة». The words and their shadow,
+        // over whatever is behind them.
+        background = null
         layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {

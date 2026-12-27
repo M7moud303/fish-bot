@@ -66,7 +66,9 @@ class EventDetailPage(
             // used to run under both, and the pill sat on top of it.
             setPadding(
                 dp(18),
-                dp(PageBands.TOP_DP + 16),
+                // The same 8dp under the strip the events page uses: the rows run up under the
+                // fog, so the ramp has the page to darken and the name sits on them, inside it.
+                FloatingBack.statusBarInset(activity) + dp(PageBands.CONTENT_TOP_DP),
                 dp(18),
                 dp(PageBands.BOTTOM_DP + PILL_DP + PILL_GAP_DP + 20)
             )
@@ -103,12 +105,17 @@ class EventDetailPage(
             }
         }
 
+        column.setPadding(0, 0, 0, dp(PILL_DP + PILL_GAP_DP + com.fishbot.ui.PageBands.FOOT_DP))
         scroll.addView(column)
         // The list ends above the pill instead of running under it: the scroll's own bottom edge is
         // the pill's height plus its margin and a gap, so no row is ever hidden under the control.
+        // «البار اللي تحت الكارت ده لازم يمشي»: the list used to stop at the top of the fog, so the
+        // third row was cut by a hard line. The scroll now runs to the screen's edge and the rows
+        // dissolve into the fog, the way they do on the events page; the column carries the room
+        // the pill needs, so the last step can still be scrolled clear of it.
         view.addView(scroll, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ).apply { bottomMargin = dp(PILL_DP + PILL_GAP_DP + PageBands.BOTTOM_DP + 12) })
+        ))
 
         // The title is the shell's, in the frosted band. The line under it belongs to the page.
         // «شغل الحدث»: the one action, pinned, gold, with the same pool of light the events page's
@@ -145,12 +152,19 @@ class EventDetailPage(
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(6) }
         })
         wrap.addView(pill)
+        // The fog the control stands in, the page's own: the door's band is off this page (foot =
+        // false), because a band on the door draws over the page subtree and would cover the pill
+        // rather than stand behind it. This is the events page's construction - 88dp, the top fog's
+        // mirror, added before the control so the pill stands in it crisp.
+        view.addView(com.fishbot.ui.PageBands.footFog(activity), FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, dp(com.fishbot.ui.PageBands.FOOT_DP)
+        ).apply { gravity = Gravity.BOTTOM })
         view.addView(wrap, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
         ).apply {
             gravity = Gravity.BOTTOM
-            // On the bottom band, the same 12dp the events page's control stands on.
-            bottomMargin = dp(PageBands.BOTTOM_DP + 12)
+            // The same 12dp of air the events page's control has, so its foot sits in the fog.
+            bottomMargin = dp(12)
             marginStart = dp(10)
             marginEnd = dp(10)
         })

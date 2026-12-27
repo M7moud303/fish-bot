@@ -64,16 +64,24 @@ class FrostCard(
     private val outlinePath = android.graphics.Path()
     private val outlineRect = android.graphics.RectF()
 
+    /** One write for a card that throws every frame, not one per frame. */
+    private val drawFailureLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+
+
     override fun draw(canvas: Canvas) {
         // Nothing in a draw may end the process: it is the one pass with no caller to catch it. If
         // this body throws, the card draws as nothing this frame and the log names what tripped.
         try {
             drawFrost(canvas)
         } catch (t: Throwable) {
-            (callback as? android.view.View)?.context?.let { ctx ->
-                com.fishbot.safety.SafetyLog.write(
-                    ctx, "draw: FrostCard: " + t.javaClass.simpleName + ": " + t.message
-                )
+            // Once per process, like noteFallback below: a card that throws on every frame would
+            // otherwise append sixty lines a second and rotate away the very line that says why.
+            if (drawFailureLogged.compareAndSet(false, true)) {
+                (callback as? android.view.View)?.context?.let { ctx ->
+                    com.fishbot.safety.SafetyLog.write(
+                        ctx, "draw: FrostCard: " + t.javaClass.simpleName + ": " + t.message
+                    )
+                }
             }
         }
     }
@@ -129,15 +137,13 @@ class FrostCard(
             return
         }
         val host = hostOf(view)
-        val loc = IntArray(2)
-        view!!.getLocationInWindow(loc)
-        val origin = IntArray(2)
-        (host ?: view).getLocationInWindow(origin)
+        view!!.getLocationInWindow(offsetHere)
+        (host ?: view).getLocationInWindow(offsetHost)
         val scrollY = (host as? ScrollView)?.scrollY ?: 0
         val scrollX = (host as? ScrollView)?.scrollX ?: 0
         val scale = PageGlass.SCALE
-        val left = ((loc[0] - origin[0] + scrollX) * scale).toInt()
-        val top = ((loc[1] - origin[1] + scrollY) * scale).toInt()
+        val left = ((offsetHere[0] - offsetHost[0] + scrollX) * scale).toInt()
+        val top = ((offsetHere[1] - offsetHost[1] + scrollY) * scale).toInt()
         src.set(
             left.coerceIn(0, (bmp.width - 1).coerceAtLeast(0)),
             top.coerceIn(0, (bmp.height - 1).coerceAtLeast(0)),
