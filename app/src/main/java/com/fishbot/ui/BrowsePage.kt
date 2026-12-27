@@ -89,7 +89,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             // line starts below the band's edge. The scroll's own inset already covers the status
             // bar, so the band's height is taken off it rather than added to it.
             val top = if (bandTitle != null) {
-                (dp(com.fishbot.ui.PageBands.TOP_DP + 8) -
+                (dp(com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP) -
                     com.fishbot.ui.FloatingBack.statusBarInset(context)).coerceAtLeast(dp(28))
             } else dp(28)
             setPadding(dp(16), top, dp(16), dp(40))

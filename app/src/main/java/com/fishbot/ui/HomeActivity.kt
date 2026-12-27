@@ -1790,7 +1790,10 @@ class HomeActivity : Activity(), PageHost {
         } else null
         if (topBand != null) door.addView(topBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
+            // The strip plus the 48dp bar: the bar is measured below the status icons, and the band
+            // still has to be the blur behind them.
+            com.fishbot.ui.FloatingBack.statusBarInset(this) +
+                (com.fishbot.ui.PageBands.TOP_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
         if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, bandScrim).apply {
             source = scrollUnder
@@ -1809,6 +1812,12 @@ class HomeActivity : Activity(), PageHost {
             com.fishbot.ui.PageBands.pinTitle(bandTitle, scrollUnder, topBand)
         }
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
+        if (band) (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            // A 48dp bar holds a 44dp circle with 2dp at each end, and that centring is deliberate:
+            // the name ends on this line too, so the two share it.
+            lp.topMargin = com.fishbot.ui.FloatingBack.statusBarInset(this) + (2 * d0).toInt()
+            back.layoutParams = lp
+        }
         // On a banded page the button belongs to the page's own layer: it is added last, at the same
         // elevation as the band and the title, so it sits on the bar with no shadow of its own.
         // Without a band it keeps its lift, because then there is nothing behind it but the list.
@@ -1839,7 +1848,7 @@ class HomeActivity : Activity(), PageHost {
                     // Only the button's own margin: the window's inset is the door's, applied as a
                     // translation when the door lays out (see DoorFrame.onLayout).
                     val wantEnd = (com.fishbot.ui.FloatingBack.MARGIN_START_DP * d).toInt()
-                    val wantTop = (com.fishbot.ui.FloatingBack.MARGIN_TOP_DP * d).toInt() +
+                    val wantTop = ((if (band) 2 else com.fishbot.ui.FloatingBack.MARGIN_TOP_DP) * d).toInt() +
                         com.fishbot.ui.FloatingBack.statusBarInset(this)
                     if (lp.marginEnd != wantEnd || lp.topMargin != wantTop) {
                         lp.marginEnd = wantEnd
@@ -2530,7 +2539,7 @@ class HomeActivity : Activity(), PageHost {
                 // Under the band: the title lives in it and the band is 96dp of real blur, so the
                 // first row starts below the band's own edge instead of under a floating word.
                 com.fishbot.ui.FloatingBack.statusBarInset(this@HomeActivity) +
-                    dp(com.fishbot.ui.PageBands.TOP_DP) + dp(8),
+                    dp(com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP),
                 // The pill stands on the bottom band now, 38dp higher than it did: the list keeps
                 // its own room under the last row so nothing hides behind either.
                 dp(18), dp(238)

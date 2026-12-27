@@ -181,7 +181,7 @@ class GalleryPage(private val host: PageHost) :
         // Under the band's own edge, the same number the events page uses: the band is 96dp and the
         // grid starts 8dp below it, so the first pictures clear the title instead of sitting under it.
         val topSpace = com.fishbot.ui.FloatingBack.statusBarInset(context) +
-            (com.fishbot.ui.PageBands.TOP_DP * d).toInt() + (8 * d).toInt()
+            ((com.fishbot.ui.PageBands.TOP_DP + com.fishbot.ui.PageBands.TITLE_SPACE_DP) * d).toInt()
         // The grid runs down to the bottom fog and the pill, with the pill's own height kept clear.
         val bottomSpace = ((56 + 14) * d).toInt()
         gridScroll?.setPadding(0, topSpace, 0, bottomSpace)

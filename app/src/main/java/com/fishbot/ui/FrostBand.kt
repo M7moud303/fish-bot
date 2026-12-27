@@ -271,8 +271,24 @@ object PageBands {
      * «ولا كبيره بالشكل دا»: it was 132dp, which is 20% of a phone screen and read as a bar across
      * the top. 96dp holds the title and the air above it and is a tenth of the screen.
      */
-    const val TOP_DP = 96
-    const val BOTTOM_DP = 56
+    /**
+     * The usable bar at each edge: 48dp, measured below the status strip at the top and above the
+     * navigation bar at the bottom, so the two edges are the same thin fog.
+     *
+     * It was 96 at the top, and he has now told us twice that it is too tall. 48 is the number the
+     * pages' own fog had before any band existed - «زي اول واحد، قصير على الطرفين».
+     */
+    const val TOP_DP = 48
+    const val BOTTOM_DP = 48
+
+    /**
+     * The room a page leaves under the bar for the resting name.
+     *
+     * A 48dp bar cannot hold a 26sp title, so at rest the name lives in the page, just under the bar,
+     * and climbs onto the bar as the list moves - the large-title pattern. The page's first row
+     * starts below the name, not under it: 34dp of name, 8dp of air on each side of it.
+     */
+    const val TITLE_SPACE_DP = 50
 
     /** The band's darkness at its peak, when the page has not asked for none. */
     const val SCRIM = 0x4D000000
@@ -303,8 +319,10 @@ object PageBands {
         scrim = scrim,
         hairlineAt = 0,
         peakAt = 1f,
-        body = true,
-        blurred = true
+        // A short fog at the edge, not a surface: he asked for the fog of the first version back,
+        // and a 48dp band with a body over the last row is a bar, not a fog.
+        body = false,
+        blurred = false
     )
 
     /**
@@ -323,20 +341,27 @@ object PageBands {
     /** The band's title carries this tag, so a page can find it to shrink it as the list scrolls. */
     const val TITLE_TAG = "page_band_title"
 
-    /** Where the title sits at rest: low in the band, clear of its faded bottom edge. */
+    /**
+     * Where the title sits at rest: below the band, in the page.
+     *
+     * A 48dp bar has no room for a 26sp name, and that is the good part of a short band - the name
+     * starts in the page and climbs onto the bar as the list moves, which is what he described. It
+     * sits 8dp under the band's edge at rest.
+     */
     fun restTopPx(context: Context): Int =
-        ((TOP_DP - 52) * context.resources.displayMetrics.density).toInt() +
+        ((TOP_DP + 8) * context.resources.displayMetrics.density).toInt() +
             FloatingBack.statusBarInset(context)
 
     /**
      * Where it sits once the list has moved: at the top of the usable bar.
      *
-     * «يصغر ويطلع فوق أول الضباب»: the end of the travel is the band's own top edge, not a line
-     * partway down it. The line used is the status strip's own height plus 6dp - the top of the
-     * bar, not the top of the window, so the collapsed name clears the clock and the icons.
+     * «يصغر ويطلع فوق أول الضباب»: the end of the travel is the bar's own line, level with the way
+     * back. The chevron is a 44dp circle 2dp below the strip in a 48dp bar - 2 above, 44, 2 below,
+     * and that centring is deliberate, not an oversight to be "fixed" to 24 later - so its centre is
+     * 24dp down and the 18sp name is centred on it at 13dp.
      */
     fun pinnedTopPx(context: Context): Int =
-        FloatingBack.statusBarInset(context) + (6 * context.resources.displayMetrics.density).toInt()
+        FloatingBack.statusBarInset(context) + (13 * context.resources.displayMetrics.density).toInt()
 
     /**
      * The title that collapses into the bar.

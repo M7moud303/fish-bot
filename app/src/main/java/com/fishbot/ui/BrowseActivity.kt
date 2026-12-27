@@ -81,7 +81,9 @@ class BrowseActivity : Activity(), PageHost {
         }
         frame.content.addView(band, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-            (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
+            // The status strip plus the 48dp bar, the same as the pages over home.
+            com.fishbot.ui.FloatingBack.statusBarInset(this) +
+                (com.fishbot.ui.PageBands.TOP_DP * d).toInt()
         ).apply { gravity = android.view.Gravity.TOP })
         val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
         frame.content.addView(bandTitle)
@@ -133,6 +135,11 @@ class BrowseActivity : Activity(), PageHost {
         // window's own chrome layer once it exists.
         p.backControl()?.let { b ->
             (b.parent as? android.view.ViewGroup)?.removeView(b)
+            // 2dp under the strip: a 44dp circle in a 48dp bar, the same line the name ends on.
+            (b.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+                lp.topMargin = com.fishbot.ui.FloatingBack.statusBarInset(this) + (2 * d).toInt()
+                b.layoutParams = lp
+            }
             frame.above.addView(b)
         }
         PageTransition.rise(this)

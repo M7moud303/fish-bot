@@ -66,7 +66,10 @@ class EventDetailPage(
             // used to run under both, and the pill sat on top of it.
             setPadding(
                 dp(18),
-                dp(PageBands.TOP_DP + 16),
+                // Below the band's edge: the strip plus the 48dp bar plus 8dp, the same number the
+                // events page uses. It used to be a flat 96 + 16 with the strip folded in, which
+                // only worked while the band was tall.
+                FloatingBack.statusBarInset(activity) + dp(PageBands.TOP_DP + PageBands.TITLE_SPACE_DP),
                 dp(18),
                 dp(PageBands.BOTTOM_DP + PILL_DP + PILL_GAP_DP + 20)
             )
