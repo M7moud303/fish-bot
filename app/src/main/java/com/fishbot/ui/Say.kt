@@ -45,4 +45,17 @@ object Say {
         if (text.isBlank()) return
         Toast.makeText(context, text, Toast.LENGTH_LONG).show()
     }
+
+    /**
+     * A line he has to read to act on, whatever the chatter switch says.
+     *
+     * «الإشعارات» is the app talking to him unprompted, and he may turn that off. An instruction is
+     * not that: «علّم» produces no change on this screen at all, and the sentence about what to do in
+     * the game is the entire result of the press - silencing it leaves a button that looks dead. The
+     * same is true of the line that arms a delete, where the second press is what removes an event.
+     */
+    fun instruction(context: Context, text: String) {
+        if (text.isBlank()) return
+        Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+    }
 }

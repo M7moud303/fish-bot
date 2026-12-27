@@ -3001,7 +3001,7 @@ class HomeActivity : Activity(), PageHost {
         action(if (deleteArmedFor == row.id) "متأكد؟ امسح" else "امسح", false) {
             if (deleteArmedFor != row.id) {
                 deleteArmedFor = row.id
-                Say.show(this, "دوسة تانية تمسح «${row.name}»")
+                Say.instruction(this, "دوسة تانية تمسح «${row.name}»")
                 refresh()
                 return@action
             }
@@ -3750,7 +3750,7 @@ class HomeActivity : Activity(), PageHost {
         // failure goes to the app's own file, and the screen gets one plain line, never the exit.
         try {
             AutoRecord.startRowRecord(this, row.id, row.name, EventRows.KIND_PATH)
-            Say.show(this, getString(R.string.home_teach_hint))
+            Say.instruction(this, getString(R.string.home_teach_hint))
         } catch (e: Throwable) {
             Crash.note(this, e)
             Say.refuse(this, getString(R.string.msg_teach_failed))
