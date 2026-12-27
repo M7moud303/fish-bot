@@ -31,6 +31,17 @@ object LedgerShare {
     private const val HEADER_KEEP = 4_000
 
     /**
+     * How much of each of the two reason logs travels with the report.
+     *
+     * The ledger says what was attempted; these two say why anything stopped. log.txt carries the stop
+     * line «وقف آمن: …» and safety.log carries the refusals and the service's own notes - and neither
+     * could leave the phone, so a report arrived with fourteen hundred attempt lines and no sentence
+     * saying why a run ended. Forty thousand characters of each is the tail of a day, and both fit inside
+     * the cap that already exists rather than raising it.
+     */
+    private const val REASON_CHARS = 40_000
+
+    /**
      * The day, as one file.
      *
      * A day of use has to be readable afterwards without a computer and without a second control:
@@ -43,6 +54,11 @@ object LedgerShare {
         val dir = File(context.filesDir, "runledger").apply { mkdirs() }
         val ledger = RunLedger.file(context)
         val ledgerLines = if (ledger.isFile) ledger.readLines() else emptyList()
+        // Read here because the header counts them: the ledger says what was attempted, these two say why
+        // anything stopped, and until now neither could leave the phone.
+        val logFile = File(context.filesDir, "log.txt")
+        val logText = if (logFile.isFile) runCatching { logFile.readText() }.getOrDefault("") else ""
+        val safetyText = runCatching { com.fishbot.safety.SafetyLog.read(context) }.getOrDefault("")
         if (ledgerLines.isEmpty() && !File(context.filesDir, "last-crash.txt").isFile) return null
 
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
@@ -120,6 +136,12 @@ object LedgerShare {
             (if (perAccount.isBlank()) "" else ", " + perAccount) + " · " +
             earlierLines.size + " earlier")
         head.appendLine("runs " + runs + " · finished " + finished + " · stopped " + (runs - finished))
+        // Counted, not just pasted: a reader has to know whether the section below is a day of lines or
+        // the last thirty seconds of one.
+        head.appendLine(
+            "log lines " + logText.lines().count { it.isNotBlank() } +
+                " · safety lines " + safetyText.lines().count { it.isNotBlank() }
+        )
         head.appendLine(captureHealth(todayLines))
 
         val tail = StringBuilder()
@@ -132,6 +154,12 @@ object LedgerShare {
         }
         tail.appendLine("--- earlier ---")
         tail.appendLine(earlierSummary(earlierLines))
+        // The two reason logs, after the ledger and before the crashes: the trim below drops from the
+        // front, so the reasons survive it and the oldest attempt lines are what go.
+        tail.appendLine("--- log (last " + logText.takeLast(REASON_CHARS).length + " of " + logText.length + ") ---")
+        tail.appendLine(logText.takeLast(REASON_CHARS).ifBlank { "none" })
+        tail.appendLine("--- safety (last " + safetyText.takeLast(REASON_CHARS).length + " of " + safetyText.length + ") ---")
+        tail.appendLine(safetyText.takeLast(REASON_CHARS).ifBlank { "none" })
         val crash = File(context.filesDir, "last-crash.txt")
         tail.appendLine("--- crashes ---")
         if (crash.isFile) tail.append(crash.readText().take(20000)) else tail.appendLine("none")

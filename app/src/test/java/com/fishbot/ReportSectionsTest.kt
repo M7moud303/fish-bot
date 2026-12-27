@@ -1,0 +1,88 @@
+package com.fishbot
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.fishbot.record.LedgerShare
+import com.fishbot.record.RunLedger
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * The report he sends carries the reasons, not only the attempts.
+ *
+ * A day of use produced a file with fourteen hundred attempt lines and one crash record, and nothing in it
+ * saying why a run stopped: the stop line lives in log.txt and the refusals in safety.log, and neither
+ * could leave the phone. The two sections are added inside the cap that already exists.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ReportSectionsTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        File(context.filesDir, "runledger").deleteRecursively()
+        File(context.filesDir, "last-crash.txt").delete()
+        RunLedger.file(context).delete()
+        File(context.filesDir, "log.txt").delete()
+        File(context.filesDir, "safety.log").delete()
+    }
+
+    private fun seedLedger() {
+        // A report is only built when there is something in it: one line is enough.
+        RunLedger.append(context, "t=1 step=step-0 outcome=found waited=900")
+        var spins = 0
+        while (RunLedger.pending() > 0 && spins++ < 200) Thread.sleep(5)
+    }
+
+    private fun report(): String {
+        val file = LedgerShare.report(context) ?: error("no report was built")
+        return file.readText()
+    }
+
+    @Test
+    fun theStopLineAndTheRefusalsTravelWithTheReport() {
+        seedLedger()
+        File(context.filesDir, "log.txt").writeText(
+            "سكان: 40 ms\nوقف آمن: اللعبة مش قدامي — row-x اتحول لـ«محل نظر»\n"
+        )
+        File(context.filesDir, "safety.log").writeText(
+            "tap refused: the ticket guard did not clear this press\n"
+        )
+
+        val text = report()
+        assertTrue("the log section is there", text.contains("--- log (last"))
+        assertTrue(
+            "and it carries the stop line, which is the sentence he needs",
+            text.contains("وقف آمن")
+        )
+        assertTrue("the safety section is there", text.contains("--- safety (last"))
+        assertTrue(
+            "with the refusal in it",
+            text.contains("the ticket guard did not clear this press")
+        )
+        assertTrue("and the header counts both", text.contains("log lines 2") && text.contains("safety lines 1"))
+    }
+
+    @Test
+    fun theReasonsSurviveTheCapAndTheNewestLinesAreWhatStay() {
+        // A full day's log against the report's ceiling: the file must stay inside it and still carry the
+        // newest lines, because the trim drops from the front.
+        seedLedger()
+        val filler = "x".repeat(200_000)
+        File(context.filesDir, "log.txt").writeText(filler + "\nآخر سطر: وقفت على صفحتنا\n")
+        File(context.filesDir, "safety.log").writeText("آخر سطر أمان\n")
+
+        val text = report()
+        assertTrue("inside the cap", text.length < 1_500_000)
+        assertTrue("the newest log line is in it", text.contains("آخر سطر: وقفت على صفحتنا"))
+        assertTrue("and the newest safety line", text.contains("آخر سطر أمان"))
+    }
+}
