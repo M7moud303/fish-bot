@@ -57,6 +57,21 @@ class LedgerDayTest {
     }
 
     @Test
+    fun anUnknownReadingIsNotAZeroAndAZeroIsAReading() {
+        // The capture track writes "-" and -1 for "nothing was measured" and a real 0.0 for a
+        // capture that was stopped. The first is not evidence and must not print a number; the
+        // second is the measurement the line exists for, and must not be turned into a dash.
+        val unknown = LedgerShare.captureHealth(
+            listOf("t=1 fps=-1 screen=- cost=-1 event=x", "t=2 fps=- screen=- cost=- event=x")
+        )
+        assertEquals("capture —", unknown)
+        val stopped = LedgerShare.captureHealth(
+            listOf("t=1 fps=0.0 screen=1080x2400 cost=0.0 event=x")
+        )
+        assertEquals("capture 0 fps · 1080x2400 · cost 0 ms", stopped)
+    }
+
+    @Test
     fun linesAreGroupedByAccountAndOldOnesKeepTheirOwnBlock() {
         val dayStart = 1_800_000_000_000L
         val lines = listOf(

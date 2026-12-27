@@ -240,9 +240,15 @@ object LedgerShare {
         val cost = ArrayList<Double>()
         var screen = ""
         for (line in lines) {
-            field(line, "fps=")?.toDoubleOrNull()?.let { fps.add(it) }
-            field(line, "cost=")?.toDoubleOrNull()?.let { cost.add(it) }
-            if (screen.isBlank()) field(line, "screen=")?.let { if (it.isNotBlank()) screen = it }
+            // A missing reading and a reading of zero are different facts, and the ledger writes
+            // both: "-" or -1 for "nothing was measured", a real 0.0 for a capture that was stopped.
+            // Only the negative and the dash are unknown. A zero stays, because a phone that
+            // measured no frames per second is exactly what this line exists to show.
+            field(line, "fps=")?.toDoubleOrNull()?.let { if (it >= 0.0) fps.add(it) }
+            field(line, "cost=")?.toDoubleOrNull()?.let { if (it >= 0.0) cost.add(it) }
+            if (screen.isBlank()) {
+                field(line, "screen=")?.let { if (it.isNotBlank() && it != "-") screen = it }
+            }
         }
         if (fps.isEmpty()) return "capture —"
         val spent = if (cost.isEmpty()) "—" else spread(cost)
@@ -257,6 +263,8 @@ object LedgerShare {
     private fun spread(values: List<Double>): String {
         val lo = values.minOrNull() ?: return "—"
         val hi = values.maxOrNull() ?: lo
+        // One reading is one number: «0–0» reads as a range nobody measured.
+        if (lo == hi) return trim(lo)
         return trim(lo) + "–" + trim(hi)
     }
 
