@@ -1063,8 +1063,11 @@ class FlowRunner(
         // same frame, and this is what makes that one read of the frame instead of one per event.
         val look = TemplateMatcher.Screen(screen)
         val scanStartedAt = System.nanoTime()
+        // Where each queued member's entry picture was found, so the members can be compared with each other
+        // before the head of the list is played.
+        val seen = HashMap<String, Match>()
         val scan = eventQueue.scan(
-            present = { member -> onScreen(look, member) },
+            present = { member -> onScreen(look, member)?.also { seen[member.id] = it } != null },
             // The app's own pacing, never the game's counter: an event the screen shows is offered,
             // and the only thing that can hold one back is that this bot walked into it a few
             // minutes ago. A named event is his pick, and the queue never holds that back.
@@ -1080,6 +1083,19 @@ class FlowRunner(
         // Written down so the next round measures the scan instead of guessing at it: this is the one
         // periodic cost on the capture thread.
         log("سكان: ${(System.nanoTime() - scanStartedAt) / 1_000_000} ms")
+        // Two recognitions the matcher could not tell apart are neither of them played. Choosing the first in
+        // list order is the coin flip this refuses, and the guard that would catch the wrong choice fires
+        // after the tap, inside the wrong event.
+        tieOf(scan.queue, seen)?.let { (a, b) ->
+            if (a == b) {
+                log("«$a» بيتعرف من حاجتين على نفس الشاشة — مش هختار")
+            } else {
+                log("«$a» و«$b» بيتعرفوا من نفس الشاشة — مش هختار")
+            }
+            status = "حدثين شبه بعض — هستنى شاشة أوضح"
+            phase = Phase.RESCAN
+            return
+        }
         if (scan.benched.isNotEmpty()) {
             log(
                 "موقوف لحد ما تعلّمه من جديد: ${scan.benched.joinToString(", ")} — فشل " +
@@ -1139,14 +1155,41 @@ class FlowRunner(
     }
 
     /** Is this event's own picture on the screen right now? */
-    private fun onScreen(screen: TemplateMatcher.Screen, member: QueueMember): Boolean {
-        val entry = member.entry ?: return false
+    /**
+     * Where this member's entry picture is on the frame, or null when it is not there.
+     *
+     * The placement rather than a boolean: two members recognised on one frame have to be compared with each
+     * other before either is played, and a yes/no answer throws away the only numbers that can say whether
+     * the matcher was telling them apart at all.
+     */
+    private fun onScreen(screen: TemplateMatcher.Screen, member: QueueMember): Match? {
+        val entry = member.entry ?: return null
         val reference = template(entry)
         if (reference == null) {
             log("صورة الحدث مش موجودة: $entry")
-            return false
+            return null
         }
-        return find(screen, reference, null, MatchThreshold.STEP) != null
+        return find(screen, reference, null, MatchThreshold.STEP)
+    }
+
+    /**
+     * The pair the scan could not tell apart, or null when every queued member is its own.
+     *
+     * Two rules, both the same idea: if the numbers do not separate two things, the app does not choose
+     * between them. One member whose own runner-up is level with its score has the same control twice on that
+     * screen; two members whose entries score within [MatchThreshold.TIE] of each other are two rows the
+     * matcher cannot tell apart on this frame.
+     */
+    private fun tieOf(queue: List<QueueMember>, seen: Map<String, Match>): Pair<String, String>? {
+        for ((i, a) in queue.withIndex()) {
+            val ma = seen[a.id] ?: continue
+            if (ma.runnerUp >= 0.0 && ma.score - ma.runnerUp <= MatchThreshold.TIE) return a.name to a.name
+            for (b in queue.drop(i + 1)) {
+                val mb = seen[b.id] ?: continue
+                if (kotlin.math.abs(ma.score - mb.score) <= MatchThreshold.TIE) return a.name to b.name
+            }
+        }
+        return null
     }
 
     private fun nextEvent() {

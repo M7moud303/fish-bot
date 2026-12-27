@@ -58,6 +58,16 @@ object MatchThreshold {
     const val SETTLE_SHARE = 0.02
 
     /**
+     * How close two recognitions may be before the scan refuses to choose between them.
+     *
+     * The same band the recut and the repair use. Two entry pictures that score within five hundredths of
+     * each other on one screen are not being told apart by the comparison, and playing the first in list
+     * order would play the wrong event - the guard that catches a wrong selection fires after the tap,
+     * inside the wrong event. A refusal to choose costs one scan; a wrong choice costs a whole event.
+     */
+    const val TIE = 0.05
+
+    /**
      * How much a step's own region has to change before its press is called effective, as a share of full
      * brightness.
      *
