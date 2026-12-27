@@ -746,7 +746,7 @@ class FlowRunner(
      * more than one. A cooldown says only what this bot did, and it still stops a restart walking
      * straight back into the event it just finished.
      */
-    private val COOLDOWN_MS = 30 * 60_000L
+    private val COOLDOWN_MS = HoldPolicy.AFTER_DONE_MS
 
     /**
      * Steps this run walked past because their picture was not there.
@@ -1068,6 +1068,12 @@ class FlowRunner(
             // The app's own pacing, never the game's counter: an event the screen shows is offered,
             // and the only thing that can hold one back is that this bot walked into it a few
             // minutes ago. A named event is his pick, and the queue never holds that back.
+            //
+            // One number for the whole run today, and it is the hold a clean run gets. The per-event answer
+            // is HoldPolicy.holdMs(status): a finished event waits, a failed one does not, because the
+            // failure count is what handles a broken row. When the queue can take a hold per member, this
+            // argument becomes `hold = { member -> HoldPolicy.holdMs(state.status(member.id)) }` and nothing
+            // else in the run changes.
             now = now,
             skipIfPlayedWithin = COOLDOWN_MS
         )
