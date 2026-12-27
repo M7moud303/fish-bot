@@ -3467,9 +3467,9 @@ class HomeActivity : Activity(), PageHost {
             // kind of thing rather than as the same measurement not taken yet.
             val steps = rows.sumOf { it.path.size + it.play.size }
             val photos = runCatching { com.fishbot.capture.FrameStore.count(this) }.getOrDefault(0)
-            countValues[0]?.text = rows.size.toString()
-            countValues[1]?.text = steps.toString()
-            countValues[2]?.text = photos.toString()
+            countValues[0]?.let { setTextIfChanged(it, rows.size.toString()) }
+            countValues[1]?.let { setTextIfChanged(it, steps.toString()) }
+            countValues[2]?.let { setTextIfChanged(it, photos.toString()) }
         }
         val lines = LiveStatus.lines()
         val flow = CaptureService.flowStatus
@@ -3502,14 +3502,29 @@ class HomeActivity : Activity(), PageHost {
         }
         setIsland(live)
 
-        statusSub.text = lines
+        setTextIfChanged(statusSub, lines)
         statusSub.visibility = if (lines.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         val warning = TeachDiag.line
-        warnLine.text = warning
+        setTextIfChanged(warnLine, warning)
         warnLine.visibility = if (warning.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         if (::metricCapture.isInitialized) {
-            (metricCapture.getChildAt(0) as? TextView)?.text = "${LiveStatus.framesThisSession()}"
+            (metricCapture.getChildAt(0) as? TextView)?.let {
+                setTextIfChanged(it, "${LiveStatus.framesThisSession()}")
+            }
         }
+    }
+
+    /**
+     * A text view that only takes a value it does not already show.
+     *
+     * This page ticks once a second, and every setText with a different CharSequence asks for a new
+     * layout: a status line that said the same thing for an hour still relaid itself out 3,600 times,
+     * and during a scroll each of those is a frame the list does not get. The tick itself is left
+     * alone - the fix is not to write the same words again.
+     */
+    private fun setTextIfChanged(view: TextView, text: String) {
+        if (view.text?.toString() == text) return
+        view.text = text
     }
 
     /**
