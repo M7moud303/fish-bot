@@ -1611,7 +1611,10 @@ object EventRows {
         pressX = o.optDouble("x", 0.0).toFloat(),
         pressY = o.optDouble("y", 0.0).toFloat(),
         label = o.optString("label"),
-        mask = o.optString("mask").takeIf { it.isNotBlank() }
+        // The mask is only handed on when it is still there: a matcher given a path it cannot open
+        // has no way to say so, and a step that stops matching for that reason looks like a screen
+        // that changed. A missing mask is not fatal - it means "ignore nothing".
+        mask = present(o.optString("mask"))
     )
 
     private fun steps(context: Context, array: JSONArray?): List<FlowStep> {
@@ -1640,11 +1643,28 @@ object EventRows {
             }
             // A step with no picture is a recovered draft step, not a broken one: it is read back
             // with a null image so the page can show it and the runner can pass over it.
+            //
+            // A step that HAS a picture which is not on disk is not this: it keeps its path, so the
+            // runner reaches its own check and stops the run with STEP_IMAGE_GONE. Handing it on as
+            // no picture would turn a stop into a skip, and a skipped press does not remove one
+            // press - it moves every press after it onto a screen it was not taught for, silently.
             val image = o.optString("image").takeIf { it.isNotBlank() }
             out.add(readStep(o, i, image, ref))
         }
         return out
     }
+
+    /**
+     * A path the app can still open, or null when the file it names is not there.
+     *
+     * Used for a step's mask and deliberately not for its picture. A mask that is gone means "ignore
+     * nothing", which is the honest reading and still a working match, so it is dropped without a
+     * word. A picture that is gone is the opposite: the flow was built with that press in it, and the
+     * runner stops the run on it (STEP_IMAGE_GONE) rather than stepping over a press and moving every
+     * press after it onto a screen it was not taught for. Do not make the picture follow this rule
+     * for symmetry.
+     */
+    private fun present(path: String?): String? = path?.takeIf { it.isNotBlank() && File(it).isFile }
 
     /**
      * The fallback this step names, or [otherwise] when it names none. Read in the same words the
