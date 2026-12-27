@@ -77,6 +77,15 @@ class FlowRunner(
     private var priorFx: Float = 0f,
     private var priorFy: Float = 0f,
     /**
+     * Where the step's picture was found when he taught it, set on every look.
+     *
+     * The prior above is a cost saving and only runs on a schedule; this one is not. It is what
+     * decides which control is his when the screen turns out to hold two that look the same, so it
+     * has to be there on the frame that finds the ambiguity, not one frame in five.
+     */
+    private var anchorFx: Float = 0f,
+    private var anchorFy: Float = 0f,
+    /**
      * The size the picture really is, for the matcher, or 0 when the step does not carry one. Same
      * reason as the two above for living in the constructor.
      */
@@ -107,7 +116,11 @@ class FlowRunner(
             // The guessed sizes are the expensive half of the search. The step's own size and the
             // size the app knows are tried on every look, so this can only find a step later, never
             // press the wrong one.
-            fullSearch = fullSearchForLook
+            fullSearch = fullSearchForLook,
+            // Not a schedule: this is the position the ambiguity gate reads when two controls look
+            // the same, so it is passed on every look and used only when there are two.
+            anchorFx = anchorFx,
+            anchorFy = anchorFy
         )
     }
 ) {
@@ -1270,6 +1283,8 @@ class FlowRunner(
         )
         priorFx = if (priorOn) step.matchX else 0f
         priorFy = if (priorOn) step.matchY else 0f
+        anchorFx = step.matchX
+        anchorFy = step.matchY
         // The size the picture really is, when the step knows the frame it was cut from. Guessing it
         // from the matcher's list of six is how a phone change broke a step that was taught on
         // another resolution and got the event blamed for it.
@@ -1304,6 +1319,8 @@ class FlowRunner(
         // screen scored, and a prior or a size left set would answer about one look.
         priorFx = 0f
         priorFy = 0f
+        anchorFx = 0f
+        anchorFy = 0f
         expectedScaleForLook = 0f
         if (match != null) {
             // Watched before anything acts on it: the hit is the evidence the step's own threshold is
@@ -1537,6 +1554,10 @@ class FlowRunner(
                         when {
                             probeFailed -> "unmeasured"
                             TemplateMatcher.lastRefusal == TemplateMatcher.COLOUR_REFUSAL -> "rejected:colour"
+                            // The picture is on the screen more than once and nothing says which one
+                            // is his. A refusal, not a miss: it must never raise a threshold or
+                            // bench a row, so the ledger can count it with the unscored.
+                            TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL -> "rejected:ambiguous"
                             else -> "timeout"
                         },
                         stepFrames, howOf(step)

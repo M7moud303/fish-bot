@@ -284,9 +284,12 @@ object TemplateMatcher {
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
         colourMin: Double = 0.0,
-        fullSearch: Boolean = true
+        fullSearch: Boolean = true,
+        anchorFx: Float = 0f,
+        anchorFy: Float = 0f
     ): Match? = findTolerant(
-        Screen(screen), template, threshold, mask, expectFx, expectFy, expectedScale, colourMin, fullSearch
+        Screen(screen), template, threshold, mask, expectFx, expectFy, expectedScale, colourMin,
+        fullSearch, anchorFx, anchorFy
     )
 
     fun findTolerant(
@@ -298,7 +301,9 @@ object TemplateMatcher {
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
         colourMin: Double = 0.0,
-        fullSearch: Boolean = true
+        fullSearch: Boolean = true,
+        anchorFx: Float = 0f,
+        anchorFy: Float = 0f
     ): Match? {
         lastRefusal = ""
         // Where he pressed when he taught the step, as a fraction of the frame. A game screen holds
@@ -309,13 +314,19 @@ object TemplateMatcher {
         // Searching near where he pressed first is the fix, and the full search stays behind it for
         // the day the layout really did move.
         if (expectFx > 0f && expectFy > 0f) {
-            findIn(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin, fullSearch)
-                ?.let { return it }
+            findIn(
+                screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin, fullSearch,
+                anchorFx, anchorFy
+            )?.let { return it }
         }
         findIn(
             screen, template, threshold, mask, expectedScale = expectedScale,
-            colourMin = colourMin, fullSearch = fullSearch
+            colourMin = colourMin, fullSearch = fullSearch, anchorFx = anchorFx, anchorFy = anchorFy
         )?.let { return it }
+        // Two of the same thing on the screen is not a picture problem, it is a decision problem, and
+        // a smaller crop of the same picture is a weaker way to decide it - the twins are twins in
+        // their middle too. So the refusal stands instead of being retried against the centre.
+        if (lastRefusal == AMBIGUITY_REFUSAL) return null
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
         val left = (template.width - side) / 2
@@ -327,7 +338,10 @@ object TemplateMatcher {
         }
         // The centre is a different picture, so it has no mask: the step's mask belongs to the whole
         // picture and its size would not match this one anyway.
-        val match = findIn(screen, centre, threshold, null, colourMin = colourMin, fullSearch = fullSearch)
+        val match = findIn(
+            screen, centre, threshold, null, colourMin = colourMin, fullSearch = fullSearch,
+            anchorFx = anchorFx, anchorFy = anchorFy
+        )
         centre.recycle()
         return match
     }
@@ -396,25 +410,30 @@ object TemplateMatcher {
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
         colourMin: Double = 0.0,
-        fullSearch: Boolean = true
+        fullSearch: Boolean = true,
+        anchorFx: Float = 0f,
+        anchorFy: Float = 0f
     ): Match? {
         val prior = priorOf(screen, expectFx, expectFy)
+        // Where the picture was found when he taught it. Read only when the screen turns out to hold
+        // two of the same thing: it is what decides which of them is his.
+        val anchor = priorOf(screen, anchorFx, anchorFy)
         // The size the picture really is, when the app knows it: the run's capture is a fraction of
         // the frame the step was taught on, and that fraction is an integer division of two numbers
         // the app holds. Guessing it from the list below is how a phone change broke a step that was
         // taught on another resolution: 640/540 is 1.185, and the nearest guesses are 11% and 18%
         // off, which drops the score under the step's own threshold and blames the event for a phone.
         if (expectedScale > 0f) {
-            findAtScale(screen, template, threshold, mask, expectedScale, prior, colourMin)?.let { return it }
+            findAtScale(screen, template, threshold, mask, expectedScale, prior, colourMin, anchor)?.let { return it }
         }
-        findAtScale(screen, template, threshold, mask, 1f, prior, colourMin)?.let { return it }
+        findAtScale(screen, template, threshold, mask, 1f, prior, colourMin, anchor)?.let { return it }
         // The guesses for another phone's size are the expensive half of the search, and the two
         // sizes above are the ones that find a working step. Skipping them costs recall, never
         // precision: a scale is another size of the same picture, still under the same threshold and
         // the same colour check.
         if (!fullSearch) return null
         for (tryScale in TEMPLATE_SCALES) {
-            findAtScale(screen, template, threshold, mask, tryScale, prior, colourMin)?.let { return it }
+            findAtScale(screen, template, threshold, mask, tryScale, prior, colourMin, anchor)?.let { return it }
         }
         return null
     }
@@ -470,7 +489,8 @@ object TemplateMatcher {
         mask: Bitmap?,
         templateScale: Float,
         prior: Prior? = null,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        anchor: Prior? = null
     ): Match? {
         val found = findAt(
             screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
@@ -483,6 +503,34 @@ object TemplateMatcher {
         if (colourMin > 0.0 && colourScore(screen.bitmap(), template, found) < colourMin) {
             lastRefusal = COLOUR_REFUSAL
             return null
+        }
+        // The screen may hold two of the same thing, and a press on the wrong one is not a miss: it
+        // is a tap on the wrong control, which surfaces as the next step failing - and a repair that
+        // cuts its candidate here would be offered a picture of the twin. The runner-up is the number
+        // that says so, and until now nothing read it.
+        if (found.runnerUp >= 0.0 && found.score - found.runnerUp < MatchThreshold.AMBIGUITY) {
+            // Two of them: look again inside the window around where he taught it, and take only a
+            // placement from there that clears the threshold on its own. With no taught position
+            // there is nothing to decide by, and a refusal costs a run where a coin flip costs an
+            // account - so it refuses.
+            val near = anchor
+            if (near == null) {
+                lastRefusal = AMBIGUITY_REFUSAL
+                return null
+            }
+            val resolved = findAt(
+                screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
+                template, threshold, templateScale, mask, near, screen.lattice()
+            )
+            if (resolved == null) {
+                lastRefusal = AMBIGUITY_REFUSAL
+                return null
+            }
+            if (colourMin > 0.0 && colourScore(screen.bitmap(), template, resolved) < colourMin) {
+                lastRefusal = COLOUR_REFUSAL
+                return null
+            }
+            return resolved
         }
         return found
     }
@@ -710,6 +758,12 @@ object TemplateMatcher {
         // walking the grid a second time: a second walk cost most of another scan on the capture
         // thread for a number nothing reads yet.
         val coarse = DoubleArray(COARSE_COLS * COARSE_ROWS) { -1.0 }
+        // Where each cell's best placement was, so the runner-up can be scored the way the winner is.
+        // A cell's best score is a score taken on the two-pixel lattice, and a picture whose twin sits
+        // at a different lattice offset scores as much as 0.14 lower there - measured - so comparing a
+        // refined winner with a coarse runner-up would call two identical copies different.
+        val coarseX = IntArray(COARSE_COLS * COARSE_ROWS) { -1 }
+        val coarseY = IntArray(COARSE_COLS * COARSE_ROWS) { -1 }
         var best = -1.0
         var bestX = 0
         var bestY = 0
@@ -729,7 +783,11 @@ object TemplateMatcher {
                     bestY = y
                 }
                 val cell = (y * COARSE_ROWS / sh) * COARSE_COLS + (x * COARSE_COLS / sw)
-                if (score > coarse[cell]) coarse[cell] = score
+                if (score > coarse[cell]) {
+                    coarse[cell] = score
+                    coarseX[cell] = x
+                    coarseY[cell] = y
+                }
             }
         }
         // The walk steps two pixels, so a picture that starts on an odd pixel is only ever scored
@@ -767,6 +825,7 @@ object TemplateMatcher {
         val cellW = sw.toFloat() / COARSE_COLS
         val cellH = sh.toFloat() / COARSE_ROWS
         var second = -1.0
+        var secondCell = -1
         for (cy in 0 until COARSE_ROWS) {
             for (cx in 0 until COARSE_COLS) {
                 val x0 = (cx * cellW).toInt()
@@ -787,8 +846,27 @@ object TemplateMatcher {
                     y1 >= bestY - padY && y0 <= bestY + padY
                 if (overlaps) continue
                 val score = coarse[cy * COARSE_COLS + cx]
-                if (score > second) second = score
+                if (score > second) {
+                    second = score
+                    secondCell = cy * COARSE_COLS + cx
+                }
             }
+        }
+        // The runner-up is scored the way the winner is: nine placements around the best one that cell
+        // holds. Without this the two numbers are taken on different footings - the winner at the pixel
+        // it sits on, the runner-up on the lattice - and two identical copies read as far apart as
+        // 0.14, which is the difference between "one control" and "two" for the gate that reads them.
+        if (secondCell >= 0 && coarseX[secondCell] >= 0) {
+            val other = refineAround(
+                s, sw, sampled, tMean, tEnergy, tw, th, coarseX[secondCell], coarseY[secondCell],
+                keep, lattice, kept, centred
+            ) { px, py ->
+                prior == null || (kotlin.math.abs(px + tw / 2 - prior.x) <= prior.rx &&
+                    kotlin.math.abs(py + th / 2 - prior.y) <= prior.ry)
+            }
+            walks += other.scored
+            if (other.score > second) second = other.score
+            lastWalks = walks
         }
         val inverse = 1f / scale
         return Match(
@@ -887,6 +965,13 @@ object TemplateMatcher {
 
     /** What [lastRefusal] says when the winner was the right shape in the wrong colour. */
     const val COLOUR_REFUSAL = "colour"
+
+    /**
+     * A refusal with its own word: the picture is on the screen more than once and nothing says which
+     * one is his. Not a miss - a miss says the picture is not there - so a ledger line can tell them
+     * apart, and a refusal never raises a threshold or benches a row.
+     */
+    const val AMBIGUITY_REFUSAL = "ambiguous"
 
     /**
      * Does the winning placement have the right colour, not only the right brightness?

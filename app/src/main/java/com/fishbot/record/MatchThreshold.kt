@@ -49,4 +49,34 @@ object MatchThreshold {
      * than a picture, and higher than [CHROMA] because a shape match is the only evidence there is.
      */
     const val EDGE = 0.78
+
+    /**
+     * How close the best placement anywhere else may come to the winner before the screen is read as
+     * holding two of the same thing.
+     *
+     * Match already carries the runner-up, and until now nothing acted on it: a placement scoring 0.90
+     * with an identical 0.898 three hundred pixels away was pressed exactly like a unique one. His
+     * screens are full of lookalikes - rows in a list, element slots whose pictures ship together,
+     * repeated claim buttons, fish grids - so a step taught on one of a pair was a coin flip, and a
+     * wrong press is not a miss: it is a tap on the wrong thing, which surfaces as the next step
+     * failing.
+     *
+     * Calibrated, and it came to 0.15 rather than the 0.02 the shape of this first suggested.
+     * Measured on the fixture in MatcherAmbiguityTest (720x1440, a whole-number grid scale): two
+     * copies of one control on one screen leave a gap of -0.118 between winner and runner-up - the
+     * runner-up can be the higher of the two, because the copy that lands on a whole grid pixel reads
+     * better than the one the walk reached first - and a unique control on the same screen leaves a
+     * gap of 0.378.
+     *
+     * The margin has to be generous for a reason that has nothing to do with the art: at 640 wide the
+     * grid scale is 3.5556, the two copies land on different fractions of a grid pixel, and the same
+     * pair then reads 0.9640 against 0.8428 - a gap of 0.121. A gate at 0.02 would miss that pair
+     * completely. 0.15 covers both cases with room on each side.
+     *
+     * There are no recorded frames in the tree to calibrate on - the only real pictures in it are the
+     * element art and the launcher icons - so this is a synthetic fixture and it needs his frames
+     * before anyone trusts it on a screen. If a real screen ever refuses a control that is there
+     * once, this is the constant to raise, and the ledger now says which refusals were this one.
+     */
+    const val AMBIGUITY = 0.15
 }
