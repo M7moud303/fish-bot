@@ -264,6 +264,14 @@ class FlowRunner(
     private var pressJudged = false
 
     /**
+     * The 24x48 sample of the frame the last scan ran on, or null when there is nothing to compare with.
+     *
+     * Cleared whenever the run comes back from a pause: the screen may look exactly like it did before he
+     * left, and that scan is the one that has to run - it is how the run finds out what it came back to.
+     */
+    private var lastScanSample: IntArray? = null
+
+    /**
      * Until when a one-shot step waits for the screen to answer its press, instead of pressing again.
      *
      * 0 means the wait has not started, -1 means it has been used up and the second judgment is due.
@@ -537,6 +545,10 @@ class FlowRunner(
         // The screen it came back to is not known yet: the next looks read it before any of them is
         // acted on.
         resyncUntil = nowMs + resyncMs
+        // And the next scan must run whatever the screen looks like: the sample taken before he left can
+        // match a screen the run has not actually seen since, so it is thrown away here rather than
+        // trusted. This is the one case where "nothing changed" is not a reason to skip.
+        lastScanSample = null
         status = current?.let { "${it.name} • رجعنا" } ?: ""
         log("رجعت اللعبة — الخطوة من أولها، وبقرا الشاشة قبل أي دوسة")
     }
@@ -701,9 +713,30 @@ class FlowRunner(
      */
     private fun discover(screen: Bitmap, now: Long) {
         lastScanAt = now
+        // The scan's answer is a pure function of the frame and the taught pictures, so an unchanged
+        // screen does not need to be searched again: the frames are compared on the same 24x48 sample the
+        // dead-tap check uses, and a screen whose worst cell has not moved beyond the noise floor is
+        // skipped. This is the one periodic cost he pays for every fifteen seconds of doing nothing, and
+        // it is between one and four seconds of work on a weak phone when it does run.
+        val sample = try {
+            ScreenDiff.sampleFrame(screen)
+        } catch (e: Throwable) {
+            null
+        }
+        if (sample != null) {
+            val floor = com.fishbot.capture.NoiseFloor.threshold()
+            val needed = ScreenDiff.scanNeeded(lastScanSample, sample, floor)
+            lastScanSample = sample
+            if (!needed) {
+                phase = Phase.RESCAN
+                log("الشاشة زي ما هي — مش بعمل سكان تاني")
+                return
+            }
+        }
         // One screen object for the whole scan: every event's entry picture is looked for on the
         // same frame, and this is what makes that one read of the frame instead of one per event.
         val look = TemplateMatcher.Screen(screen)
+        val scanStartedAt = System.nanoTime()
         val scan = eventQueue.scan(
             present = { member -> onScreen(look, member) },
             // The app's own pacing, never the game's counter: an event the screen shows is offered,
@@ -712,6 +745,9 @@ class FlowRunner(
             now = now,
             skipIfPlayedWithin = COOLDOWN_MS
         )
+        // Written down so the next round measures the scan instead of guessing at it: this is the one
+        // periodic cost on the capture thread.
+        log("سكان: ${(System.nanoTime() - scanStartedAt) / 1_000_000} ms")
         if (scan.benched.isNotEmpty()) {
             log(
                 "موقوف لحد ما تعلّمه من جديد: ${scan.benched.joinToString(", ")} — فشل " +
