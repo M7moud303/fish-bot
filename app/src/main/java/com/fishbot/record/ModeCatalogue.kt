@@ -75,7 +75,12 @@ data class StepNote(
     val fragile: Boolean,
     val stable: Float,
     val proof: Double = -1.0,
-    val runnerUp: Double = -1.0
+    val runnerUp: Double = -1.0,
+    /**
+     * What this step has actually done on real screens, or null when it has never been run: the
+     * page's answer to «نجحت 12 من 12» against «بتفشل كتير».
+     */
+    val record: com.fishbot.store.StepRecord? = null
 )
 
 data class ModeEntry(

@@ -132,10 +132,39 @@ data class EventRow(
         }
 }
 
+/**
+ * What one step has actually done on real screens: how many times it was looked at, how many of
+ * those found it, how many found it on the first frame, the best score it has ever scored, and its
+ * last few scores.
+ *
+ * Small and bounded on purpose: [scores] holds the last [EventRows.MAX_RECORDED_SCORES] and nothing
+ * else, because this is written into the row on every attempt and read to answer one question -
+ * has this step been working, or is it the one that keeps failing.
+ *
+ * It belongs to the step, not to the picture: a re-teach of the same path keeps it by step id, and
+ * a repaired step starts from zero, because the scores were about a picture that no longer exists.
+ */
+data class StepRecord(
+    val attempts: Int = 0,
+    val hits: Int = 0,
+    val firstTryHits: Int = 0,
+    val bestScore: Double = -1.0,
+    val scores: List<Double> = emptyList()
+) {
+    /** The share of looks that found the step, or -1 before it has been looked at at all. */
+    val hitRate: Double get() = if (attempts <= 0) -1.0 else hits.toDouble() / attempts
+
+    /** The share of looks that found it on the first frame, or -1 before any look. */
+    val firstTryRate: Double get() = if (attempts <= 0) -1.0 else firstTryHits.toDouble() / attempts
+}
+
 object EventRows {
 
     const val KIND_PATH = "path"
     const val KIND_PLAY = "play"
+
+    /** How many of a step's recent scores are kept. Enough to see a slide, small enough to write. */
+    const val MAX_RECORDED_SCORES = 10
 
     /**
      * What a step keeps when the row is taught again, by step id.
@@ -150,7 +179,7 @@ object EventRows {
      * is measured again from the new picture, and the old answer would be a claim about a picture
      * that no longer exists.
      */
-    private val CARRIED_KEYS = listOf("fallback", "seen")
+    private val CARRIED_KEYS = listOf("fallback", "seen", "record")
 
     fun list(context: Context, accountId: String = AccountStore.active(context)): List<EventRow> {
         // The steps every row shares are learned from what he already taught, on a worker: this is
@@ -449,8 +478,11 @@ object EventRows {
             o.remove("fragile")
             o.remove("anchor")
             o.remove("seen")
-            // A repaired step is a step with a picture again, whatever it was before.
+            // A repaired step is a step with a picture again, whatever it was before - and its
+            // history goes with the picture it was measured on, so it starts from zero rather than
+            // inheriting the scores of a step that no longer exists.
             o.remove("draft")
+            o.remove("record")
             doc.put("updatedAt", System.currentTimeMillis())
         }
         if (!changed) {
@@ -503,6 +535,90 @@ object EventRows {
                 return@change
             }
         }
+    }
+
+    /**
+     * Records one look at one step: what it scored, whether it was found, and whether it was found
+     * on the first frame it was looked at.
+     *
+     * One call is one visit to that step, not one frame. The engine passes the best score it got
+     * during the visit; a step that was never scored passes -1. Bounded: the last
+     * [MAX_RECORDED_SCORES] scores are kept and nothing else, because this is written into the row
+     * on every attempt.
+     */
+    fun recordStepAttempt(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        score: Double,
+        hit: Boolean,
+        firstTry: Boolean,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val value = if (score.isNaN()) -1.0 else score.coerceIn(-1.0, 1.0)
+        var found = false
+        val written = change(context, rowId, accountId, create = false) { doc ->
+            val side = doc.optJSONArray(kind) ?: return@change
+            for (i in 0 until side.length()) {
+                val o = side.optJSONObject(i) ?: continue
+                if (o.optString("id") != stepId) continue
+                found = true
+                val old = recordOf(o)
+                val scores = (old.scores + value).takeLast(MAX_RECORDED_SCORES)
+                o.put(
+                    "record",
+                    JSONObject()
+                        .put("attempts", old.attempts + 1)
+                        .put("hits", old.hits + if (hit) 1 else 0)
+                        .put("firstTry", old.firstTryHits + if (hit && firstTry) 1 else 0)
+                        .put("best", maxOf(old.bestScore, value))
+                        .put("scores", JSONArray().also { a -> scores.forEach { a.put(it) } })
+                )
+                doc.put("updatedAt", System.currentTimeMillis())
+                return@change
+            }
+        }
+        return written && found
+    }
+
+    /** One step's record, or null when it has never been looked at. */
+    fun stepRecord(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        accountId: String = AccountStore.active(context)
+    ): StepRecord? {
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return null
+        val array = try {
+            JSONObject(file.readText()).optJSONArray(kind)
+        } catch (e: Exception) {
+            null
+        } ?: return null
+        for (i in 0 until array.length()) {
+            val o = array.optJSONObject(i) ?: continue
+            if (o.optString("id") == stepId) return if (o.has("record")) recordOf(o) else null
+        }
+        return null
+    }
+
+    /** One step's record out of its JSON, zeroed when it has none. */
+    private fun recordOf(o: JSONObject): StepRecord {
+        val r = o.optJSONObject("record") ?: return StepRecord()
+        val scores = r.optJSONArray("scores")
+        val list = ArrayList<Double>(scores?.length() ?: 0)
+        if (scores != null) {
+            for (i in 0 until scores.length()) list.add(scores.optDouble(i, -1.0))
+        }
+        return StepRecord(
+            attempts = r.optInt("attempts", 0).coerceAtLeast(0),
+            hits = r.optInt("hits", 0).coerceAtLeast(0),
+            firstTryHits = r.optInt("firstTry", 0).coerceAtLeast(0),
+            bestScore = r.optDouble("best", -1.0),
+            scores = list.takeLast(MAX_RECORDED_SCORES)
+        )
     }
 
     /** The steps this row already has, by id, for the keys a re-teach must not wipe. */
@@ -1163,7 +1279,9 @@ object EventRows {
                     fragile = o.optBoolean("fragile", false),
                     stable = o.optDouble("stable", 0.0).toFloat(),
                     proof = o.optDouble("proof", -1.0),
-                    runnerUp = o.optDouble("proofRunnerUp", -1.0)
+                    runnerUp = o.optDouble("proofRunnerUp", -1.0),
+                    // What the step has actually done on real screens, or null when it has not run.
+                    record = if (o.has("record")) recordOf(o) else null
                 )
             )
         }
