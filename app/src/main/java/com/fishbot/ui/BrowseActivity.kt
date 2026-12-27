@@ -129,7 +129,7 @@ class BrowseActivity : Activity(), PageHost {
         // pair the pages over home use.
         band.source = p.scrollView()
         footBand.source = p.scrollView()
-        com.fishbot.ui.PageBands.pinTitle(bandTitle, p.scrollView(), band)
+        com.fishbot.ui.PageBands.pinTitle(bandTitle, p.scrollView(), band, footBand)
         // The way back goes over the fog: a control under a band is a control he reads as disabled.
         // The page adds it to itself, and the page is under the window's fog, so it is moved into the
         // window's own chrome layer once it exists.

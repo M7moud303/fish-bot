@@ -63,11 +63,13 @@ class FrostBand(
     var source: View? = null
         set(value) {
             field = value
-            // The band photographs the page under it; without this it kept the first frame and the
-            // blur froze while the list scrolled past. Anything scrollable tells it to shoot again.
-            (value as? android.widget.ScrollView)?.setOnScrollChangeListener { _, _, _, _, _ ->
-                invalidateCapture()
-            }
+            // No listener of its own. A band that installs one on the page's scroll view replaces
+            // whatever was there, and two bands plus the title meant three listeners on one view and
+            // only the last one surviving - so the band that lost the race kept a frozen blur of the
+            // first frame while the list moved. The shell installs one listener, through pinTitle,
+            // and it tells every band on the page to shoot again.
+            liveOffsetDirty = true
+            invalidateCapture()
         }
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
@@ -84,6 +86,25 @@ class FrostBand(
     private val bandAt = IntArray(2)
     private val hostAt = IntArray(2)
     private var captured: Bitmap? = null
+    /**
+     * The shot one generation behind [captured], freed when the next one lands.
+     *
+     * A capture is a full-page bitmap and nothing ever freed one, so a fling on a device without the
+     * live node allocated a bitmap every 120ms per band and let the collector carry them. Keeping
+     * exactly one generation means the bitmap being drawn is never the one being recycled.
+     */
+    private var stale: Bitmap? = null
+    /**
+     * Where the page's node sits on this band's canvas, in window pixels.
+     *
+     * This used to be two getLocationInWindow calls inside onDraw - a tree walk per band per frame
+     * for two numbers that only change on layout. They are cached here and refreshed when the band
+     * is laid out or the node it photographs changes.
+     */
+    private var liveOffsetX = 0f
+    private var liveOffsetY = 0f
+    private var liveOffsetFor: BackdropHost? = null
+    private var liveOffsetDirty = true
     private var capturedAt = 0L
     private var lastY = Int.MIN_VALUE
     private var lastRequestAt = 0L
@@ -91,6 +112,8 @@ class FrostBand(
 
     init {
         setWillNotDraw(false)
+        // The offset between this band and the node it photographs is a layout fact, not a draw one.
+        addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> liveOffsetDirty = true }
     }
 
     /**
@@ -187,15 +210,17 @@ class FrostBand(
                 bandOutline.reset()
                 bandOutline.addRect(outlineRect, android.graphics.Path.Direction.CW)
                 // Where the page's origin is on this band's canvas: the node is drawn in the page's
-                // coordinates, and the band's canvas starts at the band's own corner.
-                getLocationInWindow(bandAt)
-                liveHost.getLocationInWindow(hostAt)
-                if (liveHost.drawBlurred(
-                        canvas, bandOutline,
-                        (hostAt[0] - bandAt[0]).toFloat(),
-                        (hostAt[1] - bandAt[1]).toFloat()
-                    )
-                ) {
+                // coordinates, and the band's canvas starts at the band's own corner. Read once per
+                // layout, not once per frame.
+                if (liveOffsetDirty || liveOffsetFor !== liveHost) {
+                    getLocationInWindow(bandAt)
+                    liveHost.getLocationInWindow(hostAt)
+                    liveOffsetX = (hostAt[0] - bandAt[0]).toFloat()
+                    liveOffsetY = (hostAt[1] - bandAt[1]).toFloat()
+                    liveOffsetFor = liveHost
+                    liveOffsetDirty = false
+                }
+                if (liveHost.drawBlurred(canvas, bandOutline, liveOffsetX, liveOffsetY)) {
                     // No body under a live blur: the blur is the body, and an opaque fill here would
                     // be a bar over it. The scrim is the only thing on top, and it is a gradient.
                     canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
@@ -225,7 +250,13 @@ class FrostBand(
         val due = now - capturedAt >= CAPTURE_GAP_MS
         val canBlurLive = liveHost != null && liveHost.real
         if (!canBlurLive && host != null && (captured == null || ((moved || now - capturedAt > FRESH_MS) && due))) {
-            captured = CardBlur.captureView(host, this, BLUR)
+            val shot = CardBlur.captureView(host, this, BLUR)
+            // Free the shot two generations back, and only then take its place: the one being drawn
+            // now is never the one being recycled. Under the capture lock, which guards every capture
+            // and every recycle in this app.
+            synchronized(CardBlur.captureLock) { stale?.recycle() }
+            stale = captured
+            captured = shot
             capturedAt = now
             if (host is android.widget.ScrollView) lastY = host.scrollY
         }
@@ -391,12 +422,12 @@ object PageBands {
     }
 
     /**
-     * The name's own line, in dp: what the fog is measured against to centre the name in it.
+     * The name's own line, in dp: the box the name is drawn in.
      *
-     * 26sp of DEFAULT_BOLD sets about 30dp tall with the font's padding off; 34dp is that line with
-     * a little air, and it is the box the name is drawn in, so its centre is the fog's centre.
+     * 18sp of DEFAULT_BOLD sets about 21dp tall with the font's padding off; 22dp is that line with
+     * the descender's air, so the box is the words and nothing above them.
      */
-    const val TITLE_LINE_DP = 34
+    const val TITLE_LINE_DP = 22
 
     /**
      * Where a page's first row starts, under the strip.
@@ -460,100 +491,68 @@ object PageBands {
      * The title, sitting low in the band. It is drawn by the shell, not by the page, because a title
      * the page draws scrolls with the page - which is exactly what he circled.
      */
-    /** The band's title carries this tag, so a page can find it to shrink it as the list scrolls. */
+    /** The band's title carries this tag, so a page or a frame can find it on the band. */
     const val TITLE_TAG = "page_band_title"
 
     /**
-     * Where the title sits at rest: below the band, in the page.
+     * The name's size, in both states.
      *
-     * A 48dp bar has no room for a 26sp name, and that is the good part of a short band - the name
-     * starts in the page and climbs onto the bar as the list moves, which is what he described. It
-     * sits 8dp under the band's edge at rest.
+     * «حليها صغيره سواء سحب او غيره»: small whether he scrolls or not. The name is pinned at the top
+     * edge - no travel, no shrink - so there is one size, 18sp, and it is 2dp under the strip.
+     */
+    const val SIZE_SP = 18f
+
+    /**
+     * Where the title sits: directly under the top edge, 2dp below the strip.
+     *
+     * «انا عايزه يكون تحت حافه الشاشه العلويه مباشره»: no gap above the name. It has been in the
+     * middle of the fog and then a third of the way down, and both were too low.
      */
     fun restTopPx(context: Context): Int {
         val d = context.resources.displayMetrics.density
-        // «انا عايزه يكون تحت حافه الشاشه العلويه مباشره»: no gap above the name. It has been in the
-        // middle of the fog, then a third of the way down, and both were still too low - the name
-        // belongs at the top of the fog, which is where it goes when the list moves, so at rest and
-        // scrolled are now nearly the same place. That is what he asked for; the fog is what moved,
-        // not the name.
         return FloatingBack.statusBarInset(context) + (2 * d).toInt()
     }
 
     /**
-     * Where it sits once the list has moved: at the top of the usable bar.
+     * Where the name ends up: the same place it starts. There is no second position any more.
      *
-     * «يصغر ويطلع فوق أول الضباب»: the end of the travel is the bar's own line, level with the way
-     * back. The chevron is a 44dp circle 2dp below the strip in a 48dp bar - 2 above, 44, 2 below,
-     * and that centring is deliberate, not an oversight to be "fixed" to 24 later - so its centre is
-     * 24dp down and the 18sp name is centred on it at 13dp.
+     * «بص ثبتها فوق»: it is pinned, so this is the pair to [restTopPx] and not a destination.
      */
-    fun pinnedTopPx(context: Context): Int = FloatingBack.statusBarInset(context)
+    fun pinnedTopPx(context: Context): Int = restTopPx(context)
 
     /**
-     * The title that collapses into the bar.
+     * Puts the name where it belongs: pinned at the top edge, whatever the scroll is.
      *
-     * «لما انزل بالصفحه العنوان يصغر ويطلع يقف على البار»: at rest it is 26sp low in the band; over
-     * the first 56dp of scroll it shrinks to 18sp and rises to the bar's line, and it stays there for
-     * the rest of the list. It runs off the scroll the page already reports - one small TextView
-     * measure per scroll event, no animator, nothing allocated per frame.
+     * «بص ثبتها فوق»: no travel, no shrink, nothing changes when the list moves - the list is the
+     * only thing that moves on this page. This stays a call rather than a layout attribute so a
+     * renderer that cannot scroll draws the same state the phone shows, and it writes the state
+     * every time so a translation left over from an older build cannot survive.
      */
-    fun pinTitle(title: TextView, scroll: View?, band: FrostBand?) {
-        val restTop = restTopPx(title.context)
-        val pinnedTop = pinnedTopPx(title.context)
-        val travel = (56 * title.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-        // The title is laid out once, at its resting place, and moved by translation and scale from
-        // there. It used to be re-placed by setting textSize and topMargin on every scroll event,
-        // and both of those requestLayout: from the first pixel of every scroll the whole door was
-        // measured and laid out per frame, and the software layer the title carries allocated a new
-        // offscreen bitmap at every height step. Scale and translation are draw-time properties -
-        // they move the same pixels and ask for no layout.
-        val restSize = 26f
-        var lastScale = -1f
-        var lastShift = Float.MIN_VALUE
-        (title.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            if (lp.topMargin != restTop) {
-                lp.topMargin = restTop
-                title.layoutParams = lp
-            }
-        }
-        title.textSize = restSize
-        title.pivotY = 0f
-        fun place(y: Int) {
-            val t = (y.toFloat() / travel).coerceIn(0f, 1f)
-            val scale = (restSize - 8f * t) / restSize
-            // Always a rise, never a sink: whatever the two constants are, the climb can only take
-            // the name up. Written this way round because the other form produced a title that
-            // moved down 15px when pinnedTop sat below restTop.
-            val rise = (restTop - pinnedTop).coerceAtLeast(0).toFloat()
-            val shift = -(rise * t)
-            if (scale != lastScale) {
-                lastScale = scale
-                title.scaleX = scale
-                title.scaleY = scale
-            }
-            if (shift != lastShift) {
-                lastShift = shift
-                title.translationY = shift
-                // The pivot is the top centre of the title's own box, so it shrinks upward around
-                // the same point instead of drifting sideways as it narrows.
-                title.pivotX = title.width / 2f
-            }
-        }
-        place(scroll?.scrollY ?: 0)
-        // The same scroll the band photographs: one listener, so the title collapsing and the band
-        // shooting again cannot get out of step, and setting this one cannot take the band's away.
-        scroll?.setOnScrollChangeListener { _, _, y, _, _ ->
-            band?.invalidateCapture()
-            place(y)
-        }
+    fun placeTitle(title: TextView, scrollY: Int) {
+        title.translationY = 0f
+        title.scaleX = 1f
+        title.scaleY = 1f
+    }
+
+    /**
+     * One scroll listener for the whole page, and every band it names shoots again from it.
+     *
+     * setOnScrollChangeListener replaces whatever was installed before, so a band cannot own its own
+     * listener while another band and the title want the same scroll: the last one wins and the
+     * others keep a frozen blur. This is the single installation point.
+     */
+    fun pinTitle(title: TextView, scroll: View?, vararg bands: FrostBand?) {
+        placeTitle(title, 0)
+        scroll?.setOnScrollChangeListener { _, _, _, _, _ -> bands.forEach { it?.invalidateCapture() } }
     }
 
     fun title(context: Context, text: String): TextView = TextView(context).apply {
         tag = TITLE_TAG
         this.text = text
         setTextColor(Color.WHITE)
-        textSize = 26f
+        textSize = SIZE_SP
+        // The box the name is drawn in: one line at 18sp, so the words sit right under the strip.
+        minHeight = (TITLE_LINE_DP * context.resources.displayMetrics.density).toInt()
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         // Centred on the screen's own axis, and hugging its glyphs: the font's own padding would
         // push the words a few dp off the edge he asked them to reach, and it would also make the
@@ -564,30 +563,18 @@ object PageBands {
         // against whatever the page puts under the name, at both sizes and at the edge.
         setShadowLayer(24f, 0f, 2f, 0xF0000000.toInt())
         // The name can never reach the way back: the chevron is a 44dp circle at the top right, and
-        // a long name centred on the bar would run under it once it has climbed. The view is sized
-        // to its text now - the plate below has to be the words and nothing else - so the clearance
-        // is a max width rather than side padding.
-        val d = context.resources.displayMetrics.density
-        val clear = (76 * d).toInt()
-        maxWidth = (context.resources.displayMetrics.widthPixels - clear * 2).coerceAtLeast((120 * d).toInt())
-        setPadding((18 * d).toInt(), (4 * d).toInt(), (18 * d).toInt(), (4 * d).toInt())
+        // a long name centred on the line would run under it once it has climbed.
+        setPadding((76 * context.resources.displayMetrics.density).toInt(), 0,
+            (76 * context.resources.displayMetrics.density).toInt(), 0)
         setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-        // No capsule: he asked for the box gone and a halo instead, and the halo is the shadow
-        // layer above. The plate was a box around a name that needed none once the fog got short.
+        // No capsule, no plate, no background: «خليها بدون أي كبسولة». The words and their shadow,
+        // over whatever is behind them.
+        background = null
         layoutParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT
         ).apply {
-            gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+            gravity = android.view.Gravity.TOP
             topMargin = restTopPx(context)
         }
     }
-
-    /**
-     * The plate's own darkness, and it is not a new number.
-     *
-     * It is the fog's 30% scrim, the same value the bands are built from: a surface that carries
-     * white words over a moving list is the problem the scrim already solves, and a second answer to
-     * it would be a second material.
-     */
-    private const val PLATE = SCRIM
 }

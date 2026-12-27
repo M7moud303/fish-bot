@@ -1644,6 +1644,15 @@ class HomeActivity : Activity(), PageHost {
         band: Boolean = true,
         /** True for a page whose own surface is the glass: no black, no wash, the page shows home. */
         glassLayer: Boolean = false,
+        /**
+         * False for a page that builds its own bottom fog under its own control.
+         *
+         * The door adds its bands after the page, so a door band is a sibling that draws over the
+         * whole page subtree - the record control included. The events page builds the fog its pill
+         * stands in, inside the page, and a second band on the door put the one action on that page
+         * under an 88dp blur and darkened the page's foot twice.
+         */
+        foot: Boolean = true,
         build: (android.view.ViewGroup) -> android.view.View
     ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
@@ -1803,11 +1812,14 @@ class HomeActivity : Activity(), PageHost {
         // top's 30% sits over a blur and this one sits over rows that are already near-black.
         val footScrim = if (bandScrim == com.fishbot.ui.PageBands.NO_SCRIM) bandScrim
         else com.fishbot.ui.PageBands.BOTTOM_SCRIM
-        if (band) door.addView(com.fishbot.ui.PageBands.bottom(this, footScrim).apply {
+        // Held in a val: the foot band photographs the page too, and the page's one scroll listener
+        // has to tell it to shoot again. Without that it kept the first frame while the list moved.
+        val footBand = if (band && foot) com.fishbot.ui.PageBands.bottom(this, footScrim).apply {
             source = scrollUnder
             live = backdrop
             elevation = 0f
-        }, FrameLayout.LayoutParams(
+        } else null
+        if (footBand != null) door.addView(footBand, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             (com.fishbot.ui.PageBands.BOTTOM_DP * d0).toInt()
         ).apply { gravity = android.view.Gravity.BOTTOM })
@@ -1817,7 +1829,7 @@ class HomeActivity : Activity(), PageHost {
             val bandTitle = com.fishbot.ui.PageBands.title(this, title).apply { elevation = 0f }
             door.addView(bandTitle)
             // It starts low in the band and climbs onto the bar as the list moves, where it stays.
-            com.fishbot.ui.PageBands.pinTitle(bandTitle, scrollUnder, topBand)
+            com.fishbot.ui.PageBands.pinTitle(bandTitle, scrollUnder, topBand, footBand)
         }
         val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
         if (band) (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
@@ -2042,7 +2054,8 @@ class HomeActivity : Activity(), PageHost {
         // about his data, and «الأحداث» alone claims nothing.
         val count = rows.size
         val name = if (count > 0) "الأحداث ($count)" else "الأحداث"
-        openOverHome(EVENTS_LIST_TAG, title = name, glassLayer = true, band = true) {
+        // No foot band on the door: this page builds its own, under its control.
+        openOverHome(EVENTS_LIST_TAG, title = name, glassLayer = true, band = true, foot = false) {
             buildEventsListPage()
         }
     }
