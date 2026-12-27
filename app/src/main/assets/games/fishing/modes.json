@@ -6,6 +6,7 @@
       "id": "dungeons",
       "name": "",
       "sub": "Dungeons",
+      "party": "solo",
       "cap": 20,
       "refillMinutes": 20,
       "reset": "clock",
@@ -15,12 +16,14 @@
     {
       "id": "team_dungeons",
       "name": "",
-      "sub": "Team Dungeons"
+      "sub": "Team Dungeons",
+      "party": "matchmade"
     },
     {
       "id": "hbm",
       "name": "",
       "sub": "Here Be Monsters",
+      "party": "solo",
       "cap": 6,
       "refillMinutes": 180,
       "reset": "clock",
@@ -29,17 +32,20 @@
     {
       "id": "team_hbm",
       "name": "",
-      "sub": "Team Here Be Monsters"
+      "sub": "Team Here Be Monsters",
+      "party": "matchmade"
     },
     {
       "id": "raid",
       "name": "",
-      "sub": "Raid"
+      "sub": "Raid",
+      "party": "solo"
     },
     {
       "id": "arena",
       "name": "",
       "sub": "Arena",
+      "party": "solo",
       "cap": 5,
       "refillMinutes": 30,
       "reset": "clock",
@@ -48,29 +54,34 @@
     {
       "id": "lost_battlefield",
       "name": "",
-      "sub": "Lost Battlefield"
+      "sub": "Lost Battlefield",
+      "party": "solo"
     },
     {
       "id": "expedition",
       "name": "",
       "sub": "Expedition",
+      "party": "solo",
       "cap": 10,
       "reset": "daily"
     },
     {
       "id": "lost_realm",
       "name": "",
-      "sub": "Lost Realm"
+      "sub": "Lost Realm",
+      "party": "solo"
     },
     {
       "id": "labyrinth",
       "name": "",
-      "sub": "Labyrinth"
+      "sub": "Labyrinth",
+      "party": "solo"
     },
     {
       "id": "heroes_trial",
       "name": "",
       "sub": "Heroes Trial",
+      "party": "solo",
       "cap": 6,
       "refillMinutes": 360,
       "reset": "clock"
@@ -78,12 +89,16 @@
     {
       "id": "guild_wars",
       "name": "",
-      "sub": "Guild Wars"
+      "sub": "Guild Wars",
+      "party": "guild",
+      "window": { "days": ["Thu", "Sun"], "from": "00:00", "to": "23:59", "server": true }
     },
     {
       "id": "torch_battle",
       "name": "",
       "sub": "Torch Battle",
+      "party": "guild",
+      "window": { "days": ["Wed", "Sat"], "from": "09:00", "to": "21:00", "server": true },
       "cap": 2,
       "refillMinutes": 5040,
       "reset": "clock"
@@ -91,42 +106,51 @@
     {
       "id": "fortress_feud",
       "name": "",
-      "sub": "Fortress Feud"
+      "sub": "Fortress Feud",
+      "party": "guild",
+      "window": { "days": ["Sun"], "from": "00:00", "to": "23:59", "server": true }
     },
     {
       "id": "challenge_boss",
       "name": "",
-      "sub": "Challenge a Boss"
+      "sub": "Challenge a Boss",
+      "party": "guild"
     },
     {
       "id": "challenge_warden",
       "name": "",
-      "sub": "Challenge a Warden"
+      "sub": "Challenge a Warden",
+      "party": "solo"
     },
     {
       "id": "arid_ruins",
       "name": "",
-      "sub": "Arid Ruins"
+      "sub": "Arid Ruins",
+      "party": "matchmade"
     },
     {
       "id": "forgotten_trial",
       "name": "",
-      "sub": "Forgotten Trial"
+      "sub": "Forgotten Trial",
+      "party": "solo"
     },
     {
       "id": "lostland",
       "name": "",
-      "sub": "Lostland"
+      "sub": "Lostland",
+      "party": "solo"
     },
     {
       "id": "blitz_gauntlet",
       "name": "",
-      "sub": "Blitz Gauntlet"
+      "sub": "Blitz Gauntlet",
+      "party": "solo"
     },
     {
       "id": "castle_crisis",
       "name": "",
-      "sub": "Castle Crisis · Archdemon · Avaricer · Impster · Ember Army"
+      "sub": "Castle Crisis · Archdemon · Avaricer · Impster · Ember Army",
+      "party": "solo"
     }
   ]
 }

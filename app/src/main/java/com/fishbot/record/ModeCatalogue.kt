@@ -51,10 +51,31 @@ data class GameMode(
      * How this mode repeats, when the game lets it: a sweep ladder is pushed once and swept every
      * day, and the number of sweeps is the mode's, not the code's.
      */
-    val sweep: SweepRule? = null
+    val sweep: SweepRule? = null,
+    /**
+     * How it is played: [PARTY_SOLO], [PARTY_MATCHMADE] or [PARTY_GUILD]. Solo unless the profile
+     * says otherwise, which is what every mode was before the profile carried the word.
+     */
+    val party: String = PARTY_SOLO,
+    /** The window the game opens it in, or null when it runs all the time. */
+    val window: ModeWindow? = null
 ) {
     val title: String get() = name.ifBlank { sub }
     val hasArabic: Boolean get() = name.isNotBlank()
+
+    /**
+     * True when a bad run costs someone other than him. The autopilot is solo-only: a replay that
+     * goes wrong in a guild event spends his guild's result, and that is not his to spend.
+     */
+    val needsCompany: Boolean get() = party != PARTY_SOLO
+
+    /** What a row says about the mode, or "" when it is solo. */
+    val partyNote: String
+        get() = when (party) {
+            PARTY_GUILD -> "محتاج جيلد"
+            PARTY_MATCHMADE -> "محتاج فريق"
+            else -> ""
+        }
 }
 
 /**
@@ -68,6 +89,29 @@ data class SweepRule(val max: Int = 20, val stopWhen: String = SWEEP_CONTROL_GON
 
 /** The sweep control is gone from the screen: nothing left to sweep. */
 const val SWEEP_CONTROL_GONE = "control-gone"
+
+/** Played alone. Every mode the profile does not name is this one. */
+const val PARTY_SOLO = "solo"
+
+/** Needs a team the game puts together. A bad run costs strangers, not just him. */
+const val PARTY_MATCHMADE = "matchmade"
+
+/** Runs on the guild's calendar. A bad run costs the guild's result. */
+const val PARTY_GUILD = "guild"
+
+/**
+ * The window the game opens a mode in, when it sets one: days of the week in server time, and from
+ * and to as "HH:MM". No days means every day.
+ */
+data class ModeWindow(
+    val days: List<String> = emptyList(),
+    val from: String = "",
+    val to: String = "",
+    val server: Boolean = true
+) {
+    /** A window that covers the whole day: Guild Wars runs 24 hours on its two days. */
+    val allDay: Boolean get() = from == "00:00" && (to == "23:59" || to == "24:00")
+}
 
 /**
  * What the catalogue knows about one mode: the path that reaches it from the home screen, the steps
@@ -192,7 +236,9 @@ object ModeCatalogue {
                     refillMinutes = o.optInt("refillMinutes", 0).coerceIn(0, 20_160),
                     reset = if (reset == RESET_CLOCK) RESET_CLOCK else RESET_DAILY,
                     closed = o.optString("closed", "").trim(),
-                    sweep = sweepRule(o.optJSONObject("sweep"))
+                    sweep = sweepRule(o.optJSONObject("sweep")),
+                    party = partyOf(o.optString("party")),
+                    window = windowOf(o.optJSONObject("window"))
                 )
             )
         }
@@ -254,6 +300,46 @@ object ModeCatalogue {
      * safety limit, not a game rule: a profile that writes 500 is pulled back to it, and a block
      * that names only a budget still gets one.
      */
+    /**
+     * The party a mode needs, in three words.
+     *
+     * A value the app does not know reads as matchmade, not solo: a guild event the profile spells
+     * wrong must not end up on the autopilot, and the cost of the other mistake is one mode he runs
+     * by hand. Nothing named at all is solo, which is every mode the profile has not classified.
+     */
+    private fun partyOf(raw: String): String = when (raw.trim().lowercase()) {
+        PARTY_SOLO -> PARTY_SOLO
+        PARTY_GUILD -> PARTY_GUILD
+        PARTY_MATCHMADE -> PARTY_MATCHMADE
+        "" -> PARTY_SOLO
+        else -> PARTY_MATCHMADE
+    }
+
+    /**
+     * The window a mode opens in, or null when it has none.
+     *
+     * A window that cannot be read is dropped rather than kept half-read: a mode stuck outside a
+     * window it can never match would never run at all. Days are three letters, in any case.
+     */
+    private fun windowOf(o: JSONObject?): ModeWindow? {
+        if (o == null) return null
+        val days = ArrayList<String>()
+        o.optJSONArray("days")?.let { a ->
+            for (i in 0 until a.length()) {
+                val day = a.optString(i).trim().lowercase().take(3)
+                if (day.length == 3) days.add(day)
+            }
+        }
+        val from = o.optString("from", "").trim()
+        val to = o.optString("to", "").trim()
+        if (!isTime(from) || !isTime(to)) return null
+        return ModeWindow(days, from, to, o.optBoolean("server", true))
+    }
+
+    /** "HH:MM" in server time, with 24:00 allowed as the end of a day. */
+    private fun isTime(s: String): Boolean =
+        s == "24:00" || Regex("^([01]?[0-9]|2[0-3]):[0-5][0-9]$").matches(s)
+
     /**
      * The sweep rule in one mode's JSON, or null when the mode does not sweep.
      *
