@@ -13,6 +13,11 @@
     service in the path of every touchscreen event. That stays out, permanently.
   - canRetrieveWindowContent and canTakeScreenshot are reading capabilities: they let the
     service see the screen, not hold it. Both stay true.
+  - isAccessibilityTool is declared true, and it is the one flag here that is a claim about the app
+    rather than a capability. Without it, on Android 14+ views marked accessibilityDataSensitive are
+    closed to this service, and on Android 16+ dispatchGesture from an undeclared service does nothing
+    at all - a bot whose taps silently stop landing, with no error to read. His phone is 14 today and
+    the next one will not be. The Play-policy cost of the claim does not apply: the app is sideloaded.
   - The six event types are the ones the recorder actually listens for. Window changes tell it
     the screen changed; view clicks carry a pressed node's bounds; touch-interaction start and end
     are the signal that a finger touched the glass, which is what turns a frame difference into a
@@ -28,4 +33,5 @@
     android:canTakeScreenshot="true"
     android:canRetrieveWindowContent="true"
     android:description="@string/a11y_desc"
+    android:isAccessibilityTool="true"
     android:notificationTimeout="100" />
