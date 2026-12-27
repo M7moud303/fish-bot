@@ -222,4 +222,34 @@ class EventQueueTest {
         assertTrue(second.complete)
         assertEquals("two members, two looks, however many frames the sweep spans", 2, looks)
     }
+
+    @Test
+    fun aFailedRunIsNotHeldBackLikeACleanOne() {
+        // The cooldown exists so the bot does not walk straight back into something it just did well.
+        // An event that failed did not do well, and holding it for the same half hour is how a broken
+        // step got to look like an event that was never offered.
+        val now = 1_000_000L
+        val clean = QueueMember("clean", "clean", "/tmp/clean.png", lastRunAt = now - 60_000L)
+        val failed = QueueMember("failed", "failed", "/tmp/failed.png", lastRunAt = now - 60_000L)
+        val queue = EventQueue(listOf(clean, failed))
+        val scan = queue.scan(
+            present = { true },
+            now = now,
+            skipIfPlayedWithin = 30 * 60_000L,
+            holdFor = { m -> if (m.id == "failed") 0L else 30 * 60_000L }
+        )
+        assertEquals("the one that failed is offered again at once", listOf("failed"), scan.queue.map { it.id })
+        assertEquals("the one that finished cleanly waits", listOf("clean"), scan.cooling)
+    }
+
+    @Test
+    fun withoutAPerMemberHoldNothingChanges() {
+        // Every call site that has no answer to give keeps the behaviour it had: one hold for all.
+        val now = 1_000_000L
+        val recent = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 60_000L)
+        val queue = EventQueue(listOf(recent, member("b")))
+        val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
+        assertEquals(listOf("b"), scan.queue.map { it.id })
+        assertEquals(listOf("a"), scan.cooling)
+    }
 }

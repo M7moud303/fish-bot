@@ -781,7 +781,15 @@ class FlowRunner(
             // written with System.currentTimeMillis(). Handed the frame clock here, the difference
             // came out as minus a year and a half, which read as "played a moment ago" for ever.
             now = System.currentTimeMillis(),
-            skipIfPlayedWithin = COOLDOWN_MS
+            skipIfPlayedWithin = COOLDOWN_MS,
+            // A run that failed is not held back at all. The cooldown exists so the bot does not walk
+            // straight back into something it has just done well; an event that failed did not do
+            // well, and making it wait half an hour is how a broken step got to look like an event
+            // that was never offered. The queue does not know any of this - the answer comes from the
+            // record of how the last run of that event went.
+            holdFor = { member ->
+                if (EventStore.consecutiveFailures(context, member.id) > 0) 0L else COOLDOWN_MS
+            }
         )
         if (!scan.complete) {
             // Not a decision. Said on the page so a sweep that is taking a while reads as work, not

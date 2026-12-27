@@ -98,7 +98,18 @@ class EventQueue(
     fun scan(
         present: (QueueMember) -> Boolean?,
         now: Long = 0L,
-        skipIfPlayedWithin: Long = 0L
+        skipIfPlayedWithin: Long = 0L,
+        /**
+         * How long this particular member is held back, in place of [skipIfPlayedWithin].
+         *
+         * The queue used to hold every event for the same half hour, with no idea whether the run it
+         * was holding it for had worked or failed: an event that failed was made to wait exactly as
+         * long as one that finished cleanly. Which of the two it was is not something the queue knows
+         * - it has never had an opinion about whether a run succeeded, and the state it would need
+         * lives with the caller - so the caller answers it, per member, and null keeps the old
+         * behaviour for every call site that has no such answer to give.
+         */
+        holdFor: ((QueueMember) -> Long)? = null
     ): QueueScan {
         var complete = true
         val queue = ArrayList<QueueMember>()
@@ -123,8 +134,9 @@ class EventQueue(
                 missing.add(member.name)
                 continue
             }
-            if (onlyId == null && skipIfPlayedWithin > 0 && member.lastRunAt > 0 &&
-                now - member.lastRunAt < skipIfPlayedWithin
+            val hold = holdFor?.invoke(member) ?: skipIfPlayedWithin
+            if (onlyId == null && hold > 0 && member.lastRunAt > 0 &&
+                now - member.lastRunAt < hold
             ) {
                 // On the screen, fine, and too recent to play again: named on its own, because
                 // calling it missing would be the same kind of false line this change removed.
