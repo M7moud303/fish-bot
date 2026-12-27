@@ -209,8 +209,17 @@ class CaptureService : Service() {
         /** How many frames recording mode has written since it was turned on. */
         @Volatile var savedFrames: Int = 0
 
-        /** Live measured callback rate and successful gallery-save rate. */
+        /**
+         * Frames a second the app actually processed, and the mirror's callback rate beside it.
+         *
+         * They used to be one number, and it was the callback rate: the display feeds callbacks at its own rate
+         * whether or not anything is processed, so the page said «30-60» for a bot running at three. The rate he
+         * reads is now the one the bot works at; the callback rate is kept as [cbFps], where it proves the mirror
+         * is alive without claiming the app can keep up with it.
+         */
         @Volatile var fps: Double = 0.0
+            private set
+        @Volatile var cbFps: Double = 0.0
             private set
         @Volatile var savedFps: Double = 0.0
             private set
@@ -224,22 +233,32 @@ class CaptureService : Service() {
         @Volatile private var skippedSaves = 0L
         @Volatile private var activeService: CaptureService? = null
 
-        /** Count ImageReader delivery callbacks in the rolling one-second window. */
+        /** Counts one ImageReader delivery: the mirror is alive. Never the app's frame rate. */
         @JvmStatic
         fun recordCaptureCallback(now: Long = SystemClock.elapsedRealtime()) {
-            synchronized(captureTimes) {
-                captureTimes.addLast(now)
-                while (captureTimes.isNotEmpty() && now - captureTimes.peekFirst() > 1000L) captureTimes.removeFirst()
-                fps = captureTimes.size.toDouble()
-            }
+            FrameMeter.noteCallback(now)
+            cbFps = FrameMeter.callbackRate(now)
         }
 
-        /** Current callback count in the rolling one-second window. */
+        /** Counts one frame that reached the runner: this is the rate the app works at. */
         @JvmStatic
-        fun measuredCaptureRate(now: Long = SystemClock.elapsedRealtime()): Double = synchronized(captureTimes) {
-            while (captureTimes.isNotEmpty() && now - captureTimes.peekFirst() > 1000L) captureTimes.removeFirst()
-            fps = captureTimes.size.toDouble()
-            fps
+        fun recordProcessedFrame(now: Long = SystemClock.elapsedRealtime()) {
+            FrameMeter.noteProcessed(now)
+            fps = FrameMeter.processedRate(now)
+        }
+
+        /** Processed frames a second, in the rolling one-second window. */
+        @JvmStatic
+        fun measuredCaptureRate(now: Long = SystemClock.elapsedRealtime()): Double {
+            fps = FrameMeter.processedRate(now)
+            return fps
+        }
+
+        /** ImageReader callbacks a second, in the rolling one-second window. */
+        @JvmStatic
+        fun measuredCallbackRate(now: Long = SystemClock.elapsedRealtime()): Double {
+            cbFps = FrameMeter.callbackRate(now)
+            return cbFps
         }
 
         /** Rolling measured rate of successful saved frames; goes to zero after five quiet seconds. */
@@ -722,6 +741,8 @@ class CaptureService : Service() {
         savedFps = 0.0
         synchronized(captureTimes) { captureTimes.clear() }
         synchronized(saveTimes) { saveTimes.clear() }
+        FrameMeter.reset()
+        cbFps = 0.0
         frameWidth = 0
         frameHeight = 0
         costMs = 0L
@@ -1023,6 +1044,10 @@ class CaptureService : Service() {
         val gapMs = if (runLive) RUN_FRAME_GAP_MS else IDLE_FRAME_GAP_MS
         if (!shot && now - lastSave < gapMs && !recordingDue) return
 
+        // The whole frame body is timed, not the copy: the search is the overwhelming majority of a frame, and a
+        // cost that stopped before it said «8 ms» on a phone taking 300. Counted here, because reaching this line
+        // means this frame is going to be processed rather than dropped by the gap.
+        recordProcessedFrame()
         val t0 = System.currentTimeMillis()
         try {
             val plane = img.planes[0]
@@ -1041,7 +1066,6 @@ class CaptureService : Service() {
                 lastIdleFrame?.let { before -> NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample)) }
                 lastIdleFrame = sample
             }
-            val cost = System.currentTimeMillis() - t0
             lastSave = now
 
             if (shot) {
@@ -1078,8 +1102,11 @@ class CaptureService : Service() {
                 val fpsNow = fps
                 frameWidth = cw
                 frameHeight = chh
-                costMs = cost
-                status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms".format(fpsNow, cw, chh, cost)
+                // The previous frame's whole-body cost: this frame's is not known until it is finished, and a
+                // partial number is the defect this replaces.
+                costMs = FrameMeter.lastCostMs
+                status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms"
+                    .format(fpsNow, cw, chh, costMs)
             }
 
             EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f)
@@ -1114,6 +1141,9 @@ class CaptureService : Service() {
                 noteError("حفظ الفريم فشل: ${e.message}")
                 status = "خطأ في الحفظ: ${e.message}"
             }
+        } finally {
+            // Everything the frame needed has happened by now, including the search and the press.
+            FrameMeter.noteCost(System.currentTimeMillis() - t0)
         }
     }
 
@@ -1297,7 +1327,9 @@ class CaptureService : Service() {
                             // in colour. Both are read here because this is the only place the line is
                             // written; nothing downstream needs a new call.
                             acct = AccountStore.activeLabel(this),
-                            colour = match?.chroma ?: -1.0
+                            colour = match?.chroma ?: -1.0,
+                            // The mirror's rate, beside the rate the app actually works at.
+                            cb = cbFps
                         )
                     )
                 },
@@ -1697,7 +1729,8 @@ class CaptureService : Service() {
                         capH = frameHeight,
                         costMs = costMs,
                         acct = AccountStore.activeLabel(this),
-                        colour = match?.chroma ?: -1.0
+                        colour = match?.chroma ?: -1.0,
+                        cb = cbFps
                     )
                 )
             },
@@ -1846,6 +1879,8 @@ class CaptureService : Service() {
         savedFps = 0.0
         synchronized(captureTimes) { captureTimes.clear() }
         synchronized(saveTimes) { saveTimes.clear() }
+        FrameMeter.reset()
+        cbFps = 0.0
         modeRunner = null
         modeId = null
         ModeRun.finish()

@@ -109,6 +109,14 @@ object RunLedger {
          */
         colour: Double = -1.0,
         /**
+         * The mirror's callback rate while this attempt ran, in its own field.
+         *
+         * `fps=` is the rate the app processed frames at, which is what decides whether a step got a fair look.
+         * This one only proves the capture was alive: the two are the same number on a phone that keeps up and
+         * thirty times apart on one that does not, and reading one as the other is how a starved run looked fine.
+         */
+        cb: Double = -1.0,
+        /**
          * The capture's own numbers while this attempt ran: frames a second, the frame's size, and
          * what processing a frame cost. Written as `fps=` (one decimal), `screen=` (WxH) and
          * `cost=` (milliseconds), which is the shape the interface track's report header reads.
@@ -153,6 +161,7 @@ object RunLedger {
             // One decimal and a dot whatever his phone's language is: an Arabic locale writes
             // «٢٫٤», and the reader parses these lines with ASCII.
             "fps=${if (fps < 0.0) "-" else String.format(Locale.US, "%.1f", fps)}",
+            "cb=${if (cb < 0.0) "-" else String.format(Locale.US, "%.1f", cb)}",
             "screen=${if (capW > 0 && capH > 0) "${capW}x$capH" else "-"}",
             "cost=${if (costMs < 0L) "-" else costMs.toString()}"
         ).joinToString(" ")
