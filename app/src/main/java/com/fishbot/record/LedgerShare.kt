@@ -159,6 +159,9 @@ object LedgerShare {
         // unchanged or unchecked - and until now nothing read them, so a day of steps nobody could check and
         // a day of steps whose presses were all seen to work read the same in the file he sends.
         head.appendLine(effectHealth(todayLines))
+        // The same reading as the row's sentence, said once for the whole day: which events' last three
+        // watched presses did nothing. A flag for him to look at, never a decision.
+        head.appendLine(effectFlags(todayLines))
         head.appendLine(captureHealth(todayLines))
 
         val tail = StringBuilder()
@@ -337,6 +340,13 @@ object LedgerShare {
             " · changed " + count("changed") +
             " · unchanged " + count("unchanged") +
             " · unchecked " + count("unchecked") + tail
+    }
+
+    /** Which events' last three watched presses came to nothing: «flags —» when none, never a zero. */
+    fun effectFlags(lines: List<String>): String {
+        val flagged = EffectWatch.flagged(lines)
+        if (flagged.isEmpty()) return "flags —"
+        return "flags " + flagged.size + " · " + flagged.joinToString(", ")
     }
 
     /** One field of a line by its key, or null when the line does not carry it. */

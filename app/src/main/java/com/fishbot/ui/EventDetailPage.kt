@@ -235,6 +235,37 @@ class EventDetailPage(
             gravity = Gravity.END
             setPadding(0, dp(4), 0, 0)
         })
+        // A flag, never a decision. Three presses in a row that the app watched and did not see change
+        // anything is worth saying on the row; it changes nothing about what runs, adds no failure and stops
+        // nothing. The ledger is read off the main thread, and the line simply never appears when the file is
+        // not there or says nothing.
+        val flag = TextView(activity).apply {
+            visibility = View.GONE
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            setTextColor(0xFFE8D48A.toInt())
+            gravity = Gravity.END
+            setPadding(0, dp(4), 0, 0)
+        }
+        card.addView(flag)
+        Thread {
+            val sentence = runCatching {
+                val file = com.fishbot.record.RunLedger.file(activity)
+                if (!file.isFile) {
+                    null
+                } else {
+                    com.fishbot.record.EffectWatch.flagFor(
+                        listOf("rowpath:" + row.id, "rowplay:" + row.id),
+                        file.readLines()
+                    )
+                }
+            }.getOrNull()
+            if (sentence != null) {
+                activity.runOnUiThread {
+                    flag.text = sentence
+                    flag.visibility = View.VISIBLE
+                }
+            }
+        }.start()
         // The bar under the run. It is drawn only when there is a run to describe, and it is full
         // only when that run finished clean: a row that never ran drew a full bar before this, and a
         // run that stopped on step five drew the same bar as one that ran through - both read to him
