@@ -79,8 +79,22 @@ data class EventRow(
      * farmed until the game said no. Nothing here inherits a rule by being listed under a mode - the row carries its
      * own block or it has none, and a row with none still runs once.
      */
-    val runs: RunsRule? = null
+    val runs: RunsRule? = null,
+    /**
+     * When the stop note was written, or [NOT_KNOWN] on a row that never stopped.
+     *
+     * The note stays until a run succeeds, so without this a stop from three days ago reads as the
+     * last thing that happened. [NOT_KNOWN] rather than 0 on purpose: a row written before the key
+     * existed has no date at all, and the card prints the note undated instead of printing 1970.
+     * Same three states as a step's stability - not measured, measured, and the value itself.
+     */
+    val reviewedAt: Long = NOT_KNOWN
 ) {
+    companion object {
+        /** No date is known: a row that never stopped, or one written before the date was kept. */
+        const val NOT_KNOWN = -1L
+    }
+
     // Taught means a step the bot can actually see: a recovered draft has steps with no pictures,
     // and running one would press nothing while the log called it a success.
     val pathTaught: Boolean get() = path.any { !it.image.isNullOrBlank() }
@@ -286,7 +300,10 @@ object EventRows {
                         lastRunTries = last?.tries ?: 0,
                         lastRunFirst = last?.first ?: 0,
                         lastRunSkipped = last?.skipped ?: 0,
-                        lastRunWhy = last?.why.orEmpty()
+                        lastRunWhy = last?.why.orEmpty(),
+                        // The catalogue copy carries the same keys, so a row that lives only there
+                        // dates its note the same way.
+                        reviewedAt = json.optLong("reviewedAt", EventRow.NOT_KNOWN)
                     )
                 }
             } catch (e: Throwable) {
@@ -1322,6 +1339,9 @@ object EventRows {
             o.remove("ref")
             o.put("image", target.absolutePath)
             // What the old picture was called about is not true of this one, and it has not been
+            // The date the stop note was written, from the key the run already writes beside the
+            // reason. Absent on a row that never stopped and on one written before this existed.
+            reviewedAt = json.optLong("reviewedAt", EventRow.NOT_KNOWN),
             // scored: a candidate accepted on a new screen starts clean, exactly as a step repaired
             // by hand does. Left in place, the bar measured on the old screen followed the step to
             // the new one, which is the one thing this repair is for.
