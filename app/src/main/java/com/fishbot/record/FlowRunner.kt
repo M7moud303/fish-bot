@@ -1119,15 +1119,25 @@ class FlowRunner(
             val rest = left?.let { " — أرجع لهم بعد ${waitWords(it)}" } ?: ""
             log("لسه متلعب من قريب: ${scan.cooling.joinToString(", ")}$rest")
         }
-        if (scan.missing.isNotEmpty()) log("مش موجود النهارده: ${scan.missing.joinToString(", ")}")
+        // An event the day says is unfinished is not "missing today": it is cut off in the middle, and the
+        // reason its entry picture is not on the screen is that the game is still sitting on its stage. Saying
+        // «مش موجود النهارده» there leaves him with silence about a row that is fine.
+        val cutOff = flow.events.filter { ev ->
+            ev.name in scan.missing && state.inProgressStep(ev.id) != null
+        }
+        val plainMissing = scan.missing.filter { name -> cutOff.none { it.name == name } }
+        if (cutOff.isNotEmpty()) {
+            log("مقطوع في نصه: ${cutOff.joinToString(", ") { it.name }} — افتح اللعبة وكمّل الخطوة")
+        }
+        if (plainMissing.isNotEmpty()) log("مش موجود النهارده: ${plainMissing.joinToString(", ")}")
         if (scan.nothingToTake) {
             phase = Phase.RESCAN
             // Said as what it is. The screen can hold nothing of his, or the only thing on it can be
             // an event this bot played minutes ago: the old line called both an empty screen.
-            status = if (scan.missing.isEmpty() && scan.cooling.isNotEmpty()) {
-                "لسه متلعب من قريب — هستنى"
-            } else {
-                "مفيش أحداث ظاهرة — بستنى"
+            status = when {
+                cutOff.isNotEmpty() -> "مقطوع في نصه — افتح اللعبة وكمّل"
+                scan.missing.isEmpty() && scan.cooling.isNotEmpty() -> "لسه متلعب من قريب — هستنى"
+                else -> "مفيش أحداث ظاهرة — بستنى"
             }
             log("مفيش حاجة ألعبها دلوقتي — هعمل سكان تاني بعد ${idleRescanMs / 1000} ثانية")
             return
@@ -1268,6 +1278,13 @@ class FlowRunner(
         phase = Phase.PLAY
         coverWanted = true
         status = "${ev.name} • بداية"
+        // An event the day says is unfinished resumes where it stopped; anything else starts at zero. The
+        // picture is still the arbiter - if that step is not on the screen, nothing is pressed - so a resume is
+        // exactly as safe as a play.
+        val resumeAt = state.inProgressStep(ev.id) ?: 0
+        stepIndex = resumeAt.coerceIn(0, ev.steps.lastIndex.coerceAtLeast(0))
+        state.markInProgress(ev.id, stepIndex)
+        if (resumeAt > 0) log("بكمل ${ev.name} من الخطوة ${stepIndex + 1}")
         log("ببدأ ${ev.name}")
         notePosition()
     }
@@ -1347,6 +1364,9 @@ class FlowRunner(
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
+            // Written the moment the index moves: this is the only place a run knows where it is, and an
+            // interruption after this line is exactly the case the next run has to pick up from.
+            state.markInProgress(event.id, stepIndex)
             notePosition()
         } else if (event.mustFinish && event.steps.lastOrNull()?.action == StepAction.TAP && !monitorOnly) {
             // A stage is not over because its last button was pressed: it is over when the game
@@ -1612,9 +1632,14 @@ class FlowRunner(
             current = directEvent
             phase = Phase.PLAY
             coverWanted = true
-            stepIndex = 0
+            // The same resume rule as a queued event: the day says where this event stopped, and a fresh one
+            // reads null and starts at zero.
+            val resumeAt = state.inProgressStep(directEvent.id) ?: 0
+            stepIndex = resumeAt.coerceIn(0, directEvent.steps.lastIndex.coerceAtLeast(0))
+            state.markInProgress(directEvent.id, stepIndex)
             stepStartedAt = 0L
             status = "${directEvent.name} • بداية"
+            if (resumeAt > 0) log("بكمل ${directEvent.name} من الخطوة ${stepIndex + 1}")
             log("ببدأ ${directEvent.name}")
         }
         // A popup is not a step, and a run that scans under one never sees what is behind it. This used

@@ -36,6 +36,31 @@ class FlowState(context: Context) {
     fun isDoneToday(eventId: String): Boolean = status(eventId) == DONE
 
     /**
+     * The event was started and has not finished: the step it is on, from zero.
+     *
+     * Without this the day held one word per event - pending, done, skipped - and the step index lived only
+     * in the runner. Every interruption (a failure at step 3, the ceiling, his own stop, the phone killing the
+     * app) then left the game on a stage screen with nothing written down, and the next run scanned for entry
+     * pictures that are not on it: the only recovery was his finger, and four timed-out replays bench a row
+     * whose path was fine.
+     */
+    fun markInProgress(eventId: String, step: Int) {
+        mark(eventId, "$IN_PROGRESS:$step")
+    }
+
+    /**
+     * The step an unfinished run stopped on, or null when the event is not in progress.
+     *
+     * Null for every event he has not started today, so the normal case reads exactly as it did: a fresh event
+     * starts at zero and nothing else changes.
+     */
+    fun inProgressStep(eventId: String): Int? {
+        val value = status(eventId)
+        if (!value.startsWith("$IN_PROGRESS:")) return null
+        return value.removePrefix("$IN_PROGRESS:").toIntOrNull()
+    }
+
+    /**
      * When the app last handed this event to a run today, wall clock, 0 when it has not.
      *
      * Kept here rather than on the event file because it is a fact about this bot's behaviour and
@@ -57,6 +82,9 @@ class FlowState(context: Context) {
 
     companion object {
         const val PENDING = "pending"
+
+        /** The word an unfinished event's day-value starts with: «in-progress:3». */
+        const val IN_PROGRESS = "in-progress"
         const val DONE = "done"
         const val SKIPPED = "skipped"
     }
