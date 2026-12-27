@@ -761,6 +761,56 @@ class FlowRunner(
     /** True once the run has asked whether its mode may be played unattended. */
     private var lossChecked = false
 
+    /** The app's own pictures for this run, built once and capped: the census's whole input. */
+    private var knownCache: List<Bitmap>? = null
+
+    /** How many known pictures one census may look for. Enough to recognise a screen, cheap enough to run once. */
+    private val knownCap = 30
+
+    /**
+     * Every picture the app knows on this run: the entries of the flow's events and the current event's steps.
+     *
+     * Built once, capped at [knownCap]: decoding is the expensive half and the census runs on the capture
+     * thread. This is the question the run never asked - «is this screen mine at all» - and it is the one that
+     * tells an ad or a level-up from a step that stopped matching.
+     */
+    private fun knownPictures(): List<Bitmap> {
+        knownCache?.let { return it }
+        val paths = LinkedHashSet<String>()
+        for (event in flow.events) {
+            event.entry?.takeIf { it.isNotBlank() }?.let { paths.add(it) }
+            for (step in event.steps) step.image?.takeIf { it.isNotBlank() }?.let { paths.add(it) }
+        }
+        current?.let { event ->
+            for (step in event.steps) step.image?.takeIf { it.isNotBlank() }?.let { paths.add(it) }
+        }
+        val out = ArrayList<Bitmap>()
+        for (path in paths) {
+            if (out.size >= knownCap) break
+            template(path)?.let { out.add(it) }
+        }
+        knownCache = out
+        return out
+    }
+
+    /** How many known pictures are on this frame, and the best score any of them reached. */
+    private fun census(screen: Bitmap): Pair<Int, Double> {
+        val look = TemplateMatcher.Screen(screen)
+        var hits = 0
+        var best = -1.0
+        for (picture in knownPictures()) {
+            val match = try {
+                find(look, picture, null, MatchThreshold.CENSUS)
+            } catch (e: Throwable) {
+                null
+            } ?: continue
+            if (match.score < MatchThreshold.CENSUS) continue
+            hits++
+            if (match.score > best) best = match.score
+        }
+        return hits to best
+    }
+
     /** A press whose declared effect is still being looked for. */
     private class PendingEffect(
         val eventId: String,
@@ -2180,6 +2230,29 @@ class FlowRunner(
                     event.id, step.id, screen, near, step.threshold,
                     step.pressX / scale, step.pressY / scale
                 )
+            }
+            // Before anything is blamed: is this screen the app's own at all? One census, one line, and a
+            // screen that holds none of the app's pictures is not a step failing - it is a screen nobody
+            // taught, and blaming the row for it benches a path that is fine.
+            val (censusHits, censusBest) = census(screen)
+            RunLedger.census(context, nowMs, event.id, step.id, censusHits, censusBest)
+            if (censusHits == 0 && !probeFailed) {
+                val words = if (treeUsable()) {
+                    com.fishbot.capture.TreeSnapshot.nodes.mapNotNull { it.text?.trim() }
+                        .filter { it.isNotEmpty() }.distinct().take(8)
+                } else {
+                    emptyList()
+                }
+                log(
+                    if (words.isEmpty()) {
+                        "شاشة مش معروفة — محفوظة كصورة: ${event.name} / ${step.id}"
+                    } else {
+                        "شاشة مش معروفة: ${words.joinToString(" · ")}"
+                    }
+                )
+                UnknownScreen.note(context, event.id, step.id, screen, words, nowMs)
+                abort(StopWhy.UNKNOWN_SCREEN)
+                return
             }
             // A step that cannot be matched with confidence ends the run and says which one it was.
             // Skipping or retrying for ever would mean acting on a screen nobody verified.

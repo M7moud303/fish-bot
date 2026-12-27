@@ -58,6 +58,14 @@ object MatchThreshold {
     const val SETTLE_SHARE = 0.02
 
     /**
+     * The floor a picture has to reach to count as "this screen is the game's own" in a census.
+     *
+     * Below it a placement is not the control at all - the same band the recut and the repair use - so a
+     * picture that scores above it is a screen the app recognises even when the step it wanted is missing.
+     */
+    const val CENSUS = 0.45
+
+    /**
      * How close two recognitions may be before the scan refuses to choose between them.
      *
      * The same band the recut and the repair use. Two entry pictures that score within five hundredths of

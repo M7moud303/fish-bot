@@ -253,6 +253,22 @@ object RunLedger {
      * line's zero-press events without opening anything else.
      */
     /**
+     * How much of the app's own picture was on the screen when a step timed out.
+     *
+     * One line per timeout, written before anything is blamed. Zero hits is the screen saying it is not the
+     * game's own, and that is a different fact from "the step was not there" - the first must never bench a row.
+     * `best` is the highest score any known picture reached, or - when none was measured.
+     */
+    fun censusLine(at: Long, event: String, step: String, hits: Int, best: Double): String {
+        val score = if (best.isNaN() || best < 0.0) "-" else String.format(Locale.US, "%.2f", best)
+        return "t=$at census=$hits best=$score event=${clean(event)} step=${clean(step)}"
+    }
+
+    /** Queues that line. */
+    fun census(context: Context, at: Long, event: String, step: String, hits: Int, best: Double): Boolean =
+        append(context, censusLine(at, event, step, hits, best))
+
+    /**
      * What a press did to the region its control sat in.
      *
      * One line per press, with the word this build could prove: «changed» when the region moved past

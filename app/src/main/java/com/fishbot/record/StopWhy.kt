@@ -79,6 +79,14 @@ enum class StopWhy(
      */
     STEP_SLOW("الخطوة بتظهر متأخرة", "سيب اللعبة تهدى — البوت وسّع وقتها", false),
     /**
+     * The screen holds none of the app's own pictures: it is not the game, or not the game's screen at all.
+     *
+     * An ad, a maintenance notice, a level-up, a shop page - the run asked "is my step here", got no, and used
+     * to blame the step. Three of those bench a row whose path was fine, and the frame that would have explained
+     * it was thrown away because the recut never accepts a crop from a screen that is not the game's own.
+     */
+    UNKNOWN_SCREEN("اللعبة على شاشة مش معروفة", "افتح اللعبة وشوف الشاشة دي", false),
+    /**
      * The step ran past a wait the app itself had grown for it.
      *
      * Three different faults used to share one sentence. A step that never appeared is the picture's
