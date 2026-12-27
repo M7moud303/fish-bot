@@ -107,6 +107,31 @@ class TeachTapTest {
     }
 
     @Test
+    fun aTeachThatRanPastTheLimitIsStillSavedWhenHeStops() {
+        // The session stopped taking frames and presses at the limit, and it also cleared `active`,
+        // so his stop was a no-op: stopAndSaveChecked returns when nothing is active, so the teach
+        // was thrown away - no steps, no draft, and the markers left on screen.
+        val recorder = EventRecorder
+        recorder.start()
+        val points = listOf(450f to 600f)
+        val framePoints = points.map { (x, y) -> (x / 3f) to (y / 3f) }
+        recorder.onFrame(markedFrame(1, framePoints), System.currentTimeMillis(), 3f)
+        Thread.sleep(4)
+        recorder.onTap(points[0].first, points[0].second)
+
+        val startedAt = EventRecorder::class.java.getDeclaredField("startedAt").apply { isAccessible = true }
+        startedAt.setLong(recorder, System.currentTimeMillis() - EventRecorder.MAX_MS - 1_000)
+
+        recorder.onFrame(markedFrame(2, framePoints), System.currentTimeMillis(), 3f)
+        assertTrue("the session is still stoppable", recorder.active)
+        val steps = recorder.stop()
+
+        assertTrue("his stop still saves the teach", steps.isNotEmpty())
+        assertTrue("and it says why it ended", recorder.autoStopped)
+        assertFalse("stopped now", recorder.active)
+    }
+
+    @Test
     fun aPressWithNoNewFrameSinceTheLastOneHasNoPicture() {
         // Frames arrive when the screen changes. Two presses with nothing in between share one
         // frame, and that frame may already carry the first press's effect: the second step keeps

@@ -204,7 +204,10 @@ object EventRecorder {
         if (!active) return
         frameScale = scale
         if (System.currentTimeMillis() - startedAt > MAX_MS) {
-            active = false
+            // The session stops taking frames and presses, but it stays stoppable: clearing active
+            // here made his stop a no-op - stopAndSaveChecked returns when nothing is active - so a
+            // teach that ran long was thrown away with no draft, no line and its markers still on
+            // screen. autoStopped is the flag that says why, and the stop that follows saves it.
             autoStopped = true
             return
         }
@@ -233,7 +236,7 @@ object EventRecorder {
 
     /** One press must never become two steps, whichever signal reported it first. */
     fun onTap(x: Float, y: Float) {
-        if (!active) return
+        if (!active || autoStopped) return
         val last = taps.lastOrNull()
         val now = System.currentTimeMillis()
         if (last != null && now - last.ts < DEDUPE_MS &&
