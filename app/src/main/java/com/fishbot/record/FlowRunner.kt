@@ -41,7 +41,12 @@ class FlowRunner(
      * Told about every attempt at a step, found or not: the score, the best score elsewhere, the
      * size that found it, the wait and what came of it. Nothing in the run reads the answer.
      */
-    private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String, frames: Int, how: String) -> Unit)? = null,
+    /**
+     * One attempt, as it happened. [colour] is the separation the ambiguity gate accepted a hit on, or
+     * -1 when the gate did not decide it - its own field rather than a suffix on [outcome], because a
+     * suffix does not survive a change of wording and this number is read, not parsed.
+     */
+    private val onAttempt: ((eventId: String, stepId: String, attempt: Int, match: Match?, threshold: Double, waitedMs: Long, outcome: String, frames: Int, how: String, colour: Double) -> Unit)? = null,
     /**
      * Told the frame a step failed on, with the best placement that was on it: where the control
      * probably is, what it scored, and the frame itself. It is handed over rather than kept because
@@ -49,6 +54,14 @@ class FlowRunner(
      * back. Nothing in a run may act on a picture nobody has seen.
      */
     private val onFailedStep: ((eventId: String, stepId: String, screen: Bitmap, near: Match, threshold: Double, pressX: Float, pressY: Float) -> Unit)? = null,
+    /**
+     * The outline found the step where its fills could not: a reskin, and a question for him.
+     *
+     * Called instead of a press, with the frame the shape was found on and where it was found, so the
+     * page can offer «الصورة دي شكلها اتغيرت. أحدّثها من الشاشة؟» and, if he says yes, replace the
+     * step's picture with the crop from that frame. Null in every caller that does not offer it.
+     */
+    private val onPictureChanged: ((eventId: String, stepId: String, screen: Bitmap, shape: Match) -> Unit)? = null,
     /**
      * Told the frame an event's run started on, once per event: the picture on its row.
      *
@@ -77,25 +90,53 @@ class FlowRunner(
     private var priorFx: Float = 0f,
     private var priorFy: Float = 0f,
     /**
+     * Where the step's picture was found when he taught it, set on every look.
+     *
+     * The prior above is a cost saving and only runs on a schedule; this one is not. It is what
+     * decides which control is his when the screen turns out to hold two that look the same, so it
+     * has to be there on the frame that finds the ambiguity, not one frame in five.
+     */
+    private var anchorFx: Float = 0f,
+    private var anchorFy: Float = 0f,
+    /**
      * The size the picture really is, for the matcher, or 0 when the step does not carry one. Same
      * reason as the two above for living in the constructor.
      */
     private var expectedScaleForLook: Float = 0f,
+    /**
+     * Whether this frame is worth trying every size at, or only the two that find a working step.
+     *
+     * Set per look from [SearchBudget] and read by the default search below. It is a field for the
+     * same reason the two above are: the search is a default argument and cannot read a member of an
+     * object that does not exist yet. A test that injects its own find never reads it.
+     */
+    private var fullSearchForLook: Boolean = true,
     /**
      * Where a template was found; injectable so tests can drive the tap branch for certain. The
      * mask is the step's own, and is what keeps a count or a timer from failing the step. The
      * default is the chain, which lives in the body so it can read the label and record the route.
      */
     private val find: (TemplateMatcher.Screen, Bitmap, Bitmap?, Double) -> Match? = { screen, template, mask, threshold ->
-        // The tolerant match tries the anchor and then its centre, so a badge that changed on a
-        // corner of what he pressed cannot lose the step.
-        TemplateMatcher.findTolerant(
-            screen, template, threshold, mask, priorFx, priorFy, expectedScaleForLook,
-            // A winner whose colour is wrong is no winner: the brightness score cannot tell a red
-            // item from a green one of the same brightness, and the tap that follows would land on
-            // the wrong one. The ticket guard is not on this path, on purpose: its asymmetry is the
-            // other way round, and a colour veto must never be able to clear a grey match.
-            colourMin = MatchThreshold.CHROMA
+        // The search itself lives in RunnerSearch so that the exact call a run makes - the colour
+        // floor, the anchor the ambiguity gate decides with, the step's expected size - can be
+        // driven by a test. Inlined here it could only be covered by building a runner, so nothing
+        // caught the runner ceasing to ask for the gate.
+        RunnerSearch.find(
+            screen = screen,
+            template = template,
+            mask = mask,
+            threshold = threshold,
+            priorFx = priorFx,
+            priorFy = priorFy,
+            expectedScale = expectedScaleForLook,
+            // Not a schedule: this is the position the ambiguity gate reads when two controls look
+            // the same, so it is passed on every look and used only when there are two.
+            anchorFx = anchorFx,
+            anchorFy = anchorFy,
+            // The guessed sizes are the expensive half of the search. The step's own size and the
+            // size the app knows are tried on every look, so this can only find a step later, never
+            // press the wrong one.
+            fullSearch = fullSearchForLook
         )
     }
 ) {
@@ -287,8 +328,35 @@ class FlowRunner(
     }
     private var lastScanAt = 0L
 
+    /**
+     * What the sweep in progress has already learned about each event, and whether one is in progress.
+     *
+     * Looking for one event's picture is a full walk of the frame - 10,899 placements and 8.5M samples,
+     * 9.5ms on my box, several times that on a phone - so a sweep of eight events on one frame was
+     * about 76ms of the thread that feeds frames, and it grew with every event he taught. The looks are
+     * spread over frames instead; the answers are kept here so a frame does not pay for the same look
+     * twice, and the cache belongs to one sweep and is dropped with it.
+     */
+    private val sweepSeen = HashMap<String, Boolean>()
+    /** Where each member's entry picture was found in this sweep: the numbers two members are compared on. */
+    private val sweepPlaces = HashMap<String, Match>()
+    private var sweeping = false
+
+    /** How many events one frame of a sweep may look for, and how long it may spend doing it. */
+    private val sweepPerFrame = 2
+    private val sweepGuardMs = 60L
+
     /** The capture bitmap is smaller than the screen, so taps are scaled back to real pixels. */
     var screenScale: Float = 1f
+
+    /**
+     * Whether the run is waiting for the step it is on, and for how long.
+     *
+     * The one thing this class knows that nothing upstream of it does: a picture that is not on the
+     * screen yet. Read-only from outside - the runner is the only thing that can say a wait began or
+     * ended - so a capture path can consult it without being able to lie with it.
+     */
+    val stepWait = StepWait()
 
     /** Short line for the status area: what the bot is doing right now. */
     @Volatile
@@ -651,6 +719,10 @@ class FlowRunner(
         if (phase != Phase.SUSPENDED) {
             phaseBeforeSuspend = phase
             phase = Phase.SUSPENDED
+            // A sweep is about one screen. The game going away ends it, so a look taken before the
+            // suspension is never carried into the screen that comes back.
+            sweepSeen.clear()
+            sweeping = false
             suspendStartedAt = nowMs
             status = "مستني اللعبة ترجع"
             log("مستني اللعبة ترجع")
@@ -721,6 +793,29 @@ class FlowRunner(
     /** How many times each step has failed, across runs of this process: ten is a defect, not data. */
     private val stepFails = HashMap<String, Int>()
 
+    /**
+     * Steps whose recorded size has already found them, in this process.
+     *
+     * A step whose picture was cut at a known size is found at that size; once it has been, the five
+     * guesses for another phone's size are dead weight on every look, and they were most of what a
+     * search cost. Only a hit at the recorded size puts a step in here - a hit from a guess does not,
+     * because that is exactly the case where the recorded size is wrong and the guesses are what is
+     * working.
+     */
+    private val sizeFound = HashSet<String>()
+
+    /**
+     * How many looks a step with a recorded size has missed, in this process.
+     *
+     * A recorded size that stops finding its step is a fact worth a number: the step falls to the
+     * repair path either way, but a picture that keeps missing must be visible as one that keeps
+     * missing, not as a step that quietly stops being mentioned.
+     */
+    private val sizeMisses = HashMap<String, Int>()
+
+    /** How many looks [stepId] has missed with a recorded size, for a page or a ledger to read. */
+    fun sizeMissesOf(stepId: String): Int = sizeMisses[stepId] ?: 0
+
     /** The best score this visit to the current step got, -1.0 when it was never scored. */
     private var visitBest = -1.0
 
@@ -747,6 +842,9 @@ class FlowRunner(
      * straight back into the event it just finished.
      */
     private val COOLDOWN_MS = HoldPolicy.AFTER_DONE_MS
+
+    /** How many misses with a recorded size before the log says so out loud. */
+    private val SIZE_MISSES_BEFORE_SAID = 3
 
     /**
      * Steps this run walked past because their picture was not there.
@@ -987,6 +1085,7 @@ class FlowRunner(
 
     private fun abort(reason: String, blamesTheEvent: Boolean = true) {
         if (aborted) return
+        stepWait.end()
         // The note is written here, once, and the stop is a separate call: an event that fails and a
         // run that stops must never both count the same failure.
         if (blamesTheEvent) {
@@ -1000,6 +1099,8 @@ class FlowRunner(
     /** The stop itself: the gate closes, the status says why, and the caller's stop runs. */
     private fun stopNow(reason: String) {
         if (aborted) return
+        // Nothing is being waited for once the run is over.
+        stepWait.end()
         aborted = true
         isAborted = true
         TapGate.close(reason)
@@ -1107,55 +1208,108 @@ class FlowRunner(
     }
 
     private fun discover(screen: Bitmap, now: Long) {
-        lastScanAt = now
-        // The scan's answer is a pure function of the frame and the taught pictures, so an unchanged
-        // screen does not need to be searched again: the frames are compared on the same 24x48 sample the
-        // dead-tap check uses, and a screen whose worst cell has not moved beyond the noise floor is
-        // skipped. This is the one periodic cost he pays for every fifteen seconds of doing nothing, and
-        // it is between one and four seconds of work on a weak phone when it does run.
-        val sample = try {
-            ScreenDiff.sampleFrame(screen)
-        } catch (e: Throwable) {
-            null
-        }
-        if (sample != null) {
-            val floor = com.fishbot.capture.NoiseFloor.threshold()
-            val needed = ScreenDiff.scanNeeded(lastScanSample, sample, floor)
-            lastScanSample = sample
-            if (!needed) {
-                phase = Phase.RESCAN
-                log("الشاشة زي ما هي — مش بعمل سكان تاني")
-                return
+        if (!sweeping) {
+            // The scan's answer is a pure function of the frame and the taught pictures, so an unchanged
+            // screen does not need to be searched again: the frames are compared on the same 24x48 sample the
+            // dead-tap check uses, and a screen whose worst cell has not moved beyond the noise floor is
+            // skipped. This is the one periodic cost he pays for every fifteen seconds of doing nothing, and
+            // it is between one and four seconds of work on a weak phone when it does run.
+            val sample = try {
+                ScreenDiff.sampleFrame(screen)
+            } catch (e: Throwable) {
+                null
             }
+            if (sample != null) {
+                val floor = com.fishbot.capture.NoiseFloor.threshold()
+                val needed = ScreenDiff.scanNeeded(lastScanSample, sample, floor)
+                lastScanSample = sample
+                if (!needed) {
+                    phase = Phase.RESCAN
+                    log("الشاشة زي ما هي — مش بعمل سكان تاني")
+                    return
+                }
+            }
+            // A sweep can span frames. Looking for one event's picture is a full walk of the frame, so
+            // sweeping every event on one frame was a stall that grew with every event he taught - on the
+            // thread that feeds frames, which is why the reader drops looks and the fps counter collapses
+            // exactly while the bot is looking for work. A frame looks at a few events and answers the rest
+            // from what the sweep already learned; only the frame that finishes the sweep decides.
+            sweepSeen.clear()
+            sweepPlaces.clear()
+            sweeping = true
         }
-        // One screen object for the whole scan: every event's entry picture is looked for on the
-        // same frame, and this is what makes that one read of the frame instead of one per event.
+        // One screen object for the whole sweep: every event's entry picture is looked for on the
+        // same frame it was read from, and this is what makes that one read of the frame per event
+        // instead of one per look.
         val look = TemplateMatcher.Screen(screen)
-        val scanStartedAt = System.nanoTime()
-        // Where each queued member's entry picture was found, so the members can be compared with each other
-        // before the head of the list is played.
-        val seen = HashMap<String, Match>()
+        val beganAt = System.nanoTime()
+        var looked = 0
         val scan = eventQueue.scan(
-            present = { member -> onScreen(look, member)?.also { seen[member.id] = it } != null },
+            present = { member ->
+                val known = sweepSeen[member.id]
+                when {
+                    // Already answered in this sweep: no second walk of the same frame.
+                    known != null -> known
+                    // Out of budget for this frame: the sweep carries on next frame, and this member
+                    // is left unanswered rather than called missing.
+                    looked >= sweepPerFrame ||
+                        (System.nanoTime() - beganAt) / 1_000_000L >= sweepGuardMs -> null
+                    else -> {
+                        looked++
+                        val there = onScreen(look, member)
+                        when {
+                            // Found: kept with its placement, because two members recognised on one
+                            // frame are compared with each other before either is played.
+                            there != null -> {
+                                sweepSeen[member.id] = true
+                                sweepPlaces[member.id] = there
+                                true
+                            }
+                            // A refusal for two twins is not an answer: the member stays unanswered so
+                            // the sweep asks again next frame instead of caching a "no" it cannot know.
+                            RunnerSearch.refusedAsAmbiguous() -> null
+                            else -> {
+                                sweepSeen[member.id] = false
+                                false
+                            }
+                        }
+                    }
+                }
+            },
             // The app's own pacing, never the game's counter: an event the screen shows is offered,
             // and the only thing that can hold one back is that this bot walked into it a few
             // minutes ago. A named event is his pick, and the queue never holds that back.
-            //
-            // One number for the whole run today, and it is the hold a clean run gets. The per-event answer
-            // is HoldPolicy.holdMs(status): a finished event waits, a failed one does not, because the
-            // failure count is what handles a broken row. When the queue can take a hold per member, this
-            // argument becomes `hold = { member -> HoldPolicy.holdMs(state.status(member.id)) }` and nothing
-            // else in the run changes.
-            now = now,
-            skipIfPlayedWithin = COOLDOWN_MS
+            // Wall clock, not the frame clock: the stamp it is compared against is the app's own
+            // record of when it last played an event, and that has to survive a restart, so it is
+            // written with System.currentTimeMillis(). Handed the frame clock here, the difference
+            // came out as minus a year and a half, which read as "played a moment ago" for ever.
+            now = System.currentTimeMillis(),
+            skipIfPlayedWithin = COOLDOWN_MS,
+            // A run that failed is not held back at all. The cooldown exists so the bot does not walk
+            // straight back into something it has just done well; an event that failed did not do
+            // well, and making it wait half an hour is how a broken step got to look like an event
+            // that was never offered. The queue does not know any of this - the answer comes from the
+            // record of how the last run of that event went.
+            holdFor = { member ->
+                if (EventStore.consecutiveFailures(context, member.id) > 0) 0L else COOLDOWN_MS
+            }
         )
-        // Written down so the next round measures the scan instead of guessing at it: this is the one
-        // periodic cost on the capture thread.
-        log("سكان: ${(System.nanoTime() - scanStartedAt) / 1_000_000} ms")
+        if (!scan.complete) {
+            // Not a decision. Said on the page so a sweep that is taking a while reads as work, not
+            // as a run that has stopped: nothing here is logged, because a line per frame would bury
+            // the log the rest of the app writes.
+            status = "بدور على الأحداث (${sweepSeen.size}/${eventQueue.size})"
+            return
+        }
+        // The sweep is finished: this is the one frame that decides, exactly as it always did.
+        sweeping = false
+        // The rescan timer is anchored to the frame the sweep finished on, not the one it started on:
+        // a sweep that took four frames would otherwise have its next one due one frame earlier.
+        lastScanAt = now
         // Two recognitions the matcher could not tell apart are neither of them played. Choosing the first in
         // list order is the coin flip this refuses, and the guard that would catch the wrong choice fires
         // after the tap, inside the wrong event.
-        tieOf(scan.queue, seen)?.let { (a, b) ->
+        tieOf(scan.queue, sweepPlaces)?.let { (a, b) ->
             if (a == b) {
                 log("«$a» بيتعرف من حاجتين على نفس الشاشة — مش هختار")
             } else {
@@ -1233,13 +1387,17 @@ class FlowRunner(
         }
     }
 
-    /** Is this event's own picture on the screen right now? */
     /**
      * Where this member's entry picture is on the frame, or null when it is not there.
      *
      * The placement rather than a boolean: two members recognised on one frame have to be compared with each
      * other before either is played, and a yes/no answer throws away the only numbers that can say whether
      * the matcher was telling them apart at all.
+     *
+     * Null also covers the engine's refusal: a picture found twice with nothing to choose between the two
+     * placements is not "not here". A caller that has to tell the two apart asks RunnerSearch
+     * .refusedAsAmbiguous() straight after a null - the sweep leaves that member unanswered and asks again
+     * on the next frame rather than caching a "no" it cannot know.
      */
     private fun onScreen(screen: TemplateMatcher.Screen, member: QueueMember): Match? {
         val entry = member.entry ?: return null
@@ -1272,6 +1430,9 @@ class FlowRunner(
     }
 
     private fun nextEvent() {
+        // A different event is a different wait: carrying the old one over would say the next event's
+        // first step had already been missing for however long the last one took.
+        stepWait.end()
         // The budget is checked here, between two events, and never inside one: a run that stopped in the
         // middle of a step leaves a stage half-played, and the game holds that stage and refuses the next
         // entry. This is the checkpoint the whole rule is about.
@@ -1328,7 +1489,10 @@ class FlowRunner(
                 return
             }
             phase = Phase.RESCAN
-            lastScanAt = System.currentTimeMillis()
+            // The frame clock, which is what the rescan timer measures against: onFrame is handed
+            // SystemClock.elapsedRealtime(). This used to stamp the wall clock here, so the
+            // comparison at the rescan was always negative and the sweep never came back.
+            lastScanAt = lastFrameMs
             status = "خلصت اللي موجود — بعمل سكان"
             log("خلصت الأحداث الموجودة — بستنى سكان جديد")
             return
@@ -1359,6 +1523,7 @@ class FlowRunner(
     }
 
     private fun finishEvent(event: FlowEvent) {
+        stepWait.end()
         // The event got through: whatever failed before it, the run is not on a failing screen.
         eventFailures = 0
         // Written before the success branch decides anything: a line that ended with no press is the one
@@ -1388,11 +1553,21 @@ class FlowRunner(
             // clean. It is not a failure either - nothing was wrong with the row - so no streak is
             // touched and no review reason is written.
             state.mark(event.id, FlowState.DONE)
+            // Played, and counted as one: the event got through the run, which is the only thing this
+            // number claims. It is the app's own record of what it did - not the game's counter, which
+            // renews and gives more than one - and the day it lands in is the day of the run, because
+            // PlayBudget keys it by day.
+            PlayBudget.addEvent(context)
             log("خلص ${event.name} — بس عدّى $skippedSteps خطوة")
             status = "خلص — عدّى $skippedSteps خطوة"
         } else {
             state.mark(event.id, FlowState.DONE)
             EventStore.noteSuccess(context, event.id)
+            // One more event played today, for the account that is active now. Counted here, where
+            // the event actually got through, and not on the frames that keep a run going: a farm
+            // that repeats the same event five times played five, and a monitor run that touched
+            // nothing played none.
+            PlayBudget.addEvent(context)
             log("خلص ${event.name} ✅")
         }
         if (directEvent != null) {
@@ -1416,6 +1591,7 @@ class FlowRunner(
     }
 
     private fun advanceStep() {
+        stepWait.end()
         val event = current ?: return
         // The step is being left, so this is where its visit is written: one call, not one per frame.
         step()?.let { leaving -> saveRecord(event, leaving) }
@@ -1754,10 +1930,15 @@ class FlowRunner(
         val event = current ?: run { phase = Phase.DISCOVER; return }
         // Before the step that follows a tapped row: that row must be gone, or it never got selected.
         if (awaitingSelection) {
+            // Read straight after the look that produced it: the matcher's refusal is one fact about
+            // the last search, so asking it later would answer about some other look on this frame.
+            var refusedToTell = false
             val stillThere = event.confirmGoneAfter?.let { index ->
                 event.steps.getOrNull(index)?.image?.let { path ->
                     template(path)?.let { reference ->
-                        find(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.STEP) != null
+                        val look = find(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.STEP)
+                        refusedToTell = look == null && RunnerSearch.refusedAsAmbiguous()
+                        look != null
                     }
                 }
             }
@@ -1765,10 +1946,16 @@ class FlowRunner(
                 abort(StopWhy.WRONG_SELECTION)
                 return
             }
+            // Two twins and the gate refused to say which is his: "cannot tell" is not "gone". The
+            // check stays armed and is asked again next frame, until the step's own clock runs out -
+            // a run that stops here would be the app blaming a selection it never saw.
+            if (refusedToTell) return
             awaitingSelection = false
         }
         // The dismissal itself runs before the phase dispatch now: see above, where a popup on the
-        // screen during DISCOVER is the difference between closing it and waiting ten minutes.
+        // screen during DISCOVER is the difference between closing it and waiting ten minutes. The
+        // engine's notice check - a dialog asking him to prove himself - lives there too, outside the
+        // dismissal budget, so it is asked even when the budget is spent.
         var step = step() ?: run { finishEvent(event); return }
         // A step recovered from a cut-off teach has no picture: it cannot be matched, so the run
         // passes over it rather than counting it as a failure and benching the row.
@@ -1816,9 +2003,29 @@ class FlowRunner(
         // The prior is the first look of a step and every fifth look after it: the looks in between
         // search the whole screen, so a layout that really moved still gets today's search, and a
         // step that is waiting costs about a fifth of what it did.
-        val priorOn = step.matchX > 0f && step.matchY > 0f && (stepFrames == 1 || stepFrames % 5 == 0)
+        // The prior is passed on every look, not on one look in five. It used to be throttled on the
+        // reasoning that the looks in between must search the whole screen so a layout that really
+        // moved still gets today's search - but that is already how findTolerant works: the cheap look
+        // near the prior runs first and the full search runs on the same frame when it misses. So the
+        // throttle never protected recall; it only made four frames in five pay for a full walk of a
+        // screen where the step had not moved. Measured on the runner's own call: a step that is where
+        // it was taught costs 664 placements with the prior and 12,632 without, and a frame where the
+        // step is absent costs the same full walk it always did plus those 664.
+        val priorOn = step.matchX > 0f && step.matchY > 0f
+        // The same shape for the size guesses: the first look of a step, every fourth after it, and
+        // every look once half the step's time is gone. The count is the step's own and it resets
+        // when the step changes or a press is made, so a cheap frame never outlives the step it was
+        // decided on.
+        // A step whose recorded size has found it in this process is not guessed at again; every
+        // other step keeps the ordinary budget, so a wrong recorded size still gets the guesses and
+        // still does not pay for seven sizes on every frame while it waits.
+        fullSearchForLook = SizeChoice.fullSearch(
+            step.id in sizeFound, stepFrames, StepClock.elapsed(nowMs, stepStartedAt), step.timeoutMs
+        )
         priorFx = if (priorOn) step.matchX else 0f
         priorFy = if (priorOn) step.matchY else 0f
+        anchorFx = step.matchX
+        anchorFy = step.matchY
         // The size the picture really is, when the step knows the frame it was cut from. Guessing it
         // from the matcher's list of six is how a phone change broke a step that was taught on
         // another resolution and got the event blamed for it.
@@ -1830,11 +2037,31 @@ class FlowRunner(
         val threshold =
             if (stepIndex == 0) step.threshold
             else AdaptiveThreshold.effective(step.threshold, recordFor(event, step))
+        val recordedScale = expectedScaleForLook
         val match = look(TemplateMatcher.Screen(screen), reference, mask, threshold)
+        // A frame with the step on it ends the wait; a frame without it starts one, and a wait that
+        // is already running keeps its first timestamp so the length means something.
+        if (match == null) stepWait.begin(nowMs) else stepWait.end()
+        // Whether the recorded size itself found it, or something else did. A hit from a guess is
+        // not evidence that the recorded size works - it is evidence that it does not.
+        if (match != null && SizeChoice.foundAtRecorded(recordedScale, match.templateScale)) {
+            sizeFound.add(step.id)
+            sizeMisses.remove(step.id)
+        } else if (match == null && recordedScale > 0f) {
+            val misses = (sizeMisses[step.id] ?: 0) + 1
+            sizeMisses[step.id] = misses
+            // Said once, at the point where it stops looking like a slow frame and starts looking
+            // like a picture that is not there any more.
+            if (misses == SIZE_MISSES_BEFORE_SAID) {
+                log("${step.id}: المقاس المسجّل مش لاقيها ($misses مرات) — بجرّب المقاسات التانية")
+            }
+        }
         // Cleared straight away: the timeout probe below asks what the best placement on the whole
         // screen scored, and a prior or a size left set would answer about one look.
         priorFx = 0f
         priorFy = 0f
+        anchorFx = 0f
+        anchorFy = 0f
         expectedScaleForLook = 0f
         if (match != null) {
             // Watched before anything acts on it: the hit is the evidence the step's own threshold is
@@ -1945,7 +2172,15 @@ class FlowRunner(
                     // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
                     // tree did. A flow that only ever reads "scaled" is one that will miss at another
                     // resolution, and now the log says so instead of it being a coin flip.
-                    if (lastRoute.isEmpty()) "found" else "found:$lastRoute",
+                    // A winner the gate let through on colour alone carries the separation it was
+                    // accepted on: without it the only trace of a pair let through wrongly is a wrong
+                    // press later, with nothing behind it.
+                    if (lastRoute.isEmpty()) {
+                        val separation = TemplateMatcher.lastColourSeparation
+                        if (separation >= 0.0) "found:colour${"%.0f".format(separation)}" else "found"
+                    } else {
+                        "found:$lastRoute"
+                    },
                     stepFrames, howOf(step)
                 )
             }
@@ -2090,7 +2325,7 @@ class FlowRunner(
                                 atTap -> "tap-changed-where-tapped"
                                 else -> "tap-changed-elsewhere"
                             },
-                            stepFrames, howOf(step)
+                            stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                         )
                         if (!step.repeat) pressJudged = true
                         val outcome = pressOutcome(diff, atTap)
@@ -2250,38 +2485,61 @@ class FlowRunner(
                     step.pressX / scale, step.pressY / scale
                 )
             }
-            // Before anything is blamed: is this screen the app's own at all? One census, one line, and a
-            // screen that holds none of the app's pictures is not a step failing - it is a screen nobody
-            // taught, and blaming the row for it benches a path that is fine.
-            val found = census(screen)
-            RunLedger.census(context, nowMs, event.id, step.id, found.hits, found.best, found.seen)
-            if (found.hits > 0 && found.seen.isNotBlank()) {
-                // The screen is one the app knows: say which, so the log answers "where was the bot" and not only
-                // "what was missing". This is the line a report reader needs to tell a reskin from a wrong screen.
-                log(
-                    "الشاشة دي عليها «${found.seen}» " +
-                        "(${String.format(java.util.Locale.US, "%.2f", found.best)}) — " +
-                        "مش عليها ${step.id}"
+            // The outline found it where the fills could not: that is a reskin, not a broken step,
+            // and the run stops with a question instead of a verdict. Nothing is pressed - a shape is
+            // shared by more than one control - and nothing is written against the event.
+            // Asked once, here, and not on every frame: the shape search is a full walk of the edge
+            // image, and a step that is merely slow must not pay for it sixty times.
+            val shape = if (reference != null) {
+                TemplateMatcher.findEdges(
+                    TemplateMatcher.Screen(screen), reference, MatchThreshold.EDGE, expectedScaleForLook
                 )
+            } else {
+                null
             }
-            if (found.hits == 0 && !probeFailed) {
-                val words = if (treeUsable()) {
-                    com.fishbot.capture.TreeSnapshot.nodes.mapNotNull { it.text?.trim() }
-                        .filter { it.isNotEmpty() }.distinct().take(8)
-                } else {
-                    emptyList()
+            if (shape != null) {
+                status = "${event.name} • ${step.id} — الصورة دي شكلها اتغيرت"
+                log("${step.id}: المطابقة بالشكل بس (${"%.3f".format(shape.score)}) — مش هدوس، هستأذن")
+                onPictureChanged?.invoke(event.id, step.id, screen, shape)
+                abort(StopWhy.PICTURE_CHANGED)
+            }
+            // Only if the shape route did not already stop the run: a reskin is a question about this step,
+            // and an unknown screen is a statement about the whole screen - the question has to be asked
+            // first, or the census answers it for him with a dead end.
+            if (!aborted) {
+                // Before anything is blamed: is this screen the app's own at all? One census, one line, and a
+                // screen that holds none of the app's pictures is not a step failing - it is a screen nobody
+                // taught, and blaming the row for it benches a path that is fine.
+                val found = census(screen)
+                RunLedger.census(context, nowMs, event.id, step.id, found.hits, found.best, found.seen)
+                if (found.hits > 0 && found.seen.isNotBlank()) {
+                    // The screen is one the app knows: say which, so the log answers "where was the bot" and not only
+                    // "what was missing". This is the line a report reader needs to tell a reskin from a wrong screen.
+                    log(
+                        "الشاشة دي عليها «${found.seen}» " +
+                            "(${String.format(java.util.Locale.US, "%.2f", found.best)}) — " +
+                            "مش عليها ${step.id}"
+                    )
                 }
-                log(
-                    if (words.isEmpty()) {
-                        "شاشة مش معروفة — محفوظة كصورة: ${event.name} / ${step.id}"
+                if (found.hits == 0 && !probeFailed) {
+                    val words = if (treeUsable()) {
+                        com.fishbot.capture.TreeSnapshot.nodes.mapNotNull { it.text?.trim() }
+                            .filter { it.isNotEmpty() }.distinct().take(8)
                     } else {
-                        "شاشة مش معروفة: ${words.joinToString(" · ")}"
+                        emptyList()
                     }
-                )
-                UnknownScreen.note(context, event.id, step.id, screen, words, nowMs)
-                abort(StopWhy.UNKNOWN_SCREEN)
-                return
+                    log(
+                        if (words.isEmpty()) {
+                            "شاشة مش معروفة — محفوظة كصورة: ${event.name} / ${step.id}"
+                        } else {
+                            "شاشة مش معروفة: ${words.joinToString(" · ")}"
+                        }
+                    )
+                    UnknownScreen.note(context, event.id, step.id, screen, words, nowMs)
+                    abort(StopWhy.UNKNOWN_SCREEN)
+                }
             }
+            return
             // A step that cannot be matched with confidence ends the run and says which one it was.
             // Skipping or retrying for ever would mean acting on a screen nobody verified.
             when (step.fallback) {
@@ -2297,9 +2555,13 @@ class FlowRunner(
                             // Late is not the picture being absent: the step is known to take this long,
                             // and its budget ran out while it was still on its way.
                             lateTimeout -> "late"
+                            // The picture is on the screen more than once and nothing says which one
+                            // is his. A refusal, not a miss: it must never raise a threshold or
+                            // bench a row, so the ledger can count it with the unscored.
+                            TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL -> "rejected:ambiguous"
                             else -> "timeout"
                         },
-                        stepFrames, howOf(step)
+                        stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                     )
                     // Ten failures on one step of one event is not missing experience: with the record
                     // this step now keeps, a step still failing after ten rounds is a defect in the
@@ -2325,6 +2587,24 @@ class FlowRunner(
                     // art moved a little or the screen is somewhere else entirely. The number was
                     // already computed for the probe; it just was not written down.
                     val best = near?.score?.toString()?.take(4) ?: "—"
+                    // The gate refused because the screen holds two of this picture, and the probe
+                    // above is refused for the same reason - so "no score" here means "two of them",
+                    // not "nothing". Said in the same sentence he already reads, not left for the
+                    // ledger: a refusal that only exists in a field is a refusal he cannot act on.
+                    if (TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL) {
+                        log("${step.id}: فيه نسختين من الصورة على الشاشة — مش عارف أنهي واحدة هي — مش هدوس")
+                        status = "${event.name} • ${step.id} (الصورة مكررة · مش عارف أنهي واحدة)"
+                        stepRetries++
+                        if (stepRetries > MAX_STEP_RETRIES) {
+                            // Its own verdict, because it is its own fault: the picture is there twice
+                            // and the app cannot tell which one is his. The line above says it too.
+                            failEvent(StopWhy.AMBIGUOUS)
+                            return
+                        }
+                        stepStartedAt = nowMs
+                        stepFrames = 0
+                        return
+                    }
                     log("مش لاقي ${step.id} (أحسن $best) — محاولة ${stepRetries + 1}")
                     // And on the page, not only in the file. A stop that is only in log.txt is the
                     // defect that was fixed on the page hours ago; this is the same door, and the
@@ -2347,7 +2627,7 @@ class FlowRunner(
                     // nor a miss, and the ledger has to be able to say which steps a run skipped.
                     onAttempt?.invoke(
                         event.id, step.id, stepRetries + 1, null, step.threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt), "skipped", stepFrames, howOf(step)
+                        StepClock.elapsed(nowMs, stepStartedAt), "skipped", stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
                     )
                     log("عدّيت ${step.id} — مش موجودة")
                     status = "${event.name} • عدّيت الخطوة ${StopWhy.stepNumber(stepIndex)}"

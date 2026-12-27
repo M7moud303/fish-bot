@@ -111,6 +111,25 @@ enum class StopWhy(
     SAFETY_CEILING("وصلت سقف الأمان", "زوّد السقف من صفحة الوضع لو عايز أكتر", false),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),
+    /**
+     * The game is asking him something: prove it is him, or agree to something that costs money.
+     *
+     * The run stops instead of answering. A bot that taps through an account challenge and carries
+     * on farming is the one behaviour that reads as contempt, and the words are the only thing that
+     * tells the two apart - «وصلت 50 جوهرة» and «لاحظنا نشاط غير طبيعي» are the same small «تم».
+     * Not the event's fault, so the row is not benched for it.
+     */
+    NOTICE("اللعبة طلبت حاجة", "مش هدوس، شوف الشاشة", false),
+    /**
+     * The step's picture is on the screen more than once, and nothing tells the two apart.
+     *
+     * A screen that looks like the step but is not it, and a screen holding two copies of it, are
+     * different faults, and he reads the words rather than the enum: this one says there are two of
+     * them, so he knows what to do about it. Nothing was pressed - a coin flip between two identical
+     * controls is a tap on the wrong thing, which costs more than a stop. Not the event's fault: the
+     * app could not tell them apart.
+     */
+    AMBIGUOUS("الصورة دي موجودة مرتين على الشاشة", "افتح الحدث وعلّم الخطوة على حاجة مش مكررة", false),
     WORLD_GONE("اللعبة مش قدامي", "افتح اللعبة وشغّل تاني", false),
     /**
      * The screen changed somewhere other than the press, and something was on top of the game.
@@ -149,7 +168,17 @@ enum class StopWhy(
     APP_CAUSED("وقف من التطبيق", "افتح السجل وابعت آخر سطر", false),
     NEEDS_GUILD("المود ده محتاج جيلد", "افتحه من الجيلد لو عايز — البوت مش بيدخل مود جيلد لوحده", false),
     NEEDS_PARTY("المود ده محتاج فريق", "ادخل مع فريقك لو عايز — البوت مش بيدخل مود فريق لوحده", false),
-    OUT_OF_WINDOW("المود مقفول دلوقتي", "استنى معاده، أو افتحه بإيدك", false);
+    OUT_OF_WINDOW("المود مقفول دلوقتي", "استنى معاده، أو افتحه بإيدك", false),
+    MANUAL_ONLY(
+        "المود ده بتشغّله بإيدك",
+        "افتحه من قائمته وشغّله — البوت مش بيدخله لوحده",
+        false
+    ),
+    PICTURE_CHANGED(
+        "الصورة دي شكلها اتغيرت",
+        "أحدّثها من الشاشة لو الشكل اللي لقيتُه هو الصح — مش هدوس على الشكل لوحده",
+        false
+    );
 
     /** The whole line: what happened, then what to do about it. */
     fun line(): String = "$cause — $next"

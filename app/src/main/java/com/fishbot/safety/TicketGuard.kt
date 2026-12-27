@@ -277,8 +277,22 @@ object TicketGuard {
             val insideX = px >= found.x - pad && px <= found.x + found.width + pad
             val insideY = py >= found.y - pad && py <= found.y + found.height + pad
             if (insideX && insideY) {
+                // Brightness found the picture under the press. Colour decides whether it is the same
+                // button: a different hue of the same shape is not, and refusing it cost him a tap
+                // every time. Where the colour cannot be read, the refusal stands - a false refusal
+                // costs one tap, a false pass presses a button he never marked.
+                val distance = TemplateMatcher.colourDistance(screen, picture, found)
+                if (!TicketRule.sameColour(distance)) {
+                    refusal = "a picture matched under the press in another colour " +
+                        "(distance ${String.format(java.util.Locale.US, "%.1f", distance)})"
+                    // Said, not only logged: this is the refusal he will meet most often, and one he
+                    // cannot explain reads as the app being broken. It ignores the chatter switch.
+                    com.fishbot.ui.Say.refuse(context, TicketRule.REFUSAL_COLOUR)
+                    continue
+                }
                 refusal = "the button was found under the press ($how match, score " +
-                    "${String.format(java.util.Locale.US, "%.2f", found.score)}, size ${found.templateScale})"
+                    "${String.format(java.util.Locale.US, "%.2f", found.score)}, size ${found.templateScale}, " +
+                    "colour distance ${String.format(java.util.Locale.US, "%.1f", distance)})"
                 return TicketRule.Look.BUTTON
             }
         }

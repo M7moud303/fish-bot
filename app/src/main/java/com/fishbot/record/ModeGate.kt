@@ -26,6 +26,27 @@ object ModeGate {
     const val PARTY = "party"
 
     /**
+     * What a mode's cadence says. [AUTO] is a mode that refills and can be taken whenever it is on
+     * screen; [MANUAL] is one the autopilot never takes, however available it looks.
+     *
+     * The reason this exists at all: the autopilot's only rule was presence on screen, and one mode is
+     * always present because it has no counter. A mode that never runs out became the mode the bot ran
+     * hardest - the exact opposite of what it is for. A cadence says "this one is his to start" without
+     * touching what the mode is or whether he may teach it.
+     */
+    const val AUTO = "auto"
+    const val MANUAL = "manual"
+
+    /**
+     * What a mode can cost him. [LOSS] is a mode where a failed attempt is a real loss - a raid that
+     * fails is a shield on the victim and a badge he may not get back - so a run that is going wrong
+     * there should stop rather than retry. Nothing here acts on it yet: the runner's half is a
+     * separate change, and the badge claim behind it is unverified, so nothing may depend on its exact
+     * value.
+     */
+    const val LOSS = "loss"
+
+    /**
      * Why the autopilot will not take this mode, or null when it will.
      *
      * [party] is the mode's own word, and blank means solo: the catalogue only marks the modes that
@@ -33,16 +54,23 @@ object ModeGate {
      * word is read as needing people rather than as solo - a wrong guess in that direction costs him
      * a mode he can start himself, and the other direction costs his guild a run.
      */
-    fun refuses(party: String, windowOpen: Boolean): StopWhy? {
+    fun refuses(party: String, windowOpen: Boolean, cadence: String = AUTO): StopWhy? {
         val p = party.trim().lowercase()
         if (p.isNotEmpty() && p != SOLO) {
             return if (p == GUILD) StopWhy.NEEDS_GUILD else StopWhy.NEEDS_PARTY
         }
+        // His to start. A mode with no counter is available every hour of the day, which is exactly
+        // why "it is on screen" is not a reason for the autopilot to take it.
+        if (cadence.trim().lowercase() == MANUAL) return StopWhy.MANUAL_ONLY
         return if (windowOpen) null else StopWhy.OUT_OF_WINDOW
     }
 
+    /** True when a failed attempt in this mode is a loss rather than a wasted try. */
+    fun lossBearing(risk: String): Boolean = risk.trim().lowercase() == LOSS
+
     /** True when the autopilot may take the mode on its own. */
-    fun takesItOnItsOwn(party: String, windowOpen: Boolean): Boolean = refuses(party, windowOpen) == null
+    fun takesItOnItsOwn(party: String, windowOpen: Boolean, cadence: String = AUTO): Boolean =
+        refuses(party, windowOpen, cadence) == null
 
     /**
      * Whether a mode's window is open at [nowMinutes] (minutes since midnight).

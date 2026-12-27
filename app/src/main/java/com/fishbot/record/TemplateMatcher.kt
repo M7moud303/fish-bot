@@ -23,6 +23,9 @@ data class Match(
      * kept beside it.
      */
     val runnerUp: Double = -1.0,
+    /** Where that runner-up was, in the screen's own pixels, or -1 when it is not known. */
+    val runnerUpX: Int = -1,
+    val runnerUpY: Int = -1,
     /** The multiple of the picture's own size that found it, so two attempts can be compared. */
     val templateScale: Float = 1f
 ) {
@@ -40,6 +43,26 @@ object TemplateMatcher {
     private const val WORK_WIDTH = 180
     private const val SAMPLE_STEP = 2
 
+    /** The floor at [WORK_WIDTH]: below this many pixels wide, a picture is not a picture. */
+    private const val MIN_PICTURE_AT_WORK = 24
+
+    /**
+     * The smallest picture worth keeping, in pixels of the capture it was taken from.
+     *
+     * A picture is scored at [WORK_WIDTH] wide, so one narrower than [MIN_PICTURE_AT_WORK] there has
+     * been shrunk to a handful of samples and scores on noise: it will "match" that colour anywhere
+     * on the screen. The floor is a length at the working width, and the capture it is stored from is
+     * wider - 540, 720 and 640 are the three his phone has taken.
+     *
+     * The arithmetic was inlined at the call site as ceil(24 * captureWidth / 180), the same number
+     * written where nothing could test it. It is here, beside the width it is a fraction of, so the
+     * teaching side and the reader cannot drift apart by a pixel.
+     */
+    fun minPicturePx(captureWidth: Int): Int {
+        if (captureWidth <= 0) return 0
+        return (MIN_PICTURE_AT_WORK * captureWidth + WORK_WIDTH - 1) / WORK_WIDTH
+    }
+
     /**
      * Best match of [template] inside [screen], trying the whole anchor and then its centre only.
      * A badge or a counter sitting on a corner of what he pressed changes between sessions; the
@@ -52,32 +75,89 @@ object TemplateMatcher {
      * the whole capture again - its pixels copied, its brightness computed, both thrown away - so a
      * scan with eight taught events read the same screen eight times for eight answers about it.
      */
-    class Screen(private val bitmap: Bitmap) {
+    class Screen(bitmap: Bitmap) {
+
+        private var bitmap: Bitmap = bitmap
 
         /** The capture this screen was read from, for the one check that has to see colour. */
         fun bitmap(): Bitmap = bitmap
 
         private var grey: IntArray? = null
         private var grid: IntArray? = null
-        val width: Int = bitmap.width
-        val height: Int = bitmap.height
+        private var lattice: Lattice? = null
+
+        /** False until this frame has been read into [grey]: a rebind clears it. */
+        private var read = false
+
+        /** False until the lattice has been filled from this frame's grid. */
+        private var latticeReady = false
+
+        /** The grid as edges, read on first use and dropped on every rebind. */
+        private var edge: IntArray? = null
+
+        var width: Int = bitmap.width
+            private set
+        var height: Int = bitmap.height
+            private set
 
         /** How many screen pixels one grid pixel is. */
-        val gridScale: Float = WORK_WIDTH.toFloat() / width
+        var gridScale: Float = WORK_WIDTH.toFloat() / width
+            private set
 
         /** The working grid's width: [WORK_WIDTH], whatever the capture's own size. */
-        val gridWidth: Int = WORK_WIDTH
+        var gridWidth: Int = WORK_WIDTH
+            private set
 
         /** The grid's height, so the screen's aspect is kept rather than stretched. */
-        val gridHeight: Int = (height * gridScale).toInt().coerceAtLeast(1)
+        var gridHeight: Int = (height * gridScale).toInt().coerceAtLeast(1)
+            private set
+
+        /**
+         * Points this screen at the next frame, keeping every array it already has.
+         *
+         * A run reads a frame every 200ms or so, and each look built a new Screen: a screen-sized
+         * brightness array, a grid array and a lattice, all thrown away one frame later. On a
+         * 1080x2400 capture that is megabytes a frame and tens of megabytes a second of garbage on
+         * the capture thread, which comes back as a collection pause every few seconds and as frames
+         * that are 200 to 400ms old by the time a press leaves. Rebound, the arrays are the same
+         * arrays and only their contents change.
+         *
+         * Two things this must not get wrong. The lattice is sums of this frame's pixels, so it is
+         * dropped on every rebind: a lattice that survived a rebind would answer with the last
+         * frame's sums and raise nothing anywhere. And nothing may key on the bitmap's identity - the
+         * capture reuses one scratch bitmap for every frame, so next === bitmap is true for a frame
+         * that has nothing in common with the one before it. Only the size is compared.
+         */
+        fun rebind(next: Bitmap) {
+            bitmap = next
+            if (next.width != width || next.height != height) {
+                width = next.width
+                height = next.height
+                gridScale = WORK_WIDTH.toFloat() / width
+                gridHeight = (height * gridScale).toInt().coerceAtLeast(1)
+                grey = null
+                grid = null
+            }
+            // Same size or not, the pixels are new: nothing read from the last frame may be kept.
+            read = false
+            latticeReady = false
+            edge = null
+        }
 
         /** The screen as brightness, read on first use so a look that is never taken costs nothing. */
         fun brightness(): IntArray {
-            grey?.let { return it }
+            val cached = grey
+            if (cached != null && read) return cached
             val pixels = IntArray(width * height)
             bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-            val out = TemplateMatcher.brightness(pixels)
+            val out = if (cached != null && cached.size == pixels.size) {
+                for (i in pixels.indices) cached[i] = greyOf(pixels[i])
+                cached
+            } else {
+                TemplateMatcher.brightness(pixels)
+            }
             grey = out
+            read = true
             return out
         }
 
@@ -91,10 +171,130 @@ object TemplateMatcher {
          * search looks twice at one screen and now pays for the grid once for both looks.
          */
         fun grid(): IntArray {
-            grid?.let { return it }
+            val g = grid
+            if (g != null && read && g.size == gridWidth * gridHeight) return g
             val out = average(brightness(), width, height, gridWidth, gridHeight)
             grid = out
             return out
+        }
+
+        /**
+         * The grid's sums, taken once for the whole search.
+         *
+         * The walk compares a patch at every position, and until this it made two passes over the
+         * patch's pixels: one for the sum and the sum of squares, one for the dot product. On a
+         * 180x400 grid with a 110x110 picture that was 98 million inner iterations for one frame
+         * that had not found its step yet, on the thread that also feeds the bot its next picture.
+         * With the sums precomputed, the first pass becomes four reads, and only the dot product is
+         * left.
+         */
+        /**
+         * The grid as edges: how fast the brightness changes from one pixel to the next, with the
+         * fills thrown away.
+         *
+         * A reskin changes colours and fills and keeps the outline, so after one the luma score falls
+         * to 0.53-0.59 on art the app shipped - below any threshold worth having - while the shape is
+         * still there. This is the shape, taken once per frame and shared by every lookup, the way the
+         * grid and its sums are.
+         */
+        fun edges(): IntArray {
+            edge?.let { return it }
+            val out = edgeOf(grid(), gridWidth, gridHeight)
+            edge = out
+            return out
+        }
+
+        fun lattice(): Lattice? {
+            if (latticeReady) return lattice
+            val g = grid()
+            val kept = lattice
+            val out = if (kept != null && kept.fits(gridWidth, gridHeight)) kept
+            else Lattice.of(g, gridWidth, gridHeight) ?: return null
+            // Reused or new, it is filled from this frame: the sums belong to the pixels they were
+            // taken from, and a lattice that outlived its frame would answer with the last one.
+            out.fill(g, gridWidth, gridHeight)
+            lattice = out
+            latticeReady = true
+            return out
+        }
+    }
+
+    /**
+     * Running sums of the grid on the sampling lattice, so any patch's sum and sum of squares are
+     * four reads each instead of a pass over the patch.
+     *
+     * The walk only ever samples every [SAMPLE_STEP]-th pixel of the grid, so the lattice is built
+     * from those pixels alone: (cols + 1) x (rows + 1) sums, which for a 180x400 grid is 91 by 201
+     * and 150 KB, built once per screen and reused by every size the search tries.
+     *
+     * The arithmetic is the same arithmetic in a different order, so a score is the same score: the
+     * test that matters compares this against the plain loop on random grids and requires the same
+     * answer to 1e-9.
+     */
+    class Lattice(
+        /** How many lattice points across, which is half the grid's width rounded up. */
+        val cols: Int,
+        val rows: Int
+    ) {
+        private val stride = cols + 1
+        private val sum = DoubleArray((rows + 1) * stride)
+        private val square = DoubleArray((rows + 1) * stride)
+
+        /**
+         * Fills this lattice from one grid, in place.
+         *
+         * The arrays are the same arrays every time: a frame's lattice is rebuilt from the new
+         * pixels rather than allocated again, which is the difference between a hundred kilobytes of
+         * garbage per frame and none.
+         */
+        fun fill(grid: IntArray, gridWidth: Int, gridHeight: Int) {
+            for (r in 0 until rows) {
+                var rowSum = 0.0
+                var rowSquare = 0.0
+                val gy = r * SAMPLE_STEP
+                for (c in 0 until cols) {
+                    val v = grid[gy * gridWidth + c * SAMPLE_STEP].toDouble()
+                    rowSum += v
+                    rowSquare += v * v
+                    sum[(r + 1) * stride + c + 1] = sum[r * stride + c + 1] + rowSum
+                    square[(r + 1) * stride + c + 1] = square[r * stride + c + 1] + rowSquare
+                }
+            }
+        }
+
+        /** True when this lattice has exactly the shape a grid of that size needs. */
+        fun fits(gridWidth: Int, gridHeight: Int): Boolean {
+            val size = sizeFor(gridWidth, gridHeight) ?: return false
+            return size.first == cols && size.second == rows
+        }
+
+        /** Sum of the lattice patch that starts at ([x0], [y0]) and covers [nx] by [ny] points. */
+        fun sum(x0: Int, y0: Int, nx: Int, ny: Int): Double =
+            sum[y0 * stride + x0] + sum[(y0 + ny) * stride + x0 + nx] -
+                sum[y0 * stride + x0 + nx] - sum[(y0 + ny) * stride + x0]
+
+        /** The same rectangle, of squares. */
+        fun square(x0: Int, y0: Int, nx: Int, ny: Int): Double =
+            square[y0 * stride + x0] + square[(y0 + ny) * stride + x0 + nx] -
+                square[y0 * stride + x0 + nx] - square[(y0 + ny) * stride + x0]
+
+        companion object {
+            /** The lattice over one grid, or null when the grid is too small to be worth it. */
+            fun of(grid: IntArray, gridWidth: Int, gridHeight: Int): Lattice? {
+                val size = sizeFor(gridWidth, gridHeight) ?: return null
+                val out = Lattice(size.first, size.second)
+                out.fill(grid, gridWidth, gridHeight)
+                return out
+            }
+
+            /** How many lattice points across and down a grid of that size needs, or null. */
+            fun sizeFor(gridWidth: Int, gridHeight: Int): Pair<Int, Int>? {
+                if (gridWidth < 2 || gridHeight < 2) return null
+                val cols = (gridWidth + 1) / SAMPLE_STEP
+                val rows = (gridHeight + 1) / SAMPLE_STEP
+                if (cols < 1 || rows < 1) return null
+                return cols to rows
+            }
         }
     }
 
@@ -106,9 +306,14 @@ object TemplateMatcher {
         expectFx: Float = 0f,
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
-    ): Match? =
-        findTolerant(Screen(screen), template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true,
+        anchorFx: Float = 0f,
+        anchorFy: Float = 0f
+    ): Match? = findTolerant(
+        Screen(screen), template, threshold, mask, expectFx, expectFy, expectedScale, colourMin,
+        fullSearch, anchorFx, anchorFy
+    )
 
     fun findTolerant(
         screen: Screen,
@@ -118,9 +323,13 @@ object TemplateMatcher {
         expectFx: Float = 0f,
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true,
+        anchorFx: Float = 0f,
+        anchorFy: Float = 0f
     ): Match? {
         lastRefusal = ""
+        lastColourSeparation = -1.0
         // Where he pressed when he taught the step, as a fraction of the frame. A game screen holds
         // two identical copies more often than it looks: a school of the same fish, two near-identical
         // cream rows. The walk goes y then x and keeps the first best, so the winner was the top-left
@@ -129,25 +338,73 @@ object TemplateMatcher {
         // Searching near where he pressed first is the fix, and the full search stays behind it for
         // the day the layout really did move.
         if (expectFx > 0f && expectFy > 0f) {
-            findIn(screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin)
-                ?.let { return it }
+            findIn(
+                screen, template, threshold, mask, expectFx, expectFy, expectedScale, colourMin, fullSearch,
+                anchorFx, anchorFy
+            )?.let { return it }
         }
-        findIn(screen, template, threshold, mask, expectedScale = expectedScale, colourMin = colourMin)
-            ?.let { return it }
+        findIn(
+            screen, template, threshold, mask, expectedScale = expectedScale,
+            colourMin = colourMin, fullSearch = fullSearch, anchorFx = anchorFx, anchorFy = anchorFy
+        )?.let { return it }
+        // Two of the same thing on the screen is not a picture problem, it is a decision problem, and
+        // a smaller crop of the same picture is a weaker way to decide it - the twins are twins in
+        // their middle too. So the refusal stands instead of being retried against the centre.
+        if (lastRefusal == AMBIGUITY_REFUSAL) return null
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
         val left = (template.width - side) / 2
         val top = (template.height - side) / 2
-        val centre = try {
-            Bitmap.createBitmap(template, left, top, side, side)
-        } catch (e: Throwable) {
-            return null
-        }
         // The centre is a different picture, so it has no mask: the step's mask belongs to the whole
         // picture and its size would not match this one anyway.
-        val match = findIn(screen, centre, threshold, null, colourMin = colourMin)
-        centre.recycle()
-        return match
+        val centre = centreCrop(template, left, top, side) ?: return null
+        return findIn(
+            screen, centre, threshold, null, colourMin = colourMin, fullSearch = fullSearch,
+            anchorFx = anchorFx, anchorFy = anchorFy
+        )
+    }
+
+    /**
+     * The scratch the centre crop is filled into, and the row it is copied a line at a time.
+     *
+     * A look that missed used to cut a fresh bitmap here and recycle it again, so a step that was
+     * waiting cut one every look: the same per-frame allocation the capture path and [Screen] had
+     * already stopped doing, on the thread that feeds the bot its frames. The crop is a few kilobytes
+     * rather than megabytes, but it is cut on the miss path, which is the one that repeats.
+     *
+     * The scratch is this object's, never the caller's: it is filled and handed straight to one
+     * search, and nothing may hold it past that call. It is never recycled - a recycled bitmap throws
+     * on the next read, and the next look would find it there. Grown only when the crop's side changes.
+     */
+    private var cropScratch: Bitmap? = null
+    private var cropRow: IntArray? = null
+
+    private fun centreCrop(template: Bitmap, left: Int, top: Int, side: Int): Bitmap? {
+        val held = cropScratch
+        val scratch = if (held == null || held.width != side || held.height != side) {
+            val fresh = try {
+                Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            } catch (t: Throwable) {
+                return null
+            }
+            cropScratch = fresh
+            cropRow = IntArray(side)
+            fresh
+        } else {
+            held
+        }
+        val row = cropRow ?: IntArray(side).also { cropRow = it }
+        return try {
+            for (y in 0 until side) {
+                template.getPixels(row, 0, side, left, top + y, side, 1)
+                scratch.setPixels(row, 0, side, 0, y, side, 1)
+            }
+            scratch
+        } catch (t: Throwable) {
+            // A picture that cannot be read is not a picture that is absent, but there is nothing to
+            // search either way: the look fails and the step waits another frame.
+            null
+        }
     }
 
     /**
@@ -166,8 +423,9 @@ object TemplateMatcher {
         threshold: Double,
         mask: Bitmap? = null,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
-    ): Match? = find(Screen(screen), template, threshold, mask, expectedScale, colourMin)
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
+    ): Match? = find(Screen(screen), template, threshold, mask, expectedScale, colourMin, fullSearch)
 
     fun find(
         screen: Screen,
@@ -175,9 +433,11 @@ object TemplateMatcher {
         threshold: Double,
         mask: Bitmap? = null,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
     ): Match? {
         lastRefusal = ""
+        lastColourSeparation = -1.0
         // A picture and a capture are not always the same size. The capture is half the screen
         // (CaptureService asks for size / 2), so a picture cut from a full-resolution screenshot -
         // every picture that ships with the app - is twice the size of the same thing in the
@@ -190,7 +450,10 @@ object TemplateMatcher {
         // bot its next picture. The read itself now lives on Screen, so a scan that asks about
         // several pictures on one frame reads it once for all of them, and the averaged grid every
         // size is compared against is built there once too.
-        return findIn(screen, template, threshold, mask, expectedScale = expectedScale, colourMin = colourMin)
+        return findIn(
+            screen, template, threshold, mask, expectedScale = expectedScale,
+            colourMin = colourMin, fullSearch = fullSearch
+        )
     }
 
     /**
@@ -208,20 +471,31 @@ object TemplateMatcher {
         expectFx: Float = 0f,
         expectFy: Float = 0f,
         expectedScale: Float = 0f,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true,
+        anchorFx: Float = 0f,
+        anchorFy: Float = 0f
     ): Match? {
         val prior = priorOf(screen, expectFx, expectFy)
+        // Where the picture was found when he taught it. Read only when the screen turns out to hold
+        // two of the same thing: it is what decides which of them is his.
+        val anchor = priorOf(screen, anchorFx, anchorFy)
         // The size the picture really is, when the app knows it: the run's capture is a fraction of
         // the frame the step was taught on, and that fraction is an integer division of two numbers
         // the app holds. Guessing it from the list below is how a phone change broke a step that was
         // taught on another resolution: 640/540 is 1.185, and the nearest guesses are 11% and 18%
         // off, which drops the score under the step's own threshold and blames the event for a phone.
         if (expectedScale > 0f) {
-            findAtScale(screen, template, threshold, mask, expectedScale, prior, colourMin)?.let { return it }
+            findAtScale(screen, template, threshold, mask, expectedScale, prior, colourMin, anchor)?.let { return it }
         }
-        findAtScale(screen, template, threshold, mask, 1f, prior, colourMin)?.let { return it }
+        findAtScale(screen, template, threshold, mask, 1f, prior, colourMin, anchor)?.let { return it }
+        // The guesses for another phone's size are the expensive half of the search, and the two
+        // sizes above are the ones that find a working step. Skipping them costs recall, never
+        // precision: a scale is another size of the same picture, still under the same threshold and
+        // the same colour check.
+        if (!fullSearch) return null
         for (tryScale in TEMPLATE_SCALES) {
-            findAtScale(screen, template, threshold, mask, tryScale, prior, colourMin)?.let { return it }
+            findAtScale(screen, template, threshold, mask, tryScale, prior, colourMin, anchor)?.let { return it }
         }
         return null
     }
@@ -267,6 +541,17 @@ object TemplateMatcher {
      */
     @Volatile
     var lastRefusal: String = ""
+
+    /**
+     * The colour separation a winner was accepted on, or -1 when the gate did not decide it.
+     *
+     * The ledger counts refusals, so a separation set too low is invisible: it does not show up as a
+     * refusal, it shows up later as a wrong press with nothing behind it. This is the number that makes
+     * it findable - a pair accepted at 62 that should have been refused is a line in the ledger, not a
+     * mystery.
+     */
+    @Volatile
+    var lastColourSeparation: Double = -1.0
         private set
 
     /** One route of the chain: the picture at one size, over the grid the screen already has. */
@@ -277,11 +562,12 @@ object TemplateMatcher {
         mask: Bitmap?,
         templateScale: Float,
         prior: Prior? = null,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        anchor: Prior? = null
     ): Match? {
         val found = findAt(
             screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
-            template, threshold, templateScale, mask, prior
+            template, threshold, templateScale, mask, prior, screen.lattice()
         ) ?: return null
         // Colour is read on the winner and only on the winner: one small resample of the placement
         // the brightness walk already chose, not another walk. A winner whose colour is wrong is no
@@ -291,7 +577,104 @@ object TemplateMatcher {
             lastRefusal = COLOUR_REFUSAL
             return null
         }
+        // The screen may hold two of the same thing, and a press on the wrong one is not a miss: it
+        // is a tap on the wrong control, which surfaces as the next step failing - and a repair that
+        // cuts its candidate here would be offered a picture of the twin. The runner-up is the number
+        // that says so, and until now nothing read it.
+        if (found.runnerUp >= 0.0 && found.score - found.runnerUp < MatchThreshold.AMBIGUITY) {
+            // Colour first, because it is the cheap answer and it settles the commonest pair: two
+            // controls of one shape that are not the same colour are not two of the same thing, and
+            // the brightness score cannot see the difference - that is what the chroma check exists
+            // for. Read as a mean on both placements rather than as a correlation, for the reason in
+            // chromaOf: a correlation abstains on flat colour and an abstention reads as agreement.
+            if (colourMin > 0.0 && found.runnerUpX >= 0 && found.runnerUpY >= 0) {
+                val other = Match(
+                    x = found.runnerUpX, y = found.runnerUpY,
+                    width = found.width, height = found.height, score = found.runnerUp
+                )
+                val mine = chromaOf(screen.bitmap(), found)
+                val theirs = chromaOf(screen.bitmap(), other)
+                if (mine != null && theirs != null) {
+                    val dr = mine[0] - theirs[0]
+                    val dg = mine[1] - theirs[1]
+                    val separation = kotlin.math.sqrt(dr * dr + dg * dg)
+                    if (separation > MatchThreshold.COLOUR_SEPARATION) {
+                        // Two different things that happen to share a shape: the winner is his, and the
+                        // number it was accepted on is kept for the line that records this look.
+                        lastColourSeparation = separation
+                        return found
+                    }
+                }
+            }
+            // Two of them: look again inside the window around where he taught it, and take only a
+            // placement from there that clears the threshold on its own. With no taught position
+            // there is nothing to decide by, and a refusal costs a run where a coin flip costs an
+            // account - so it refuses.
+            val near = anchor
+            if (near == null) {
+                lastRefusal = AMBIGUITY_REFUSAL
+                return null
+            }
+            val resolved = findAt(
+                screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
+                template, threshold, templateScale, mask, near, screen.lattice()
+            )
+            if (resolved == null) {
+                lastRefusal = AMBIGUITY_REFUSAL
+                return null
+            }
+            if (colourMin > 0.0 && colourScore(screen.bitmap(), template, resolved) < colourMin) {
+                lastRefusal = COLOUR_REFUSAL
+                return null
+            }
+            return resolved
+        }
         return found
+    }
+
+    /**
+     * The same search over the shape instead of the brightness.
+     *
+     * Used only after the luma search has found nothing: a reskin changes fills and colours and keeps
+     * the outline, so this is what still sees a control the app shipped a picture of. It is a proposal
+     * and never a press - two controls can share an outline, and a wrong press in this game costs a
+     * ticket or a stage - so the caller is expected to offer the match to him rather than tap it.
+     *
+     * No mask and no colour check here on purpose: the mask is about fills, and the colour check is
+     * exactly what a reskin breaks.
+     */
+    fun findEdges(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double = MatchThreshold.EDGE,
+        expectedScale: Float = 0f
+    ): Match? {
+        val prior = null
+        if (expectedScale > 0f) {
+            findEdgeAt(screen, template, threshold, expectedScale, prior)?.let { return it }
+        }
+        return findEdgeAt(screen, template, threshold, 1f, prior)
+    }
+
+    private fun findEdgeAt(
+        screen: Screen,
+        template: Bitmap,
+        threshold: Double,
+        templateScale: Float,
+        prior: Prior?
+    ): Match? {
+        val gw = screen.gridWidth
+        val gh = screen.gridHeight
+        val tw = (template.width * templateScale * screen.gridScale).toInt().coerceAtLeast(3)
+        val th = (template.height * templateScale * screen.gridScale).toInt().coerceAtLeast(3)
+        if (tw >= gw || th >= gh) return null
+        // The template's edges at the size being tried, so the walk compares like with like: edges of
+        // the screen at the grid's resolution against edges of the picture at the same one.
+        val edges = edgeOf(shrink(template, tw, th), tw, th)
+        return findAt(
+            screen.edges(), gw, gh, screen.gridScale,
+            template, threshold, templateScale, null, prior, null, edges
+        )
     }
 
     /** Which route found the step. The log says it, so a flow that only works one way is visible. */
@@ -301,6 +684,12 @@ object TemplateMatcher {
 
         /** The same picture at one of the sizes a capture can be cut at. */
         SCALED("scaled"),
+
+        /**
+         * The same search over edges, after a reskin took the fills away. A proposal, never a press:
+         * two controls can share an outline.
+         */
+        EDGE("edge"),
 
         /** The label of the control, read from the accessibility tree. */
         TEXT("text")
@@ -336,14 +725,18 @@ object TemplateMatcher {
         mask: Bitmap? = null,
         label: String? = null,
         targets: (() -> List<Target>)? = null,
-        colourMin: Double = 0.0
+        colourMin: Double = 0.0,
+        fullSearch: Boolean = true
     ): Found? {
         findAtScale(screen, template, threshold, mask, 1f, null, colourMin)?.let { return Found(it, Route.EXACT) }
+        if (!fullSearch) return null
         for (tryScale in TEMPLATE_SCALES) {
             findAtScale(screen, template, threshold, mask, tryScale, null, colourMin)?.let {
                 return Found(it, Route.SCALED)
             }
         }
+        // Last, and only when the fills have failed: the shape, which a reskin leaves alone.
+        findEdges(screen, template, MatchThreshold.EDGE)?.let { return Found(it, Route.EDGE) }
         if (!label.isNullOrBlank() && targets != null) {
             val wanted = normaliseLabel(label)
             if (wanted.isNotEmpty()) {
@@ -352,7 +745,10 @@ object TemplateMatcher {
                     // A control's own rectangle, with no score to argue about: the tree said this is
                     // the label, and the score is what a picture match would have given a perfect one.
                     return Found(
-                        Match(hit.left, hit.top, hit.width, hit.height, 1.0, -1.0, 1f),
+                        Match(
+                            x = hit.left, y = hit.top, width = hit.width, height = hit.height,
+                            score = 1.0, runnerUp = -1.0, templateScale = 1f
+                        ),
                         Route.TEXT
                     )
                 }
@@ -399,14 +795,17 @@ object TemplateMatcher {
         threshold: Double,
         templateScale: Float,
         mask: Bitmap?,
-        prior: Prior? = null
+        prior: Prior? = null,
+        lattice: Lattice? = null,
+        templatePixels: IntArray? = null
     ): Match? {
         lastWalks = 0
         val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
         val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
 
-        val t = shrink(template, tw, th)
+        // The edge route hands its own template here: the same walk, over a different picture.
+        val t = templatePixels ?: shrink(template, tw, th)
 
         // The template as the window walk will see it: one array, sampled on the same grid, so the
         // dot product and the normaliser are about the same pixels.
@@ -420,12 +819,15 @@ object TemplateMatcher {
         } else {
             null
         }
+        // Counted once for the attempt, not once per placement: it is the same array every time, and
+        // scoreAt used to walk it again for every position it scored.
+        var kept = -1
         if (keep != null) {
-            var kept = 0
+            kept = 0
             for (k in keep.indices) if (keep[k]) kept++
             // A mask that ignores nearly everything would match anything: it is not used.
             if (kept < MIN_KEPT_SAMPLES) {
-                return findAt(s, sw, sh, scale, template, threshold, templateScale, null, prior)
+                return findAt(s, sw, sh, scale, template, threshold, templateScale, null, prior, lattice)
             }
         }
         var tMean = 0.0
@@ -445,11 +847,23 @@ object TemplateMatcher {
         // A template with no contrast cannot be found: every placement would score the same.
         if (tEnergy <= 0.0) return null
 
+        // The template's values with its own mean taken out, once for the attempt rather than once
+        // per placement: 3,025 subtractions instead of 33 million for a 55x55 picture over a 180x400
+        // grid. Same numbers, same order, same score.
+        val centred = DoubleArray(sampled.size)
+        for (k in sampled.indices) centred[k] = sampled[k] - tMean
+
         // The best score per coarse cell, written during the one walk. The runner-up is then the
         // best cell that is not the winner's own neighbourhood, read out of this array instead of
         // walking the grid a second time: a second walk cost most of another scan on the capture
         // thread for a number nothing reads yet.
         val coarse = DoubleArray(COARSE_COLS * COARSE_ROWS) { -1.0 }
+        // Where each cell's best placement was, so the runner-up can be scored the way the winner is.
+        // A cell's best score is a score taken on the two-pixel lattice, and a picture whose twin sits
+        // at a different lattice offset scores as much as 0.14 lower there - measured - so comparing a
+        // refined winner with a coarse runner-up would call two identical copies different.
+        val coarseX = IntArray(COARSE_COLS * COARSE_ROWS) { -1 }
+        val coarseY = IntArray(COARSE_COLS * COARSE_ROWS) { -1 }
         var best = -1.0
         var bestX = 0
         var bestY = 0
@@ -462,14 +876,42 @@ object TemplateMatcher {
             for (x in 0..(sw - tw) step SAMPLE_STEP) {
                 if (prior != null && kotlin.math.abs(x + tw / 2 - prior.x) > prior.rx) continue
                 walks++
-                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y, keep)
+                val score = scoreAt(s, sw, sampled, tMean, tEnergy, tw, th, x, y, keep, lattice, kept, centred)
                 if (score > best) {
                     best = score
                     bestX = x
                     bestY = y
                 }
                 val cell = (y * COARSE_ROWS / sh) * COARSE_COLS + (x * COARSE_COLS / sw)
-                if (score > coarse[cell]) coarse[cell] = score
+                if (score > coarse[cell]) {
+                    coarse[cell] = score
+                    coarseX[cell] = x
+                    coarseY[cell] = y
+                }
+            }
+        }
+        // The walk steps two pixels, so a picture that starts on an odd pixel is only ever scored
+        // one pixel off it, and on a picture with detail that costs most of the score: measured on a
+        // button with a line of text, the best placement at an odd offset scored 0.54 to 0.78 against
+        // a step's 0.86, so a step taught at such a place could never match at all - it timed out on
+        // every run and read as a bad teach. The winner's eight neighbours are scored once, eight
+        // placements against the ten thousand the walk has just made, and the number the threshold
+        // reads - and the position the caller presses - is then the one the picture really sits at.
+        // Only the winner is refined: around a placement that is already wrong, the neighbours are
+        // the same wrong thing seen a pixel over.
+        if (best > 0.0) {
+            val fine = refineAround(
+                s, sw, sampled, tMean, tEnergy, tw, th, bestX, bestY,
+                keep, lattice, kept, centred
+            ) { px, py ->
+                prior == null || (kotlin.math.abs(px + tw / 2 - prior.x) <= prior.rx &&
+                    kotlin.math.abs(py + th / 2 - prior.y) <= prior.ry)
+            }
+            walks += fine.scored
+            if (fine.score > best) {
+                best = fine.score
+                bestX = fine.x
+                bestY = fine.y
             }
         }
         lastWalks = walks
@@ -483,6 +925,7 @@ object TemplateMatcher {
         val cellW = sw.toFloat() / COARSE_COLS
         val cellH = sh.toFloat() / COARSE_ROWS
         var second = -1.0
+        var secondCell = -1
         for (cy in 0 until COARSE_ROWS) {
             for (cx in 0 until COARSE_COLS) {
                 val x0 = (cx * cellW).toInt()
@@ -503,13 +946,34 @@ object TemplateMatcher {
                     y1 >= bestY - padY && y0 <= bestY + padY
                 if (overlaps) continue
                 val score = coarse[cy * COARSE_COLS + cx]
-                if (score > second) second = score
+                if (score > second) {
+                    second = score
+                    secondCell = cy * COARSE_COLS + cx
+                }
             }
+        }
+        // The runner-up is scored the way the winner is: nine placements around the best one that cell
+        // holds. Without this the two numbers are taken on different footings - the winner at the pixel
+        // it sits on, the runner-up on the lattice - and two identical copies read as far apart as
+        // 0.14, which is the difference between "one control" and "two" for the gate that reads them.
+        if (secondCell >= 0 && coarseX[secondCell] >= 0) {
+            val other = refineAround(
+                s, sw, sampled, tMean, tEnergy, tw, th, coarseX[secondCell], coarseY[secondCell],
+                keep, lattice, kept, centred
+            ) { px, py ->
+                prior == null || (kotlin.math.abs(px + tw / 2 - prior.x) <= prior.rx &&
+                    kotlin.math.abs(py + th / 2 - prior.y) <= prior.ry)
+            }
+            walks += other.scored
+            if (other.score > second) second = other.score
+            lastWalks = walks
         }
         val inverse = 1f / scale
         return Match(
             x = (bestX * inverse).toInt(),
             y = (bestY * inverse).toInt(),
+            runnerUpX = if (secondCell >= 0 && coarseX[secondCell] >= 0) (coarseX[secondCell] * inverse).toInt() else -1,
+            runnerUpY = if (secondCell >= 0 && coarseY[secondCell] >= 0) (coarseY[secondCell] * inverse).toInt() else -1,
             width = (tw * inverse).toInt(),
             height = (th * inverse).toInt(),
             score = best,
@@ -518,19 +982,54 @@ object TemplateMatcher {
         )
     }
 
-    /** The template's pixels on the sampling grid, in the order the window walk visits them. */
+    /**
+     * One array as edges: the change in brightness to the next pixel across and down, added.
+     *
+     * Central differences, so a one-pixel-wide line produces two edges rather than none, and clamped
+     * at 255 because the walk scores a 0..255 array either way. The edges of a picture and the edges
+     * of the same picture after a reskin are close; the fills are not, and that is the whole point.
+     */
+    fun edgeOf(grey: IntArray, w: Int, h: Int): IntArray {
+        val out = IntArray(w * h)
+        if (w < 3 || h < 3) return out
+        for (y in 0 until h) {
+            val y0 = if (y > 0) y - 1 else y
+            val y1 = if (y < h - 1) y + 1 else y
+            for (x in 0 until w) {
+                val x0 = if (x > 0) x - 1 else x
+                val x1 = if (x < w - 1) x + 1 else x
+                val gx = grey[y * w + x1] - grey[y * w + x0]
+                val gy = grey[y1 * w + x] - grey[y0 * w + x]
+                val v = kotlin.math.abs(gx) + kotlin.math.abs(gy)
+                out[y * w + x] = if (v > 255) 255 else v
+            }
+        }
+        return out
+    }
+
+    /**
+     * The template's pixels on the sampling grid, in the order the window walk visits them.
+     *
+     * Written straight into an array of the exact size. It used to fill an ArrayList of boxed
+     * Integers and copy it at the end, which for a 55x55 picture is 784 objects allocated and thrown
+     * away on every size the search tries - up to seven times per frame, on the thread that also feeds
+     * the bot its next picture. The numbers are the same numbers; only the garbage is gone.
+     */
     fun sample(template: IntArray, tw: Int, th: Int): IntArray {
-        val out = ArrayList<Int>((tw / SAMPLE_STEP + 1) * (th / SAMPLE_STEP + 1))
+        val cols = (tw + SAMPLE_STEP - 1) / SAMPLE_STEP
+        val rows = (th + SAMPLE_STEP - 1) / SAMPLE_STEP
+        val out = IntArray(cols * rows)
+        var i = 0
         var y = 0
         while (y < th) {
             var x = 0
             while (x < tw) {
-                out.add(template[y * tw + x])
+                out[i++] = template[y * tw + x]
                 x += SAMPLE_STEP
             }
             y += SAMPLE_STEP
         }
-        return out.toIntArray()
+        return out
     }
 
     /**
@@ -542,27 +1041,49 @@ object TemplateMatcher {
      */
     private fun sampleMask(mask: Bitmap, tw: Int, th: Int): BooleanArray {
         val small = shrink(mask, tw, th)
-        val out = ArrayList<Boolean>((tw / SAMPLE_STEP + 1) * (th / SAMPLE_STEP + 1))
+        val cols = (tw + SAMPLE_STEP - 1) / SAMPLE_STEP
+        val rows = (th + SAMPLE_STEP - 1) / SAMPLE_STEP
+        // A BooleanArray is a byte array underneath, so this is one allocation rather than one per
+        // kept sample plus a boxed Boolean each.
+        val out = BooleanArray(cols * rows)
+        var i = 0
         var y = 0
         while (y < th) {
             var x = 0
             while (x < tw) {
-                out.add(small[y * tw + x] >= 128)
+                out[i++] = small[y * tw + x] >= 128
                 x += SAMPLE_STEP
             }
             y += SAMPLE_STEP
         }
-        return out.toBooleanArray()
+        return out
     }
 
     /** Below this many kept samples a mask is too holey to be believed, and is not used. */
     private const val MIN_KEPT_SAMPLES = 24
+
+    /**
+     * How much of the picture's own contrast a window has to carry before its score means anything.
+     *
+     * Below this the window is being rescaled from noise: the score is normalised by the window's own
+     * deviation, so a faint window reaches full contrast no matter how little of the picture it holds,
+     * and a decoy ties with the truth. 0.15 in variance is about 0.39 in amplitude - a control drawn
+     * nearly forty percent fainter still scores, one drawn to a tenth does not.
+     */
+    private const val MIN_RELATIVE_VARIANCE = 0.15
 
     /** How many points across the winning placement the colour check reads. */
     private const val CHROMA_GRID = 24
 
     /** What [lastRefusal] says when the winner was the right shape in the wrong colour. */
     const val COLOUR_REFUSAL = "colour"
+
+    /**
+     * A refusal with its own word: the picture is on the screen more than once and nothing says which
+     * one is his. Not a miss - a miss says the picture is not there - so a ledger line can tell them
+     * apart, and a refusal never raises a threshold or benches a row.
+     */
+    const val AMBIGUITY_REFUSAL = "ambiguous"
 
     /**
      * Does the winning placement have the right colour, not only the right brightness?
@@ -619,6 +1140,83 @@ object TemplateMatcher {
     }
 
     /**
+     * The mean colour of a placement, as the two differences the chroma check already uses: red minus
+     * green, and green minus blue. Null when the placement is not wholly on the screen.
+     *
+     * This is not [colourScore] and it is not a replacement for it. colourScore answers "is this the
+     * colour I taught", correlates the two planes, and returns 1.0 when it cannot judge - which is
+     * the right rule for a veto, because a check that cannot be made must never refuse a step. But
+     * that same rule reads as agreement when the question is whether two placements are the same
+     * thing: a flat-coloured control has one constant chroma plane, correlate abstains on it, and two
+     * placements in completely different colours both come back 1.0. Measured on the fixture: a red
+     * control and a blue one of the same shape read 1.000 and 1.000 through colourScore, a separation
+     * of 0.000, while their mean colours are 90 apart in red-minus-green and 90 apart the other way.
+     *
+     * So this answers the other question, and nothing uses it except the ambiguity gate.
+     */
+    fun chromaOf(screen: Bitmap, match: Match): DoubleArray? {
+        if (match.width < 2 || match.height < 2) return null
+        if (match.x < 0 || match.y < 0) return null
+        if (match.x + match.width > screen.width || match.y + match.height > screen.height) return null
+        val g = CHROMA_GRID
+        var rg = 0.0
+        var gb = 0.0
+        var n = 0
+        for (j in 0 until g) {
+            val sy = match.y + ((j + 0.5) * match.height / g).toInt().coerceIn(0, match.height - 1)
+            for (i in 0 until g) {
+                val sx = match.x + ((i + 0.5) * match.width / g).toInt().coerceIn(0, match.width - 1)
+                val s = screen.getPixel(sx, sy)
+                val r = s shr 16 and 0xFF
+                val gr = s shr 8 and 0xFF
+                val b = s and 0xFF
+                rg += (r - gr).toDouble()
+                gb += (gr - b).toDouble()
+                n++
+            }
+        }
+        if (n == 0) return null
+        return doubleArrayOf(rg / n, gb / n)
+    }
+
+    /** The mean colour of a whole picture, in the same two numbers [chromaOf] returns for a placement. */
+    fun meanChroma(template: Bitmap): DoubleArray? {
+        if (template.width < 2 || template.height < 2) return null
+        val g = CHROMA_GRID
+        var rg = 0.0
+        var gb = 0.0
+        for (j in 0 until g) {
+            val y = ((j + 0.5) * template.height / g).toInt().coerceIn(0, template.height - 1)
+            for (i in 0 until g) {
+                val x = ((i + 0.5) * template.width / g).toInt().coerceIn(0, template.width - 1)
+                val c = template.getPixel(x, y)
+                rg += ((c shr 16 and 0xFF) - (c shr 8 and 0xFF)).toDouble()
+                gb += ((c shr 8 and 0xFF) - (c and 0xFF)).toDouble()
+            }
+        }
+        val n = g * g
+        return doubleArrayOf(rg / n, gb / n)
+    }
+
+    /**
+     * How far a placement's colour is from the picture's, as a plain distance between their mean
+     * chroma: red-minus-green and green-minus-blue. -1 when either cannot be read.
+     *
+     * This is the reading that does not abstain. colourScore correlates the two planes and answers 1.0
+     * when it cannot judge, which is right for a veto that must never refuse a step on a check it could
+     * not make - but wrong for a guard deciding whether two things are the same colour, where an
+     * abstention reads as "the same". Measured on the fixtures: the same colour 0 apart, a copy at 70%
+     * brightness 38.2, a red face against a blue one 153.2.
+     */
+    fun colourDistance(screen: Bitmap, template: Bitmap, match: Match): Double {
+        val mine = chromaOf(screen, match) ?: return -1.0
+        val theirs = meanChroma(template) ?: return -1.0
+        val dr = mine[0] - theirs[0]
+        val dg = mine[1] - theirs[1]
+        return kotlin.math.sqrt(dr * dr + dg * dg)
+    }
+
+    /**
      * Normalised correlation of two planes, or null when either has no contrast to correlate.
      *
      * The floor is the same shape as the one in [scoreAt]: a plane whose variance is at the noise
@@ -656,6 +1254,71 @@ object TemplateMatcher {
      * Pure, and taking plain brightness arrays, so the arithmetic can be tested without a bitmap -
      * which is exactly what was missing when the normaliser was wrong.
      */
+    /** A placement and its score, as [refineAround] answers. */
+    class Best(val score: Double, val x: Int, val y: Int, val scored: Int)
+
+    /**
+     * The best placement in the nine around one lattice point, including that point.
+     *
+     * The walk only visits every [SAMPLE_STEP]-th pixel, so its winner can be up to a pixel off the
+     * picture in each direction. On a picture with detail that is most of the score: a button with a
+     * line of text pasted at an odd offset scored 0.54 to 0.78 on the walk's best placement, against
+     * 1.000 on the placement it actually sits at, and a step needs 0.86. Nine placements here against
+     * the walk's ten thousand is what turns that into a find.
+     *
+     * [scored] is how many placements this actually cost, so the count a test reads for the walk
+     * stays the count the walk really made.
+     *
+     * [allowed] is the prior: the same test the walk applies, so a refinement cannot walk back out
+     * of the neighbourhood the search was told to stay in.
+     */
+    fun refineAround(
+        screen: IntArray,
+        screenWidth: Int,
+        sampled: IntArray,
+        templateMean: Double,
+        templateEnergy: Double,
+        tw: Int,
+        th: Int,
+        startX: Int,
+        startY: Int,
+        keep: BooleanArray? = null,
+        lattice: Lattice? = null,
+        wantedCount: Int = -1,
+        centred: DoubleArray? = null,
+        allowed: (Int, Int) -> Boolean = { _, _ -> true }
+    ): Best {
+        var bestScore = scoreAt(
+            screen, screenWidth, sampled, templateMean, templateEnergy, tw, th, startX, startY,
+            keep, lattice, wantedCount, centred
+        )
+        var bestX = startX
+        var bestY = startY
+        var scored = 0
+        val maxX = screenWidth - tw
+        val maxY = screen.size / screenWidth - th
+        for (dy in -1..1) {
+            for (dx in -1..1) {
+                if (dx == 0 && dy == 0) continue
+                val x = startX + dx
+                val y = startY + dy
+                if (x < 0 || y < 0 || x > maxX || y > maxY) continue
+                if (!allowed(x, y)) continue
+                scored++
+                val score = scoreAt(
+                    screen, screenWidth, sampled, templateMean, templateEnergy, tw, th, x, y,
+                    keep, lattice, wantedCount, centred
+                )
+                if (score > bestScore) {
+                    bestScore = score
+                    bestX = x
+                    bestY = y
+                }
+            }
+        }
+        return Best(bestScore, bestX, bestY, scored)
+    }
+
     fun scoreAt(
         screen: IntArray,
         screenWidth: Int,
@@ -666,33 +1329,59 @@ object TemplateMatcher {
         th: Int,
         x: Int,
         y: Int,
-        keep: BooleanArray? = null
+        keep: BooleanArray? = null,
+        lattice: Lattice? = null,
+        wantedCount: Int = -1,
+        centred: DoubleArray? = null
     ): Double {
         if (sampled.isEmpty() || templateEnergy <= 0.0) return -1.0
-        val wanted = if (keep == null) sampled.size else keep.count { it }
+        val wanted = if (keep == null) sampled.size else if (wantedCount >= 0) wantedCount else keep.count { it }
         var sum = 0.0
         var sumSq = 0.0
         var count = 0
+        val nx = (tw + SAMPLE_STEP - 1) / SAMPLE_STEP
+        val ny = (th + SAMPLE_STEP - 1) / SAMPLE_STEP
+        // Four reads instead of a pass, when there is no mask to leave holes in the patch. The
+        // lattice is built on the same lattice the walk samples, so this is the same sum.
         var ti = 0
         var y2 = 0
-        while (y2 < th) {
-            var x2 = 0
-            while (x2 < tw) {
-                if (keep == null || keep[ti]) {
-                    val v = screen[(y + y2) * screenWidth + (x + x2)].toDouble()
-                    sum += v
-                    sumSq += v * v
-                    count++
+        val sums = lattice
+        val latticeHit = sums != null && keep == null && x % SAMPLE_STEP == 0 && y % SAMPLE_STEP == 0 &&
+            x / SAMPLE_STEP + nx <= sums.cols && y / SAMPLE_STEP + ny <= sums.rows
+        if (latticeHit) {
+            sum = sums!!.sum(x / SAMPLE_STEP, y / SAMPLE_STEP, nx, ny)
+            sumSq = sums.square(x / SAMPLE_STEP, y / SAMPLE_STEP, nx, ny)
+            count = nx * ny
+        } else {
+            while (y2 < th) {
+                var x2 = 0
+                while (x2 < tw) {
+                    if (keep == null || keep[ti]) {
+                        val v = screen[(y + y2) * screenWidth + (x + x2)].toDouble()
+                        sum += v
+                        sumSq += v * v
+                        count++
+                    }
+                    ti++
+                    x2 += SAMPLE_STEP
                 }
-                ti++
-                x2 += SAMPLE_STEP
+                y2 += SAMPLE_STEP
             }
-            y2 += SAMPLE_STEP
         }
         if (count == 0 || count != wanted) return -1.0
         val mean = sum / count
         val variance = sumSq / count - mean * mean
         if (variance <= 1.0) return -1.0
+        // A window carrying a fraction of the picture's contrast is not a weaker match, it is no match
+        // at all: the score divides by the window's own deviation, so a window holding 3% of the
+        // picture's energy is rescaled to full contrast and any two faint patterns correlate perfectly.
+        // Measured by the recognition track: 1.000 at the true place and 0.998 at a decoy on a mask
+        // that kept 3% of the contrast. No threshold on the score can separate those two, because the
+        // score is not measuring anything - so the placement is refused before the score is computed.
+        // The template's own variance is templateEnergy over the same count, so the floor is relative
+        // and a step whose mask is thin today is covered without being re-taught.
+        val templateVariance = templateEnergy / count
+        if (variance < MIN_RELATIVE_VARIANCE * templateVariance) return -1.0
         var dot = 0.0
         ti = 0
         y2 = 0
@@ -700,7 +1389,12 @@ object TemplateMatcher {
             var x2 = 0
             while (x2 < tw) {
                 if (keep == null || keep[ti]) {
-                    dot += (screen[(y + y2) * screenWidth + (x + x2)] - mean) * (sampled[ti] - templateMean)
+                    // The template's side of the product is the same number at every placement, so
+                    // the caller can hand it over already subtracted from its own mean. The value is
+                    // identical - it is the same subtraction, done once instead of ten thousand times
+                    // - so the score is identical to the last bit.
+                    val t = if (centred != null) centred[ti] else sampled[ti] - templateMean
+                    dot += (screen[(y + y2) * screenWidth + (x + x2)] - mean) * t
                 }
                 ti++
                 x2 += SAMPLE_STEP

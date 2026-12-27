@@ -29,6 +29,31 @@ class AdaptiveThresholdTest {
     }
 
     @Test
+    fun aRecordFromAnOlderBuildWithSentinelScoresCannotDragTheBarDown() {
+        // Five real hits at 0.90 beside five -1.0 sentinels an older build wrote for visits that
+        // produced no number. Counted as evidence they gave a median of -0.05, a proposal of -0.09 and
+        // the 0.70 floor - a step that failed half its visits running at the number the file itself
+        // says is under the line where the picture is recognised at all.
+        val legacy = StepRecord(
+            attempts = 10,
+            hits = 5,
+            bestScore = 0.90,
+            scores = List(5) { 0.90 } + List(5) { -1.0 }
+        )
+        assertEquals(0.86, AdaptiveThreshold.effective(0.90, legacy), 1e-9)
+
+        // And a sentinel is not an observation either: three hits beside three of them is still a
+        // young step, judged at the number he taught.
+        val thin = StepRecord(
+            attempts = 6,
+            hits = 3,
+            bestScore = 0.88,
+            scores = List(3) { 0.88 } + List(3) { -1.0 }
+        )
+        assertEquals(0.86, AdaptiveThreshold.effective(0.86, thin), 1e-9)
+    }
+
+    @Test
     fun aStepWithNoHistoryKeepsItsThresholdExactly() {
         assertEquals(0.86, AdaptiveThreshold.effective(0.86, null), 1e-9)
         assertEquals(0.86, AdaptiveThreshold.effective(0.86, StepRecord()), 1e-9)

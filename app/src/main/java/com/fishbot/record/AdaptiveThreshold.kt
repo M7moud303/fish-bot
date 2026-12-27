@@ -47,7 +47,14 @@ object AdaptiveThreshold {
         if (record == null) return configured
         // Evidence, not hits: a near miss at the taught position is evidence too, and a step that only
         // ever nearly matches is exactly the step this rule exists for.
-        val scores = record.scores
+        //
+        // Anything under zero is not a score. The store used to append -1.0 sentinels into this list
+        // for a visit that produced no number, and a record written by an older build can still carry
+        // them: five hits at 0.90 beside five of those gave a median of -0.05, a proposal of -0.09, and
+        // the floor of 0.70 - a step that failed half its visits running at the number this file says
+        // is under the line where the picture is recognised at all. The store filters on read now; this
+        // is the other direction, for a record this build did not write.
+        val scores = record.scores.filter { it >= 0.0 }
         if (scores.size < MIN_OBSERVATIONS) return configured
         val proposed = median(scores) - MARGIN
         if (proposed >= configured) return configured

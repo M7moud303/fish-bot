@@ -127,4 +127,129 @@ class EventQueueTest {
         assertEquals(listOf("a"), scan.queue.map { it.id })
         assertTrue(scan.cooling.isEmpty())
     }
+
+    @Test
+    fun theEventThatRanLastGoesToTheBack() {
+        // The order is fixed at teach time and a loop plays only the first few of it, so without
+        // rotation the tail is never reached: the same events played in the same order every loop,
+        // and the cooldown never shook it for someone who plays once a day.
+        val queue = EventQueue(
+            listOf(
+                QueueMember("a", "a", "/tmp/a.png", lastRunAt = 0L),
+                QueueMember("b", "b", "/tmp/b.png", lastRunAt = 900_000L),
+                QueueMember("c", "c", "/tmp/c.png", lastRunAt = 300_000L)
+            )
+        )
+        val scan = queue.scan(present = { true })
+        assertEquals("never-run first, then the oldest", listOf("a", "c", "b"), scan.queue.map { it.id })
+    }
+
+    @Test
+    fun everyoneNeverRunKeepsTheOrderHeTaught() {
+        // A fresh install, everything taught today: every stamp is zero, and nothing he taught first
+        // may jump the queue for no reason.
+        val queue = EventQueue(listOf(member("a"), member("b"), member("c")))
+        val scan = queue.scan(present = { true })
+        assertEquals(listOf("a", "b", "c"), scan.queue.map { it.id })
+    }
+
+    @Test
+    fun onlyWhatWillRunIsReordered() {
+        // Missing, benched and broken are reports he reads, not a run order: they keep the order he
+        // taught so the lines do not shuffle between looks.
+        val queue = EventQueue(
+            listOf(
+                QueueMember("a", "a", "/tmp/a.png", lastRunAt = 900_000L),
+                QueueMember("b", "b", "/tmp/b.png", benched = true, lastRunAt = 0L),
+                member("c"),
+                member("d")
+            )
+        )
+        val scan = queue.scan(present = { it.id == "a" || it.id == "c" })
+        assertEquals(listOf("c", "a"), scan.queue.map { it.id })
+        assertEquals(listOf("b"), scan.benched)
+        assertEquals(listOf("d"), scan.missing)
+    }
+
+    @Test
+    fun anEventTheSweepHasNotReachedIsNotCalledMissing() {
+        // A sweep can span frames. An event it has not looked at yet is not on the missing list:
+        // "not on the screen" is a claim about the screen, and this is only a claim about how far the
+        // sweep has got - the line he reads says "مش موجود النهارده", which would be a lie.
+        val queue = EventQueue(listOf(member("a"), member("b"), member("c")))
+        val scan = queue.scan(present = { m -> if (m.id == "a") true else null })
+        assertEquals(listOf("a"), scan.queue.map { it.id })
+        assertTrue("nothing may be called missing by an unfinished sweep", scan.missing.isEmpty())
+        assertFalse("and the sweep says it is unfinished", scan.complete)
+    }
+
+    @Test
+    fun aFinishedSweepAnswersAsItAlwaysDid() {
+        // The frame that finishes the sweep is the one that decides, and it decides with the same
+        // lists the app has always read: found, missing, and the three it never looked for.
+        val queue = EventQueue(
+            listOf(
+                member("a"),
+                member("b"),
+                QueueMember("c", "c", "/tmp/c.png", benched = true),
+                member("d", entry = null)
+            )
+        )
+        val scan = queue.scan(present = { m -> m.id == "a" })
+        assertTrue("every member was answered", scan.complete)
+        assertEquals(listOf("a"), scan.queue.map { it.id })
+        assertEquals("not there, and no picture to look for", listOf("b", "d"), scan.missing)
+        assertEquals(listOf("c"), scan.benched)
+    }
+
+    @Test
+    fun theSameAnswerIsNotLookedForTwiceInOneSweep() {
+        // The cache is the point of the sweep: a frame answers from what the sweep already learned
+        // instead of walking the same picture again. Counted, so the claim is a number.
+        val queue = EventQueue(listOf(member("a"), member("b")))
+        var looks = 0
+        val answers = HashMap<String, Boolean?>()
+        fun present(m: QueueMember): Boolean? {
+            val known = answers[m.id]
+            if (known != null) return known
+            looks++
+            answers[m.id] = m.id == "a"
+            return answers[m.id]
+        }
+        val first = queue.scan(present = { m -> present(m) })
+        assertTrue(first.complete)
+        val second = queue.scan(present = { m -> present(m) })
+        assertTrue(second.complete)
+        assertEquals("two members, two looks, however many frames the sweep spans", 2, looks)
+    }
+
+    @Test
+    fun aFailedRunIsNotHeldBackLikeACleanOne() {
+        // The cooldown exists so the bot does not walk straight back into something it just did well.
+        // An event that failed did not do well, and holding it for the same half hour is how a broken
+        // step got to look like an event that was never offered.
+        val now = 1_000_000L
+        val clean = QueueMember("clean", "clean", "/tmp/clean.png", lastRunAt = now - 60_000L)
+        val failed = QueueMember("failed", "failed", "/tmp/failed.png", lastRunAt = now - 60_000L)
+        val queue = EventQueue(listOf(clean, failed))
+        val scan = queue.scan(
+            present = { true },
+            now = now,
+            skipIfPlayedWithin = 30 * 60_000L,
+            holdFor = { m -> if (m.id == "failed") 0L else 30 * 60_000L }
+        )
+        assertEquals("the one that failed is offered again at once", listOf("failed"), scan.queue.map { it.id })
+        assertEquals("the one that finished cleanly waits", listOf("clean"), scan.cooling)
+    }
+
+    @Test
+    fun withoutAPerMemberHoldNothingChanges() {
+        // Every call site that has no answer to give keeps the behaviour it had: one hold for all.
+        val now = 1_000_000L
+        val recent = QueueMember("a", "a", "/tmp/a.png", lastRunAt = now - 60_000L)
+        val queue = EventQueue(listOf(recent, member("b")))
+        val scan = queue.scan(present = { true }, now = now, skipIfPlayedWithin = 30 * 60_000L)
+        assertEquals(listOf("b"), scan.queue.map { it.id })
+        assertEquals(listOf("a"), scan.cooling)
+    }
 }
