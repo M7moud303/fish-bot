@@ -78,6 +78,11 @@ class FrostCard(
         }
     }
 
+    /** The body's own shape, so a view that lifts can cast a shadow of it. */
+    override fun getOutline(outline: android.graphics.Outline) {
+        body.getOutline(outline)
+    }
+
     private fun drawFrost(canvas: Canvas) {
         val view = callback as? View
         // The live blur first. A page on API 31 and up has one RenderNode of its own content, blurred

@@ -239,6 +239,9 @@ object Surface {
                 radiusDp,
                 true,
                 thicknessDp = if (pressed) 2f else 6f,
+                // Further off the page, so the light falls away faster: the same construction at a
+                // different distance, not a second material.
+                faceBottomColor = if (pressed) 0xE6101114.toInt() else 0xE6141518.toInt(),
                 rimTop = 0xCCFFFFFF.toInt(),
                 rimBottom = 0x33FFFFFF
             )
@@ -559,6 +562,11 @@ object Surface {
         /** Reused: the button's corner and the page's corner, in window pixels. */
         private val hereAt = IntArray(2)
         private val pageAt = IntArray(2)
+
+        /** The piece's own shape, so the view's elevation can cast its shadow. */
+        override fun getOutline(outline: android.graphics.Outline) {
+            inner.getOutline(outline)
+        }
 
         private fun hostOf(view: View?): View? {
             var p: android.view.ViewParent? = view?.parent

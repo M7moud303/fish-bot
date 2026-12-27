@@ -90,6 +90,28 @@ class SlabFace(
         style = Paint.Style.STROKE
         strokeWidth = 1f * density
     }
+
+    /**
+     * The lit top as a curve rather than a hairline.
+     *
+     * «تجسيم»: a 1px stroke of even white along the top edge is a drawn border - the eye reads it as
+     * an outline because nothing about it varies. This is 2dp, and its alpha runs from nothing at
+     * both corners to white across the middle, which is what a rounded edge catching light looks
+     * like. It is clipped to the top of the piece so it cannot run down the sides.
+     */
+    private val lit = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 2f * density
+    }
+
+    /**
+     * The underside: the face darkening as it turns away from the light.
+     *
+     * Inside the shape, over the bottom fifth, so the outline still closes and no square corner can
+     * appear under the rounded ones. This is the part that was missing - without it the bottom of a
+     * piece was a colour step, not a turn.
+     */
+    private val turn = Paint(Paint.ANTI_ALIAS_FLAG)
     private val path = Path()
     private val rect = RectF()
     private var builtW = -1f
@@ -111,6 +133,16 @@ class SlabFace(
         canvas.clipPath(path)
         canvas.drawRect(rect.left, rect.top + h * 0.55f, rect.right, rect.bottom, sheen)
         canvas.restoreToCount(bounce)
+        // The turn away from the light, inside the body and under the side band.
+        val under = canvas.save()
+        canvas.clipPath(path)
+        canvas.drawRect(rect.left, rect.top + h * 0.78f, rect.right, rect.bottom, turn)
+        canvas.restoreToCount(under)
+        // The lit top: the top of the piece only, brightest in its middle.
+        val glow = canvas.save()
+        canvas.clipRect(rect.left, rect.top, rect.right, rect.top + r + 2f * density)
+        canvas.drawPath(path, lit)
+        canvas.restoreToCount(glow)
         // The side: the last few dp of the card, inside its own curve, so the outline still closes
         // and no square corner can appear under the rounded ones.
         val save = canvas.save()
@@ -128,10 +160,12 @@ class SlabFace(
         val faceTop = if (opaque) faceTopColor or 0xFF000000.toInt() else faceTopColor
         val faceMid = if (opaque) faceMidColor or 0xFF000000.toInt() else faceMidColor
         val faceBottom = if (opaque) faceBottomColor or 0xFF000000.toInt() else faceBottomColor
+        // Four stops with the crest above the middle and a steeper fall below it: the asymmetry is
+        // what reads as a curved face. A linear ramp is what a flat fill looks like.
         face.shader = LinearGradient(
             rect.left, top, rect.left, bottom,
-            intArrayOf(faceTop, faceMid, faceBottom),
-            floatArrayOf(0f, 0.52f, 1f),
+            intArrayOf(faceTop, crest(faceTop), faceMid, faceBottom),
+            floatArrayOf(0f, 0.14f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
         specular.shader = LinearGradient(
@@ -147,6 +181,20 @@ class SlabFace(
             floatArrayOf(0f, 0.62f, 1f),
             Shader.TileMode.CLAMP
         )
+        // The light along the top edge, nothing at either corner: a curve, not a border.
+        lit.shader = LinearGradient(
+            rect.left, top, rect.right, top,
+            intArrayOf(0x00FFFFFF, 0x8CFFFFFF, 0x8CFFFFFF, 0x00FFFFFF),
+            floatArrayOf(0f, 0.3f, 0.7f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        // The turn: transparent until the last fifth, then black at the edge, inside the shape.
+        turn.shader = LinearGradient(
+            rect.left, top + h * 0.78f, rect.left, bottom,
+            intArrayOf(0x00000000, 0x66000000),
+            floatArrayOf(0f, 1f),
+            Shader.TileMode.CLAMP
+        )
         side.color = sideColor
         rim.shader = LinearGradient(
             rect.left, top, rect.left, bottom,
@@ -154,6 +202,32 @@ class SlabFace(
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP
         )
+    }
+
+    /** The crest: the face's top colour lifted a step, so the highlight has a body of its own. */
+    private fun crest(color: Int): Int {
+        fun lift(v: Int) = (v + (255 - v) * 0.13f).toInt().coerceIn(0, 255)
+        return android.graphics.Color.argb(
+            android.graphics.Color.alpha(color),
+            lift(android.graphics.Color.red(color)),
+            lift(android.graphics.Color.green(color)),
+            lift(android.graphics.Color.blue(color))
+        )
+    }
+
+    /**
+     * The piece's own outline, so a view that sets an elevation casts a shadow of this shape.
+     *
+     * Resting surfaces stay at 0: a card set into the page must not cast, and on this door
+     * elevation also decides the draw order - a row at 4dp would draw over the fog. The floating
+     * pieces are the ones that lift, and this is what lets the platform draw their drop.
+     */
+    override fun getOutline(outline: android.graphics.Outline) {
+        val w = bounds.width().toFloat()
+        val h = bounds.height().toFloat()
+        if (w <= 0f || h <= 0f) return
+        val r = (radiusDp * density).coerceAtMost(minOf(w, h) / 2f)
+        outline.setRoundRect(bounds, r)
     }
 
     override fun setAlpha(alpha: Int) {
