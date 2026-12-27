@@ -98,8 +98,26 @@ class FlowRunner(
      * and a wrong tap on his account is worse than a step that waits. So the route only answers when
      * exactly one control says it.
      */
+    /**
+     * True when the accessibility tree in hand is fresh and is the game's.
+     *
+     * Both routes that read it - a step's label and the popup gate - trusted whatever was last
+     * written. The tree is captured for any app in front, throttled to a second and a half, and
+     * nothing clears it when an app leaves: a tap aimed by another app's words, or a "close" button
+     * in a chat notification, is a press on his account for no reason. Two seconds and the game's
+     * own package, or the tree is not used at all.
+     */
+    private fun treeUsable(maxAgeMs: Long = 2_000L): Boolean {
+        val tree = com.fishbot.capture.TreeSnapshot
+        if (tree.nodes.isEmpty() || tree.takenAt <= 0L) return false
+        if (System.currentTimeMillis() - tree.takenAt > maxAgeMs) return false
+        val game = runCatching { com.fishbot.record.AutoRecord.gamePackage(context) }.getOrDefault("")
+        return game.isEmpty() || tree.packageName == game
+    }
+
     private fun targetsFor(label: String): List<TemplateMatcher.Target> {
         if (label.isBlank()) return emptyList()
+        if (!treeUsable()) return emptyList()
         val wanted = label.trim().lowercase()
         val nodes = TreeSnapshot.nodes.filter {
             it.width > 0 && it.height > 0 && it.text.isNotBlank()
@@ -632,10 +650,14 @@ class FlowRunner(
         // dismissal cannot be read as a step that timed out. Never in DISCOVER, awaitingStageEnd or
         // awaitingSelection - those are the states where a tap means something else, and this
         // returns before them above.
-        if (PopupGate.canDismiss()) {
+        if (PopupGate.canDismiss() && treeUsable()) {
+            // Node bounds are screen pixels and the frame is the screen divided by screenScale, so
+            // the gate is given the screen: with the frame's own size the "quarter of the screen"
+            // cap came out at an eighth, and a wide «لاحقا» was never dismissed.
             val popup = PopupGate.find(
                 com.fishbot.capture.TreeSnapshot.nodes,
-                lastScreenWidth, lastScreenHeight
+                (lastScreenWidth * screenScale).toInt(),
+                (lastScreenHeight * screenScale).toInt()
             )
             if (popup != null) {
                 val (px, py) = PopupGate.centreOf(popup)
