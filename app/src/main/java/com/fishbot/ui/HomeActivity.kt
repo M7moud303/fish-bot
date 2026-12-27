@@ -2398,29 +2398,36 @@ class HomeActivity : Activity(), PageHost {
         val wrap = android.widget.FrameLayout(this).apply {
             clipChildren = false
         }
-        val button = Rows.action(
-            this,
-            "سجّل حدث جديد",
-            getString(R.string.home_action_teach_hint)
-        ) { askRowName() }.apply {
-            minimumHeight = dp(72)
-            // Its own body, not a bar: a pill that hugs the text and the circle, opaque so a row
-            // passing under it cannot read through the words.
+        // The control hugs «سجّل حدث جديد» and nothing else. It was built from Rows.action, whose
+        // label column carries weight 1 - inside a wrapping parent a weighted child fills whatever
+        // width it is offered, so the "pill" came out full-bleed with zero margin on either side and
+        // cut by the screen edge. The label is measured now, not weighted, so the body is the words
+        // and their padding and nothing more.
+        val button = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             background = SlabFace(resources.displayMetrics.density, 28f, opaque = true)
+            setPadding(dp(22), dp(16), dp(22), dp(16))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                askRowName()
+            }
+            com.iosfeel.IosMotion.applyPressEffect(this)
+            addView(TextView(this@HomeActivity).apply {
+                text = "سجّل حدث جديد"
+                setTextColor(getColor(dev.glasskit.R.color.label))
+                IosTypography.apply(this, Style.HEADLINE)
+            })
+            addView(com.fishbot.ui.Rows.Icon(this@HomeActivity).apply {
+                (layoutParams as? LinearLayout.LayoutParams)?.marginStart = dp(14)
+            })
             layoutParams = android.widget.FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { gravity = android.view.Gravity.CENTER_HORIZONTAL }
         }
-        // A shadow under every word in the control: it floats over the list now, so a row passing
-        // under it must not eat the text.
-        fun shade(v: android.view.View) {
-            if (v is TextView) {
-                v.setShadowLayer(dp(8).toFloat(), 0f, dp(2).toFloat(), 0xE6000000.toInt())
-            } else if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) shade(v.getChildAt(i))
-            }
-        }
-        shade(button)
         wrap.addView(button)
         // Edge to edge, like the gallery's bar: one full-width floating bar with no side margins.
         // It was a rounded card inset by 10dp on each side, which reads as one more card on the page
@@ -2429,7 +2436,8 @@ class HomeActivity : Activity(), PageHost {
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply {
             gravity = android.view.Gravity.BOTTOM
-            bottomMargin = dp(14)
+            // Above the bottom fog's edge, not sitting on it.
+            bottomMargin = dp(30)
         })
         return holder
     }
