@@ -694,8 +694,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 "ثم ارجع إلى هنا وتحقق من ظهور النص"
             setTextColor(context.getColor(dev.glasskit.R.color.secondary))
             gravity = android.view.Gravity.CENTER
+            // Its own size, not the name's: 18sp is the title's and is not a default to inherit.
+            textSize = 13f
             IosTypography.apply(this, Style.CAPTION)
-            setPadding(dp(24), dp(6), dp(24), 0)
+            // The title's side padding, so a long line cannot reach the chevron.
+            setPadding(dp(76), dp(6), dp(76), 0)
         }, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ))
@@ -750,9 +753,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             root.addView(
                 sub("مفيش نص خالص — اللعبة بترسم شاشتها بنفسها، فالحساب بيتعرف بالصورة اللي هتعلمها")
             )
-            // The page does not end here: the pictures are the section that answers "so what does it
-            // recognise", and on his game this is the state it is always in.
-            renderPictureSection()
             return
         }
         for (node in snap.nodes) {
@@ -776,7 +776,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             row.addView(detail)
             root.addView(row)
         }
-        renderPictureSection()
     }
 
     /**
