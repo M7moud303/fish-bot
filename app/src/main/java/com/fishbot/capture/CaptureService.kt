@@ -1306,6 +1306,9 @@ class CaptureService : Service() {
                 log = { line -> log("flow: $line") }
             )
             flowRunner = runner
+            // A run reads the popup gate on its first press, and the gate answers from the tree. The
+            // idle walk may be up to twenty seconds old now, so the run asks for one of its own.
+            FishAccessibilityService.instance?.walkTreeNow()
             log("flow: ${flow.events.size} حدث، مراقبة=$monitor")
         }
         // A toggle flipped while the run is live applies on the next frame, not the next run.
@@ -1645,6 +1648,9 @@ class CaptureService : Service() {
             endMode()
             return null
         }
+        // Same as the flow run: a mode run and a farm round both start here, and both read the tree on
+        // their first press.
+        FishAccessibilityService.instance?.walkTreeNow()
         return FlowRunner(
             context = this,
             flow = Flow(emptyList()),

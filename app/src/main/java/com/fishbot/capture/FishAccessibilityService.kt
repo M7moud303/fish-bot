@@ -25,6 +25,22 @@ import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityManager
 
+/**
+ * How often the tree is walked while a run or a recording is reading it.
+ *
+ * A run reads it per press through the popup gate, and a recording reads labels off it as he presses.
+ */
+private const val TREE_NEEDED_MS = 1_500L
+
+/**
+ * How often it is walked when nothing is reading it.
+ *
+ * Twenty seconds is most of the saving over a walk every second and a half, and it is still far inside
+ * the five minutes the names offered at teach time accept: the list he picks a row name from is never
+ * empty because the app stopped looking.
+ */
+private const val TREE_IDLE_MS = 20_000L
+
 class FishAccessibilityService : AccessibilityService() {
 
     /** One background thread for every frame this service decodes, diffed in order. */
@@ -97,6 +113,9 @@ class FishAccessibilityService : AccessibilityService() {
 
     private var lastTreeAt = 0L
 
+    /** One walk at a time: see [walkTree]. */
+    private val treeWalk = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /**
      * Keeps one bounded picture of the tree for the diagnostic page. Reading only: it never taps,
      * never records and never holds a bitmap.
@@ -104,9 +123,63 @@ class FishAccessibilityService : AccessibilityService() {
     private fun snapshotTree(pkg: String?) {
         if (pkg == null || pkg == this.packageName) return
         val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastTreeAt < 1500L) return
+        // Two cadences. A run presses on the popup gate, which reads this tree per press, and a
+        // recording reads labels off it as he presses - both want it as fresh as the throttle allows.
+        // Nothing else does: the names he is offered while teaching accept a tree up to five minutes
+        // old, so an idle phone with a game animating does not need a walk every second and a half.
+        val gap = if (someoneNeedsTheTree()) TREE_NEEDED_MS else TREE_IDLE_MS
+        if (now - lastTreeAt < gap) return
         lastTreeAt = now
-        TreeSnapshot.capture(this, pkg)
+        walkTree(pkg)
+    }
+
+    /**
+     * Whether anything is reading the tree right now.
+     *
+     * A run reads it per press through [PopupGate.purchaseOffered], and a recording reads labels off it
+     * as he presses. With neither, the walk is only there for the page and for the names offered at
+     * teach time, and the slow cadence covers both.
+     */
+    private fun someoneNeedsTheTree(): Boolean = TapGate.runActive || EventRecorder.active
+
+    /**
+     * One walk, and never two at once.
+     *
+     * The walk is bounded - four hundred nodes, thirty deep - but it is still work on whatever thread
+     * calls it, and two callers exist: the event callback on the main thread and the capture thread
+     * asking for one at the start of a run. [treeWalk] makes the second one a no-op instead of a second
+     * walk over the same screen: the tree that is being built right now is the answer either is looking
+     * for, and it lands when that walk finishes.
+     */
+    private fun walkTree(pkg: String) {
+        if (!treeWalk.compareAndSet(false, true)) return
+        try {
+            TreeSnapshot.capture(this, pkg)
+        } finally {
+            treeWalk.set(false)
+        }
+    }
+
+    /**
+     * Walks the tree now, whatever the throttle says, for a run that is about to start.
+     *
+     * A run reads the popup gate on its first press, and the gate answers from this tree. Without this
+     * the tree could be up to a second and a half old at the moment the first press leaves - the run
+     * starts blind, and a purchase sheet already on the screen is not seen.
+     *
+     * It is posted to the main thread rather than walking from the capture thread: the walk asks the
+     * framework for the root window, and every other walk in this service happens on main. It does not
+     * wait for the throttle - [lastTreeAt] is moved forward first, so the next content change does not
+     * walk again on top of it - and it does not wait for a walk already in flight either, because the
+     * single-flight check drops the second one rather than queueing it. A walk that is running now is
+     * the freshest answer either caller could get, and it finishes in the walk's own time, not a
+     * throttle window.
+     */
+    fun walkTreeNow() {
+        val pkg = lastForegroundPackage ?: ForegroundApp.current
+        if (pkg.isEmpty() || pkg == this.packageName) return
+        lastTreeAt = android.os.SystemClock.elapsedRealtime()
+        main.post { walkTree(pkg) }
     }
 
     private fun handleEvent(event: AccessibilityEvent?) {
