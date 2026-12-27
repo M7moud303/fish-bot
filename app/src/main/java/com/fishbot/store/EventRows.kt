@@ -1099,6 +1099,9 @@ object EventRows {
         // And the steps it shares with the rows he taught before become references instead of
         // second copies. Best effort: a row that stays as taught is still a correct row.
         if (saved) runCatching { StepLibrary.adopt(context) }
+        // A re-teach that comes back with fewer steps leaves the old tail's pictures behind, and a
+        // step that lost its mask leaves the mask. Nothing names them any more, so they go.
+        if (saved) runCatching { RowPictures.sweep(context, rowId, kind, accountId) }
         return saved
     }
 
@@ -1301,12 +1304,16 @@ object EventRows {
     /** Removes one taught side of a row, leaving the other as it was. */
     fun clear(context: Context, rowId: String, side: String, accountId: String = AccountStore.active(context)): Boolean {
         val now = System.currentTimeMillis()
-        return change(context, rowId, accountId, create = false) { json ->
+        val cleared = change(context, rowId, accountId, create = false) { json ->
             json.put("updatedAt", now)
             if (side == KIND_PATH) json.put("path", JSONArray()) else json.put("play", JSONArray())
             // Nothing is written about the switch here any more: with no steps inside there is
             // nothing to play either way, and writing "off" would read as a decision he made.
         }
+        // Nothing in the row names that side's pictures any more; an undo file still does, and the
+        // sweep leaves those alone.
+        if (cleared) runCatching { RowPictures.sweep(context, rowId, side, accountId) }
+        return cleared
     }
 
     /**
@@ -1370,6 +1377,8 @@ object EventRows {
             if (!same) continue
             if (!file.delete() && file.isFile) allGone = false
         }
+        // The row is gone, so its pictures are named only by undo files now: those stay, the rest go.
+        if (allGone) runCatching { RowPictures.forget(context, rowId, accountId) }
         return allGone
     }
 
