@@ -40,6 +40,14 @@ object RunLedger {
     const val HELD_RESYNC = "held:resync"
 
     /**
+     * A look that scored clearly on a control he taught while it was moving, and was not pressed on yet.
+     *
+     * Its own word, beside held:unsettled, because the two holds ask for different fixes: a weak score
+     * wants a re-cut picture, a sliding control wants a stiller moment to teach from.
+     */
+    const val HELD_MOVING = "held:moving"
+
+    /**
      * A press held back because the last one changed nothing, and the wait it is climbing to.
      *
      * The number is in the reason on purpose: a run that stopped after climbing to four seconds and a

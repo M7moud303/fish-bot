@@ -1221,18 +1221,34 @@ class FlowRunner(
                     atMs = nowMs
                 )
                 val settle = MatchThreshold.settlePx(screen.width)
-                if (!mayPress(seen, lastSeen, step.threshold, settle, marginalLooks)) {
+                // A step he taught while its control was moving never takes the one-frame path, however
+                // clearly it scores: a fling moves a row of the events list several hundred pixels
+                // between two frames, and a confident match on a control that has already slid away is
+                // confidently wrong. The teach measured this and every writer stored it; only this
+                // runner never read it.
+                val verdict = pressVerdict(
+                    seen, lastSeen, step.threshold, settle, marginalLooks,
+                    taughtFragile = step.stable < MatchThreshold.FRAGILE_BELOW
+                )
+                if (verdict != PressVerdict.PRESS) {
                     lastSeen = seen
                     marginalLooks++
+                    val moving = verdict == PressVerdict.HOLD_MOVING
                     onAttempt?.invoke(
                         event.id, step.id, stepRetries + 1, match, step.threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt), RunLedger.HELD_UNSETTLED,
+                        StepClock.elapsed(nowMs, stepStartedAt),
+                        if (moving) RunLedger.HELD_MOVING else RunLedger.HELD_UNSETTLED,
                         stepFrames, howOf(step)
                     )
-                    status = "${event.name} • ${step.id} (بستنى يتثبت)"
+                    status = if (moving) {
+                        "${event.name} • ${step.id} (بستنى الحتة تثبت)"
+                    } else {
+                        "${event.name} • ${step.id} (بستنى يتثبت)"
+                    }
                     log(
-                        "شفت ${step.id} بس بستنى لقطة تانية (" +
-                            String.format(java.util.Locale.US, "%.2f", match.score) + ")"
+                        (if (moving) "شفت ${step.id} والنتيجة عالية بس الحتة بتتحرك" else
+                            "شفت ${step.id} بس بستنى لقطة تانية") +
+                            " (" + String.format(java.util.Locale.US, "%.2f", match.score) + ")"
                     )
                     return
                 }

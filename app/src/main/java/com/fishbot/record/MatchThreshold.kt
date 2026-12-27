@@ -71,6 +71,20 @@ object MatchThreshold {
 
     /** [SETTLE_SHARE] in the capture's own pixels, never less than one. */
     fun settlePx(captureWidth: Int): Int = (captureWidth * SETTLE_SHARE).toInt().coerceAtLeast(1)
+
+    /**
+     * How still the thing he pressed has to have been, at teach time, for one frame to be enough.
+     *
+     * EventRecorder measures this while he teaches and marks a step fragile below its own STABLE_MIN,
+     * which is 0.45 and private to that file. This is the same number, kept here because this file owns
+     * the numbers the matcher decides with - and if that one ever moves, this one moves with it.
+     *
+     * It matters because a confident score says nothing about a moving screen: the events list is a
+     * column of row pictures, and a fling moves a row several hundred pixels between two frames, so a
+     * 0.97 on a sliding control is confidently wrong. A step he taught while the thing was moving is
+     * exactly the step that has to be seen twice before it is pressed.
+     */
+    const val FRAGILE_BELOW = 0.45f
 }
 
 /**
@@ -107,9 +121,13 @@ internal fun mayPress(
     previous: Seen?,
     threshold: Double,
     settlePx: Int,
-    marginalLooks: Int
+    marginalLooks: Int,
+    taughtFragile: Boolean = false
 ): Boolean {
-    if (now.score >= threshold + MatchThreshold.MARGIN) return true
+    // A clear match presses at once only when the control was still when he taught it. On a step he
+    // taught while it was moving, a clear score is the thing to distrust: the picture matched a control
+    // that may already have slid out from under the press.
+    if (!taughtFragile && now.score >= threshold + MatchThreshold.MARGIN) return true
     if (previous != null) {
         val gap = now.atMs - previous.atMs
         if (gap in 0..MatchThreshold.AGREEMENT_MS &&
@@ -121,4 +139,36 @@ internal fun mayPress(
         }
     }
     return marginalLooks + 1 >= MatchThreshold.ESCAPE_LOOKS
+}
+
+/** Why a look was pressed, or which kind of wait it was. */
+internal enum class PressVerdict {
+    PRESS,
+
+    /** The score was in the marginal band and the look before it did not agree. */
+    HOLD_UNSETTLED,
+
+    /** The score was clear, but the control was taught while it was moving and has not agreed yet. */
+    HOLD_MOVING
+}
+
+/**
+ * The verdict for one look, with the reason kept.
+ *
+ * The two holds are different facts and the log has to be able to tell them apart: one says the picture
+ * scored weakly, the other says the picture scored well on a control that was already moving when he
+ * taught it. The first wants a re-cut picture, the second wants a stiller moment to teach from - and a
+ * single "held" word would hide which.
+ */
+internal fun pressVerdict(
+    now: Seen,
+    previous: Seen?,
+    threshold: Double,
+    settlePx: Int,
+    marginalLooks: Int,
+    taughtFragile: Boolean
+): PressVerdict {
+    if (mayPress(now, previous, threshold, settlePx, marginalLooks, taughtFragile)) return PressVerdict.PRESS
+    val clear = now.score >= threshold + MatchThreshold.MARGIN
+    return if (clear) PressVerdict.HOLD_MOVING else PressVerdict.HOLD_UNSETTLED
 }

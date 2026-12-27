@@ -92,6 +92,16 @@ data class FlowStep(
      * old chain, so a step taught before this runs exactly as it did.
      */
     val frameWidth: Int = 0,
+    /**
+     * How much of what he pressed stayed still across the frames before his tap, as the teach measured
+     * it. 1 is a control that never moved; below EventRecorder's own line the step was taught on
+     * something moving.
+     *
+     * Every writer of the taught files already stores it and three of the four readers already read it;
+     * this parser dropped it, so the runner never knew which of its steps was taught on a sliding
+     * control - and a confident score on a control that has slid away is confidently wrong.
+     */
+    val stable: Float = 0f,
     val frameHeight: Int = 0,
     /**
      * The words on the control this step presses, recorded at teach time, or empty when the tree had
@@ -316,6 +326,7 @@ object FlowLoader {
             // guessing from a list of six - a step taught on one phone then still matches on another
             // instead of the event being blamed for the phone change. A 0 keeps the old chain.
             frameWidth = step.optInt("frameWidth", 0),
+            stable = step.optDouble("stable", 0.0).toFloat(),
             frameHeight = step.optInt("frameHeight", 0)
         )
     }
