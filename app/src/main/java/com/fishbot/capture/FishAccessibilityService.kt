@@ -31,6 +31,9 @@ class FishAccessibilityService : AccessibilityService() {
     private var frameThread: android.os.HandlerThread? = null
     private var frameHandler: android.os.Handler? = null
 
+    /** The thread the service's own callbacks arrive on, for the one post a nudged press needs. */
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
     private fun frameExecutor(): android.os.Handler {
         val existing = frameHandler
         if (existing != null) return existing
@@ -579,17 +582,36 @@ class FishAccessibilityService : AccessibilityService() {
                 overlay.post { overlay.add(point[0], point[1]) }
             }
         }
+        // A press that lands on the bubble never reaches the game: the bubble is touchable - it is his
+        // stop button - and it is the window on top at that point. The press is then lost, and the
+        // dead-tap watchdog reads a lost press as a run that stopped working. So the bubble gets out of
+        // the way of its own press, and the press goes through where the step asked for it.
+        val target = Rect(
+            minOf(x1, x2).toInt(),
+            minOf(y1, y2).toInt(),
+            maxOf(x1, x2).toInt(),
+            maxOf(y1, y2).toInt()
+        )
+        val moveSettleMs = if (BubbleService.clearOfGesture(target)) MOVE_SETTLE_MS else 0L
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
-        return dispatchGesture(gesture, object : GestureResultCallback() {
-            override fun onCompleted(gestureDescription: GestureDescription?) {
-                callback?.invoke(true)
-            }
+        val dispatch = {
+            dispatchGesture(gesture, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    callback?.invoke(true)
+                }
 
-            override fun onCancelled(gestureDescription: GestureDescription?) {
-                callback?.invoke(false)
-            }
-        }, null)
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    callback?.invoke(false)
+                }
+            }, null)
+        }
+        if (moveSettleMs <= 0L) return dispatch()
+        // The bubble had to move, and the move lands on the next window traversal. The press waits for
+        // that traversal rather than being dispatched at a bubble that is still where it was. The
+        // return is true because the press is queued, not because a finger has already moved.
+        main.postDelayed({ dispatch() }, moveSettleMs)
+        return true
     }
 
     // The volume-key stop is gone. It could only ever fire if this service asked for
@@ -656,6 +678,13 @@ class FishAccessibilityService : AccessibilityService() {
          * floor for the clock the system measures with.
          */
         internal const val FRAME_INTERVAL_RECORDING_MS = 340L
+
+        /**
+         * How long a press waits after the bubble moved out of its way: one window traversal, with a
+         * frame of slack. Long enough that the press cannot land on the bubble's old box, short enough
+         * that a step does not notice it.
+         */
+        internal const val MOVE_SETTLE_MS = 64L
 
         /** How often the screen's account text may be read. */
         private const val SCREEN_READ_MS = 400L

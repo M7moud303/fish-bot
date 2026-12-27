@@ -13,6 +13,8 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.Point
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.IBinder
@@ -877,6 +879,28 @@ class BubbleService : Service() {
         p.y = max(topLimit, min(p.y, max(topLimit, bottomLimit)))
     }
 
+    /**
+     * Gets the bubble out of the way of a press, and says whether it had to move.
+     *
+     * The press is not cancelled and not retried somewhere else: the bubble moves, clamp() still
+     * decides where it may sit, and the press goes through at the point the step asked for. The
+     * moved position is deliberately not saved - the saved one is the spot he put it in, and a run
+     * moving his bubble for good is a change he never asked for.
+     */
+    private fun nudgeOff(target: Rect): Boolean {
+        val view = bubble ?: return false
+        val p = bubbleParams ?: return false
+        val metrics = resources.displayMetrics
+        val now = Rect(p.x, p.y, p.x + p.width, p.y + p.height)
+        val move = bubbleClearOf(now, target, metrics.widthPixels, metrics.heightPixels, dp(4))
+            ?: return false
+        p.x = move.x
+        p.y = move.y
+        clamp(p)
+        runCatching { windowManager?.updateViewLayout(view, p) }
+        return true
+    }
+
     private fun savePosition(p: WindowManager.LayoutParams) {
         prefs().edit().putInt(KEY_X, p.x).putInt(KEY_Y, p.y).apply()
     }
@@ -948,6 +972,12 @@ class BubbleService : Service() {
          * so it never sits over its own screen and capture is untouched by the switch.
          */
         @JvmStatic
+        /**
+         * Asks the bubble to clear a press that would land on it. False when there is no bubble, or
+         * when the press is already clear of it - which is the ordinary case and costs one rect test.
+         */
+        fun clearOfGesture(target: Rect): Boolean = instance?.nudgeOff(target) ?: false
+
         fun setAppForeground(foreground: Boolean) {
             val service = instance
             if (service == null) {
@@ -1041,5 +1071,61 @@ internal class VisibilitySettle(private val settleMs: Long = 1_000L) {
             return false
         }
         return nowMs - since >= settleMs
+    }
+}
+
+/**
+ * Where the bubble has to sit so a press gets past it, or null when it is already clear.
+ *
+ * A tap that lands inside the bubble's square never reaches the game: the bubble is touchable, because
+ * it is his stop button, and it is the window on top at that point. The press is then lost - and the
+ * dead-tap watchdog reads a lost press as a run that has stopped working, so a press the bot aimed at a
+ * button and the bubble swallowed can end a session.
+ *
+ * The nearest free edge wins: whichever of the four directions clears the target with the smallest
+ * move and still lands on the screen. When none of them fits - a target as wide as the screen, a crop
+ * taught over the whole width - the bubble goes to the side with the most room, because half a nudge
+ * still beats sitting on the press. Pure, so this can be tested without a window or a screen.
+ */
+internal fun bubbleClearOf(
+    bubble: Rect,
+    target: Rect,
+    screenW: Int,
+    screenH: Int,
+    margin: Int = 0
+): Point? {
+    // Written out rather than Rect.intersects: a tap is a zero-width box, and Rect.intersects answers
+    // false for any empty rect - so the one case this exists for, a tap on the bubble, would have been
+    // reported clear and left where it was.
+    val overlaps = target.left <= bubble.right && target.right >= bubble.left &&
+        target.top <= bubble.bottom && target.bottom >= bubble.top
+    if (!overlaps) return null
+    val w = bubble.width()
+    val h = bubble.height()
+    val moves = ArrayList<IntArray>(4)
+    val leftX = target.left - w - margin
+    if (leftX >= 0) moves.add(intArrayOf(leftX, bubble.top, abs(leftX - bubble.left)))
+    val rightX = target.right + margin
+    if (rightX + w <= screenW) moves.add(intArrayOf(rightX, bubble.top, abs(rightX - bubble.left)))
+    val upY = target.top - h - margin
+    if (upY >= 0) moves.add(intArrayOf(bubble.left, upY, abs(upY - bubble.top)))
+    val downY = target.bottom + margin
+    if (downY + h <= screenH) moves.add(intArrayOf(bubble.left, downY, abs(downY - bubble.top)))
+    var best: IntArray? = null
+    for (move in moves) {
+        if (best == null || move[2] < best[2]) best = move
+    }
+    if (best != null) return Point(best[0], best[1])
+
+    val leftRoom = target.left
+    val rightRoom = screenW - target.right
+    val upRoom = target.top
+    val downRoom = screenH - target.bottom
+    val room = maxOf(leftRoom, rightRoom, upRoom, downRoom)
+    return when (room) {
+        rightRoom -> Point((screenW - w).coerceAtLeast(0), bubble.top)
+        upRoom -> Point(bubble.left, 0)
+        downRoom -> Point(bubble.left, (screenH - h).coerceAtLeast(0))
+        else -> Point(0, bubble.top)
     }
 }

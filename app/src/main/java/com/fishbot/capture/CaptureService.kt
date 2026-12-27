@@ -358,6 +358,37 @@ class CaptureService : Service() {
     private var flowTried = false
     private var modeRunner: FlowRunner? = null
     private var modeId: String? = null
+
+    /**
+     * The repeat loop, when the mode he started has a runs rule. Null for a single pass.
+     *
+     * A mode run was one pass: enter, play, stop. The game gives a fixed number of entries a day, so
+     * a farm is the same taught sequence played again and again until the game stops offering it - and
+     * the only honest way to know that is to ask the screen between runs, never to count. Nothing in
+     * here reads a number off the game.
+     */
+    private var farm: Farm? = null
+
+    /**
+     * One mode being farmed: what to replay, the rule that bounds it, and where the settle is.
+     *
+     * [entryPicture] is the picture of the control the run starts on, which is what "the game is
+     * offering this again" looks like; [usedUpPicture] is the state he confirmed as «خلصت», and is
+     * null until he confirms one. Both are loaded once, when the loop starts, and recycled with it.
+     */
+    private class Farm(
+        val title: String,
+        val play: FlowEvent,
+        val rule: RunsRule,
+        val entryPicture: Bitmap?,
+        val usedUpPicture: Bitmap?
+    ) {
+        var runsDone = 0
+        var startedAt = 0L
+        /** Between a run and the next one: the game has to come back to its entry screen first. */
+        var settling = false
+        var settleUntil = 0L
+    }
     /** True when this capture was started only to take him into a mode, so it ends with the run. */
     private var forMode = false
     private var flowTapRefused = false
@@ -1135,6 +1166,13 @@ class CaptureService : Service() {
      * and an unconfirmed account still stops everything before the first step.
      */
     private fun runMode(bmp: Bitmap, now: Long) {
+        // A farm owns the loop from its first run to its stop: the mode's path is walked once, and
+        // every round after that is the taught play sequence again, not a second trip through the
+        // path. Handing the frame over here is what keeps runMode's single-pass body untouched.
+        farm?.let { loop ->
+            runFarm(loop, bmp)
+            return
+        }
         var runner = modeRunner
         if (runner == null) {
             val id = modeId ?: ModeRun.take() ?: return
@@ -1183,26 +1221,34 @@ class CaptureService : Service() {
             endMode()
             return
         }
+        feed(live, bmp)
+    }
+
+    /** One frame to a live runner, and its own words back to the page. */
+    private fun feed(runner: FlowRunner, bmp: Bitmap) {
         TapGate.runActive = true
         // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
         // stale width makes every tap and the ticket guard use the wrong scale.
         flowScreenWidth = screenSizeCached().first
-        live.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
-        live.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
-            val service = FishAccessibilityService.instance
-            // He started this run by hand, and that changes nothing: a ticket is still not spent.
-            val verdict = TicketGuard.check(this, bmp, x, y, live.screenScale)
-            if (verdict.refused) {
-                log("حماية التذاكر: ${verdict.reason}")
-                LiveStatus.onRefusal(verdict.reason)
-                TapGate.lastTapRefusal = "ticket"
-                false
-            } else {
-                service != null && service.tap(x, y)
-            }
-        }, {})
-        flowStatus = live.status
-        ModeRun.report(live.status)
+        runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
+        runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {})
+        flowStatus = runner.status
+        ModeRun.report(runner.status)
+    }
+
+    /** The tap a mode run makes: through the ticket guard, and never without a live service. */
+    private fun tapFor(runner: FlowRunner, bmp: Bitmap): (Float, Float) -> Boolean = { x, y ->
+        val service = FishAccessibilityService.instance
+        // He started this run by hand, and that changes nothing: a ticket is still not spent.
+        val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale)
+        if (verdict.refused) {
+            log("حماية التذاكر: ${verdict.reason}")
+            LiveStatus.onRefusal(verdict.reason)
+            TapGate.lastTapRefusal = "ticket"
+            false
+        } else {
+            service != null && service.tap(x, y)
+        }
     }
 
     /** The path arrived. Only his own switch for this mode can let anything run inside it. */
@@ -1220,10 +1266,158 @@ class CaptureService : Service() {
         }
         log("mode: $title — التشغيل جوه اتفعّل، ببدأ الخطوات")
         ModeRun.report("جوه $title")
+        // A mode with a runs rule repeats. A row he picked by hand does not: it is one run he asked
+        // for, and the rule lives on the mode, not on the row.
+        val runs = farmRuleFor(isRow, entry?.runs)
+        if (runs != null) {
+            startFarm(title, play, runs, entry)
+            return
+        }
         modeRunner = buildModeRunner(play) {
             ModeRun.report("خلص $title")
             endMode()
         }
+    }
+
+    /**
+     * Starts the repeat loop: the taught play sequence, over and over, until the game says otherwise.
+     *
+     * The whole sequence is replayed every round because the runner is built from the same taught
+     * event each time - the way in, the fight, the collecting, the way out - and the settle only
+     * waits for the game to be back at the entry screen before the next one. Nothing here skips to
+     * the entry screen, and nothing stops at the end of the fight: a round is the run he taught.
+     */
+    private fun startFarm(title: String, play: FlowEvent, rule: RunsRule, entry: ModeEntry?) {
+        val entryPicture = play.entry?.let { FlowLoader.openImage(this, it) }
+        val usedUp = usedUpPathOf(entry)?.let { FlowLoader.openImage(this, it) }
+        val loop = Farm(title, play, rule, entryPicture, usedUp)
+        loop.startedAt = SystemClock.elapsedRealtime()
+        farm = loop
+        ModeRun.report("لفة 1/${rule.ceiling}")
+        modeRunner = buildModeRunner(play) { afterFarmRun() }
+        log(
+            "farm: $title — حتى ${rule.ceiling} لفة أو ${rule.budgetMs / 60_000} دقيقة، " +
+                "صورة الدخول=${if (entryPicture != null) "موجودة" else "مش موجودة"}، " +
+                "صورة الخلاص=${if (usedUp != null) "موجودة" else "مش موجودة"}"
+        )
+    }
+
+    /**
+     * One round is over. The next one waits for the game to come back to its entry screen.
+     *
+     * endMode is deliberately not called here: it closes the tap gate and puts the autopilot back to
+     * the config switch, and a loop that called it between rounds would run every round after the
+     * first with the gate shut.
+     */
+    private fun afterFarmRun() {
+        val loop = farm ?: run { endMode(); return }
+        loop.runsDone++
+        // The loop owns the next runner; leaving this one in place would feed a finished runner for
+        // ever and no round would ever start.
+        modeRunner = null
+        loop.settling = true
+        loop.settleUntil = SystemClock.elapsedRealtime() + loop.rule.settleMs
+        ModeRun.report("خلصت لفة ${loop.runsDone} — بستنى اللعبة ترجع")
+        log("farm: run ${loop.runsDone} done, settling for ${loop.rule.settleMs}ms")
+    }
+
+    /**
+     * One frame of the settle: is the game offering this mode again?
+     *
+     * Three signals, all booleans, and the rule decides - never a count read off the screen. The
+     * question is only asked when the screen says something (the entry picture is back, the used-up
+     * state is there, or a purchase is being offered) or when the settle has run out of time; asking
+     * it on every frame of a results screen would answer "not offered" the instant a run ended.
+     */
+    private fun runFarm(loop: Farm, bmp: Bitmap) {
+        val live = modeRunner
+        if (live != null) {
+            if (live.isAborted) {
+                TapGate.close(live.status)
+                ModeRun.report(live.status)
+                endFarm()
+                endMode()
+                return
+            }
+            feed(live, bmp)
+            return
+        }
+        if (!loop.settling) return
+        val screen = TemplateMatcher.Screen(bmp)
+        val stillOffered = loop.entryPicture?.let {
+            TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP) != null
+        } ?: false
+        val usedUpSeen = loop.usedUpPicture?.let {
+            TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP) != null
+        } ?: false
+        val purchaseSeen = purchaseOnScreen()
+        val deadlinePassed = SystemClock.elapsedRealtime() >= loop.settleUntil
+        if (!stillOffered && !usedUpSeen && !purchaseSeen && !deadlinePassed) {
+            status = "${loop.title} • بستنى اللعبة ترجع"
+            ModeRun.report("بستنى اللعبة ترجع")
+            return
+        }
+        val verdict = RepeatRule.next(
+            runsDone = loop.runsDone,
+            rule = loop.rule,
+            stillOffered = stillOffered,
+            usedUpSeen = usedUpSeen,
+            purchaseSeen = purchaseSeen,
+            elapsedMs = SystemClock.elapsedRealtime() - loop.startedAt
+        )
+        when (verdict) {
+            is Repeat.Again -> {
+                loop.settling = false
+                ModeRun.report("لفة ${verdict.run}/${loop.rule.ceiling}")
+                modeRunner = buildModeRunner(loop.play) { afterFarmRun() }
+            }
+            is Repeat.Stop -> {
+                // A clean stop: said, then ended. It never goes through abort(), which is what writes
+                // the event's failure streak - the game running out of entries is not a broken row.
+                log("farm: stop — ${verdict.why.line()}")
+                ModeRun.report(verdict.why.line())
+                endFarm()
+                endMode()
+            }
+        }
+    }
+
+    /** Lets the loop's two pictures go. Nothing reads them once the loop is over. */
+    private fun endFarm() {
+        val loop = farm ?: return
+        farm = null
+        loop.entryPicture?.recycle()
+        loop.usedUpPicture?.recycle()
+    }
+
+    /**
+     * Is a purchase being offered on the screen in front of us?
+     *
+     * One line on purpose: the words live in PopupGate, which is the engine track's file, so a
+     * signature that moves is a one-line fix here rather than a change to the loop. A stale tree, or
+     * one that belongs to another app, answers false - a word on a chat notification is not a
+     * purchase on the game's screen.
+     */
+    private fun purchaseOnScreen(): Boolean =
+        treeIsTheGames() && PopupGate.purchaseOffered(TreeSnapshot.nodes)
+
+    /**
+     * The mode's used-up picture, or null when he has not confirmed one yet.
+     *
+     * [ModeEntry.drainedFrame] belongs to the teaching track; this is the one place it is spelled,
+     * so a rename is one line here.
+     */
+    private fun usedUpPathOf(entry: ModeEntry?): String? = entry?.drainedFrame
+
+    /**
+     * The tree in hand is fresh and is the game's - the same condition the runner refuses to act
+     * without, repeated here because that one is private to it.
+     */
+    private fun treeIsTheGames(maxAgeMs: Long = 2_000L): Boolean {
+        if (TreeSnapshot.nodes.isEmpty() || TreeSnapshot.takenAt <= 0L) return false
+        if (System.currentTimeMillis() - TreeSnapshot.takenAt > maxAgeMs) return false
+        val game = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
+        return game.isEmpty() || TreeSnapshot.packageName == game
     }
 
     private fun buildModeRunner(event: FlowEvent?, done: () -> Unit): FlowRunner? {
@@ -1274,6 +1468,8 @@ class CaptureService : Service() {
 
     private fun endMode() {
         countRunMinutes()
+        // The loop's pictures go with the loop, whatever ended it.
+        endFarm()
         modeRunner = null
         modeId = null
         TapGate.runActive = false
@@ -1357,6 +1553,7 @@ class CaptureService : Service() {
         modeRunner = null
         modeId = null
         ModeRun.finish()
+        endFarm()
         TapGate.close("الخدمة وقفت")
         activeService = null
         frameWidth = 0
@@ -1383,3 +1580,11 @@ class CaptureService : Service() {
         super.onDestroy()
     }
 }
+
+/**
+ * The runs rule a mode run is under: the mode's own, and never one a hand-picked row inherited.
+ *
+ * A row he picked by hand is one run he asked for. The rule lives on the mode, and a row that happens
+ * to be listed under a farming mode must not start farming because of where it is listed.
+ */
+internal fun farmRuleFor(isRow: Boolean, rule: RunsRule?): RunsRule? = if (isRow) null else rule
