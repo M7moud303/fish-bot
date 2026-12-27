@@ -303,6 +303,17 @@ class FlowRunner(
     /** The phase the run was in before it started waiting, so it resumes into the same one. */
     private var phaseBeforeSuspend = Phase.DISCOVER
 
+    /**
+     * Until when the frames after a resume are read but not acted on.
+     *
+     * Pausing is only safe if coming back is safe. The step kept its clock, which is right - but the
+     * run does not know what screen the call, the notification or the other app left the game on, and
+     * the first frame after a resume is often the screen still drawing itself. So the first looks
+     * after a resume only read: nothing is pressed on them, and the step's clock starts again from
+     * here. Two frames at this app's rate, which is under a quarter of the shortest step timeout.
+     */
+    private var resyncUntil = 0L
+
     /** When the last frame arrived. A long gap is the world being away, not a slow frame. */
     private var lastFrameMs = 0L
 
@@ -321,6 +332,9 @@ class FlowRunner(
 
     /** How long the run waits for the game to come back before it gives up on it. */
     private val suspendLimitMs = 180_000L
+
+    /** How long the frames after a resume are read before any of them is acted on. */
+    private val resyncMs = 600L
 
     /** Below this brightness range across the sample, a frame is one flat colour and nothing else. */
     private val blankRange = 12
@@ -499,8 +513,11 @@ class FlowRunner(
         suspendStartedAt = 0L
         stepStartedAt = nowMs
         stepFrames = 0
+        // The screen it came back to is not known yet: the next looks read it before any of them is
+        // acted on.
+        resyncUntil = nowMs + resyncMs
         status = current?.let { "${it.name} • رجعنا" } ?: ""
-        log("رجعت اللعبة — الخطوة من أولها")
+        log("رجعت اللعبة — الخطوة من أولها، وبقرا الشاشة قبل أي دوسة")
     }
 
     /** How many presses this run actually made. A run with none never counts as a success. */
@@ -1171,6 +1188,19 @@ class FlowRunner(
             // used to leave on that frame. The app could tell him afterwards that the tap was wrong;
             // this is the part that stops it. A wait is written down as its own reason, never as a
             // miss, and a picture that was not found at all is still never pressed.
+            // The screen a run comes back to is not known until it has been read. The step kept its
+            // clock across the pause, so nothing is lost by not pressing on the first frames - and a
+            // press on the frame the game is still drawing is exactly how a call turned into a wrong
+            // tap. Read, recorded, not pressed.
+            if (nowMs < resyncUntil && step.action == StepAction.TAP && !monitorOnly) {
+                onAttempt?.invoke(
+                    event.id, step.id, stepRetries + 1, match, step.threshold,
+                    StepClock.elapsed(nowMs, stepStartedAt), RunLedger.HELD_RESYNC,
+                    stepFrames, howOf(step)
+                )
+                status = "${event.name} • ${step.id} (بستنى الشاشة تستقر)"
+                return
+            }
             if (step.action == StepAction.TAP && !monitorOnly) {
                 val seen = Seen(
                     score = match.score,

@@ -30,6 +30,15 @@ object RunLedger {
      */
     const val HELD_UNSETTLED = "held:unsettled"
 
+    /**
+     * A look right after the game came back, read but not acted on.
+     *
+     * A run that has just returned from a call does not know what screen it came back to, and the
+     * first frame after a resume is often the screen still drawing itself. Its own reason, so a
+     * settle reads as a settle and never as a miss.
+     */
+    const val HELD_RESYNC = "held:resync"
+
     /** Lines kept before the file is halved. A ledger nobody prunes becomes a second bug. */
     private const val KEEP = 1500
 
