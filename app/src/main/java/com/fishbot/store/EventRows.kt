@@ -321,6 +321,121 @@ object EventRows {
         return if (write(context, rowId, json, accountId)) StepDrop.DROPPED else StepDrop.FAILED
     }
 
+    /**
+     * Replaces one step's picture and everything learned about it, in place, from the step itself.
+     *
+     * A row he got one press wrong on had two choices: drop the step, which loses a press the event
+     * needs, or re-teach the whole path, which is twenty presses for one. A step that stopped
+     * matching had the same two. This is the third: the step stays where it is - same id, same
+     * place in the path, same timeout, fallback and threshold - and only what the new press taught
+     * about it changes.
+     *
+     * Every index is allowed, the first and the last included. dropStep refuses those two because a
+     * row with either gone cannot run at all; replacing them is the opposite of that - the entry
+     * picture is the one that most needs repairing, because it is how the event is recognised.
+     *
+     * The pictures are written under a fresh name and the row is pointed at them, never over the
+     * old file: a step's picture is named by its index, so overwriting it would rewrite a picture a
+     * run in flight is matching against, and the undo copy of the old step would then point at the
+     * new picture instead of the one it replaced.
+     */
+    fun replaceStep(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        step: EventRecorder.Step,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val crop = step.crop ?: return false
+        val file = rowFile(context, rowId, accountId)
+        if (!file.isFile) return false
+        val json = try {
+            JSONObject(file.readText())
+        } catch (e: Exception) {
+            return false
+        }
+        val array = json.optJSONArray(kind) ?: return false
+        var index = -1
+        for (i in 0 until array.length()) {
+            if (array.optJSONObject(i)?.optString("id") == stepId) {
+                index = i
+                break
+            }
+        }
+        if (index < 0) return false
+        val images = SharedStore.imagesDir(context).apply { mkdirs() }
+        val stamp = System.currentTimeMillis()
+        val picture = File(images, "row-$rowId-$kind-$index-r$stamp.png")
+        val maskFile = File(images, "row-$rowId-$kind-$index-r$stamp.mask.png")
+        val written = try {
+            FileOutputStream(picture).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            step.mask?.let { mask ->
+                runCatching {
+                    FileOutputStream(maskFile).use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+        if (!written) {
+            picture.delete()
+            maskFile.delete()
+            return false
+        }
+        // What is about to be replaced goes to the undo folder first, exactly as a dropped step
+        // does: a repair he did not mean to make is still there, with the picture it had.
+        runCatching {
+            val undoDir = File(context.filesDir, "undo").apply { mkdirs() }
+            File(undoDir, "$rowId-$kind-$stepId-replaced-$stamp.json").writeText(
+                JSONObject()
+                    .put("rowId", rowId)
+                    .put("kind", kind)
+                    .put("index", index)
+                    .put("replacedAt", stamp)
+                    .put("step", array.getJSONObject(index))
+                    .toString(2)
+            )
+        }
+        val hasMask = step.mask != null
+        val changed = change(context, rowId, accountId, create = false) { doc ->
+            val side = doc.optJSONArray(kind) ?: return@change
+            var at = -1
+            for (i in 0 until side.length()) {
+                if (side.optJSONObject(i)?.optString("id") == stepId) {
+                    at = i
+                    break
+                }
+            }
+            val o = if (at >= 0) side.optJSONObject(at) else null
+            if (o == null) return@change
+            // The row stops borrowing a shared step: what he just taught is this row's own picture,
+            // and a repair that left the ref in place would keep playing the library's picture.
+            o.remove("ref")
+            o.put("image", picture.absolutePath)
+            o.put("mask", if (hasMask) maskFile.absolutePath else "")
+            o.put("x", step.pressX.toDouble())
+            o.put("y", step.pressY.toDouble())
+            o.put("label", step.label)
+            o.put("proof", step.proofScore)
+            o.put("proofRunnerUp", step.proofRunnerUp)
+            o.put("stable", step.stable.toDouble())
+            // What the old picture was called about is not true of the new one: a repaired step is
+            // not fragile until a run says so, and it has not been scored yet.
+            o.remove("fragile")
+            o.remove("anchor")
+            o.remove("seen")
+            doc.put("updatedAt", System.currentTimeMillis())
+        }
+        if (!changed) {
+            picture.delete()
+            maskFile.delete()
+            return false
+        }
+        return true
+    }
+
     fun saveSteps(
         context: Context,
         rowId: String,
@@ -369,6 +484,7 @@ object EventRows {
                     .put("y", step.pressY.toDouble())
                     .put("label", step.label)
                     .put("proof", step.proofScore)
+                    .put("proofRunnerUp", step.proofRunnerUp)
                     .put("mask", if (mask != null) maskFile.absolutePath else "")
             )
         }
@@ -892,7 +1008,9 @@ object EventRows {
                     id = o.optString("id", "step-$i"),
                     note = o.optString("anchor", ""),
                     fragile = o.optBoolean("fragile", false),
-                    stable = o.optDouble("stable", 0.0).toFloat()
+                    stable = o.optDouble("stable", 0.0).toFloat(),
+                    proof = o.optDouble("proof", -1.0),
+                    runnerUp = o.optDouble("proofRunnerUp", -1.0)
                 )
             )
         }

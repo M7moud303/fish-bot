@@ -38,8 +38,24 @@ data class GameMode(
  * Nothing here is invented. A mode with no recorded path has an empty list and says so; a mode
  * whose switch is off never runs its inside steps, however many it has.
  */
-/** What was said about one taught step: how still its anchor was, and whether it is fragile. */
-data class StepNote(val id: String, val note: String, val fragile: Boolean, val stable: Float)
+/**
+ * What was said about one taught step: how still its anchor was, whether it is fragile, and how
+ * well its own picture found itself on the frame it was taught on.
+ *
+ * [proof] and [runnerUp] are the two numbers a page needs to say honestly how good a step is: the
+ * score it got where it was taught, and the best score anywhere else on that screen. A proof at
+ * [MatchThreshold.STEP] with a runner-up well below it is a step that will find itself and only
+ * itself; a runner-up close to it is a screen with two of the same control, which is what the
+ * search region is for. Both are -1 when the step was taught before this was measured.
+ */
+data class StepNote(
+    val id: String,
+    val note: String,
+    val fragile: Boolean,
+    val stable: Float,
+    val proof: Double = -1.0,
+    val runnerUp: Double = -1.0
+)
 
 data class ModeEntry(
     val mode: GameMode,

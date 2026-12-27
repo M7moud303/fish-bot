@@ -102,6 +102,12 @@ object EventRecorder {
         val proofX: Int = -1,
         val proofY: Int = -1,
         /**
+         * The best score anywhere else on that frame, beside [proofScore]. The pair is what tells a
+         * step that is unique on its screen from one with a twin: a high score with a high runner-up
+         * is a control that appears twice, and the press point is all that separates them.
+         */
+        val proofRunnerUp: Double = -1.0,
+        /**
          * The pixels of [crop] that stayed still before he pressed, white kept and black ignored,
          * or null when nothing moved or there was only one frame to judge by. The matcher leaves
          * the black ones out, so a count or a timer on the button cannot fail the step.
@@ -469,6 +475,7 @@ object EventRecorder {
                         proofScore = proof?.score ?: -1.0,
                         proofX = proof?.x ?: -1,
                         proofY = proof?.y ?: -1,
+                        proofRunnerUp = proof?.runnerUp ?: -1.0,
                         stable = anchor?.stable ?: 0f,
                         mask = anchor?.mask,
                         fragile = anchor == null || anchor.stable < STABLE_MIN,

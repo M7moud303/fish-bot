@@ -32,7 +32,17 @@ object AutoRecord {
     private var startedCapture = false
 
     /** What a session is being recorded for: a mode, or a row of the events window. */
-    data class RecordTarget(val isRow: Boolean, val id: String, val side: String, val name: String)
+    /**
+     * What a session is being recorded for: a mode, a row of the events window, or one step of a
+     * row. [stepId] is set only for a repair: that session is one press and it ends itself.
+     */
+    data class RecordTarget(
+        val isRow: Boolean,
+        val id: String,
+        val side: String,
+        val name: String,
+        val stepId: String? = null
+    )
 
     @Volatile
     private var recordTarget: RecordTarget? = null
@@ -142,6 +152,39 @@ object AutoRecord {
     /** True while a recording is aimed at a row or a mode, rather than a free session. */
     fun hasTarget(): Boolean = recordTarget != null
 
+    /**
+     * What the last one-step repair did, or null when there has not been one.
+     *
+     * The repair finishes in a session of its own, with the game in front, so the page that started
+     * it has no call to return to: it reads this when it comes back to the front and says the line.
+     * It is one slot, not a history - the page is about one row, and the last repair is the one it
+     * asked for.
+     */
+    data class StepRepair(
+        val rowId: String,
+        val side: String,
+        val stepId: String,
+        val ok: Boolean,
+        val at: Long
+    )
+
+    @Volatile
+    var lastStepRepair: StepRepair? = null
+        private set
+
+    /**
+     * Hands the page the result of the repair it asked for, once, and forgets it.
+     *
+     * Null when the last repair was for another row or there has not been one, so a page that comes
+     * back to the front cannot draw another row's line, and cannot draw its own twice.
+     */
+    fun takeStepRepair(rowId: String): StepRepair? {
+        val repair = lastStepRepair ?: return null
+        if (repair.rowId != rowId) return null
+        lastStepRepair = null
+        return repair
+    }
+
     /** Records a session that will be saved as one events-window row's path, or inside its steps. */
     fun startRowRecord(context: Context, rowId: String, rowName: String, side: String) {
         // The teach path is wrapped the same way the start is: nothing on it may take the app down.
@@ -160,6 +203,45 @@ object AutoRecord {
         }
         TeachDiag.clear()
         recordTarget = RecordTarget(isRow = true, id = rowId, side = side, name = rowName)
+        start(context)
+    }
+
+    /**
+     * Records one step of a row: one press, and that step alone is replaced by it.
+     *
+     * This is the repair the app has been telling him to make since the runner learned to name the
+     * step that failed - «أعد تعليم الخطوة دي» - with no way to make it. It is the same session as a
+     * row teach except that it ends on the first landed press and its save replaces one step
+     * instead of rewriting the path.
+     */
+    fun startStepRecord(
+        context: Context,
+        rowId: String,
+        rowName: String,
+        side: String,
+        stepId: String
+    ) {
+        try {
+            startStepRecordChecked(context, rowId, rowName, side, stepId)
+        } catch (e: Throwable) {
+            com.fishbot.ui.Crash.note(context, e)
+            TeachDiag.report(context, TeachDiag.Cause.FAILED)
+        }
+    }
+
+    private fun startStepRecordChecked(
+        context: Context,
+        rowId: String,
+        rowName: String,
+        side: String,
+        stepId: String
+    ) {
+        if (EventRecorder.active) {
+            TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
+            return
+        }
+        TeachDiag.clear()
+        recordTarget = RecordTarget(isRow = true, id = rowId, side = side, name = rowName, stepId = stepId)
         start(context)
     }
 
@@ -241,8 +323,16 @@ object AutoRecord {
             return
         }
         EventRecorder.start()
-        // Armed for the length of the session: every tap that lands checkpoints the draft.
-        EventRecorder.onTapLanded = { checkpointSoon(context.applicationContext) }
+        // Armed for the length of the session. A whole-event teach checkpoints its draft on every
+        // tap that lands; a one-step repair is that one tap, so the same callback ends the session
+        // instead - he presses the control once and the row's step is replaced, with no stop of his
+        // own and no second press to make by mistake.
+        val app = context.applicationContext
+        EventRecorder.onTapLanded = if (recordTarget?.stepId != null) {
+            { stopAndSave(app) }
+        } else {
+            { checkpointSoon(app) }
+        }
         RecordDiag.reset()
         LiveStatus.onRecordingStarted(withImages = withImages, automatic = startedAutomatically)
         LiveStatus.onGame(gamePackage(context))
@@ -292,7 +382,9 @@ object AutoRecord {
         recordTarget = null
         // Written before the worker starts: a teach is five minutes of his time, and until now
         // nothing was on disk until the crops finished. A kill in that window lost all of it.
-        writeDraft(app, target, EventRecorder.tapsSnapshot())
+        // A one-step repair has no draft: its recovery is a pictureless step written over a row
+        // that already has real ones, and the step it replaces is not lost while the row stands.
+        if (target?.stepId == null) writeDraft(app, target, EventRecorder.tapsSnapshot())
         stopCheckpoints()
         EventRecorder.stopAsync { steps ->
             // The save writes one PNG per step and one mask per step, and a long teach is a hundred
@@ -304,6 +396,12 @@ object AutoRecord {
                 val saved = try {
                     when {
                         aimed == null -> false
+                        // A repair writes one step and leaves the rest of the path as it was: the
+                        // same id, the same place, the same timeout - only the picture and what was
+                        // learned about it change.
+                        aimed.stepId != null -> steps.firstOrNull()
+                            ?.let { one -> EventRows.replaceStep(app, aimed.id, aimed.side, aimed.stepId, one) }
+                            ?: false
                         aimed.isRow -> EventRows.saveSteps(
                             app, aimed.id, aimed.name, aimed.side, steps
                         )
@@ -545,6 +643,13 @@ object AutoRecord {
         if (target != null) {
             // Written on a worker already: this only reports what it found.
             val saved = savedOnWorker
+            // The page that asked for this is not on screen - the game is - so the result is left
+            // where it will look for it when it comes back.
+            if (target.stepId != null) {
+                lastStepRepair = StepRepair(
+                    target.id, target.side, target.stepId, saved, System.currentTimeMillis()
+                )
+            }
             SafetyLog.write(
                 context,
                 if (saved) "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} saved (${steps.size} steps)"
@@ -555,7 +660,11 @@ object AutoRecord {
                 TeachDiag.clear()
                 // The last step keeps its real action now, so there is no «stage did not end» state
                 // to warn about: the warning that used to live here could only ever be true.
-                Toast.makeText(context, "اتحفظ: ${steps.size} خطوة", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    context,
+                    if (target.stepId != null) "اتبدّلت الخطوة" else "اتحفظ: ${steps.size} خطوة",
+                    Toast.LENGTH_SHORT
+                ).show()
             } else {
                 // A teach that saved nothing says which cause it had: the row he pressed is the
                 // place he will look, so the sentence stays on the screen after the toast is gone.
@@ -578,9 +687,11 @@ object AutoRecord {
                 if (cause == TeachDiag.Cause.SAVE_FAILED) {
                     // The toast goes; this stays. A teach is five minutes of his time and the draft
                     // is still on disk, so the line says both instead of leaving him with a flash.
+                    // A repair has no draft: it either replaced the step or it did not.
                     com.fishbot.ui.Say.refuse(
                         context,
-                        "التعليم ما اتحفظش — الخطوات لسه في المسودة، جرّب تقفل التسجيل تاني"
+                        if (target.stepId != null) "الخطوة ما اتبدلتش — جرّب تاني"
+                        else "التعليم ما اتحفظش — الخطوات لسه في المسودة، جرّب تقفل التسجيل تاني"
                     )
                 }
             }
