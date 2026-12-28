@@ -89,8 +89,8 @@ android {
         targetSdk = 34
         // He asked to start from 0 after the key change. versionCode cannot be 0 - Android rejects it - so 1 is the
         // floor and "0.1" is the name he sees.
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
         // The instrumented set is where the things Robolectric cannot answer live: the capture
         // service, its notification, the accessibility service and the projection. It needs a
         // runner, and until this line existed the source set did not exist at all.

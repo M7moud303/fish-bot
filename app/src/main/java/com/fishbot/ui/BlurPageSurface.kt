@@ -13,24 +13,27 @@ import android.graphics.RectF
 import android.view.View
 
 /**
- * A sub-page's own surface: a real blur of the page behind it, not a flat fill.
+ * The surface every sub-page stands on: one look, the same on all of them.
  *
- * The same capture-and-blur the 303 card uses - the view underneath is drawn small, blurred, and
- * stretched back over this page - with the page's own dark tint over it so the text on top stays
- * readable. Nothing here is a translucent grey pretending to be glass.
+ * It used to photograph the page underneath and draw the blurred capture here. On his phone that
+ * photographed the page's own content as well - the gallery came back as grey blurred rectangles with
+ * only the empty-state line legible, because the cards were in the capture and the text was drawn
+ * after it. He then settled the question himself: every page should look like «ما يراه البوت», the one
+ * he called right. So the surface draws one field and nothing else, and it is the read page's field:
+ * the page's colour as a gradient with one pool of light, drawn small and stretched back up. No
+ * capture, no smear, and the page's content is never inside anything.
+ *
+ * [source] and [refresh] are kept because every page already calls them; neither does anything now.
  */
 class BlurPageSurface(context: Context) : View(context) {
 
-    /** The page underneath this one. Without it the surface falls back to the flat field. */
+    /**
+     * The page underneath this one. Kept for the callers that set it; nothing is photographed now - see
+     * the class comment. The field is the same whether there is a page behind this one or not.
+     */
     var source: View? = null
 
-    private var bitmap: Bitmap? = null
-    private var lastCaptureAt = 0L
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    // His rule, in his words: the page behind must read as a page, and its text must not be
-    // readable. The blur stays strong - that is what makes the words unreadable - and the tint is
-    // light enough for the page's own shapes to show through it.
-    private val tint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x7314171C.toInt() }
 
     /**
      * Whether this page is on the light ground.
@@ -43,9 +46,6 @@ class BlurPageSurface(context: Context) : View(context) {
      */
     private val day: Boolean = Theme.isDay(context)
 
-    init {
-        if (day) tint.color = 0xB3FFFFFF.toInt()
-    }
     private val src = Rect()
     private val dst = RectF()
 
@@ -58,73 +58,21 @@ class BlurPageSurface(context: Context) : View(context) {
     }
 
     /**
-     * Refresh when the page arrives and whenever it comes back to the front.
-     *
-     * The 120ms throttle below is a rate limit, not a schedule: nothing was asking for a capture when
-     * a page was first shown, so the first frames had no blur at all and fell to the field. A page
-     * that appears now asks for its own capture.
+     * Nothing to do: this surface does not photograph anything any more. Kept because every page calls
+     * it, and a call site that has to know which surface it is standing on is a call site that can get
+     * it wrong.
      */
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        ask()
-    }
-
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        if (visibility == View.VISIBLE) ask()
-    }
-
-    private fun ask() {
-        val activity = context as? Activity ?: return
-        post { refresh(activity) }
-    }
-
     fun refresh(activity: Activity) {
-        val under = source ?: return
-        if (!isShown) return
-        val now = System.currentTimeMillis()
-        if (now - lastCaptureAt < 120L) return
-        lastCaptureAt = now
-        val fresh = CardBlur.captureView(under, this, 5)
-        if (fresh != null) {
-            bitmap?.recycle()
-            bitmap = fresh
-        }
-        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
-        val bmp = bitmap
-        if (bmp != null && bmp.width > 1 && bmp.height > 1) {
-            src.set(0, 0, bmp.width, bmp.height)
-            dst.set(0f, 0f, w.toFloat(), h.toFloat())
-            canvas.drawBitmap(bmp, src, dst, paint)
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), tint)
-        } else {
-            // Nothing behind it yet - the first frames of the page, or a capture that came back
-            // null. This used to be one flat fill, and on his phone that is exactly what the page
-            // was: a near-black rectangle with no gradient, no edge and nothing that reads as a
-            // surface, next to a home page built from lit glass.
-            //
-            // He asked for a real blur on every sub-page, so the field is not a fill: it is the
-            // app's own field - a gradient and one pool of light - drawn small and stretched back up
-            // with bilinear filtering, which is the same cheap blur the rest of the app is built on.
-            // It is built once per size and drawn with nothing allocated per frame.
-            drawField(canvas, w.toFloat(), h.toFloat())
-        }
+        drawField(canvas, w.toFloat(), h.toFloat())
     }
 
-    /**
-     * The field a page stands on when there is nothing to blur yet.
-     *
-     * Not a fill: a small bitmap - the page's own colour as a gradient, with one pool of light in the
-     * upper left like every card in the app - drawn back up to the surface's size with bilinear
-     * filtering. Upsampling a 24x48 bitmap to a phone screen is a blur by construction, it costs one
-     * draw, and it is built once per height.
-     */
+    /** The field a page stands on: the read page's own, on every page. */
     private fun drawField(canvas: Canvas, w: Float, h: Float) {
         val bmp = fieldBitmap(h)
         src.set(0, 0, bmp.width, bmp.height)
