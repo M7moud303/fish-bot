@@ -33,8 +33,9 @@ object AccountResolver {
     private val sightings = HashMap<String, Int>()
 
     /** A crop match has to be this good, and this far ahead of the next account. */
-    private const val MATCH_FLOOR = 0.86
-    private const val MATCH_MARGIN = 0.04
+    /** See [AccountMatch]: read only, on a full-resolution screenshot. */
+    private const val MATCH_FLOOR = AccountMatch.SCREENSHOT
+    private const val MATCH_MARGIN = AccountMatch.SCREENSHOT_MARGIN
     private var lastSignature: String? = null
 
     @Volatile

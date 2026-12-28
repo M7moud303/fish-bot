@@ -16,7 +16,8 @@ import android.graphics.BitmapFactory
  */
 object AccountIdentity {
 
-    private const val THRESHOLD = 0.88
+    /** See [AccountMatch]: the stricter of the app's two account thresholds, because this is the one that writes. */
+    private const val THRESHOLD = AccountMatch.RUN_FRAME
 
     /** Returns the account id that the screen shows, or null when nothing matched. */
     fun resolve(context: Context, screen: Bitmap): String? {
@@ -34,6 +35,15 @@ object AccountIdentity {
             val match = TemplateMatcher.find(screen, crop, THRESHOLD)
             crop.recycle()
             if (match == null) continue
+            // One line per match, and it is the data the gap between the two thresholds is waiting for: the score,
+            // the threshold it was judged against, which path read it, and the frame's width.
+            runCatching {
+                SafetyLog.write(
+                    context,
+                    "account: $id score=" + String.format(java.util.Locale.US, "%.3f", match.score) +
+                        " at=$THRESHOLD path=run-frame width=${screen.width}"
+                )
+            }
             if (id != active) AccountStore.setActive(context, id)
             AccountStore.confirm(context, id)
             return id
