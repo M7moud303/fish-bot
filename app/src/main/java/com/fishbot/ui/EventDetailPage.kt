@@ -264,7 +264,8 @@ class EventDetailPage(
                     tries = row.lastRunTries,
                     first = row.lastRunFirst,
                     why = row.lastRunWhy,
-                    skipped = row.lastRunSkipped
+                    skipped = row.lastRunSkipped,
+                    unconfirmed = row.lastRunUnconfirmed
                 )
             } else null,
             // The live ledger read is the row list's: it happens off the main thread there, and this

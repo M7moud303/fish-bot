@@ -112,6 +112,14 @@ data class EventRow(
     val lastRunFirst: Int = 0,
     /** Steps that run passed over instead of playing: any of them means it did not finish cleanly. */
     val lastRunSkipped: Int = 0,
+    /**
+     * That run played and the stage never confirmed it closed, so nothing was credited.
+     *
+     * Carried on the row because the card rebuilds its LastRun from these fields: without it the
+     * flag was false by default there, and the card said «تمام» about the same run the home row
+     * called «النهاية مش متأكدة».
+     */
+    val lastRunUnconfirmed: Boolean = false,
     /** Why that run stopped, in his words, or empty when it finished. */
     val lastRunWhy: String = "",
     /**
@@ -391,6 +399,7 @@ object EventRows {
                         lastRunTries = last?.tries ?: 0,
                         lastRunFirst = last?.first ?: 0,
                         lastRunSkipped = last?.skipped ?: 0,
+                        lastRunUnconfirmed = last?.unconfirmed ?: false,
                         lastRunWhy = last?.why.orEmpty(),
                         interruptedAt = json.optJSONObject("interrupted")?.optLong("at", 0L) ?: 0L,
                         interruptedStep = json.optJSONObject("interrupted")?.optInt("step", 0) ?: 0,
@@ -1890,6 +1899,7 @@ object EventRows {
             lastRunTries = last?.tries ?: 0,
             lastRunFirst = last?.first ?: 0,
             lastRunSkipped = last?.skipped ?: 0,
+            lastRunUnconfirmed = last?.unconfirmed ?: false,
             lastRunWhy = last?.why.orEmpty(),
             interruptedAt = json.optJSONObject("interrupted")?.optLong("at", 0L) ?: 0L,
             interruptedStep = json.optJSONObject("interrupted")?.optInt("step", 0) ?: 0,
