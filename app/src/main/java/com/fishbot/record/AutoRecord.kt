@@ -368,7 +368,12 @@ object AutoRecord {
     }
 
     private fun startNow(context: Context, withImages: Boolean) {
-        if (EventRecorder.active) return
+        if (EventRecorder.active) {
+            // A second press while a session is running used to return in silence, which reads as a
+            // button that does nothing.
+            TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
+            return
+        }
         awaitingChain = false
         val service = FishAccessibilityService.instance
         if (service == null || !service.startTapCapture(requireFrames = withImages)) {

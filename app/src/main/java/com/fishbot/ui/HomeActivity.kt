@@ -3864,7 +3864,10 @@ class HomeActivity : Activity(), PageHost {
         val shown = if (flow.isNotBlank()) flow else lines
         setTextIfChanged(statusSub, shown)
         statusSub.visibility = if (shown.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
-        val warning = TeachDiag.line
+        // The teach's own last refusal; when there is none, the one thing wrong that no press inside
+        // the app can fix. He pressed, played, and nothing was recorded - a page that says nothing
+        // leaves him guessing between three faults that have three different fixes.
+        val warning = TeachDiag.line.ifBlank { Diagnosis.blocked(this) }
         setTextIfChanged(warnLine, warning)
         warnLine.visibility = if (warning.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         if (::metricCapture.isInitialized) {

@@ -37,6 +37,26 @@ object Diagnosis {
         return ""
     }
 
+    /**
+     * What is wrong that no start can fix by itself, or empty.
+     *
+     * [reading] also names "capture is not running", which is the normal state of a page at rest and
+     * would be a line on the screen every time he is not running. This is the part he has to act on
+     * outside the app: a service that is not connected, and a game the app does not know - the two
+     * faults that make a teach record nothing while everything looks switched on.
+     */
+    fun blocked(context: Context): String {
+        if (FishAccessibilityService.instance == null) {
+            return if (BubbleControl.accessibilityOn(context))
+                "الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من Accessibility"
+            else "خدمة إمكانية الوصول مش مفعّلة — فعّلها من إعدادات Accessibility"
+        }
+        if (AutoRecord.gamePackage(context).isBlank()) {
+            return "اللعبة مش متسجلة — التطبيق مش عارف يقرا أنهي لعبة"
+        }
+        return ""
+    }
+
     /** The same question for the floating button, which has its own two permissions. */
     fun bubble(context: Context): String {
         if (!Settings.canDrawOverlays(context)) {

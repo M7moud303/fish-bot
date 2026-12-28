@@ -106,6 +106,17 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             }
         }
         column.addView(heading)
+        // What is wrong, in the words the rest of the app uses, at the top of the page he opens to ask
+        // what the bot can see. A teach that records nothing is almost always one of these two, and
+        // this page used to list reads without ever saying that there were none to have.
+        Diagnosis.both(context).takeIf { it.isNotBlank() }?.let { line ->
+            column.addView(TextView(context).apply {
+                text = line
+                setTextColor(0xFFE8D48A.toInt())
+                textSize = 13f
+                setPadding(dp(6), 0, dp(6), dp(12))
+            })
+        }
 
         // No ScrollView between the page and the rows: inside one, every row measured to zero
         // height and the page showed nothing while the ledger had lines. The rows go straight into
