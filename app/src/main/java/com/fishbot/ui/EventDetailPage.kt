@@ -834,7 +834,12 @@ class EventDetailPage(
         // deleted (and the run misses it on the days it is there). The row says which of the three
         // it is, in his words, so the switch that changes it has something to sit next to.
         bits.add(fallbackWord(step.fallback, skippable(index, total)))
-        if (step.repeat) bits.add("تتكرر")
+        // The choice, not the note. `repeat` only says he pressed the control twice, which the recorder writes
+        // for every such step; repeating the press twelve times because a finger bounced is the bug Flow.kt
+        // records, and the runner requires repeatChosen for exactly that reason. Nothing writes repeatChosen
+        // until there is a switch on this card, so the word does not appear - which is true, because the
+        // feature is not reachable.
+        if (step.repeatChosen) bits.add("تتكرر")
         if (!note?.note.isNullOrBlank()) bits.add(note!!.note)
         return bits.joinToString(" · ")
     }

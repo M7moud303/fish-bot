@@ -892,13 +892,7 @@ object EventRecorder {
                     // used to be written as "finished", which the runner reads as «seen it, end the
                     // event» with no tap - so the last thing he pressed was never pressed.
                     .put("action", "tap")
-                    // The choice travels with the behaviour. FlowRunner.repeats requires repeat AND
-                    // repeatChosen, and only EventRows.setStepRepeat ever wrote the second - a function with no
-                    // caller - so a step he pressed twice carried repeat true and repeatChosen false: the card
-                    // said «تتكرر» and the runner refused it. Pressing twice IS the choice, so the same
-                    // condition writes both.
                     .put("repeat", step.taps > 1)
-                    .put("repeatChosen", step.taps > 1)
                     .put("stable", step.stable.toDouble())
                     .put("fragile", step.fragile)
                     .put("anchor", step.anchorNote)
