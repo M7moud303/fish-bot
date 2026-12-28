@@ -76,12 +76,20 @@ object AdaptiveThreshold {
      * evidence and moves the bar exactly as a hit at that score would; anything else is an attempt and
      * nothing more.
      */
-    fun foldMiss(record: StepRecord?, nearScore: Double?, atTaughtPosition: Boolean): StepRecord {
+    fun foldMiss(
+        record: StepRecord?,
+        nearScore: Double?,
+        atTaughtPosition: Boolean,
+        runnerUp: Double = -1.0
+    ): StepRecord {
         val now = record ?: StepRecord()
         val attempts = now.attempts + 1
         if (nearScore == null || !atTaughtPosition || nearScore < NEAR_FLOOR) {
             return now.copy(attempts = attempts)
         }
+        // The same gap a hit needs: a near placement with a twin beside it is the wrong thing under a
+        // picture that looks like the step.
+        if (!clearOfTwin(nearScore, runnerUp)) return now.copy(attempts = attempts)
         val scores = (now.scores + nearScore).takeLast(MAX_SCORES)
         return now.copy(attempts = attempts, scores = scores)
     }

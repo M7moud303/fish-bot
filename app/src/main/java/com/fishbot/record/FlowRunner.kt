@@ -765,6 +765,10 @@ class FlowRunner(
                 // ledger reports - it just stops deciding a bar.
                 score = if (visitHit) visitBest else visitNear.takeIf { it >= 0.0 },
                 atTaughtPosition = visitHit || visitNear >= 0.0,
+                // The twin beside the score: a number that scored well next to another placement that
+                // scored nearly as well says nothing about this step's picture, and the store's fold is
+                // where the bar is argued from.
+                runnerUp = if (visitHit) visitBestUp else visitNearUp,
                 hit = visitHit,
                 firstTry = visitFirstTry
             )
@@ -775,7 +779,9 @@ class FlowRunner(
     /** A new visit to a step starts with nothing scored and nothing found. */
     private fun resetVisit() {
         visitBest = -1.0
+        visitBestUp = -1.0
         visitNear = -1.0
+        visitNearUp = -1.0
         visitHit = false
         visitFirstTry = false
         visitWritten = false
@@ -1006,6 +1012,12 @@ class FlowRunner(
     private var visitBest = -1.0
 
     /**
+     * The runner-up of the best score this visit got, so the store can tell a clear hit from one with a
+     * twin beside it. -1 means it was never measured.
+     */
+    private var visitBestUp = -1.0
+
+    /**
      * The best score on a failing frame that was still at the taught position, or -1.0 when there was none.
      *
      * Separate from [visitBest] because the two answer different questions. [visitBest] is what the ledger and the log
@@ -1016,6 +1028,9 @@ class FlowRunner(
      * not evidence about the picture.
      */
     private var visitNear = -1.0
+
+    /** The runner-up of [visitNear], on the same rule. */
+    private var visitNearUp = -1.0
 
     /** Whether this visit found the picture at all, and whether it found it on the first look. */
     private var visitHit = false
@@ -2828,7 +2843,10 @@ class FlowRunner(
                 recordFor(event, step), match.score, firstTry = stepFrames <= 1,
                 runnerUp = match.runnerUp
             )
-            if (match.score > visitBest) visitBest = match.score
+            if (match.score > visitBest) {
+                visitBest = match.score
+                visitBestUp = match.runnerUp
+            }
             // Whether this is the first frame of this visit that found the step. The attempt line below
             // is written only then: the TAP branch has two exits that return before tap() - the repeat
             // gap and the gate's refusal - and on the next frame the same step matches again and used to
@@ -3371,7 +3389,10 @@ class FlowRunner(
             // The near placement is evidence too, when it is at the taught position: the control is
             // drawn a little differently, not absent. A placement somewhere else is the app looking at
             // something that is not this step, and must move nothing.
-            if (near != null && near.score > visitBest) visitBest = near.score
+            if (near != null && near.score > visitBest) {
+                visitBest = near.score
+                visitBestUp = near.runnerUp
+            }
             if (near != null && step.matchX > 0f && step.matchY > 0f && screen.width > 0) {
                 val fx = near.centerX / screen.width
                 val fy = near.centerY / screen.height
@@ -3382,7 +3403,10 @@ class FlowRunner(
                 )
                 // Kept for the store, not for the ledger: only a placement at the taught position is evidence
                 // about this step's picture.
-                if (atTaught && near.score > visitNear) visitNear = near.score
+                if (atTaught && near.score > visitNear) {
+                    visitNear = near.score
+                    visitNearUp = near.runnerUp
+                }
             }
             // The frame goes out with the placement that was on it, for whoever keeps failed frames.
             // Handed over, never acted on here: a picture the app cut is a proposal until he taps.

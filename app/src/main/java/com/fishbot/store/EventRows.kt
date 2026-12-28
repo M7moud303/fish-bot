@@ -1140,6 +1140,7 @@ object EventRows {
         hit: Boolean,
         firstTry: Boolean,
         atTaughtPosition: Boolean = false,
+        runnerUp: Double = -1.0,
         accountId: String = AccountStore.active(context)
     ): Boolean {
         val evidence = score?.takeIf { !it.isNaN() && it >= 0.0 }?.coerceAtMost(1.0)
@@ -1152,9 +1153,9 @@ object EventRows {
                 found = true
                 val old = recordOf(o)
                 val folded = if (hit) {
-                    AdaptiveThreshold.fold(old, evidence, firstTry)
+                    AdaptiveThreshold.fold(old, evidence, firstTry, runnerUp)
                 } else {
-                    AdaptiveThreshold.foldMiss(old, evidence, atTaughtPosition)
+                    AdaptiveThreshold.foldMiss(old, evidence, atTaughtPosition, runnerUp)
                 }
                 o.put("record", recordJson(folded))
                 doc.put("updatedAt", System.currentTimeMillis())
