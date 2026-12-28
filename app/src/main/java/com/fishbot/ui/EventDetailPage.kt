@@ -481,6 +481,17 @@ class EventDetailPage(
                 setPadding(0, dp(2), 0, 0)
             })
         }
+        // The pause he left before this step at teach time, when it is long enough to be a pause rather
+        // than the pace he plays at. Display only: the number is the recorder's, and nothing here
+        // changes it.
+        com.fishbot.learn.TeachPause.line(step.waitedMs)?.let { pause ->
+            body.addView(TextView(activity).apply {
+                text = pause
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFF9AA0A6.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
         // What this step has actually done across runs, when the recorder has kept a record for it.
         // Two different problems wear the same low number: a step that is found late is a timing
         // problem, a step that is missed is a picture problem, and telling him «بتفشل» for the first
