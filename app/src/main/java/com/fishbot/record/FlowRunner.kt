@@ -430,6 +430,17 @@ class FlowRunner(
     private var suspendStartedAt = 0L
 
     /**
+     * How far the away time has been credited for this wait, or 0 before anything is credited.
+     *
+     * A separate point from [suspendStartedAt], and it has to be: the away time is credited on the first
+     * frame back, and the suspend limit and the ledger's «رجعت اللعبة بعد N ثانية» both measure from
+     * [suspendStartedAt]. Re-stamping that one to credit the pause made every resume record about zero
+     * seconds and turned the suspend timeout into a clock any frame could reset - a safety timeout that
+     * depends on a caller not handing over a frame while it waits.
+     */
+    private var suspendCreditedAtMs = 0L
+
+    /**
      * How much of this run the world was away for: calls, other apps, the screen off.
      *
      * The budget is the app's own time for the work in hand, and the time the game was not even on screen is not
@@ -846,6 +857,7 @@ class FlowRunner(
             sweepSeen.clear()
             sweeping = false
             suspendStartedAt = nowMs
+            suspendCreditedAtMs = 0L
             status = "مستني اللعبة ترجع"
             log("مستني اللعبة ترجع")
             return
@@ -879,8 +891,14 @@ class FlowRunner(
     private fun resume(nowMs: Long) {
         phase = phaseBeforeSuspend
         // Counted before the stamp is cleared: this is the only place the length of the wait is still known.
-        if (suspendStartedAt > 0L) awayMs += (nowMs - suspendStartedAt).coerceAtLeast(0L)
+        if (suspendStartedAt > 0L) {
+            // From the credit point when part of the wait was already counted on a frame, so the pause
+            // is counted once in total and not twice.
+            val from = if (suspendCreditedAtMs > 0L) suspendCreditedAtMs else suspendStartedAt
+            awayMs += (nowMs - from).coerceAtLeast(0L)
+        }
         suspendStartedAt = 0L
+        suspendCreditedAtMs = 0L
         stepStartedAt = nowMs
         stepFrames = 0
         // The screen it came back to is not known yet: the next looks read it before any of them is
@@ -2258,8 +2276,11 @@ class FlowRunner(
         // problem he did not have. Stamping to now is what makes this safe to run twice: resume()'s own
         // awayMs += then adds zero, so the pause counts exactly once whether the run resumes or stops.
         if (phase == Phase.SUSPENDED && suspendStartedAt > 0L) {
-            awayMs += (frameStampMs - suspendStartedAt).coerceAtLeast(0L)
-            suspendStartedAt = frameStampMs
+            val from = if (suspendCreditedAtMs > 0L) suspendCreditedAtMs else suspendStartedAt
+            awayMs += (frameStampMs - from).coerceAtLeast(0L)
+            // The credit point moves, not the wait's own clock: [suspendStartedAt] still measures the
+            // absence for the suspend limit and for the ledger line.
+            suspendCreditedAtMs = frameStampMs
         }
         // Before anything else in the run, and before the first press: a mode whose bad run costs him
         // something the game does not give back is not played by the app at all. Once per run, and it is
