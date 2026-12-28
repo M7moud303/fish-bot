@@ -1430,7 +1430,9 @@ class FlowRunner(
         unconfirmed: Boolean = false
     ): EventStore.LastRun = EventStore.LastRun(
         at = System.currentTimeMillis(),
-        ms = if (runStartedAt > 0L && lastNowMs > runStartedAt) lastNowMs - runStartedAt else 0L,
+        // Played time, not wall time: the card is what he judges a run by, and the pause a call put
+        // in the middle of it is not time the bot played.
+        ms = RunClock.playedMs(lastNowMs, runStartedAt, awayMs),
         // The total above includes the pause; this is the part of it the world was away for. It is
         // already subtracted from both budget checks and was never written anywhere, so a run stopped
         // by time after a three-minute call read exactly like one that spent ten minutes pressing.
@@ -1972,7 +1974,7 @@ class FlowRunner(
         // The budget is checked here, between two events, and never inside one: a run that stopped in the
         // middle of a step leaves a stage half-played, and the game holds that stage and refuses the next
         // entry. This is the checkpoint the whole rule is about.
-        if (runStartedAt > 0L && lastNowMs - runStartedAt - awayMs > runBudgetMs()) {
+        if (RunClock.playedMs(lastNowMs, runStartedAt, awayMs) > runBudgetMs()) {
             endRun(StopWhy.RUN_BUDGET_DONE)
             return
         }
@@ -2523,7 +2525,7 @@ class FlowRunner(
         // The same subtraction the budget makes at :1797. Without it the ceiling counted the minutes
         // the world was away as the app being slow, which is the one thing resume()'s own comment says
         // they are not.
-        if (nowMs - runStartedAt - awayMs > maxRunMs) {
+        if (RunClock.playedMs(nowMs, runStartedAt, awayMs) > maxRunMs) {
             abort(StopWhy.RUN_TOO_LONG)
             return
         }
