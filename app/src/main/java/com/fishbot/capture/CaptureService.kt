@@ -1859,9 +1859,20 @@ class CaptureService : Service() {
         }
         val usedUp = usedUpPathOf(row, entry)?.let { FlowLoader.openImage(this, it) }
         val loop = Farm(title, play, rule, entryPicture, usedUp, entry?.pathEvent)
-        loop.startedAt = SystemClock.elapsedRealtime()
+        // The ceiling and the hour survive a restart: they are what bounds a loop that spends his
+        // attempts, and a number that resets whenever the OS kills the app bounds nothing.
+        val now = SystemClock.elapsedRealtime()
+        val book = FarmBook.resume(FarmBook.read(this, play.id, now), now, rule.ceiling, rule.budgetMs)
+        if (book.runs >= rule.ceiling) {
+            log("farm: $title — لفة النهارده خلصت (${book.runs}/${rule.ceiling})")
+            ModeRun.report("لفة النهارده خلصت (${book.runs}/${rule.ceiling}) — شغّله بكرة أو زوّد السقف")
+            endMode()
+            return
+        }
+        loop.runsDone = book.runs
+        loop.startedAt = book.startedAt
         farm = loop
-        ModeRun.report("لفة 1/${rule.ceiling}")
+        ModeRun.report("لفة ${book.runs + 1}/${rule.ceiling}")
         modeRunner = buildModeRunner(play) { afterFarmRun() }
         log(
             "farm: $title — حتى ${rule.ceiling} لفة أو ${rule.budgetMs / 60_000} دقيقة، " +
@@ -1880,6 +1891,12 @@ class CaptureService : Service() {
     private fun afterFarmRun() {
         val loop = farm ?: run { endMode(); return }
         loop.runsDone++
+        // Written before the settle, so a kill during the settle cannot reopen the ceiling.
+        FarmBook.write(
+            this, loop.play.id,
+            FarmBook.Stored(loop.runsDone, loop.startedAt),
+            SystemClock.elapsedRealtime()
+        )
         // The loop owns the next runner; leaving this one in place would feed a finished runner for
         // ever and no round would ever start.
         modeRunner = null
