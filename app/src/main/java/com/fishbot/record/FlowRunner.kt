@@ -515,13 +515,29 @@ class FlowRunner(
     var captureGapMs: Long = 0L
 
     /**
-     * How old a frame may be when a press leaves, in milliseconds.
+     * The floor under how old a frame may be when a press leaves, in milliseconds.
      *
      * The frame is taken, then searched, then pressed on: on a cool phone that is 30 to 80ms and the press
-     * lands where the control is. On a hot one the search alone is 200 to 400ms, so this is the line
-     * between "the picture is there" and "the picture was there".
+     * lands where the control is. A fixed number here was a line drawn for a cool phone and applied to every
+     * phone: on a hot one the search alone is 200 to 400ms, so every press was skipped as late, the step was
+     * never pressed, and the timeout then concluded the phone was slow - correctly, but after the damage. The
+     * budget follows the phone's own frame gap now; this is the floor it is held above.
      */
     private val frameBudgetMs = 250L
+
+    /**
+     * How old a frame may be when a press leaves, on this phone.
+     *
+     * One frame gap, held between [frameBudgetMs] and [slowGapMs]: a cool phone behaves exactly as it always
+     * did, a hot one presses on the freshest frame it can produce instead of refusing to press at all, and a
+     * phone slower than the slow-gap ceiling still refuses - a press aimed where the control used to be is
+     * worse than no press.
+     */
+    private fun pressBudgetMs(): Long {
+        val median = medianGapMs()
+        if (median <= 0L) return frameBudgetMs
+        return median.coerceIn(frameBudgetMs, slowGapMs)
+    }
 
     /** How many looks a step needs before its failure can be blamed on the step rather than the phone. */
     private val minLooksBeforeBlame = 3
@@ -2584,7 +2600,7 @@ class FlowRunner(
             // for the phone being busy. The frame is skipped instead, and the next one gets the press.
             if (step.action == StepAction.TAP && !monitorOnly && frameAtMs > 0L) {
                 val age = nowMs - frameAtMs
-                if (age > frameBudgetMs) {
+                if (age > pressBudgetMs()) {
                     lastSeen = null
                     marginalLooks = 0
                     reportAttempt(

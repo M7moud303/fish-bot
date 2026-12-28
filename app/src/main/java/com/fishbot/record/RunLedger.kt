@@ -472,9 +472,13 @@ object RunLedger {
     /**
      * How old the frame was when the press left, in milliseconds.
      *
-     * On a cool phone this is 30 to 80ms; after ten minutes of play on a hot one it is 300 to 600ms, and a
-     * press on a frame that old lands where the control used to be. Written per press rather than per
-     * attempt, because it is the press that pays for it.
+     * A press on a frame that old lands where the control used to be, and the number this file writes is the
+     * only evidence there is about how old a frame gets on his phone: the comment here used to say 30 to 80ms
+     * on a cool phone and 300 to 600ms after ten minutes of play on a hot one, which was a belief written in
+     * the same voice as the measurements beside it and taken from nothing. What the app knows is what his own
+     * presses write, and the press budget is read against the phone's own frame gap for that reason.
+     *
+     * Written per press rather than per attempt, because it is the press that pays for it.
      *
      * The two numbers are named apart on purpose: [at] is the monotonic clock the press happened on, and
      * frameAge is how old the picture was when it left. A bare "age" beside a timestamp read as the same
