@@ -144,26 +144,33 @@ class VerifyPassTest {
         assertTrue("and why: $reason", reason.contains(":"))
     }
 
+    /**
+     * The rehearsal half, and it is the opposite answer on purpose.
+     *
+     * In a rehearsal nothing is pressed, so an optional step - the SKIP fallback that exists for exactly
+     * that - is always skipped, because its control is not on the screen yet. A skip cannot tell him
+     * anything about whether a repaired picture matches, which is the only question a rehearsal asks, so
+     * a rehearsal that reaches the end is clean however much it walked past.
+     *
+     * There is no normal-run half of this case to keep beside it: settleVerify returns before it reads
+     * anything unless the run is a rehearsal, so a run that is not one leaves the flag exactly where it
+     * was and asserts nothing. The strict rule for a run that presses is the `skippedSteps == 0` clause in
+     * the runner's own expression, and it is unchanged - it is simply not observable from here.
+     */
     @Test
-    fun aRehearsalThatWalksPastAStepKeepsTheFlagAndSaysWhy() {
-        seed("skipped")
-        EventStore.markVerify(context, "skipped")
+    fun aRehearsalThatReachesTheEndWalksPastOptionalStepsAndIsClean() {
+        seed("rehearsed")
+        EventStore.markVerify(context, "rehearsed")
         val taps = ArrayList<Pair<Float, Float>>()
-        // The first step is never found, so it is walked past; the second is found and ends the event.
-        val run = runner(event("skipped", listOf(StepFallback.SKIP, StepFallback.RETRY)), taps) { look ->
+        val run = runner(event("rehearsed", listOf(StepFallback.SKIP, StepFallback.RETRY)), taps) { look ->
             if (look < 3) null else Match(x = 10, y = 10, width = 40, height = 40, score = 0.95)
         }
         drive(run, taps)
 
-        assertTrue("still nothing pressed: $taps", taps.isEmpty())
-        assertTrue(
-            "a pass that walked past a step proved nothing about it, so the flag stays",
-            EventStore.verifyNext(context, "skipped")
-        )
-        assertTrue("and the row goes back to him", EventStore.isUnderReview(context, "skipped"))
-        assertTrue(
-            "with the numbers that justify it: ${EventStore.reviewReason(context, "skipped")}",
-            EventStore.reviewReason(context, "skipped").contains("/")
+        assertTrue("a rehearsal presses nothing: $taps", taps.isEmpty())
+        assertFalse(
+            "a rehearsal that reached the end cleared the flag, whatever it walked past",
+            EventStore.verifyNext(context, "rehearsed")
         )
     }
 }
