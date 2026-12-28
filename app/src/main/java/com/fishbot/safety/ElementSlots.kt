@@ -107,7 +107,10 @@ object ElementSlots {
         // rather than doing nothing. The three belong together - a reader that returns a real count,
         // his switch, and no constant in the source.
         if (!exception) return TicketRule.Slots.UNKNOWN
-        seen(context, screen)
+        // The reading used to be called here and its answer thrown away, because this function returned UNKNOWN in
+        // both branches: turning his switch on bought four full-screen searches on the capture thread and the same
+        // verdict. It is not called until there is a reader whose answer is used - that is the one line that must
+        // change when the reader works, and calling it before then is a cost with no effect.
         return TicketRule.Slots.UNKNOWN
     }
 }
