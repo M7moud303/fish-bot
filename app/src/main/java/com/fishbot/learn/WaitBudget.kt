@@ -78,7 +78,26 @@ object WaitBudget {
      */
     fun note(step: FlowStep): String? {
         if (step.waitMs <= 0L) return null
-        val seconds = String.format(java.util.Locale.US, "%.1f", step.waitMs / 1000.0)
+        // The number the run actually waits on, not the one stored. A stored wait outside the window is
+        // clamped before it is used, so the caption used to show a number the run would refuse to run on -
+        // and it captioned a step with his own timeout, which he already knows.
+        val effective = effective(step)
+        if (effective == step.timeoutMs) return null
+        val seconds = String.format(java.util.Locale.US, "%.1f", effective / 1000.0)
         return "وقت الخطوة $seconds ثانية (اتعلم)"
     }
+
+    /**
+     * The wait this step runs on: the stored one, clamped into the window the learner is allowed to write.
+     *
+     * One function for every reader. FlowRunner's deadline used this clamp, and the three places that
+     * describe the deadline - the "learned wait went stale" test, the log line that explains the stop, and
+     * the caption on the row - read the stored number instead. So a step whose stored wait was outside the
+     * window showed one number, waited another, and the sentence explaining the stop quoted the one it did
+     * not use: «الوقت اللي اتعلمته بقى قصير» sent him to re-teach a step whose real problem was his own
+     * timeout being too short.
+     */
+    fun effective(step: FlowStep): Long =
+        if (step.waitMs > 0L) step.waitMs.coerceIn(step.timeoutMs, (step.timeoutMs * 3L) / 2L)
+        else step.timeoutMs
 }

@@ -1,6 +1,7 @@
 package com.fishbot.record
 
 import com.fishbot.capture.*
+import com.fishbot.learn.*
 import com.fishbot.safety.*
 import com.fishbot.store.*
 import com.fishbot.ui.*
@@ -635,12 +636,7 @@ class FlowRunner(
      * act on.
      */
     // internal, not private, so the clamp is asserted on its own rather than through a run.
-    internal fun budgetOf(step: FlowStep): Long =
-        if (step.waitMs > 0L) {
-            step.waitMs.coerceIn(step.timeoutMs, (step.timeoutMs * 3L) / 2L)
-        } else {
-            step.timeoutMs
-        }
+    internal fun budgetOf(step: FlowStep): Long = WaitBudget.effective(step)
 
     /** How long the run waits for the game to come back before it gives up on it. */
     private val suspendLimitMs = 180_000L
@@ -3262,7 +3258,10 @@ class FlowRunner(
             // already spent - so it was true of every step that ever timed out, and STEP_TIMEOUT could
             // not be said at all. He was told to wait for a step that was never coming, instead of
             // being sent to open the event and look at it.
-            val lateTimeout = step.waitMs > 0L
+            // A learned wait only counts as learned when it is above his own number: a stored wait the clamp
+            // pulled all the way down to timeoutMs is his timeout, not a stale learned value, and blaming
+            // the learned number for it sends him to re-teach a step that is fine.
+            val lateTimeout = step.waitMs > 0L && WaitBudget.effective(step) > step.timeoutMs
             if (stepFrames < minLooksBeforeBlame || medianGapMs() > slowGapMs) {
                 log(
                     "الخطوة ${step.id} أخدت $stepFrames لقطة بس، والفريمات كل " +
@@ -3593,7 +3592,7 @@ class FlowRunner(
                     val grown = step.waitMs > 0L && lateTimeout
                     if (grown) {
                         log(
-                            "الخطوة ${step.id} عدّت وقتها المتعلم (${step.waitMs} ms) — " +
+                            "الخطوة ${step.id} عدّت وقتها المتعلم (${WaitBudget.effective(step)} ms) — " +
                                 "الوقت اللي اتعلمته بقى قصير"
                         )
                     }

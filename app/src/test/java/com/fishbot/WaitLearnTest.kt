@@ -6,6 +6,7 @@ import com.fishbot.record.FlowStep
 import com.fishbot.record.StepAction
 import com.fishbot.record.StepFallback
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,6 +76,29 @@ class WaitLearnTest {
     fun aRowWithNoLearnedWaitSaysNothingAndALearnedOneSaysTheNumber() {
         assertNull(WaitBudget.note(step()))
         assertEquals("وقت الخطوة 16.0 ثانية (اتعلم)", WaitBudget.note(step(waitMs = 16_000L)))
+    }
+
+    /**
+     * The number the row is captioned with is the number the run waits on.
+     *
+     * timeoutMs 8000 with a stored wait of 22000: the clamp pulls it down to 12000, so the caption says
+     * 12.0 and not 22.0, and the stop is classified STEP_TIMEOUT rather than STEP_OUTGREW_WAIT - the
+     * learned wait is not above his own number once it has been clamped, so nothing "outgrew" it. Before
+     * this, the caption printed the stored number and the classification blamed a stale learned wait for
+     * a timeout that was his own.
+     */
+    @Test
+    fun theEffectiveWaitIsTheOneTheRunUsesAndTheOneTheRowShows() {
+        val stored = step(waitMs = 22_000L, timeoutMs = 8_000L)
+        assertEquals(12_000L, WaitBudget.effective(stored))
+        assertEquals("وقت الخطوة 12.0 ثانية (اتعلم)", WaitBudget.note(stored))
+        assertFalse("a clamped wait is not above his own number", WaitBudget.effective(stored) > stored.timeoutMs)
+        // And a wait that really is above his number still reads as learned.
+        val learned = step(waitMs = 12_000L, timeoutMs = 8_000L)
+        assertEquals(12_000L, WaitBudget.effective(learned))
+        assertTrue(WaitBudget.effective(learned) > learned.timeoutMs)
+        // A wait equal to his timeout is his timeout: the row does not caption it.
+        assertNull(WaitBudget.note(step(waitMs = 8_000L, timeoutMs = 8_000L)))
     }
 
     @Test
