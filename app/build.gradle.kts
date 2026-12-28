@@ -10,6 +10,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Whether this invocation is a release build at all. Read from the requested task names, because a build type's
+// configuration block runs on every build, whatever was asked for.
+val wantsRelease = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+
 // ---- signing, resolved once at configuration time ----------------------------------------------
 //
 // The key comes from the environment, never from this repository. It lives in a private repository of its own
@@ -189,13 +193,17 @@ android {
             // worst outcome there is: he uninstalls once, installs a debug-signed apk, and every real build after it
             // needs a second uninstall. The key is not in the tree at all now, so this failing means the build
             // machine has not fetched it, and it must say exactly that.
-            if (!fishbotHasKey) {
+            //
+            // And the check is asked only when a release build is actually requested. It used to throw inside this
+            // configuration block, which runs for every build - so the moment the key left the tree, CI's
+            // `assembleDebug` died in configuration with a message about a release build it was not making.
+            if (wantsRelease && !fishbotHasKey) {
                 throw GradleException(
                     "A release build needs a key and none was found. Run tools/fetch-key.sh, or set " +
                         "FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD."
                 )
             }
-            signingConfig = signingConfigs.getByName("machine")
+            if (fishbotHasKey) signingConfig = signingConfigs.getByName("machine")
             // R8, on. This is the whole point of the release type: a debug build carries debuggable=true and does
             // no shrinking, tree shaking or resource shrinking, and the phone pays for all of it on every frame.
             isMinifyEnabled = true
