@@ -44,7 +44,15 @@ enum class StopWhy(
     STEP_REPEATED("الخطوة اتكررت أكتر من اللازم", "افتح الحدث وشوف الخطوة دي", true),
     SCREEN_STILL("الشاشة مش بتتغير بعد الدوس", "افتح الحدث وشوف الخطوة دي", true),
     WRONG_SELECTION("الحدث مش اتحدد", "اختار الحدث بإيدك وشغّله", true),
-    ACCOUNT_UNCONFIRMED("الحساب مش متأكد", "أكّد الحساب من صفحة الحسابات", false),
+    // The hint names the page and the button by the words they carry on the screen: «صفحة الحسابات» is a page
+    // that does not exist under that name, and «أكّد» is on no control anywhere. The accounts live behind the
+    // home row «اللي البوت شايفه على الشاشة», on the page titled «الحسابات», and the one control there is
+    // «علّم الحساب من الشاشة». If either is renamed later, a search for it lands on this line too.
+    ACCOUNT_UNCONFIRMED(
+        "الحساب مش متأكد",
+        "افتح «اللي البوت شايفه على الشاشة» ← «الحسابات» ← «علّم الحساب من الشاشة»",
+        false
+    ),
     SERVICE_OFF("الخدمة مش شغالة", "شغّل خدمة الوصول من إعدادات النظام", false),
     RUN_TOO_LONG("التشغيل قعد أطول من اللازم", "جرّب الحدث لوحده", false),
     /**
@@ -135,6 +143,14 @@ enum class StopWhy(
     SAFETY_CEILING("وصلت سقف الأمان", "زوّد السقف من صفحة الوضع لو عايز أكتر", false),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),
+    /**
+     * A dialog asking him to spend something he already has - five elements, a bait, a gem.
+     *
+     * Its own reason rather than the purchase one: he is not being asked to buy, he is being asked to pay
+     * with what is already his, and the two send him to different places. It does not blame the event: the
+     * game asked, and the app refused, which is the app working.
+     */
+    SPEND_ASKED("اللعبة بتطلب تستخدم حاجة", "دوس بإيدك لو موافق — البوت مش بيصرف حاجاته", false),
     /**
      * The game is asking him something: prove it is him, or agree to something that costs money.
      *

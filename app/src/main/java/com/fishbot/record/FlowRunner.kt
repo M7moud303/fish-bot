@@ -1388,7 +1388,30 @@ class FlowRunner(
         // is where the refusal becomes a stop with a reason he can act on, instead of a run that waits
         // for a step that will never come.
         if (PopupGate.purchaseOffered(nodes)) {
+            // Kept as a picture as well, because the words that proved it are the one thing this game does not
+            // give Android: the next time this sheet appears the tree may be empty and a guard that reads words
+            // will be blind. The card shows him this frame and the button he marks from it goes into the same
+            // guard the ticket button uses - his hand, because which control confirms the purchase is not
+            // something the app can know without the text it just lost.
+            runCatching {
+                UnknownScreen.note(
+                    context,
+                    current?.id.orEmpty(),
+                    step()?.id.orEmpty(),
+                    screen,
+                    nodes.mapNotNull { it.text?.trim() }.filter { it.isNotEmpty() }.distinct().take(8),
+                    nowMs,
+                    current?.name.orEmpty()
+                )
+            }
             abort(StopWhy.PURCHASE_OFFER)
+            return true
+        }
+        // A dialog asking to spend something is not a popup to dismiss either, and «تم» on it is the spend.
+        // Its own reason rather than the purchase one: he is not being asked to buy, he is being asked to pay
+        // with what he already has.
+        if (PopupGate.spendOffered(nodes)) {
+            abort(StopWhy.SPEND_ASKED)
             return true
         }
         // Node bounds are screen pixels and the frame is the screen divided by screenScale, so the gate
@@ -2917,7 +2940,7 @@ class FlowRunner(
                             "شاشة مش معروفة: ${words.joinToString(" · ")}"
                         }
                     )
-                    UnknownScreen.note(context, event.id, step.id, screen, words, nowMs)
+                    UnknownScreen.note(context, event.id, step.id, screen, words, nowMs, event.name)
                     abort(StopWhy.UNKNOWN_SCREEN)
                 }
             }

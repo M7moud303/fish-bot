@@ -59,7 +59,13 @@ object UnknownScreen {
         stepId: String,
         screen: Bitmap,
         words: List<String>,
-        at: Long
+        at: Long,
+        /**
+         * The event's own name, which is what a card can show him. The id is a file-shaped string he has
+         * never seen, and the note is the only place that knows which row was waiting, so the name travels
+         * with it rather than being looked up again by whoever draws it.
+         */
+        eventName: String = ""
     ) {
         val app = context.applicationContext
         val copy = try {
@@ -85,6 +91,7 @@ object UnknownScreen {
                 val json = JSONObject()
                     .put("at", at)
                     .put("event", eventId)
+                    .put("eventName", eventName)
                     .put("step", stepId)
                     .put("picture", picture.name)
                     .put("words", JSONArray(words))

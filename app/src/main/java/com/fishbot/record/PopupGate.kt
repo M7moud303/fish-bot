@@ -77,6 +77,23 @@ object PopupGate {
     private val PURCHASE_LATIN = Regex("(?<![a-z])(buy|purchase|recharge|get more|top up)(?![a-z])")
 
     /**
+     * Words that mean the screen is asking him to spend something rather than to agree to something.
+     *
+     * A confirm is safe to press only when it is the only way out of a screen that is telling him something.
+     * A dialog that asks to use five elements is not telling him anything: «تم» on it spends them, and the
+     * confirm rule - the only clickable node on the screen - is satisfied whenever the game draws its cancel
+     * as an image or as text it never marks clickable. So the question is read before the confirm is.
+     *
+     * A currency word is deliberately not in this list. This game's reward popup says «+50 جوهرة» and is the
+     * most common popup there is, so a list carrying one would refuse every reward he ever claims. A false
+     * stop is cheaper than a spend, but an app that stops on every reward is an app he cannot use.
+     */
+    private val SPEND_ARABIC = listOf("استخدام", "استخدم", "استهلاك", "عنصر", "عناصر", "طعم", "طعوم", "مقابل")
+
+    /** The Latin half of the same list, matched on word boundaries. */
+    private val SPEND_LATIN = Regex("(?<![a-z])(use|consume|spend|sacrifice)(?![a-z])")
+
+    /**
      * Words that mean the game is asking him something rather than telling him something.
      *
      * This list exists because the gate presses things he never taught, and until now it never read
@@ -148,6 +165,9 @@ object PopupGate {
         blockedConfirm = ""
         if (screenWidth <= 0 || screenHeight <= 0) return null
         if (purchaseOffered(nodes)) return null
+        // Asked before any close or confirm word is looked at: a dialog that spends is not a popup, however
+        // many close words it happens to carry, and the confirm on it is the spend.
+        if (spendOffered(nodes)) return null
         val small = nodes.filter { n ->
             n.clickable &&
                 n.width in 1..(screenWidth * MAX_FRACTION).toInt() &&
@@ -225,6 +245,33 @@ object PopupGate {
      */
     fun purchaseOffered(nodes: List<TreeSnapshot.Node>): Boolean =
         nodes.any { isPurchaseWord(it.text) }
+
+    /**
+     * The word on this screen that asks him to spend, or null when nothing does.
+     *
+     * Any node, like [purchaseOffered], because the question sits on its own label above the two buttons -
+     * the button alone says «تم» and never says what it is agreeing to.
+     */
+    fun spendAsked(nodes: List<TreeSnapshot.Node>): String? {
+        for (n in nodes) {
+            val t = n.text.trim().lowercase().replace(Regex("\\s+"), " ")
+            if (t.isEmpty()) continue
+            SPEND_ARABIC.firstOrNull { t.contains(it) }?.let { return it }
+            if (SPEND_LATIN.containsMatchIn(t)) return t
+        }
+        return null
+    }
+
+    /**
+     * True when this screen is asking him to spend: a spend word AND a word that agrees to it.
+     *
+     * Both, not either. The spend words are nouns as often as they are questions - a page that lists his
+     * «عناصر» is telling him something - and a screen is only dangerous when it also carries the confirm
+     * that would spend them. Requiring both keeps the guard off every listing and leaves it on the one
+     * shape that costs him.
+     */
+    fun spendOffered(nodes: List<TreeSnapshot.Node>): Boolean =
+        spendAsked(nodes) != null && nodes.any { isConfirmWord(it.text) }
 
     /** True when these words are a request for money, in either language the app speaks. */
     fun isPurchaseWord(text: String): Boolean {

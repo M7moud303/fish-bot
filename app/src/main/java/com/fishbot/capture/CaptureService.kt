@@ -106,7 +106,13 @@ class CaptureService : Service() {
          * sit in the wrong place and the presses would land where nobody taught them. Naming it and stopping is the
          * difference between a silent wrong-place tap and a sentence he can act on.
          */
-        internal const val APP_SCOPE_LINE = "الموبايل خد تطبيق واحد رغم إن الطلب كان الشاشة كلها — وقفت لحد ما يتظبط"
+        // Two things were wrong with the old sentence and only one of them was the missing action. It claimed the
+        // app had asked for the whole screen: it did not, the system did, and the phone granted one app instead.
+        // And it ended «لحد ما يتظبط», which is not something he can do - it is the app waiting for a phone that
+        // will not change. What he can do is in the line now, and a phone that never offers the choice still gets
+        // named, because then the sentence is the whole of what he knows.
+        internal const val APP_SCOPE_LINE =
+            "الموبايل خد تطبيق واحد مش الشاشة كلها — لو ظهرت شاشة الاختيار اختار «الشاشة كلها» وابدأ تاني"
 
         /**
          * Whether the platform's report of the captured content is the whole display.
