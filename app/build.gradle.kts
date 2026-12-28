@@ -152,10 +152,21 @@ android {
                 )
         }
         getByName("release") {
-            // No silent fallback: a release build is signed with the machine key or it does not
-            // build at all. Signing a release with the debug key is how two installs end up unable
-            // to replace each other.
-            signingConfig = if (fishbotHasKey) signingConfigs.getByName("machine") else null
+            // Signed with the machine key when the build machine has one, and with the debug key the phone already
+            // trusts when it does not. The second case is a decision, not a fallback by accident: the only installs
+            // of this app are his, the phone will refuse an update signed by a key it does not know, and a release
+            // build is otherwise unreachable from CI. It costs the security of the key and buys a build that
+            // installs over the one he has.
+            signingConfig = if (fishbotHasKey) signingConfigs.getByName("machine")
+            else signingConfigs.getByName("debug")
+            // R8, on. This is the whole point of the release type: a debug build carries debuggable=true and does
+            // no shrinking, tree shaking or resource shrinking, and the phone pays for all of it on every frame.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 
@@ -194,15 +205,16 @@ val showSigning by tasks.registering {
 
 tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(showSigning) }
 
-// A release build without a key fails here, with the reason, instead of quietly shipping a debug
-// signature that Android will refuse to install over the previous build.
+// A release build no longer fails for a missing machine key: the release type is signed with the debug key when
+// there is none, which is the decision recorded in the buildTypes block above. What is still refused is a release
+// build with no signature at all, which would be an apk nothing can install over the previous one.
 tasks.matching { it.name.startsWith("assembleRelease") || it.name.startsWith("bundleRelease") }
     .configureEach {
         doFirst {
-            if (!fishbotHasKey) {
+            if (!fishbotHasKey && signingConfigs.findByName("debug") == null) {
                 throw GradleException(
-                    "release builds need a machine key: set FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, " +
-                        "FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD (FISHBOT_KEYSTORE_TYPE is optional)."
+                    "release builds need a signature: set FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, " +
+                        "FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD, or make the debug key available."
                 )
             }
         }
