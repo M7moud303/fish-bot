@@ -169,7 +169,10 @@ class WorldReadyTest {
         assertFalse("precondition: a picture of the game plays", run.isSuspended)
 
         // One flat frame is a capture that came back empty; a screen that stays flat is the screen
-        // being off. Only the second one is the world being away.
+        // being off. Only the second one is the world being away - and the phone has to be asleep for
+        // that reading to hold: with the screen on, two flat frames with the game in front is a capture
+        // that has stopped seeing it, which is a stop of its own and not a suspend.
+        screenOff()
         val black = Bitmap.createBitmap(540, 1200, Bitmap.Config.ARGB_8888)
         run.onFrame(black, 1_500L, { _, _ -> true }, {})
         assertFalse("one blank frame is a hiccup, not a stopped run", run.isSuspended)
@@ -177,6 +180,25 @@ class WorldReadyTest {
 
         assertTrue("a screen that stays one colour has no step on it", run.isSuspended)
         assertEquals("", TapGate.stopReason)
+    }
+
+    @Test
+    fun aFlatFrameWithTheScreenOnIsABlindCaptureAndSaysSo() {
+        // The game is in front and the phone is awake, and the frames come back one colour: that is the
+        // capture that stopped seeing the screen, and suspending told him to wait for a game that was
+        // already there. It stops, with its own line.
+        val run = runner()
+        run.onFrame(screen, 1_000L, { _, _ -> true }, {})
+        val black = Bitmap.createBitmap(540, 1200, Bitmap.Config.ARGB_8888)
+        run.onFrame(black, 1_500L, { _, _ -> true }, {})
+        run.onFrame(black, 1_700L, { _, _ -> true }, {})
+        assertEquals(StopWhy.BLIND_CAPTURE.line(), TapGate.stopReason)
+    }
+
+    /** The phone's screen off, as the runner reads it: one system fact, and it decides suspend vs stop. */
+    private fun screenOff() {
+        val power = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
+        org.robolectric.Shadows.shadowOf(power).setIsInteractive(false)
     }
 
     @Test
