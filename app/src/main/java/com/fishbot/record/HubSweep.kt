@@ -385,6 +385,15 @@ object HubSweep {
         private var tabsRead = 0
         private var stopped: String? = null
 
+        /** The tab the last press was made from, or null when no press is waiting to be confirmed. */
+        private var pressedFrom: Int? = null
+
+        /** The settle was already extended once for this press: a slow tab is not a broken one, a stuck one is. */
+        private var settleExtended = false
+
+        /** Presses this pass has made. Never more than there are tabs. */
+        private var presses = 0
+
         /** Once per run, and only on the hub. */
         fun wanted(queueEmpty: Boolean, frame: Bitmap): Boolean =
             queueEmpty && !done && hubSeen(frame)
@@ -393,6 +402,25 @@ object HubSweep {
             if (done) return false
             if (settle > 0) {
                 settle--
+                if (settle > 0) return true
+                // The settle is over, so the tab the press was made from has had its frames: if the same tab is still
+                // the open one, the press did not switch anything. It is given one longer settle first, because a tab
+                // that fetches from the server is slow and not broken - but a tab that never changes ends the pass
+                // instead of pressing the same band every five frames until the run's ceiling fires.
+                val from = pressedFrom
+                if (from != null) {
+                    val now = activeTab(frame)
+                    if (now == null || now == from) {
+                        if (!settleExtended) {
+                            settleExtended = true
+                            settle = SETTLE_FRAMES
+                            return true
+                        }
+                        return stop("التاب مش اتغيّر")
+                    }
+                    pressedFrom = null
+                    settleExtended = false
+                }
                 return true
             }
             val tab = activeTab(frame)
@@ -406,11 +434,21 @@ object HubSweep {
                 reads.add(RowRead(row, tab, verdict, picture))
             }
             if (tab < TABS.size - 1) {
-                // The one press this pass makes, and it is a tab band.
+                // The only press this pass makes, and it is a tab band. Never more of them than there are tabs: that
+                // cap is the belt behind the two checks above, so a frame sequence nobody foresaw cannot turn into a
+                // band pressed until the run's ceiling.
+                if (presses >= TABS.size) return stop("التاب مش اتغيّر")
                 val band = TABS[tab + 1]
                 val sx = frame.width.toFloat() / CAPTURE_WIDTH
                 val sy = frame.height.toFloat() / CAPTURE_HEIGHT
-                tap(((band.first + band.second) / 2f) * sx, ((BAND_TOP + BAND_BOTTOM) / 2f) * sy)
+                // The answer is read, not thrown away: a refused press - the gate, the ticket guard, a tap the
+                // service could not dispatch - is the end of the pass, not a retry every five frames.
+                if (!tap(((band.first + band.second) / 2f) * sx, ((BAND_TOP + BAND_BOTTOM) / 2f) * sy)) {
+                    return stop("الدوسة اترفضت")
+                }
+                presses++
+                pressedFrom = tab
+                settleExtended = false
                 settle = SETTLE_FRAMES
                 return true
             }
