@@ -237,6 +237,17 @@ object AccountResolver {
         val second = scores.getOrNull(1)
         scores.forEach { it.third.recycle() }
         if (best.second < MATCH_FLOOR || (second != null && best.second - second.second < MATCH_MARGIN)) {
+            // The scores were in hand and the sentence carried none of them. Best account, its score, the gap and the
+            // floor: that is what turns "not clear" into a number.
+            runCatching {
+                SafetyLog.write(
+                    context,
+                    "account unclear: best=" + best.first +
+                        " score=" + String.format(java.util.Locale.US, "%.3f", best.second) +
+                        " gap=" + (second?.let { String.format(java.util.Locale.US, "%.3f", best.second - it.second) } ?: "-") +
+                        " floor=$MATCH_FLOOR margin=$MATCH_MARGIN path=screenshot"
+                )
+            }
             return uncertain(context, "الحساب مش واضح في الصورة")
         }
         if (AccountStore.active(context) != best.first) {

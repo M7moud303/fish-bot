@@ -32,18 +32,20 @@ object AccountIdentity {
             } catch (e: Exception) {
                 null
             } ?: continue
-            val match = TemplateMatcher.find(screen, crop, THRESHOLD)
+            // One search, at the measurement floor, so a frame that is close but under the decision threshold still
+            // reports its score; the decision below is unchanged and still made at THRESHOLD.
+            val match = TemplateMatcher.find(screen, crop, AccountMatch.MEASURE_FLOOR)
             crop.recycle()
-            if (match == null) continue
-            // One line per match, and it is the data the gap between the two thresholds is waiting for: the score,
-            // the threshold it was judged against, which path read it, and the frame's width.
-            runCatching {
-                SafetyLog.write(
-                    context,
-                    "account: $id score=" + String.format(java.util.Locale.US, "%.3f", match.score) +
-                        " at=$THRESHOLD path=run-frame width=${screen.width}"
-                )
+            if (match != null) {
+                runCatching {
+                    SafetyLog.write(
+                        context,
+                        "account: $id score=" + String.format(java.util.Locale.US, "%.3f", match.score) +
+                            " at=$THRESHOLD floor=${AccountMatch.MEASURE_FLOOR} path=run-frame width=${screen.width}"
+                    )
+                }
             }
+            if (match == null || match.score < THRESHOLD) continue
             if (id != active) AccountStore.setActive(context, id)
             AccountStore.confirm(context, id)
             return id

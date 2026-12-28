@@ -26,4 +26,13 @@ object AccountMatch {
 
     /** How far clear of the runner-up [SCREENSHOT] has to be before the screenshot path believes a match. */
     const val SCREENSHOT_MARGIN = 0.04
+
+    /**
+     * The floor a search is made at when the score itself is what is being measured, not a match decided.
+     *
+     * Not a decision threshold and nothing may treat it as one: a search made at [RUN_FRAME] can only report scores
+     * at or above it, which is a measurement that agrees with itself. The frame scoring 0.87 - the exact case the gap
+     * between the two numbers is about - returns null at 0.88 and would never appear in the log.
+     */
+    const val MEASURE_FLOOR = 0.50
 }
