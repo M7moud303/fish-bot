@@ -2298,9 +2298,18 @@ class CaptureService : Service() {
                 log("disk: مساحة قليلة — النظام فضّى كاشه، كملت")
                 return true
             }
-            val freed = FrameStore.freeOldestToday(this, MIN_FREE_BYTES - filesDir.usableSpace)
+            // The bounded free, not the unbounded one. freeOldestToday loops until the bytes are satisfied with no
+            // floor at all, so on a phone holding a lot of today's frames it could delete every one of them - the
+            // pictures a report is read from. freeToday stops at FrameStore.TODAY_FLOOR and returns bytes, not a
+            // count, so the line carries both numbers.
+            val freed = FrameStore.freeToday(this, MIN_FREE_BYTES - filesDir.usableSpace)
+            if (freed.count > 0) {
+                log("disk: مساحة قليلة — شلت ${freed.count} صورة · ${freed.bytes / (1024 * 1024)}MB")
+                // And in the ledger, because log.txt is trimmed: without this a day whose frames were eaten reads
+                // as a clean day.
+                runCatching { RunLedger.space(this, System.currentTimeMillis(), freed.count.toLong(), freed.bytes) }
+            }
             if (filesDir.usableSpace >= MIN_FREE_BYTES) {
-                log("disk: مساحة قليلة — شلت $freed صورة من صور النهارده")
                 return true
             }
             noteFrameWriteStopped("المساحة خلصت — مفيش مكان لصور أكتر")

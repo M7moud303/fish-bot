@@ -289,6 +289,19 @@ object RunLedger {
         append(context, resumeLine(at, afterMs, step))
 
     /**
+     * The run deleted some of his pictures to make room.
+     *
+     * A day whose frames are gone otherwise reads as a clean day: the capture writes the count to log.txt, which is
+     * itself trimmed, and nothing else says it happened. This line is the one place a report can find it.
+     */
+    fun spaceLine(at: Long, freed: Long, bytes: Long): String =
+        "run=space at=$at freed=$freed mb=${bytes / (1024 * 1024)}"
+
+    /** Queues the deletion line. */
+    fun space(context: Context, at: Long, freed: Long, bytes: Long): Boolean =
+        append(context, spaceLine(at, freed, bytes))
+
+    /**
      * A press that landed somewhere other than the control it was aimed at.
      *
      * The box is the control's own, in capture pixels, and the share is how much of the screen moved -
