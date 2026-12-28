@@ -101,7 +101,11 @@ enum class StopWhy(
      * settings page that was already correct, and he came back to the same stop.
      */
     GATE_CLOSED("الضغط اتقفل والتشغيل لسه شغال", "شغّله تاني — البوت كان وقف لوحده", false),
-    ATTEMPTS_GONE("المحاولات خلصت", "استنى المحاولات ترجع أو علّم حدث تاني", false),
+    // It used to say «المحاولات خلصت», which is a cause the loop never observed: what it saw was the
+    // entry picture missing from the screen. On a purchase sheet, a reward page or a level-up that
+    // sent him off to wait for attempts that were never coming. So the line says the one thing it
+    // knows and leaves the cause to him, which is all an app that cannot read the screen can do.
+    ATTEMPTS_GONE("مفيش صورة الدخول", "يا الفرص خلصت يا اللعبة عايزة حاجة تانية — بص على الشاشة", false),
     /**
      * The game is not back on the mode's own screen, and the settle has run out of time.
      *
@@ -176,6 +180,9 @@ enum class StopWhy(
         false
     ),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
+    // Kept, but it cannot fire on this game: purchaseOnScreen() is treeIsTheGames() && the popup gate,
+    // and that gate looks for a tree with text - this game's tree carries none. Nobody reading the
+    // farm later should count a purchase stop the app is unable to make.
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),
     /**
      * A dialog asking him to spend something he already has - five elements, a bait, a gem.
