@@ -640,6 +640,21 @@ class FlowRunner(
      * became up to twelve presses at 250ms on a screen nobody chose. Only a step he confirmed repeats; an
      * unconfirmed one plays a single press, exactly as a plain step does.
      */
+    /**
+     * Whether this placement is where he taught the step, within the same tenth of the screen the
+     * timeout probe uses.
+     *
+     * One predicate for both readers: the press decision and the timeout's evidence asked the same
+     * question with the same numbers in two places, and the press decision did not ask at all.
+     */
+    private fun atTaughtPosition(match: Match, step: FlowStep, screen: Bitmap): Boolean {
+        if (screen.width <= 0 || screen.height <= 0) return true
+        if (step.matchX <= 0f || step.matchY <= 0f) return true
+        val fx = match.centerX / screen.width
+        val fy = match.centerY / screen.height
+        return kotlin.math.abs(fx - step.matchX) <= 0.10f && kotlin.math.abs(fy - step.matchY) <= 0.10f
+    }
+
     private fun repeats(step: FlowStep): Boolean = step.repeat && step.repeatChosen
     private val unchangedTapsToAbort = PressLadder.DEAD_TAPS_TO_STOP
 
@@ -2626,7 +2641,32 @@ class FlowRunner(
             if (stepIndex == 0) step.threshold
             else AdaptiveThreshold.effective(step.threshold, recordFor(event, step))
         val recordedScale = expectedScaleForLook
-        val match = look(TemplateMatcher.Screen(screen), reference, mask, threshold)
+        val rawMatch = look(TemplateMatcher.Screen(screen), reference, mask, threshold)
+        // The same test the timeout already makes, made here - where the press is decided.
+        //
+        // A placement somewhere else on the frame is the app looking at something that is not this
+        // step, and the score cannot tell them apart: on his own frames a wrong placement measured
+        // 0.8918 against 0.9348 for the control, both over STEP. Position is the only separator the
+        // app has, it was already written, and it ran only after the step had failed - so a press on
+        // the wrong control reported a clean hit and nothing downstream ever saw it.
+        //
+        // A step with no recorded position keeps today's behaviour, as the timeout probe does.
+        val match = if (
+            rawMatch != null && priorOn && screen.width > 0 && screen.height > 0 &&
+            !atTaughtPosition(rawMatch, step, screen)
+        ) {
+            // Not a press, and not a second miss to count: the frame simply does not hold this step
+            // where he taught it, so the look is a miss and the step goes down the road it already
+            // has - the wait, the timeout, the near-placement evidence, the repair offer.
+            log(
+                "الخطوة ${step.id}: أحسن مكان على الشاشة بعيد عن اللي اتعلم " +
+                    "(${"%.2f".format(rawMatch.centerX / screen.width)}, " +
+                    "${"%.2f".format(rawMatch.centerY / screen.height)}) — مش هدوس"
+            )
+            null
+        } else {
+            rawMatch
+        }
         // A frame with the step on it ends the wait; a frame without it starts one, and a wait that
         // is already running keeps its first timestamp so the length means something.
         if (match == null) stepWait.begin(nowMs) else stepWait.end()
