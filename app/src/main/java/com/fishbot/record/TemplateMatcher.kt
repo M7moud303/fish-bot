@@ -61,6 +61,22 @@ object TemplateMatcher {
      * attempted for a step's picture and is kept for the bigger ones.
      */
     private const val CENTRE_MIN_CELLS = 16
+
+    /**
+     * The fewest cells a guessed size may shrink a picture to before the walk refuses it.
+     *
+     * The ladder below is tried exactly when the exact routes missed - the case where the picture is
+     * genuinely not on screen - and at 0.34 a 17-cell crop becomes 3x3 samples, where a handful of
+     * brightness values can score near 1.0 on something that is not the control. Measured on five of
+     * his crops at their own size: four found themselves at 1.0 (0.85 to 0.97), and at 0.34 five of
+     * five found something else, four of them above the step line, up to 0.9973. So the ladder's
+     * answer to "it is not there" could be a confident match 500 px away, and the runner tapped it.
+     *
+     * It bites on the guessed sizes only, never on the size he taught or on 1.0: a small control -
+     * a tiny icon, a narrow button edge - taught at eight cells must still match at its own size, or
+     * the step silently never matches again and the row benches itself.
+     */
+    private const val MIN_SCORE_CELLS = 12
     private const val SAMPLE_STEP = 2
 
     /** The floor at [WORK_WIDTH]: below this many pixels wide, a picture is not a picture. */
@@ -555,7 +571,12 @@ object TemplateMatcher {
         // the same colour check.
         if (!fullSearch) return null
         for (tryScale in TEMPLATE_SCALES) {
-            findAtScale(screen, template, threshold, mask, tryScale, prior, colourMin, anchor)?.let { return it }
+            // The ladder is a guess for another phone's capture, and it is where the confident wrong
+            // answers live - so these are the routes the sample floor applies to.
+            findAtScale(
+                screen, template, threshold, mask, tryScale, prior, colourMin, anchor,
+                floorShrinks = true
+            )?.let { return it }
         }
         return null
     }
@@ -636,11 +657,13 @@ object TemplateMatcher {
         templateScale: Float,
         prior: Prior? = null,
         colourMin: Double = 0.0,
-        anchor: Prior? = null
+        anchor: Prior? = null,
+        floorShrinks: Boolean = false
     ): Match? {
         val found = findAt(
             screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
-            template, threshold, templateScale, mask, prior, screen.lattice()
+            template, threshold, templateScale, mask, prior, screen.lattice(),
+            floorShrinks = floorShrinks
         ) ?: return null
         // Colour is read on the winner and only on the winner: one small resample of the placement
         // the brightness walk already chose, not another walk. A winner whose colour is wrong is no
@@ -875,12 +898,18 @@ object TemplateMatcher {
         mask: Bitmap?,
         prior: Prior? = null,
         lattice: Lattice? = null,
-        templatePixels: IntArray? = null
+        templatePixels: IntArray? = null,
+        /** True for the guessed sizes in the ladder, false for the size he taught and for 1.0. */
+        floorShrinks: Boolean = false
     ): Match? {
         lastWalks = 0
         val tw = (template.width * templateScale * scale).toInt().coerceAtLeast(3)
         val th = (template.height * templateScale * scale).toInt().coerceAtLeast(3)
         if (tw >= sw || th >= sh) return null
+        // A guessed size that shrinks the picture under the sample floor is refused before it is
+        // scored: at that size the score is a handful of brightness values, and it is confident about
+        // places that are not the control.
+        if (floorShrinks && minOf(tw, th) < MIN_SCORE_CELLS) return null
 
         // The edge route hands its own template here: the same walk, over a different picture.
         val t = templatePixels ?: shrink(template, tw, th)
