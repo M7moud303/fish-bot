@@ -179,18 +179,38 @@ object StepLibrary {
     private fun key(context: Context): String = context.filesDir.absolutePath
 
     /** The library, or null when the file is there and cannot be read. No file is an empty library. */
+    /**
+     * The library format this build writes, and the highest one it will read.
+     *
+     * A file from a newer build is refused rather than half-read: its steps may carry fields this
+     * build has no field for, and every write here rebuilds the document from what it parsed - so
+     * reading a newer file and then saving would delete what it did not understand. Refused, it is
+     * left exactly as it is, and the line says why.
+     */
+    private const val VERSION = 1
+
     private fun readOrNull(context: Context): List<LibraryStep>? {
         val f = file(context)
         if (!f.isFile) return emptyList()
         return try {
-            parse(f)
+            val root = JSONObject(f.readText())
+            val version = root.optInt("version", VERSION)
+            if (version > VERSION) {
+                SafetyLog.write(
+                    context,
+                    "step library is version $version and this build reads $VERSION — left alone, nothing written"
+                )
+                null
+            } else {
+                parse(root)
+            }
         } catch (e: Exception) {
             null
         }
     }
 
-    private fun parse(f: File): List<LibraryStep> {
-        val array = JSONObject(f.readText()).optJSONArray("steps") ?: return emptyList()
+    private fun parse(root: JSONObject): List<LibraryStep> {
+        val array = root.optJSONArray("steps") ?: return emptyList()
         val out = ArrayList<LibraryStep>(array.length())
         for (i in 0 until array.length()) {
             val o = array.optJSONObject(i) ?: continue
@@ -295,7 +315,7 @@ object StepLibrary {
                     .put("waitedMs", step.waitedMs)
             )
         }
-        file(context).writeJsonAtomic(JSONObject().put("version", 1).put("steps", array).toString(2))
+        file(context).writeJsonAtomic(JSONObject().put("version", VERSION).put("steps", array).toString(2))
         invalidate(context)
         true
     } catch (e: Exception) {
