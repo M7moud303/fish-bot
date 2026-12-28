@@ -1152,20 +1152,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         )
         IosTypography.apply(state, Style.CAPTION)
         card.addView(state)
-        // Where the row lives in the game's own window, when the row knows. The detail page says it
-        // in full; the list says the half he needs to find it, because this is the screen he is on
-        // when he opens the game to teach. A row with no block adds no line, so the list he knows is
-        // unchanged for every row taught before the block existed.
-        // The place only, not the day: the card carries the date, and this row is a line in a list.
-        val hubWhere = row.hub?.let { HubLine.where(it.title, it.tab) }.orEmpty()
-        val hubEntry = row.hub?.let { HubLine.row(it.entry, it.dot) }.orEmpty()
-        if (hubWhere.isNotEmpty() || hubEntry.isNotEmpty()) {
-            val hub = TextView(context)
-            hub.text = listOf(hubWhere, hubEntry).filter { it.isNotEmpty() }.joinToString(" · ")
-            hub.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
-            IosTypography.apply(hub, Style.CAPTION)
-            card.addView(hub)
-        }
+        // The hub line is gone with its reader: EventRow.hub is written only by EventRows.setHub and
+        // clearHub, and nothing in the app calls either - so row.hub is always null and this line could
+        // never be drawn. The detail page dropped its own hub section for the same reason. Wiring setHub
+        // from the teach, which is what knows the game's window and tab, is a design decision and not a
+        // line of this card; HubLine stays for whoever wires it.
         if (row.fragileCount > 0) {
             val fragile = TextView(context)
             fragile.text = "⚠ ${Steps.of(row.fragileCount)} هشة — ممكن ما تتطابقش"

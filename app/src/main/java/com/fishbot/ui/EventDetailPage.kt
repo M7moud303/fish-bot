@@ -484,7 +484,7 @@ class EventDetailPage(
         // The pause he left before this step at teach time, when it is long enough to be a pause rather
         // than the pace he plays at. Display only: the number is the recorder's, and nothing here
         // changes it.
-        com.fishbot.learn.TeachPause.line(step.waitedMs)?.let { pause ->
+        com.fishbot.learn.TeachPause.line(step.waitedMs.toLong())?.let { pause ->
             body.addView(TextView(activity).apply {
                 text = pause
                 IosTypography.apply(this, IosTypography.Style.CAPTION)
