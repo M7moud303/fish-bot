@@ -143,8 +143,15 @@ object RowPictures {
     }
 
     /** Every picture a document names, whichever side it is on, and the one step it may hold. */
-    private fun pictures(json: JSONObject, out: MutableSet<String>) {
+    fun pictures(json: JSONObject, out: MutableSet<String>) {
         for (side in listOf(EventRows.KIND_PATH, EventRows.KIND_PLAY)) {
+            val array = json.optJSONArray(side) ?: continue
+            for (i in 0 until array.length()) stepPictures(array.optJSONObject(i), out)
+        }
+        // And the generation before it. A re-teach keeps the side it replaced in the row's previous
+        // slot, and the pictures those steps were taught on are still named by the row: a sweep that
+        // did not know this would delete exactly the history the slot exists to keep.
+        for (side in listOf(EventRows.PREVIOUS_PATH, EventRows.PREVIOUS_PLAY)) {
             val array = json.optJSONArray(side) ?: continue
             for (i in 0 until array.length()) stepPictures(array.optJSONObject(i), out)
         }

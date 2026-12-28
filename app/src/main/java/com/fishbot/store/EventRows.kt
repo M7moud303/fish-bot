@@ -284,6 +284,23 @@ object EventRows {
     const val KIND_PATH = "path"
     const val KIND_PLAY = "play"
 
+    /**
+     * Where a side's previous generation is kept, one per side.
+     *
+     * A re-teach writes a whole side and replaces what was there, and a cleared side is emptied. The
+     * steps that were replaced are the only account of what the row used to do, and their pictures
+     * become files no document names the moment the side stops naming them - which is exactly what
+     * the sweep counts, and what it would delete. These slots are that account: one generation,
+     * overwritten by the next rewrite, never appended, so they cannot grow with the install.
+     *
+     * Nothing reads them as steps. [RowPictures] reads them so the pictures they name stay named.
+     */
+    const val PREVIOUS_PATH = "previousPath"
+    const val PREVIOUS_PLAY = "previousPlay"
+
+    /** The previous slot that belongs to [kind]. */
+    fun previousSlot(kind: String): String = if (kind == KIND_PATH) PREVIOUS_PATH else PREVIOUS_PLAY
+
     /** How many of a step's recent scores are kept. Enough to see a slide, small enough to write. */
     const val MAX_RECORDED_SCORES = 10
 
@@ -1216,6 +1233,29 @@ object EventRows {
         return if (hash == 0L) "" else java.lang.Long.toHexString(hash) + ":tap"
     }
 
+    /**
+     * Keeps the side that is about to be replaced, under its own previous slot.
+     *
+     * Pure, so the rule can be asked without a teach, a crop or a phone: the caller passes the
+     * document it is about to write and the document that is on disk now. Returns whether a slot was
+     * written - an empty side is not history worth keeping, and a row that was never taught has none.
+     */
+    fun keepPrevious(target: JSONObject, before: JSONObject?, kind: String): Boolean {
+        val old = before?.optJSONArray(kind) ?: return false
+        if (old.length() == 0) return false
+        target.put(previousSlot(kind), old)
+        return true
+    }
+
+    /** The row's document as it is on disk now, for the parts a parsed row does not carry. */
+    private fun rawDocument(context: Context, rowId: String, accountId: String): JSONObject? =
+        try {
+            val file = rowFile(context, rowId, accountId)
+            if (file.isFile) JSONObject(file.readText()) else null
+        } catch (e: Exception) {
+            null
+        }
+
     fun saveSteps(
         context: Context,
         rowId: String,
@@ -1363,6 +1403,10 @@ object EventRows {
             // bot - unless he turned this one off himself, which is the one case worth keeping.
             .put("autoPlay", if (current?.autoPlayChosen == true) current.autoPlay else true)
             .put(if (kind == KIND_PATH) "path" else "play", array)
+        // The side he just replaced is kept in the row's own previous slot before this document is
+        // written. Read from the file rather than from the parsed row: the parse is what the caller
+        // asked for, and this needs the array the sweep is about to stop seeing.
+        keepPrevious(json, rawDocument(context, rowId, accountId), kind)
         val saved = write(context, rowId, json, accountId)
         // A fresh teach is the fix for a benched row, so it clears the streak and puts it back in play.
         if (saved) EventStore.clearBench(context, rowId)
@@ -1597,6 +1641,10 @@ object EventRows {
         val now = System.currentTimeMillis()
         val cleared = change(context, rowId, accountId, create = false) { json ->
             json.put("updatedAt", now)
+            // Clearing a side is a rewrite like any other: what was there goes to the previous slot
+            // rather than nowhere, so a side cleared by mistake is still in the row he can read and
+            // its pictures are still named.
+            keepPrevious(json, json, side)
             if (side == KIND_PATH) json.put("path", JSONArray()) else json.put("play", JSONArray())
             // Nothing is written about the switch here any more: with no steps inside there is
             // nothing to play either way, and writing "off" would read as a decision he made.
