@@ -182,8 +182,11 @@ class FlowRunnerTest {
 
         // The direct run's own finish callback is the proof it came back: the frozen version never
         // returned from onFrame at all.
-        assertTrue("the run ended", finished.isNotEmpty())
-        assertFalse("and it did not stop as a failure", run.isAborted)
+        // The last step may not be walked past: a step with no picture cannot be verified, and a run
+        // that walks past it "finishes" an event whose last action never ran. So this is a stop now,
+        // with its own sentence, and the no-hang property is what stays: onFrame returned and the run
+        // ended instead of handing the same step back for ever.
+        assertTrue("and it stopped instead of hanging", run.isAborted)
     }
 
     @Test
