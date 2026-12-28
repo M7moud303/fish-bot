@@ -239,25 +239,43 @@ class EventDetailPage(
         // «تمام، 0 خطوات» under it - a card claiming a run he never had. The card reads the run the
         // runner actually recorded: when it ended, how far it got, how long it took, and how many
         // steps worked on the first try. With no run at all it says «لسه ماتشغّلش» and nothing else.
-        val ran = row.lastRunAt > 0L
+        // The verdict, not a second opinion. This card wrote its own version of the same sentence and
+        // the two disagreed on the case that matters: a run that finished having skipped a step read
+        // «خلص — عدّى N خطوة» here with the verdict dropped, and «الحدث مش كامل» on the row. The card
+        // is where he decides whether to re-teach, so that is the worst place to drop it.
+        val verdict = RowVerdict.of(
+            lastRun = if (row.lastRunAt > 0L) {
+                com.fishbot.store.EventStore.LastRun(
+                    at = row.lastRunAt,
+                    ms = row.lastRunMs,
+                    done = row.lastRunDone,
+                    of = row.lastRunOf,
+                    tries = row.lastRunTries,
+                    first = row.lastRunFirst,
+                    why = row.lastRunWhy,
+                    skipped = row.lastRunSkipped
+                )
+            } else null,
+            // The live ledger read is the row list's: it happens off the main thread there, and this
+            // card is built synchronously. What the card does carry is the row's own interrupted
+            // marker, which is what a killed run leaves behind.
+            unfinished = null,
+            runs = if (row.lastRunAt > 0L) 1 else 0,
+            lastRunAt = row.lastRunAt,
+            stopNote = row.stopNote,
+            interruptedAt = row.interruptedAt,
+            interruptedStep = row.interruptedStep,
+            stamp = ::stamp
+        )
         card.addView(TextView(activity).apply {
-            text = if (ran) "آخر تشغيل " + stamp(row.lastRunAt) + " · " + runLine() else "لسه ماتشغّلش"
+            text = verdict.line
             IosTypography.apply(this, IosTypography.Style.BODY)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.END
         })
         card.addView(TextView(activity).apply {
-            text = when {
-                !ran -> "أول تشغيل هيكون من الزرار تحت"
-                row.stopNote.isNotBlank() -> row.stopNote
-                // A run that walked past a step is not clean, and the line says so in the runner's own
-                // words rather than a second phrase invented here: the attempt line for that step says
-                // «skipped» and the run's own line says «خلص — عدّى N خطوة», with no success credit.
-                row.lastRunSkipped > 0 -> "خلص — عدّى " + row.lastRunSkipped + " خطوة"
-                row.benched -> "موقوف — علّمه من جديد"
-                else -> "تمام، " + row.path.size + " خطوات من غير وقفة"
-            }
+            text = verdict.note
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             setTextColor(0xFF9AA0A6.toInt())
             gravity = Gravity.END

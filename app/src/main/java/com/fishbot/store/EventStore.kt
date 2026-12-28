@@ -20,7 +20,20 @@ object EventStore {
     const val REVIEW = "review"
 
     /** Three failures in a row and the event stops being offered on its own. */
-    const val FAILS_TO_BENCH = 3
+    /**
+     * How many failed runs in a row take a row out of automatic runs.
+     *
+     * Six, not three, and the number is not a preference: AdaptiveThreshold will not move a step's bar
+     * until the record holds five scores, and a near miss at the taught position adds exactly one. At
+     * three the row was benched with three of the five it needed and its bar still at the taught
+     * value - five visits would have set the bar lower and the sixth would have worked. That is the
+     * exact outcome AdaptiveThreshold's own header names as the thing it exists to prevent, and the
+     * mechanism was simply unreachable.
+     *
+     * The cost is honest: a genuinely broken row now costs six failed events instead of three. Each is
+     * one event that stops at its first bad step, not six full runs.
+     */
+    const val FAILS_TO_BENCH = 6
 
     /**
      * The file one event's stats belong in.

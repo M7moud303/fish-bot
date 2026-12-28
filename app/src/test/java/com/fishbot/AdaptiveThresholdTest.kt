@@ -168,3 +168,30 @@ class AdaptiveThresholdTest {
         assertTrue("and the rate is the number that has to rise", done.firstTryRate in 0.4..0.6)
     }
 }
+
+    @Test
+    fun aRowIsNotBenchedBeforeItsRecordHasFinishedLearning() {
+        // The two rules own the same runs. foldMiss adds one score per near miss at the taught
+        // position, effective will not move the bar until there are MIN_OBSERVATIONS of them, and
+        // isBenched counts failed runs. If the bench number is at or under the observations the
+        // learning needs, a row is taken out of automatic runs with the bar still at the taught
+        // value - benched for something the record would have fixed on the next visit.
+        var record: StepRecord? = null
+        var runs = 0
+        while (record == null || record!!.scores.size < AdaptiveThreshold.MIN_OBSERVATIONS) {
+            runs++
+            record = AdaptiveThreshold.foldMiss(record, 0.80, atTaughtPosition = true)
+            assertTrue(
+                "benched after $runs runs with only ${record.scores.size} scores of " +
+                    AdaptiveThreshold.MIN_OBSERVATIONS,
+                runs < com.fishbot.store.EventStore.FAILS_TO_BENCH
+            )
+        }
+        // And on the visit after the record is complete, the bar has moved: the point of waiting.
+        assertEquals(
+            0.80 - AdaptiveThreshold.MARGIN,
+            AdaptiveThreshold.effective(0.86, record),
+            0.0001
+        )
+    }
+}
