@@ -18,7 +18,9 @@ object TeachCount {
         val safeSteps = steps.coerceAtLeast(0)
         // Old rows carry no press count, and a press count at or under the steps kept means nothing
         // was lost: a merged step accounts for its own taps.
-        if (presses <= safeSteps) return "$safeSteps خطوة"
-        return "$safeSteps خطوة من $presses ضغطة"
+        // Both counts go through Steps: this built its own count and read «2 خطوة» - the exact
+        // sentence the shared rule exists to kill - and its test never tried one or two.
+        if (presses <= safeSteps) return Steps.of(safeSteps)
+        return Steps.of(safeSteps) + " من " + presses + " ضغطة"
     }
 }

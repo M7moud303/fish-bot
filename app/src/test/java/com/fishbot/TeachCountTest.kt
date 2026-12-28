@@ -23,12 +23,14 @@ class TeachCountTest {
     fun aDeliberateDoubleTapIsNotALoss() {
         // A step that tapped twice carries its own taps, so fewer steps than presses is not always a
         // loss - and the count alone is what the page shows when the totals balance.
-        assertEquals("5 خطوة", TeachCount.of(steps = 5, presses = 5))
+        // «5 خطوة» was what the hand-built count produced; the shared rule says «5 خطوات», and
+        // this expectation moved with it.
+        assertEquals("5 خطوات", TeachCount.of(steps = 5, presses = 5))
     }
 
     @Test
     fun aRowWithNoPressCountShowsTheStepsItHas() {
         // Rows written before the recorder passed its count through.
-        assertEquals("9 خطوة", TeachCount.of(steps = 9, presses = 0))
+        assertEquals("9 خطوات", TeachCount.of(steps = 9, presses = 0))
     }
 }

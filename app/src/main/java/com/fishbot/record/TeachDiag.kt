@@ -23,6 +23,9 @@ object TeachDiag {
         NO_FRAMES,
         NO_TOUCHES,
         NO_CHANGE,
+
+        /** Taps arrived and the screen changed, but no picture was cut from the frames: nothing to save. */
+        NO_PICTURES,
         GAME_NOT_IN_FRONT,
         STOPPED_EARLY,
         ALREADY_RECORDING,
@@ -53,6 +56,7 @@ object TeachDiag {
         Cause.NO_FRAMES -> com.fishbot.R.string.cause_no_frames
         Cause.NO_TOUCHES -> com.fishbot.R.string.cause_no_touches
         Cause.NO_CHANGE -> com.fishbot.R.string.cause_no_change
+        Cause.NO_PICTURES -> com.fishbot.R.string.cause_no_pictures
         Cause.GAME_NOT_IN_FRONT -> com.fishbot.R.string.cause_game_not_front
         Cause.STOPPED_EARLY -> com.fishbot.R.string.cause_stopped_early
         Cause.ALREADY_RECORDING -> com.fishbot.R.string.cause_already_recording
@@ -70,13 +74,18 @@ object TeachDiag {
         gameInFront: Boolean,
         touches: Int,
         frames: Int,
-        diffs: Int
+        diffs: Int,
+        steps: Int = -1
     ): Cause = when {
         !serviceOn -> Cause.SERVICE_OFF
         frames == 0 -> Cause.NO_FRAMES
         touches == 0 -> Cause.NO_TOUCHES
         !gameInFront -> Cause.GAME_NOT_IN_FRONT
         diffs == 0 -> Cause.NO_CHANGE
+        // The taps were accepted and the screen did change - there was simply no frame in hand to cut
+        // a picture from, so there was nothing to save. This was reported as a write failure, which
+        // sent him to his storage for something the capture never delivered.
+        steps == 0 -> Cause.NO_PICTURES
         else -> Cause.NO_CHANGE
     }
 

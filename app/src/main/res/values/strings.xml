@@ -221,6 +221,9 @@
     <string name="cause_no_frames">مفيش صور وصلت من الشاشة في الجلسة دي — وصل 0 صورة</string>
     <string name="cause_no_touches">مفيش لمسات بتوصل من اللعبة — من غيرها مفيش خطوات</string>
     <string name="cause_no_change">اللمسات وصلت بس الشاشة ما اتغيرتش بعدها — دوس على حاجة واضحة</string>
+    <!-- Taps that arrived with no frame in hand to cut their picture from. It used to be reported as
+         a write failure, which pointed him at his storage for something the capture never delivered. -->
+    <string name="cause_no_pictures">اللمسات وصلت بس مفيش صورة اتقصت منها — سيب اللعبة قدامك ثانية وجرّب تاني</string>
     <string name="cause_game_not_front">اللعبة ما كانتش قدامك — افتحها الأول وبعدين سجّل</string>
     <string name="cause_stopped_early">التسجيل وقف لوحده بعد ٦ دقايق — اقف قبله عشان تتحفظ الخطوات</string>
     <string name="cause_already_recording">فيه تسجيل شغال — اقف الأول</string>

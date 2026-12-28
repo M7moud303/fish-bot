@@ -743,7 +743,8 @@ object AutoRecord {
                             gamePackage(context),
                         touches = RecordDiag.touchStarts + RecordDiag.clicks,
                         frames = RecordDiag.frames,
-                        diffs = RecordDiag.diffsAccepted
+                        diffs = RecordDiag.diffsAccepted,
+                        steps = steps.size
                     )
                 }
                 SafetyLog.write(context, "teach ${target.id}/${target.side}: nothing saved — $cause ${RecordDiag.summary()}")
