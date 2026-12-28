@@ -97,7 +97,13 @@ data class LibraryStep(
         ref = id,
         // The rhythm is part of the step, not of the row that taught it: without this line the
         // library keeps the wait and every run that plays a shared step presses without it.
-        waitedMs = waitedMs
+        waitedMs = waitedMs,
+        // How still the control was when he taught it. The library has kept it since the beginning
+        // (Step.stable, written with every teach) and this function dropped it, so every step that
+        // arrived through the shared library read as "nothing measured" - and a step taught on a
+        // moving control protects only the row that taught it. Same silence as the row reader's, in
+        // the second of the four doors.
+        stable = stable.toFloat()
     )
 }
 

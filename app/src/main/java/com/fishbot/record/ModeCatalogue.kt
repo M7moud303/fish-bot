@@ -713,6 +713,10 @@ object ModeCatalogue {
                         ?: o.optInt("loopTimes", 0),
                     loopEnd = o.optBoolean("loopEnd", false),
                     waitedMs = o.optInt("waitedMs", 0).coerceIn(0, 60_000),
+                    // Written with every teach (:517) and parsed for the card (:677), and dropped
+                    // here - so every mode step read as "nothing measured" and the fragility guard
+                    // never saw one. Absent is 0, which is the value that means never measured.
+                    stable = o.optDouble("stable", 0.0).toFloat(),
                     screen = o.optString("screen")
                 )
             )
