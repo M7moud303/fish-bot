@@ -24,7 +24,7 @@ class HoldPolicyTest {
         // The failure count benches a broken row after three; a lockout on top of it only delays the retry
         // the count exists to make happen, and leaves him watching a bot that does nothing about it.
         assertEquals(0L, HoldPolicy.holdMs(FlowState.PENDING))
-        assertEquals(0L, HoldPolicy.holdMs(FlowState.SKIPPED))
+        assertEquals(0L, HoldPolicy.holdMs(FlowState.UNCONFIRMED))
         assertEquals(0L, HoldPolicy.holdMs("anything else"))
     }
 }

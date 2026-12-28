@@ -3657,10 +3657,6 @@ class HomeActivity : Activity(), PageHost {
                             append(", ")
                             append("اتلعب النهاردة")
                         }
-                        com.fishbot.record.FlowState.SKIPPED -> {
-                            append(", ")
-                            append("اتخطّى النهاردة")
-                        }
                         // Played, and nothing credited: not a skip, which is a decision, and not a
                         // finish, which the app could not confirm.
                         com.fishbot.record.FlowState.UNCONFIRMED -> {

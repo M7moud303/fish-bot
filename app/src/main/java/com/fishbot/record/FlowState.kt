@@ -86,14 +86,18 @@ class FlowState(context: Context) {
         /** The word an unfinished event's day-value starts with: «in-progress:3». */
         const val IN_PROGRESS = "in-progress"
         const val DONE = "done"
-        const val SKIPPED = "skipped"
 
         /**
          * Played, and the app could not tell whether the stage closed.
          *
-         * Not SKIPPED: that word is a decision - the bot chose to pass this event by today. This is a
-         * state of knowledge: the run happened, nothing was credited because the one fact that decides
-         * a success was missing, and the row says so instead of borrowing either word.
+         * A state of knowledge, not a decision: the run happened, nothing was credited because the one fact
+         * that decides a success was missing, and the row says so instead of borrowing a word that claims
+         * more than the app knows.
+         *
+         * The day had a second word once - "skipped", for an event the bot chose to pass by - and nothing
+         * wrote it: the runner writes this one where it used to, and no other path in the app decides to
+         * skip an event. It is gone rather than kept as a word with no writer. If a skip becomes a real
+         * decision, it comes back as its own word then.
          */
         const val UNCONFIRMED = "unconfirmed"
     }

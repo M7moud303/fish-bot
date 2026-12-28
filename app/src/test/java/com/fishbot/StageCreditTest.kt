@@ -86,9 +86,12 @@ class StageCreditTest {
             run.onFrame(screen, now, { _, _ -> true }, {})
         }
         assertNotEquals("an unclosed stage is not a finished event", FlowState.DONE, state.status("rowpath:stage"))
+        // Unconfirmed, not skipped: the runner stopped writing SKIPPED when the two were split - skipped is a
+        // decision the bot made, and this is a state of knowledge. This test still expected the old word, so it
+        // was asserting against the tree it was written for rather than the one it runs on.
         assertEquals(
-            "it is written as skipped, which is what «I could not tell» is worth",
-            FlowState.SKIPPED,
+            "it is written as unconfirmed, which is what «I could not tell» is worth",
+            FlowState.UNCONFIRMED,
             state.status("rowpath:stage")
         )
     }
