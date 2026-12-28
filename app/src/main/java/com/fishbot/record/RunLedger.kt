@@ -340,9 +340,17 @@ object RunLedger {
         step: String,
         box: String,
         share: Float,
-        popup: String
+        popup: String,
+        /**
+         * 1 when the step's own picture was gone from the screen after the press.
+         *
+         * The change being away from the press is not proof either way, but the control disappearing is:
+         * the press landed. Written as a field rather than folded into popup, because the two answer
+         * different questions and a reader must be able to tell a landed press from a missed one.
+         */
+        gone: Int = 0
     ): String = "t=$at press=elsewhere event=${clean(event)} step=${clean(step)} " +
-        "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)}"
+        "box=${clean(box)} share=${String.format(Locale.US, "%.3f", share)} popup=${clean(popup)} gone=$gone"
 
     /**
      * A seam in the ledger: where a run began, where it ended, or where one was found to have been killed.
@@ -605,8 +613,9 @@ object RunLedger {
         step: String,
         box: String,
         share: Float,
-        popup: String
-    ): Boolean = append(context, pressElsewhereLine(at, event, step, box, share, popup))
+        popup: String,
+        gone: Int = 0
+    ): Boolean = append(context, pressElsewhereLine(at, event, step, box, share, popup, gone))
 
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
     fun begin(context: Context, at: Long, event: String, loop: Int, acct: String = ""): Boolean =

@@ -3095,7 +3095,8 @@ class FlowRunner(
                         // Where the change was, as well as whether there was one. A change that
                         // happened somewhere other than the thing this step tapped is not proof the
                         // tap landed, and it is not proof it did not either: a page that opens
-                        // changes everywhere. It is written down and nothing acts on it yet.
+                        // changes everywhere. It is acted on below, and only after one more question:
+                        // whether the step's own picture is still on the screen.
                         // The region is the step's own picture, as it was found on this frame:
                         // the box the matcher reported, which is in the capture's own pixels and
                         // needs nothing new stored with the step. A step taught before any of this
@@ -3156,6 +3157,38 @@ class FlowRunner(
                             // dependency invented for one line. On this game the tree carries no text at
                             // all, so the honest answer is usually "unknown" - and unknown is written as
                             // unknown rather than guessed at.
+                            //
+                            // But a press that worked looks exactly like this too. When the control he pressed is
+                            // gone from the screen afterwards, the press landed, wherever the pixels changed: a
+                            // claim button that disappears while a counter in a corner is the only visible
+                            // difference, or a control whose highlight is too small to clear the fraction while a
+                            // panel elsewhere refreshes. Both are common in this game, and the cost of misreading
+                            // them is not the press - it is the run, the streak and the bench.
+                            //
+                            // Asked on the full frame rather than the 180-wide copy: the answer is binary, and a
+                            // wrong scale can only make it say "still there", which keeps today's stop - the safe
+                            // direction.
+                            val gone = runCatching {
+                                val ref = template(image) ?: return@runCatching false
+                                find(
+                                    TemplateMatcher.Screen(screen), ref,
+                                    step.mask?.let { template(it) }, step.threshold
+                                ) == null
+                            }.getOrDefault(false)
+                            if (gone) {
+                                val share0 = diff.changed.toFloat() / diff.cells.coerceAtLeast(1).toFloat()
+                                if (after !== screen) after.recycle()
+                                RunLedger.pressElsewhere(
+                                    context, nowMs, event.id, step.id,
+                                    "${match.x},${match.y},${match.width}x${match.height}",
+                                    share0, "unknown", gone = 1
+                                )
+                                log(
+                                    "الدوسة نزلت والتغيير كان برة الخطوة، وصورة الخطوة اختفت — يبقى الدوسة وصلت"
+                                )
+                                advanceStep()
+                                return
+                            }
                             val popup = when {
                                 !treeUsable() -> "unknown"
                                 PopupGate.purchaseOffered(com.fishbot.capture.TreeSnapshot.nodes) -> "yes"
