@@ -239,6 +239,20 @@ object HubSweep {
         return rows[i].mean - median
     }
 
+    /** The rows the boundaries describe, with the half-drawn one at the bottom left out. */
+    fun rowsFrom(boundaries: List<Int>): List<HubRect> {
+        val out = ArrayList<HubRect>()
+        for (i in 1 until boundaries.size) {
+            val top = boundaries[i - 1]
+            val bottom = boundaries[i]
+            // At the clip, not only past it: 505 is exactly where the cream interior ends on his frames, and the row
+            // that reaches it is the half-drawn one.
+            if (bottom >= CLIP_BOTTOM) break
+            out.add(HubRect(COL_LEFT, top, COL_RIGHT, bottom))
+        }
+        return out
+    }
+
     /**
      * The column for this frame, from the taught block when there is one.
      *
