@@ -237,8 +237,26 @@ object RunLedger {
      * «lines before today» and in the unnamed account block - which is exactly what happened while these
      * markers were only ever written by tests.
      */
-    fun beginLine(at: Long, event: String, loop: Int, acct: String = ""): String =
-        "t=$at run=begin at=$at loop=$loop acct=${clean(acct)} event=${clean(event)}"
+    fun beginLine(at: Long, event: String, loop: Int, acct: String = "", temp: String = "unknown"): String =
+        "t=$at run=begin at=$at loop=$loop acct=${clean(acct)} temp=$temp event=${clean(event)}"
+
+    /**
+     * The battery's temperature in degrees, read once at the start of a run, or "unknown".
+     *
+     * Tenths of a degree from the platform, divided by ten. [Integer.MIN_VALUE] is what the property returns when it
+     * cannot answer, and it is written as "unknown" rather than as a zero: a zero reads as a cold phone and would be
+     * trusted. Nothing reads this - it is here so that a run that stalls on his phone can be told apart from a
+     * throttled one.
+     */
+    fun batteryTemp(context: Context): String = try {
+        val manager = context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
+        val tenths = manager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_TEMPERATURE)
+            ?: Integer.MIN_VALUE
+        if (tenths == Integer.MIN_VALUE) "unknown"
+        else String.format(Locale.US, "%.1f", tenths / 10.0)
+    } catch (e: Throwable) {
+        "unknown"
+    }
 
     /**
      * A run the system ended: it began, and no end line was ever written.
@@ -585,7 +603,7 @@ object RunLedger {
 
     /** Queues the start of a run. Same queue and same trim as an attempt: one kind of line, one file. */
     fun begin(context: Context, at: Long, event: String, loop: Int, acct: String = ""): Boolean =
-        append(context, beginLine(at, event, loop, acct))
+        append(context, beginLine(at, event, loop, acct, batteryTemp(context)))
 
     /** Queues the marker for a run the system ended. See [killedLine]. */
     fun killed(context: Context, at: Long, beganAt: Long, event: String, acct: String = ""): Boolean =
