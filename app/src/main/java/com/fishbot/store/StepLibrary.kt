@@ -525,25 +525,35 @@ object StepLibrary {
      * uses it, so one weakening is not reported once per event. Returns true when it just turned
      * fragile, which is worth saying out loud.
      */
-    fun noteScore(context: Context, id: String, score: Double, drop: Double = 0.05): Boolean {
+    fun noteScore(context: Context, id: String, score: Double): Boolean {
         var note: String? = null
         val written = updateIfChanged(context) { steps ->
             val at = steps.indexOfFirst { it.id == id }
             if (at < 0) return@updateIfChanged false
             val step = steps[at]
-            if (step.seen < 0.0) {
-                // The first sighting only remembers the score.
-                steps[at] = step.copy(seen = score)
-                return@updateIfChanged true
-            }
-            if (score >= step.seen - drop || step.fragile) return@updateIfChanged false
-            val text = "الدرجة نزلت من ${(step.seen * 100).toInt()}% لـ${(score * 100).toInt()}% — خطوة هشة"
-            steps[at] = step.copy(fragile = true, anchor = text)
-            note = text
+            // The same rule the row's own steps use, against this entry's bar: at or above it the step is
+            // not fragile and the flag comes off, under it the flag goes on once. A shared step that is
+            // marked here is marked in every row that references it, and one that recovers is cleared in
+            // them too - the library is where the picture lives.
+            val after = com.fishbot.record.Fragility.after(
+                seen = step.seen,
+                fragile = step.fragile,
+                anchor = step.anchor,
+                score = score,
+                threshold = step.threshold
+            ) ?: return@updateIfChanged false
+            steps[at] = step.copy(
+                seen = if (after.seen >= 0.0) after.seen else step.seen,
+                fragile = after.fragile,
+                anchor = after.anchor
+            )
+            note = after.anchor
             true
         }
         if (!written) return false
         val text = note ?: return false
+        // Written into every row that references the entry, clearing included: a row that still said «هش»
+        // about a picture that now scores over the bar would send him to re-teach a step that works.
         markRowsFragile(context, id, text)
         return true
     }
@@ -558,8 +568,8 @@ object StepLibrary {
                 for (i in 0 until array.length()) {
                     val step = array.optJSONObject(i) ?: continue
                     if (step.optString("ref") != id) continue
-                    step.put("fragile", true)
-                    step.put("anchor", note)
+                    step.put("fragile", note.isNotBlank())
+                    if (note.isBlank()) step.remove("anchor") else step.put("anchor", note)
                     changed = true
                 }
             }

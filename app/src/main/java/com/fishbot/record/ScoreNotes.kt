@@ -28,7 +28,6 @@ import java.io.File
 object ScoreNotes {
 
     /** Below this drop from the taught score, a step is called fragile. */
-    private const val DROP = 0.05
 
     /**
      * Records one match. Returns true when the step was just marked fragile, which is worth saying
@@ -51,26 +50,25 @@ object ScoreNotes {
                     // A shared step is one step for every row that uses it, so its score belongs to
                     // the library and a weakening is written once, into each row that references it.
                     // This row file is not touched at all.
-                    demoted = StepLibrary.noteScore(context, ref, score, DROP)
+                    demoted = StepLibrary.noteScore(context, ref, score)
                     return@updateJsonAtomicIfChanged false
                 }
-                val seen = step.optDouble("seen", -1.0)
-                if (seen < 0.0) {
-                    // The first sighting only remembers the score.
-                    step.put("seen", score)
-                    return@updateJsonAtomicIfChanged true
-                }
-                if (score < seen - DROP && !step.optBoolean("fragile", false)) {
-                    step.put("fragile", true)
-                    step.put(
-                        "anchor",
-                        "الدرجة نزلت من ${(seen * 100).toInt()}% لـ${(score * 100).toInt()}% — خطوة هشة"
-                    )
-                    demoted = true
-                    return@updateJsonAtomicIfChanged true
-                }
-                // Found the step, and it scored what it always scored: nothing to write.
-                return@updateJsonAtomicIfChanged false
+                // The rule is Fragility's, against the bar this step plays at - not against the first
+                // score it ever got, and with the flag coming off when the picture comes back over the bar.
+                val threshold = MatchThreshold.taught(step.optDouble("threshold", MatchThreshold.STEP))
+                val fragileNow = step.optBoolean("fragile", false)
+                val after = Fragility.after(
+                    seen = step.optDouble("seen", -1.0),
+                    fragile = fragileNow,
+                    anchor = step.optString("anchor"),
+                    score = score,
+                    threshold = threshold
+                ) ?: return@updateJsonAtomicIfChanged false
+                if (after.seen >= 0.0) step.put("seen", after.seen)
+                step.put("fragile", after.fragile)
+                if (after.anchor.isBlank()) step.remove("anchor") else step.put("anchor", after.anchor)
+                demoted = after.fragile && !fragileNow
+                return@updateJsonAtomicIfChanged true
             }
             false
         }
