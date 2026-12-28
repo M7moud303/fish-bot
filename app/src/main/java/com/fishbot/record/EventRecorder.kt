@@ -56,17 +56,6 @@ object EventRecorder {
         val scale: Float = 1f,
         /** The same rectangle cut from the frames just before the press, newest first. */
         val before: List<Bitmap> = emptyList(),
-        /**
-         * The app's own bubble where it sat at the press, in the coordinates of [crop], or null when
-         * there was no bubble.
-         *
-         * The bubble is the stillest thing on the screen, so the anchor search would find it and keep
-         * it as the part of the picture that never moved - and a run moves the bubble out of the press
-         * before it looks, so a step whose picture holds it can never match. Read at the press because
-         * that is when the frame and the window are both in front of him; by stop the bubble may have
-         * been dragged somewhere else.
-         */
-        val bubble: Rect? = null,
         /** The stamp of the frame [crop] was cut from, so the proof can find that frame again. */
         val frameTs: Long = 0L,
         /**
@@ -90,7 +79,18 @@ object EventRecorder {
          */
         val screen: String = "",
         /** How many presses this one stands for: one press seen by two signals counts once. */
-        var presses: Int = 1
+        var presses: Int = 1,
+        /**
+         * The app's own bubble where it sat at the press, in the coordinates of [crop], or null when
+         * there was no bubble.
+         *
+         * The bubble is the stillest thing on the screen, so the anchor search would find it and keep
+         * it as the part of the picture that never moved - and a run moves the bubble out of the press
+         * before it looks, so a step whose picture holds it can never match. Read at the press because
+         * that is when the frame and the window are both in front of him; by stop the bubble may have
+         * been dragged somewhere else.
+         */
+        val bubble: Rect? = null
     )
 
     /**
