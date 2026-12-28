@@ -84,7 +84,18 @@ enum class StopWhy(
      * with the phone awake, and then stop with the hard-ceiling sentence - advice for a mistake he did not
      * make. This is the honest end: the screen held nothing of his, and it said so.
      */
-    NOTHING_ON_SCREEN("مفيش حاجة على الشاشة", "افتح قايمة الأحداث لو المفروض يكون فيه حاجة", false),
+    /**
+     * The run looked again and again at the screen it started on and no step ever matched.
+     *
+     * It used to say «مفيش حاجة على الشاشة», which is a claim about his panel that the app cannot make:
+     * it never left the screen it started on, so it cannot know whether the thing it wanted is one tab
+     * away. What it knows is how many looks it made there, and the log says the count.
+     */
+    NOTHING_ON_SCREEN(
+        "لفّيت الشاشة اللي بدأت عليها ومفيش خطوة اتطابقت",
+        "افتح قايمة الأحداث لو المفروض يكون فيه حاجة — البوت مش بيسيب الشاشة اللي بدأ عليها",
+        false
+    ),
     /**
      * The run's time for the work it had is spent, and it stopped between two events.
      *

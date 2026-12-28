@@ -399,6 +399,9 @@ class FlowRunner(
 
     /** The last time the run made progress: a step was committed, or an event started. */
     private var lastProgressAt = 0L
+
+    /** How many rescans of the same screen have passed with no step matching. Reset by progress. */
+    private var idleLooks = 0
     private var lastTapAt = 0L
     private var repeatsThisStep = 0
     /**
@@ -2488,10 +2491,14 @@ class FlowRunner(
                 // screen until the hard ceiling. This is a clean finish - endRun writes no failure and
                 // benches nothing - because an empty screen is not a broken event.
                 if (lastProgressAt > 0L && nowMs - lastProgressAt >= maxIdleMs) {
+                    // The count is what makes the sentence checkable: it says how many times the screen
+                    // was looked at without a step, and the sentence says it never left that screen.
+                    log("idle: $idleLooks نظرة على نفس الشاشة من غير أي خطوة — هوقف")
                     endRun(StopWhy.NOTHING_ON_SCREEN)
                     return
                 }
                 if (nowMs - lastScanAt >= idleRescanMs) {
+                    idleLooks++
                     phase = Phase.DISCOVER
                 } else {
                     return
