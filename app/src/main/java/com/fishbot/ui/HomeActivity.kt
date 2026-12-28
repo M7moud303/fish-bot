@@ -4187,7 +4187,10 @@ class HomeActivity : Activity(), PageHost {
             Say.refuse(
                 this,
                 ahead + (if (listed) "الخدمة مفتوحة بس لسه ما وصلتش — اقفلها وافتحها من إعدادات Accessibility"
-                else getString(R.string.msg_a11y_off))
+                else getString(R.string.msg_a11y_off)) +
+                    // And the state of the other four things that stop a read, so the sentence names
+                    // the fault instead of leaving him to guess which one it is.
+                    Diagnosis.reading(this).let { if (it.isEmpty()) "" else "\n" + it }
             )
             askForAccessibility()
             return false
