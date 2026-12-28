@@ -23,8 +23,9 @@ fun main() {
     TapGate.monitorOnly = true
     check("a rehearsal says MONITOR_ONLY", TapGate.allowWhy(1_000L) == TapGate.Refusal.MONITOR_ONLY,
         TapGate.allowWhy(1_000L).toString())
-    check("and it counts the frame it refused", TapGate.refusedInMonitor > 0,
-        TapGate.refusedInMonitor.toString())
+    // The counter that stood here (refusedInMonitor) was removed with 0066: nothing read it, no test
+    // asserted it, and it counted gate calls rather than frames. The refusal itself is what the
+    // callers act on, and that is what the line above checks.
 
     // an armed run presses
     fresh()

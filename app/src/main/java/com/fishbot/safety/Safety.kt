@@ -199,10 +199,6 @@ object TapGate {
     var dispatched: Int = 0
         private set
 
-    @Volatile
-    var refusedInMonitor: Int = 0
-        private set
-
     /** Two touches never leave closer together than this, so no loop can hammer the screen. */
     const val MIN_GAP_MS = 700L
 
@@ -245,10 +241,12 @@ object TapGate {
         // could never leave. A rehearsal is monitorOnly with runActive still true, so it still answers
         // MONITOR_ONLY; only a gate that was closed answers NOT_ARMED.
         if (!runActive) return Refusal.NOT_ARMED
-        if (monitorOnly) {
-            refusedInMonitor++
-            return Refusal.MONITOR_ONLY
-        }
+        // No counter here. One stood here until now - refusedInMonitor, incremented on this line and
+        // reset with the rest of the run's memory - and nothing in the app ever read it, so the one
+        // fact it held was recorded for nobody. The refusal itself is not lost: it is the return
+        // value, and both callers act on it. A count is only worth keeping beside a reader that
+        // writes a line with a Context in hand, and that reader belongs at a stop path, not here.
+        if (monitorOnly) return Refusal.MONITOR_ONLY
         if (now < lastDispatchAt) {
             // A stamp newer than this press's own clock is not a press 700ms ago: it is another clock,
             // or the run before this one. Cleared rather than trusted.
@@ -265,7 +263,6 @@ object TapGate {
     fun reset() {
         lastDispatchAt = 0L
         lastTapRefusal = ""
-        refusedInMonitor = 0
     }
 
     /**
