@@ -251,6 +251,16 @@ object RunLedger {
     fun killedLine(at: Long, beganAt: Long, event: String, acct: String = ""): String =
         "t=$at run=killed began=$beganAt acct=${clean(acct)} event=${clean(event)}"
 
+    /**
+     * A stop that belongs to no run: the farm's ceiling reached on a restart, before any runner existed.
+     *
+     * Its own kind rather than an end line. The report pairs an end with the begin it closes, so an end
+     * written here would close the previous round's begin and the day would read as one round shorter
+     * than it was. A day line is counted as neither, and it carries the reason the app stopped.
+     */
+    fun dayLine(at: Long, why: String, acct: String = ""): String =
+        "t=$at run=day at=$at acct=${clean(acct)} why=${clean(why)}"
+
     /** The last line of a run: which run ended, when, and why. */
     fun endLine(at: Long, why: String, acct: String = ""): String =
         "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}"
@@ -543,6 +553,10 @@ object RunLedger {
     /** Queues the marker for a run the system ended. See [killedLine]. */
     fun killed(context: Context, at: Long, beganAt: Long, event: String, acct: String = ""): Boolean =
         append(context, killedLine(at, beganAt, event, acct))
+
+    /** Queues a stop that belongs to no run. See [dayLine]. */
+    fun day(context: Context, at: Long, why: String, acct: String = ""): Boolean =
+        append(context, dayLine(at, why, acct))
 
     /** Queues the end of a run. Every stop path that closes a run writes one. */
     fun end(context: Context, at: Long, why: String, acct: String = ""): Boolean =

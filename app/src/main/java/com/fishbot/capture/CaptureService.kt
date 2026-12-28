@@ -1901,7 +1901,17 @@ class CaptureService : Service() {
             val ceilingLine = "خلصت السقف بتاع التطبيق: ${book.runs}/${rule.ceiling} لفة — زوّد السقف لو عايز أكمل"
             log("farm: $title — $ceilingLine")
             ModeRun.report(ceilingLine)
-            endMode()
+            // The reason reaches the record through endMode, in the words the in-memory ceiling already
+            // uses (RepeatRule.next returns StopWhy.SAFETY_CEILING for it), with both numbers and the
+            // base: his ceiling, not the game's attempts.
+            val ceilingWhy = StopWhy.SAFETY_CEILING.line() + " (${book.runs}/${rule.ceiling})"
+            val recorded = endMode(ceilingWhy)
+            if (!recorded) {
+                // Nothing to close - the restart path, where the run that died was reconciled at start
+                // and no runner has been built yet. The stop is written as its own kind of line rather
+                // than as an end, which would close the previous round's begin.
+                RunLedger.day(this, System.currentTimeMillis(), ceilingWhy, AccountStore.activeLabel(this))
+            }
             return
         }
         loop.runsDone = book.runs
@@ -2159,21 +2169,34 @@ class CaptureService : Service() {
      * because the teardown that follows a clean stop must not overwrite the reason the run actually
      * stopped for.
      */
-    private fun closeRunRecord(reason: String) {
+    /**
+     * Closes the run's record with the reason it stopped for, and says whether there was one to close.
+     *
+     * False is not a failure: a mode that never armed a run has nothing to close, and so does the
+     * ceiling gate on a restart, where the run that died was already reconciled at start.
+     */
+    private fun closeRunRecord(reason: String): Boolean {
         val now = System.currentTimeMillis()
-        val closed = LastRun.end(this, now, reason) ?: return
+        val closed = LastRun.end(this, now, reason) ?: return false
         runRecordId = ""
         RunLedger.boundary(
             this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason
         )
         LiveStatus.onLastRun(LastRun.line(closed))
+        return true
     }
 
-    private fun endMode() {
-        // A mode or farm run ends here, whichever way it ended. A teach that never armed a run writes nothing:
-        // the flag is the guard.
-        markRunEnd(ModeRun.status.ifBlank { "خلص المود" })
-        closeRunRecord("خلص المود")
+    /**
+     * A mode or farm run ends here, whichever way it ended, with the reason it ended for.
+     *
+     * The reason used to be the constant «خلص المود» at every door, so a loop that stopped because it
+     * reached its own ceiling closed as a clean finish: the card showed «تمام» over a loop that was
+     * simply not running, and the one thing he needed - why it stopped - was the thing the record did
+     * not carry. A teach that never armed a run writes nothing: the flag is the guard.
+     */
+    private fun endMode(why: String = "خلص المود"): Boolean {
+        markRunEnd(ModeRun.status.ifBlank { why })
+        val recorded = closeRunRecord(why)
         countRunMinutes()
         // The loop's pictures go with the loop, whatever ended it.
         endFarm()
@@ -2188,6 +2211,7 @@ class CaptureService : Service() {
             forMode = false
             stopSelf()
         }
+        return recorded
     }
 
     private fun loadStepTemplate(path: String): Bitmap? = FlowLoader.openImage(this, path)
