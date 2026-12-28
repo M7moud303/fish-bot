@@ -1637,6 +1637,12 @@ class CaptureService : Service() {
             TapGate.monitorOnly = monitor
             TapGate.runActive = true
             armRunClock()
+            // He asked for this by name: after a teach the bot goes into the game and plays on its
+            // own. A run armed while the game is not in front used to wait for a screen that was
+            // never coming - every frame read as "the world is away" - and nothing said why. The
+            // launch is the same one a teach makes, and a phone with no known package gets its
+            // sentence from there rather than silence here.
+            if (!gameInFront()) runCatching { AutoRecord.openGame(this) }
             // What day it is, read once at the start of the run: some of what the game does depends
             // on the date, and the whole run should agree on which day it is playing.
             log("flow: ${TodaySource.refresh(this).today.line}")

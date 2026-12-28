@@ -436,7 +436,7 @@ object AutoRecord {
      * sentence buys is that the failure is not silent: without it the session records the launcher
      * and nothing says why the row came out with the wrong steps.
      */
-    private fun openGame(context: Context) {
+    internal fun openGame(context: Context) {
         val pkg = gamePackage(context)
         val intent = if (pkg.isBlank()) null else runCatching {
             context.packageManager.getLaunchIntentForPackage(pkg)
