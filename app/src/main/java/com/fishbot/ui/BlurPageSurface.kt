@@ -15,17 +15,26 @@ import android.view.View
 /**
  * The surface every sub-page stands on: one look, the same on all of them.
  *
- * It used to photograph the page underneath and draw the blurred capture here. On his phone that
- * photographed the page's own content as well - the gallery came back as grey blurred rectangles with
- * only the empty-state line legible, because the cards were in the capture and the text was drawn
- * after it. He then settled the question himself: every page should look like «ما يراه البوت», the one
- * he called right. So the surface draws one field and nothing else, and it is the read page's field:
- * the page's colour as a gradient with one pool of light, drawn small and stretched back up. No
- * capture, no smear, and the page's content is never inside anything.
+ * What is behind a sub-page is home, with its cards, so a gentle blur of it reads as grey rectangles
+ * stacked down the page - recognisable shapes, which is the worst of both worlds. He asked for glass on
+ * every sub-page, so this surface photographs what is behind it and blurs it hard enough that the shapes
+ * become texture, then lays a scrim over it so text sits on something predictable whatever home happened
+ * to be showing. The page's own content is drawn above all of it and is never in the capture: the capture
+ * is of `host`, the activity's content view, and this surface and the page are both siblings of it.
  *
- * [source] and [refresh] are kept because every page already calls them; neither does anything now.
+ * With no capture yet - the first frames - the field below stands in, and it is a field rather than a
+ * flat fill so the page never reads as a missing feature.
  */
 class BlurPageSurface(context: Context) : View(context) {
+
+    private companion object {
+        /**
+         * The capture's blur radius. The cards use 6 on a field; this is over a whole page of home, and
+         * at 6 his frame showed home's cards as grey rectangles. 16 is the number that turns them into
+         * texture rather than shapes.
+         */
+        const val HARD_BLUR = 16
+    }
 
     /**
      * The page underneath this one. Kept for the callers that set it; nothing is photographed now - see
@@ -34,6 +43,22 @@ class BlurPageSurface(context: Context) : View(context) {
     var source: View? = null
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    /** The capture, blurred. Kept as the last good one while a newer one is not ready. */
+    private var bitmap: Bitmap? = null
+    private var lastCaptureAt = 0L
+
+    /**
+     * The scrim over the blurred capture.
+     *
+     * What is behind a sub-page is home, and home is busy: cards, numerals, a gold field. A hard blur
+     * turns that into texture but not into a predictable tone, so text over it would read differently on
+     * every page. This is the same darkness at 55% that the bands already use, and it is what makes the
+     * page legible rather than merely blurred.
+     */
+    private val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = if (day) 0x8CFFFFFF.toInt() else 0x8C0E1114.toInt()
+    }
 
     /**
      * Whether this page is on the light ground.
@@ -63,13 +88,49 @@ class BlurPageSurface(context: Context) : View(context) {
      * it wrong.
      */
     fun refresh(activity: Activity) {
+        val under = source ?: return
+        if (!isShown) return
+        val now = System.currentTimeMillis()
+        if (now - lastCaptureAt < 120L) return
+        lastCaptureAt = now
+        // Much harder than the cards' blur: the cards sit on a field, this sits on a whole page.
+        val fresh = CardBlur.captureView(under, this, HARD_BLUR)
+        if (fresh != null) {
+            bitmap?.recycle()
+            bitmap = fresh
+        }
+        invalidate()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ask()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == View.VISIBLE) ask()
+    }
+
+    private fun ask() {
+        val activity = context as? Activity ?: return
+        post { refresh(activity) }
     }
 
     override fun onDraw(canvas: Canvas) {
         val w = width
         val h = height
         if (w <= 0 || h <= 0) return
-        drawField(canvas, w.toFloat(), h.toFloat())
+        val bmp = bitmap
+        if (bmp != null && !bmp.isRecycled && bmp.width > 1 && bmp.height > 1) {
+            src.set(0, 0, bmp.width, bmp.height)
+            dst.set(0f, 0f, w.toFloat(), h.toFloat())
+            canvas.drawBitmap(bmp, src, dst, paint)
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrim)
+        } else {
+            // No capture yet: a field, never a flat fill.
+            drawField(canvas, w.toFloat(), h.toFloat())
+        }
     }
 
     /** The field a page stands on: the read page's own, on every page. */
