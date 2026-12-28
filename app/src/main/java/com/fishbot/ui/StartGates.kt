@@ -61,10 +61,13 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         Say.refuse(
             this,
             ahead + (if (listed) "الخدمة مفتوحة بس لسه ما وصلتش — اقفلها وافتحها من إعدادات Accessibility"
-            else getString(R.string.msg_a11y_off)) +
-                // And the state of the other four things that stop a read, so the sentence names
-                // the fault instead of leaving him to guess which one it is.
-                Diagnosis.reading(this).let { if (it.isEmpty()) "" else "\n" + it }
+            else getString(R.string.msg_a11y_off))
+            // Nothing is appended here any more. Diagnosis.reading's first branch is this very service,
+            // and its other four branches sit behind it, so inside this `if` the call could only ever
+            // return the same fault in other words - and it did: a second line under this one, calling
+            // the service «خدمة إمكانية الوصول» under a line that had just called it Accessibility.
+            // The other faults are on the page (Diagnosis.blocked and Diagnosis.both), where a line of
+            // its own can be read without arguing with this one.
         )
         askForAccessibility()
         return false

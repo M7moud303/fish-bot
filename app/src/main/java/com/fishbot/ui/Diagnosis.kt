@@ -15,6 +15,12 @@ import com.fishbot.record.AutoRecord
  * screen: nothing happened. The order below is the order they can be fixed in, and the first one that
  * is wrong is the sentence - a list of five states is a log, and he is on a phone at four in the
  * morning, not in front of a log.
+ *
+ * The service is called «خدمة Accessibility» here and nowhere else: that is the name on the row that
+ * opens it (home's «متقدم» card), the name in the strings the gates say, and the name the guide uses.
+ * These lines used to say «خدمة إمكانية الوصول», so home showed that sentence under the counts and the
+ * row that fixes it a scroll further down under another name - two names for the one thing he has to
+ * find, on one screen.
  */
 object Diagnosis {
 
@@ -22,8 +28,8 @@ object Diagnosis {
     fun reading(context: Context): String {
         if (FishAccessibilityService.instance == null) {
             return if (BubbleControl.accessibilityOn(context))
-                "القراءة: الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من Accessibility"
-            else "القراءة: خدمة إمكانية الوصول مش مفعّلة — فعّلها من إعدادات Accessibility"
+                "القراءة: الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من إعدادات Accessibility"
+            else "القراءة: خدمة Accessibility مش مفعّلة — فعّلها من إعدادات Accessibility"
         }
         if (!CaptureService.isCapturing) {
             return "القراءة: مفيش تصوير للشاشة — الصلاحية مقفولة أو الالتقاط وقف. شغّل التسجيل من صفحة الأحداث"
@@ -48,8 +54,8 @@ object Diagnosis {
     fun blocked(context: Context): String {
         if (FishAccessibilityService.instance == null) {
             return if (BubbleControl.accessibilityOn(context))
-                "الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من Accessibility"
-            else "خدمة إمكانية الوصول مش مفعّلة — فعّلها من إعدادات Accessibility"
+                "الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من إعدادات Accessibility"
+            else "خدمة Accessibility مش مفعّلة — فعّلها من إعدادات Accessibility"
         }
         if (AutoRecord.gamePackage(context).isBlank()) {
             return "اللعبة مش متسجلة — التطبيق مش عارف يقرا أنهي لعبة"
@@ -63,7 +69,7 @@ object Diagnosis {
             return "الفقاعة: صلاحية الظهور فوق التطبيقات مش مفتوحة — من غيرها الزر مش هيظهر"
         }
         if (FishAccessibilityService.instance == null) {
-            return "الفقاعة: خدمة إمكانية الوصول مش موصولة — الفقاعة مش هتشتغل من غيرها"
+            return "الفقاعة: خدمة Accessibility مش موصولة — الفقاعة مش هتشتغل من غيرها"
         }
         return ""
     }
