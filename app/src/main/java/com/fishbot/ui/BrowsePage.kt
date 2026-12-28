@@ -1594,6 +1594,50 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     // ---------------------------------------------------------------- level 3: one event
 
+    /**
+     * The row's review, read from its own attempts: one sentence, or nothing when the ledger has
+     * nothing to say about this event.
+     *
+     * Read only. RowReview proposes; nothing here writes a threshold or a picture.
+     */
+    private fun reviewLine(eventId: String, event: org.json.JSONObject): String? = runCatching {
+        val file = com.fishbot.record.RunLedger.file(context)
+        if (!file.isFile) return null
+        val ledger = file.readText()
+        val steps = ArrayList<String>()
+        val current = HashMap<String, Double>()
+        val array = event.optJSONArray("steps")
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                val o = array.optJSONObject(i) ?: continue
+                val id = o.optString("id")
+                if (id.isBlank()) continue
+                steps.add(id)
+                val ref = o.optString("ref")
+                val taught = if (ref.isNotBlank()) {
+                    com.fishbot.store.StepLibrary.get(context, ref)?.threshold ?: 0.0
+                } else {
+                    o.optDouble("threshold", 0.0)
+                }
+                current[id] = taught
+            }
+        }
+        val review = com.fishbot.record.RowReview.of(
+            ledger = ledger,
+            event = eventId,
+            steps = steps,
+            account = null,
+            current = { id -> current[id] ?: 0.0 }
+        )
+        if (review.attempts == 0) return null
+        val change = review.changes.firstOrNull()
+        if (change == null) {
+            "قراءة السجل: ${review.attempts} محاولة — مفيش حاجة تتغير"
+        } else {
+            change.sentence + (if (change.evidence.isNotBlank()) " · ${change.evidence}" else "")
+        }
+    }.getOrNull()
+
     private fun renderEvent(accountId: String, eventId: String) {
         val event = eventsOf(accountId).firstOrNull { it.optString("id") == eventId }
         if (event == null) {
@@ -1603,6 +1647,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(title(event.optString("name", eventId)))
         val review = event.optString("state") == EventStore.REVIEW
         root.addView(sub(if (review) "محل نظر — راجعه قبل ما تعتمد عليه" else "متعلّم وجاهز"))
+        // What the row's own ledger says, in one sentence with its numbers. The app wrote the evidence
+        // and never read it back, so «محل نظر» was a label with no explanation and the answer was
+        // always a re-teach of a step the numbers already described.
+        reviewLine(eventId, event)?.let { root.addView(sub(it)) }
 
         val entry = event.optString("entry")
         if (entry.isNotBlank()) {
