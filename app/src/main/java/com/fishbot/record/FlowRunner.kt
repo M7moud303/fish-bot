@@ -3156,6 +3156,33 @@ class FlowRunner(
                 abort(StopWhy.SLOW_DEVICE)
                 return
             }
+            // The measurement both tracks asked for, and nothing else: at the first failure of a step,
+            // both signatures and what the comparator says about them. The step's screen has been
+            // measured, stored and never read since it was added, and the distinction its own doc
+            // promises - "has not appeared yet" against "a different screen altogether" - is the one
+            // every failure is currently denied. Whether it can carry a decision is a question about
+            // his game's signature stability, and this is the line that answers it on his phone.
+            if (step.screen.isNotBlank()) {
+                runCatching {
+                    val frameSig = com.fishbot.capture.ScreenDiff.signature(screen)
+                    val same = com.fishbot.capture.ScreenDiff.sameScreen(step.screen, frameSig)
+                    // How many of the 24x48 cells moved, as a fraction: sameScreen answers yes or no at
+                    // its tolerance, and the fraction is what says whether that tolerance is anywhere
+                    // near his game. Empty when the two signatures are not the same shape at all.
+                    val moved = runCatching {
+                        val cells = step.screen.length
+                        if (frameSig.length != cells) -1.0
+                        else step.screen.indices.count { step.screen[it] != frameSig[it] }.toDouble() / cells
+                    }.getOrDefault(-1.0)
+                    log(
+                        "signature ${step.id}: taught=${step.screen.take(16)}… " +
+                            "frame=${frameSig.take(16)}… same=$same moved=" +
+                            String.format(java.util.Locale.US, "%.3f", moved)
+                    )
+                }.onFailure { log("signature ${step.id}: مش اتقاست (${it.javaClass.simpleName})") }
+            } else {
+                log("signature ${step.id}: الخطوة دي ملهاش توقيع محفوظ")
+            }
             // A step that never matched is an attempt without a hit: the threshold rule reads attempts
             // as well as hits, and a step that only ever misses must never have its bar lowered.
             stepRecords[step.id] = AdaptiveThreshold.fold(recordFor(event, step), null, firstTry = false)
