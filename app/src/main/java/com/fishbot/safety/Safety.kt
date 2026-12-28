@@ -224,11 +224,16 @@ object TapGate {
      */
     @Synchronized
     fun allowWhy(now: Long, repeatStep: Boolean = false): Refusal {
+        // runActive first, and the order is the whole point: close() sets both flags, so a gate closed
+        // under a live run answered MONITOR_ONLY and the runner treated it as a wait - which made
+        // NOT_ARMED unreachable from every stop path, and left a stopped run waiting for a press that
+        // could never leave. A rehearsal is monitorOnly with runActive still true, so it still answers
+        // MONITOR_ONLY; only a gate that was closed answers NOT_ARMED.
+        if (!runActive) return Refusal.NOT_ARMED
         if (monitorOnly) {
             refusedInMonitor++
             return Refusal.MONITOR_ONLY
         }
-        if (!runActive) return Refusal.NOT_ARMED
         if (now < lastDispatchAt) {
             // A stamp newer than this press's own clock is not a press 700ms ago: it is another clock,
             // or the run before this one. Cleared rather than trusted.

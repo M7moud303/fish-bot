@@ -1461,7 +1461,20 @@ class FlowRunner(
         // dispatch stamp. Twenty dismissals back to back at a 200ms frame gap were invisible to the
         // dead-tap watchdog and to the budget, and the frame the next step was read against still had
         // the popup in it.
-        if (!(TapGate.allow(nowMs, repeatStep = true) && tap(px, py))) return false
+        // The same gate a step's tap goes through, and for the same reason it is asked *why*: a
+        // dismissal inside the 700ms window of the step that opened the popup is ordinary - that is
+        // when popups appear - and reading the refusal as "did not dismiss" made the runner fall
+        // through to look for a step on a screen that still had a popup over it. Too soon and
+        // monitor-only are waits; only a gate closed under a live run stops the run.
+        val popupRefusal = TapGate.allowWhy(nowMs, repeatStep = true)
+        if (popupRefusal != TapGate.Refusal.NONE) {
+            if (popupRefusal == TapGate.Refusal.NOT_ARMED) {
+                log("قفل النافذة مش مسموح (NOT_ARMED) — بوقف")
+                abort(StopWhy.TAP_REFUSED)
+            }
+            return false
+        }
+        if (!tap(px, py)) return false
         rememberTouch(screen)
         PopupGate.landed(nowMs)
         // The step's clock restarts, so the dismissal cannot be read as a step that timed out. With no

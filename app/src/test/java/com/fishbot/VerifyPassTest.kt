@@ -46,7 +46,7 @@ class VerifyPassTest {
 
     @Before
     fun setUp() {
-        TestGlobals.reset()
+        TestGlobals.reset(ApplicationProvider.getApplicationContext())
         context = ApplicationProvider.getApplicationContext()
         context.getSharedPreferences("accounts", Context.MODE_PRIVATE).edit().clear().commit()
         GameProfiles.load(context)
