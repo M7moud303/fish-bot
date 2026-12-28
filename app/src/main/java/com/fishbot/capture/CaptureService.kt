@@ -1748,7 +1748,10 @@ class CaptureService : Service() {
     }
 
     /** The tap a mode run makes: through the ticket guard, and never without a live service. */
-    private fun tapFor(runner: FlowRunner, bmp: Bitmap): (Float, Float) -> Boolean = { x, y ->
+    // internal, not private, so a test can drive the guard-to-tap path end to end through the same
+    // lambda a runner is built with. This is the one wire in the app where a break means the bot
+    // presses nothing while the suite stays green; nothing outside the module gains access.
+    internal fun tapFor(runner: FlowRunner, bmp: Bitmap): (Float, Float) -> Boolean = { x, y ->
         val service = FishAccessibilityService.instance
         // He started this run by hand, and that changes nothing: a ticket is still not spent.
         val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale)
