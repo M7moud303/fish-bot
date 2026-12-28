@@ -23,7 +23,11 @@ class LauncherActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Read once and then moved out of the way. It used to be read and left where it was, so the same crash was
+        // reported on every launch after it, for as long as the file existed - a diagnostic that keeps saying the
+        // app died is worse than none, because he stops believing the next one.
         val crash = read("last-crash.txt")
+        if (crash.isNotBlank()) moveAside("last-crash.txt")
         val boot = read("boot.txt")
         if (crash.isBlank()) {
             // A normal launch: hand over and disappear. Nothing of the diagnostic shows.
@@ -73,6 +77,24 @@ class LauncherActivity : Activity() {
     }
 
     /** Reads one of the diagnostic files from either place the app writes them. */
+    /**
+     * Renames the file out of the way once it has been read.
+     *
+     * Renamed rather than deleted: the text is on screen for him and it stays in the folder for a report, under a
+     * name nothing reads. One generation only, so the folder cannot grow.
+     */
+    private fun moveAside(name: String) {
+        for (dir in listOfNotNull(filesDir, getExternalFilesDir(null))) {
+            val file = File(dir, name)
+            if (!file.isFile) continue
+            runCatching {
+                val spent = File(dir, "$name.shown")
+                spent.delete()
+                file.renameTo(spent)
+            }
+        }
+    }
+
     private fun read(name: String): String {
         val own = File(filesDir, name)
         if (own.isFile) return runCatching { own.readText() }.getOrDefault("")

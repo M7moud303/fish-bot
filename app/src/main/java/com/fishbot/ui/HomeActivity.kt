@@ -3944,6 +3944,13 @@ class HomeActivity : Activity(), PageHost {
         // reads every row file and its failure streak, which is work refresh() hands to a worker for
         // exactly this reason. On the first use after install that migration is the whole store, and a
         // dialog callback is the worst place on the main thread to run it.
+        // A teach already running is refused before anything is created. The row was made first and taught
+        // second, so pressing «سجّل حدث جديد» during a live teach made an empty row with the name he typed and then
+        // taught nothing: one session can only have one target, and the new one was never going to start.
+        if (com.fishbot.record.EventRecorder.active) {
+            Say.refuse(this, "فيه تعليم شغال دلوقتي — اقفله الأول من الفقاعة، وبعدين اعمل الصف")
+            return
+        }
         val existing = rows.firstOrNull { RowNames.same(it.name, name) }
         if (existing != null) {
             Say.refuse(this, "فيه صف بالاسم ده بالفعل — فتحته بدل ما أعمل واحد جديد")
@@ -3974,7 +3981,8 @@ class HomeActivity : Activity(), PageHost {
         GlassDialog.custom(
             this,
             "اسم الصف",
-            message = "اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.",
+            message = "اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. التطبيق بيقارن الاسم بعد ما يشيل المسافات الزيادة، " +
+                "وبيدوّر عليه على الشاشة زي ما هو — مفيش ترجمة ومفيش تخمين.",
             content = input,
             positiveLabel = "تمام"
         ) {
