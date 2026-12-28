@@ -100,7 +100,13 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         // Safe mode is cleared only by a check that actually passes, never by a tap alone.
         val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
         if (!result.passed) {
-            Say.refuse(this, "مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
+            // Why safe mode is on, in front of him and not only in the log: a refusal with no reason
+            // reads as the app being broken.
+            Say.refuse(
+                this,
+                SafetyGuard.safeSentence(this) + " · " +
+                    (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى")
+            )
             onFailed()
             return false
         }

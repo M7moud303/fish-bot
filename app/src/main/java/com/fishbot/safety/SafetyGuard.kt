@@ -23,6 +23,22 @@ object SafetyGuard {
     private const val KEY_ABNORMAL = "abnormal_restarts"
     private const val KEY_SAFE_MODE = "safe_mode"
     private const val KEY_SAFE_REASON = "safe_reason"
+    private const val KEY_STARTED_AT = "started_at"
+
+    /**
+     * Why the process died the last time it died, as far as the phone will say.
+     *
+     * [DEATH_CRASH] is the bot misbehaving: an unhandled exception, a native crash, or an ANR. That
+     * is the only kind that counts toward the bench, because it is the only kind the app can answer.
+     * [DEATH_SYSTEM] is everything else - the low-memory killer, excessive resource use, the freezer,
+     * a user stop - and on a phone like his that is what most deaths are. Counting those was the app
+     * blaming his memory manager for doing its job: two OS kills in a row put him in safe mode.
+     *
+     * Below API 30 there is no way to ask why a process died, so nothing is counted there rather than
+     * everything. That is the honest answer, not a hole: an unknown cause is not evidence of a fault.
+     */
+    private const val DEATH_CRASH = "crash"
+    private const val DEATH_SYSTEM = "system"
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -45,13 +61,60 @@ object SafetyGuard {
         val p = prefs(context)
         var abnormal = p.getInt(KEY_ABNORMAL, 0)
         val wasRunning = p.getBoolean(KEY_RUNNING, false)
-        if (wasRunning) abnormal += 1
+        var death = ""
+        if (wasRunning) {
+            death = deathKind(context)
+            // Only a death the app caused counts. A kill by the system is the phone working.
+            if (death == DEATH_CRASH) abnormal += 1
+        }
         p.edit()
             .putInt(KEY_ABNORMAL, abnormal)
             .putBoolean(KEY_RUNNING, true)
+            .putString(KEY_DEATH, death)
+            .putLong(KEY_STARTED_AT, System.currentTimeMillis())
             .commit()
         abnormal
     }
+
+    /**
+     * What the phone says about the process death that left the marker behind.
+     *
+     * Only the deaths since this run began are looked at: a record from an older launch says nothing
+     * about this one, and treating it as this run's would put the app in safe mode for last week.
+     */
+    private fun deathKind(context: Context): String {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return DEATH_SYSTEM
+        return try {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                ?: return DEATH_SYSTEM
+            val since = prefs(context).getLong(KEY_STARTED_AT, 0L)
+            val info = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()
+                ?: return DEATH_SYSTEM
+            if (info.timestamp < since) return DEATH_SYSTEM
+            when (info.reason) {
+                android.app.ApplicationExitInfo.REASON_CRASH,
+                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
+                android.app.ApplicationExitInfo.REASON_ANR -> DEATH_CRASH
+                else -> DEATH_SYSTEM
+            }
+        } catch (e: Throwable) {
+            DEATH_SYSTEM
+        }
+    }
+
+    /**
+     * What he reads when safe mode engages: two lines at most, and it says which kind of death it was.
+     *
+     * The log line has named the reason since it was written and he never sees it, so a refusal with
+     * no explanation is what reached him. If the phone closed the bot, that is said plainly - the
+     * answer to it is not "your rows are broken".
+     */
+    fun safeSentence(context: Context): String =
+        when (prefs(context).getString(KEY_DEATH, "")) {
+            DEATH_CRASH -> "البوت وقف مرتين من غير ما تطلبه — وده كان كراش في التطبيق نفسه"
+            DEATH_SYSTEM -> "البوت وقف مرتين من غير ما تطلبه — وده كان النظام هو اللي قفله، مش خطأ في الصفوف"
+            else -> "البوت وقف مرتين من غير ما تطلبه"
+        }
 
     /** Call from a clean stop: the marker goes away, so the next start is a normal one. */
     fun onCleanStop(context: Context) = synchronized(lock) {
