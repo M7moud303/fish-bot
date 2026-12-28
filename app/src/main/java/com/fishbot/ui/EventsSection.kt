@@ -226,22 +226,28 @@ class EventsSection(private val activity: Activity) {
         column.addView(hint("بيسجل اللي كان هيعمله من غير ما يدوس"))
         row.addView(column)
 
-        val toggle = GlassSwitch(activity)
         // A read-out, not a second writer: «مراقبة فقط» has one control and one source - the cell on
-        // the home screen. This shows what that switch says and cannot change it.
-        toggle.isChecked = FlowPrefs.monitorOnly(activity)
-        toggle.isClickable = false
-        toggle.isFocusable = false
-        toggle.isEnabled = false
-        toggle.alpha = 0.85f
-        toggle.layoutParams = LinearLayout.LayoutParams(dp(62), dp(31)).apply { marginStart = dp(12) }
-        row.addView(toggle)
+        // the home screen. This was a GlassSwitch with isClickable, isFocusable and isEnabled all
+        // false and alpha 0.85: it looked pressable and refused the finger, which is the one thing a
+        // control must never do. A word cannot be pressed, so the state is a word.
+        val state = TextView(activity)
+        state.text = if (FlowPrefs.monitorOnly(activity)) "شغال" else "مقفول"
+        state.setTextColor(activity.getColor(dev.glasskit.R.color.secondary))
+        IosTypography.apply(state, Style.CAPTION)
+        state.gravity = Gravity.CENTER
+        state.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { marginStart = dp(12) }
+        row.addView(state)
         return row
     }
 
     private fun runButton(): Button {
         val button = Button(activity)
-        button.text = "شغّل الأوتوبايلوت"
+        // The name says what the press does. It used to say «شغّل الأوتوبايلوت», and it runs nothing:
+        // it reads the switch and says what it found. A label that promises a run and answers with a
+        // state is the same defect as a control that refuses the finger.
+        button.text = "الأوتوبايلوت شغال؟"
         IosTypography.apply(button, Style.BODY)
         button.setTextColor(activity.getColor(dev.glasskit.R.color.label))
         button.background = com.fishbot.ui.Surface.button(activity)

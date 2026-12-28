@@ -3748,8 +3748,12 @@ class HomeActivity : Activity(), PageHost {
         }
         // Island behaviour: the capsule widens by one word while the bot is working, and settles
         // back to the digits alone when it stops. A still render can only show the resting shape.
+        // The word names what a tap does, not what the app is doing: the card is the capture control
+        // and the guide calls it «زرار الإيقاف», while the screen said nothing of the sort - the state
+        // was an edge colour and a dot, and he was left looking for a stop button. Whether capture is
+        // live is already the edge colour, the pulsing dot and the counts; the word is the control's.
         val live = when {
-            CaptureService.running -> "بيصور"
+            CaptureService.running -> "إيقاف"
             CaptureService.paused -> "متوقف مؤقت"
             else -> ""
         }

@@ -583,10 +583,19 @@ class EventDetailPage(
      * is the one that is true.
      */
     private fun fallbackWord(fallback: StepFallback, canSkip: Boolean): String = when (fallback) {
-        StepFallback.STOP -> "لازم"
-        StepFallback.SKIP -> if (canSkip) "لو مش لقتها تعدّي" else "لازم"
+        StepFallback.STOP -> STOP_WORD
+        StepFallback.SKIP -> if (canSkip) "لو مش لقتها تعدّي" else STOP_WORD
         StepFallback.RETRY -> "تحاول تاني"
     }
+
+    /**
+     * The word for "the run stops here", in one place.
+     *
+     * The dialog's third answer said «يوقف» and the row it set said «لازم»: the same choice, named
+     * two ways, so he picked one word and read another. One constant now, used by both, and it is a
+     * verb like its two neighbours on the row («تحاول تاني», «لو مش لقتها تعدّي»).
+     */
+    private val STOP_WORD = "يوقف"
 
     /** True when the run will pass over this step: never the first, never the last. */
     private fun skippable(index: Int, total: Int): Boolean = index > 0 && index < total - 1
@@ -602,8 +611,8 @@ class EventDetailPage(
         // «يعدّيها ويكمّل» is not offered on the first or the last step. The run refuses to skip
         // those two and stops instead, so offering it would be a control that cannot work - the
         // same reason «امسح» is not on the first step.
-        val options = if (canSkip) arrayOf("البوت يحاول تاني", "يعدّيها ويكمّل", "يوقف")
-        else arrayOf("البوت يحاول تاني", "يوقف")
+        val options = if (canSkip) arrayOf("البوت يحاول تاني", "يعدّيها ويكمّل", STOP_WORD)
+        else arrayOf("البوت يحاول تاني", STOP_WORD)
         val current = when (step.fallback) {
             StepFallback.RETRY -> 0
             // A row that already carries «تعدّي» on a step that cannot be skipped shows nothing
