@@ -65,6 +65,9 @@ object LiveStatus {
         captureLine = "التصوير: " + if (consent) "اتوافق عليه، ووصل $framesSeen صورة" else "موافقة مش موجودة"
     }
 
+    /** How long a session waits for its first touch before the line says nothing is arriving. */
+    private const val FIRST_TOUCH_GRACE_MS = 20_000L
+
     fun onRecordingStarted(withImages: Boolean = true, automatic: Boolean = false) {
         recordingSince = SystemClock.elapsedRealtime()
         this.withImages = withImages
@@ -137,6 +140,11 @@ object LiveStatus {
         if (recordingSince > 0L) {
             parts.add(header(withImages, automatic, AutoRecord.recordingName))
             val touch = when {
+                // Nothing has arrived yet - which for the first seconds of a session is the normal
+                // state, not a fault: a teach begins with his tap on the app's own control. Saying
+                // "not arriving" before anything was expected is how a line teaches him to ignore it.
+                lastTouchAt == 0L && android.os.SystemClock.elapsedRealtime() - recordingSince < FIRST_TOUCH_GRACE_MS ->
+                    "آخر لمسة: بستنى أول لمسة"
                 lastTouchAt == 0L -> "آخر لمسة: مش بتوصل"
                 lastStepAt >= lastTouchAt -> "آخر لمسة: اتشافت — اتسجل منها خطوة"
                 lastRefusal.isNotEmpty() -> "آخر لمسة: اتشافت — مفيش خطوة: $lastRefusal"

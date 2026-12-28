@@ -320,6 +320,11 @@ class EventsSection(private val activity: Activity) {
             return
         }
         EventRecorder.start()
+        // The manual teach used to start without ever telling the status area, so the recording
+        // indicator and the last-touch line - which answer "is anything arriving at all" - stayed
+        // dark for the whole session while the touches were being written. He taught, saw nothing,
+        // and had no way to tell a dead session from a quiet one.
+        com.fishbot.record.LiveStatus.onRecordingStarted(withImages = true, automatic = false)
         toast("سجّل: العب الحدث مرة واحدة، وبعدها ارجع واقفل التسجيل")
     }
 
@@ -336,6 +341,7 @@ class EventsSection(private val activity: Activity) {
 
     private fun stopRecording() {
         FishAccessibilityService.instance?.stopTapCapture()
+        com.fishbot.record.LiveStatus.onRecordingStopped()
         // The taps are on disk before the crops start, for the same reason the row path does it: a
         // kill between the press and the save must not take the session with it. This path saves
         // into the profile, so the draft is dropped when the save lands.
