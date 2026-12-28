@@ -369,7 +369,7 @@ class EventDetailPage(
      */
     private fun hubSection(): android.view.View? {
         val hub = row.hub ?: return null
-        val where = HubLine.where(hub.title, hub.tab)
+        val where = HubLine.where(hub.title, hub.tab, hub.taughtAt)
         val entry = HubLine.row(hub.entry, hub.dot)
         if (where.isEmpty() && entry.isEmpty()) return null
         val box = LinearLayout(activity).apply {
