@@ -1356,6 +1356,10 @@ class FlowRunner(
     private fun lastRun(event: FlowEvent, why: String): EventStore.LastRun = EventStore.LastRun(
         at = System.currentTimeMillis(),
         ms = if (runStartedAt > 0L && lastNowMs > runStartedAt) lastNowMs - runStartedAt else 0L,
+        // The total above includes the pause; this is the part of it the world was away for. It is
+        // already subtracted from both budget checks and was never written anywhere, so a run stopped
+        // by time after a three-minute call read exactly like one that spent ten minutes pressing.
+        away = awayMs,
         done = stepIndex.coerceAtMost(event.steps.size),
         of = event.steps.size,
         tries = presses,

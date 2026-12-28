@@ -894,7 +894,15 @@ class EventDetailPage(
         val first = row.lastRunFirst.coerceIn(0, done)
         val seconds = (row.lastRunMs / 1000L).coerceAtLeast(0L)
         val took = String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60)
-        return "$done/$of خطوة في $took · $first منهم من أول محاولة"
+        // The pause, when there was one. A run stopped by time after a three-minute call and a run that
+        // spent ten minutes pressing read identically without this, and the bar drew the call as work.
+        // A record with no measurement says nothing rather than «0:00».
+        val away = if (row.lastRunAway > 0L) {
+            val awaySeconds = (row.lastRunAway / 1000L).coerceAtMost(seconds)
+            "، منهم " + String.format(Locale.US, "%d:%02d", awaySeconds / 60, awaySeconds % 60) +
+                " بره اللعبة"
+        } else ""
+        return "$done/$of خطوة في $took$away · $first منهم من أول محاولة"
     }
 
     private fun stamp(at: Long): String {

@@ -96,6 +96,14 @@ object EventStore {
         val at: Long,
         /** How long it took, in milliseconds. */
         val ms: Long,
+        /**
+         * How much of [ms] the world was away for: calls, other apps, the screen off.
+         *
+         * 0 means it was not measured - a record written before this existed, or a run with no pause -
+         * and it prints nothing rather than «0:00». The two numbers answer different questions: ms is
+         * how long the run took, and this is how much of that was not the app working.
+         */
+        val away: Long = 0L,
         /** Steps it completed, out of the steps the event has. */
         val done: Int,
         val of: Int,
@@ -116,6 +124,7 @@ object EventStore {
         fun toJson(): JSONObject = JSONObject()
             .put("at", at)
             .put("ms", ms)
+            .put("away", away)
             .put("done", done)
             .put("of", of)
             .put("tries", tries)
@@ -132,6 +141,7 @@ object EventStore {
         return LastRun(
             at = o.optLong("at", 0L),
             ms = o.optLong("ms", 0L),
+            away = o.optLong("away", 0L),
             done = o.optInt("done", 0),
             of = o.optInt("of", 0),
             tries = o.optInt("tries", 0),

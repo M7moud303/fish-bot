@@ -104,6 +104,8 @@ data class EventRow(
      */
     val lastRunAt: Long = 0L,
     val lastRunMs: Long = 0L,
+    /** How much of [lastRunMs] the world was away for. 0 when it was never measured. */
+    val lastRunAway: Long = 0L,
     val lastRunDone: Int = 0,
     val lastRunOf: Int = 0,
     val lastRunTries: Int = 0,
@@ -366,6 +368,7 @@ object EventRows {
                         lastRunAt = (json.optJSONObject("stats")?.optLong("lastRunAt", 0L) ?: 0L)
                             .takeIf { it > 0L } ?: (last?.at ?: 0L),
                         lastRunMs = last?.ms ?: 0L,
+                        lastRunAway = last?.away ?: 0L,
                         lastRunDone = last?.done ?: 0,
                         lastRunOf = last?.of ?: 0,
                         lastRunTries = last?.tries ?: 0,
@@ -1825,6 +1828,7 @@ object EventRows {
             lastRunAt = (json.optJSONObject("stats")?.optLong("lastRunAt", 0L) ?: 0L).takeIf { it > 0L }
                 ?: (last?.at ?: 0L),
             lastRunMs = last?.ms ?: 0L,
+            lastRunAway = last?.away ?: 0L,
             lastRunDone = last?.done ?: 0,
             lastRunOf = last?.of ?: 0,
             lastRunTries = last?.tries ?: 0,
