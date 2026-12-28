@@ -1032,9 +1032,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         state.text = when {
             !row.pathTaught -> "مفيش مسار لسه"
             row.playTaught && row.autoPlay ->
-                "مسار متعلم (${stepsLabel(row.path.size)}) • جوه الحدث شغال"
-            row.playTaught -> "مسار متعلم (${stepsLabel(row.path.size)}) • المسار بيوصلك وبس"
-            else -> "مسار متعلم (${stepsLabel(row.path.size)})"
+                "مسار متعلم (${Steps.of(row.path.size)}) • جوه الحدث شغال"
+            row.playTaught -> "مسار متعلم (${Steps.of(row.path.size)}) • المسار بيوصلك وبس"
+            else -> "مسار متعلم (${Steps.of(row.path.size)})"
         }
         state.setTextColor(
             context.getColor(
@@ -1046,7 +1046,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         card.addView(state)
         if (row.fragileCount > 0) {
             val fragile = TextView(context)
-            fragile.text = "⚠ ${stepsLabel(row.fragileCount)} هشة — ممكن ما تتطابقش"
+            fragile.text = "⚠ ${Steps.of(row.fragileCount)} هشة — ممكن ما تتطابقش"
             fragile.setTextColor(context.getColor(dev.glasskit.R.color.orange))
             IosTypography.apply(fragile, Style.CAPTION)
             card.addView(fragile)
@@ -1124,7 +1124,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sectionHeader("المسار: أيقونة الصندوق ← الصف ← متابعة"))
         root.addView(
             sub(
-                if (row.pathTaught) "متعلّم — ${stepsLabel(row.path.size)}. بيوصلك للحدث وبس"
+                if (row.pathTaught) "متعلّم — ${Steps.of(row.path.size)}. بيوصلك للحدث وبس"
                 else "مفيش مسار لسه — علّمه مرة واحدة"
             )
         )
@@ -1214,8 +1214,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      */
     private fun playState(row: EventRow): String = when {
         row.play.isEmpty() -> "مفيش خطوات متعلمة جوه الحدث لسه"
-        !row.playTaught -> "${stepsLabel(row.play.size)} من غير صور — علّمها تاني"
-        else -> "${stepsLabel(row.play.size)} متعلمة"
+        !row.playTaught -> "${Steps.of(row.play.size)} من غير صور — علّمها تاني"
+        else -> "${Steps.of(row.play.size)} متعلمة"
     }
 
     private fun runRow(rowId: String) {
@@ -1264,10 +1264,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         state.text = when {
             !entry.pathTaught -> "مفيش مسار لسه"
             entry.playTaught && entry.autoPlay ->
-                "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource} • جوه الوضع شغال"
+                "مسار متعلم (${Steps.of(entry.path.size)}) • ${entry.pathSource} • جوه الوضع شغال"
             entry.playTaught ->
-                "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource} • المسار بيوصلك وبس"
-            else -> "مسار متعلم (${stepsLabel(entry.path.size)}) • ${entry.pathSource}"
+                "مسار متعلم (${Steps.of(entry.path.size)}) • ${entry.pathSource} • المسار بيوصلك وبس"
+            else -> "مسار متعلم (${Steps.of(entry.path.size)}) • ${entry.pathSource}"
         }
         state.setTextColor(
             context.getColor(
@@ -1279,7 +1279,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         column.addView(state)
         if (entry.fragileCount > 0) {
             val fragile = TextView(context)
-            fragile.text = "⚠ ${stepsLabel(entry.fragileCount)} هشة — ممكن ما تتطابقش"
+            fragile.text = "⚠ ${Steps.of(entry.fragileCount)} هشة — ممكن ما تتطابقش"
             fragile.setTextColor(context.getColor(dev.glasskit.R.color.orange))
             IosTypography.apply(fragile, Style.CAPTION)
             column.addView(fragile)
@@ -1301,7 +1301,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sectionHeader("المسار من شاشة البيت"))
         root.addView(
             sub(
-                if (entry.pathTaught) "متعلّم — ${stepsLabel(entry.path.size)}. بيوصلك للوضع وبس"
+                if (entry.pathTaught) "متعلّم — ${Steps.of(entry.path.size)}. بيوصلك للوضع وبس"
                 else "مفيش مسار لسه — علّمه مرة واحدة"
             )
         )
@@ -1336,7 +1336,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sectionHeader("جوه الوضع"))
         root.addView(
             sub(
-                if (entry.playTaught) "${stepsLabel(entry.play.size)} متعلمة"
+                if (entry.playTaught) "${Steps.of(entry.play.size)} متعلمة"
                 else "مفيش خطوات متعلمة جوه الوضع"
             )
         )
@@ -1455,7 +1455,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val steps = event.optJSONArray("steps")?.length() ?: 0
         val stats = event.optJSONObject("stats")
         val detail = TextView(context)
-        detail.text = "$steps خطوة" + if (stats != null) "  •  نجح ${stats.optInt("ok")}/${stats.optInt("runs")}" else ""
+        detail.text = Steps.of(steps) + if (stats != null) "  •  نجح ${stats.optInt("ok")}/${stats.optInt("runs")}" else ""
         detail.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
         IosTypography.apply(detail, Style.CAPTION)
         column.addView(detail)
@@ -1776,13 +1776,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     /** Arabic counts, said properly: خطوة واحدة، خطوتين، ٣ خطوات، ١١ خطوة. */
-    private fun stepsLabel(n: Int): String = when {
-        n == 1 -> "خطوة واحدة"
-        n == 2 -> "خطوتين"
-        n in 3..10 -> "$n خطوات"
-        else -> "$n خطوة"
-    }
-
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {

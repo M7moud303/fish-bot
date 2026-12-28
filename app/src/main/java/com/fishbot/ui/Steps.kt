@@ -3,14 +3,12 @@ package com.fishbot.ui
 /**
  * Steps counted in Arabic, said properly, in one place.
  *
- * The rule is written in three places, not one: BrowsePage and HomeActivity still carry their own
- * copies and between them they are called from fourteen sites, while this object has one caller -
- * the teach toast. So a sentence here about "one place" would be false, and the copies are the ones
- * that decide what he reads on the pages. Routing those fourteen sites through this object is the
- * change that would make the sentence true; until it lands, this file is the smallest copy.
+ * The rule was written three times: BrowsePage and HomeActivity each carried a copy and between them
+ * they decided what he reads on every page, while this object had one caller. Both copies are gone
+ * and every count goes through here, so the four forms cannot drift apart.
  *
- * Arabic counts a dual and changes its plural at eleven, so the four forms are:
- * «خطوة واحدة», «خطوتين», «3 خطوات» up to ten, and «11 خطوة» from eleven up.
+ * Arabic counts a dual and changes its plural at eleven: «خطوة واحدة», «خطوتين», «3 خطوات» up to ten,
+ * and «11 خطوة» from eleven up.
  */
 object Steps {
 

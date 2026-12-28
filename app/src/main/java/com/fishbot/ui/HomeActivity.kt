@@ -220,7 +220,7 @@ class HomeActivity : Activity(), PageHost {
         Thread {
             val n = runCatching { com.fishbot.record.AutoRecord.recoverDraft(applicationContext) }.getOrDefault(0)
             if (n > 0) runOnUiThread {
-                Say.refuse(this, "التعليم اللي اتقطع اتحفظ: $n خطوة من غير صور — علّمهم تاني بالصور")
+                Say.refuse(this, "التعليم اللي اتقطع اتحفظ: " + Steps.of(n) + " من غير صور — علّمهم تاني بالصور")
             }
         }.start()
         // Android 13+ will not show a notification without this, and the capture session's
@@ -3034,7 +3034,7 @@ class HomeActivity : Activity(), PageHost {
         // carry: how many steps are stored, and only when the row's own line leaves that out.
         val facts = when {
             row.path.isEmpty() -> emptyList()
-            row.benched || !row.pathTaught -> listOf("الخطوات: " + stepsLabel(row.path.size))
+            row.benched || !row.pathTaught -> listOf("الخطوات: " + Steps.of(row.path.size))
             else -> emptyList()
         }
         for (fact in facts) {
@@ -3593,7 +3593,7 @@ class HomeActivity : Activity(), PageHost {
                 // invented to fill the line.
                 text = buildString {
                     if (row.pathTaught) {
-                        append(stepsLabel(row.path.size))
+                        append(Steps.of(row.path.size))
                     } else {
                         append(getString(R.string.home_row_no_path))
                     }
@@ -4126,13 +4126,6 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /** Arabic counts, said properly. */
-    private fun stepsLabel(n: Int): String = when {
-        n == 1 -> "خطوة واحدة"
-        n == 2 -> "خطوتين"
-        n in 3..10 -> "$n خطوات"
-        else -> "$n خطوة"
-    }
-
     private fun dpF(v: Float): Float = v * resources.displayMetrics.density
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
