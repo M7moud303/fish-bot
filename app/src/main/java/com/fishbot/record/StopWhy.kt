@@ -197,6 +197,15 @@ enum class StopWhy(
     AMBIGUOUS("الصورة دي موجودة مرتين على الشاشة", "افتح الحدث وعلّم الخطوة على حاجة مش مكررة", false),
     WORLD_GONE("اللعبة مش قدامي", "افتح اللعبة وشغّل تاني", false),
     /**
+     * The capture stopped seeing a screen that is on.
+     *
+     * Not the game having gone: the game is in front and the phone is awake, and the frames came back
+     * black or empty. Suspending on it told him to wait for a game that was already there, and three
+     * minutes later said it was not in front at all. The only thing that helps is restarting the
+     * capture, so the line says that.
+     */
+    BLIND_CAPTURE("الشاشة سودا واللعبة قدامي", "اقفل وأفتح التسجيل", false),
+    /**
      * The screen changed somewhere other than the press, and something was on top of the game.
      *
      * Not the event's fault: a sheet, a notice or a reward panel came up over the screen the press was

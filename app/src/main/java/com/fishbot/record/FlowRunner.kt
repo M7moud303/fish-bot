@@ -743,7 +743,20 @@ class FlowRunner(
         // and one is deliberately not enough: a single blank frame must never stop a run.
         if (front.isNotEmpty() && flat(screen, sample)) {
             flatFrames++
-            if (flatFrames >= 2) return false
+            if (flatFrames >= 2) {
+                // Two flat frames with the game in front is not the game having gone: it is a capture
+                // that has stopped seeing the screen while he is looking straight at it. Suspending
+                // told him «مستني اللعبة ترجع» and, three minutes later, «اللعبة مش قدامي» - the one
+                // thing that was certainly not true. If the phone is awake, say what is actually wrong
+                // and stop; a screen that is genuinely off keeps the suspend, because that is a real
+                // screen-off and it comes back by itself.
+                if (game.isNotEmpty() && front == game && screenIsOn()) {
+                    log("الشاشة سودا واللعبة قدامي — الالتقاط مش شايف حاجة")
+                    abort(StopWhy.BLIND_CAPTURE)
+                    return false
+                }
+                return false
+            }
         } else {
             flatFrames = 0
         }
@@ -757,6 +770,17 @@ class FlowRunner(
      * between them. A range this small is a screen that is off, an all-white splash, or a capture
      * that came back empty.
      */
+    /**
+     * Whether the phone's screen is on, read from the power manager.
+     *
+     * The one fact that separates a screen that is off - which comes back by itself - from a capture
+     * that has stopped seeing a screen that is on, which never comes back without him restarting it.
+     */
+    private fun screenIsOn(): Boolean = runCatching {
+        val power = context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager
+        power.isInteractive
+    }.getOrDefault(false)
+
     private fun flat(screen: Bitmap, given: IntArray? = null): Boolean {
         val sample = given ?: try {
             ScreenDiff.sampleFrame(screen)
