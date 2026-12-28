@@ -197,7 +197,16 @@ object HubSweep {
         for (i in rows.indices) {
             val r = rows[i]
             val dip = dipOf(rows, pale, i)
-            val separator = r.warm >= WARM_MIN && r.spread <= SPREAD_MAX && dip <= DIP_MAX
+            // And there has to be a pale row below it. Without this clause the panel's own bottom edge - where
+            // the cream interior ends and the brown frame begins - passes the rule: it is pale, warm and flat,
+            // and the dark edge under it drags its pale-neighbour median down. Measured on his frames that edge
+            // sits at 505, which then becomes the last "separator", so the final gap is measured from it to the
+            // clip edge - 57 on snow and 55 on dragon against a 50 minimum. Eight pixels of scroll makes it 49
+            // and geometry refuses the whole column, so the pass read "not a list" on every scroll phase but
+            // the one his screenshots happened to be in. The row two below a real separator reads 215 to 234;
+            // the row two below 505 reads 109.
+            val paleBelow = i + 2 < rows.size && rows[i + 2].mean > PALE_MEAN
+            val separator = r.warm >= WARM_MIN && r.spread <= SPREAD_MAX && dip <= DIP_MAX && paleBelow
             if (separator) {
                 if (run == null) run = i
             } else if (run != null) {
