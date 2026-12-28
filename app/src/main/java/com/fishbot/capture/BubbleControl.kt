@@ -18,6 +18,25 @@ import android.provider.Settings
 object BubbleControl {
 
     /**
+     * Why the bubble last refused to come up, in one line, or empty when it did.
+     *
+     * The service wrote its refusal to the log file and stopped: the switch went back to off with
+     * nothing said, which is the state he reported as «الفقاعة مش بتظهر». The line is kept here so
+     * the press that failed can say it, and cleared the moment a bubble really starts.
+     */
+    @Volatile
+    var lastRefusal: String = ""
+        private set
+
+    fun noteRefusal(line: String) {
+        lastRefusal = line
+    }
+
+    fun clearRefusal() {
+        lastRefusal = ""
+    }
+
+    /**
      * Whether this build arrived as a downloaded or copied APK, which is how every build reaches him.
      *
      * Android 13+ greys out the accessibility service for an app installed from a file or a download,
@@ -97,6 +116,10 @@ object BubbleControl {
         !accessibilityOn(context) -> "محتاج إذن إمكانية الوصول"
         !Settings.canDrawOverlays(context) -> "محتاج إذن الظهور فوق التطبيقات"
         !overlayOn(context) -> "الظهور فوق التطبيقات مقفول"
+        // All three gates can be open and the bubble still never appears: the system can refuse the
+        // service's own foreground notification, and that refusal used to be a line in a log file.
+        // The service writes it here when it happens and clears it when a bubble really comes up.
+        lastRefusal.isNotEmpty() -> lastRefusal
         else -> null
     }
 

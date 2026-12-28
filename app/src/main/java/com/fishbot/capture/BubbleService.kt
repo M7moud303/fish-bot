@@ -131,10 +131,19 @@ class BubbleService : Service() {
         }
         val ok = runCatching { startForeground(NOTIFICATION_ID, buildNotification()) }.isSuccess
         if (!ok) {
+            // A bubble that never appeared used to be a line in a file and nothing else: the switch
+            // went back to off and he was left with a press that did nothing. The reason is said on
+            // the screen that pressed, and kept for the page that shows the bubble's state.
             SafetyLog.write(this, "bubble: foreground refused")
+            com.fishbot.capture.BubbleControl.noteRefusal("النظام رفض تشغيل الفقاعة — جرّب تاني")
+            com.fishbot.ui.Say.refuse(
+                this,
+                "الفقاعة ما ظهرتش — النظام رفض تشغيلها. اقفل الإشعارات وافتحها، وبعدين جرّب تاني"
+            )
             stopSelf()
             return
         }
+        com.fishbot.capture.BubbleControl.clearRefusal()
         applyVisibility()
         handler.post(ticker)
         // Always start closed. A panel that remembers being open is a window that comes back on
