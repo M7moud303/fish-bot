@@ -1035,7 +1035,11 @@ class CaptureService : Service() {
         val h = handler ?: return
 
         val size = refreshScreenSize()
-        val cw = size.first / 2
+        // Aligned down to 16 pixels. An unaligned width makes the ImageReader's rowStride wider than cw * 4, and a
+        // frame whose rowStride does not match its width cannot be read as one contiguous block of pixels - so every
+        // frame paid a scratch bitmap and a full copy, on the frame thread, before the matcher ever saw it.
+        // Sixteen is the alignment every Android graphics buffer uses for this.
+        val cw = ((size.first / 2) / 16) * 16
         val chh = size.second / 2
         if (cw <= 0 || chh <= 0) {
             log("buildDisplay: bad size ${size.first}x${size.second}")
