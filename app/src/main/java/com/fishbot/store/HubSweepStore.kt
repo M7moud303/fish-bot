@@ -62,6 +62,8 @@ object HubSweepStore {
                         is HubSweep.Verdict.Recognised -> "recognised"
                         is HubSweep.Verdict.Unrecognised -> "unrecognised"
                         is HubSweep.Verdict.Refused -> "unclear"
+                        // The row he had open: counted, never cut, never attached to anything.
+                        HubSweep.Verdict.Selected -> "selected"
                     }
                     val entry = JSONObject()
                         .put("tab", read.tab + 1)

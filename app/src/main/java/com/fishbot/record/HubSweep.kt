@@ -343,6 +343,15 @@ object HubSweep {
 
         /** Two of his own pictures answer to this row, or two answers are too close to choose between. */
         data class Refused(val first: String, val second: String, val gap: Double) : Verdict()
+
+        /**
+         * The row he has open: the maroon banner. Counted, never cut and never classified.
+         *
+         * A picture cut from the banner matches only while that row is selected, so it is not worth taking - but
+         * the row is on the screen and has to be counted, or the card says one fewer row than the column holds,
+         * and the one missing is always the row he is looking at.
+         */
+        object Selected : Verdict()
     }
 
     /**
@@ -494,9 +503,12 @@ object HubSweep {
             if (geometry == null) return stop("الصفوف مش متقاسة")
             tabsRead++
             for (row in geometry.rows()) {
-                // The selected row is the maroon banner, and a picture cut from it matches only while that
-                // row is selected. Skip it: nothing is marked and nothing is cut from its neighbours.
-                if (selectedRow(frame, row)) continue
+                // The selected row is the maroon banner. It is counted - it is on the screen - but nothing is cut
+                // from it and nothing is classified: a picture of the banner matches only while it is selected.
+                if (selectedRow(frame, row)) {
+                    reads.add(RowRead(row, tab, Verdict.Selected, null))
+                    continue
+                }
                 val verdict = classify(row, frame, entries)
                 val picture = if (verdict is Verdict.Recognised) null else crop(row, frame)
                 reads.add(RowRead(row, tab, verdict, picture))
