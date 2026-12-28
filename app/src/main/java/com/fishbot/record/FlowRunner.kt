@@ -2563,7 +2563,7 @@ class FlowRunner(
                 // runner never read it.
                 val verdict = pressVerdict(
                     seen, lastSeen, step.threshold, settle, marginalLooks,
-                    taughtFragile = step.stable < MatchThreshold.FRAGILE_BELOW
+                    taughtFragile = MatchThreshold.taughtFragile(step.stable)
                 )
                 if (verdict != PressVerdict.PRESS) {
                     lastSeen = seen

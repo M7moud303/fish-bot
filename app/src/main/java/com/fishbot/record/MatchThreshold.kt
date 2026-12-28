@@ -131,6 +131,21 @@ object MatchThreshold {
      * exactly the step that has to be seen twice before it is pressed.
      */
     const val FRAGILE_BELOW = 0.45f
+
+    /**
+     * Whether a step was taught while its control was moving.
+     *
+     * The field is zero on every step written before stability was measured, on every step whose anchor
+     * came back null, and on every row read by a loader that did not parse it - and a crop with no still
+     * pixel at all is not a picture he could have taught. So zero is not a measurement: only a value
+     * above nothing and below [FRAGILE_BELOW] is, and only that makes a step fragile.
+     *
+     * This failed closed for a night. Zero read as fragile, fragile distrusts a confident match
+     * ([mayPress]), so the press waited for a second look that agrees - and on a real screen the two
+     * looks never agree, so the press never left. The bot matched every step perfectly and then did
+     * nothing, which from his side is the app not reading the game at all.
+     */
+    fun taughtFragile(stable: Float): Boolean = stable > 0f && stable < FRAGILE_BELOW
     /**
      * What a placement has to score on the edge route to be worth proposing.
      *
