@@ -1712,9 +1712,14 @@ class FlowRunner(
             // well, and making it wait half an hour is how a broken step got to look like an event
             // that was never offered. The queue does not know any of this - the answer comes from the
             // record of how the last run of that event went.
-            holdFor = { member ->
-                if (EventStore.consecutiveFailures(context, member.id) > 0) 0L else COOLDOWN_MS
-            }
+            //
+            // Asked of the day's status, not of the failure streak. The streak only moves when a stop counts,
+            // and the runner passes counts = why.blamesTheEvent - so every blameless stop (a lost picture, a
+            // screen that stayed put, a stage that never closed, the phone dropping a file) left the streak at
+            // zero and got the full half hour. That is backwards: a blameless stop is the one the app most
+            // wants retried at once. HoldPolicy was written for exactly this question and had no caller; this
+            // is its one-line wire.
+            holdFor = { member -> HoldPolicy.holdMs(state.status(member.id)) }
         )
         if (!scan.complete) {
             // Not a decision. Said on the page so a sweep that is taking a while reads as work, not
