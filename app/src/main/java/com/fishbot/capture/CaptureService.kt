@@ -144,6 +144,17 @@ class CaptureService : Service() {
         internal const val PROJECTION_GONE_LINE = "الصلاحية اتقفلت — شغّل التسجيل تاني"
 
         /**
+         * Said when the capture was ended on purpose: by him from the bubble or the app, or by the service's own
+         * teardown.
+         *
+         * It is its own word because the projection's callback cannot tell our stop from the system's - it fires for
+         * both. It used to write [PROJECTION_GONE_LINE] over this one on the way out, so a run he stopped himself was
+         * recorded in the ledger, and shown on the page, as «الصلاحية اتقفلت — شغّل التسجيل تاني»: a permission that
+         * was never taken, and an instruction to start a recording he had just ended.
+         */
+        internal const val STOP_LINE = "الالتقاط وقف"
+
+        /**
          * Which of the two a projection stop is.
          *
          * The public callback carries no reason code, so the keyguard is the only honest witness: a stop that arrives
@@ -509,6 +520,25 @@ class CaptureService : Service() {
     private val frameWrites = FrameWriteLatch()
 
     private var projection: MediaProjection? = null
+
+    /**
+     * The projection's own callback, kept in a field so teardown can drop it before it stops the projection.
+     *
+     * The callback is the only thing that can tell him the system took the permission back, and it is also the
+     * thing that fires when this service stops the projection itself. Without the handle there is no way to
+     * take it off before our own stop, and our own stop was being read as a refusal.
+     */
+    private var projectionCallback: MediaProjection.Callback? = null
+
+    /**
+     * True from the first line of [onDestroy] until the process ends: the projection is being stopped by us.
+     *
+     * [projectionCallback]'s `onStop` cannot tell the two apart, so this is the one fact that separates the
+     * teardown he asked for from the system taking the capture away.
+     */
+    @Volatile
+    private var tearingDown = false
+
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
     private var scratchFull: Bitmap? = null
@@ -925,7 +955,7 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         projection = p
-        p.registerCallback(object : MediaProjection.Callback() {
+        val callback = object : MediaProjection.Callback() {
             /**
              * API 34 and up: the platform says how big the thing it is mirroring is.
              *
@@ -946,6 +976,13 @@ class CaptureService : Service() {
             }
 
             override fun onStop() {
+                // Our own stop: the run's ending is already written by onDestroy, with the sentence that matches
+                // it. Anything said here would overwrite it with a refusal that never happened - the keyguard is
+                // asked below only because the system's stop has no reason code of its own.
+                if (tearingDown) {
+                    log("projection stopped by us (teardown)")
+                    return
+                }
                 // The system took the capture permission back. Two different things end a projection and they read
                 // the same from here, so the keyguard decides which sentence he gets: a lock is the phone doing what
                 // it does, and the projection being gone is something he has to act on.
@@ -961,7 +998,9 @@ class CaptureService : Service() {
                     stopSelf()
                 }
             }
-        }, null)
+        }
+        projectionCallback = callback
+        p.registerCallback(callback, null)
         log("projection obtained")
         watchLock()
         LiveStatus.onCaptureConsent(true)
@@ -2505,9 +2544,19 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         log("stop")
+        // From here the projection is stopped by us. Set before anything else runs, because the stop below
+        // reaches the callback and the callback cannot tell this stop from the system's.
+        tearingDown = true
         // The capture stopped with a run still open. It is written before anything is torn down, so a run that
-        // ended because he stopped the service is not read later as one that was killed.
-        markRunEnd("الالتقاط وقف")
+        // ended because he stopped the service is not read later as one that was killed - and it is closed here,
+        // by the teardown itself, instead of being left to the projection's callback: that callback used to close
+        // it with PROJECTION_GONE_LINE, so the record of a run he stopped said the permission was taken away, and
+        // the page offered him «شغّل التسجيل تاني» as why his own stop happened.
+        markRunEnd(STOP_LINE)
+        // Only a session that held the projection closes a run here. A start that never got one - a
+        // refused consent, a safety check that failed - must leave an open record to the next launch,
+        // which is the only thing that can call that run what it was.
+        if (projection != null) closeRunRecord(STOP_LINE)
         SafetyGuard.onCleanStop(this)
         // No capture, no bubble: it is the control over a running session, nothing else.
         runCatching { lockWatch?.let { unregisterReceiver(it) } }
@@ -2548,6 +2597,10 @@ class CaptureService : Service() {
         display = null
         reader?.close()
         reader = null
+        // Dropped before the stop that would fire it, so the teardown cannot be read as the system taking the
+        // permission back. tearingDown is the second half of the same rule, for a callback already in flight.
+        projectionCallback?.let { cb -> runCatching { projection?.unregisterCallback(cb) } }
+        projectionCallback = null
         projection?.stop()
         projection = null
         // The capture thread is stopped and then waited for: a frame still in flight would touch a
