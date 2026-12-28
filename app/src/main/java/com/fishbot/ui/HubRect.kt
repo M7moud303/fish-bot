@@ -31,14 +31,19 @@ object HubRect {
      * A row is whole when it is at least [minFraction] of the column's median row height. The median
      * rather than the mean, because one wrapped row or one clipped row must not decide it - and only
      * rows that are too short are dropped, so a wrapped row that is taller than the rest stays.
+     *
+     * And a row that reaches [bottomEdge] is dropped whatever its height: the clip is the panel's own edge, not a
+     * short row. On his two frames the half row keeps 55 and 56 of its 66 pixels - 0.83 and 0.85 of the median, four
+     * times the floor - so the height test alone cannot see it. The cream interior ends at y=505 on both frames, the
+     * clipped rows end exactly there, and the last whole row ends at 449 and 450, so the two tests do not overlap.
      */
-    fun teachable(rows: List<Box>, gutter: Int, minFraction: Double = 0.6): List<Box> {
+    fun teachable(rows: List<Box>, gutter: Int, bottomEdge: Int, minFraction: Double = 0.6): List<Box> {
         val measured = rows.filter { it.height > 0 && it.right > it.left }
         if (measured.isEmpty()) return emptyList()
         val median = medianOf(measured.map { it.height })
         val floor = median * minFraction
         return measured
-            .filter { it.height >= floor }
+            .filter { it.height >= floor && it.bottom < bottomEdge - 2 }
             .map { it.copy(left = (it.left - gutter).coerceAtLeast(0)) }
     }
 
