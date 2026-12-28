@@ -369,6 +369,7 @@ object LedgerShare {
     fun captureHealth(lines: List<String>): String {
         val fps = ArrayList<Double>()
         val cost = ArrayList<Double>()
+        val age = ArrayList<Double>()
         var screen = ""
         for (line in lines) {
             // A missing reading and a reading of zero are different facts, and the ledger writes
@@ -377,13 +378,20 @@ object LedgerShare {
             // measured no frames per second is exactly what this line exists to show.
             field(line, "fps=")?.toDoubleOrNull()?.let { if (it >= 0.0) fps.add(it) }
             field(line, "cost=")?.toDoubleOrNull()?.let { if (it >= 0.0) cost.add(it) }
+            // The number the press budget actually decides on. It was written on every line and read
+            // by nothing, so a session where every press was refused for a 400-600 ms frame could
+            // still report healthy fps and a low cost - the reason was on every line and nobody summed
+            // it. -1 means "nothing was measured", so it is filtered out rather than printed as a zero.
+            field(line, "age=")?.toDoubleOrNull()?.let { if (it >= 0.0) age.add(it) }
             if (screen.isBlank()) {
                 field(line, "screen=")?.let { if (it.isNotBlank() && it != "-") screen = it }
             }
         }
         if (fps.isEmpty()) return "capture —"
         val spent = if (cost.isEmpty()) "—" else spread(cost)
-        return "capture " + spread(fps) + " fps · " + screen.ifBlank { "—" } + " · cost " + spent + " ms"
+        val aged = if (age.isEmpty()) "—" else spread(age)
+        return "capture " + spread(fps) + " fps · " + screen.ifBlank { "—" } + " · cost " + spent +
+            " ms · age " + aged + " ms"
     }
 
     /**
