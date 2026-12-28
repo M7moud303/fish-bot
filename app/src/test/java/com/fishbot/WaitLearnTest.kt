@@ -69,7 +69,13 @@ class WaitLearnTest {
             assertTrue("never more than half again", next <= 22_500L)
             current = current.copy(waitMs = next)
         }
-        assertEquals("a step slower than its ceiling settles at it", 22_500L, current.waitMs)
+        // Within one write of the ceiling, not on it: learn() refuses a change smaller than
+        // MIN_CHANGE_MS (250ms) because it is not worth writing to a taught file, so the approach stops
+        // a fraction short by design. Asserting exactly 22,500 asked for a number the rule forbids.
+        assertTrue(
+            "a step slower than its ceiling settles within one write of it, never above",
+            current.waitMs in (22_500L - WaitBudget.MIN_CHANGE_MS) until 22_501L
+        )
     }
 
     @Test
@@ -92,7 +98,9 @@ class WaitLearnTest {
         val stored = step(waitMs = 22_000L, timeoutMs = 8_000L)
         assertEquals(12_000L, WaitBudget.effective(stored))
         assertEquals("وقت الخطوة 12.0 ثانية (اتعلم)", WaitBudget.note(stored))
-        assertFalse("a clamped wait is not above his own number", WaitBudget.effective(stored) > stored.timeoutMs)
+        // The ceiling is half again as much as he taught, so a clamped wait IS above his number - by
+        // design, and this line used to assert the opposite of the number two lines above it.
+        assertEquals(stored.timeoutMs * 3 / 2, WaitBudget.effective(stored))
         // And a wait that really is above his number still reads as learned.
         val learned = step(waitMs = 12_000L, timeoutMs = 8_000L)
         assertEquals(12_000L, WaitBudget.effective(learned))

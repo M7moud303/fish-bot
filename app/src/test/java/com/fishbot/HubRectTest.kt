@@ -46,7 +46,10 @@ class HubRectTest {
         // «باحث التنين» / «اللامحدود» wraps, so that row is deeper than its neighbours. Deeper is not
         // wrong: only rows that are too short are dropped.
         val rows = listOf(row(100, 120), row(220, 180), row(400, 120), row(520, 120))
-        val taught = HubRect.teachable(rows, gutter = 0, bottomEdge = PANEL_BOTTOM)
+        // A panel tall enough to hold all four: this test is about height, and the edge rule has its
+        // own test below. With the usual 505 the last two rows reach the edge and are dropped there,
+        // which is the rule working, not the tall row being refused.
+        val taught = HubRect.teachable(rows, gutter = 0, bottomEdge = 700)
         assertEquals(listOf(100, 220, 400, 520), taught.map { it.top })
     }
 

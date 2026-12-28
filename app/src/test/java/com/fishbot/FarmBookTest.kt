@@ -17,7 +17,10 @@ class FarmBookTest {
 
     @Test
     fun aRestartInsideTheHourInheritsItsRuns() {
-        val now = 1_000_000L
+        // A real stamp: with now = 1,000,000 the start forty minutes back is negative, and resume()
+        // answers a fresh book for any start that is not a time at all, so the ceiling was never
+        // reached - the fixture could not fail for the reason the test names.
+        val now = 1_000_000_000L
         assertEquals(
             FarmBook.Stored(5, now - 40 * minute),
             FarmBook.resume(FarmBook.Stored(5, now - 40 * minute), now, ceiling = 30, budgetMs = 60 * minute)
@@ -26,7 +29,10 @@ class FarmBookTest {
 
     @Test
     fun aRestartAfterTheHourIsSpent() {
-        val now = 1_000_000L
+        // A real stamp: with now = 1,000,000 the start below is negative, and resume() answers a
+        // fresh book for any start that is not a time at all - which made this assertion impossible
+        // to reach rather than wrong about the rule.
+        val now = 1_000_000_000L
         assertEquals(
             "an hour that already ran out comes back spent, not as a new one",
             FarmBook.Stored(30, now - 180 * minute),
