@@ -31,6 +31,10 @@ class BrowseEventsReadTest {
     private class Host(override val activity: Activity) : PageHost {
         override fun startForResult(intent: Intent, requestCode: Int) = Unit
         override fun closePage() = Unit
+        // The page asks its host for the four start gates now, so a fixture that hosts a page has to
+        // answer. True is the fixture's stand-in for "the phone is set up", which is what every one of
+        // these tests is about everything else.
+        override fun startAllowed() = true
     }
 
     private val context get() = org.robolectric.RuntimeEnvironment.getApplication()
