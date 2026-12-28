@@ -2696,6 +2696,10 @@ class FlowRunner(
             stepFrames = 0
         }
 
+        // The loop above consumes every picture-less step, so this is never blank in practice; orEmpty keeps the
+        // type non-null for the two places that use it, and a blank path lands on the missing-picture stop that
+        // already exists rather than on a guard that cannot be false.
+        val image = step.image.orEmpty()
         val reference = template(image)
         if (reference == null) {
             log("صورة الخطوة مش موجودة: $image")
