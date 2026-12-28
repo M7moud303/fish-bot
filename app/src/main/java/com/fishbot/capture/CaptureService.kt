@@ -796,7 +796,7 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
-        val chId = "cap"
+        val chId = NOTIFY_CHANNEL
         nm.createNotificationChannel(
             NotificationChannel(chId, "Capture", NotificationManager.IMPORTANCE_LOW)
         )
@@ -806,13 +806,11 @@ class CaptureService : Service() {
             Intent(this, CaptureService::class.java).setAction(ACTION_STOP),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val n = Notification.Builder(this, chId)
-            .setContentTitle("303")
-            .setContentText("بيلتقط الشاشة")
-            .setSmallIcon(android.R.drawable.ic_menu_camera)
-            // Works even when the app itself will not draw: the shade is the system's, not ours.
-            .addAction(Notification.Action.Builder(null, "إيقاف", stopIntent).build())
-            .build()
+        // The notification is built once and posted once, so with the bubble off or the phone in his
+        // pocket the shade answered "is it capturing" instead of the question he has: what is it doing,
+        // and is it stuck. The text follows the run's own status now (see postStatus), and after a stop
+        // it says why the run stopped instead of claiming it is still capturing.
+        val n = notificationBuilder(chId, stopIntent, "بيلتقط الشاشة").build()
 
         // Android 12+ can refuse a foreground start outright; a refusal must leave a sentence in
         // the log and a stopped service, never an exception out of onStartCommand.
@@ -1667,6 +1665,9 @@ class CaptureService : Service() {
             return
         }
         TapGate.runActive = true
+        // The shade says what the run is doing, not only that the screen is being read. Guarded by the
+        // text and a second, so a stuck run posts once rather than every frame.
+        postStatus()
         // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
         // stale width makes every tap and the ticket guard use the wrong scale.
         flowScreenWidth = screenSizeCached().first
@@ -2195,6 +2196,8 @@ class CaptureService : Service() {
      * not carry. A teach that never armed a run writes nothing: the flag is the guard.
      */
     private fun endMode(why: String = "خلص المود"): Boolean {
+        stopLine = why
+        postStatus()
         markRunEnd(ModeRun.status.ifBlank { why })
         val recorded = closeRunRecord(why)
         countRunMinutes()
@@ -2289,6 +2292,63 @@ class CaptureService : Service() {
         } catch (e: Throwable) {
             // A disk question that cannot be asked is not a reason to stop recording.
             true
+        }
+    }
+
+    /** The run's notification, with the one action named for what it does. */
+    private fun notificationBuilder(
+        chId: String,
+        stopIntent: android.app.PendingIntent,
+        text: String
+    ): Notification.Builder = Notification.Builder(this, chId)
+        .setContentTitle("303")
+        .setContentText(text)
+        .setSmallIcon(android.R.drawable.ic_menu_camera)
+        // The action aborts the run, not the capture: the service keeps reading the screen for the
+        // pages until it is stopped from the app.
+        .addAction(Notification.Action.Builder(null, "إيقاف التشغيل", stopIntent).build())
+
+    /** The channel the run's notification lives on. */
+    private val NOTIFY_CHANNEL = "cap"
+
+    /** The line a run stopped with, kept so the notification says it after the run is over. */
+    private var stopLine: String = ""
+
+    /** The last text posted, so a frame that changes nothing does not post again. */
+    private var postedStatus: String = ""
+
+    /** When the text was last posted: a stuck run must not post a notification every second. */
+    private var postedStatusAt: Long = 0L
+
+    /**
+     * Puts the run's own status in the notification, at most once a second and only when it changed.
+     *
+     * Throttled by the text rather than by the clock alone: a run that sits on the same step for ten
+     * minutes posts once. A failure to post is logged and swallowed - a notification update must never
+     * be able to end a run.
+     */
+    private fun postStatus() {
+        val text = try {
+            ModeRun.status.ifBlank { stopLine.ifBlank { "بيلتقط الشاشة" } }
+        } catch (e: Throwable) {
+            return
+        }
+        if (text.isBlank() || text == postedStatus) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - postedStatusAt < 1_000L) return
+        postedStatusAt = now
+        postedStatus = text
+        try {
+            val nm = getSystemService(android.app.NotificationManager::class.java) ?: return
+            val stopIntent = android.app.PendingIntent.getService(
+                this,
+                2,
+                Intent(this, CaptureService::class.java).setAction(ACTION_STOP),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            nm.notify(1, notificationBuilder(NOTIFY_CHANNEL, stopIntent, text).build())
+        } catch (e: Throwable) {
+            log("notification update failed: ${e.message}")
         }
     }
 
