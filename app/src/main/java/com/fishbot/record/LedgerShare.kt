@@ -418,6 +418,11 @@ object LedgerShare {
         val fps = ArrayList<Double>()
         val cost = ArrayList<Double>()
         val age = ArrayList<Double>()
+        // The phone's own temperature, from the begin line. It is written on every run=begin and nothing
+        // read it, so the question it exists to answer - a throttled phone or a stuck bot - could not be
+        // read at a glance from the report. Integer.MIN_VALUE is what the writer puts for "unknown", so
+        // anything absurd is dropped rather than printed as a reading.
+        val temp = ArrayList<Double>()
         var screen = ""
         for (line in lines) {
             // A missing reading and a reading of zero are different facts, and the ledger writes
@@ -431,6 +436,7 @@ object LedgerShare {
             // still report healthy fps and a low cost - the reason was on every line and nobody summed
             // it. -1 means "nothing was measured", so it is filtered out rather than printed as a zero.
             field(line, "age=")?.toDoubleOrNull()?.let { if (it >= 0.0) age.add(it) }
+            field(line, "temp=")?.toDoubleOrNull()?.let { if (it > -100.0 && it < 150.0) temp.add(it) }
             if (screen.isBlank()) {
                 field(line, "screen=")?.let { if (it.isNotBlank() && it != "-") screen = it }
             }
@@ -438,8 +444,10 @@ object LedgerShare {
         if (fps.isEmpty()) return "capture —"
         val spent = if (cost.isEmpty()) "—" else spread(cost)
         val aged = if (age.isEmpty()) "—" else spread(age)
+        // No reading at all is a dash, never a zero: a temperature the phone did not report is not 0°.
+        val warmth = if (temp.isEmpty()) "—" else spread(temp) + "°"
         return "capture " + spread(fps) + " fps · " + screen.ifBlank { "—" } + " · cost " + spent +
-            " ms · age " + aged + " ms"
+            " ms · age " + aged + " ms · temp " + warmth
     }
 
     /**
