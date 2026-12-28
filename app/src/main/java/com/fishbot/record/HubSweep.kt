@@ -465,9 +465,17 @@ object HubSweep {
             return true
         }
 
-        /** The entry pictures are this pass's own copy; the run's templates belong to the run. */
-        fun release() {
+        /**
+         * Gives back what this pass allocated.
+         *
+         * [keepCrops] is for a pass that finished and is being handed to the store: the store encodes the row crops
+         * on its own worker thread, so recycling them here handed the writer recycled bitmaps, its encode threw, and
+         * the catch swallowed it - no summary, and the rows folder already emptied, which is the opposite of what a
+         * pass exists to produce. A stopped pass keeps nothing, because nothing is written from it.
+         */
+        fun release(keepCrops: Boolean = false) {
             for ((_, picture) in entries) runCatching { picture.recycle() }
+            if (keepCrops) return
             for (read in reads) runCatching { read.picture?.recycle() }
         }
     }

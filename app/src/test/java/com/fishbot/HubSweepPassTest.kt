@@ -78,6 +78,31 @@ class HubSweepPassTest {
     }
 
     @Test
+    fun `a completed pass keeps its crops for the store and a stopped one gives them back`() {
+        // A pass with no entry pictures finds every row unrecognised, so every row keeps a crop. A finished pass must
+        // hand those crops to the store unreleased - recycling them here is what made the store encode recycled
+        // bitmaps and swallow the failure - while a stopped pass writes nothing and can give them back at once.
+        val pass = HubSweep.Pass(emptyList())
+        var presses = 0
+        val tap: (Float, Float) -> Boolean = { _, _ -> presses++; true }
+        var frames = 0
+        while (!pass.done && frames < 400) {
+            pass.onFrame(frame(0), tap)
+            frames++
+        }
+        assertTrue("the pass ended", pass.done)
+        assertEquals("one press, then the tab never changed", 1, presses)
+        val crops = pass.result?.reads?.mapNotNull { it.picture } ?: emptyList()
+        pass.release(keepCrops = true)
+        assertTrue("a finished pass leaves its crops alive for the store", crops.all { !it.isRecycled })
+
+        val stopped = HubSweep.Pass(emptyList())
+        stopped.stop("الصفوف مش متقاسة")
+        stopped.release()
+        assertTrue("a stopped pass carries nothing to write", stopped.result?.stopped != null)
+    }
+
+    @Test
     fun `a tab that changes after the extended settle is waited for`() {
         val pass = HubSweep.Pass(emptyList())
         val first = frame(0)

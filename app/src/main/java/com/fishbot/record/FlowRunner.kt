@@ -2506,10 +2506,15 @@ class FlowRunner(
             if (pass.done) {
                 hubSweep = null
                 val found = pass.result
-                pass.release()
-                if (found != null) {
-                    log(if (found.stopped != null) "مسح الهب وقف: ${found.stopped}" else "مسح الهب: ${found.line}")
+                if (found != null && found.stopped == null) {
+                    // The store encodes the row crops on its own worker, so it owns them: the pass gives back only
+                    // its entry pictures here.
+                    pass.release(keepCrops = true)
+                    log("مسح الهب: ${found.line}")
                     HubSweepStore.write(context, found)
+                } else {
+                    pass.release()
+                    if (found != null) log("مسح الهب وقف: ${found.stopped}")
                 }
             }
             return
