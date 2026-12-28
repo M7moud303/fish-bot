@@ -9,10 +9,23 @@ plugins {
 }
 
 // ---- signing, resolved once at configuration time ----------------------------------------------
+//
+// The machine's key wins when it is given, and otherwise the key committed at app/keystore/ is used. That key is
+// committed on purpose: losing the signing key is what cost him his data once already - a fresh key means a fresh
+// signature, and Android refuses an update signed by a key it does not know, so the only way back is an uninstall. The
+// repo is private and he is the only user, so a committed key is a far smaller risk than a key that can be lost again.
+val fishbotKeyProps = java.util.Properties().apply {
+    val file = rootProject.file("app/keystore/keystore.properties")
+    if (file.isFile) file.inputStream().use { load(it) }
+}
+fun keyValue(env: String, key: String): String =
+    System.getenv(env).orEmpty().ifBlank { fishbotKeyProps.getProperty(key).orEmpty() }
+
 val fishbotKeyPath = System.getenv("FISHBOT_KEYSTORE").orEmpty()
-val fishbotStorePassword = System.getenv("FISHBOT_STORE_PASSWORD").orEmpty()
-val fishbotKeyAlias = System.getenv("FISHBOT_KEY_ALIAS").orEmpty()
-val fishbotKeyPassword = System.getenv("FISHBOT_KEY_PASSWORD").orEmpty()
+    .ifBlank { fishbotKeyProps.getProperty("storeFile").orEmpty().let { if (it.isBlank()) "" else rootProject.file(it).absolutePath } }
+val fishbotStorePassword = keyValue("FISHBOT_STORE_PASSWORD", "storePassword")
+val fishbotKeyAlias = keyValue("FISHBOT_KEY_ALIAS", "keyAlias")
+val fishbotKeyPassword = keyValue("FISHBOT_KEY_PASSWORD", "keyPassword")
 // The store type comes from configuration, not from a constant: a JKS store is still a JKS.
 val fishbotStoreType = System.getenv("FISHBOT_KEYSTORE_TYPE")
     ?: (project.findProperty("fishbotKeystoreType") as String?)
@@ -65,31 +78,19 @@ android {
         applicationId = "com.fishbot"
         minSdk = 26
         targetSdk = 34
-        versionCode = 276
-        versionName = "1.9.21"
+        // He asked to start from 0 after the key change. versionCode cannot be 0 - Android rejects it - so 1 is the
+        // floor and "0.1" is the name he sees.
+        versionCode = 1
+        versionName = "0.1"
         // The instrumented set is where the things Robolectric cannot answer live: the capture
         // service, its notification, the accessibility service and the projection. It needs a
         // runner, and until this line existed the source set did not exist at all.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // The release key never lives here: it comes from the build machine through the environment
-    // (FISHBOT_KEYSTORE and friends), and Android refuses an update whose signing certificate
-    // differs from the installed app, so it must not be generated fresh per build either. A release
-    // keystore found in the tree fails the build outright.
-    //
-    // The debug key is the exception, and only the debug key: debug.keystore.b64 is the standard
-    // Android debug keystore (alias androiddebugkey, password "android", published by every Android
-    // Studio install). It cannot sign anything a phone would accept as an update to this app, and CI
-    // needs it to run a build at all.
-    val releaseKey = rootProject.file("keystore.jks").takeIf { it.exists() }
-        ?: rootProject.fileTree(rootProject.projectDir) { include("*.jks", "*.keystore") }
-            .files.firstOrNull { !it.name.startsWith("debug") }
-    if (releaseKey != null) {
-        throw GradleException(
-            "A release signing key is committed in the tree (${releaseKey.name}). Remove it: keys belong to the build machine, not the repo."
-        )
-    }
+    // The release key used to be refused if it was found in the tree. It is now committed at app/keystore/ on purpose -
+    // see the signing block above - because a lost key costs an uninstall and every row he taught. What is still
+    // refused is a key with no password beside it, which is a key that cannot sign anything.
     if (project.hasProperty("requireSignature") && !fishbotHasKey) {
         throw GradleException(
             "This build must be signed and no key is available: set FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD."
