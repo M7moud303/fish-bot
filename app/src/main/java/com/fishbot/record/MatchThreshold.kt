@@ -204,6 +204,19 @@ object MatchThreshold {
         proof >= 0.0 && runnerUp >= 0.0 && proof - runnerUp < AMBIGUITY
 
     /**
+     * Whether what he should be told is "there is a second control like it".
+     *
+     * Only when the winner itself reached [STEP]. Below it the picture did not match at all, and there
+     * is no ambiguity to report: the cards said «فيه زرار تاني شبهها» for a picture that would have been
+     * refused as a miss, and the sentence sent him to re-teach from the same control - which is how a
+     * row keeps its weak picture and keeps refusing. The two cards already reached the weak sentence
+     * first, by the order of their branches; this makes the guarantee a predicate instead of an order,
+     * so a later edit cannot put the twin sentence in front of it.
+     */
+    fun saysTwin(proof: Double, runnerUp: Double): Boolean =
+        proof >= STEP && isTwin(proof, runnerUp)
+
+    /**
      * How far apart two placements have to be in mean colour before they are read as two different
      * things.
      *
