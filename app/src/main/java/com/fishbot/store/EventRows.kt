@@ -112,6 +112,17 @@ data class EventRow(
     val lastRunSkipped: Int = 0,
     /** Why that run stopped, in his words, or empty when it finished. */
     val lastRunWhy: String = "",
+    /**
+     * When the runner last recorded that a run was interrupted at a step, and where.
+     *
+     * A separate block from lastRun, and read by nothing until now: after a kill the card showed the
+     * run that ended before the killed one - «تمام» with the old date - which is the exact sentence
+     * the cut-off work exists to stop. Zero means no block; the card compares this with [lastRunAt] so
+     * a marker older than the next clean run cannot outlive it.
+     */
+    val interruptedAt: Long = 0L,
+    val interruptedStep: Int = 0,
+    val interruptedNote: String = "",
     /** What the last run stopped on, in his words, or empty when the last run was fine. */
     val stopNote: String = "",
     /**
@@ -361,6 +372,9 @@ object EventRows {
                         lastRunFirst = last?.first ?: 0,
                         lastRunSkipped = last?.skipped ?: 0,
                         lastRunWhy = last?.why.orEmpty(),
+                        interruptedAt = json.optJSONObject("interrupted")?.optLong("at", 0L) ?: 0L,
+                        interruptedStep = json.optJSONObject("interrupted")?.optInt("step", 0) ?: 0,
+                        interruptedNote = json.optJSONObject("interrupted")?.optString("note").orEmpty(),
                         // The catalogue copy carries the same keys, so a row that lives only there
                         // dates its note the same way.
                         reviewedAt = json.optLong("reviewedAt", EventRow.NOT_KNOWN)
@@ -1816,7 +1830,10 @@ object EventRows {
             lastRunTries = last?.tries ?: 0,
             lastRunFirst = last?.first ?: 0,
             lastRunSkipped = last?.skipped ?: 0,
-            lastRunWhy = last?.why.orEmpty()
+            lastRunWhy = last?.why.orEmpty(),
+            interruptedAt = json.optJSONObject("interrupted")?.optLong("at", 0L) ?: 0L,
+            interruptedStep = json.optJSONObject("interrupted")?.optInt("step", 0) ?: 0,
+            interruptedNote = json.optJSONObject("interrupted")?.optString("note").orEmpty()
         )
     }
 

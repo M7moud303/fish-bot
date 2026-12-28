@@ -114,6 +114,16 @@ object RowVerdict {
          * actually happened - the missing timestamp is the app's gap, not his answer.
          */
         stopNote: String = "",
+        /**
+         * When the runner last recorded an interrupted run, and at which step.
+         *
+         * The ledger's open run says the same thing while it is still open, but a killed run is
+         * closed at the next start - so after a kill the ledger has nothing to show and the row fell
+         * back to the run before it. This is the row's own record of that run, and it only wins while
+         * it is newer than the last run that ended.
+         */
+        interruptedAt: Long = 0L,
+        interruptedStep: Int = 0,
         stamp: (Long) -> String
     ): Verdict {
         val history = historyOf(runs, lastRunAt, stamp)
@@ -126,6 +136,20 @@ object RowVerdict {
                 short = "اتقطع قبل ما يخلص",
                 // The fix only: the line above already says it was cut off, and the card has no
                 // room for the same fact twice.
+                note = StopWhy.RUN_CUT_OFF.next,
+                bar = null,
+                warn = true
+            )
+        }
+        if (interruptedAt > lastRunAt) {
+            // A run was interrupted and nothing wrote an end for it, and it is newer than the last
+            // run that did end. The cut-off sentence with the step it reached, and no bar: a
+            // proportion nobody recorded is not a proportion.
+            return Verdict(
+                state = State.CUT,
+                line = "آخر تشغيل " + stamp(interruptedAt) + " · اتقطع قبل ما يخلص" +
+                    if (interruptedStep > 0) " عند الخطوة $interruptedStep" else "",
+                short = "اتقطع قبل ما يخلص",
                 note = StopWhy.RUN_CUT_OFF.next,
                 bar = null,
                 warn = true

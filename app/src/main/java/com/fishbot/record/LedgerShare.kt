@@ -115,9 +115,15 @@ object LedgerShare {
             } else {
                 "last none"
             }
+            // The card's cut-off state, said here too, and only while it is newer than the run that
+            // ended: an interrupted marker older than a clean run is history, not the row's state.
+            val interrupted = if (row.interruptedAt > row.lastRunAt && row.interruptedAt > 0L) {
+                " · interrupted " + row.interruptedAt +
+                    (if (row.interruptedStep > 0) " step " + row.interruptedStep else "")
+            } else ""
             events.appendLine(
                 "row " + row.name + " · path " + row.path.size + " · play " + row.play.size +
-                    " · today " + status + " · streak " + streak +
+                    " · today " + status + " · streak " + streak + interrupted +
                     " · " + lastRun +
                     (if (reason.isNotBlank()) " · محل نظر: " + reason else "")
             )

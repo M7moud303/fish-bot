@@ -2961,6 +2961,8 @@ class HomeActivity : Activity(), PageHost {
                         runs = if (row.lastRunAt > 0L) 1 else 0,
                         lastRunAt = row.lastRunAt,
                         stopNote = row.stopNote,
+                        interruptedAt = row.interruptedAt,
+                        interruptedStep = row.interruptedStep,
                         stamp = stampOf
                     ).short
                     setTextColor(0xFF7E7E86.toInt())
