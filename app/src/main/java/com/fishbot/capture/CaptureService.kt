@@ -1379,7 +1379,17 @@ class CaptureService : Service() {
         if (paused && !shot) return
 
         val now = System.currentTimeMillis()
-        val recordingDue = recording && now - lastRecordSave >= config.frameSaveEveryMs
+        // The clock the gates are measured on: monotonic, and never the wall clock.
+        //
+        // Every one of these decisions is a difference between two of our own readings - how long since
+        // the last frame was worked on, how long since the last picture was written, what a write cost.
+        // The wall clock is not a duration: when it is set back, now - lastSave is negative, nothing is
+        // processed and nothing is saved, and the dead-man does not fire because it is monotonic - the
+        // bot goes quiet with no reason said. When it jumps forward in the middle of a write, the cost
+        // read is enormous and recording stops for the rest of the session. The wall clock is still the
+        // right clock for what a file is called and what a line is stamped with.
+        val nowUp = SystemClock.elapsedRealtime()
+        val recordingDue = recording && nowUp - lastRecordSave >= config.frameSaveEveryMs
         // A run needs to see the screen more than once a second. At a flat 1 Hz a 15s step timeout
         // was fifteen looks, the dead-tap check compared a frame against one up to a second old, and
         // a repeat step could not press faster than the gate itself. Idle, one frame a second is
@@ -1389,7 +1399,7 @@ class CaptureService : Service() {
         // The one decision about whether this frame is worked on, taken here and nowhere else: the early return
         // and the processed count below are the same answer, so a dropped frame can never be counted as a frame the
         // app could not keep up with.
-        if (!FrameGate.willProcess(shot, now, lastSave, gapMs, recordingDue)) return
+        if (!FrameGate.willProcess(shot, nowUp, lastSave, gapMs, recordingDue)) return
 
         // The whole frame body is timed, not the copy: the search is the overwhelming majority of a frame, and a
         // cost that stopped before it said «8 ms» on a phone taking 300. Counted here, because reaching this line
@@ -1413,7 +1423,7 @@ class CaptureService : Service() {
                 lastIdleFrame?.let { before -> NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample)) }
                 lastIdleFrame = sample
             }
-            lastSave = now
+            lastSave = nowUp
 
             // The two rates, compared every five seconds on the clock this frame already carries. A phone that is
             // dropping frames says so once, and saving stops while it is behind: the run keeps going instead of
@@ -1436,7 +1446,7 @@ class CaptureService : Service() {
                 // The phone is not keeping up. Saving is the only work that can be dropped without the bot stopping
                 // doing its job, so it is the work that goes - the run keeps going and only the pictures stop.
                 skippedSaves++
-            } else if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
+            } else if (recording && nowUp - lastRecordSave >= config.frameSaveEveryMs) {
                 // Recording has its own timer so a slow preview can never starve it.
                 // One save at a time, on this thread: nothing queues, so a rate the phone cannot
                 // hold shows up as a skipped picture, never as a backlog or a stalled capture. A
@@ -1447,16 +1457,16 @@ class CaptureService : Service() {
                     // save tries again: leaving both untouched made every later frame take this
                     // branch, which is recording stopping for the rest of the session.
                     skippedSaves++
-                    lastRecordSave = now
+                    lastRecordSave = nowUp
                     lastSaveCostMs = 0L
                 } else {
-                    lastRecordSave = now
-                    val saveStart = System.currentTimeMillis()
+                    lastRecordSave = nowUp
+                    val saveStart = SystemClock.elapsedRealtime()
                     if (frameWrites.allow() && saveFrame(bmp, now)) {
                         savedFrames++
                         recordSavedFrame(SystemClock.elapsedRealtime())
                     }
-                    lastSaveCostMs = System.currentTimeMillis() - saveStart
+                    lastSaveCostMs = SystemClock.elapsedRealtime() - saveStart
                 }
             }
 
