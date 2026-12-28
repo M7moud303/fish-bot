@@ -238,12 +238,17 @@ internal fun Activity.askForAccessibility() {
         return
     }
     noteUnlockSent()
+    // The name the Apps list shows, read from the package manager. It is BOT_303, not Fish Bot, and a hardcoded name
+    // here sent him looking for an entry that does not exist. Read, never written: the label is his phone's.
+    val label = runCatching {
+        packageManager.getApplicationLabel(applicationInfo).toString()
+    }.getOrDefault(packageName)
     android.app.AlertDialog.Builder(this)
         .setTitle("الخدمة مقفولة على النسخة دي")
         .setMessage(
             "أندرويد بيمنع خدمة Accessibility لتطبيق متحمّل من بره. الترتيب اللي بيفتحها:\n" +
                 "١. من إعدادات Accessibility دوس اسم الخدمة واقفل رسالة «Restricted setting».\n" +
-                "٢. إعدادات ← التطبيقات ← Fish Bot ← الثلاث نقط ← «السماح بالإعدادات المقيدة».\n" +
+                "٢. إعدادات ← التطبيقات ← $label ← الثلاث نقط ← «السماح بالإعدادات المقيدة».\n" +
                 "٣. اكتب بصمة أو رمز الجهاز، وارجع شغّل الخدمة.\n" +
                 "ولو مفيش ثلاث نقط عندك، الجهاز مش مفعّل الحماية دي — شغّلها على طول."
         )

@@ -3970,7 +3970,7 @@ class HomeActivity : Activity(), PageHost {
 
     private fun askRowNameTyped() {
         val input = android.widget.EditText(this).apply {
-            hint = "اسم الصف زي ما هو مكتوب على الشاشة"
+            hint = "اسم الصف"
             setTextColor(getColor(dev.glasskit.R.color.label))
             setHintTextColor(getColor(dev.glasskit.R.color.muted))
             // The app's own field inside the app's own dialog, not the platform underline.
@@ -3981,8 +3981,7 @@ class HomeActivity : Activity(), PageHost {
         GlassDialog.custom(
             this,
             "اسم الصف",
-            message = "اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. التطبيق بيقارن الاسم بعد ما يشيل المسافات الزيادة، " +
-                "وبيدوّر عليه على الشاشة زي ما هو — مفيش ترجمة ومفيش تخمين.",
+            message = "اكتب اسم للصف. الاسم ليك وبيفرّق الصفوف عن بعض، البوت بيلاقي الصف من الصورة اللي هتعلّمها، مش من الاسم.",
             content = input,
             positiveLabel = "تمام"
         ) {
