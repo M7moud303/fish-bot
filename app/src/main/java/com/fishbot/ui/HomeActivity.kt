@@ -4009,7 +4009,17 @@ class HomeActivity : Activity(), PageHost {
         // failure goes to the app's own file, and the screen gets one plain line, never the exit.
         try {
             AutoRecord.startRowRecord(this, row.id, row.name, EventRows.KIND_PATH)
-            Say.instruction(this, getString(R.string.home_teach_hint, getString(R.string.bubble_stop)))
+            // Where he ends the teach depends on whether the bubble can exist at all. The bubble
+            // needs the overlay permission and the accessibility service, and overlay is no longer a
+            // hard gate: StartGates warns and lets the next press through. So on a fresh install the
+            // ordinary path is a teach with no bubble on the screen, and this sentence used to send
+            // him to «اقفل التسجيل» from a bubble that was never there. The notification is the
+            // guaranteed control, because it is what the refusal gate leaves him with.
+            val stopFrom = if (android.provider.Settings.canDrawOverlays(this)) "الفقاعة" else "إشعار 303"
+            Say.instruction(
+                this,
+                getString(R.string.home_teach_hint, getString(R.string.bubble_stop), stopFrom)
+            )
         } catch (e: Throwable) {
             Crash.note(this, e)
             Say.refuse(this, getString(R.string.msg_teach_failed))
