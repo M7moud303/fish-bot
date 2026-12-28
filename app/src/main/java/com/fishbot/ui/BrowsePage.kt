@@ -374,6 +374,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             val mode = pendingMode
             pendingMode = null
             if (resultCode != android.app.Activity.RESULT_OK || data == null || mode == null) {
+                // Cleared with the consent: a cancelled row start left the flag set, so the next
+                // granted start - a mode - was taken as a row start and asked ModeRun for a row
+                // that is really a mode id. The mode never started and the session sat idle.
+                pendingIsRow = false
                 toast("من غير إذن التقاط الشاشة مفيش مسار بيتشغل")
                 return
             }
@@ -1252,6 +1256,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // «شغّل المسار», and closing the hole in one of them left the other one starting a session
         // with no hands - the same complaint, reached by the same words.
         if (!host.startAllowed()) return
+        // Set here as the row path sets it: this start is a mode, and the flag is what tells the
+        // consent result which of the two it was for.
+        pendingIsRow = false
         pendingMode = modeId
         val mpm = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
         host.startForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
