@@ -294,10 +294,17 @@ object EventStore {
                 json.put("stats", stats)
                 json.put("state", REVIEW)
                 json.put("reviewReason", reason)
+                // The date belongs to the note, so it is written with the note and only then. It used
+                // to be written on every stop, so a stop the app caused - a lost picture, a phone
+                // that could not keep up - dated a note it did not write, and overwrote the date of
+                // a note an earlier blamed stop had left on the row. The card would then say the old
+                // reason was written at the time of the newer, blameless stop.
+                json.put("reviewedAt", System.currentTimeMillis())
             }
+            // Where it stopped is written on every stop, blamed or not: that is what he needs to
+            // repair it, and it is the one fact the flag must not decide.
             if (step > 0) json.put("reviewAtStep", step)
             if (steps > 0) json.put("reviewOfSteps", steps)
-            json.put("reviewedAt", System.currentTimeMillis())
             // Written through the same lock as the stats, so it can never race a teach landing on
             // the row and put an old list of steps back over it.
             if (lastRun != null) json.put("lastRun", dated(context, lastRun).toJson())
