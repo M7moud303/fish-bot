@@ -646,6 +646,13 @@ class FlowRunner(
      *
      * One predicate for both readers: the press decision and the timeout's evidence asked the same
      * question with the same numbers in two places, and the press decision did not ask at all.
+     *
+     * What this costs, said here so a future reader knows what they are trading if they widen it: a
+     * step taught on a row inside a list that scrolls between runs will now be a permanent miss
+     * rather than a press in the wrong place, and the repair offer on the row is the way out. The
+     * radius is deliberately the same tenth the probe has always used - one rule, not two - and it is
+     * not a setting: the press log records the distance each refusal saw, so whether it should be his
+     * to set is a question with a number behind it rather than a guess.
      */
     private fun atTaughtPosition(match: Match, step: FlowStep, screen: Bitmap): Boolean {
         if (screen.width <= 0 || screen.height <= 0) return true
@@ -2658,10 +2665,18 @@ class FlowRunner(
             // Not a press, and not a second miss to count: the frame simply does not hold this step
             // where he taught it, so the look is a miss and the step goes down the road it already
             // has - the wait, the timeout, the near-placement evidence, the repair offer.
+            // The distance in each axis, as a fraction of the screen, beside both positions: this is
+            // the number that says whether real steps are being refused for position and by how much -
+            // the difference between "his rows stopped matching" and "they stopped matching because the
+            // list moved 0.14".
+            val fx = rawMatch.centerX / screen.width
+            val fy = rawMatch.centerY / screen.height
             log(
-                "الخطوة ${step.id}: أحسن مكان على الشاشة بعيد عن اللي اتعلم " +
-                    "(${"%.2f".format(rawMatch.centerX / screen.width)}, " +
-                    "${"%.2f".format(rawMatch.centerY / screen.height)}) — مش هدوس"
+                "الخطوة ${step.id}: المطابقة بعيدة عن اللي اتعلم — " +
+                    "لقيته (${"%.2f".format(fx)}, ${"%.2f".format(fy)}) " +
+                    "واتعلم (${"%.2f".format(step.matchX)}, ${"%.2f".format(step.matchY)}) · " +
+                    "الفرق (${"%.2f".format(kotlin.math.abs(fx - step.matchX))}, " +
+                    "${"%.2f".format(kotlin.math.abs(fy - step.matchY))}) — مش هدوس"
             )
             null
         } else {
