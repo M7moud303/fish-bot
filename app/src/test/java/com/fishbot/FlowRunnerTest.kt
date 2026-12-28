@@ -134,6 +134,58 @@ class FlowRunnerTest {
         assertTrue(taps.size <= 2)
     }
 
+    /**
+     * A draft step - one saved without a picture - is walked past, said out loud and counted.
+     *
+     * It used to be walked past in silence: the run reported a clean play over a step he never finished
+     * teaching. It is not a stop, because a draft is his gap to fix in ten seconds and a stop would bench
+     * a row for something that is not the event's fault - and a benched row cannot earn the success that
+     * clears it.
+     */
+    @Test
+    fun aDraftStepInTheMiddleIsWalkedPastAndCounted() {
+        val steps = listOf(
+            FlowStep("step-0", "/tmp/t0.png", StepAction.TAP, 1000L, StepFallback.RETRY),
+            FlowStep("step-1", null, StepAction.TAP, 1000L, StepFallback.RETRY),
+            FlowStep("step-2", "/tmp/t2.png", StepAction.FINISHED, 1000L, StepFallback.RETRY)
+        )
+        val event = FlowEvent(id = "path-draft", name = "المسار", entry = "/tmp/t0.png", steps = steps)
+        val taps = ArrayList<Pair<Float, Float>>()
+        val run = runner(event, found = true, taps = taps, finished = ArrayList())
+        var now = 1_000_000L
+        repeat(20) {
+            now += 1_000
+            run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
+        }
+        assertFalse("a draft in the middle is not a stop", run.isAborted)
+        assertEquals("the two taught steps were pressed and the draft was not", 2, taps.size)
+        assertEquals("and the run counted what it walked past", 1, run.skippedSteps)
+    }
+
+    /**
+     * A draft entry step stops the run before it presses anything.
+     *
+     * The entry step is how a row recognises its own event. Without it the run would be playing an event
+     * the app never recognised, so this one is not a step to walk past - it is a row that cannot start.
+     */
+    @Test
+    fun aDraftEntryStepStopsBeforePressingAnything() {
+        val steps = listOf(
+            FlowStep("step-0", null, StepAction.TAP, 1000L, StepFallback.RETRY),
+            FlowStep("step-1", "/tmp/t1.png", StepAction.FINISHED, 1000L, StepFallback.RETRY)
+        )
+        val event = FlowEvent(id = "path-draft-entry", name = "المسار", entry = "/tmp/t0.png", steps = steps)
+        val taps = ArrayList<Pair<Float, Float>>()
+        val run = runner(event, found = true, taps = taps, finished = ArrayList())
+        var now = 1_000_000L
+        repeat(10) {
+            now += 1_000
+            run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
+        }
+        assertTrue("the row cannot start", run.isAborted)
+        assertEquals("and nothing was pressed", 0, taps.size)
+    }
+
     @Test
     fun aStepThatNeverMatchesStopsTheRunAndSaysWhichOne() {
         val taps = ArrayList<Pair<Float, Float>>()
