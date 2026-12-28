@@ -292,6 +292,12 @@ object TicketGuard {
             return TicketRule.Look.NOT_SEEN
         }
         var blind = false
+        // The best score any held picture reached anywhere in the window, and which one, so a miss can
+        // say what it nearly was. A refusal already carries its score; a miss carried nothing, and a
+        // guard that misses its own picture and a guard that was never looking at the right window look
+        // identical in the log without this number.
+        var bestScore = 0.0
+        var bestPath = ""
         // Which held picture is under the press: the kind he marked it with is what the sentence he
         // reads has to name, and bitmaps() is decoded in the same order as read().paths.
         val paths = read(context).paths
@@ -358,6 +364,10 @@ object TicketGuard {
                 }
             }
             if (found == null) continue
+            if (found.score > bestScore) {
+                bestScore = found.score
+                bestPath = paths.getOrElse(index) { "" }
+            }
             // The window's origin is not the screen's: the box goes back into the capture's own
             // pixels before it is compared with the press, and the colour is read out of the window
             // it was actually found in.
@@ -392,6 +402,16 @@ object TicketGuard {
             refusal = "the guard could not judge every picture under the press"
             return TicketRule.Look.NOT_SEEN
         }
+        // Only when nothing else already said why: a picture that matched in another colour sets its own
+        // message above, and overwriting it here would replace the one refusal he will meet most often.
+        if (refusal.isBlank()) refusal = if (bestScore > 0.0) {
+            "no picture was under the press; the best was " +
+                String.format(java.util.Locale.US, "%.2f", bestScore) +
+                " at ${java.io.File(bestPath).name.ifBlank { "?" }} (needs " +
+                String.format(java.util.Locale.US, "%.2f", MATCH) + ")"
+        } else {
+            "no held picture reached a score in the window at the press"
+        }
         return TicketRule.Look.NOT_BUTTON
     }
 
@@ -413,6 +433,15 @@ object TicketGuard {
         lastMatchedPath.takeIf { it.isNotBlank() }?.let { kindOf(context, it) } ?: ""
 
     private fun lastRefusalDetail(): String = refusal.ifBlank { "the screen could not be read at the press" }
+
+    /**
+     * What the last look at the screen concluded, for a caller that has to explain a miss.
+     *
+     * A refusal has always carried its detail into the log; an allowed press had nothing to say, and a
+     * press the guard did not refuse because it never saw its own picture read exactly like a press it
+     * examined and cleared. This is that number.
+     */
+    fun lastLookDetail(): String = refusal.ifBlank { "" }
 
     /** How far outside the button's box a press still counts as being on it, in screen pixels. */
     private const val PAD_PX = 10f
