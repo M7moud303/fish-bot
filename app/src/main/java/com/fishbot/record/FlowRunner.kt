@@ -1819,6 +1819,9 @@ class FlowRunner(
      * it" as a press that landed, and settling a cancelled press on the next frame is the change that follows this
      * plumbing. Kept volatile because it is written from the service's callback thread and read on the frame thread.
      */
+    /** The signature line is written once per run: the first failure answers what it exists to answer. */
+    private var signatureLogged = false
+
     @Volatile
     private var gestureCancelled = false
 
@@ -3258,7 +3261,11 @@ class FlowRunner(
             // promises - "has not appeared yet" against "a different screen altogether" - is the one
             // every failure is currently denied. Whether it can carry a decision is a question about
             // his game's signature stability, and this is the line that answers it on his phone.
-            if (step.screen.isNotBlank()) {
+            if (signatureLogged) {
+                // Once per run. The line answers one question - is this game's signature stable enough for the
+                // comparison to mean anything - and the first failure answers it as well as the fifth.
+            } else if (step.screen.isNotBlank()) {
+                signatureLogged = true
                 runCatching {
                     val frameSig = com.fishbot.capture.ScreenDiff.signature(screen)
                     val same = com.fishbot.capture.ScreenDiff.sameScreen(step.screen, frameSig)
@@ -3277,6 +3284,7 @@ class FlowRunner(
                     )
                 }.onFailure { log("signature ${step.id}: مش اتقاست (${it.javaClass.simpleName})") }
             } else {
+                signatureLogged = true
                 log("signature ${step.id}: الخطوة دي ملهاش توقيع محفوظ")
             }
             // A step that never matched is an attempt without a hit: the threshold rule reads attempts
