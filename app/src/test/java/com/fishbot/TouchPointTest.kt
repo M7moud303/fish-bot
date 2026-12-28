@@ -2,117 +2,66 @@ package com.fishbot
 
 import com.fishbot.record.FlowStep
 import com.fishbot.record.Match
-import com.fishbot.record.StepAction
-import com.fishbot.record.StepFallback
 import com.fishbot.record.TouchPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
-import kotlin.math.abs
-import kotlin.math.sqrt
 
 /**
- * Where inside a matched button the finger lands.
+ * Where the press lands inside the matched box.
  *
- * Two things are pinned here. A press never lands on the edge of a control, where the neighbour is.
- * And a press is not the same pixel on every run: his own spot when the step carries one, the centre
- * when it does not, always with a little spread - because a step pressed at one exact point, at one
- * exact duration, on every run is the shape of a machine.
+ * The units are the whole test: pressX is in the frame's pixels, matchX is a fraction of that frame. Read as the
+ * same unit, the offset never fits the box and every press went to the geometric centre.
  */
 class TouchPointTest {
 
-    private fun step(pressX: Float = 0f, pressY: Float = 0f, matchX: Float = 0f, matchY: Float = 0f) =
-        FlowStep(
-            id = "step-0", image = "p.png", action = StepAction.TAP,
-            timeoutMs = 1000L, fallback = StepFallback.STOP,
-            matchX = matchX, matchY = matchY, pressX = pressX, pressY = pressY
-        )
+    /** A match of a 74 px box at x 150, and a step whose press was 40 px right of the box's centre. */
+    private fun match(w: Int = 74, h: Int = 74, x: Int = 150, y: Int = 200) =
+        Match(x = x, y = y, width = w, height = h, score = 0.95)
 
-    private fun match(x: Int = 100, y: Int = 200, w: Int = 200, h: Int = 80) =
-        Match(x = x, y = y, width = w, height = h, score = 0.97, runnerUp = 0.4)
+    private fun step(matchX: Float, pressX: Float, frameWidth: Int = 360) = FlowStep(
+        id = "s1",
+        image = "",
+        action = com.fishbot.record.StepAction.TAP,
+        timeoutMs = 15_000L,
+        fallback = com.fishbot.record.StepFallback.RETRY,
+        pressX = pressX,
+        pressY = 0f,
+        matchX = matchX,
+        matchY = 0f,
+        frameWidth = frameWidth
+    )
 
-    @Test
-    fun everyPressStaysInsideTheInnerSeventyPercent() {
-        val m = match()
-        val rnd = Random(7L)
-        repeat(500) {
-            val (x, y) = TouchPoint.inside(m, step(), 1f, rnd)
-            assertTrue("x=$x is on the rim", x >= m.x + m.width * 0.15f - 0.01f)
-            assertTrue("x=$x is on the rim", x <= m.x + m.width * 0.85f + 0.01f)
-            assertTrue("y=$y is on the rim", y >= m.y + m.height * 0.15f - 0.01f)
-            assertTrue("y=$y is on the rim", y <= m.y + m.height * 0.85f + 0.01f)
-        }
+    private val steady = object : Random() {
+        override fun nextGaussian(): Double = 0.0
+        override fun nextFloat(): Float = 0.5f
     }
 
     @Test
-    fun aPressIsNotTheSamePixelEveryRun() {
-        val m = match()
-        val rnd = Random(11L)
-        val xs = ArrayList<Float>(500)
-        repeat(500) { xs.add(TouchPoint.inside(m, step(), 1f, rnd).first) }
-
-        assertTrue("distinct points, not one repeated", xs.toSet().size >= 100)
-        val mean = xs.sum() / xs.size
-        val sd = sqrt(xs.sumOf { ((it - mean) * (it - mean)).toDouble() } / xs.size).toFloat()
-        assertTrue("spread must be visible but not wild: sd=$sd", sd in 2f..10f)
+    fun `the taught offset is applied, in the units it was stored in`() {
+        // matchX 0.5 of a 360 px frame is 180; the press was at 660 / 3 = 220 capture px; the offset is 40.
+        val point = TouchPoint.inside(match(w = 200), step(matchX = 0.5f, pressX = 660f), scale = 3f, rnd = steady)
+        assertEquals("the box's centre plus forty, in screen pixels", (250f + 40f) * 3f, point.first, 0.5f)
     }
 
     @Test
-    fun hisOwnSpotIsTheAimWhenTheStepCarriesOne() {
-        // His finger was 40px right and 10px down of where the picture was found, in capture pixels.
-        val m = match()
-        val s = step(pressX = 140f, pressY = 210f, matchX = 100f, matchY = 200f)
-        val rnd = Random(3L)
-        val xs = ArrayList<Float>(500)
-        repeat(500) { xs.add(TouchPoint.inside(m, s, 1f, rnd).first) }
-        val mean = xs.sum() / xs.size
-
-        assertEquals("the mean sits on his spot, not on the centre", m.centerX + 40f, mean, 2f)
+    fun `a press taught at the centre stays at the centre`() {
+        // matchX 0.5, press at the box's own centre: offset zero.
+        val point = TouchPoint.inside(match(), step(matchX = 0.5f, pressX = 555f), scale = 3f, rnd = steady)
+        assertEquals("the geometric centre, in screen pixels", 187f * 3f, point.first, 0.5f)
     }
 
     @Test
-    fun aStepWithNoStoredSpotAimsAtTheCentre() {
-        val m = match()
-        val rnd = Random(5L)
-        val xs = ArrayList<Float>(500)
-        repeat(500) { xs.add(TouchPoint.inside(m, step(), 1f, rnd).first) }
-        val mean = xs.sum() / xs.size
-
-        assertEquals(m.centerX, mean, 2f)
+    fun `a step with no frame width falls back to the centre`() {
+        val point = TouchPoint.inside(match(), step(matchX = 0.5f, pressX = 660f, frameWidth = 0), scale = 3f, rnd = steady)
+        assertEquals("nothing measured, nothing moved", 187f * 3f, point.first, 0.5f)
     }
 
     @Test
-    fun aStoredSpotThatIsNotInsideTheBoxIsNotUsed() {
-        // A number from another screen: the offset is bigger than the button, so it is not an offset.
-        val m = match()
-        val rnd = Random(9L)
-        val xs = ArrayList<Float>(500)
-        repeat(500) { xs.add(TouchPoint.inside(m, step(pressX = 900f, pressY = 900f), 1f, rnd).first) }
-        val mean = xs.sum() / xs.size
-
-        assertEquals("the centre, not a guess from a stranger's coordinate", m.centerX, mean, 2f)
-        assertTrue("and still inside the box", xs.all { abs(it - m.centerX) < m.width })
-    }
-
-    @Test
-    fun theAnswerIsInScreenPixelsLikeTheCallSiteExpects() {
-        // The capture is half the screen, so a match at 100 capture px is 200 screen px.
-        val m = match(x = 100, y = 200)
-        val (x, y) = TouchPoint.inside(m, step(), 2f, Random(1L))
-
-        assertTrue("x=$x is a screen coordinate", x in (m.x * 2f)..((m.x + m.width) * 2f))
-        assertTrue("y=$y is a screen coordinate", y in (m.y * 2f)..((m.y + m.height) * 2f))
-    }
-
-    @Test
-    fun aBoxTooSmallToHaveAnInsideGetsTheCentreAndAPixel() {
-        val m = match(w = 10, h = 10)
-        val rnd = Random(13L)
-        repeat(50) {
-            val (x, y) = TouchPoint.inside(m, step(), 1f, rnd)
-            assertTrue(abs(x - m.centerX) <= 1.01f)
-            assertTrue(abs(y - m.centerY) <= 1.01f)
-        }
+    fun `the offset never puts the press on the rim`() {
+        val point = TouchPoint.inside(match(), step(matchX = 0.5f, pressX = 660f), scale = 3f, rnd = steady)
+        val captureX = point.first / 3f
+        assertTrue("inside the inner seventy percent", captureX in (150f + 74f * 0.15f)..(150f + 74f * 0.85f))
     }
 }

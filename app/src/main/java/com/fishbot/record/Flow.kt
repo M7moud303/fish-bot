@@ -42,9 +42,13 @@ data class FlowStep(
      */
     val ref: String? = null,
     /**
-     * Where on the screen the step's picture was found, and where he pressed inside it, both in the
-     * screen's own pixels at teach time. They are what tells one event's shape from another's when
-     * the pictures have been reskinned: the geometry stays, the art does not.
+     * Where the step's picture was found, as a fraction of the frame it was cut from, and where he pressed
+     * inside it, in that frame's own pixels at teach time.
+     *
+     * The two are in different units and this doc used to say both were pixels, which is where a real defect came
+     * from: TouchPoint read the fraction as pixels, so every offset looked like it fell outside the box and every
+     * press went to the geometric centre. The fraction is what EventRecorder writes (proof centre over frame width)
+     * and what the runner compares against match.centerX / screen.width.
      */
     val matchX: Float = 0f,
     val matchY: Float = 0f,

@@ -64,15 +64,22 @@ object TouchPoint {
             return ((centreX + jx) * s) to ((centreY + jy) * s)
         }
 
-        // His own spot inside the box, in the capture's pixels: both stored values are in the screen's
-        // pixels at teach time, and the runner divides the press by the scale in the same way when it
-        // hands a failed step over. An offset that does not fit inside the box is not an offset.
+        // His own spot inside the box. pressX/pressY are capture pixels; matchX/matchY are fractions of the frame
+        // the picture was cut from, everywhere else in the app (EventRecorder writes proof centre over frame width,
+        // and the runner compares them against match.centerX / screen.width). Reading them here as pixels made every
+        // offset look like it did not fit the box, so every press went to the geometric centre - the exact behaviour
+        // this class exists to replace - except within one box width of the left and top edges, where the guard
+        // passed with a nonsense offset and shoved the aim up to a box width off centre.
+        //
+        // frameWidth is 0 only for steps taught before it was written, and those keep today's centre.
         var aimX = centreX
         var aimY = centreY
         if (step.pressX != 0f || step.pressY != 0f) {
-            val ox = step.pressX / s - step.matchX
-            val oy = step.pressY / s - step.matchY
-            if (kotlin.math.abs(ox) <= w && kotlin.math.abs(oy) <= h) {
+            val fw = step.frameWidth.toFloat()
+            val fh = step.frameHeight.toFloat()
+            val ox = if (fw > 0f) step.pressX / s - step.matchX * fw else Float.NaN
+            val oy = if (fh > 0f) step.pressY / s - step.matchY * fh else Float.NaN
+            if (!ox.isNaN() && !oy.isNaN() && kotlin.math.abs(ox) <= w && kotlin.math.abs(oy) <= h) {
                 aimX = centreX + ox
                 aimY = centreY + oy
             }
