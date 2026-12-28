@@ -449,6 +449,17 @@ class EventDetailPage(
             setTextColor(0xFF9AA0A6.toInt())
             setPadding(0, dp(2), 0, 0)
         })
+        // A step with a ref is the library's, not this row's: the same picture serves every row that
+        // carries it, and nothing on the row said so. The count is the library's own, kept by the store
+        // when it writes, so there is no second count here.
+        SharedStepLine.uses(step.ref, libraryUses(step.ref))?.let { line ->
+            body.addView(TextView(activity).apply {
+                text = line
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFF9AA0A6.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
         proofLine(note)?.let { proof ->
             body.addView(TextView(activity).apply {
                 text = proof
@@ -823,6 +834,14 @@ class EventDetailPage(
                 onChanged()
             }
         }
+
+    /** How many rows use this step's library entry, or 0 for a step that is this row's own. */
+    private fun libraryUses(ref: String?): Int {
+        if (ref.isNullOrBlank()) return 0
+        return runCatching {
+            com.fishbot.store.StepLibrary.get(activity, ref)?.uses ?: 0
+        }.getOrDefault(0)
+    }
 
     private fun subtitle(
         step: FlowStep,
