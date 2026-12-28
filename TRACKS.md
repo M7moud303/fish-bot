@@ -13,6 +13,7 @@ here, the row says which test would prove it.
 | Hub discovery sweep | One pass per empty run over the hub: counts the rows, keeps a picture of each row it cannot name, presses one tab band and nothing else, writes nothing to a taught row | green | 6f632b78 |
 | Step library version | A library written by a newer build is refused whole rather than half-read and written back | green | 97be200f |
 | Stop pointer split | The step a reason is about and the step the last run stopped at are two keys: `reviewAtStep`/`reviewOfSteps` are written with the reason, `lastStopStep`/`lastStopOfSteps` on every stop, and `stopStep`/`stopOfSteps` answer from the latest stop with a fallback to the review keys for rows written before the split | open | - |
+| Stop reasons | StopWhy holds only sentences the app can say: the four values nothing referenced (STEP_UNSURE, SWEPT_CLEAN, TOO_MANY_TAPS, POPUP_IN_THE_WAY) are gone, and the header says a value needs a caller | open | - |
 | Element slots | The element reading is no longer called on the hot path to be thrown away | green | 2bf0cac5 |
 | Release build | buildTypes.release runs R8 (minify + shrinkResources) with a rules file written from what the code actually does, signed with the machine key or the phone's debug key; CI builds and uploads it beside the debug apk | open | - |
 | Teach fold | A block played twice is no longer folded into a loop: the teach is kept whole and played whole, because the save writes no loopStart/loopEnd and the runner reads neither | green | 2e4eedc5 |

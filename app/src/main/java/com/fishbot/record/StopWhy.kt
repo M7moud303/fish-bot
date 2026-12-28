@@ -10,6 +10,12 @@ package com.fishbot.record
  * A [StopWhy] carries the two halves of a useful line: what went wrong, and what he does next. Both
  * are fixed text, so nothing internal can leak into it, and the split between an app-caused stop and
  * an event-caused one is a property of the value rather than a flag each call site has to remember.
+ *
+ * A value here is a sentence the app can actually say, so it needs a caller. Four of them had none -
+ * STEP_UNSURE, SWEPT_CLEAN, TOO_MANY_TAPS and POPUP_IN_THE_WAY - and each one read as coverage for a
+ * case that no longer ends that way: the marginal look holds the press instead of stopping, a sweep
+ * that runs out ends through the run's own finish, the press cap paces (PACED_OUT), and a popup is
+ * dismissed rather than named. They were deleted rather than left as sentences he can never see.
  */
 enum class StopWhy(
     /** What went wrong, said plainly. */
@@ -60,18 +66,6 @@ enum class StopWhy(
     STEP_NO_PICTURE("الخطوة دي ملهاش صورة", "علّم الخطوة دي تاني — مفيش صورة تتعرف بيها", true),
     STEP_NOT_MATCHED("الخطوة مش اتطابقت", "افتح الحدث وبدّل الخطوة دي", true),
     /**
-     * The screen holds something that looks like the step's control but not enough to press: a
-     * reskin, a tint, a panel over it. The run stops here on purpose - a tap on the wrong control
-     * teaches the wrong thing, which costs more than a stop.
-     */
-    STEP_UNSURE("الشاشة شبه الخطوة بس مش هي", "افتح الحدث وشوف الخطوة دي — بدّلها لو الشكل اتغير", true),
-    /**
-     * The repeat ran out of things to repeat: the sweep control is gone, which is the game saying
-     * there is nothing left. That is the loop finishing its job, not the event failing, so it does
-     * not blame the event - a clean twenty-sweep run must not put the mode under review.
-     */
-    SWEPT_CLEAN("مفيش حاجة تتكرر", "خلص اللي ورا بعضه — البوت وقف لوحده", false),
-    /**
      * The step's picture could not be opened: the file is gone, or unreadable.
      *
      * That is the phone, not the event. It used to blame the event, so a lost file benched a row whose path was fine
@@ -119,8 +113,6 @@ enum class StopWhy(
      * and it stops at a boundary rather than in the middle of a step, so no stage is left half-played.
      */
     RUN_BUDGET_DONE("وقت التشغيل خلص", "شغّله تاني لو لسه فاضل حاجة", false),
-    TOO_MANY_TAPS("عدد الدوسات في الدقيقة عدّى الحد", "سيب اللعبة تهدى لحظة وجرّب تاني", false),
-    POPUP_IN_THE_WAY("نافذة قافلة الشاشة", "اقفل النافذة بإيدك مرة واحدة", false),
     TICKETS("زرار ممنوع", "الزرار ده البوت مش بيدوسه — دوس بإيدك لو محتاجه", false),
     /**
      * The press was refused because the automatic run is switched off.
