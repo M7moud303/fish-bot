@@ -4311,8 +4311,25 @@ class HomeActivity : Activity(), PageHost {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        // Tapping the launcher icon while the app is still running brings this task forward on whatever
+        // page he left open - Android's own behaviour, and no code of ours restores anything on that path.
+        // From his side the app «مش بتفتح علي الرئيسية». A launcher intent lands on home; nothing else
+        // does, so rotating the screen and coming back from the game both keep his place.
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            landOnHome()
+        }
         handleStartIntent(intent)
         refresh()
+    }
+
+    /**
+     * The same two steps back takes, without the exit: close the page standing over home, else close the
+     * deck page. Back's own version ends by asking for a second press to leave, which is not what a
+     * launcher tap means.
+     */
+    private fun landOnHome() {
+        if (closeTopOverHome()) return
+        deck?.let { if (it.currentPage > 0 || it.progress > 0f) it.close() }
     }
 
 /**
