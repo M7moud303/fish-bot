@@ -7,6 +7,7 @@ import com.fishbot.ui.*
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Rect
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -55,6 +56,17 @@ object EventRecorder {
         val scale: Float = 1f,
         /** The same rectangle cut from the frames just before the press, newest first. */
         val before: List<Bitmap> = emptyList(),
+        /**
+         * The app's own bubble where it sat at the press, in the coordinates of [crop], or null when
+         * there was no bubble.
+         *
+         * The bubble is the stillest thing on the screen, so the anchor search would find it and keep
+         * it as the part of the picture that never moved - and a run moves the bubble out of the press
+         * before it looks, so a step whose picture holds it can never match. Read at the press because
+         * that is when the frame and the window are both in front of him; by stop the bubble may have
+         * been dragged somewhere else.
+         */
+        val bubble: Rect? = null,
         /** The stamp of the frame [crop] was cut from, so the proof can find that frame again. */
         val frameTs: Long = 0L,
         /**
@@ -186,6 +198,15 @@ object EventRecorder {
     private const val STABLE_MIN = 0.45f
     private const val CELL_DIFF = 42
     private const val MIN_ANCHOR_PX = 24
+
+    /**
+     * How far past the bubble's own rectangle the picture is cleared, in the crop's pixels.
+     *
+     * The window's edge is antialiased and the bubble casts a little shadow, so a clear exactly on the
+     * rectangle leaves a rim of its colour behind - which is still the bubble, and still the same
+     * everywhere on the screen.
+     */
+    private const val BUBBLE_EDGE_PX = 2
 
     /** The same press seen by two signals inside this window and this distance is one press. */
     private const val DEDUPE_MS = 250L
@@ -347,6 +368,7 @@ object EventRecorder {
         var frameW = 0
         var frameH = 0
         var screen = ""
+        var bubble: Rect? = null
         var scale = frameScale
         synchronized(frames) {
             val frame = frames.lastOrNull { it.first <= now }
@@ -358,6 +380,18 @@ object EventRecorder {
                         Bitmap.createBitmap(frame.second, box[0], box[1], box[2], box[3])
                     }.getOrNull()
                     if (crop != null) {
+                        // The bubble's window, in the crop's own pixels. AppOverlay publishes it in
+                        // screen pixels, the same space the press arrives in, and the frame is the
+                        // screen divided by the capture scale.
+                        val s = if (frame.third > 0f) frame.third else 1f
+                        bubble = AppOverlay.bubble?.let { b ->
+                            Rect(
+                                Math.round(b.left / s).toInt() - box[0] - BUBBLE_EDGE_PX,
+                                Math.round(b.top / s).toInt() - box[1] - BUBBLE_EDGE_PX,
+                                Math.round(b.right / s).toInt() - box[0] + BUBBLE_EDGE_PX,
+                                Math.round(b.bottom / s).toInt() - box[1] + BUBBLE_EDGE_PX
+                            )
+                        }
                         frameTs = frame.first
                         frameW = frame.second.width
                         frameH = frame.second.height
@@ -394,7 +428,7 @@ object EventRecorder {
             taps.add(
                 Tap(
                     now, x, y, crop, scale, before, frameTs,
-                    frameW = frameW, frameH = frameH, label = label, screen = screen
+                    frameW = frameW, frameH = frameH, label = label, screen = screen, bubble = bubble
                 )
             )
         }
@@ -516,7 +550,7 @@ object EventRecorder {
                 // The picture and the mask come from the frames that were in front of him when he
                 // pressed: they are kept on the press itself (see Tap), because by stop the ring
                 // holds the last second of the teach and nothing older.
-                val anchor = tap.crop?.let { crop -> anchorFor(crop, tap.before) }
+                val anchor = tap.crop?.let { crop -> anchorFor(crop, tap.before, tap.bubble) }
                 // Prove the crop on the frame it was cut from, before it is stored: the matcher that
                 // will look for it on a run is the one that looks for it here, so a step that cannot
                 // find itself now would never match later, and it is better to know at teach time
@@ -681,7 +715,7 @@ object EventRecorder {
      *
      * Returns the anchor picture and the share of the original crop that stayed still.
      */
-    private fun anchorFor(crop: Bitmap, before: List<Bitmap>): Anchor {
+    private fun anchorFor(crop: Bitmap, before: List<Bitmap>, bubble: Rect? = null): Anchor {
         val previous = before.firstOrNull { it.width == crop.width && it.height == crop.height }
         // Nothing to compare with: this is the first press of the session, so nothing was measured -
         // and a made-up 1f read on the page as «الصورة كلها تقريبًا», the most confident sentence there
@@ -700,12 +734,25 @@ object EventRecorder {
         val was = IntArray(previous.width * previous.height)
         previous.getPixels(was, 0, previous.width, 0, 0, previous.width, previous.height)
         var stableCells = 0
+        var countedCells = 0
         var minX = cells
         var minY = cells
         var maxX = -1
         var maxY = -1
         for (cy in 0 until cells) {
             for (cx in 0 until cells) {
+                // A cell of the bubble is not the step's, and it is the stillest thing on the screen:
+                // left in, it is what the anchor keeps, and the run moves the bubble away before it
+                // looks. Counted out of both sides of the share, so a picture that is half covered by
+                // the bubble is still judged on the part that is his.
+                if (bubble != null && TeachMask.overlaps(
+                        cx * cellW, cy * cellH,
+                        ((cx + 1) * cellW).coerceAtMost(crop.width),
+                        ((cy + 1) * cellH).coerceAtMost(crop.height),
+                        bubble.left, bubble.top, bubble.right, bubble.bottom
+                    )
+                ) continue
+                countedCells++
                 var changed = 0
                 var samples = 0
                 var y = cy * cellH
@@ -732,8 +779,10 @@ object EventRecorder {
                 }
             }
         }
-        val fraction = stableCells.toFloat() / (cells * cells)
-        if (maxX < minX || maxY < minY) return Anchor(crop, 0f, maskFor(crop, before, null))
+        // -1 is the app's word for "nothing was measured", and a picture that is entirely the bubble
+        // has nothing of his in it to measure.
+        val fraction = if (countedCells > 0) stableCells.toFloat() / countedCells else -1f
+        if (maxX < minX || maxY < minY) return Anchor(crop, 0f, maskFor(crop, before, null, bubble))
         val boxLeft = (minX * cellW).coerceIn(0, crop.width - 1)
         val boxTop = (minY * cellH).coerceIn(0, crop.height - 1)
         val boxRight = (((maxX + 1) * cellW).coerceAtMost(crop.width))
@@ -742,12 +791,12 @@ object EventRecorder {
         val boxH = boxBottom - boxTop
         // A box too small to recognise is worse than the whole crop, so it is not used.
         if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) {
-            return Anchor(crop, fraction, maskFor(crop, before, null))
+            return Anchor(crop, fraction, maskFor(crop, before, null, bubble))
         }
         val box = intArrayOf(boxLeft, boxTop, boxW, boxH)
         val picture = runCatching { Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH) }
-            .getOrNull() ?: return Anchor(crop, fraction, maskFor(crop, before, null))
-        return Anchor(picture, fraction, maskFor(crop, before, box))
+            .getOrNull() ?: return Anchor(crop, fraction, maskFor(crop, before, null, bubble))
+        return Anchor(picture, fraction, maskFor(crop, before, box, bubble))
     }
 
     /**
@@ -763,7 +812,7 @@ object EventRecorder {
      * No mask is stored when there is no earlier frame, when the picture is too small to hold one,
      * or when too little of it stayed still for the mask to mean anything.
      */
-    private fun maskFor(crop: Bitmap, before: List<Bitmap>, box: IntArray?): Bitmap? {
+    private fun maskFor(crop: Bitmap, before: List<Bitmap>, box: IntArray?, bubble: Rect? = null): Bitmap? {
         val left = box?.get(0) ?: 0
         val top = box?.get(1) ?: 0
         val w = box?.get(2) ?: crop.width
@@ -779,6 +828,14 @@ object EventRecorder {
             frames.add(px)
         }
         val keep = TeachMask.keep(frames, w, h)
+        // The bubble is cleared whatever the frames said about it, in the picture's own coordinates.
+        if (bubble != null) {
+            TeachMask.ignore(
+                keep, w, h,
+                bubble.left - left, bubble.top - top,
+                bubble.right - left, bubble.bottom - top
+            )
+        }
         if (TeachMask.keptShare(keep) < TeachMask.MIN_KEPT) return null
         return TeachMask.bitmap(keep, w, h)
     }

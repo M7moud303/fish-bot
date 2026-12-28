@@ -45,6 +45,44 @@ object TeachMask {
         return out
     }
 
+    /**
+     * True when two rectangles overlap. Touching edges do not count: a cell beside the bubble is not
+     * the bubble.
+     */
+    fun overlaps(
+        aLeft: Int, aTop: Int, aRight: Int, aBottom: Int,
+        bLeft: Int, bTop: Int, bRight: Int, bBottom: Int
+    ): Boolean = aLeft < bRight && bLeft < aRight && aTop < bBottom && bTop < aBottom
+
+    /**
+     * Clears every pixel of [keep] inside a rectangle, which is in the picture's own pixels and clamped
+     * to it. Returns the same array.
+     *
+     * A region that belongs to another window is not part of the step's picture, whatever the frames
+     * say about it. The bubble is the stillest thing on the screen, so "it did not move" is exactly
+     * what makes it useless as evidence: the run moves it out of the press before it looks, and a
+     * picture that still holds it can never match.
+     */
+    fun ignore(
+        keep: BooleanArray,
+        w: Int,
+        h: Int,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int
+    ): BooleanArray {
+        if (w <= 0 || h <= 0 || keep.size != w * h) return keep
+        val l = left.coerceIn(0, w)
+        val r = right.coerceIn(0, w)
+        val t = top.coerceIn(0, h)
+        val b = bottom.coerceIn(0, h)
+        for (y in t until b) {
+            for (x in l until r) keep[y * w + x] = false
+        }
+        return keep
+    }
+
     /** The share of the picture the mask keeps, 0..1. */
     fun keptShare(keep: BooleanArray): Float =
         if (keep.isEmpty()) 0f else keep.count { it }.toFloat() / keep.size
