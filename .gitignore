@@ -27,7 +27,8 @@ captures/
 # password "android" - and CI needs it. The release key stays out.
 !debug.keystore.b64
 
-# The release key is committed on purpose: losing it costs an uninstall and every row he taught. The two patterns
-# above ignore every keystore by default; this is the one exception, and it is the only one.
-!app/keystore/fishbot-release.jks
-!app/keystore/keystore.properties
+# The release key was committed on purpose for one afternoon, to stop a build losing it again. That was wrong for a
+# repository that turned out to be public: the key and its password were downloadable by anyone. The exceptions are
+# gone and app/keystore/ is ignored like every other keystore - the key belongs on the build machine or in the
+# environment, never in the tree. See README.md.
+app/keystore/
