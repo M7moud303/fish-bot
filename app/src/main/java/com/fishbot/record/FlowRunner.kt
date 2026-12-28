@@ -591,8 +591,23 @@ class FlowRunner(
     private fun stepLabel(event: FlowEvent, index: Int = stepIndex): String =
         "خطوة ${StopWhy.stepNumber(index)} من ${event.steps.size}"
 
-    private fun budgetOf(step: FlowStep): Long =
-        if (step.waitMs > 0L) step.waitMs else step.timeoutMs
+    /**
+     * How long this visit waits: the wait the step earned, inside the window the writer obeys.
+     *
+     * A learned wait used to outrank the timeout he set by hand - the learned number was checked
+     * first and never clamped - so a step whose timeout he set to eight seconds still waited the
+     * twenty-two the app had learned, and the row showed him «وقت الخطوة 22.0 ثانية (اتعلم)» beside a
+     * number he had just set to 8. WaitBudget learns inside [taught, 1.5 x taught], so the use site
+     * holds itself to the same window: a number the app would refuse to write is not a number it may
+     * act on.
+     */
+    // internal, not private, so the clamp is asserted on its own rather than through a run.
+    internal fun budgetOf(step: FlowStep): Long =
+        if (step.waitMs > 0L) {
+            step.waitMs.coerceIn(step.timeoutMs, (step.timeoutMs * 3L) / 2L)
+        } else {
+            step.timeoutMs
+        }
 
     /** How long the run waits for the game to come back before it gives up on it. */
     private val suspendLimitMs = 180_000L
