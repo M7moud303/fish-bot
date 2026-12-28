@@ -30,7 +30,28 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
     private fun dp(v: Int): Int = (v * density).toInt()
 
     private lateinit var reads: LinearLayout
+    private lateinit var diagLine: TextView
     private lateinit var readsEmpty: TextView
+
+    /** One tick a second while the page is on screen: both logs are live, and neither is a file read. */
+    private val tick = object : Runnable {
+        override fun run() {
+            if (!isAttachedToWindow) return
+            runCatching { refresh() }
+            postDelayed(this, 1000L)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        runCatching { refresh() }
+        postDelayed(tick, 1000L)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(tick)
+        super.onDetachedFromWindow()
+    }
 
     init {
         // Fully transparent, not black: the page stands on home and only the glass over it may
@@ -106,6 +127,15 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
             }
         }
         column.addView(heading)
+        // What the recorder counted this session, in the numbers it already keeps - the same counters
+        // its log line is built from, so the page and the file cannot disagree. He asked to see the
+        // recording log in the app, not in a file.
+        diagLine = TextView(context).apply {
+            setTextColor(0xCCFFFFFF.toInt())
+            textSize = 13f
+            setPadding(dp(6), 0, dp(6), dp(10))
+        }
+        column.addView(diagLine)
         // What is wrong, in the words the rest of the app uses, at the top of the page he opens to ask
         // what the bot can see. A teach that records nothing is almost always one of these two, and
         // this page used to list reads without ever saying that there were none to have.
@@ -146,10 +176,15 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
         addView(column)
     }
 
+    /** The last ledger lines drawn, so a tick that finds the same lines does not rebuild 40 rows. */
+    private var shownLines: List<String> = emptyList()
+
     private fun buildReads() {
         val lines = runCatching {
             com.fishbot.record.RunLedger.read(context, 40)
         }.getOrElse { emptyList() }
+        if (lines == shownLines && reads.childCount > 0) return
+        shownLines = lines
         reads.removeAllViews()
         for (line in lines.asReversed()) {
             reads.addView(readRow(line))
@@ -233,6 +268,24 @@ class BotViewPage(context: Context, private val onBack: (() -> Unit)? = null) : 
     /** Publish the newest frame, or the empty state when the capture has not produced one. */
     fun refresh() {
         buildReads()
+        showDiag()
+    }
+
+    /**
+     * The recording counters, and why the last press was refused - the same facts RecordDiag writes
+     * into its log line, read here instead of copied.
+     */
+    private fun showDiag() {
+        if (!::diagLine.isInitialized) return
+        val d = com.fishbot.capture.RecordDiag
+        val line = buildString {
+            append("التسجيل: لمسات ").append(d.touchStarts)
+            append(" · ضغطات ").append(d.clicks)
+            append(" · فريمات ").append(d.frames)
+            append(" · خطوات مسجّلة ").append(d.diffsAccepted)
+            if (d.lastRefusal.isNotBlank()) append("\nآخر رفض: ").append(d.lastRefusal)
+        }
+        if (diagLine.text?.toString() != line) diagLine.text = line
     }
 
 
