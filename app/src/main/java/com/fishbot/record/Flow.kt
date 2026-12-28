@@ -435,4 +435,8 @@ fun FlowStep.withSharedPicture(shared: FlowStep): FlowStep = copy(
     // The mask belongs to the picture it was taught on, so it goes with it: the row's mask over the
     // library's picture would blank out pixels that have nothing to do with each other.
     mask = if (shared.image != null) shared.mask else mask
+    // frameWidth and frameHeight stay the row's, and that is a trap rather than a decision: Step has
+    // no field for either, so a picture borrowed from an entry taught at another capture width would
+    // be searched at this row's scale. Nothing writes a shared entry from another width today, so it
+    // is not live - but the first person who fixes a shared entry on another phone meets it here.
 )
