@@ -2826,7 +2826,22 @@ class FlowRunner(
                         actionTimes.removeFirst()
                     }
                     if (actionTimes.size >= maxActionsPerMinute) {
-                        abort(StopWhy.TOO_MANY_TAPS)
+                        // Pace, do not die. The cap is a rate limit, and a rate limit that kills the work
+                        // instead of throttling it is a bug in the limiter: a declared repeat may press
+                        // twelve times in about five seconds, so two sweeps left six presses for
+                        // everything else and three could not finish at all - the run ended at the 31st
+                        // press saying the game needed to calm down when the game had done nothing.
+                        //
+                        // The number and its teeth stay; the run waits for the oldest press to leave the
+                        // window and presses when there is room. Only if that wait would outlast the
+                        // step's own deadline does it stop, and then it says pacing was the reason.
+                        val freeAt = actionTimes.first() + 60_000L
+                        val deadline = if (stepStartedAt > 0L) stepStartedAt + step.timeoutMs else 0L
+                        if (deadline > 0L && freeAt > deadline) {
+                            abort(StopWhy.PACED_OUT)
+                            return
+                        }
+                        status = "${event.name} • بستنى مكان في الحد (${actionTimes.size}/$maxActionsPerMinute)"
                         return
                     }
                     // Did the last touch change anything? Judged on where the screen changed, not

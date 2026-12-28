@@ -105,6 +105,14 @@ enum class StopWhy(
      */
     AUTOPILOT_OFF("التشغيل التلقائي مقفول", "شغّل المفتاح لو عايز البوت يدوس لوحده", false),
     /**
+     * The app waited for its own rate limit and the step's deadline ran out first.
+     *
+     * Not the game misbehaving: the app holds itself to thirty presses a minute, and a step that needs
+     * more than the room left in the window waits for it. Saying «اللعبة محتاجة تهدى» here would blame
+     * the game for the app's own limiter.
+     */
+    PACED_OUT("البوت بيهدي نفسه — الحد ٣٠ دوسة في الدقيقة", "جرّب تاني بعد شوية أو قسّم الخطوات", false),
+    /**
      * A picture he marked as a purchase confirm was under the press.
      *
      * The guard already refused, and refusing is right; what was wrong is the sentence. Every refusal
