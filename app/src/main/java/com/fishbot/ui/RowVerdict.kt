@@ -236,8 +236,16 @@ object RowVerdict {
      * A run that never got that far has none, and a zero there would read as "every step needed a
      * second go" - the same rule as «مش مقيسة» on the fragile count.
      */
-    private fun firstOf(lastRun: EventStore.LastRun): String =
-        if (lastRun.first <= 0) "مش مقيس" else lastRun.first.toString()
+    private fun firstOf(lastRun: EventStore.LastRun): String = firstOf(lastRun.first)
+
+    /**
+     * The same rule for a bare count, so the two cards that show it cannot drift.
+     *
+     * EventDetailPage's run line printed «0 منهم من أول محاولة» for a run that died on its first step,
+     * while this card printed «مش مقيس» for the same field on the same screen: a zero there reads as
+     * "every step needed a second go", which is a claim about steps the run never attempted.
+     */
+    fun firstOf(first: Int): String = if (first <= 0) "مش مقيس" else first.toString()
 
     /** How far the run got, or null when there is no total to divide by. */
     private fun fraction(done: Int, of: Int): Float? {

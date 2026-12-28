@@ -899,7 +899,9 @@ class EventDetailPage(
             "، منهم " + String.format(Locale.US, "%d:%02d", awaySeconds / 60, awaySeconds % 60) +
                 " بره اللعبة"
         } else ""
-        return "$done/$of خطوة في $took$away · $first منهم من أول محاولة"
+        // The shared rule, not a copy: a run that never got that far has no first-try count, and a zero
+        // printed there would say every step needed a second attempt about a run that attempted one.
+        return "$done/$of خطوة في $took$away · ${RowVerdict.firstOf(first)} منهم من أول محاولة"
     }
 
     private fun stamp(at: Long): String {
