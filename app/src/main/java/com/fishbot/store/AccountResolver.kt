@@ -188,6 +188,26 @@ object AccountResolver {
         Regex("^[a-z0-9_.\\-]{3,32}$").matches(text) && text.any { it.isDigit() }
 
     /**
+     * Whether any account has an identity crop to match against, so a caller knows whether the frame
+     * is needed at all.
+     *
+     * The caller takes a full-resolution copy of the screen to hand to [observeFrame] - two and a
+     * half megabytes on his phone, up to two and a half times a second, on the accessibility thread -
+     * and when no account has a taught crop that copy is thrown away immediately: the loop below
+     * skips every account and the answer is null. This is the question that has to be asked first,
+     * because the copy is the expensive half and it happens before anything here can refuse.
+     */
+    fun needsFrame(context: Context): Boolean {
+        val count = runCatching { AccountStore.count(context) }.getOrDefault(0)
+        for (n in 1..count) {
+            if (runCatching { AccountStore.identityFromScreen(context, "acc$n") }.getOrDefault(false)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
      * The crop fallback: when the tree offers no text at all, each account's taught identity crop
      * is matched against the frame, only in the area where it was taught. A close call between two
      * accounts is not a win: it is uncertain.

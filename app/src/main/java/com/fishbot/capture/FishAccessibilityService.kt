@@ -360,6 +360,9 @@ class FishAccessibilityService : AccessibilityService() {
             sayNoTextOnce()
             return
         }
+        // Before the copy, not after: a full-resolution copy of the screen is two and a half
+        // megabytes, and with no taught identity crop the account read throws it away immediately.
+        if (!AccountResolver.needsFrame(this)) return
         val frame = EventRecorder.latestFrame() ?: return
         try {
             val signature = accountScreenSignature(emptyList(), ScreenDiff.signature(frame)) ?: return
