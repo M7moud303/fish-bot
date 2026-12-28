@@ -300,11 +300,18 @@ object EventStore {
                 // a note an earlier blamed stop had left on the row. The card would then say the old
                 // reason was written at the time of the newer, blameless stop.
                 json.put("reviewedAt", System.currentTimeMillis())
+                // The step the reason is about travels with the reason. It used to be written on
+                // every stop, so a blameless stop later in the day moved the pointer away from the
+                // stop the reason describes: the card then said "stopped at step 5" beside a reason
+                // that was written at step 3.
+                if (step > 0) json.put("reviewAtStep", step)
+                if (steps > 0) json.put("reviewOfSteps", steps)
             }
-            // Where it stopped is written on every stop, blamed or not: that is what he needs to
-            // repair it, and it is the one fact the flag must not decide.
-            if (step > 0) json.put("reviewAtStep", step)
-            if (steps > 0) json.put("reviewOfSteps", steps)
+            // The latest stop's own pointer, written on every stop, blamed or not: which step the run
+            // stopped at is what he needs in order to repair it, and that is true of a stop the app
+            // caused. It is a different fact from the reason's step, so it is a different key.
+            if (step > 0) json.put("lastStopStep", step)
+            if (steps > 0) json.put("lastStopOfSteps", steps)
             // Written through the same lock as the stats, so it can never race a teach landing on
             // the row and put an old list of steps back over it.
             if (lastRun != null) json.put("lastRun", dated(context, lastRun).toJson())
@@ -327,11 +334,17 @@ object EventStore {
      * a lost picture file is the phone's, and he still needs to know which step to repair.
      */
     fun stopStep(context: Context, eventId: String): Int =
-        read(context, eventId)?.optInt("reviewAtStep", 0) ?: 0
+        read(context, eventId)?.let { json ->
+            // lastStopStep is every stop; reviewAtStep is where the note's reason was written, and a
+            // row from before this split has only that one.
+            json.optInt("lastStopStep", json.optInt("reviewAtStep", 0))
+        } ?: 0
 
     /** How many steps the event had when it stopped, or 0. */
     fun stopOfSteps(context: Context, eventId: String): Int =
-        read(context, eventId)?.optInt("reviewOfSteps", 0) ?: 0
+        read(context, eventId)?.let { json ->
+            json.optInt("lastStopOfSteps", json.optInt("reviewOfSteps", 0))
+        } ?: 0
 
     /** Why an event is محل نظر, or "" when it is not. Read by the day report. */
     fun reviewReason(context: Context, eventId: String): String =
