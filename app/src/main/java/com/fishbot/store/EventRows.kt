@@ -119,7 +119,8 @@ data class EventRow(
      *
      * The same proof a catalogue mode has had all along, on the row he taught himself: without it every row farm
      * could only end with «اللعبة مش رجعت», which is the app saying it does not know why the game stopped. With
-     * it, a row ends with «المحاولات خلصت» when the game said so, and with the other ending when it did not.
+     * it, the entry picture going off the screen ends the row as «مفيش صورة الدخول» - the app naming what it saw
+     * rather than guessing why. «المحاولات خلصت» is no longer one of the endings it can claim.
      */
     val drainedFrame: String? = null,
     /**

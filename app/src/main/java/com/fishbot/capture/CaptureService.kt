@@ -2262,7 +2262,7 @@ internal fun farmRuleFor(isRow: Boolean, rule: RunsRule?): RunsRule? = rule
 /**
  * The picture that says the game is out of attempts: the row's own, or the catalogue mode's.
  *
- * A row could never end a farm as «المحاولات خلصت», because the used-up picture only ever lived on a catalogue
+ * A row could never end a farm with the used-up ending, because the used-up picture only ever lived on a catalogue
  * mode - so every row farm ended with «اللعبة مش رجعت», which is the app admitting it does not know why the game
  * stopped. A row now carries its own, and the row's wins: it was taught for that row, on that row's screen.
  */
