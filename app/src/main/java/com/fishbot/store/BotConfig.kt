@@ -53,19 +53,54 @@ data class BotConfig(
  */
 object BotConfigLoader {
 
-    /** Applies the requested slower default once, while preserving later in-app choices. */
+    /**
+     * Merges the values this build ships into the config on the phone, once per start.
+     *
+     * The file is a snapshot taken the first time he changed anything, and from then on it was read
+     * instead of the asset - so a number this build corrected, and every key it added, never reached
+     * a phone that had been edited once. [ConfigMerge] is the rule: his own choices stay, everything
+     * he never touched follows the build, and a key the file lacks is added.
+     *
+     * Writes only when the merge actually changed something, so a start with nothing to do does not
+     * touch the file - and every writer in this file already drops the cache, which this does too.
+     */
     fun ensureCurrentConfig(context: Context): Boolean = try {
         val file = File(context.filesDir, "config.json")
-        val source = if (file.isFile) file.readText() else readAsset(context, "config.json") ?: "{}"
-        val json = JSONObject(source)
-        val schemaVersion = json.optInt("_schemaVersion", 0)
-        val userEdited = json.optJSONObject("_userEdited") ?: JSONObject()
-        json.put("_schemaVersion", 2)
-        file.writeJsonAtomic(json.toString(2))
+        val assetText = readAsset(context, "config.json")
+        val fileText = if (file.isFile) file.readText() else null
+        val current = fileText?.let { runCatching { JSONObject(it) }.getOrNull() }
+        // A file that will not parse is not merged into: it is the only copy of what he set, and
+        // read() already says so and leaves it alone.
+        if (fileText != null && current == null) return false
+        val before = current?.let(::toMap) ?: emptyMap()
+        val asset = assetText?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val edited = current?.optJSONObject("_userEdited")
+            ?.let { block -> block.keys().asSequence().filter { block.optBoolean(it, false) }.toSet() }
+            ?: emptySet()
+        val merged = LinkedHashMap<String, Any?>(
+            if (asset == null) before
+            else ConfigMerge.merge(asset.let(::toMap), before, edited)
+        )
+        merged["_schemaVersion"] = 2
+        if (current != null && merged == before) return true
+        file.writeJsonAtomic(fromMap(merged).toString(2))
         invalidate()
         true
     } catch (_: Throwable) {
         false
+    }
+
+    /** The JSON as a plain map, so the merge rule can be read and tested without a JSON library. */
+    private fun toMap(o: JSONObject): Map<String, Any?> {
+        val out = LinkedHashMap<String, Any?>()
+        for (key in o.keys()) out[key] = o.opt(key)
+        return out
+    }
+
+    private fun fromMap(m: Map<String, Any?>): JSONObject {
+        val out = JSONObject()
+        for ((key, value) in m) out.put(key, value ?: JSONObject.NULL)
+        return out
     }
 
     /** The last config read, and what the file looked like when it was read. */

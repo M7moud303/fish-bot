@@ -56,6 +56,10 @@ class FishApp : Application() {
             one.writeText(line)
             getExternalFilesDir(null)?.let { java.io.File(it, "boot.txt").writeText(line) }
         }
+        // The shipped config merged into his, before anything reads a setting: his own choices stay,
+        // and every number this build corrected reaches a phone that had been edited once. Nothing to
+        // do on a start where nothing changed, and it never throws into the start.
+        runCatching { com.fishbot.store.BotConfigLoader.ensureCurrentConfig(this) }
         // What class of device this is actually running on, in the same log the capture service
         // writes. Every estimate about memory in this app - and every number in the ledger - has been
         // judged against a device nobody has measured: memoryClass is the heap this app is actually
