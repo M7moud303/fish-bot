@@ -783,6 +783,10 @@ class FlowRunner(
         visitHit = false
         visitFirstTry = false
         visitWritten = false
+        // Per visit, not per run: the step-versus-frame fraction is the number that settles ScreenDiff's 0.25
+        // tolerance, and one line per step per visit is the cadence that produces a distribution without flooding
+        // the ledger. Per frame would be thousands of lines a run.
+        signatureLogged = false
     }
 
     /**
@@ -1823,7 +1827,7 @@ class FlowRunner(
      * it" as a press that landed, and settling a cancelled press on the next frame is the change that follows this
      * plumbing. Kept volatile because it is written from the service's callback thread and read on the frame thread.
      */
-    /** The signature line is written once per run: the first failure answers what it exists to answer. */
+    /** The signature line is written once per visit: the first failure of a visit answers what it exists for. */
     private var signatureLogged = false
 
     /** The phone's answer about the last gesture. Its own holder so it can be tested without a runner. */
@@ -3264,8 +3268,8 @@ class FlowRunner(
             // every failure is currently denied. Whether it can carry a decision is a question about
             // his game's signature stability, and this is the line that answers it on his phone.
             if (signatureLogged) {
-                // Once per run. The line answers one question - is this game's signature stable enough for the
-                // comparison to mean anything - and the first failure answers it as well as the fifth.
+                // Once per visit. The line answers one question - is this game's signature stable enough for the
+                // comparison to mean anything - and the first failure of a visit answers it as well as the fifth.
             } else if (step.screen.isNotBlank()) {
                 signatureLogged = true
                 runCatching {
