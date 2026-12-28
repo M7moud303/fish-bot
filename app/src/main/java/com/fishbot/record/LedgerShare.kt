@@ -180,6 +180,25 @@ object LedgerShare {
             "runs begun " + began + " · ended " + ended + " · cut off " + killed +
                 (if (unaccounted > 0) " · unaccounted " + unaccounted else "")
         )
+        // When the newest cut-off run actually died, and when it began.
+        //
+        // A killed seam carries three moments and they are not the same one: `began=` is the run's
+        // start, `last=` is the newest thing it wrote before it died, and `at=` is the launch that
+        // noticed. Without this line the report could only count cut-off runs, and the two fields
+        // written for exactly this question had no reader at all - a field nobody reads is the same
+        // shape as a value written on one side and never read on the other.
+        val cutOff = todayLines.filter { it.contains("run=killed ") }
+        if (cutOff.isNotEmpty()) {
+            val newest = cutOff.maxByOrNull { field(it, "t")?.toLongOrNull() ?: 0L }
+            val beganAt = newest?.let { field(it, "began")?.toLongOrNull() } ?: 0L
+            val diedAt = newest?.let { field(it, "last")?.toLongOrNull() } ?: 0L
+            val noticedAt = newest?.let { field(it, "at")?.toLongOrNull() } ?: 0L
+            head.appendLine(
+                "cut off — newest began " + (if (beganAt > 0L) beganAt.toString() else "unknown") +
+                    " · last activity " + (if (diedAt > 0L) diedAt.toString() else "unknown") +
+                    " · noticed " + (if (noticedAt > 0L) noticedAt.toString() else "unknown")
+            )
+        }
         // The press count, read back. The runner writes one event=done line per event with presses= on
         // it precisely so this file can answer «did that event actually do anything» without opening
         // log.txt: a line that ended with no press is not a success, and a day of them is a day of the

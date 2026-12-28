@@ -743,9 +743,15 @@ class CaptureService : Service() {
         // rather than the service.
         val killed = LastRun.reconcile(this, System.currentTimeMillis())
         if (killed != null) {
+            // Two moments, and the line carries both now. `at=` is this launch - the death was
+            // noticed here - and `last=` is the newest thing the run wrote before it died. Both used
+            // to be killed.endedAt, so the line named the last activity twice and the launch was not
+            // in it at all. `began=` is there for the same reason: how long a cut-off run lasted is
+            // the one thing the ledger could not say about it, and the report now reads it.
             RunLedger.boundary(
-                this, killed.endedAt, killed.id, RunLedger.BOUNDARY_KILLED,
-                killed.eventName, killed.stepId, killed.where(), last = killed.endedAt
+                this, killed.detectedAt, killed.id, RunLedger.BOUNDARY_KILLED,
+                killed.eventName, killed.stepId, killed.where(),
+                began = killed.startedAt, last = killed.endedAt
             )
             // On the event's own slot, and not as a failure: a run the process did not outlive is not the
             // event failing, and counting it would put a good row under review after three phone calls.

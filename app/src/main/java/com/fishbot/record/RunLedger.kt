@@ -321,6 +321,14 @@ object RunLedger {
          */
         build: String = "",
         /**
+         * When the run began, for a seam that closes a run nobody ended.
+         *
+         * A killed run writes no begin of its own into this seam, and its length is the first thing
+         * anyone asks about a run that was cut off. Written only when the caller has it, so a line
+         * keeps its shape otherwise.
+         */
+        began: Long = 0L,
+        /**
          * The last moment the app heard from the run, for a seam that closes a run nobody ended.
          *
          * The kill is written when the app comes back, and `at=` is that launch. This is the run's own
@@ -330,6 +338,7 @@ object RunLedger {
         last: Long = 0L
     ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
         (if (build.isBlank()) "" else " build=${clean(build)}") +
+        (if (began <= 0L) "" else " began=$began") +
         (if (last <= 0L) "" else " last=$last") +
         " event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
@@ -343,8 +352,12 @@ object RunLedger {
         step: String,
         note: String,
         acct: String = "",
+        began: Long = 0L,
         last: Long = 0L
-    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), last))
+    ): Boolean = append(
+        context,
+        boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), began, last)
+    )
 
     /**
      * The build this app is, as one token: the version name and the version code, `1.9.20(275)`.
@@ -536,13 +549,6 @@ object RunLedger {
         append(context, endLine(at, why, acct))
 
     /**
-     * The newest run that began and never ended, or null when the last thing in the ledger is an
-     * end (or there is nothing to read).
-     *
-     * Read backwards and stop at the first marker of either kind: attempts between the two are
-     * skipped, so a run's own attempts can never be mistaken for its ending.
-     */
-    /**
      * When the newest line in the ledger was written, or null when there is nothing to read.
      *
      * Every line carries t=, so the last one is the last moment the app heard from whatever was
@@ -552,6 +558,13 @@ object RunLedger {
     fun lastLineTime(context: Context): Long? =
         read(context, 1).firstOrNull()?.let { field(it, "t")?.toLongOrNull() }
 
+    /**
+     * The newest run that began and never ended, or null when the last thing in the ledger is an
+     * end (or there is nothing to read).
+     *
+     * Read backwards and stop at the first marker of either kind: attempts between the two are
+     * skipped, so a run's own attempts can never be mistaken for its ending.
+     */
     fun unfinished(context: Context): RunStart? {
         for (line in read(context, OPEN_SCAN).asReversed()) {
             // The kind is no longer the first field: t= is, so the whole line is looked at.
