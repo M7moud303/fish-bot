@@ -24,14 +24,18 @@ import android.graphics.Bitmap
 private const val MIN_CHANGED_FRACTION = 0.002f
 private const val MAX_CHANGED_FRACTION = 0.30f
 
+/** The sample grid the comparison walks: 24 by 48 cells, three by three pixels inside every cell. */
+private const val COLS = 24
+private const val ROWS = 48
+private const val SAMPLES_PER_CELL = 9
+
 object ScreenDiff {
 
     data class Result(val x: Int, val y: Int, val changed: Int, val cells: Int, val note: String) {
         val ok: Boolean get() = note.isEmpty()
     }
 
-    private const val COLS = 24
-    private const val ROWS = 48
+
     private const val MAX_BOX_FRACTION = 0.45f
 
     /**
@@ -362,8 +366,6 @@ object ScreenDiff {
         return worst
     }
 
-    /** Three by three pixels inside every cell, the same grid the comparison walks. */
-    private const val SAMPLES_PER_CELL = 9
 
     /**
      * Did anything change inside one rectangle, in the frame's own pixels?
@@ -455,4 +457,108 @@ enum class PressOutcome {
 
     /** Nothing changed at all. The ladder owns this one: a slow screen, not a wrong press. */
     NOTHING
+}
+
+/**
+ * A red dot on a hub row or a tab: the one signal this game gives reliably, with no digits, no text
+ * and no template to reskin.
+ *
+ * The numbers are measured off his own frames at 2400 by 1080, not guessed: the dot is a 25 by 25
+ * disc, mean RGB (225, 52, 45), centred about 15 pixels inside the column's left edge at the row's
+ * vertical centre. On the dotted row «التعدين عن الكنوز» a 35 by 35 box there held 471 red pixels;
+ * the four rows without a dot held none. So a dot is counted in a box at the entry's leading edge,
+ * and the count has to land between [MIN_DOTS] and [MAX_DOTS] - a handful of red pixels is art, and
+ * a box that is nearly all red is something else entirely.
+ *
+ * Everything scales with the frame: at a 1080-wide capture the disc is about 11 pixels across, and a
+ * device of another density or a game update that letterboxes differently moves every number here.
+ * The box and the count are therefore derived from the frame's own width against [REF_WIDTH], never
+ * hard-coded to the size his phone happens to capture at.
+ *
+ * What a dot means is the caller's business, and it is narrow: a dotted hub row is "new or unclaimed,
+ * look here first" and a dotted tab is "this tab has something". It never means "press this". And a
+ * dot is only ever read on a rect the column gave: the same disc sits on a chest button in the
+ * treasure mini-game, so a dot found anywhere else on the frame says nothing about a row.
+ */
+object RedDot {
+
+    /** The frame width every number here was measured at. */
+    const val REF_WIDTH = 1080
+
+    /** The box the count is taken in, at [REF_WIDTH]. */
+    const val BOX = 35
+
+    /** How far the dot's centre sits inside the column's left edge, at [REF_WIDTH]. */
+    const val INSET = 15
+
+    /** A dot's own pixels: saturated red, as measured. */
+    const val RED_MIN = 170
+    const val OTHER_MAX = 90
+
+    /** The count that makes a box a dot, at [REF_WIDTH]: 471 was measured on the dotted row. */
+    const val MIN_DOTS = 300
+    const val MAX_DOTS = 700
+
+    /** The box's side in the pixels of a frame this wide, never smaller than a few pixels. */
+    fun boxSide(width: Int): Int {
+        val scale = scaleOf(width)
+        return (BOX * scale).toInt().coerceAtLeast(4)
+    }
+
+    /** How many red pixels a box has to hold to be a dot in a frame this wide. */
+    fun countRange(width: Int): IntRange {
+        val scale = scaleOf(width)
+        val min = (MIN_DOTS * scale * scale).toInt().coerceAtLeast(1)
+        val max = (MAX_DOTS * scale * scale).toInt().coerceAtLeast(min)
+        return min..max
+    }
+
+    private fun scaleOf(width: Int): Double =
+        if (width <= 0) 1.0 else width.toDouble() / REF_WIDTH
+
+    /** True when the entry's rect holds a dot, read from the frame the column was found on. */
+    fun present(bitmap: Bitmap, x0: Int, y0: Int, x1: Int, y1: Int): Boolean {
+        val left = minOf(x0, x1)
+        val right = maxOf(x0, x1)
+        val top = minOf(y0, y1)
+        val bottom = maxOf(y0, y1)
+        if (right <= left || bottom <= top) return false
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width <= 0 || height <= 0) return false
+        val side = boxSide(width)
+        val scale = scaleOf(width)
+        // The dot's centre, not the box's corner: the box is centred on the point 15 px inside the
+        // column's left edge, at the row's vertical centre. His own crops show why it is the centre and
+        // not the rect's text: in the 35 by 35 box taken at the column's edge the disc sits toward the
+        // box's left, so a box centred on the text would have the dot behind it, not in it.
+        val centreX = left + (INSET * scale).toInt()
+        val centreY = (top + bottom) / 2
+        val boxX = (centreX - side / 2).coerceIn(0, (width - side).coerceAtLeast(0))
+        val boxY = (centreY - side / 2).coerceIn(0, (height - side).coerceAtLeast(0))
+        val pixels = IntArray(side * side)
+        return try {
+            bitmap.getPixels(pixels, 0, side, boxX, boxY, side, side)
+            countRange(width).contains(dotsIn(pixels))
+        } catch (e: Throwable) {
+            // A frame that cannot be read is not a frame with no dot: it is nothing known, and a
+            // caller that hears "no dot" would act on a reading nobody took.
+            false
+        }
+    }
+
+    /** How many of these pixels are a dot's own red. Pure, so the count can be tested without a screen. */
+    fun dotsIn(pixels: IntArray): Int {
+        var n = 0
+        for (p in pixels) if (isDot(p)) n++
+        return n
+    }
+
+    /** One pixel of a dot: saturated red, as measured off his frames. */
+    fun isDot(pixel: Int): Boolean {
+        val r = pixel shr 16 and 0xFF
+        val g = pixel shr 8 and 0xFF
+        val b = pixel and 0xFF
+        return r > RED_MIN && g < OTHER_MAX && b < OTHER_MAX
+    }
 }

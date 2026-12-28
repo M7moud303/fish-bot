@@ -19,6 +19,57 @@ import java.io.FileOutputStream
  * Rows come and go with the season. A row that is gone is not an error: it is simply not on the
  * screen today, and it says so. Nothing here invents a row, and nothing is renamed by guesswork.
  */
+/**
+ * One rectangle of the screen, in the pixels of the capture it was measured at.
+ *
+ * Pixels of one capture size, never fractions: the numbers come from frames, and a rect converted
+ * back and forth between fractions and pixels loses the edges it was measured on.
+ */
+data class HubRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val width: Int get() = (right - left).coerceAtLeast(0)
+    val height: Int get() = (bottom - top).coerceAtLeast(0)
+}
+
+/**
+ * Where one entry sits in a hub window, as the game track measured it on his frames.
+ *
+ * [column] is the window's own list, measured once; [rect] is this entry's row inside it, with its
+ * left already in the column's gutter, which is where the dot sits. [dot] is whether one was there
+ * when the entry was taught.
+ *
+ * [width] is what keeps the rest honest: every rect here is in pixels of one capture size, and the
+ * app does not promise that size forever - the matcher works at 180 wide, the panel shows a crop, and
+ * a different density or a game update that letterboxes differently moves every number. Stored with
+ * its width the reader scales; stored without it, a rect taught on his phone silently points at the
+ * wrong place on another and the failure reads as the row having moved.
+ *
+ * Two facts worth keeping with it. The banner is found by colour inside the entry's own rect, never by
+ * the label, because a dark-text scan skips the selected row and reports a gap where a row exists.
+ * And [dot] only means anything on a rect [column] produced: the same disc sits on a chest button in
+ * the treasure mini-game, so a dot anywhere else says nothing about a row.
+ *
+ * The rect is a viewport, not content: it is only valid at the scroll position it was taught at. And
+ * it excludes a partial row at the bottom of a scrolled column, because a half-drawn row's rect is
+ * not where that entry sits when it is fully drawn.
+ */
+data class HubBlock(
+    /** The window's own words. */
+    val title: String,
+    /** Which tab of the hub it is. */
+    val tab: String,
+    /** The row's own words. */
+    val entry: String,
+    /** The column's own rect, once per window. */
+    val column: HubRect,
+    /** This entry's rect inside the column, left already in the gutter. */
+    val rect: HubRect,
+    /** Whether a dot was there when the entry was taught. */
+    val dot: Boolean,
+    /** The frame width every rect above was measured at. */
+    val width: Int,
+    val taughtAt: Long
+)
+
 data class EventRow(
     val id: String,
     val name: String,
@@ -88,7 +139,13 @@ data class EventRow(
      * existed has no date at all, and the card prints the note undated instead of printing 1970.
      * Same three states as a step's stability - not measured, measured, and the value itself.
      */
-    val reviewedAt: Long = NOT_KNOWN
+    val reviewedAt: Long = NOT_KNOWN,
+    /**
+     * Where this row sits in its hub window, when the game track taught one, or null on every row
+     * without it - which is every row taught before this existed. A row without it parses and
+     * behaves exactly as it did.
+     */
+    val hub: HubBlock? = null
 ) {
     companion object {
         /** No date is known: a row that never stopped, or one written before the date was kept. */
@@ -1603,6 +1660,85 @@ object EventRows {
     @Volatile
     internal var rowBuildHook: ((File) -> Unit)? = null
 
+    /**
+     * The hub block on a row, or null when there is none.
+     *
+     * Null is the whole answer for a row without one, and it is also the answer for a block that is
+     * missing its width or a rect: half a block is a rect with no scale, and a rect used at the wrong
+     * size points at another entry. A block that cannot be used is not a block.
+     *
+     * Public because the parse is the thing worth proving - a stored block read back whole, and a
+     * row without one read as null - and that can be tested without a file.
+     */
+    fun hub(o: JSONObject?): HubBlock? {
+        if (o == null) return null
+        val width = o.optInt("width", 0)
+        if (width <= 0) return null
+        val column = rect(o.optJSONObject("column")) ?: return null
+        val entry = rect(o.optJSONObject("rect")) ?: return null
+        if (entry.width <= 0 || entry.height <= 0 || column.width <= 0) return null
+        return HubBlock(
+            title = o.optString("title", ""),
+            tab = o.optString("tab", ""),
+            entry = o.optString("entry", ""),
+            column = column,
+            rect = entry,
+            dot = o.optBoolean("dot", false),
+            width = width,
+            taughtAt = o.optLong("taughtAt", 0L)
+        )
+    }
+
+    /** One rect, or null when any of its four numbers is missing. */
+    fun rect(o: JSONObject?): HubRect? {
+        if (o == null) return null
+        if (!o.has("left") || !o.has("top") || !o.has("right") || !o.has("bottom")) return null
+        return HubRect(
+            left = o.optInt("left"),
+            top = o.optInt("top"),
+            right = o.optInt("right"),
+            bottom = o.optInt("bottom")
+        )
+    }
+
+    /** The block as it is stored: every rect in the pixels of the width it was measured at. */
+    private fun HubBlock.toJson(): JSONObject = JSONObject()
+        .put("title", title)
+        .put("tab", tab)
+        .put("entry", entry)
+        .put("column", column.toJson())
+        .put("rect", rect.toJson())
+        .put("dot", dot)
+        .put("width", width)
+        .put("taughtAt", taughtAt)
+
+    private fun HubRect.toJson(): JSONObject = JSONObject()
+        .put("left", left)
+        .put("top", top)
+        .put("right", right)
+        .put("bottom", bottom)
+
+    /** Stores where this row sits in its hub window. Safe to call twice: the last one wins. */
+    fun setHub(
+        context: Context,
+        rowId: String,
+        block: HubBlock,
+        accountId: String = AccountStore.active(context)
+    ): Boolean = change(context, rowId, accountId, create = false) { doc ->
+        doc.put("hub", block.toJson())
+        doc.put("updatedAt", System.currentTimeMillis())
+    }
+
+    /** Drops the block. A row with none behaves exactly as it did before there was one. */
+    fun clearHub(
+        context: Context,
+        rowId: String,
+        accountId: String = AccountStore.active(context)
+    ): Boolean = change(context, rowId, accountId, create = false) { doc ->
+        doc.remove("hub")
+        doc.put("updatedAt", System.currentTimeMillis())
+    }
+
     /** The row a parsed file describes, built apart so a fault while building is caught per row. */
     private fun row(json: JSONObject, context: Context, id: String): EventRow {
         // The last run, if the event's file has one. A row that never ran has none, and a run that
@@ -1628,6 +1764,7 @@ object EventRows {
             drainedFrame = json.optString("drainedFrame").takeIf { it.isNotBlank() },
             // The same clamps a mode's block goes through, so a hand edit cannot make a row farm for a night.
             runs = ModeCatalogue.runsRule(json.optJSONObject("runs")),
+            hub = hub(json.optJSONObject("hub")),
             // Two sources for one field, in this order: the stats the store writes on every run,
             // then the LastRun object when there is one. Nothing constructs LastRun yet, so reading
             // it alone made "never ran" the permanent state of every row he owns - the stats time is

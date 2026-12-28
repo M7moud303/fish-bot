@@ -277,6 +277,17 @@ class FlowRunner(
     private var stepRetries = 0
     /** One sentence per run when monitor mode is why nothing is being pressed. */
     private var monitorSaid = false
+
+    /**
+     * This event's run is a rehearsal: a repaired picture is proved before anything is pressed with it.
+     *
+     * Read from the row's own flag when the run starts. A rehearsal walks the steps exactly as a monitor does - nothing
+     * leaves the app - because a re-cut crop can be the control, a highlight, or background that happened to sit at
+     * the taught box, and the doctrine here is that no tap lands where a taught picture did not match. Its verdict is
+     * written when the event ends: a clean pass confirms the repair, anything else keeps the flag and says what stopped
+     * it, with the numbers, so the next reader has something to judge rather than a word.
+     */
+    private var rehearsal = false
     private var awaitingSelection = false
 
     /**
@@ -1253,6 +1264,18 @@ class FlowRunner(
                 context, event.id, reason, stepIndex + 1, event.steps.size,
                 counts = blamesTheEvent
             )
+            // A rehearsal that stops is information, not silence. The flag stays set - a verdict that was never
+            // reached is not a verdict - but the row now says which of the two it is: waiting to be rehearsed, or
+            // rehearsed and stopped at a step. Without this line he cannot tell "the repair was never watched" from
+            // "it was watched and it failed at step 3", and those call for different work.
+            if (rehearsal) {
+                val total = event.steps.size
+                val reached = (stepIndex + 1).coerceAtMost(total)
+                runCatching {
+                    EventStore.markReview(context, event.id, "rehearsal stopped at $reached/$total: $reason")
+                }
+                log("المراجعة: ${event.name} وقفت عند خطوة $reached من $total — $reason")
+            }
         }
         stopNow(reason)
     }
@@ -1737,6 +1760,9 @@ class FlowRunner(
         phase = Phase.PLAY
         coverWanted = true
         status = "${ev.name} • بداية"
+        // A repaired row rehearses once: this is the only reader of the flag the repair paths write.
+        rehearsal = runCatching { EventStore.verifyNext(context, ev.id) }.getOrDefault(false)
+        if (rehearsal) log("مراجعة: ${ev.name} هيمشي من غير دوس لحد ما التصليح يتأكد")
         // An event the day says is unfinished resumes where it stopped; anything else starts at zero. The
         // picture is still the arbiter - if that step is not on the screen, nothing is pressed - so a resume is
         // exactly as safe as a play.
@@ -1755,7 +1781,8 @@ class FlowRunner(
         // Written before the success branch decides anything: a line that ended with no press is the one
         // case a later reader has to be able to count, and the count is only in this run's memory.
         RunLedger.eventDone(
-            context, System.currentTimeMillis(), event.id, presses, done = !monitorOnly && presses > 0
+            context, System.currentTimeMillis(), event.id, presses,
+            done = !monitorOnly && !rehearsal && presses > 0
         )
         // The step that ended the event is the one path that never passes through advanceStep - the
         // FINISHED action, and the last step of a direct run - so without this the final step of every
@@ -1763,11 +1790,17 @@ class FlowRunner(
         // when advanceStep already wrote this visit.
         step()?.let { ending -> saveRecord(event, ending) }
         resetVisit()
-        if (monitorOnly) {
+        // The verdict on a rehearsal, written before the branches below decide what the run counted for: a rehearsal
+        // never counts as a success, because nothing was pressed, but it is the only thing that can confirm a repair.
+        settleVerify(event, clean = credit && skippedSteps == 0 && (rehearsal || presses > 0))
+        if (monitorOnly || rehearsal) {
             // A monitor run touches nothing, so it records nothing: no done-today, no success and
             // no failure streak change. It used to do all three, so a dry run left the bot
             // believing the day was finished and every event healthy, having pressed nothing.
-            log("مراقبة: خلص ${event.name} — ولا حاجة اتسجلت")
+            log(
+                if (rehearsal) "مراجعة: خلص ${event.name} — ولا حاجة اتسجلت"
+                else "مراقبة: خلص ${event.name} — ولا حاجة اتسجلت"
+            )
         } else if (presses == 0) {
             // A run that pressed nothing is not a success, whatever the reason. A recovered teach
             // whose steps have no pictures reaches here having tapped nothing, and calling that a
@@ -1803,6 +1836,8 @@ class FlowRunner(
             PlayBudget.addEvent(context)
             log("خلص ${event.name} ✅")
         }
+        // The rehearsal was this event's alone: the next event decides for itself.
+        rehearsal = false
         if (directEvent != null) {
             // A direct run ends here, cleanly: nothing else is queued and nothing else may run.
             finished = true
@@ -1821,6 +1856,28 @@ class FlowRunner(
         lastProgressAt = lastNowMs
         val index = stepIndex
         onPosition?.invoke(ev.id, ev.name, index, ev.steps.size, ev.steps.getOrNull(index)?.id.orEmpty())
+    }
+
+    /**
+     * The one verdict a rehearsal produces.
+     *
+     * A clean pass - every step matched, nothing skipped, nothing left the app - confirms the repair and clears the
+     * row's flag. Anything else keeps it: a pass that stopped proved nothing about the steps it never reached, and the
+     * row goes back to him with the numbers that justify the ask instead of the word "drift". Both outcomes are logged
+     * on the row's own name, so the next report can say which repairs were confirmed and which were not.
+     */
+    private fun settleVerify(event: FlowEvent, clean: Boolean) {
+        if (!rehearsal) return
+        if (clean) {
+            runCatching { EventStore.clearVerify(context, event.id) }
+            log("المراجعة خلصت: ${event.name} — كل الخطوات اتطابقت، التصليح اتأكد")
+            return
+        }
+        val total = event.steps.size
+        val reached = (stepIndex + 1).coerceAtMost(total)
+        val reason = "rehearsal stopped at $reached/$total, skipped=$skippedSteps"
+        runCatching { EventStore.markReview(context, event.id, reason) }
+        log("المراجعة: ${event.name} ما اتأكدش — $reason")
     }
 
     private fun advanceStep() {
@@ -1849,7 +1906,7 @@ class FlowRunner(
             // interruption after this line is exactly the case the next run has to pick up from.
             state.markInProgress(event.id, stepIndex)
             notePosition()
-        } else if (event.mustFinish && event.steps.lastOrNull()?.action == StepAction.TAP && !monitorOnly) {
+        } else if (event.mustFinish && event.steps.lastOrNull()?.action == StepAction.TAP && !monitorOnly && !rehearsal) {
             // A stage is not over because its last button was pressed: it is over when the game
             // leaves that screen. Ending the event on the press marked a stage finished while the
             // game still held it, and the game refuses the next entry until it is let go.
@@ -2480,17 +2537,20 @@ class FlowRunner(
                 }
                 StepAction.FINISHED -> finishEvent(event)
                 StepAction.TAP -> {
-                    if (monitorOnly) {
+                    if (monitorOnly || rehearsal) {
                         // Monitor mode: this line is the only thing that happens. No touch leaves.
                         // Said out loud once per run: the silent version is what left him watching
                         // a run that matched, logged and moved nothing, with no sentence anywhere.
-                        if (!monitorSaid) {
+                        if (monitorOnly && !monitorSaid) {
                             monitorSaid = true
                             com.fishbot.ui.Say.show(
                                 context, "مراقبة فقط شغالة — مش هيدوس"
                             )
                         }
-                        log("مراقبة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})")
+                        log(
+                            if (rehearsal) "مراجعة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})"
+                            else "مراقبة: كان هيدوس ${step.id} عند (${x.toInt()}, ${y.toInt()})"
+                        )
                         if (!repeats(step)) advanceStep()
                         return
                     }
