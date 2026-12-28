@@ -1335,7 +1335,7 @@ class HomeActivity : Activity(), PageHost {
      * system back fell through to the exit prompt with the page still up. One list, both readers, and
      * a page added here is a page back knows about.
      */
-    private val OVER_HOME_TAGS = listOf(GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG)
+    private val OVER_HOME_TAGS = listOf(GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG, TREE_TAG)
 
     private var browsePage: BrowsePage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
@@ -1863,6 +1863,25 @@ class HomeActivity : Activity(), PageHost {
         else -> null
     }
 
+    /** The read page standing on the door right now, if it is open. */
+    private fun browsePageOnDoor(): com.fishbot.ui.BrowsePage? {
+        val decor = window?.decorView as? android.view.ViewGroup ?: return null
+        for (i in decor.childCount - 1 downTo 0) {
+            val tag = decor.getChildAt(i).tag as? String ?: continue
+            if (tag !in OVER_HOME_TAGS) continue
+            findBrowsePage(decor.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
+    /** The read page anywhere under [v]: it stands inside a BackdropHost, not as the door's child. */
+    private fun findBrowsePage(v: android.view.View): com.fishbot.ui.BrowsePage? = when (v) {
+        is com.fishbot.ui.BrowsePage -> v
+        is android.view.ViewGroup -> (0 until v.childCount)
+            .firstNotNullOfOrNull { findBrowsePage(v.getChildAt(it)) }
+        else -> null
+    }
+
     /**
      * The gallery page anywhere under [v], not only as a direct child.
      *
@@ -1909,6 +1928,9 @@ class HomeActivity : Activity(), PageHost {
         if (tag == EVENTS_LIST_TAG) hideSystemBars(false)
         if (tag == EVENT_DETAIL_TAG) detailRowId = null
         findGalleryPage(door)?.detach()
+        // Same reason as the gallery: a page that is only removed leaves its back callback on the
+        // dispatcher, and the most recently registered one shadows home's own.
+        findBrowsePage(door)?.detach()
         host.removeView(door)
     }
 
@@ -2049,11 +2071,26 @@ class HomeActivity : Activity(), PageHost {
     /** «الأحداث والأوضاع»: the tree, as its own window over home. */
     fun openTreePage() {
         if (isFinishing) return
-        startActivity(
-            android.content.Intent(this, BrowseActivity::class.java).putExtra(
-                BrowseActivity.EXTRA_LEVEL, BrowsePage.LEVEL_TREE
-            )
-        )
+        // The same door as the events list and the gallery: home stays behind it, the shell's glass is
+        // the surface, and the way out is the shell's - not an activity finishing onto a photograph of
+        // the screen it opened from. The page is the same BrowsePage; only its host changes.
+        openOverHome(TREE_TAG, title = "ما يراه البوت", glassLayer = true, band = true, foot = false) {
+            com.fishbot.ui.BrowsePage(
+                DoorPageHost(this, TREE_TAG),
+                android.content.Intent().putExtra(BrowseActivity.EXTRA_LEVEL, BrowsePage.LEVEL_TREE)
+            ).also { page ->
+                // The shell brings the glass, the field behind it and the way back: the page brings
+                // only its own content, so it does not paint a surface over the door's.
+                page.ownSurface = false
+                browsePage = page
+                page.attach()
+            }
+        }
+    }
+
+    /** Closes a page standing on the door, for the page itself: it leaves the way the shell leaves. */
+    fun closePageOverHome(tag: String) {
+        closeOverHome(tag)
     }
 
         /**
@@ -4089,9 +4126,14 @@ class HomeActivity : Activity(), PageHost {
 
     private fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        when (val top = deck?.pageOnTop()) {
+        val top = deck?.pageOnTop()
+        when (top) {
             is BrowsePage -> top.onResult(requestCode, resultCode, data)
         }
+        // The read page is not in the deck any more: it stands on the door, and its own result route
+        // has to follow it there or a level it opens comes back to nothing. Only one of the two ever
+        // gets the result - a page in the deck is not the page on the door.
+        if (top !is BrowsePage) browsePageOnDoor()?.onResult(requestCode, resultCode, data)
         if (requestCode != REQUEST_PROJECTION) return
         if (pendingBadgeStart) {
             // The consent answer can arrive twice; the running check is what keeps one session.
@@ -4243,6 +4285,9 @@ class HomeActivity : Activity(), PageHost {
 
     companion object {
         const val EVENT_DETAIL_TAG = "event_detail"
+
+        /** «ما يراه البوت», standing on the door like the events list and the gallery. */
+        const val TREE_TAG = "tree_page"
 
         /** Render-harness only: opens the events list with its first row expanded. */
         @JvmField

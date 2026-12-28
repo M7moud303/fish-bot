@@ -83,6 +83,18 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * deck knows which page sits underneath, so the surface is told about it here.
      */
     var blurSource: android.view.View? = null
+
+    /**
+     * Whether this page brings its own surface, its own field and its own way back.
+     *
+     * True in a window of its own, where the page is the whole screen. False on the door over home,
+     * where the shell already provides all three: the glass is the door's surface, home is what stands
+     * behind it, and the shell's button is the way back. A page that brought its own would paint its
+     * no-capture field over the door's glass - standing on its own surface instead of on home, which is
+     * the whole point of opening it on the door - and hang a second chevron in the same corner as the
+     * shell's.
+     */
+    var ownSurface: Boolean = true
         set(value) {
             field = value
             surface?.source = value
@@ -158,7 +170,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // No page transition: the deck is the transition.
         // The field and its glows go on after the page is set: the glows are a view inside the page
         // container, and a page that installs them before it sets its own content lands on top of them.
-        AppBackdrop.install(host.activity)
+        // On the door this would replace home's own content background with the app field, and the
+        // page would be standing on the field rather than on home.
+        if (ownSurface) AppBackdrop.install(host.activity)
         // No fog at the top when the window wears the band: the band is the top edge now, and two
         // darknesses over the same pixels read as a black bar.
         // One fog per edge: the window already adds the 88dp foot band, so the extra edge fog here
@@ -166,15 +180,20 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         EdgeToEdge.setup(host.activity, scroll, topBand = bandTitle == null, bottomBand = false)
         Surface.applyTo(context, root)
         // The page's own surface: a real blur of the page behind it, under everything else.
-        val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
-        this.surface = surface
         contentScroll = scroll
-        addView(surface, 0, LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-        ))
-        surface.post { surface.refresh(host.activity) }
-        scroll.viewTreeObserver.addOnScrollChangedListener { surface.refresh(host.activity) }
-        installBackCircle(scroll)
+        // The page's own surface, only where the page is the whole screen. On the door the shell's
+        // glass is already under everything, and a second one here would cover it.
+        if (ownSurface) {
+            val surface = com.fishbot.ui.BlurPageSurface(context).apply { source = blurSource }
+            this.surface = surface
+            addView(surface, 0, LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+            surface.post { surface.refresh(host.activity) }
+            scroll.viewTreeObserver.addOnScrollChangedListener { surface.refresh(host.activity) }
+            // And its own way back: the door hangs one on the same corner.
+            installBackCircle(scroll)
+        }
         // No horizontal swipe: a window is pulled down, and the pull lives on the window
         // (SheetDrag), not on the page. This detector was never fed by anything anyway.
         render()
