@@ -695,6 +695,9 @@ class CaptureService : Service() {
     @Volatile
     private var cutRunChecked = false
 
+    /** The run [noteACutRun] found open in the ledger, for the one line that closes it. */
+    private var cutRun: RunLedger.RunStart? = null
+
     /**
      * Says that the last run never ended, once, at the first start after it.
      *
@@ -702,15 +705,23 @@ class CaptureService : Service() {
      * reboot, accessibility taken away. Nothing throws in any of those, so without this the last thing the record
      * says about that run is that it began - and the page reads the run before it as the last one.
      */
+    /**
+     * The run the last process did not outlive, found before anything else runs - and not written yet.
+     *
+     * It used to write the marker here, and the boundary 34 lines below wrote a second one for the
+     * same run: the report counted a single kill as two, and `unaccounted` could go negative. The
+     * line is written once, after the record is reconciled, where both halves of it are in hand.
+     */
     private fun noteACutRun() {
         if (cutRunChecked) return
         cutRunChecked = true
         val cut = try {
-            RunLedger.closeCutRun(this, System.currentTimeMillis())
+            RunLedger.closeCutRun(this, System.currentTimeMillis(), write = false)
         } catch (e: Throwable) {
             null
         } ?: return
-        log("التشغيل اللي قبله اتقطع من غير سطر نهاية (${cut.event}) — كتبت إنه اتقطع")
+        cutRun = cut
+        log("التشغيل اللي قبله اتقطع من غير سطر نهاية (${cut.event})")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -762,6 +773,12 @@ class CaptureService : Service() {
             }
             LiveStatus.onLastRun(LastRun.line(killed))
             log("تشغيل سابق مات: ${LastRun.line(killed)}")
+        } else {
+            // No record to reconcile, but the ledger still held a begin: this is the only line that
+            // will ever say the run was cut, so it is written here, once.
+            cutRun?.let { cut ->
+                RunLedger.killed(this, System.currentTimeMillis(), cut.at, cut.event)
+            }
         }
         if (SafetyGuard.safeMode(this) || abnormal >= 2) {
             val why = if (abnormal >= 2) {
@@ -1867,7 +1884,12 @@ class CaptureService : Service() {
         val loop = Farm(title, play, rule, entryPicture, usedUp, entry?.pathEvent)
         // The ceiling and the hour survive a restart: they are what bounds a loop that spends his
         // attempts, and a number that resets whenever the OS kills the app bounds nothing.
-        val now = SystemClock.elapsedRealtime()
+        // Wall clock, not elapsedRealtime: the book is kept per calendar day and its hour is compared
+        // against a number that has to survive a reboot. elapsedRealtime is time since boot, so the
+        // day key rolled over every 24 hours of uptime and a reboot made a live hour read as spent -
+        // which is how a mode stopped running for the rest of the day with «لفة النهارده خلصت».
+        // Everything in-memory in this loop (settleUntil, the deadline) stays on elapsedRealtime.
+        val now = System.currentTimeMillis()
         val book = FarmBook.resume(FarmBook.read(this, play.id, now), now, rule.ceiling, rule.budgetMs)
         if (book.runs >= rule.ceiling) {
             log("farm: $title — لفة النهارده خلصت (${book.runs}/${rule.ceiling})")
@@ -1901,7 +1923,7 @@ class CaptureService : Service() {
         FarmBook.write(
             this, loop.play.id,
             FarmBook.Stored(loop.runsDone, loop.startedAt),
-            SystemClock.elapsedRealtime()
+            System.currentTimeMillis()
         )
         // The loop owns the next runner; leaving this one in place would feed a finished runner for
         // ever and no round would ever start.
@@ -1954,7 +1976,8 @@ class CaptureService : Service() {
             stillOffered = stillOffered,
             usedUpSeen = usedUpSeen,
             purchaseSeen = purchaseSeen,
-            elapsedMs = SystemClock.elapsedRealtime() - loop.startedAt,
+            // The hour's own clock: startedAt is wall clock now, so the difference has to be too.
+            elapsedMs = System.currentTimeMillis() - loop.startedAt,
             timedOut = deadlinePassed
         )
         when (verdict) {

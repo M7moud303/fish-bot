@@ -40,7 +40,14 @@ object FarmBook {
 
     private const val PREFS = "farm_book"
 
-    private fun key(modeId: String, now: Long): String {
+    /**
+     * The day the book is kept for, as a calendar date.
+     *
+     * [now] has to be wall clock. The caller passed `SystemClock.elapsedRealtime()` - time since boot -
+     * so this was never a calendar day: it rolled over every 24 hours of uptime, shifted by the
+     * timezone, and a reboot sent it backwards to a key that could already hold the day's ceiling.
+     */
+    internal fun key(modeId: String, now: Long): String {
         val day = try {
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
         } catch (e: Throwable) {

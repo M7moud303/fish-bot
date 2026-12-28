@@ -2,6 +2,7 @@ package com.fishbot
 
 import com.fishbot.record.FarmBook
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 
 /**
@@ -30,6 +31,47 @@ class FarmBookTest {
             "an hour that already ran out comes back spent, not as a new one",
             FarmBook.Stored(30, now - 180 * minute),
             FarmBook.resume(FarmBook.Stored(5, now - 180 * minute), now, ceiling = 30, budgetMs = 60 * minute)
+        )
+    }
+
+    /**
+     * The day key is a calendar day, and it was not one before: the caller passed
+     * SystemClock.elapsedRealtime(), so the key was 1970-01-01 plus uptime and rolled over every 24
+     * hours of uptime instead of at midnight.
+     */
+    @Test
+    fun theDayKeyIsTheCalendarDay() {
+        val noon = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 12)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val hour = 60 * minute
+        assertEquals(
+            "two moments on the same calendar day are the same day",
+            FarmBook.key("mode-1", noon),
+            FarmBook.key("mode-1", noon + 11 * hour)
+        )
+        assertNotEquals(
+            "a day later is another day",
+            FarmBook.key("mode-1", noon),
+            FarmBook.key("mode-1", noon + 24 * hour)
+        )
+    }
+
+    /**
+     * The reboot case: an hour stored before the phone was off comes back spent for that day, and it
+     * is the wall clock that says so. With elapsedRealtime the fresh boot's small number was compared
+     * against a pre-reboot start and the hour read as finished, so the mode never ran again.
+     */
+    @Test
+    fun anHourStoredBeforeARebootIsSpentNotRestarted() {
+        val start = 1_767_225_600_000L
+        val afterReboot = start + 3 * 60 * minute
+        assertEquals(
+            FarmBook.Stored(30, start),
+            FarmBook.resume(FarmBook.Stored(5, start), afterReboot, ceiling = 30, budgetMs = 60 * minute)
         )
     }
 

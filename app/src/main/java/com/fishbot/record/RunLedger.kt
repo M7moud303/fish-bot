@@ -556,7 +556,13 @@ object RunLedger {
      * when it happened.
      */
     fun lastLineTime(context: Context): Long? =
-        read(context, 1).firstOrNull()?.let { field(it, "t")?.toLongOrNull() }
+        read(context, OPEN_SCAN)
+            // The death notice is the app hearing the run is gone, not the run writing anything. It
+            // is written first on the next launch, so without this filter the newest line is the
+            // launch itself: a run killed at 22:40 and reopened at 09:00 was dated 09:00, and the gap
+            // the sentence exists to say was the one thing it could not say.
+            .firstOrNull { !it.contains("run=killed ") }
+            ?.let { field(it, "t")?.toLongOrNull() }
 
     /**
      * The newest run that began and never ended, or null when the last thing in the ledger is an
@@ -594,14 +600,26 @@ object RunLedger {
      * Only a recent one is closed. A ledger kept for days holds runs from builds before the end marker existed,
      * and closing one of those tonight would write a lie about a night it did not happen in.
      */
-    fun closeCutRun(context: Context, now: Long, maxAgeMs: Long = CUT_RUN_MAX_AGE_MS): RunStart? {
+    fun closeCutRun(
+        context: Context,
+        now: Long,
+        maxAgeMs: Long = CUT_RUN_MAX_AGE_MS,
+        /**
+         * Whether this call writes the marker itself.
+         *
+         * False when the caller will write the run's one cut line a moment later, with the fields it
+         * has and this one does not. Two writers for one run is how a single kill read as two in the
+         * report, and how `unaccounted` could go negative.
+         */
+        write: Boolean = true
+    ): RunStart? {
         val open = unfinished(context) ?: return null
         val age = now - open.at
         // Only a run younger than a day is this build's. A ledger kept for days holds runs from before
         // the end marker existed, and closing one of those would write a lie about a night it did not
         // happen in - so an older one is left open on purpose.
         if (age < 0L || age > maxAgeMs) return null
-        killed(context, now, open.at, open.event)
+        if (write) killed(context, now, open.at, open.event)
         return open
     }
 

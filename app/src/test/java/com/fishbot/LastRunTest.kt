@@ -2,6 +2,7 @@ package com.fishbot
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.fishbot.record.RunLedger
 import com.fishbot.store.LastRun
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -95,6 +96,38 @@ class LastRunTest {
         assertEquals("and it kept the step it died on", 2, killed.step)
         assertNull("nothing is open any more", LastRun.open(context))
         assertNull("and a second start finds nothing to close", LastRun.reconcile(context, 61_000L))
+    }
+
+    /**
+     * The death notice is not the run's last activity.
+     *
+     * The service writes `run=killed` before anything else on the next launch, so the newest ledger
+     * line at the moment the record is reconciled is that notice - and the run was dated by it. A run
+     * killed at 22:40 and reopened at 09:00 read «آخر نشاط 09:00»: the run appeared to have played all
+     * night, and the gap between death and launch, which the sentence exists to say, was the one thing
+     * it could not say.
+     */
+    @Test
+    fun aDeathNoticeIsNotTheRunsLastActivity() {
+        begin()
+        RunLedger.file(context).delete()
+        RunLedger.begin(context, 1_000L, "rowpath:arena", loop = 0)
+        RunLedger.append(context, "t=61000 run=attempt event=x step=s0")
+        RunLedger.killed(context, 7_201_000L, 1_000L, "rowpath:arena")
+        var spins = 0
+        while (RunLedger.pending() > 0 && spins++ < 200) Thread.sleep(5)
+
+        val killed = LastRun.reconcile(context, now = 7_201_000L)
+        assertTrue("there was an open record to close", killed != null)
+        assertEquals(
+            "the death notice was read as the run's last activity",
+            61_000L,
+            killed!!.endedAt
+        )
+        assertEquals("the launch that noticed the death is not in the record", 7_201_000L, killed.detectedAt)
+        val line = LastRun.line(killed)
+        assertTrue("the sentence lost the last activity: $line", line.contains("آخر نشاط"))
+        assertTrue("the sentence lost the gap between death and launch: $line", line.contains("اتعرف عليه"))
     }
 
     @Test
