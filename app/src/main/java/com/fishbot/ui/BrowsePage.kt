@@ -83,6 +83,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * deck knows which page sits underneath, so the surface is told about it here.
      */
     var blurSource: android.view.View? = null
+        set(value) {
+            field = value
+            surface?.source = value
+            surface?.post { surface?.refresh(host.activity) }
+        }
 
     /**
      * Whether this page brings its own surface, its own field and its own way back.
@@ -95,11 +100,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * shell's.
      */
     var ownSurface: Boolean = true
-        set(value) {
-            field = value
-            surface?.source = value
-            surface?.post { surface?.refresh(host.activity) }
-        }
+
     private var surface: com.fishbot.ui.BlurPageSurface? = null
     private var contentScroll: android.view.View? = null
 
