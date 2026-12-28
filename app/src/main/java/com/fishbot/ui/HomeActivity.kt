@@ -3924,7 +3924,21 @@ class HomeActivity : Activity(), PageHost {
 
     /** Creates the row with the name he chose and takes him straight into teaching it. */
     private fun startRow(name: String) {
-        val id = "row-" + System.currentTimeMillis() / 1000
+        // A name that already belongs to a row opens that row instead of making a second one. Two
+        // rows with one name are two rows the run cannot tell apart, because it finds a row by
+        // matching its name on screen.
+        val existing = runCatching { EventRows.list(this) }.getOrElse { emptyList() }
+            .firstOrNull { RowNames.same(it.name, name) }
+        if (existing != null) {
+            Say.refuse(this, "فيه صف بالاسم ده بالفعل — فتحته بدل ما أعمل واحد جديد")
+            build()
+            refresh()
+            teachRow(existing)
+            return
+        }
+        // Milliseconds, not seconds: the id was cut to whole seconds and two rows made in the same
+        // second shared one, so the second teach wrote over the first row.
+        val id = "row-" + System.currentTimeMillis()
         EventRows.rename(this, id, name)
         build()
         refresh()

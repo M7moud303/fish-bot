@@ -965,10 +965,23 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 toast("الاسم فاضي — مش هعمل صف من غير اسم")
                 false
             } else {
-                val id = "row-" + System.currentTimeMillis() / 1000
-                EventRows.rename(context, id, name, accountId)
-                openRow(accountId, id)
-                true
+                // A name that already belongs to a row opens that row: two rows with one name are
+                // two rows the run cannot tell apart, because it finds a row by matching its name
+                // on screen.
+                val existing = runCatching { EventRows.list(context, accountId) }
+                    .getOrElse { emptyList() }
+                    .firstOrNull { RowNames.same(it.name, name) }
+                if (existing != null) {
+                    toast("فيه صف بالاسم ده بالفعل — فتحته بدل ما أعمل واحد جديد")
+                    openRow(accountId, existing.id)
+                    true
+                } else {
+                    // Milliseconds, not seconds: two rows made in the same second shared one id.
+                    val id = "row-" + System.currentTimeMillis()
+                    EventRows.rename(context, id, name, accountId)
+                    openRow(accountId, id)
+                    true
+                }
             }
         }
     }
