@@ -1047,7 +1047,16 @@ class CaptureService : Service() {
         BubbleControl.startForSession(this)
         AutoRecord.start(this)
         status = "بدأ… استنى ثانية"
-        return START_NOT_STICKY
+        // STICKY on the one path where the service is really running. When the system or an OEM cleaner kills the
+        // process in the background, Android restarts the service with a null intent - which is the path at
+        // :860-869 that already logs the cut run, tells him «التقاط الشاشة ما وصلش» and stops itself. Without this
+        // the service never comes back, nothing is scheduled to wake it, and the message waits for him to open the
+        // app by hand: he paid for a full run and what he sees is «البوت باظ».
+        //
+        // Known limit: many OEM ROMs (Xiaomi, Huawei, Oppo) refuse to restart a service even when sticky. If it turns
+        // out to be blocked on his phone, the answer is a scheduled alarm, which is more expensive. One line first,
+        // then measure whether sticky survives on his device.
+        return START_STICKY
     }
 
     /**
