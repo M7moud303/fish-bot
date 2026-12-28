@@ -619,6 +619,17 @@ object EventRecorder {
      * that has moved on. The second copy is dropped because the loop expresses it.
      */
     private fun markRepeatedBlock(steps: MutableList<Step>) {
+        // Not while nothing can play the loop. This drops the second copy of the block and sets loopTimes and loopEnd
+        // on the first, and the save behind the review writes neither: save() writes repeat = taps > 1 and no
+        // loopStart/loopEnd at all, while ModeCatalogue writes them for the mode path. FlowStep reads both fields and
+        // the runner reads neither - there is no loopEnd and no loopTimes anywhere in FlowRunner. So a four-press
+        // teach that is two sweeps of a two-press block is folded to two steps, saved without the loop, and the row
+        // presses twice and stops: half of what he demonstrated, and the half that repeats the stage is the one the
+        // fold deleted. A recording that plays what he did beats one that plays a fraction of it and cannot say why.
+        //
+        // The gate stays false until the loop can be played. When it becomes true, save() has to write loopStart and
+        // loopEnd in the same change - folding twice would otherwise repeat a block the loop also replays.
+        if (!FOLD_REPEATED_BLOCK) return
         if (steps.size < 4) return
         for (size in (steps.size / 2) downTo 2) {
             val first = steps.subList(steps.size - 2 * size, steps.size - size)
@@ -634,6 +645,14 @@ object EventRecorder {
             return
         }
     }
+
+    /**
+     * Whether a block played twice is folded into one block that repeats.
+     *
+     * False, and it is the one switch for this: the fold is right and the save and the runner are not there yet, so
+     * a teach is kept whole and played whole. See [markRepeatedBlock].
+     */
+    private val FOLD_REPEATED_BLOCK = false
 
     /** Two blocks are the same block when every press in them is the same press. */
     private fun sameBlock(first: List<Step>, second: List<Step>): Boolean {
