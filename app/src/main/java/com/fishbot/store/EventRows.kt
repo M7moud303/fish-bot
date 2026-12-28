@@ -1951,6 +1951,16 @@ object EventRows {
         loopEnd = o.optBoolean("loopEnd", false),
         // How long he waited before this press. 0 is a step taught before the rhythm was kept.
         waitedMs = o.optInt("waitedMs", 0).coerceIn(0, 60_000),
+        // How still the control was when he taught the step. Every teach writes it; the runner reads
+        // it to keep a step taught on a moving control off the one-frame path. Not read here, it was
+        // zero on every row step - and zero was the value that made a step fragile, so every row step
+        // was held for a second look on a screen that gave one frame and had none. A row whose step is
+        // borrowed from the shared library got the number from there; a row taught on its own did not.
+        stable = o.optDouble("stable", 0.0).toFloat(),
+        // The budget this step earned from its own hits, or 0 for the taught one. Written by the
+        // recorder and never read back here: the only reader loaded a profile rather than the row, so
+        // every row step waited its taught timeout however well it had done.
+        waitMs = o.optLong("waitMs", 0L).takeIf { it > 0L } ?: 0L,
         // A timeout he set by hand, or 0 for the taught one. Absent is the taught one: a row written
         // before this existed has no override and must not read as one.
         // Kept as its own value too, so a page can say which of the two is in force.
