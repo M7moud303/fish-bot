@@ -124,6 +124,9 @@ class EventDetailPage(
         // «شغل الحدث»: the one action, pinned, gold, with the same pool of light the events page's
         // control has.
         val wrap = FrameLayout(activity).apply { clipChildren = false }
+        // One decision, two consumers: the same line decides whether the pill looks available and
+        // whether it runs. Two copies of the rule would let a dim pill run or a bright one refuse.
+        val runRefusal = RunRefusal.of(row.path.size, row.pathTaught, row.play.size, row.playTaught)
         val pill = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
@@ -133,9 +136,14 @@ class EventDetailPage(
             // Floating: heavier side, a step more light, and 10dp of drop so it stands on the page.
             background = Surface.floating(activity)
             elevation = 10f * d
-            isClickable = row.pathTaught
-            alpha = if (row.pathTaught) 1f else 0.45f
-            setOnClickListener { if (row.pathTaught) onRun() }
+            // Always pressable, even when it cannot run: the dim says "not yet", and the press has
+            // to say why. An inert control that answers nothing left him unable to tell a row that
+            // is not ready from a press that did not land.
+            isClickable = true
+            alpha = if (runRefusal == null) 1f else 0.45f
+            setOnClickListener {
+                if (runRefusal == null) onRun() else com.fishbot.ui.Say.refuse(activity, runRefusal)
+            }
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(PILL_DP)
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
