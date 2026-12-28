@@ -289,6 +289,16 @@ enum class StopWhy(
      * aimed at, so the press could not land where it was meant to.
      */
     POPUP_ABOVE("حاجة ظهرت فوق اللعبة", "اقفلها بإيدك وشغّل تاني", false),
+
+    /**
+     * The press landed somewhere other than the control, and the app could not see whether something was over the
+     * game - which on this game is the usual answer, because the tree carries no words.
+     *
+     * Its own reason rather than POPUP_ABOVE: the only thing known is that the press missed, which is equally a
+     * layout that shifted, a list still settling or an animation, and sending him to close a window that may not
+     * exist is worse than telling him to look.
+     */
+    PRESS_ELSEWHERE_UNSEEN("الضغطة نزلت برة الخطوة، ومش قادر أشوف لو فيه حاجة فوق اللعبة", "بص على الشاشة", false),
     /**
      * The screen changed somewhere other than the press, and nothing was on top of the game.
      *

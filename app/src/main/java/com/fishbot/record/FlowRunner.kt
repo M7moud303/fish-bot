@@ -3156,7 +3156,17 @@ class FlowRunner(
                                 "الدوسة نزلت برة الخطوة — التغيير حصل في حتة تانية " +
                                     "(نسبة ${String.format(java.util.Locale.US, "%.2f", share)}، نافذة=$popup)"
                             )
-                            abort(if (popup == "no") StopWhy.PRESS_ELSEWHERE else StopWhy.POPUP_ABOVE)
+                            // Three outcomes, not two. "yes" is a window he can close; "no" is the press missing with
+                            // nothing over the game; "unknown" - the usual answer here, because the tree carries no
+                            // words - says the press missed and the app could not see, instead of sending him to look
+                            // for a window that may not exist.
+                            abort(
+                                when (popup) {
+                                    "yes" -> StopWhy.POPUP_ABOVE
+                                    "no" -> StopWhy.PRESS_ELSEWHERE
+                                    else -> StopWhy.PRESS_ELSEWHERE_UNSEEN
+                                }
+                            )
                             return
                         }
                     }
