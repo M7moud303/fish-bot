@@ -37,7 +37,6 @@ import org.robolectric.annotation.Config
 class SkipStepTest {
 
     private lateinit var context: Context
-    private lateinit var screen: Bitmap
     private lateinit var one: Bitmap
     private lateinit var two: Bitmap
     private lateinit var three: Bitmap
@@ -46,7 +45,6 @@ class SkipStepTest {
     fun setUp() {
         TestGlobals.reset(ApplicationProvider.getApplicationContext())
         context = ApplicationProvider.getApplicationContext()
-        screen = patterned()
         one = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)
         two = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)
         three = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)
@@ -55,12 +53,22 @@ class SkipStepTest {
         TapGate.stopReason = ""
     }
 
-    /** Two brightness bands, so the frame is not the flat one the world gate refuses. */
-    private fun patterned(w: Int = 540, h: Int = 1200): Bitmap {
+    /**
+     * Two brightness bands, so the frame is not the flat one the world gate refuses, plus a block in the corner
+     * the matcher reports.
+     *
+     * [tone] is what that block is painted. The runner judges a press by whether the screen answered it INSIDE
+     * the box it pressed, so two frames with different tones are a screen that answered. This fixture used to
+     * hand the run the same frame three times: nothing was ever answered, the second press was held as a dead
+     * tap, and the walk-past test counted one press where it asserts two - a fixture that could not pass
+     * whatever the ladder did, which is how it stayed red with the ladder live.
+     */
+    private fun patterned(tone: Int = 0xFF102030.toInt(), w: Int = 540, h: Int = 1200): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val row = IntArray(w)
         for (y in 0 until h) {
             java.util.Arrays.fill(row, if (y < h / 2) 0xFF102030.toInt() else 0xFFE8C050.toInt())
+            if (y < 100) for (x in 0 until 100) row[x] = tone
             bmp.setPixels(row, 0, w, 0, y, w, 1)
         }
         return bmp
@@ -115,9 +123,9 @@ class SkipStepTest {
             onScreen = setOf("one.png", "three.png")
         )
         val now = android.os.SystemClock.elapsedRealtime() + 60_000L
-        run.onFrame(screen, now, tap(taps), {})              // the entry step
-        run.onFrame(screen, now + 1_200L, tap(taps), {})     // the chore's whole window, absent
-        run.onFrame(screen, now + 1_600L, tap(taps), {})     // the step after it
+        run.onFrame(patterned(), now, tap(taps), {})                             // the entry step
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 1_200L, tap(taps), {})  // the chore's window, absent
+        run.onFrame(patterned(0xFF808080.toInt()), now + 1_600L, tap(taps), {})  // the step after it
 
         assertEquals("a missing chore is not a failure", "", TapGate.stopReason)
         assertEquals("one step was walked past", 1, run.skippedSteps)
@@ -136,8 +144,8 @@ class SkipStepTest {
             onScreen = setOf("two.png")
         )
         val now = android.os.SystemClock.elapsedRealtime() + 60_000L
-        run.onFrame(screen, now, tap(taps), {})
-        run.onFrame(screen, now + 1_200L, tap(taps), {})
+        run.onFrame(patterned(), now, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 1_200L, tap(taps), {})
 
         assertEquals(
             "the entry picture is how the row is recognised: it stops",
@@ -159,8 +167,8 @@ class SkipStepTest {
             onScreen = setOf("one.png")
         )
         val now = android.os.SystemClock.elapsedRealtime() + 60_000L
-        run.onFrame(screen, now, tap(taps), {})
-        run.onFrame(screen, now + 1_200L, tap(taps), {})
+        run.onFrame(patterned(), now, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 1_200L, tap(taps), {})
 
         assertEquals(
             "the last press is what ends the stage: it stops",
@@ -183,8 +191,8 @@ class SkipStepTest {
             onScreen = setOf("one.png", "three.png")
         )
         val now = android.os.SystemClock.elapsedRealtime() + 60_000L
-        run.onFrame(screen, now, tap(taps), {})
-        run.onFrame(screen, now + 1_200L, tap(taps), {})
+        run.onFrame(patterned(), now, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 1_200L, tap(taps), {})
 
         assertEquals(
             "STOP is still STOP",
