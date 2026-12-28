@@ -1,0 +1,152 @@
+package com.fishbot
+
+import com.fishbot.record.RunLedger
+import com.fishbot.record.StopWhy
+import com.fishbot.store.EventStore
+import com.fishbot.ui.RowVerdict
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The row card's verdict, without a phone and without a run.
+ *
+ * The rule under all of these: «تمام» comes from the clean finish and from nothing else, and a
+ * number that was never measured is not a zero. A blank stop note used to mean three different
+ * things - clean, cut off, stopped by the app - and the card printed the first one for all three.
+ */
+class RowVerdictTest {
+
+    /** A fixed formatter, so a failure names the state and not the clock. */
+    private val stamp: (Long) -> String = { at -> "T$at" }
+
+    private fun run(
+        at: Long = 1_000L,
+        done: Int = 9,
+        of: Int = 9,
+        why: String = "",
+        skipped: Int = 0,
+        first: Int = 6
+    ) = EventStore.LastRun(
+        at = at, ms = 60_000L, done = done, of = of, tries = 9, first = first,
+        why = why, v = "test", skipped = skipped
+    )
+
+    private fun verdict(
+        lastRun: EventStore.LastRun? = null,
+        unfinished: RunLedger.RunStart? = null,
+        runs: Int = 0,
+        lastRunAt: Long = 0L,
+        stopNote: String = ""
+    ) = RowVerdict.of(lastRun, unfinished, runs, lastRunAt, stopNote, stamp)
+
+    @Test
+    fun aRowTaughtAndNeverRunSaysSoAndHasNoHistory() {
+        val v = verdict()
+        assertEquals(RowVerdict.State.NEVER, v.state)
+        assertEquals("لسه ماتشغّلش", v.line)
+        assertEquals("ماتشغّلش", v.short)
+        assertNull(v.bar)
+        assertEquals("", v.history)
+    }
+
+    @Test
+    fun aRunThatBeganAndNeverEndedIsCutOffWithNoBar() {
+        val v = verdict(
+            lastRun = run(),
+            unfinished = RunLedger.RunStart(at = 2_000L, loop = 1, event = "event-1"),
+            runs = 1,
+            lastRunAt = 2_000L
+        )
+        assertEquals(RowVerdict.State.CUT, v.state)
+        assertEquals("آخر تشغيل T2000 · اتقطع قبل ما يخلص", v.line)
+        assertEquals("اتقطع قبل ما يخلص", v.short)
+        // The repair only: the line already says it was cut off.
+        assertEquals(StopWhy.RUN_CUT_OFF.next, v.note)
+        assertNull(v.bar)
+    }
+
+    @Test
+    fun aStoppedRunKeepsTheRunnersOwnWordsAndAFilledBar() {
+        val why = StopWhy.STEP_NOT_MATCHED.line()
+        val v = verdict(lastRun = run(done = 4, of = 9, why = why), runs = 1, lastRunAt = 1_000L)
+        assertEquals(RowVerdict.State.STOPPED, v.state)
+        assertEquals("آخر تشغيل T1000 · وقفت عند الخطوة 4 من 9", v.line)
+        assertEquals("وقف عند 4 من 9", v.short)
+        assertEquals(why, v.note)
+        assertEquals(4f / 9f, v.bar!!, 0.0001f)
+        assertTrue(v.warn)
+    }
+
+    @Test
+    fun onlyTheCleanFinishSaysTammam() {
+        val v = verdict(lastRun = run(), runs = 1, lastRunAt = 1_000L)
+        assertEquals(RowVerdict.State.DONE, v.state)
+        assertEquals("آخر تشغيل T1000 · تمام، 9 خطوات من غير وقفة", v.line)
+        assertEquals("تمام · 9 خطوات · 6 من أول مرة", v.short)
+        assertEquals(1f, v.bar!!, 0f)
+        assertFalse(v.warn)
+    }
+
+    @Test
+    fun aFinishThatPassedOverStepsIsNotClean() {
+        val v = verdict(lastRun = run(skipped = 2), runs = 1, lastRunAt = 1_000L)
+        assertEquals(RowVerdict.State.DONE_SKIPPED, v.state)
+        assertEquals("آخر تشغيل T1000 · خلص — بس عدّى خطوتين. الحدث مش كامل.", v.line)
+        assertEquals("خلص · عدّى خطوتين", v.short)
+        assertEquals(1f, v.bar!!, 0f)
+        assertTrue(v.warn)
+    }
+
+    @Test
+    fun aFirstTryCountThatWasNeverMeasuredSaysSoInsteadOfZero() {
+        // A run that ended before any step could be scored has no first-try number, and a zero
+        // there would read as "every step needed a second go".
+        val v = verdict(lastRun = run(first = 0), runs = 1, lastRunAt = 1_000L)
+        assertEquals("تمام · 9 خطوات · مش مقيس من أول مرة", v.short)
+    }
+
+    @Test
+    fun theHistoryLineCountsRunsAndStampsTheRowsOwnRunTime() {
+        // The time comes from the row's last-run time, never from its update stamp: renaming a row
+        // is not a run, and the line cannot move when it is renamed.
+        assertEquals("اشتغل 3 مرات · آخرها T1000",
+            verdict(run(at = 1_000L), runs = 3, lastRunAt = 1_000L).history)
+        assertEquals("اشتغل مرة واحدة · آخرها T1000",
+            verdict(run(at = 1_000L), runs = 1, lastRunAt = 1_000L).history)
+        assertEquals("اشتغل مرتين · آخرها T1000",
+            verdict(run(at = 1_000L), runs = 2, lastRunAt = 1_000L).history)
+    }
+
+    @Test
+    fun aCountWithNoRecordIsNotNeverRan() {
+        // Rows from before the runner wrote run objects: the count is real and the record is not.
+        // «لسه ماتشغّلش» about a row that ran is the same kind of lie as «تمام».
+        val v = verdict(runs = 4, lastRunAt = 0L)
+        assertEquals(RowVerdict.State.RAN_UNRECORDED, v.state)
+        assertEquals("اشتغل قبل كده — آخر تشغيل مش مسجل", v.line)
+        assertEquals("اشتغل 4 مرات", v.history)
+        // Nothing is asked of him to fill the gap.
+        assertEquals("", v.note)
+        assertNull(v.bar)
+    }
+
+    @Test
+    fun aCountWithNoRecordStillPrintsWhatTheStopSaid() {
+        // The missing timestamp is the app's gap, not his answer: the stop note is what happened.
+        val v = verdict(runs = 4, lastRunAt = 1_700L, stopNote = "وقفت عند الخطوة 3 من 9")
+        assertEquals(RowVerdict.State.RAN_UNRECORDED, v.state)
+        assertEquals("وقفت عند الخطوة 3 من 9", v.note)
+        assertEquals("اشتغل 4 مرات · آخرها T1700", v.history)
+    }
+
+    @Test
+    fun aRunWithNoTotalHasNoBarToDraw() {
+        // A record with no steps counted is not a zero, it is nothing to divide by.
+        val v = verdict(run(done = 0, of = 0, why = StopWhy.RUN_TOO_LONG.line()), runs = 1, lastRunAt = 1_000L)
+        assertNull(v.bar)
+        assertEquals(RowVerdict.State.STOPPED, v.state)
+    }
+}

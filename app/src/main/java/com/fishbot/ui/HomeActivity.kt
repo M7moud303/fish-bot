@@ -2875,6 +2875,12 @@ class HomeActivity : Activity(), PageHost {
                 setOnClickListener { openEventsListPage() }
             })
         }
+        // One read of the run ledger for the whole list: a row's verdict has to know whether a run
+        // began and never ended, and that is one file, not one read per row.
+        val unfinishedRun = com.fishbot.record.RunLedger.unfinished(this)
+        val stampOf: (Long) -> String = { at ->
+            java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(at))
+        }
         for (row in rows) {
             val card = LinearLayout(this).apply {
                 // Horizontal, because the row is a press and its words side by side: as a vertical
@@ -2927,8 +2933,36 @@ class HomeActivity : Activity(), PageHost {
                     gravity = Gravity.END
                 })
                 addView(TextView(this@HomeActivity).apply {
-                    text = if (row.stopNote.isNotBlank()) row.stopNote else
-                        if (row.pathTaught) stepsLabel(row.path.size) else getString(R.string.home_row_no_path)
+                    // The sentence about the row's state is the verdict's, not this line's own. It
+                    // used to print the stored stop note as a caption, which is a record of one
+                    // moment rather than what the row is now, and it had no words for a run that
+                    // was cut off or one that walked past a step.
+                    //
+                    // A row that cannot run at all keeps the line it had: the verdict is about a run,
+                    // and a row with no path has not had one.
+                    val lastRun = if (row.lastRunAt > 0L) {
+                        com.fishbot.store.EventStore.LastRun(
+                            at = row.lastRunAt,
+                            ms = row.lastRunMs,
+                            done = row.lastRunDone,
+                            of = row.lastRunOf,
+                            tries = row.lastRunTries,
+                            first = row.lastRunFirst,
+                            why = row.lastRunWhy,
+                            skipped = row.lastRunSkipped
+                        )
+                    } else null
+                    text = if (!row.pathTaught) getString(R.string.home_row_no_path)
+                    else RowVerdict.of(
+                        lastRun = lastRun,
+                        unfinished = unfinishedRun,
+                        // At least one: lastRunAt says it ran, and the row does not carry how many
+                        // times yet. The short form prints no count, so nothing is invented.
+                        runs = if (row.lastRunAt > 0L) 1 else 0,
+                        lastRunAt = row.lastRunAt,
+                        stopNote = row.stopNote,
+                        stamp = stampOf
+                    ).short
                     setTextColor(0xFF7E7E86.toInt())
                     textSize = 13f
                     gravity = Gravity.END
