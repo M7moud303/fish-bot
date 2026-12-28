@@ -8,7 +8,8 @@ import com.fishbot.safety.SafetyCheck
 import com.fishbot.safety.SafetyGuard
 
 /**
- * The four gates every start has to pass, in one place, for every surface that starts one.
+ * The gates every start has to pass, in one place, for every surface that starts one - and the two that
+ * only warn, so a page cannot turn one into the other by forgetting it.
  *
  * They lived inside HomeActivity, which was the only page that could ask them - so the events page,
  * which is its own window with its own host, asked none of them: «شغّل المسار» there went straight to
@@ -22,10 +23,13 @@ import com.fishbot.safety.SafetyGuard
 
 /**
  * What every start has to pass first, whichever control asked for it: the accessibility service the
- * bot acts through, the overlay that carries the stop control, the notification that is the run's
- * own stop, the battery exemption that keeps it alive, and safe mode, which only a check that
- * actually passes can clear. Every refusal says why, so no caller can claim a start that did not
- * happen.
+ * bot acts through, the notification that is the run's own stop, and safe mode, which only a check that
+ * actually passes can clear. Every refusal says why, so no caller can claim a start that did not happen.
+ *
+ * Two more are checked here and only warned about - the overlay, which costs the bubble rather than the
+ * run because the notification carries the stop too, and battery optimisation, which costs the guarantee
+ * that the system will not end the run half way. They are warnings because both were walls in front of a
+ * run that would have worked.
  *
  * [onFailed] is the page's own reaction to a failed check - home redraws its status, a page with no
  * status passes nothing.
