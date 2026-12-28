@@ -581,6 +581,14 @@ class CaptureService : Service() {
     private fun markRunBegin() {
         if (runMarked) return
         runMarked = true
+        // What the disk had when the run started, so the first report he sends answers whether the
+        // free-space check ever matters on his phone. Its own line rather than a field on the begin
+        // line: the begin line's shape is read by the report's pairing, and this is a number about the
+        // phone, not about the run.
+        runCatching {
+            val freeMb = filesDir.usableSpace / (1024L * 1024L)
+            log("disk: مساحة حرة ${freeMb}MB وقت بداية التشغيل")
+        }
         RunLedger.begin(
             this,
             System.currentTimeMillis(),
