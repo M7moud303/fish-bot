@@ -48,10 +48,28 @@ object Gates {
     }
 
     /** What the one start button does when it is pressed. */
-    enum class Opens { START, STOP, SERVICE, NOTIFICATIONS, TEACH }
+    enum class Opens { START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, TEACH }
 
     /** The one start button's own words: its title, its line, and what a press on it does. */
     data class StartButton(val title: String, val subtitle: String, val opens: Opens)
+
+    /**
+     * What the page can see right now, in the order the gates ask it.
+     *
+     * [serviceListed] is the second state of the service gate: the system's list names the service and
+     * the app has no connection to it, which is what an OEM battery saver leaves behind when it kills
+     * the process. The gate says a different sentence for it, because the row in «متقدم» reads
+     * «مفتوحة» at that moment and a refusal that said «مقفولة» would be the page contradicting itself.
+     */
+    data class StartState(
+        val running: Boolean,
+        val serviceUp: Boolean,
+        val serviceListed: Boolean,
+        val overlay: Boolean,
+        val notifications: Boolean,
+        val batteryFree: Boolean,
+        val rows: Int
+    )
 
     /**
      * The verdict of the one start button, in one place.
@@ -60,16 +78,30 @@ object Gates {
      * and when something does, the button itself names it and opens the one screen that fixes it -
      * not a helper line under a row of switches, and not six switches he has to read as a checklist.
      *
-     * The order is the order the gates themselves run in, so the button names the same gate a press
-     * would open. [rows] is how many events are taught: with none there is nothing to run, and the
-     * button's press is the teach.
+     * The order is the order the gates themselves run in, and every gate that refuses a press is in
+     * this list. It used to stop at the notifications: the overlay and the battery were counted by the
+     * gates and missing here, so on a fresh install the button read «التشغيل والتسجيل يبدأوا على طول»
+     * and the press opened a system screen instead - the button's one promise, broken on the first
+     * press of the app he had just installed.
      */
-    fun startButton(running: Boolean, serviceUp: Boolean, notifications: Boolean, rows: Int): StartButton =
-        when {
-            running -> StartButton("إيقاف", "الالتقاط شغال — دوسة واحدة تقفله", Opens.STOP)
-            !serviceUp -> StartButton("ابدأ", "ناقص: الخدمة — الدوسة بتفتح مكانها", Opens.SERVICE)
-            !notifications -> StartButton("ابدأ", "ناقص: الإشعارات — الدوسة بتفتح مكانها", Opens.NOTIFICATIONS)
-            rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)
-            else -> StartButton("ابدأ", "التشغيل والتسجيل يبدأوا على طول", Opens.START)
-        }
+    fun startButton(state: StartState): StartButton = when {
+        state.running -> StartButton("إيقاف", "الالتقاط شغال — دوسة واحدة تقفله", Opens.STOP)
+        // Two states wear the same gate and need two sentences: off is a switch he can turn on, and
+        // listed-but-not-connected is a service the system says is on that the app cannot reach.
+        !state.serviceUp && state.serviceListed ->
+            StartButton("ابدأ", "الخدمة مفتوحة بس مش واصلة — اقفلها وافتحها من إعداداتها", Opens.SERVICE)
+        !state.serviceUp -> StartButton("ابدأ", "ناقص: الخدمة — الدوسة بتفتح مكانها", Opens.SERVICE)
+        // The overlay costs the bubble, not the run, and the gate still refuses one press so the
+        // consent prompt cannot land on top of the system's own page. The line says both things: what
+        // is missing, and that the press is the one that opens it.
+        !state.overlay ->
+            StartButton("ابدأ", "إذن الظهور فوق التطبيقات مقفول، من غيره مفيش فقاعة — الدوسة بتفتحه", Opens.OVERLAY)
+        !state.notifications -> StartButton("ابدأ", "ناقص: الإشعارات — الدوسة بتفتح مكانها", Opens.NOTIFICATIONS)
+        // Durability, not capability: the run plays without it, and what is lost is the guarantee
+        // that the phone will not end it half way.
+        !state.batteryFree ->
+            StartButton("ابدأ", "توفير الطاقة شغال، ممكن يقطع التشغيل في نصه — الدوسة بتفتحه", Opens.BATTERY)
+        state.rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)
+        else -> StartButton("ابدأ", "التشغيل والتسجيل يبدأوا على طول", Opens.START)
+    }
 }

@@ -7,44 +7,106 @@ import org.junit.Test
 /**
  * The one start button: the judgement in one place, and it names what is missing instead of leaving
  * him to read six switches as a checklist.
+ *
+ * Every gate the press can meet is in the verdict, in the order the gates run, so the button never
+ * promises a start it cannot make. The fresh-install case is the one that matters: four gates shut and
+ * four presses, each naming the next.
  */
 class StartButtonTest {
 
+    /** Everything open and one event taught: the state the button is supposed to start from. */
+    private fun ready() = Gates.StartState(
+        running = false,
+        serviceUp = true,
+        serviceListed = false,
+        overlay = true,
+        notifications = true,
+        batteryFree = true,
+        rows = 3
+    )
+
     @Test
     fun withNothingInTheWayItStarts() {
-        val b = Gates.startButton(running = false, serviceUp = true, notifications = true, rows = 3)
+        val b = Gates.startButton(ready())
         assertEquals("ابدأ", b.title)
         assertEquals(Gates.Opens.START, b.opens)
     }
 
     @Test
     fun aShutServiceIsNamedAndItsPressOpensIt() {
-        val b = Gates.startButton(running = false, serviceUp = false, notifications = true, rows = 3)
+        val b = Gates.startButton(ready().copy(serviceUp = false))
         assertEquals("ابدأ", b.title)
         assertEquals(Gates.Opens.SERVICE, b.opens)
         assertEquals(true, b.subtitle.contains("الخدمة"))
     }
 
     @Test
-    fun notificationsComeAfterTheService() {
-        val b = Gates.startButton(running = false, serviceUp = true, notifications = false, rows = 3)
-        assertEquals(Gates.Opens.NOTIFICATIONS, b.opens)
-        assertEquals(true, b.subtitle.contains("الإشعارات"))
+    fun aListedServiceThatIsNotConnectedSaysSoAndOpensTheSameScreen() {
+        // The system's list says on, the app has no connection: the row in «متقدم» reads «مفتوحة»,
+        // so a button saying «مقفولة» would be the page contradicting itself.
+        val b = Gates.startButton(ready().copy(serviceUp = false, serviceListed = true))
+        assertEquals(Gates.Opens.SERVICE, b.opens)
+        assertEquals(true, b.subtitle.contains("مش واصلة"))
+    }
+
+    @Test
+    fun theOverlayIsNamedAndItsPressOpensIt() {
+        // It costs the bubble, not the run, and the gate still refuses one press: the button has to
+        // name it or the press opens a system screen the button never mentioned.
+        val b = Gates.startButton(ready().copy(overlay = false))
+        assertEquals("ابدأ", b.title)
+        assertEquals(Gates.Opens.OVERLAY, b.opens)
+        assertEquals(true, b.subtitle.contains("الظهور"))
+    }
+
+    @Test
+    fun notificationsComeAfterTheOverlay() {
         // Both shut: the button names the one a press would actually open, in the gates' own order.
-        val both = Gates.startButton(running = false, serviceUp = false, notifications = false, rows = 3)
-        assertEquals(Gates.Opens.SERVICE, both.opens)
+        val both = Gates.startButton(ready().copy(overlay = false, notifications = false))
+        assertEquals(Gates.Opens.OVERLAY, both.opens)
+        val onlyNotifications = Gates.startButton(ready().copy(notifications = false))
+        assertEquals(Gates.Opens.NOTIFICATIONS, onlyNotifications.opens)
+        assertEquals(true, onlyNotifications.subtitle.contains("الإشعارات"))
+    }
+
+    @Test
+    fun theBatteryComesAfterTheNotifications() {
+        val both = Gates.startButton(ready().copy(notifications = false, batteryFree = false))
+        assertEquals(Gates.Opens.NOTIFICATIONS, both.opens)
+        val onlyBattery = Gates.startButton(ready().copy(batteryFree = false))
+        assertEquals(Gates.Opens.BATTERY, onlyBattery.opens)
+        assertEquals(true, onlyBattery.subtitle.contains("توفير الطاقة"))
+    }
+
+    @Test
+    fun aFreshInstallNamesEveryGateInTheOrderTheGatesRun() {
+        // The press after each fix names the next gate and nothing skips ahead: this is the walk the
+        // button exists to make visible.
+        val order = listOf(
+            Gates.Opens.SERVICE,
+            Gates.Opens.OVERLAY,
+            Gates.Opens.NOTIFICATIONS,
+            Gates.Opens.BATTERY
+        )
+        val states = listOf(
+            ready().copy(serviceUp = false, overlay = false, notifications = false, batteryFree = false),
+            ready().copy(overlay = false, notifications = false, batteryFree = false),
+            ready().copy(notifications = false, batteryFree = false),
+            ready().copy(batteryFree = false)
+        )
+        assertEquals(order, states.map { Gates.startButton(it).opens })
     }
 
     @Test
     fun withNothingTaughtThePressIsTheTeach() {
-        val b = Gates.startButton(running = false, serviceUp = true, notifications = true, rows = 0)
+        val b = Gates.startButton(ready().copy(rows = 0))
         assertEquals(Gates.Opens.TEACH, b.opens)
         assertEquals("سجّل حدث الأول", b.title)
     }
 
     @Test
     fun aLiveSessionIsStoppedByTheSameButton() {
-        val b = Gates.startButton(running = true, serviceUp = true, notifications = true, rows = 3)
+        val b = Gates.startButton(ready().copy(running = true))
         assertEquals("إيقاف", b.title)
         assertEquals(Gates.Opens.STOP, b.opens)
     }

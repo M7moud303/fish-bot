@@ -633,10 +633,18 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun startButton(): LinearLayout {
         val verdict = Gates.startButton(
-            running = com.fishbot.capture.CaptureService.running,
-            serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
-            notifications = notificationsOn(),
-            rows = rows.size
+            Gates.StartState(
+                running = com.fishbot.capture.CaptureService.running,
+                // The gates' own reads, so the button names the state the press will actually meet:
+                // «listed in the system's list» is not the same thing as «connected right now».
+                serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
+                serviceListed = com.fishbot.capture.FishAccessibilityService.instance == null &&
+                    com.fishbot.capture.BubbleControl.accessibilityOn(this),
+                overlay = android.provider.Settings.canDrawOverlays(this),
+                notifications = notificationsOn(),
+                batteryFree = ignoresBatteryOptimizations(),
+                rows = rows.size
+            )
         )
         return action(verdict.title, verdict.subtitle) {
             when (verdict.opens) {
@@ -650,8 +658,9 @@ class HomeActivity : Activity(), PageHost {
                     }
                     onBadgeTap()
                 }
-                // Stop, and the two shut gates: the badge path already asks every gate in order and
-                // opens the screen that fixes the first one that is shut.
+                // Stop, and every shut gate: the badge path asks them in the gates' own order and
+                // opens the screen that fixes the first one that is shut, which is the one this
+                // button just named.
                 else -> onBadgeTap()
             }
             renderStatus()
