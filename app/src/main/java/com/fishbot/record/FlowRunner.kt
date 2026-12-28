@@ -3234,6 +3234,27 @@ class FlowRunner(
                     return
                 }
                 StepFallback.STOP -> {
+                    // The same screen under RETRY costs nothing and under STOP benched the row: a picture
+                    // that is on the screen twice is not a picture that failed to appear, and «افتح الحدث
+                    // وشوف الخطوة دي» cannot help when it is already there twice - the only repair it
+                    // offers re-cuts the same duplicate. STOP is what he picks for steps that must not be
+                    // walked past, and those are exactly the screens with two identical controls on them.
+                    // So the refusal is read first, here, and answered with the verdict that already
+                    // exists for it: AMBIGUOUS blames nothing, so three of these no longer bench a row
+                    // whose pictures are all correct.
+                    if (TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL) {
+                        log("${step.id}: فيه نسختين من الصورة على الشاشة — مش عارف أنهي واحدة هي — مش هدوس")
+                        // And on the row's own page: a stop that lives only in the file is the defect
+                        // this page was built to end, and this branch wrote no attempt line at all.
+                        reportAttempt(
+                            event.id, step.id, stepRetries + 1, near, step.threshold,
+                            StepClock.elapsed(nowMs, stepStartedAt),
+                            "rejected:ambiguous",
+                            stepFrames, howOf(step)
+                        )
+                        failEvent(StopWhy.AMBIGUOUS)
+                        return
+                    }
                     // Three faults, three words. A step that never appeared is the picture; a step whose
                     // taught wait was short is the app's flat guess; and a step that ran past a wait the app
                     // itself had grown for it is the learned number going stale. The last one used to read
