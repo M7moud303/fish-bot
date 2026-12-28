@@ -175,6 +175,10 @@ class BubbleService : Service() {
             stopSelf()
             return
         }
+        // The window is added through the accessibility service's own window manager, so it lives exactly
+        // as long as that service. Switching the service off takes the window off the screen with nothing
+        // said to this one - see dropIfHostGone.
+        dropIfHostGone()
         val wanted = !appForeground && CaptureService.running
         if (!visibility.shouldAct(wanted, android.os.SystemClock.elapsedRealtime())) return
         if (!wanted) {
@@ -206,6 +210,28 @@ class BubbleService : Service() {
         }
     }
 
+    /**
+     * Forgets a bubble whose window the accessibility service took with it, so the next tick can add it again.
+     *
+     * The window is added through the accessibility service's own window manager, so it lives exactly as long as
+     * that service: switching the service off - his own hand in the settings, or the service's own disableSelf
+     * when it finds touch exploration or an input flag - takes the window off the screen. Nothing tells this
+     * service, and the field kept the view it had added, so `bubble != null` answered "it is on the screen" for
+     * a window that was gone, and nothing put it back: the bubble returned only by stopping the capture or by
+     * flipping the switch twice. The listeners go with it, because the next add registers them again and one
+     * left in place would be a second listener on the same object that nothing removes.
+     */
+    private fun dropIfHostGone() {
+        val host = bubbleHost ?: return
+        if (FishAccessibilityService.instance === host) return
+        SafetyLog.write(this, "bubble: the accessibility service it was added to is gone")
+        bubbleHost = null
+        removeBubble()
+        windowManager = null
+        foregroundListener?.let { ForegroundApp.removeListener(it) }
+        foregroundListener = null
+    }
+
     // ---------------------------------------------------------------- bubble
 
     private fun addBubble() {
@@ -222,11 +248,19 @@ class BubbleService : Service() {
         // the whole of a run, and the bot cannot press without accessibility anyway.
         val wm = trustedWindowManager()
         if (wm == null) {
-            SafetyLog.write(this, "bubble: no accessibility service, so no trusted window")
-            Say.show(this, "الفقاعة محتاجة خدمة الـaccessibility — شغّلها من الإعدادات")
-            stopSelf()
+            // No accessibility service, so there is no trusted window manager to add it to - and an
+            // untrusted window is worse than none, as below. This used to stop the service, and that is what
+            // made one trip through the settings cost him the bubble for the rest of the session: the only
+            // things that start it again are a new session and the switch. It waits instead, says so once,
+            // and the tick after the service is back on puts the bubble up.
+            if (!waitingForAccessibility) {
+                waitingForAccessibility = true
+                SafetyLog.write(this, "bubble: no accessibility service, so no trusted window")
+                Say.show(this, "الفقاعة محتاجة خدمة الـaccessibility — شغّلها من الإعدادات")
+            }
             return
         }
+        waitingForAccessibility = false
         windowManager = wm
         val size = dp(56)
         val view = BubbleView(this).apply {
@@ -271,6 +305,8 @@ class BubbleService : Service() {
         }
         bubble = view
         bubbleParams = p
+        // Whose window this is: the one fact that says whether it is still on the screen.
+        bubbleHost = FishAccessibilityService.instance
         applyState()
         watchScreen(true)
         if (foregroundListener == null) {
@@ -290,6 +326,12 @@ class BubbleService : Service() {
 
     private var foregroundListener: ((String) -> Unit)? = null
     private var screenReceiver: android.content.BroadcastReceiver? = null
+
+    /** The accessibility service whose window manager holds the bubble, or null when there is no bubble. */
+    private var bubbleHost: FishAccessibilityService? = null
+
+    /** True while the bubble waits for the accessibility service that is the only thing it can be added to. */
+    private var waitingForAccessibility = false
 
     /**
      * Over the app's own pages the bubble goes away; anywhere else it is there. Anything that is
