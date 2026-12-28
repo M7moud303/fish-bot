@@ -392,14 +392,15 @@ object EventRecorder {
                         // The bubble's window, in the crop's own pixels. AppOverlay publishes it in
                         // screen pixels, the same space the press arrives in, and the frame is the
                         // screen divided by the capture scale.
-                        val s = if (frame.third > 0f) frame.third else 1f
                         bubble = AppOverlay.bubble?.let { b ->
-                            Rect(
-                                Math.round(b.left / s).toInt() - box[0] - BUBBLE_EDGE_PX,
-                                Math.round(b.top / s).toInt() - box[1] - BUBBLE_EDGE_PX,
-                                Math.round(b.right / s).toInt() - box[0] + BUBBLE_EDGE_PX,
-                                Math.round(b.bottom / s).toInt() - box[1] + BUBBLE_EDGE_PX
+                            // One division per axis: the frame is not shrunk by the same amount on
+                            // both, and a single factor left the bottom of the bubble - the strip of
+                            // screen he presses the game's buttons on - inside the picture.
+                            val r = CropMap.rectInCrop(
+                                b.left, b.top, b.right, b.bottom,
+                                box[0], box[1], frame.third, frameScaleY, BUBBLE_EDGE_PX
                             )
+                            Rect(r[0], r[1], r[2], r[3])
                         }
                         frameTs = frame.first
                         frameW = frame.second.width
