@@ -90,6 +90,10 @@ object LedgerShare {
         // today counts in none of them.
         var runs = 0
         var finished = 0
+        // A run that played and could not be confirmed is neither finished nor stopped, and it used to be
+        // counted as one or the other here: the header's own arithmetic said a day had finished every run
+        // it ran.
+        var unconfirmed = 0
         val state = FlowState(context)
         val events = StringBuilder()
         events.appendLine("rows for " + accountLabel)
@@ -114,10 +118,16 @@ object LedgerShare {
             // how long it took, and the first-try count through the rule the card uses. The raw fields
             // used to go into the file - an epoch, a millisecond count, and a bare zero for a run that
             // never scored a step, which reads as "no step was clean" in a file with no card beside it.
+            // The day's own word first, and the run's flag when the day has moved on since: a row that ran
+            // unconfirmed and then ran again has a newer state, and its last run is the one this line
+            // describes - so the flag is the fallback, not the other way round.
+            val unconfirmedRow = status == FlowState.UNCONFIRMED || row.lastRunUnconfirmed
             val lastRun = if (row.lastRunAt > 0L) {
                 if (sameDay(row.lastRunAt, now)) {
+                    // Counted where the run is counted, so the three words always add up to it.
                     runs++
-                    if (of > 0 && row.lastRunDone >= of) finished++
+                    if (unconfirmedRow) unconfirmed++
+                    else if (of > 0 && row.lastRunDone >= of) finished++
                 }
                 RunLine.of(
                     at = row.lastRunAt, now = now, done = row.lastRunDone, of = of,
@@ -168,8 +178,11 @@ object LedgerShare {
         // row read «runs 1 · finished 1», and a row that finished four times and failed the fifth read
         // «runs 1 · stopped 1». The day's real run count is the seam arithmetic below, printed once, under
         // the word runs.
+        // The three add up to the runs: finished + stopped + unconfirmed = runs, and a run that is none of
+        // them would be a run this file has no word for.
         head.appendLine(
-            "rows run today " + runs + " · rows finished " + finished + " · rows stopped " + (runs - finished)
+            "rows run today " + runs + " · rows finished " + finished + " · rows stopped " +
+                (runs - finished - unconfirmed) + " · unconfirmed " + unconfirmed
         )
         // Which build the day's attempts ran on, and how many lines under each. A day with an install in
         // the middle of it used to read as one build - the header's own version, read when he taps share -
