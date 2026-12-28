@@ -202,13 +202,13 @@ class EventDetailPage(
             ).apply { topMargin = dp(10) }
             setPadding(dp(6), 0, dp(6), 0)
         }
-        fun cell(number: Int, label: String) {
+        fun cell(number: String, label: String) {
             card.addView(LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
                 addView(TextView(activity).apply {
-                    text = "$number"
+                    text = number
                     setTextColor(Color.WHITE)
                     textSize = 34f
                     typeface = Typeface.DEFAULT_BOLD
@@ -222,11 +222,18 @@ class EventDetailPage(
                 })
             })
         }
-        cell(row.path.size, "خطوات المسار")
-        cell(row.play.size, "خطوات اللعب")
-        cell(row.fragileCount, "خطوة هشة")
+        // A step with no picture is a step the bot cannot find on screen, and this card is where he
+        // decides whether the row is ready. The count it printed was every stored step, so a teach
+        // that kept its taps and no frames read as five working steps.
+        cell(StepCount.of(row.path.size, seen(row.path)), "خطوات المسار")
+        cell(StepCount.of(row.play.size, seen(row.play)), "خطوات اللعب")
+        cell("${row.fragileCount}", "خطوة هشة")
         return card
     }
+
+    /** How many of these steps the bot can actually see: the ones that carry a picture. */
+    private fun seen(steps: List<com.fishbot.record.FlowStep>): Int =
+        steps.count { !it.image.isNullOrBlank() }
 
     /** The last run: when, and what it ended with - or the truth that it has not run. */
     private fun lastRunCard(): LinearLayout {
