@@ -40,6 +40,35 @@ class RunLedgerTest {
     }
 
     @Test
+    fun everyFieldOfTheAttemptLineIsThereInTheOrderTheReaderExpects() {
+        // One canonical line, and the exact list of fields on it. Not "does it contain age=" - that only protects the
+        // fields somebody remembered to write a test for. This fails when ANY field stops being written, whichever
+        // test was written for it, and it fails for the field nobody has a test for yet. A field that disappears does
+        // not read as absent downstream: the reader that looks for it goes back to reading a dash as a value, or a
+        // default as a measurement. The name has no space in it on purpose, so the split below is the fields.
+        val line = RunLedger.line(
+            at = 1L,
+            event = "e",
+            step = "s1",
+            attempt = 1,
+            match = null,
+            threshold = 0.86,
+            waitedMs = 900L,
+            outcome = "found"
+        )
+        val names = line.split(" ").map { it.substringBefore("=") }
+        assertEquals(
+            "one field per fact, in this order",
+            listOf(
+                "t", "event", "acct", "step", "attempt", "score", "second", "ratio", "size", "at", "threshold",
+                "waited", "outcome", "route", "colour", "frames", "how", "fps", "cb", "screen", "cost", "blame",
+                "age", "sep"
+            ),
+            names
+        )
+    }
+
+    @Test
     fun aNameWithANewlineInItIsStillOneLine() {
         val line = RunLedger.line(3L, "اسم\nغريب", "step-1", 1, match(0.9, 0.2), 0.86, 10L, "found")
         assertEquals(1, line.lines().size)
