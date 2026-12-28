@@ -116,6 +116,9 @@ class EventDetailPage(
             }
         }
 
+        // «زرار ممنوع»: the guard's own setting, on the page of the event it protects. It was drawn in
+        // the events list under the tapped row, which put a safety switch inside a list of events.
+        activity.ticketGuardSection(row)?.let { column.addView(it) }
         scroll.addView(column)
         // The list ends above the pill instead of running under it: the scroll's own bottom edge is
         // the pill's height plus its margin and a gap, so no row is ever hidden under the control.

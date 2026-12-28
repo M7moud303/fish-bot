@@ -2592,7 +2592,8 @@ class HomeActivity : Activity(), PageHost {
             // left the card unreachable and openEventId with no reader at all.
             if (row.id == openEventId) {
                 candidateCard(row)?.let { column.addView(it) }
-                ticketGuardSection(row)?.let { column.addView(it) }
+                // «زرار ممنوع» moved into the event's own page: a safety setting is about the event he is
+                // looking at, and it was sitting in the list under the rows like a second list.
             }
         }
         scroll.addView(column)
@@ -3201,7 +3202,7 @@ class HomeActivity : Activity(), PageHost {
      * Adding can only make the guard stricter: a press it refused is still refused, and a press it
      * would have cleared is now refused too if the screen shows this button under the finger.
      */
-    private fun ticketGuardSection(row: EventRow): LinearLayout? {
+    internal fun ticketGuardSection(row: EventRow): LinearLayout? {
         val steps = (row.path + row.play).filter { !it.image.isNullOrBlank() }
         if (steps.isEmpty()) return null
         val card = LinearLayout(this).apply {
