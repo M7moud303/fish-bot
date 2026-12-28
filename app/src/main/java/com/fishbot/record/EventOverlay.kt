@@ -3,6 +3,10 @@ package com.fishbot.record
 /**
  * The shared step library, with each event's own touches on top of it.
  *
+ * NOT WIRED: nothing in the app constructs or calls this. It is a model for the event plan and the
+ * shared library, kept for the open work on the event catalogue - and the doc below describes what it
+ * is meant to do, not what happens today. Read it as a design note, never as a description of a run.
+ *
  * The library is referenced, never copied: editing a shared step reaches every event that uses it.
  * An event can add its own touches and can override one shared step, and the result is computed
  * when the event runs rather than stored as a merged list.

@@ -3,6 +3,10 @@ package com.fishbot.record
 /**
  * A step whose outcome is decided when it runs, not when it was taught.
  *
+ * NOT WIRED: nothing in the app constructs or calls this. It is a model for the event plan and the
+ * shared library, kept for the open work on the event catalogue - and the doc below describes what it
+ * is meant to do, not what happens today. Read it as a design note, never as a description of a run.
+ *
  * Most steps are fixed: tap this, wait, swipe. A few depend on what the screen says at that moment -
  * look at the collection and take what is missing, pick a choice that is not always the same, use a
  * count that changes. Those are modelled as one kind of step, [StepKind.RESOLVE], carrying the name

@@ -3,6 +3,10 @@ package com.fishbot.record
 /**
  * A session is one event, on one account, for one entry into it.
  *
+ * NOT WIRED: nothing in the app constructs or calls this. It is a model for the event plan and the
+ * shared library, kept for the open work on the event catalogue - and the doc below describes what it
+ * is meant to do, not what happens today. Read it as a design note, never as a description of a run.
+ *
  * Nothing about playing is stored per account: the event carries its own way of playing, the
  * account only says where it happened, and the plan is computed when the session starts from what
  * the screen shows at that moment - the collection, first of all. When the bot leaves the event the
