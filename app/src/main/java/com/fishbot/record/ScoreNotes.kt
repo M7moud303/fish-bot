@@ -12,8 +12,18 @@ import java.io.File
 
 /**
  * What a step scored the first time it was found on a real screen, and what happens when it scores
- * less later. A step whose score drops is marked fragile, so he hears about a weakening step after
- * one run instead of after a silent miss.
+ * less later: the step is marked fragile, with a note saying what the score fell from and to.
+ *
+ * Called from the runner's first-hit path - the one place a run knows both the step and the score it
+ * matched at - so "he hears about a weakening step after one run instead of after a silent miss" is a
+ * promise the app keeps. The first sighting only stores the score; a later drop marks the step once,
+ * and the return value is what the runner says out loud.
+ *
+ * A shared step is one step for every row that uses it, so its score belongs to the library and the
+ * weakening is written once, into every row that references it, by StepLibrary.
+ *
+ * Nothing is written when nothing changed: see updateJsonAtomicIfChanged. This is called on a press,
+ * and a step that scored the same again has nothing to say.
  */
 object ScoreNotes {
 
@@ -28,9 +38,11 @@ object ScoreNotes {
         val target = locate(context, eventId) ?: return false
         var demoted = false
         // Read, change and write as one step: the row file also holds the steps and the stats, and
-        // a copy read a moment ago would put back what a teach had just changed.
-        target.file.updateJsonAtomic { json ->
-            val array = json.optJSONArray(target.side) ?: return@updateJsonAtomic
+        // a copy read a moment ago would put back what a teach had just changed. The write only
+        // happens when this call changed something: a press that scored what the step already scored
+        // has nothing to say, and rewriting the whole row to say it is the cost this avoids.
+        target.file.updateJsonAtomicIfChanged { json ->
+            val array = json.optJSONArray(target.side) ?: return@updateJsonAtomicIfChanged false
             for (i in 0 until array.length()) {
                 val step = array.optJSONObject(i) ?: continue
                 if (step.optString("id") != stepId) continue
@@ -38,22 +50,29 @@ object ScoreNotes {
                 if (ref.isNotBlank()) {
                     // A shared step is one step for every row that uses it, so its score belongs to
                     // the library and a weakening is written once, into each row that references it.
+                    // This row file is not touched at all.
                     demoted = StepLibrary.noteScore(context, ref, score, DROP)
-                    return@updateJsonAtomic
+                    return@updateJsonAtomicIfChanged false
                 }
                 val seen = step.optDouble("seen", -1.0)
                 if (seen < 0.0) {
+                    // The first sighting only remembers the score.
                     step.put("seen", score)
-                } else if (score < seen - DROP && !step.optBoolean("fragile", false)) {
+                    return@updateJsonAtomicIfChanged true
+                }
+                if (score < seen - DROP && !step.optBoolean("fragile", false)) {
                     step.put("fragile", true)
                     step.put(
                         "anchor",
                         "الدرجة نزلت من ${(seen * 100).toInt()}% لـ${(score * 100).toInt()}% — خطوة هشة"
                     )
                     demoted = true
+                    return@updateJsonAtomicIfChanged true
                 }
-                break
+                // Found the step, and it scored what it always scored: nothing to write.
+                return@updateJsonAtomicIfChanged false
             }
+            false
         }
         return demoted
     }

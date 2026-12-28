@@ -238,6 +238,25 @@ object StepLibrary {
      * False means nothing was written: a file that is there and cannot be read is left exactly as
      * it is, because replacing it with the one entry in hand would lose every other one.
      */
+    /**
+     * [update], for a caller that knows whether it changed anything: the change lambda answers true
+     * when the list was modified, and only then is it written.
+     *
+     * noteScore runs on a matched press. A step that scored what it already scored has nothing to
+     * write, and rewriting the whole library to say so is a parse and an atomic rename per press.
+     */
+    private fun updateIfChanged(context: Context, change: (MutableList<LibraryStep>) -> Boolean): Boolean =
+        synchronized(LIBRARY_LOCK) {
+            val current = readOrNull(context)
+            if (current == null) {
+                SafetyLog.write(context, "step library not written: steps.json could not be read")
+                return@synchronized false
+            }
+            val steps = current.toMutableList()
+            if (!change(steps)) return@synchronized true
+            write(context, steps)
+        }
+
     private fun update(context: Context, change: (MutableList<LibraryStep>) -> Unit): Boolean =
         synchronized(LIBRARY_LOCK) {
             val current = readOrNull(context)
@@ -488,19 +507,20 @@ object StepLibrary {
      */
     fun noteScore(context: Context, id: String, score: Double, drop: Double = 0.05): Boolean {
         var note: String? = null
-        val written = update(context) { steps ->
+        val written = updateIfChanged(context) { steps ->
             val at = steps.indexOfFirst { it.id == id }
-            if (at < 0) return@update
+            if (at < 0) return@updateIfChanged false
             val step = steps[at]
             if (step.seen < 0.0) {
                 // The first sighting only remembers the score.
                 steps[at] = step.copy(seen = score)
-                return@update
+                return@updateIfChanged true
             }
-            if (score >= step.seen - drop || step.fragile) return@update
+            if (score >= step.seen - drop || step.fragile) return@updateIfChanged false
             val text = "الدرجة نزلت من ${(step.seen * 100).toInt()}% لـ${(score * 100).toInt()}% — خطوة هشة"
             steps[at] = step.copy(fragile = true, anchor = text)
             note = text
+            true
         }
         if (!written) return false
         val text = note ?: return false

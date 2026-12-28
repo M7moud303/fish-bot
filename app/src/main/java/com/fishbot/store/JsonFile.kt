@@ -101,6 +101,33 @@ fun File.replaceIfUnchanged(
  *
  * A missing or unreadable file is left alone and reported as false.
  */
+/**
+ * [updateJsonAtomic], for a caller that knows whether it changed anything.
+ *
+ * The change lambda answers true when the document was modified, and only then is it written. The
+ * plain version writes whatever the lambda did, which is right for a rename and wrong for a note
+ * taken on every matched press: a step that is scored again with the same number has nothing to
+ * say, and rewriting the whole row file - every step, every stat - to say it costs a parse and an
+ * atomic rename per press.
+ *
+ * A lambda that throws, or a file that will not parse, still answers false, exactly as before.
+ */
+fun File.updateJsonAtomicIfChanged(change: (org.json.JSONObject) -> Boolean): Boolean = synchronized(lockFor(absoluteFile.path)) {
+    val current = try {
+        if (!isFile) return@synchronized false
+        org.json.JSONObject(readText())
+    } catch (e: Exception) {
+        return@synchronized false
+    }
+    try {
+        if (!change(current)) return@synchronized true
+        writeJsonAtomic(current.toString(2))
+        true
+    } catch (e: Throwable) {
+        false
+    }
+}
+
 fun File.updateJsonAtomic(change: (org.json.JSONObject) -> Unit): Boolean = synchronized(lockFor(absoluteFile.path)) {
     val current = try {
         if (!isFile) return@synchronized false
