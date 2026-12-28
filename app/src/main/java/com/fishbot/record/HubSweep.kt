@@ -48,6 +48,14 @@ object HubSweep {
     const val PITCH_SLACK = 6
 
     /** The profile's own rows, and what makes a separator: pale, warm, flat, and below its pale neighbours. */
+    /**
+     * How much redder than green a row's interior has to be to be the selected maroon banner.
+     *
+     * Measured on his two hub frames: the selected rows read 84.5 and 95.4, every pale row 11.4 to 17.6.
+     * One constant for both users - [hubSeen] over the column's interior, and [selectedRow] per row.
+     */
+    private const val SELECTED_RED = 60
+
     private const val COL_PROFILE_TOP = 60
     private const val COL_PROFILE_BOTTOM = 540
     private const val PROFILE_WIDTH = COL_RIGHT - COL_LEFT
@@ -146,10 +154,24 @@ object HubSweep {
         var y = COL_TOP
         while (y + PITCH <= CLIP_BOTTOM) {
             val c = meanColour(frame, COL_LEFT + 10, y + 8, COL_RIGHT - 10, y + PITCH - 8)
-            if (c[0] - c[1] > 60) return true
+            if (c[0] - c[1] > SELECTED_RED) return true
             y += PITCH
         }
         return false
+    }
+
+    /**
+     * True when a row is the maroon selected banner rather than a pale row.
+     *
+     * The same test and the same constant [SELECTED_RED] that [hubSeen] uses over the column's interior,
+     * applied to one row: on his two frames the selected rows read 84.5 and 95.4 while every pale row read
+     * 11.4 to 17.6, so the margin is wide in both directions. The sweep cuts a picture of every row it
+     * cannot name, and a picture of the banner matches only while that row is selected - so the row is
+     * skipped rather than cut, which is one comparison and needs no new sentence on the page.
+     */
+    fun selectedRow(frame: Bitmap, row: HubRect): Boolean {
+        val c = meanColour(frame, row.left + 10, row.top + 8, row.right - 10, row.bottom - 8)
+        return c[0] - c[1] > SELECTED_RED
     }
 
     /**
@@ -472,6 +494,9 @@ object HubSweep {
             if (geometry == null) return stop("الصفوف مش متقاسة")
             tabsRead++
             for (row in geometry.rows()) {
+                // The selected row is the maroon banner, and a picture cut from it matches only while that
+                // row is selected. Skip it: nothing is marked and nothing is cut from its neighbours.
+                if (selectedRow(frame, row)) continue
                 val verdict = classify(row, frame, entries)
                 val picture = if (verdict is Verdict.Recognised) null else crop(row, frame)
                 reads.add(RowRead(row, tab, verdict, picture))
