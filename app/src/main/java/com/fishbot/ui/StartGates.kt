@@ -80,6 +80,12 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
             "الظهور فوق التطبيقات مش مفعّل — الفقاعة مش هتظهر. الإيقاف هيفضل من الإشعار"
         )
         askForOverlayPermission()
+        // Still a refusal on this press, and the warning is why: the press opens the system's overlay
+        // page, and the caller starts the capture consent the moment this returns true. Two system
+        // screens fired back to back fight over the front, and if the settings page wins the consent
+        // prompt never appears - the start then dies with nothing said. The wall comes down one press
+        // later, which is the whole cost of the warning.
+        return false
     }
     // The session's own notification is the run's stop control, and the lines that say a save
     // did not land arrive through the shade. He asked for this to be gated at the start rather
@@ -124,6 +130,9 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     // press that fixes it is still one press away.
     if (!ignoresBatteryOptimizations()) {
         Say.show(this, "توفير الطاقة ممكن يقطع التشغيل في نصه. " + askIgnoreBattery())
+        // Same shape as the overlay: askIgnoreBattery opens a system screen, and returning true here
+        // would put the capture consent on top of it.
+        return false
     }
     return true
 }
