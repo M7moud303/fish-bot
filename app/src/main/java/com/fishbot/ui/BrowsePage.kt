@@ -364,6 +364,31 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
     }
 
+    /**
+     * Starts a teach and says where to go - or says why it did not start.
+     *
+     * The page used to say «افتح اللعبة…» whatever had happened. With the accessibility service off the
+     * recorder returns in silence, so he opened the game, pressed the whole path, and came back to
+     * nothing: the line telling him to go was the app's only word about a session that never began.
+     *
+     * Three answers, and they are different problems: a session already running, a session that
+     * started, and a service that is off. Only the middle one gets the instruction.
+     */
+    private fun teach(where: String, start: () -> Unit) {
+        val wasRunning = EventRecorder.active
+        start()
+        if (wasRunning) {
+            Say.refuse(context, "فيه تعليم شغال بالفعل — اقف من الفقاعة الأول")
+            return
+        }
+        if (EventRecorder.active) {
+            toast(where)
+            return
+        }
+        Say.refuse(context, "التعليم مبدأش — خدمة Accessibility مقفولة. شغّلها وارجع")
+        (context as? Activity)?.askForAccessibility()
+    }
+
     private fun toast(text: String) {
         android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_SHORT).show()
     }
@@ -973,8 +998,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         )
         if (row.pathTaught) root.addView(anchorNotes(row.pathNotes))
         root.addView(button(if (row.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
-            AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PATH)
-            toast("افتح اللعبة: الصندوق، بعدين الصف، بعدين اقف من الفقاعة")
+            teach("افتح اللعبة: الصندوق، بعدين الصف، بعدين اقف من الفقاعة") {
+                AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PATH)
+            }
         })
         if (row.pathTaught) {
             root.addView(button("شغّل المسار") { runRow(rowId) })
@@ -989,8 +1015,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sub(playState(row)))
         if (row.playTaught) root.addView(anchorNotes(row.playNotes))
         root.addView(button(if (row.playTaught) "علّم خطوات جوه الحدث من جديد" else "علّم خطوات جوه الحدث") {
-            AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PLAY)
-            toast("افتح الحدث ودوس اللي بتحبه، وبعدين اقف من الفقاعة")
+            teach("افتح الحدث ودوس اللي بتحبه، وبعدين اقف من الفقاعة") {
+                AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PLAY)
+            }
         })
 
         val switchRow = LinearLayout(context).apply {
@@ -1161,10 +1188,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
         root.addView(
             button(if (entry.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
-                AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PATH)
-                toast(
-                    "افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين اقف من الفقاعة"
-                )
+                teach("افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين اقف من الفقاعة") {
+                    AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PATH)
+                }
             }
         )
         if (entry.pathTaught) {
@@ -1183,8 +1209,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             )
         )
         root.addView(button(if (entry.playTaught) "علّم خطوات جوه الوضع من جديد" else "علّم خطوات جوه الوضع") {
-            AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PLAY)
-            toast("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين اقف من الفقاعة")
+            teach("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين اقف من الفقاعة") {
+                AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PLAY)
+            }
         })
         if (entry.playTaught) {
             root.addView(anchorNotes(entry.playNotes))
