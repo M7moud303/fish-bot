@@ -402,6 +402,15 @@ class FlowRunner(
 
     /** How many rescans of the same screen have passed with no step matching. Reset by progress. */
     private var idleLooks = 0
+
+    /**
+     * How many of the app's own pictures the last census found on the frame.
+     *
+     * Kept here because the stop that needs it is decided in a nested branch, below the block the census
+     * itself runs in: a local there is out of scope, and this is the one number that separates "his screen,
+     * this event not on it" from "a screen nobody taught".
+     */
+    private var lastCensusHits = 0
     private var lastTapAt = 0L
     private var repeatsThisStep = 0
     /**
@@ -3283,6 +3292,7 @@ class FlowRunner(
                 // screen that holds none of the app's pictures is not a step failing - it is a screen nobody
                 // taught, and blaming the row for it benches a path that is fine.
                 val found = census(screen)
+                lastCensusHits = found.hits
                 RunLedger.census(context, nowMs, event.id, step.id, found.hits, found.best, found.seen)
                 if (found.hits > 0 && found.seen.isNotBlank()) {
                     // The screen is one the app knows: say which, so the log answers "where was the bot" and not only
@@ -3413,7 +3423,7 @@ class FlowRunner(
                         // the panel is open and this event is not offered today. Blaming it would
                         // streak and bench a good row that cannot earn the success that clears it.
                         // A near placement below the threshold still blames - that is the art moving.
-                        if (stepIndex == 0 && found.hits > 0 && near == null && !probeFailed) {
+                        if (stepIndex == 0 && lastCensusHits > 0 && near == null && !probeFailed) {
                             log("${event.name}: مش على الشاشة النهارده — البوت مش هيعمل حاجة")
                             failEvent(StopWhy.OUT_OF_SEASON)
                             return
