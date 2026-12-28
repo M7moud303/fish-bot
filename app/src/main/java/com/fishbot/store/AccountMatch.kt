@@ -21,6 +21,17 @@ object AccountMatch {
     /** The threshold on the run's own frame, in [AccountIdentity]. */
     const val RUN_FRAME = 0.88
 
+    /**
+     * How far clear of the runner-up the run frame has to be before the reader confirms an account.
+     *
+     * One point above [SCREENSHOT_MARGIN], and for a reason rather than for symmetry: this is the reader
+     * that moves the active account and writes `acct=` into every later ledger line, so a wrong pick
+     * mislabels a whole run, while a false "too close" costs one stopped run that says which two accounts
+     * it could not tell apart. The run frame is also half the size of the screenshot, and a score gap on
+     * fewer pixels is not the same measurement as the same gap on more.
+     */
+    const val RUN_FRAME_MARGIN = 0.05
+
     /** The threshold on a full-resolution screenshot, in [AccountResolver]. */
     const val SCREENSHOT = 0.86
 
