@@ -294,18 +294,31 @@ class EventDetailPage(
         // A complete run carries no line at all. Full-width white under a row that is done reads as
         // an underline and says nothing; the line is only there to show how far a run got.
         if (clean) return card
-        val track = FrameLayout(activity).apply {
+        val track = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            // The bar grows from the right, the way the page reads, whether or not the container
+            // above it happens to carry the direction.
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(4)
             ).apply { topMargin = dp(14) }
             background = capsule(0x26FFFFFF)
         }
-        if (clean) {
+        // How far the run got, filled from the row's own count - done out of of, the same proportion
+        // and the same rounding the list row's verdict uses, so the two surfaces cannot disagree.
+        // The fill used to be added under `if (clean)` after an early return that already fired on
+        // clean, so it was dead: every stopped run drew an empty grey capsule, which says nothing
+        // about how far it got and is indistinguishable from a run that did nothing at all.
+        val of = runTotal()
+        val done = runDone()
+        val share = if (of > 0) (done.toFloat() / of.toFloat()).coerceIn(0f, 1f) else 0f
+        if (share > 0f) {
             track.addView(View(activity).apply {
                 background = capsule(0xB3FFFFFF.toInt())
-                layoutParams = FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT
-                )
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, share)
+            })
+            track.addView(View(activity).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - share)
             })
         }
         card.addView(track)
@@ -689,12 +702,25 @@ class EventDetailPage(
     }
 
     /**
+     * How many steps the last run was working through: the run's own total, or the row's steps when
+     * the run did not record one. One copy, because the line and the bar must agree.
+     */
+    private fun runTotal(): Int =
+        if (row.lastRunOf > 0) row.lastRunOf else row.path.size + row.play.size
+
+    /** How many of them it completed, never more than the total it was working through. */
+    private fun runDone(): Int {
+        val of = runTotal()
+        return row.lastRunDone.coerceIn(0, if (of > 0) of else row.lastRunDone)
+    }
+
+    /**
      * The run's own numbers in one line: how far it got, how long it took, and how much of it worked
      * the first time. Read from the row's lastRun fields, which only a finished run writes.
      */
     private fun runLine(): String {
-        val of = if (row.lastRunOf > 0) row.lastRunOf else row.path.size + row.play.size
-        val done = row.lastRunDone.coerceIn(0, if (of > 0) of else row.lastRunDone)
+        val of = runTotal()
+        val done = runDone()
         val first = row.lastRunFirst.coerceIn(0, done)
         val seconds = (row.lastRunMs / 1000L).coerceAtLeast(0L)
         val took = String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60)

@@ -88,7 +88,7 @@
         <service
             android:name="com.fishbot.capture.FishAccessibilityService"
             android:exported="true"
-            android:label="@string/a11y_desc"
+            android:label="@string/a11y_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

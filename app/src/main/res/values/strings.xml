@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="a11y_desc">BOT_303 gestures</string>
+    <!-- The two strings the system shows him at the one moment the app asks for the most: the
+         label in the Accessibility list, and the description under it. They used to be one
+         English string, so the row he was told to find read in English and the next tap - the
+         one that lets this app read every screen and press for him - was explained by three
+         words. The description says only what the service already declares in
+         res/xml/accessibility_config: it reads and it presses where he taught it, and nothing
+         else. Keep 303 in the label: the guide tells him to look for 303. -->
+    <string name="a11y_label">BOT_303 — قراءة الشاشة والضغط</string>
+    <string name="a11y_desc">بيقرأ الشاشة، وبيضغط في المكان اللي علّمته عليه. مش بياخد لمساتك، ومش بيقف على الكيبورد، ومش بيتحكم في أي حاجة تانية. وتقدر توقفه في أي وقت من الإشعار اللي بيظهر وإنت شغال.</string>
     <string name="app_name">BOT_303</string>
     <string name="header_title">303</string>
     <string name="app_tagline">التقاط وتحليل شاشة اللعبة</string>

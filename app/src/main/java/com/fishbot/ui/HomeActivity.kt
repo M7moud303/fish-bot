@@ -4161,6 +4161,17 @@ class HomeActivity : Activity(), PageHost {
      * Every refusal says why, so no caller can claim a start that did not happen.
      */
     private fun startAllowed(): Boolean {
+        // Counted once, in the order they run, so a refusal can say how many are still ahead instead
+        // of him finding out one press and one trip out of the app at a time. Empty unless two or
+        // more are shut, which leaves the ordinary single-gate press exactly as it was.
+        val ahead = Gates.summary(
+            listOf(
+                Gates.Gate("الخدمة", FishAccessibilityService.instance == null),
+                Gates.Gate("الظهور فوق التطبيقات", !android.provider.Settings.canDrawOverlays(this)),
+                Gates.Gate("الإشعارات", !notificationsOn()),
+                Gates.Gate("توفير الطاقة", !ignoresBatteryOptimizations())
+            )
+        )
         if (FishAccessibilityService.instance == null) {
             // Two states wear the same refusal. «مقفولة» is the service switched off, and the row in
             // متقدم says so. The other is the service listed as on in the system settings while the
@@ -4175,8 +4186,8 @@ class HomeActivity : Activity(), PageHost {
             val listed = com.fishbot.capture.BubbleControl.accessibilityOn(this)
             Say.refuse(
                 this,
-                if (listed) "الخدمة مفتوحة بس لسه ما وصلتش — اقفلها وافتحها من إعدادات Accessibility"
-                else getString(R.string.msg_a11y_off)
+                ahead + (if (listed) "الخدمة مفتوحة بس لسه ما وصلتش — اقفلها وافتحها من إعدادات Accessibility"
+                else getString(R.string.msg_a11y_off))
             )
             askForAccessibility()
             return false
@@ -4185,7 +4196,10 @@ class HomeActivity : Activity(), PageHost {
         // appears: a session he cannot stop with his thumb is worse than one that did not start.
         // It was warned about on the page and never gated the start.
         if (!android.provider.Settings.canDrawOverlays(this)) {
-            Say.refuse(this, "الظهور فوق التطبيقات مش مفعّل — من غيره زرار الإيقاف مش هيظهر")
+            Say.refuse(
+                this,
+                ahead + "الظهور فوق التطبيقات مش مفعّل — من غيره زرار الإيقاف مش هيظهر"
+            )
             askForOverlayPermission()
             return false
         }
@@ -4193,7 +4207,10 @@ class HomeActivity : Activity(), PageHost {
         // did not land arrive through the shade. He asked for this to be gated at the start rather
         // than warned about on a page: a run he cannot see or stop is not one worth starting.
         if (!notificationsOn()) {
-            Say.refuse(this, "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف ولا سطر بيقول إيه حصل")
+            Say.refuse(
+                this,
+                ahead + "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف ولا سطر بيقول إيه حصل"
+            )
             if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsGranted()) {
                 runCatching {
                     requestPermissions(
@@ -4222,7 +4239,7 @@ class HomeActivity : Activity(), PageHost {
         // are: a run that cannot survive to the end is not one worth starting. The press that fixes
         // it is the same press that was refused, and the row in متقدم carries the state.
         if (!ignoresBatteryOptimizations()) {
-            Say.refuse(this, "توفير الطاقة بيوقف البوت في نص التشغيل. " + askIgnoreBattery())
+            Say.refuse(this, ahead + "توفير الطاقة بيوقف البوت في نص التشغيل. " + askIgnoreBattery())
             return false
         }
         return true
@@ -4263,11 +4280,17 @@ class HomeActivity : Activity(), PageHost {
     /**
      * The accessibility screen, with the one step Android 13+ puts in front of it.
      *
-     * A build that arrives as a downloaded APK - which is how every build reaches him - has the
-     * service greyed out under «Downloaded apps», and the list answers that the setting is
-     * unavailable. The unlock is «السماح بالإعدادات المقيدة» in the app's own page, and it only
-     * appears there after the restricted-setting message has been seen once, so the order is what
-     * the dialog says and the app's page is what the button opens.
+     * The step is real, but this comment used to claim it fires for him, and it does not. Android
+     * greys a service out under «Downloaded apps» for an app installed from a downloaded APK, and
+     * that is not how this build reaches him: he installs over adb, and adb does not set the
+     * restricted app-op. So [com.fishbot.capture.BubbleControl.guardedInstall] answers false on his
+     * phone, the dialog below never opens, and the silent [BubbleControl.askFor] path is the correct
+     * one - the system screen, with nothing in front of it. The dialog stays for a phone that really
+     * is guarded: the unlock there is «السماح بالإعدادات المقيدة» in the app's own page, and it only
+     * appears after the restricted-setting message has been seen once.
+     *
+     * Do not make the false branch open the dialog to "be safe": on his phone it would put a
+     * three-step unlock in front of a screen that needs no unlock.
      */
     private fun askForAccessibility() {
         if (!com.fishbot.capture.BubbleControl.guardedInstall(this)) {

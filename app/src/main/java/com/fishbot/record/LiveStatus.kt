@@ -115,17 +115,27 @@ object LiveStatus {
         }
     }
 
+    /**
+     * The bubble's header: what is being recorded, and how.
+     *
+     * A session started from a row is that row, and a bubble that says only «بسجّل» leaves him to
+     * guess which of eleven rows he pressed. A mode carries no name, and its three lines stay exactly
+     * what they were. Split out from [lines] so the wording is testable without a device clock.
+     */
+    fun header(withImages: Boolean, automatic: Boolean, name: String): String {
+        val what = if (name.isBlank()) "" else " " + name
+        return when {
+            !withImages -> "● بسجّل$what من غير صور — لمسات ووقت بس"
+            automatic -> "● بسجّل$what لوحدي — ببدأ وأقف مع اللعبة"
+            else -> "● بسجّل$what" + if (name.isBlank()) " دلوقتي" else ""
+        }
+    }
+
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
         val parts = ArrayList<String>(4)
         if (recordingSince > 0L) {
-            parts.add(
-                when {
-                    !withImages -> "● بسجّل من غير صور — لمسات ووقت بس"
-                    automatic -> "● بسجّل لوحدي — ببدأ وأقف مع اللعبة"
-                    else -> "● بسجّل دلوقتي"
-                }
-            )
+            parts.add(header(withImages, automatic, AutoRecord.recordingName))
             val touch = when {
                 lastTouchAt == 0L -> "آخر لمسة: مش بتوصل"
                 lastStepAt >= lastTouchAt -> "آخر لمسة: اتشافت — اتسجل منها خطوة"

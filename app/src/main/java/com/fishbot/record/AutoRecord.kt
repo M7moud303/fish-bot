@@ -47,6 +47,10 @@ object AutoRecord {
     @Volatile
     private var recordTarget: RecordTarget? = null
 
+    /** The name of what this session records, so the bubble and the toasts can say which row. */
+    val recordingName: String
+        get() = recordTarget?.name.orEmpty()
+
     /** True between asking the system for capture and its answer. */
     @Volatile
     var awaitingConsent = false
@@ -358,9 +362,13 @@ object AutoRecord {
         LiveStatus.onGame(gamePackage(context))
         val account = AccountStore.activeLabel(context)
         SafetyLog.write(context, "recording started on $account" + if (withImages) "" else " (no images)")
+        // The toast names what he is recording. A session started from a row carries the row's name;
+        // a mode carries none, so its line is the one it always was.
+        val what = recordTarget?.name.orEmpty()
         Toast.makeText(
             context,
-            if (withImages) "بسجّل على $account" else "بسجّل من غير صور على $account",
+            "بسجّل" + (if (what.isBlank()) "" else " $what") +
+                (if (withImages) "" else " من غير صور") + " على $account",
             Toast.LENGTH_SHORT
         ).show()
     }
@@ -716,7 +724,9 @@ object AutoRecord {
                 // to warn about: the warning that used to live here could only ever be true.
                 Toast.makeText(
                     context,
-                    if (target.stepId != null) "اتبدّلت الخطوة" else "اتحفظ: ${steps.size} خطوة",
+                    if (target.stepId != null) "اتبدّلت الخطوة"
+                    else "اتحفظ: " + (if (target.name.isBlank()) "" else target.name + " — ") +
+                        com.fishbot.ui.Steps.of(steps.size),
                     Toast.LENGTH_SHORT
                 ).show()
             } else {
