@@ -61,6 +61,18 @@ object AdaptiveThreshold {
         return proposed.coerceAtLeast(FLOOR)
     }
 
+    /**
+     * The bar a step is judged at, in one place: [isEntryStep] keeps its taught threshold, everything
+     * else may be lowered by its own history.
+     *
+     * The entry step is the first step of the row's PATH - the picture the row is recognised by - and
+     * that is the only exemption. The runner used to exempt the first step of any event, and the score
+     * notes the first step of the path only, so the first step of a play sequence was judged by two
+     * different rules: reported at the taught number, and marked fragile at the lowered one.
+     */
+    fun barFor(configured: Double, record: StepRecord?, isEntryStep: Boolean): Double =
+        if (isEntryStep) configured else effective(configured, record)
+
     /** The middle of the scores, so one fluke cannot decide anything. */
     private fun median(scores: List<Double>): Double {
         val sorted = scores.sorted()

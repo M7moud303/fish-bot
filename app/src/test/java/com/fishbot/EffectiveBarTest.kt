@@ -55,4 +55,13 @@ class EffectiveBarTest {
         )
         assertEquals("the best score is kept and nothing is marked", null, after)
     }
+
+    @Test
+    fun theEntryStepKeepsItsTaughtBarAndNothingElseDoes() {
+        // The one rule both the runner and the score notes read now: the path's first step is the
+        // picture the row is recognised by, and is never lowered; the first step of a play sequence is
+        // an ordinary step.
+        assertEquals(configured, AdaptiveThreshold.barFor(configured, nearMisses, isEntryStep = true), 0.0)
+        assertTrue(AdaptiveThreshold.barFor(configured, nearMisses, isEntryStep = false) < configured)
+    }
 }

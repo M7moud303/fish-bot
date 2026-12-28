@@ -2723,8 +2723,11 @@ class FlowRunner(
                 // The bar this step plays at, from the same expression the look uses: this branch sits
                 // above that local, and a report naming another number would be a line about a
                 // different run.
-                if (stepIndex == 0) step.threshold
-                else AdaptiveThreshold.effective(step.threshold, recordFor(event, step)),
+                AdaptiveThreshold.barFor(
+                    step.threshold,
+                    recordFor(event, step),
+                    isEntryStep = stepIndex == 0 && rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
+                ),
                 StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
             log("خطوة من غير صورة: ${step.id} — بعديها")
             // advanceStep has exits that do not move the index: the stage-end branch waits for the
@@ -2795,10 +2798,14 @@ class FlowRunner(
             if (step.frameWidth > 0) screen.width.toFloat() / step.frameWidth else 0f
         // What this step is judged at: its own configured threshold, or the one its history supports
         // when that is lower. The entry step is never lowered - the entry picture is how the whole row
-        // is recognised, and a weaker match there queues the wrong event.
-        val threshold =
-            if (stepIndex == 0) step.threshold
-            else AdaptiveThreshold.effective(step.threshold, recordFor(event, step))
+        // is recognised, and a weaker match there queues the wrong event. The entry step is the first
+        // step of the PATH, not of any event: exempting every event's first step judged the first step
+        // of a play sequence by two different rules, because the score notes exempt the path's only.
+        val threshold = AdaptiveThreshold.barFor(
+            step.threshold,
+            recordFor(event, step),
+            isEntryStep = stepIndex == 0 && rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
+        )
         val recordedScale = expectedScaleForLook
         val rawMatch = look(TemplateMatcher.Screen(screen), reference, mask, threshold)
         // The same test the timeout already makes, made here - where the press is decided.

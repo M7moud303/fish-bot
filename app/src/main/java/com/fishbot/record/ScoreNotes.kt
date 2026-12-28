@@ -66,12 +66,14 @@ object ScoreNotes {
                 // reading the configured number here called a step fragile for scoring 0.82 while it was
                 // running at 0.80. The entry step is never lowered, the same exception the runner makes.
                 val configured = MatchThreshold.taught(step.optDouble("threshold", MatchThreshold.STEP))
-                // Only the path's first step is exempt, which is the runner's own rule: it is how the row
-                // is recognised, so its bar is never lowered.
-                val entryStep = target.side == "path" && i == 0
-                val threshold = if (entryStep) configured else {
-                    AdaptiveThreshold.effective(configured, EventRows.recordFrom(step))
-                }
+                // The bar comes from the one rule the runner uses too: the path's first step is the
+                // picture the row is recognised by and is never lowered, everything else follows its
+                // own history.
+                val threshold = AdaptiveThreshold.barFor(
+                    configured,
+                    EventRows.recordFrom(step),
+                    isEntryStep = target.side == "path" && i == 0
+                )
                 val fragileNow = step.optBoolean("fragile", false)
                 val after = Fragility.after(
                     seen = step.optDouble("seen", -1.0),
