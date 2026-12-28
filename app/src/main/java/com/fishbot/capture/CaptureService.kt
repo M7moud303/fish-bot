@@ -336,6 +336,46 @@ class CaptureService : Service() {
             return fps
         }
 
+        /**
+         * How far behind the phone has to be, and how often it is asked.
+         *
+         * The callback rate is what the mirror delivers; the processed rate is what the app keeps up with. When the
+         * first is more than this multiple of the second, the app is dropping frames - the ring is two frames and the
+         * read takes the latest, so what it does process is old, the age gate refuses the press, and the run ends
+         * with SLOW_DEVICE two minutes in. A heuristic gate, not a claim about his phone: named so it can be changed
+         * without hunting.
+         */
+        @JvmStatic
+        val BEHIND_RATIO = 1.5
+
+        /** How often the two rates are compared. */
+        const val BEHIND_CHECK_MS = 5_000L
+
+        /** True while the app is dropping frames: pictures stop being saved, the run keeps going. */
+        @Volatile private var behind = false
+        private var lastBehindCheckAt = 0L
+        @Volatile private var behindSaid = false
+
+        /**
+         * Compares the two rates, and says so once when the app falls behind.
+         *
+         * Called from the frame path with the clock it already uses. Nothing is saved while this is true - saving is
+         * the only work that can be dropped without the bot stopping doing its job - and the run keeps going.
+         */
+        @JvmStatic
+        fun noteRates(now: Long, callbackFps: Double, processedFps: Double, onBehind: (Boolean) -> Unit) {
+            if (now - lastBehindCheckAt < BEHIND_CHECK_MS) return
+            lastBehindCheckAt = now
+            val falling = processedFps > 0.0 && callbackFps > BEHIND_RATIO * processedFps
+            if (falling == behind) return
+            behind = falling
+            onBehind(falling)
+        }
+
+        /** Whether the app is behind: the save path reads this and skips. */
+        @JvmStatic
+        fun isBehind(): Boolean = behind
+
         /** ImageReader callbacks a second, in the rolling one-second window. */
         @JvmStatic
         fun measuredCallbackRate(now: Long = SystemClock.elapsedRealtime()): Double {
@@ -1367,6 +1407,15 @@ class CaptureService : Service() {
             }
             lastSave = now
 
+            // The two rates, compared every five seconds on the clock this frame already carries. A phone that is
+            // dropping frames says so once, and saving stops while it is behind: the run keeps going instead of
+            // stopping with SLOW_DEVICE two minutes in.
+            noteRates(now, cbFps, fps) { falling ->
+                if (falling) {
+                    log("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
+                    LiveStatus.onRefusal("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
+                }
+            }
             if (shot) {
                 snapshotRequest = false
                 // He asked for this picture, so it is worth one more try even after a failed write.
@@ -1375,6 +1424,10 @@ class CaptureService : Service() {
                     savedFrames++
                     recordSavedFrame(SystemClock.elapsedRealtime())
                 }
+            } else if (recording && isBehind()) {
+                // The phone is not keeping up. Saving is the only work that can be dropped without the bot stopping
+                // doing its job, so it is the work that goes - the run keeps going and only the pictures stop.
+                skippedSaves++
             } else if (recording && now - lastRecordSave >= config.frameSaveEveryMs) {
                 // Recording has its own timer so a slow preview can never starve it.
                 // One save at a time, on this thread: nothing queues, so a rate the phone cannot
