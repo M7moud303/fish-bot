@@ -32,4 +32,5 @@ here, the row says which test would prove it.
 | Trim and ledger | The ledger's trim reports what it kept and how many lines it dropped | open | - |
 | Marker sweep | The marker helper is the only reader of a seam, plus the stacked KDoc at CaptureService.kt:2265-2279 | open | - |
 | Board reader | A pick board is read and played to exhaustion; the multiplier row is never pressed | open | - |
+| Learning layer | Screen fingerprint (dHash 64-bit), event clustering, step-path optimisation, adaptive outcomes. Parked: does not start until the basic loop works on his phone and the cleanup is done. The parts that already exist (adaptive wait via WaitBudget, event ordering via EventQueue, fragile-step notes) are extended, not duplicated. Auto-moving a taught coordinate is out, on his rule that nothing he taught changes without him seeing it | open | - |
 | Two reds | GuardWireTest and TicketGuardRemoveTest have not been executed since the fixes; a local test run does not fit in one call here | open | - |
