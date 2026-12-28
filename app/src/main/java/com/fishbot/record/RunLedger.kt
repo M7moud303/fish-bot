@@ -479,10 +479,32 @@ object RunLedger {
      * AttemptHistory ignores it: a press's effect is not an attempt at finding a picture, and counting it as
      * one would put an unreadable word into a threshold's history.
      */
-    fun effectLine(at: Long, event: String, step: String, effect: String, delta: Double, waited: Long): String {
+    fun effectLine(
+        at: Long,
+        event: String,
+        step: String,
+        effect: String,
+        delta: Double,
+        waited: Long,
+        /**
+         * The screen's fingerprint before the press and on the frame the effect was judged on, or 0 when the caller
+         * has none.
+         *
+         * Instrumentation, and only that: nothing reads these back to decide anything. They are here because the
+         * `delta` beside them is compared against ScreenDiff's 0.25 tolerance, and nothing in the code says where
+         * that number came from - so a couple of real runs give the distribution of same-screen and
+         * different-screen pairs on his own device instead of a guess. The Hamming distance is the same question
+         * asked a second way.
+         */
+        from: Long = 0L,
+        to: Long = 0L
+    ): String {
         val measured = if (delta.isNaN() || delta < 0.0) "-" else String.format(Locale.US, "%.2f", delta)
+        val prints = if (from == 0L && to == 0L) "" else
+            " from=${com.fishbot.capture.FramePrint.hex(from)} to=${com.fishbot.capture.FramePrint.hex(to)}" +
+                " ham=${com.fishbot.capture.FramePrint.distance(from, to)}"
         return "t=$at effect=${clean(effect)} event=${clean(event)} step=${clean(step)} " +
-            "delta=$measured waited=$waited"
+            "delta=$measured waited=$waited$prints"
     }
 
     /** Queues that line. */
@@ -493,8 +515,10 @@ object RunLedger {
         step: String,
         effect: String,
         delta: Double,
-        waited: Long
-    ): Boolean = append(context, effectLine(at, event, step, effect, delta, waited))
+        waited: Long,
+        from: Long = 0L,
+        to: Long = 0L
+    ): Boolean = append(context, effectLine(at, event, step, effect, delta, waited, from, to))
 
     fun eventDoneLine(at: Long, event: String, presses: Int, done: Boolean): String =
         "t=$at event=done id=${clean(event)} presses=$presses done=$done"

@@ -1262,19 +1262,23 @@ class FlowRunner(
         val pending = pendingEffect ?: return
         val waited = nowMs - pending.at
         if (waited < MatchThreshold.EFFECT_SETTLE_MS) return
+        // The two fingerprints this press is measured with, computed once per press from frames already in hand -
+        // the touch frame and this one - and written on the line below. Nothing reads them.
+        val fromPrint = runCatching { com.fishbot.capture.FramePrint.of(beforeTouch ?: screen) }.getOrDefault(0L)
+        val toPrint = runCatching { com.fishbot.capture.FramePrint.of(screen) }.getOrDefault(0L)
         val now = EffectSample.of(screen, pending.x, pending.y, pending.width, pending.height)
         if (now == null) {
-            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, waited)
+            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, waited, fromPrint, toPrint)
             pendingEffect = null
             return
         }
         val delta = pending.before.difference(now)
         if (!delta.isNaN() && delta >= MatchThreshold.EFFECT) {
-            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, StepEffect.CHANGED.word, delta, waited)
+            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, StepEffect.CHANGED.word, delta, waited, fromPrint, toPrint)
             log("أثر الدوسة اتشاف: ${pending.stepId} (${String.format(java.util.Locale.US, "%.2f", delta)})")
             pendingEffect = null
         } else if (waited >= MatchThreshold.EFFECT_WINDOW_MS) {
-            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, "unchanged", delta, waited)
+            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, "unchanged", delta, waited, fromPrint, toPrint)
             log(
                 "أثر الدوسة مش اتشاف: ${pending.stepId} " +
                     "(${String.format(java.util.Locale.US, "%.2f", delta)}) — كمّلت عادي"
