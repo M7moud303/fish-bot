@@ -2001,6 +2001,11 @@ class FlowRunner(
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
+            // The look count belongs to the step being left. The picture-less branch advances the index
+            // without ever looking at a frame, so without this the attempt line it writes carries the
+            // previous step's count and every consecutive picture-less step repeats the same number -
+            // in the ledger, which is where the tuning numbers are argued from.
+            stepFrames = 0
             // Written the moment the index moves: this is the only place a run knows where it is, and an
             // interruption after this line is exactly the case the next run has to pick up from.
             state.markInProgress(event.id, stepIndex)
@@ -2432,7 +2437,7 @@ class FlowRunner(
             }
             if (skippedSteps >= MAX_SKIPS_PER_EVENT) {
                 log("عدّيت ${MAX_SKIPS_PER_EVENT} خطوات في ${event.name} — ده مش خطوة اختيارية")
-                failEvent(StopWhy.STEP_TIMEOUT)
+                failEvent(StopWhy.STEP_NO_PICTURE)
                 return
             }
             skippedSteps++

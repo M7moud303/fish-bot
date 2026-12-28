@@ -155,7 +155,7 @@ class FlowRunnerTest {
     }
 
     @Test
-    fun theLastStepHavingNoPictureFinishesTheRunInsteadOfHanging() {
+    fun theLastStepHavingNoPictureStopsTheRunInsteadOfHanging() {
         // A sequence whose last step was taught without a picture: advanceStep has exits that do
         // not move the index, so the loop that skips picture-less steps handed the same step back
         // for ever and onFrame never returned. The bot froze mid-run and nothing threw.
@@ -180,8 +180,7 @@ class FlowRunnerTest {
             run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
         }
 
-        // The direct run's own finish callback is the proof it came back: the frozen version never
-        // returned from onFrame at all.
+        // The proof it came back is that onFrame returned at all: the frozen version never did.
         // The last step may not be walked past: a step with no picture cannot be verified, and a run
         // that walks past it "finishes" an event whose last action never ran. So this is a stop now,
         // with its own sentence, and the no-hang property is what stays: onFrame returned and the run
