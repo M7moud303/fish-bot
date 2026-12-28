@@ -39,6 +39,43 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      */
     private var rowsInHand: List<com.fishbot.store.EventRow> = emptyList()
 
+    /** Whether rowsInHand has been read once, and whether a read is in flight. */
+    private var rowsLoaded = false
+    private var rowsLoading = false
+
+    /** The account the last rows read was for, so a page without one in hand can still load. */
+    private var rowsAccountId: String = ""
+
+    /**
+     * Reads the rows on a worker, then rebuilds the page once.
+     *
+     * Both pages that list rows used to read the store while the page was being built, on the UI
+     * thread: EventRows.list opens with the store's migration pass and then reads every row file and
+     * its failure streak, so the first paint after install paid all of it. A page that has not read
+     * them yet says so and comes back when the read lands.
+     */
+    private fun ensureRows(accountId: String, then: () -> Unit) {
+        // A page that draws the picture list runs before the mode catalogue and has no account in
+        // hand: the active one is what it would have read anyway.
+        val id = accountId.ifBlank {
+            runCatching { com.fishbot.store.AccountStore.active(context) }.getOrDefault("")
+        }
+        rowsAccountId = id
+        if (rowsLoaded || rowsLoading) return
+        rowsLoading = true
+        Thread {
+            val loaded = runCatching {
+                com.fishbot.store.EventRows.list(context, id)
+            }.getOrElse { emptyList() }
+            post {
+                rowsLoading = false
+                rowsLoaded = true
+                rowsInHand = loaded
+                then()
+            }
+        }.start()
+    }
+
     private lateinit var root: LinearLayout
     private var backCircle: android.view.View? = null
     /**
@@ -634,7 +671,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(
             sub("الصور اللي البوت بيتعرف بيها. اللعبة دي مالهاش نص على الشاشة، فالمطابقة بالصور وبس.")
         )
-        val rows = runCatching { com.fishbot.store.EventRows.list(context) }.getOrElse { emptyList() }
+        if (!rowsLoaded) {
+            ensureRows(rowsAccountId) { render() }
+            root.addView(sub("بحمّل الصور…"))
+            return
+        }
+        val rows = rowsInHand
         if (rows.isEmpty()) {
             root.addView(sub("مفيش أحداث متعلمة لسه"))
             return
@@ -890,11 +932,16 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sub("نافذة الأحداث هي المدخل: كل صف بيتعلم مرة، وبيتقفل لو مش موجود في الموسم"))
 
         // The events window is the primary container: its rows are taught as he finds them, and
-        // nothing is seeded. An empty list is the honest state of a fresh install.
-        val rows = EventRows.list(context, accountId)
+        // nothing is seeded. An empty list is the honest state of a fresh install - and "not read yet"
+        // is a different state, so it says so instead of drawing an empty list he might act on.
+        if (!rowsLoaded) {
+            ensureRows(accountId) { render() }
+            root.addView(sub("بحمّل الصفوف…"))
+            return
+        }
         // Kept for the dialog callbacks on this page: they answer a name question synchronously, and a
         // store read there would run a migration pass on the main thread on first use after install.
-        rowsInHand = rows
+        val rows = rowsInHand
         root.addView(sectionHeader("نافذة الأحداث (${rows.size})"))
         if (rows.isEmpty()) {
             root.addView(sub("مفيش صفوف متعلّمة لسه"))

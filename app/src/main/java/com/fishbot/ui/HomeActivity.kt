@@ -1928,14 +1928,23 @@ class HomeActivity : Activity(), PageHost {
             }, onChanged = {
                 // The row as it is now, not the copy this page was built from: a page rebuilt from
                 // the old copy would still show the step he just dropped.
-                val fresh = runCatching {
-                    com.fishbot.store.EventRows.list(this).firstOrNull { it.id == row.id }
-                }.getOrNull()
-                if (fresh != null) {
-                    closeOverHome(EVENT_DETAIL_TAG)
-                    openEventDetailPage(fresh)
-                } else {
-                    closeOverHome(EVENT_DETAIL_TAG)
+                //
+                // On the worker, not here. EventRows.list opens with the store's migration pass and
+                // then reads every row file and its failure streak, and this callback runs on the UI
+                // thread on every step he drops - the first use after install would freeze the page
+                // he is teaching on.
+                io.execute {
+                    val fresh = runCatching {
+                        com.fishbot.store.EventRows.list(this).firstOrNull { it.id == row.id }
+                    }.getOrNull()
+                    // Back on the UI thread to touch the pages. If the read failed, the page closes
+                    // and the list keeps its last known state - which may be the row before the
+                    // change he just made, and is the honest outcome of a store that would not read
+                    // rather than a page that claims the change landed.
+                    runOnUiThread {
+                        closeOverHome(EVENT_DETAIL_TAG)
+                        if (fresh != null) openEventDetailPage(fresh)
+                    }
                 }
             }).view
         }
