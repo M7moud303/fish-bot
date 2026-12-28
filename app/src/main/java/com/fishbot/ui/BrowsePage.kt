@@ -1248,6 +1248,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             host.closePage()
             return
         }
+        // The same gates as the row button, at the same point: this page has two buttons both saying
+        // «شغّل المسار», and closing the hole in one of them left the other one starting a session
+        // with no hands - the same complaint, reached by the same words.
+        if (!host.startAllowed()) return
         pendingMode = modeId
         val mpm = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
         host.startForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
