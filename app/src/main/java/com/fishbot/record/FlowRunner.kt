@@ -2693,6 +2693,17 @@ class FlowRunner(
                     stepFrames, howOf(step)
                 )
             }
+            // The score this step is really matching at, taken on the first frame that found it this
+            // visit: the first sighting only stores it, and a later drop marks the step fragile and
+            // says so once. It is the only way he hears about a weakening step before it benches the
+            // row, and it writes nothing when the score has not moved.
+            // Guarded like a press, because it changes what he taught: a monitor run and a rehearsal
+            // record nothing.
+            if (firstHit && !monitorOnly && !rehearsal) {
+                if (ScoreNotes.note(context, event.id, step.id, match.score)) {
+                    log("${step.id}: الدرجة نزلت عن أول مرة — خطوة هشة")
+                }
+            }
             // Where the finger goes: his own spot inside the button when the step carries one, and a
             // little noise around it, so a press is not the same pixel to the float on every run.
             // Where the finger goes. A step taught with the press recorded as a fraction of its picture
