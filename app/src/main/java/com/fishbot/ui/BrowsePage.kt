@@ -32,6 +32,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     android.widget.FrameLayout(host.activity), DeckPage {
 
 
+    /**
+     * The rows this page last loaded, for the one place a callback has to answer a name question
+     * synchronously. A store read there runs the store's migration pass on the main thread on the
+     * first use after install.
+     */
+    private var rowsInHand: List<com.fishbot.store.EventRow> = emptyList()
+
     private lateinit var root: LinearLayout
     private var backCircle: android.view.View? = null
     /**
@@ -885,6 +892,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // The events window is the primary container: its rows are taught as he finds them, and
         // nothing is seeded. An empty list is the honest state of a fresh install.
         val rows = EventRows.list(context, accountId)
+        // Kept for the dialog callbacks on this page: they answer a name question synchronously, and a
+        // store read there would run a migration pass on the main thread on first use after install.
+        rowsInHand = rows
         root.addView(sectionHeader("نافذة الأحداث (${rows.size})"))
         if (rows.isEmpty()) {
             root.addView(sub("مفيش صفوف متعلّمة لسه"))
@@ -968,9 +978,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 // A name that already belongs to a row opens that row: two rows with one name are
                 // two rows the run cannot tell apart, because it finds a row by matching its name
                 // on screen.
-                val existing = runCatching { EventRows.list(context, accountId) }
-                    .getOrElse { emptyList() }
-                    .firstOrNull { RowNames.same(it.name, name) }
+                // The list this page already loaded, not a fresh store read: see rowsInHand.
+                val existing = rowsInHand.firstOrNull { RowNames.same(it.name, name) }
                 if (existing != null) {
                     toast("فيه صف بالاسم ده بالفعل — فتحته بدل ما أعمل واحد جديد")
                     openRow(accountId, existing.id)

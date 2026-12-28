@@ -3927,8 +3927,11 @@ class HomeActivity : Activity(), PageHost {
         // A name that already belongs to a row opens that row instead of making a second one. Two
         // rows with one name are two rows the run cannot tell apart, because it finds a row by
         // matching its name on screen.
-        val existing = runCatching { EventRows.list(this) }.getOrElse { emptyList() }
-            .firstOrNull { RowNames.same(it.name, name) }
+        // The page's own list, not a store read: EventRows.list opens with a migration pass and then
+        // reads every row file and its failure streak, which is work refresh() hands to a worker for
+        // exactly this reason. On the first use after install that migration is the whole store, and a
+        // dialog callback is the worst place on the main thread to run it.
+        val existing = rows.firstOrNull { RowNames.same(it.name, name) }
         if (existing != null) {
             Say.refuse(this, "فيه صف بالاسم ده بالفعل — فتحته بدل ما أعمل واحد جديد")
             build()
