@@ -2698,7 +2698,22 @@ class FlowRunner(
 
         val image = step.image
         if (image == null) {
-            if (StepClock.expired(nowMs, stepStartedAt, budgetOf(step))) advanceStep()
+            // A draft step: he started teaching it and never finished, so there is no picture to look for.
+            // Two different facts, said differently.
+            if (stepIndex == 0) {
+                // The entry step is how the row recognises its own event. Without it the row cannot start, and
+                // walking past it would run an event the app never recognised.
+                failEvent(StopWhy.STEP_NO_PICTURE)
+                return
+            }
+            if (StepClock.expired(nowMs, stepStartedAt, budgetOf(step))) {
+                // Walked past, and said out loud: a run that steps over a step he never finished and reports a
+                // clean play is the shape this app keeps having to remove. Counted, so the run's own report
+                // carries it, and never a stop - a draft in the middle is his gap to fix, not the row's fault.
+                log("${stepLabel(event)} من غير صورة — اتعدت من غير تعليم")
+                skippedSteps++
+                advanceStep()
+            }
             status = "${event.name} • ${stepLabel(event)}"
             return
         }
