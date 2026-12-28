@@ -1831,7 +1831,11 @@ class FlowRunner(
 
     /** Called by the tap's own callback. A completed gesture writes nothing: it is the default reading. */
     fun onGestureOutcome(ok: Boolean) {
-        if (!ok) gestureCancelled = true
+        // Assigned, not latched. `if (!ok) gestureCancelled = true` was a one-way latch: a completed gesture wrote
+        // nothing, so the first cancellation in a run would have marked every press after it as cancelled - the same
+        // shape as the bubble's moveOffPress one-shot and the popup counter that lived for the app's lifetime. A
+        // completed gesture is the default reading this field claims to be.
+        gestureCancelled = !ok
     }
 
     /**
