@@ -81,6 +81,9 @@ class EventDetailPage(
         column.addView(PageHeader.section(activity, "الحالة"))
         column.addView(statusCard())
         column.addView(lastRunCard())
+        // Where this row sits in the game's own window, when the row knows: a row taught before the
+        // block existed has none, and the page it already has stays exactly as it was.
+        hubSection()?.let { column.addView(it) }
         column.addView(sectionTitle("المسار (${row.path.size})"))
         if (row.path.isEmpty()) {
             column.addView(emptyLine("مفيش خطوات مسار متعلمة للحدث ده"))
@@ -338,6 +341,28 @@ class EventDetailPage(
             setColor(color)
             cornerRadius = dp(2).toFloat()
         }
+
+    /**
+     * The row's place in the game's hub window: the window's words, its tab, the entry, and whether
+     * a dot was on it when he taught it. Null when the row carries no block.
+     *
+     * The tab is the thing he cannot get from the row's name - eleven entries across three tabs all
+     * read as Arabic labels, and pressing the wrong tab teaches a picture of a different list.
+     */
+    private fun hubSection(): android.view.View? {
+        val hub = row.hub ?: return null
+        val where = HubLine.where(hub.title, hub.tab)
+        val entry = HubLine.row(hub.entry, hub.dot)
+        if (where.isEmpty() && entry.isEmpty()) return null
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+        }
+        box.addView(sectionTitle("من نافذة اللعبة"))
+        if (where.isNotEmpty()) box.addView(emptyLine(where))
+        if (entry.isNotEmpty()) box.addView(emptyLine(entry))
+        return box
+    }
 
     private fun sectionTitle(text: String): TextView = PageHeader.section(activity, text)
 
