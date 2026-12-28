@@ -65,16 +65,17 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         askForAccessibility()
         return false
     }
-    // The stop control he uses mid-game is the bubble, and without this permission it never
-    // appears: a session he cannot stop with his thumb is worse than one that did not start.
-    // It was warned about on the page and never gated the start.
+    // The bubble is one of two stop controls, and the other one does not need this permission: the
+    // run's own notification carries an ACTION_STOP, and the session cannot start at all without
+    // notifications (the gate below). So a missing overlay costs him the thumb control, not the run -
+    // it is a warning now, and it says which control he is missing. Gating it put a wall in front of a
+    // run that would have worked, which is the wall he keeps meeting.
     if (!android.provider.Settings.canDrawOverlays(this)) {
-        Say.refuse(
+        Say.show(
             this,
-            ahead + "الظهور فوق التطبيقات مش مفعّل — من غيره زرار الإيقاف مش هيظهر"
+            "الظهور فوق التطبيقات مش مفعّل — الفقاعة مش هتظهر. الإيقاف هيفضل من الإشعار"
         )
         askForOverlayPermission()
-        return false
     }
     // The session's own notification is the run's stop control, and the lines that say a save
     // did not land arrive through the shade. He asked for this to be gated at the start rather
@@ -112,14 +113,13 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         }
         SafetyGuard.exitSafeMode(this)
     }
-    // A foreground service is what keeps a run alive while the game is in front, and a
-    // battery-optimised app is the case where the system stops it anyway - the run then dies
-    // half way with nothing said. It is a gate and not a warning for the same reason the others
-    // are: a run that cannot survive to the end is not one worth starting. The press that fixes
-    // it is the same press that was refused, and the row in متقدم carries the state.
+    // Battery optimisation is durability, not capability: the run starts and plays, and what he
+    // loses is the guarantee that the system will not stop it half way. It is a warning now, and the
+    // sentence says what actually happens - a run the phone ended is recorded as a cut run with its
+    // last activity, so it is no longer a mystery either. The row in متقدم carries the state, and the
+    // press that fixes it is still one press away.
     if (!ignoresBatteryOptimizations()) {
-        Say.refuse(this, ahead + "توفير الطاقة بيوقف البوت في نص التشغيل. " + askIgnoreBattery())
-        return false
+        Say.show(this, "توفير الطاقة ممكن يقطع التشغيل في نصه. " + askIgnoreBattery())
     }
     return true
 }
