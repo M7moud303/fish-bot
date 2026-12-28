@@ -36,13 +36,23 @@ object UnknownScreen {
 
     private fun dir(context: Context): File = File(context.filesDir, DIR).apply { mkdirs() }
 
-    /** Where the newest note's picture is, or null when there is none. */
-    fun picture(context: Context): File? = File(dir(context), "latest.jpg").takeIf { it.isFile }
+    /**
+     * Whether this file has outlived [KEEP_DAYS].
+     *
+     * Measured from when the file was written, not from the frame time the note carries: the frame time is
+     * what the note is about, and the question here is how long it has been sitting there since.
+     */
+    private fun stale(file: File, now: Long = System.currentTimeMillis()): Boolean =
+        now - file.lastModified() > KEEP_DAYS * 24L * 60L * 60L * 1000L
 
-    /** The newest note itself, or null when there is none. */
+    /** Where the newest note's picture is, or null when there is none or it is too old to be about a run. */
+    fun picture(context: Context): File? =
+        File(dir(context), "latest.jpg").takeIf { it.isFile && !stale(it) }
+
+    /** The newest note itself, or null when there is none or it is too old to be about a run. */
     fun latest(context: Context): JSONObject? = try {
         val file = File(dir(context), "latest.json")
-        if (file.isFile) JSONObject(file.readText()) else null
+        if (file.isFile && !stale(file)) JSONObject(file.readText()) else null
     } catch (e: Throwable) {
         null
     }
@@ -96,7 +106,7 @@ object UnknownScreen {
                     .put("picture", picture.name)
                     .put("words", JSONArray(words))
                 File(folder, "latest.json").writeText(json.toString(2))
-                prune(folder, at)
+                prune(folder)
             } catch (e: Throwable) {
                 // A note that cannot be written is not the run's business: the stop already happened and said why.
             } finally {
@@ -105,14 +115,19 @@ object UnknownScreen {
         }
     }
 
-    /** Drops a note that has outlived its usefulness. */
-    private fun prune(folder: File, now: Long) {
+    /**
+     * Drops a note that has outlived its usefulness.
+     *
+     * This used to be handed the note's own frame time as "now" and compare it against the file's write
+     * time, so the age it measured was the gap between two instants a few milliseconds apart and the seven
+     * days could never pass. Nothing ever deleted a note, which the readers cover for on their own now; this
+     * is the file that stops growing.
+     */
+    private fun prune(folder: File) {
         val json = File(folder, "latest.json")
         if (!json.isFile) return
-        val age = now - json.lastModified()
-        if (age > KEEP_DAYS * 24L * 60L * 60L * 1000L) {
-            json.delete()
-            File(folder, "latest.jpg").delete()
-        }
+        if (!stale(json)) return
+        json.delete()
+        File(folder, "latest.jpg").delete()
     }
 }
