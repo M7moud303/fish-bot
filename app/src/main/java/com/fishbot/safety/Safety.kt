@@ -180,6 +180,9 @@ object TapGate {
     /** The refusal that is about which app is in front, not about a picture. */
     const val FOREGROUND = "foreground"
 
+    /** The refusal TapRule writes when the automatic run is switched off. */
+    const val AUTOPILOT = "autopilot"
+
     /** Starts the count again, for a line that describes one run rather than the whole process. */
     fun resetTicketCount() {
         ticketRefusals = 0

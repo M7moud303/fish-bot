@@ -17,7 +17,13 @@ package com.fishbot.safety
  * last, so a press that was never going to leave does not move anything of his first.
  *
  * A verdict is the whole answer. [Verdict.ALLOW] is the only one a gesture may be dispatched on, and
- * [Verdict.refusal] is the word the gate records for it - the words the runner already reads.
+ * [Verdict.refusal] is the word the gate records for it.
+ *
+ * That word is not a sentence: the runner maps it to one, and the mapping lives in one place
+ * (FlowRunner's refusal branch). Three of the words are mapped to their own reasons - the ticket button,
+ * a purchase confirm, and the autopilot being off - and the rest to the generic refusal. The catch-all
+ * that read every other word as «زرار ممنوع» is what made a switched-off autopilot read as a forbidden
+ * button, so a new verdict needs its mapping checked there rather than assumed.
  */
 object TapRule {
 

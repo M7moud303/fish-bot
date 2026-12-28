@@ -3003,8 +3003,18 @@ class FlowRunner(
                             // sentence is not - telling him to wait for tickets to run out sends him to
                             // wait for something that never happens.
                             abort(StopWhy.PURCHASE)
-                        } else if (refusedFor.isNotBlank()) {
+                        } else if (refusedFor == TapGate.TICKET) {
                             abort(StopWhy.TICKETS)
+                        } else if (refusedFor == TapGate.AUTOPILOT) {
+                            // The switch is off, not the button. This used to fall into the ticket
+                            // sentence: the run ended saying «زرار ممنوع» while the log beside it said
+                            // "gesture refused: autopilot is off".
+                            abort(StopWhy.AUTOPILOT_OFF)
+                        } else if (refusedFor.isNotBlank()) {
+                            // Every other word - monitor, no run, the bubble over the press, the panel
+                            // over the screen - is not the ticket button either. The generic refusal
+                            // tells the truth without naming a cause the app cannot see.
+                            abort(StopWhy.TAP_REFUSED)
                         } else if (TapGate.lastTapRefusal == "foreground") {
                             // The press was refused because the game was not the app in front. That is
                             // the world, not a broken tap: the reason says so, and the event is not

@@ -96,6 +96,15 @@ enum class StopWhy(
     POPUP_IN_THE_WAY("نافذة قافلة الشاشة", "اقفل النافذة بإيدك مرة واحدة", false),
     TICKETS("زرار ممنوع", "الزرار ده البوت مش بيدوسه — دوس بإيدك لو محتاجه", false),
     /**
+     * The press was refused because the automatic run is switched off.
+     *
+     * Its own reason, because the catch-all said «زرار ممنوع» for it: turning the autopilot off mid-run
+     * and reaching a step that presses ended the run telling him the button was forbidden and to press
+     * it himself, while the log beside it said "gesture refused: autopilot is off". The app's own
+     * sentence and its log contradicted each other about the same press.
+     */
+    AUTOPILOT_OFF("التشغيل التلقائي مقفول", "شغّل المفتاح لو عايز البوت يدوس لوحده", false),
+    /**
      * A picture he marked as a purchase confirm was under the press.
      *
      * The guard already refused, and refusing is right; what was wrong is the sentence. Every refusal
