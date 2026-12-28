@@ -16,9 +16,17 @@ import com.fishbot.ui.*
  * anything the guard did not clear for that point and time, writes why, and the run stops. The two
  * call sites still matter - they are what runs the guard - but a third one cannot get round it.
  *
- * What is not proven: no test asserts that a refused verdict means no gesture end to end. The pieces
- * are tested - the decision, and the clearance the tap demands - but the wire between the guard's
- * verdict and the tap has no test of its own. Do not assume it is covered.
+ * What is proven: [TapRule] is the wire - one pure verdict, one case per reason, one fixed order -
+ * and a gesture is dispatched on [TapRule.Verdict.ALLOW] and on nothing else, at one site. Every
+ * refusal writes its reason, and the reason is a name. TapWiringTest calls the real tap and the real
+ * swipe and asks [TapGate.dispatched] - the count at the dispatch site itself - whether anything
+ * left, so a refusal is proved to leave nothing and an allowed press is proved to leave. The
+ * verdict's cases and their order are asserted without a phone at all, by tools/harness's
+ * TapVerdictHarness.
+ *
+ * What is not proven: the one line left is Android's own `dispatchGesture` call. Everything up to it
+ * is asserted; that call is the platform's and no test on this box can make it. That is where the
+ * boundary is, and it is one line rather than a wire.
  *
  * Defaults are the safe side: monitor only, no run, nothing leaves the app.
  */
@@ -195,9 +203,23 @@ object TapGate {
         lastTapRefusal = ""
     }
 
+    /**
+     * How many gestures actually left the app.
+     *
+     * It used to be incremented by [allowWhy] - the rate gate, which the service's own tap never
+     * calls - so it counted allowed presses rather than dispatches, and the one test that asked
+     * whether a tap dispatched anything was asking a counter that path could not move. It is counted
+     * at the one dispatch site now ([gestureLeaving]), because that is the only place that can answer
+     * the question the guard exists to answer.
+     */
     @Volatile
     var dispatched: Int = 0
         private set
+
+    /** Called at the one dispatch site, immediately before the gesture is handed to Android. */
+    fun gestureLeaving() {
+        dispatched++
+    }
 
     /** Two touches never leave closer together than this, so no loop can hammer the screen. */
     const val MIN_GAP_MS = 700L
@@ -255,7 +277,6 @@ object TapGate {
         val gap = if (repeatStep) REPEAT_GAP_MS else MIN_GAP_MS
         if (now - lastDispatchAt < gap) return Refusal.RATE_LIMIT
         lastDispatchAt = now
-        dispatched++
         return Refusal.NONE
     }
 

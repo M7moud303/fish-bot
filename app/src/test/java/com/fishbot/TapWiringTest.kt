@@ -1,5 +1,6 @@
 package com.fishbot
 
+import com.fishbot.capture.CaptureService
 import com.fishbot.capture.FishAccessibilityService
 import com.fishbot.safety.SafetyLog
 import com.fishbot.safety.TapGate
@@ -23,10 +24,16 @@ import org.robolectric.RobolectricTestRunner
  * clearance is good for. Neither of them touches the tap itself, and SafetyTest cannot: its tap
  * lambda is the test's own counter, so the real FishAccessibilityService.tap is never called there.
  *
- * That left the one property the gold guard exists for unproven - that a refusal means no gesture
- * leaves - resting on someone reading the code and believing it. These tests call the real tap. The
- * refusal path returns before any gesture is built, so nothing has to be dispatched to prove that
- * nothing was dispatched.
+ * These tests call the real tap and the real swipe and ask TapGate.dispatched - the count at the one
+ * dispatch site, immediately before Android is handed the gesture - whether anything left. That
+ * count is what makes this a test of the wire rather than of the reading: it used to be moved by
+ * TapGate.allowWhy, which the service's tap never calls, so every assertion below was asking a
+ * counter this path could not move. A refusal is proved to leave nothing; the allowed case is proved
+ * to leave exactly one.
+ *
+ * What is not asserted here is the platform's own dispatchGesture call, which is the one line left
+ * after the verdict. Robolectric's service is not connected to the accessibility framework, so that
+ * call returns false without dispatching - the count above it is the last thing the app decides.
  */
 @RunWith(RobolectricTestRunner::class)
 class TapWiringTest {
@@ -53,6 +60,9 @@ class TapWiringTest {
         // the only thing that can stop the press from here is the guard's own clearance.
         TapGate.monitorOnly = false
         TapGate.runActive = true
+        // Set, not assumed: this class is now the one place in the suite that turns the autopilot
+        // switch on, and a test that reads it as off must not depend on which test ran before it.
+        CaptureService.setAutopilot(false)
         TapGate.clearGuardForTest()
         TapGate.lastDispatchAt = 0L
         dispatchedBefore = TapGate.dispatched
@@ -63,7 +73,60 @@ class TapWiringTest {
     fun tearDown() {
         TapGate.clearGuardForTest()
         TapGate.close("test done")
+        CaptureService.setAutopilot(false)
         safetyLogFile().delete()
+    }
+
+    /**
+     * The other half of the wire: a press nothing objects to must actually leave.
+     *
+     * Without this the suite could pass with the tap refusing everything, which is the same silence
+     * as dispatching on a refusal and would take the app away from him just as completely. The tap's
+     * own boolean is not asserted: it is the platform call's answer, and a Robolectric service is not
+     * connected to the accessibility framework, so it is false whether the gesture was built or not.
+     * The count is the app's own answer.
+     */
+    @Test
+    fun aPressNothingObjectsToLeaves() {
+        TapGate.guardCleared(100f, 200f)
+        CaptureService.setAutopilot(true)
+
+        service.tap(100f, 200f)
+
+        assertEquals(
+            "a cleared press with nothing else refusing must dispatch exactly one gesture",
+            dispatchedBefore + 1,
+            TapGate.dispatched
+        )
+        assertEquals("and it is not a refusal", "", TapGate.lastTapRefusal)
+    }
+
+    /**
+     * The autopilot switch refused in silence until the verdict named it: it returned false without a
+     * word, so a run that stopped there looked like a run that simply did nothing.
+     */
+    @Test
+    fun theAutopilotSwitchRefusesAndSaysSo() {
+        TapGate.guardCleared(100f, 200f)
+        CaptureService.setAutopilot(false)
+
+        assertFalse("with autopilot off, nothing may be dispatched", service.tap(100f, 200f))
+        assertEquals(dispatchedBefore, TapGate.dispatched)
+        assertEquals("autopilot", TapGate.lastTapRefusal)
+        assertTrue(
+            "the reason must be written down",
+            SafetyLog.read(context).contains("autopilot is off")
+        )
+    }
+
+    /** A swipe has no ticket clearance to show, and is judged by the same rule anyway. */
+    @Test
+    fun aSwipeIsJudgedByTheSameRule() {
+        CaptureService.setAutopilot(false)
+
+        assertFalse("a swipe with autopilot off must not leave", service.swipe(10f, 10f, 90f, 90f))
+        assertEquals(dispatchedBefore, TapGate.dispatched)
+        assertEquals("autopilot", TapGate.lastTapRefusal)
     }
 
     @Test

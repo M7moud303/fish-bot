@@ -3,6 +3,7 @@ package com.fishbot
 import android.content.Context
 import com.fishbot.capture.ForegroundApp
 import com.fishbot.record.AutoRecord
+import com.fishbot.safety.AppOverlay
 import com.fishbot.safety.TapGate
 
 /**
@@ -32,6 +33,10 @@ object TestGlobals {
         TapGate.stopReason = ""
         TapGate.reset()
         ForegroundApp.clearForTest()
+        // And the app's own windows, for the same reason: a class that published a bubble or a panel
+        // left it published, and the tap then refused every press in the next class as "over the
+        // bubble" - a failure that looked like the tap's fault and was the suite's.
+        AppOverlay.publish(null, null, false)
     }
 
     /**

@@ -655,46 +655,25 @@ class FishAccessibilityService : AccessibilityService() {
         durationMs: Long? = null,
         callback: ((Boolean) -> Unit)? = null
     ): Boolean {
-        // The one gate every gesture passes: monitor mode, a stopped run, or the autopilot switch
-        // being off all refuse here, and a refusal is written down so it can be read later.
-        if (TapGate.monitorOnly || !TapGate.runActive) {
-            SafetyLog.write(this, "gesture refused: monitor mode or no live run")
-            return false
-        }
-        if (!CaptureService.isAutopilotOn()) {
-            SafetyLog.write(this, "gesture refused: autopilot is off")
-            return false
-        }
-        // And the app's own windows, at the point the gesture starts: a swipe that begins inside the
-        // bubble is the bubble's, and one that begins on the panel is the panel's. Same rule as the tap
-        // path, so a caller that swipes without tapping first cannot skip it.
-        when (TapGate.overlayRefusal(x1, y1)) {
-            "bubble" -> {
-                SafetyLog.write(this, "gesture refused: the bubble is at ($x1,$y1)")
-                TapGate.lastTapRefusal = "bubble"
-                LiveStatus.onRefusal("الفقاعة في نص الدوسة — اسحبها من مكانها")
-                return false
-            }
-            "panel" -> {
-                SafetyLog.write(this, "gesture refused: the panel is over the screen")
-                TapGate.lastTapRefusal = "panel"
-                return false
-            }
-            else -> {}
-        }
-        // Which app is in front decides whether a press may leave at all. A step's picture can match
-        // something on another app's screen by accident - the same colours, the same shape - and a press
-        // that leaves there is the bot touching something it never aimed at, in an app it was never
-        // asked to touch. The check is here, at the one place every gesture passes, so no caller and no
-        // future caller can skip it.
-        if (!inTheGame()) {
-            SafetyLog.write(
-                this,
-                "gesture refused: ${ForegroundApp.current} is in front, not the game"
-            )
-            TapGate.lastTapRefusal = "foreground"
-            return false
-        }
+        // The one gate every gesture passes, as one decision rather than four checks in a row.
+        // Monitor mode, a stopped run, the autopilot switch, the app's own windows and the app in
+        // front all refuse here, and which of them refused is a name now, so a test can ask and the
+        // log says why. A swipe has no ticket clearance to show, so it does not ask for one: null is
+        // "nothing asked", not "asked and refused".
+        val press = TapRule.Press(
+            x1, y1,
+            monitorOnly = TapGate.monitorOnly,
+            runActive = TapGate.runActive,
+            cleared = null,
+            autopilot = CaptureService.isAutopilotOn(),
+            // At the point the gesture starts: a swipe that begins inside the bubble is the
+            // bubble's, and one that begins on the panel is the panel's.
+            overlay = TapGate.overlayRefusal(x1, y1),
+            foreground = ForegroundApp.current,
+            theGame = inTheGame()
+        )
+        val verdict = TapRule.judge(press)
+        if (!verdict.allowed) return refuse(verdict, press)
         val duration = durationMs ?: BotConfigLoader.load(this).swipeDurationMs
         val path = Path().apply {
             moveTo(x1, y1)
@@ -729,6 +708,9 @@ class FishAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         val dispatch = {
+            // The count that means a gesture actually left, moved here and not by a gate: this is
+            // the line the wire test asks about, and the only place that can answer it.
+            TapGate.gestureLeaving()
             dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
                     callback?.invoke(true)
@@ -764,48 +746,52 @@ class FishAccessibilityService : AccessibilityService() {
      * like a promise.
      */
     fun tap(x: Float, y: Float, durationMs: Long? = null): Boolean {
-        // The last gate before a finger moves on his screen. Monitor mode and a stopped run both
-        // refuse here even if a caller upstream made a mistake.
-        if (TapGate.monitorOnly || !TapGate.runActive) return false
-        // And the gold-ticket guard: a press it did not clear does not leave. The check lives in
-        // front of the two callers that tap today, and this is what keeps a third caller from
-        // skipping it by accident - it stops tapping and says so instead.
-        if (!TapGate.guardCovers(x, y)) {
-            SafetyLog.write(this, "tap refused: the ticket guard did not clear this press")
-            TapGate.lastTapRefusal = "ticket"
-            return false
-        }
-        // And the app's own windows: a press inside the bubble or the panel never reaches the game,
-        // because Android gives the touch to whichever touchable window is on top - which is the
-        // bubble, which is his stop button. A bubble can be moved and the press tried once more; a
-        // panel or its dim means the screen is not the game at all.
-        when (val blocked = TapGate.overlayRefusal(x, y)) {
-            "bubble" -> {
-                val moved = BubbleService.instance?.moveOffPress(x, y) == true
-                SafetyLog.write(
-                    this,
-                    if (moved) "tap: the bubble was moved off the press at ($x,$y)"
-                    else "tap refused: the bubble is over ($x,$y) and there is nowhere to move it"
-                )
-                TapGate.lastTapRefusal = "bubble"
-                if (!moved) {
-                    // He can fix this himself in a second, so the line tells him how rather than just
-                    // reporting that the press did not happen.
-                    LiveStatus.onRefusal("الفقاعة في نص الدوسة — اسحبها من مكانها")
-                    return false
-                }
+        // One decision, computed once and acted on once. The guard's clearance is asked here and
+        // nowhere else, because a tap is the only gesture the guard clears.
+        var press = tapPress(x, y, TapGate.overlayRefusal(x, y))
+        var verdict = TapRule.judge(press)
+        if (verdict == TapRule.Verdict.BUBBLE) {
+            // A press inside the bubble never reaches the game - Android gives the touch to whichever
+            // touchable window is on top, and the bubble is his stop button - so the bubble gets out of
+            // the way of its own press and the press is judged again where it now is. This is the only
+            // refusal with a side effect, which is why it is the last one judged.
+            val moved = BubbleService.instance?.moveOffPress(x, y) == true
+            if (moved) {
+                SafetyLog.write(this, "tap: the bubble was moved off the press at ($x,$y)")
+                press = tapPress(x, y, null)
+                verdict = TapRule.judge(press)
             }
-            "panel" -> {
-                SafetyLog.write(this, "tap refused: the panel is over the screen")
-                TapGate.lastTapRefusal = "panel"
-                return false
-            }
-            else -> {}
         }
+        if (!verdict.allowed) return refuse(verdict, press)
         TapGate.lastTapRefusal = ""
-        if (!CaptureService.isAutopilotOn()) return false
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
         return swipe(x, y, x, y, duration)
+    }
+
+    /** Everything the tap's verdict depends on, read once. */
+    private fun tapPress(x: Float, y: Float, overlay: String?): TapRule.Press = TapRule.Press(
+        x, y,
+        monitorOnly = TapGate.monitorOnly,
+        runActive = TapGate.runActive,
+        cleared = TapGate.guardCovers(x, y),
+        autopilot = CaptureService.isAutopilotOn(),
+        overlay = overlay,
+        foreground = ForegroundApp.current,
+        theGame = inTheGame()
+    )
+
+    /**
+     * A press that will not leave: one line, one word, and his own line when it is his to fix.
+     *
+     * Written here rather than at each refusal so no refusal can be refused silently, which is what
+     * the autopilot check did before this - it returned false without a word, and a run that stopped
+     * there looked like a run that simply did nothing.
+     */
+    private fun refuse(verdict: TapRule.Verdict, press: TapRule.Press): Boolean {
+        SafetyLog.write(this, TapRule.line(verdict, press))
+        TapGate.lastTapRefusal = verdict.refusal
+        TapRule.userLine(verdict)?.let { LiveStatus.onRefusal(it) }
+        return false
     }
 
     companion object {
