@@ -2719,7 +2719,12 @@ class FlowRunner(
             // "absent", the ladder's own word: a word AttemptHistory does not know, so a step with no
             // picture stays unscored and can never raise a threshold.
             reportAttempt(
-                event.id, step.id, stepRetries + 1, null, step.threshold,
+                event.id, step.id, stepRetries + 1, null,
+                // The bar this step plays at, from the same expression the look uses: this branch sits
+                // above that local, and a report naming another number would be a line about a
+                // different run.
+                if (stepIndex == 0) step.threshold
+                else AdaptiveThreshold.effective(step.threshold, recordFor(event, step)),
                 StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
             log("خطوة من غير صورة: ${step.id} — بعديها")
             // advanceStep has exits that do not move the index: the stage-end branch waits for the
@@ -2897,7 +2902,7 @@ class FlowRunner(
                     lastSeen = null
                     marginalLooks = 0
                     reportAttempt(
-                        event.id, step.id, stepRetries + 1, match, step.threshold,
+                        event.id, step.id, stepRetries + 1, match, threshold,
                         StepClock.elapsed(nowMs, stepStartedAt), "skipped-late",
                         stepFrames, howOf(step))
                     status = "${event.name} • ${stepLabel(event)} (الفريم قديم — بستنى واحد جديد)"
@@ -2906,7 +2911,7 @@ class FlowRunner(
             }
             if (nowMs < resyncUntil && step.action == StepAction.TAP && !monitorOnly) {
                 reportAttempt(
-                    event.id, step.id, stepRetries + 1, match, step.threshold,
+                    event.id, step.id, stepRetries + 1, match, threshold,
                     StepClock.elapsed(nowMs, stepStartedAt), RunLedger.HELD_RESYNC,
                     stepFrames, howOf(step))
                 status = "${event.name} • ${stepLabel(event)} (بستنى الشاشة تستقر)"
@@ -2930,7 +2935,7 @@ class FlowRunner(
                 // confidently wrong. The teach measured this and every writer stored it; only this
                 // runner never read it.
                 val verdict = pressVerdict(
-                    seen, lastSeen, step.threshold, settle, marginalLooks,
+                    seen, lastSeen, threshold, settle, marginalLooks,
                     taughtFragile = MatchThreshold.taughtFragile(step.stable)
                 )
                 if (verdict != PressVerdict.PRESS) {
@@ -2938,7 +2943,7 @@ class FlowRunner(
                     marginalLooks++
                     val moving = verdict == PressVerdict.HOLD_MOVING
                     reportAttempt(
-                        event.id, step.id, stepRetries + 1, match, step.threshold,
+                        event.id, step.id, stepRetries + 1, match, threshold,
                         StepClock.elapsed(nowMs, stepStartedAt),
                         if (moving) RunLedger.HELD_MOVING else RunLedger.HELD_UNSETTLED,
                         stepFrames, howOf(step))
@@ -2962,7 +2967,7 @@ class FlowRunner(
             // argued from into a mix of first-match times and gate-delayed repeats.
             if (firstHit) {
                 reportAttempt(
-                    event.id, step.id, stepRetries + 1, match, step.threshold,
+                    event.id, step.id, stepRetries + 1, match, threshold,
                     StepClock.elapsed(nowMs, stepStartedAt),
                     // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
                     // tree did. A flow that only ever reads "scaled" is one that will miss at another
@@ -3081,7 +3086,7 @@ class FlowRunner(
                             if (deadGapLogged != unchangedTaps) {
                                 deadGapLogged = unchangedTaps
                                 reportAttempt(
-                                    event.id, step.id, stepRetries + 1, match, step.threshold,
+                                    event.id, step.id, stepRetries + 1, match, threshold,
                                     StepClock.elapsed(nowMs, stepStartedAt),
                                     RunLedger.heldDeadGap(rung), stepFrames, howOf(step))
                                 log(
@@ -3142,7 +3147,7 @@ class FlowRunner(
                             ((match.y + match.height + tapRegionPad) * k).toInt()
                         )
                         reportAttempt(
-                            event.id, step.id, stepRetries + 1, null, step.threshold,
+                            event.id, step.id, stepRetries + 1, null, threshold,
                             StepClock.elapsed(nowMs, stepStartedAt),
                             when {
                                 diff.changed == 0 -> "tap-no-change"
@@ -3429,7 +3434,7 @@ class FlowRunner(
             // Handed over, never acted on here: a picture the app cut is a proposal until he taps.
             if (near != null && onFailedStep != null) {
                 onFailedStep.invoke(
-                    event.id, step.id, screen, near, step.threshold,
+                    event.id, step.id, screen, near, threshold,
                     step.pressX / scaleX, step.pressY / scaleY
                 )
             }
@@ -3463,7 +3468,7 @@ class FlowRunner(
             // pressed, and it does not bench the row: the floor is still a number with no day of evidence behind it.
             if (refusedPlacement != null) {
                 reportAttempt(
-                    event.id, step.id, stepRetries + 1, refusedPlacement, step.threshold,
+                    event.id, step.id, stepRetries + 1, refusedPlacement, threshold,
                     StepClock.elapsed(nowMs, stepStartedAt), "rejected:colour", stepFrames, howOf(step))
                 val nearScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.score)
                 val colourScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.chroma)
@@ -3523,7 +3528,7 @@ class FlowRunner(
             when (step.fallback) {
                 StepFallback.RETRY -> {
                     reportAttempt(
-                        event.id, step.id, stepRetries + 1, near, step.threshold,
+                        event.id, step.id, stepRetries + 1, near, threshold,
                         StepClock.elapsed(nowMs, stepStartedAt),
                         // A refusal is not a miss: the picture was there and its colour was wrong,
                         // and that is a different line from the game hiding the step.
@@ -3638,7 +3643,7 @@ class FlowRunner(
                     // absence stays unscored and can never raise a threshold. "skipped" was in MISSES, which made a
                     // step that is supposed to be missing look like drift.
                     reportAttempt(
-                        event.id, step.id, stepRetries + 1, null, step.threshold,
+                        event.id, step.id, stepRetries + 1, null, threshold,
                         StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
                     log("خطوة اختيارية مش موجودة: ${step.id} — بعديها")
                     status = "${event.name} • عدّيت الخطوة ${StopWhy.stepNumber(stepIndex)}"
@@ -3662,7 +3667,7 @@ class FlowRunner(
                         // And on the row's own page: a stop that lives only in the file is the defect
                         // this page was built to end, and this branch wrote no attempt line at all.
                         reportAttempt(
-                            event.id, step.id, stepRetries + 1, near, step.threshold,
+                            event.id, step.id, stepRetries + 1, near, threshold,
                             StepClock.elapsed(nowMs, stepStartedAt),
                             "rejected:ambiguous",
                             stepFrames, howOf(step)
