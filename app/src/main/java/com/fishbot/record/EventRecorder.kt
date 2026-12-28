@@ -577,17 +577,17 @@ object EventRecorder {
                         frameH = tap.frameH,
                         waitedMs = waited,
                         screen = tap.screen,
-                        stable = anchor?.stable ?: 0f,
+                        stable = AnchorReading.stable(anchor?.stable),
                         mask = anchor?.mask,
-                        fragile = anchor == null || anchor.stable < STABLE_MIN,
+                        // Not measured is not fragile: the one press of a session with nothing to compare
+                        // against is the normal first step, and calling it fragile would distrust a picture
+                        // that was never in doubt. Unmeasured is said on its own line instead.
+                        fragile = anchor == null || AnchorReading.fragile(anchor.stable, STABLE_MIN),
                         anchorNote = when {
                             anchor == null -> "مفيش صورة للخطوة"
-                            weakProof -> "الصورة دي مش لاقية نفسها على الشاشة اللي اتعلّمت منها — علّم الخطوة تاني"
-                            anchor.stable < STABLE_MIN -> "الجزء اللي دُس عليه بيتغير — خطوة هشة"
-                            anchor.stable >= 0.85f -> "الجزء الثابت: الصورة كلها تقريبًا"
-                            tap.presses > 1 ->
-                                "الجزء الثابت: ${(anchor.stable * 100).toInt()}% — اتدمجت ${tap.presses - 1} ضغطة"
-                            else -> "الجزء الثابت: ${(anchor.stable * 100).toInt()}% من الصورة"
+                            else -> AnchorReading.note(
+                                anchor.stable, STABLE_MIN, weakProof = weakProof, presses = tap.presses
+                            )
                         }
                     )
                 )
@@ -683,8 +683,12 @@ object EventRecorder {
      */
     private fun anchorFor(crop: Bitmap, before: List<Bitmap>): Anchor {
         val previous = before.firstOrNull { it.width == crop.width && it.height == crop.height }
-        // Nothing to compare with: nothing is known to move, so the whole picture is the anchor.
-        if (previous == null) return Anchor(crop, 1f, maskFor(crop, before, null))
+        // Nothing to compare with: this is the first press of the session, so nothing was measured -
+        // and a made-up 1f read on the page as «الصورة كلها تقريبًا», the most confident sentence there
+        // is, about a picture nobody looked at twice. -1f is the app's word for "not measured", and the
+        // page and the fragile rule both read it as such. No mask either: a mask says which part of the
+        // picture is known to hold still, and here nothing is known.
+        if (previous == null) return Anchor(crop, -1f, null)
         val cells = 6
         val cellW = (crop.width / cells).coerceAtLeast(1)
         val cellH = (crop.height / cells).coerceAtLeast(1)
