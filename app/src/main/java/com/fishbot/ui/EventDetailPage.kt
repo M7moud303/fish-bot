@@ -836,12 +836,23 @@ class EventDetailPage(
             StepAction.FINISHED -> "خلص"
         }
         val bits = mutableListOf(what)
-        // What the run does when this step's picture is not on the screen. Every taught step is
-        // written with «تحاول تاني», which is the wrong answer for a dialog that only shows up on
-        // some days: there the step is either taught (and the run stops on the days it is absent) or
-        // deleted (and the run misses it on the days it is there). The row says which of the three
-        // it is, in his words, so the switch that changes it has something to sit next to.
-        bits.add(fallbackWord(step.fallback, skippable(index, total)))
+        // A press with no picture is a step the bot cannot find on screen, and the runner stops on it
+        // rather than skipping it. The row said nothing: it showed «دوسة · تحاول تاني» beside a «?»
+        // where the picture goes, which reads as a step that is only missing its thumbnail. The
+        // fallback word is about what to do when a picture is not on the screen, and there is no
+        // picture at all - so it is replaced rather than added to. A WAIT step carries no picture by
+        // nature and is not this case.
+        val noPicture = step.image.isNullOrBlank() && step.action != StepAction.WAIT
+        if (noPicture) {
+            bits.add("من غير صورة — مش هتتلاقى")
+        } else {
+            // What the run does when this step's picture is not on the screen. Every taught step is
+            // written with «تحاول تاني», which is the wrong answer for a dialog that only shows up on
+            // some days: there the step is either taught (and the run stops on the days it is absent)
+            // or deleted (and the run misses it on the days it is there). The row says which of the
+            // three it is, in his words, so the switch that changes it has something to sit next to.
+            bits.add(fallbackWord(step.fallback, skippable(index, total)))
+        }
         // The choice, not the note. `repeat` only says he pressed the control twice, which the recorder writes
         // for every such step; repeating the press twelve times because a finger bounced is the bug Flow.kt
         // records, and the runner requires repeatChosen for exactly that reason. Nothing writes repeatChosen
