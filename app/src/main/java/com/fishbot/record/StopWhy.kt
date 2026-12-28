@@ -131,8 +131,8 @@ enum class StopWhy(
      * sentence and its log contradicted each other about the same press.
      */
     AUTOPILOT_OFF(
-        "الأوتوبايلوت مقفول",
-        "شغّله من صفحة الأحداث — زرار «شغّل الأوتوبايلوت»، وبعدها البوت هيدوس لوحده",
+        "الأوتوبايليت مقفول",
+        "شغّله من الرئيسية — مفتاح «أوتوبايليت»، وبعدها البوت هيدوس لوحده",
         false
     ),
     /**

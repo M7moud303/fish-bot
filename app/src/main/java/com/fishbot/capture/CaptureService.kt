@@ -1546,7 +1546,7 @@ class CaptureService : Service() {
      */
     private fun runFlow(bmp: Bitmap, now: Long, frameAt: Long, sample: IntArray?) {
         if (!config.autopilot && !autopilotEnabled) {
-            TapGate.close("الأوتوبايلوت مقفول")
+            TapGate.close("الأوتوبايليت مقفول")
             return
         }
         if (autopilotSeenGeneration != autopilotGeneration) {
@@ -1656,7 +1656,7 @@ class CaptureService : Service() {
                 FlowPrefs.apply(this, profile, Flow(loaded.events + taught))
             }
             if (flow.isEmpty) {
-                log("الأوتوبايلوت مفعّل بس مفيش خطوات جاهزة في البروفايل")
+                log("الأوتوبايليت مفعّل بس مفيش خطوات جاهزة في البروفايل")
                 return
             }
             runner = FlowRunner(
@@ -1769,7 +1769,7 @@ class CaptureService : Service() {
             } else if (service == null) {
                 if (!flowTapRefused) {
                     flowTapRefused = true
-                    log("صلاحية Accessibility مش مفعّلة — الأوتوبايلوت مش هيدوس")
+                    log("صلاحية Accessibility مش مفعّلة — الأوتوبايليت مش هيدوس")
                 }
                 false
             } else {

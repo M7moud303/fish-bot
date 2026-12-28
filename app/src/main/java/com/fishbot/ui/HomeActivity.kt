@@ -4100,7 +4100,7 @@ class HomeActivity : Activity(), PageHost {
             // A hand-started run never arms the automatic path. The autopilot is the switch's alone,
             // so with it off this says so instead of quietly turning it on to make the row work.
             if (!CaptureService.isAutopilotOn()) {
-                Say.refuse(this, "الأوتوبايلوت مقفول — شغّله من المفتاح")
+                Say.refuse(this, "الأوتوبايليت مقفول — شغّله من المفتاح")
                 return
             }
             ModeRun.requestRow(row.id)
@@ -4161,14 +4161,14 @@ class HomeActivity : Activity(), PageHost {
                     val pilot = com.fishbot.store.BotConfigLoader.load(this).autopilot
                     Say.show(
                         this,
-                        if (pilot) "الأوتوبايلوت اشتغل مع الجلسة" else "الالتقاط بدأ — الأوتوبايلوت مقفول"
+                        if (pilot) "الأوتوبايليت اشتغل مع الجلسة" else "الالتقاط بدأ — الأوتوبايليت مقفول"
                     )
                 }
             } else {
                 if (AutoRecord.awaitingConsent) AutoRecord.onConsentDenied(this)
                 if (pendingAutopilot) {
                     pendingAutopilot = false
-                    Say.refuse(this, "الأوتوبايلوت مش شغال — الإذن مرفوض")
+                    Say.refuse(this, "الأوتوبايليت مش شغال — الإذن مرفوض")
                 } else {
                     Say.refuse(this, "الالتقاط ما بدأش — الإذن مرفوض")
                 }

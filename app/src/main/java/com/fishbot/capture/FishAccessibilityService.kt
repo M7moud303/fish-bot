@@ -257,7 +257,12 @@ class FishAccessibilityService : AccessibilityService() {
             try {
                 val bounds = Rect()
                 node.getBoundsInScreen(bounds)
-                if (!bounds.isEmpty) {
+                if (!bounds.isEmpty && !inTheGame()) {
+                    // Same rule on the node path: a click reported by another app is not a step.
+                    RecordDiag.lastRefusal = "دوسة بره اللعبة — مش هتتسجل كخطوة"
+                    LiveStatus.onRefusal(RecordDiag.lastRefusal)
+                    SafetyLog.write(this, "click refused: not in the game")
+                } else if (!bounds.isEmpty) {
                     EventRecorder.onTap(bounds.exactCenterX(), bounds.exactCenterY())
                     if (EventRecorder.isIdentityCapture) {
                         val saved = EventRecorder.finishIdentity(this)
@@ -289,6 +294,16 @@ class FishAccessibilityService : AccessibilityService() {
         try {
             if (!EventRecorder.active) return
             val result = ScreenDiff.changedCentre(before, after)
+            if (result.ok && !inTheGame()) {
+                // A press on another app is not a step. He presses in the game, then the account banner
+                // or the system dialog comes up, and the tap that dismissed it was recorded as a step with
+                // its own picture - a row taught with a Google banner in it, four steps that were never
+                // the game. Said, not swallowed: the reason is on the page he reads.
+                RecordDiag.lastRefusal = "دوسة بره اللعبة — مش هتتسجل كخطوة"
+                LiveStatus.onRefusal(RecordDiag.lastRefusal)
+                SafetyLog.write(this, "tap refused: not in the game")
+                return
+            }
             if (result.ok) {
                 val scale = resources.displayMetrics.widthPixels.toFloat() / after.width.coerceAtLeast(1)
                 RecordDiag.diffsAccepted++
