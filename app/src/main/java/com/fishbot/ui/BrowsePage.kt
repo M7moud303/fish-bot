@@ -1775,7 +1775,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         return column
     }
 
-    /** Arabic counts, said properly: خطوة واحدة، خطوتين، ٣ خطوات، ١١ خطوة. */
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
