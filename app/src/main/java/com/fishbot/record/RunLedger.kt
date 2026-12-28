@@ -298,9 +298,20 @@ object RunLedger {
         event: String,
         step: String,
         note: String,
-        acct: String = ""
-    ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)} " +
-        "event=${clean(event)} step=${clean(step)} note=${clean(note)}"
+        acct: String = "",
+        /**
+         * The build that run ran on, written once per seam rather than once per attempt: a build cannot
+         * change inside a run, and a file that keeps 1500 lines should not carry the same string 1500
+         * times. It is what lets the report answer «did the new build make it worse» for a day with an
+         * install in the middle of it - the header's own version is read when he taps share, so without
+         * this every attempt of the day is attributed to whatever is installed at export time.
+         *
+         * Blank writes no field at all, so a line keeps the shape it had before this existed.
+         */
+        build: String = ""
+    ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
+        (if (build.isBlank()) "" else " build=${clean(build)}") +
+        " event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
     /** Queues a seam. Same queue and same file as every other line. */
     fun boundary(
@@ -312,7 +323,44 @@ object RunLedger {
         step: String,
         note: String,
         acct: String = ""
-    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note, acct))
+    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context)))
+
+    /**
+     * The build this app is, as one token: the version name and the version code, `1.9.20(275)`.
+     *
+     * One reader of the name, so a seam in the ledger and the row's last run cannot name different
+     * builds: the name is SafetyCheck's, which the safety gate already stores and compares, and this
+     * adds the version code the ledger needs. It is
+     * filled inside [boundary] and inside [com.fishbot.store.EventStore.noteSuccess] rather than passed
+     * in by the runner: both of those already hold the Context, and a caller that has to remember to
+     * pass it is a caller that will one day forget. Empty when the package manager will not say, which
+     * reads as unknown everywhere rather than as a version nobody shipped.
+     */
+    fun buildTag(context: Context): String {
+        return try {
+            // The name comes from the one reader that already decides it. The safety gate stores that
+            // name and re-runs its check when the stored string changes, so the ledger must not
+            // invent a second reading of it - and must not move the gate's value by changing its
+            // format either.
+            val name = com.fishbot.safety.SafetyCheck.buildTag(context)
+            if (name == "?") {
+                ""
+            } else {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                val code = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    info.longVersionCode
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
+                }
+                // Two formats on purpose: the gate compares the name alone, the ledger needs the
+                // code too, because a rebuild with the same name and a new code is a different build.
+                "$name($code)"
+            }
+        } catch (e: Throwable) {
+            ""
+        }
+    }
 
     /** The three kinds of seam. */
     const val BOUNDARY_START = "start"

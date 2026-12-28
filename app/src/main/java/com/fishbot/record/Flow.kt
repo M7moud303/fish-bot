@@ -72,6 +72,16 @@ data class FlowStep(
      */
     val waitMs: Long = 0L,
     /**
+     * A timeout he set by hand, or 0 when the step's own is the one in force.
+     *
+     * Separate from [timeoutMs] on purpose: the taught value is derived from the wait he left before
+     * the press, and a teach rewrites it. Stored in the same field, a re-teach would silently undo a
+     * number he set for a real reason - a row that keeps timing out on real art - and he would never
+     * know it happened. Cleared rather than reset, so the derived value takes over again with no
+     * re-teach and nothing to remember.
+     */
+    val timeoutOverrideMs: Long = 0L,
+    /**
      * Where inside the stored picture he actually pressed, as fractions of its width and height, or -1
      * when the step was taught before this was recorded.
      *

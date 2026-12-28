@@ -935,6 +935,9 @@ class FlowRunner(
      * can see the decision instead of inferring it from a log line.
      */
     var skippedSteps: Int = 0
+
+    /** Steps whose picture was found on the first look of their visit, for the row's own record of a run. */
+    private var firstTrySteps: Int = 0
         private set
 
     /**
@@ -1245,6 +1248,27 @@ class FlowRunner(
         stopNow(why.line())
     }
 
+    /**
+     * What this run did, in the shape the row's file keeps.
+     *
+     * [EventStore.LastRun] has been written and read by everything except the one thing that knows the
+     * answers: the store keeps it, the catalogue reads it, a test covers the round trip, and the runner
+     * never passed it - so every stopped row could say why it stopped and not how far it got, and the
+     * card's bar had no numbers to draw. The duration comes from the frame clock, like every other
+     * deadline in this file, so a clock correction mid-run cannot turn into a negative or an invented
+     * number.
+     */
+    private fun lastRun(event: FlowEvent, why: String): EventStore.LastRun = EventStore.LastRun(
+        at = System.currentTimeMillis(),
+        ms = if (runStartedAt > 0L && lastNowMs > runStartedAt) lastNowMs - runStartedAt else 0L,
+        done = stepIndex.coerceAtMost(event.steps.size),
+        of = event.steps.size,
+        tries = presses,
+        first = firstTrySteps,
+        why = why,
+        skipped = skippedSteps
+    )
+
     private fun abort(why: StopWhy) {
         abort(why.line(), why.blamesTheEvent)
     }
@@ -1262,6 +1286,7 @@ class FlowRunner(
         current?.let { event ->
             EventStore.noteFailure(
                 context, event.id, reason, stepIndex + 1, event.steps.size,
+                lastRun = lastRun(event, reason),
                 counts = blamesTheEvent
             )
             // A rehearsal that stops is information, not silence. The flag stays set - a verdict that was never
@@ -1324,6 +1349,7 @@ class FlowRunner(
         // always passed it; this path never did.
         EventStore.noteFailure(
             context, event.id, why.line(), stepIndex + 1, event.steps.size,
+            lastRun = lastRun(event, why.line()),
             counts = why.blamesTheEvent
         )
         log("فشل ${event.name}: ${why.line()} — بكمل على غيره")
@@ -1733,6 +1759,7 @@ class FlowRunner(
         // Per event, like the other watchdogs: a step skipped in one event must not make the next
         // event's run read as a run that walked past something.
         skippedSteps = 0
+        firstTrySteps = 0
         // The retry ladder is per event. Written in advanceStep and read against MAX_STEP_RETRIES, it was never
         // reset here and nextEvent does not go through advanceStep - so an event that failed on a timed-out step
         // left it at the ceiling, and the next event's first timeout pushed it over: one timeout ended the whole
@@ -1849,7 +1876,9 @@ class FlowRunner(
             status = "خلص — عدّى $skippedSteps خطوة"
         } else {
             state.mark(event.id, FlowState.DONE)
-            EventStore.noteSuccess(context, event.id)
+            // A run that worked is a run too: without this the row keeps the numbers of the last bad
+            // evening under a green card, and "how long does this take now" has no answer.
+            EventStore.noteSuccess(context, event.id, lastRun(event, ""))
             // One more event played today, for the account that is active now. Counted here, where
             // the event actually got through, and not on the frames that keep a run going: a farm
             // that repeats the same event five times played five, and a monitor run that touched
@@ -2451,6 +2480,10 @@ class FlowRunner(
             val firstHit = !visitHit
             visitHit = true
             if (stepFrames <= 1) visitFirstTry = true
+            // Once per step, on the frame the visit first found it: this is the "found on the first
+            // try" number the row's own record carries, and the reason it is counted here rather than
+            // derived later is that only this line knows how many looks the step took to appear.
+            if (firstHit && stepFrames <= 1) firstTrySteps++
             onStepScore?.invoke(event.id, step.id, match.score)
             // One frame is a weak sample at this app's frame rate: a coin animation crossing the
             // control, a fish in front of it, a popup fading in on the same spot, or a screen still

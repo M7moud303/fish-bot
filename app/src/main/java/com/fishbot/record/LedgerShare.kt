@@ -141,6 +141,20 @@ object LedgerShare {
             (if (perAccount.isBlank()) "" else ", " + perAccount) + " · " +
             earlierLines.size + " earlier")
         head.appendLine("runs " + runs + " · finished " + finished + " · stopped " + (runs - finished))
+        // Which build the day's attempts ran on, and how many lines under each. A day with an install in
+        // the middle of it used to read as one build - the header's own version, read when he taps share -
+        // so every finding of the form «did the new build make it worse» was attributed to whichever
+        // build happened to be installed at export time.
+        val builds = groupByBuild(todayLines)
+        if (builds.size > 1) {
+            head.appendLine(
+                "more than one build today: " + builds.first().first + " first, " +
+                    builds.last().first + " last"
+            )
+        }
+        head.appendLine(
+            "builds " + builds.joinToString(" · ") { (build, lines) -> build + " " + lines.size }
+        )
         // Counted, not just pasted: a reader has to know whether the section below is a day of lines or
         // the last thirty seconds of one.
         head.appendLine(
@@ -273,6 +287,59 @@ object LedgerShare {
     }
 
     /** The line's own account, from the acct= field RunLedger.line writes, or "" when it has none. */
+    /** The build label for a line that belongs to no run this app can name. */
+    const val UNKNOWN_BUILD = "?"
+
+    /**
+     * The day's lines split by the build of the run each one belongs to, in the order the builds first
+     * appear. Pure and Context-free so the grouping can be tested without a phone.
+     *
+     * The build is written once per seam, on the `run=start` line, so a line's build is the build of the
+     * last run that began before it. A line before any seam - every line already on his phone, and every
+     * line of a build that did not write the field - lands in one [UNKNOWN_BUILD] group and is never
+     * dropped. A seam with no build starts a run nobody can name, so the lines under it are unknown
+     * rather than inherited from the run before: that is what stops the first run after an install being
+     * silently attributed to the build that ran before it.
+     */
+    fun groupByBuild(lines: List<String>): List<Pair<String, List<String>>> {
+        val order = ArrayList<String>()
+        val byBuild = LinkedHashMap<String, MutableList<String>>()
+        var current = ""
+        for (line in lines) {
+            val own = buildOf(line)
+            // A start begins a run, so a start with no build starts a run nobody can name. An end or a
+            // killed belongs to the run that is already open: one that names no build keeps the build of
+            // that run, because the alternative is to file a run's own ending under «unknown» and split
+            // the run across two groups.
+            val kind = seamKind(line)
+            if (kind == RunLedger.BOUNDARY_START || kind == "begin") {
+                current = own
+            } else if (own.isNotBlank()) {
+                current = own
+            }
+            val key = if (own.isNotBlank()) own else current
+            val label = key.ifBlank { UNKNOWN_BUILD }
+            byBuild.getOrPut(label) {
+                order.add(label)
+                ArrayList()
+            }.add(line)
+        }
+        return order.map { it to (byBuild[it] ?: emptyList()) }
+    }
+
+    /** Which kind of seam this line is - start, end, killed, or the older begin - or "" when it is not one. */
+    private fun seamKind(line: String): String {
+        val kind = line.split(' ').firstOrNull { it.startsWith("run=") }?.removePrefix("run=") ?: return ""
+        return if (kind in SEAMS) kind else ""
+    }
+
+    /** The four kinds of seam this app has written: start and end are current, begin is older. */
+    private val SEAMS = listOf("start", "end", "killed", "begin")
+
+    /** The line's own build, from the build= field RunLedger.boundaryLine writes, or "" when it has none. */
+    private fun buildOf(line: String): String =
+        line.split(' ').firstOrNull { it.startsWith("build=") }?.removePrefix("build=") ?: ""
+
     private fun accountOf(line: String): String =
         line.split(' ').firstOrNull { it.startsWith("acct=") }?.removePrefix("acct=") ?: ""
 

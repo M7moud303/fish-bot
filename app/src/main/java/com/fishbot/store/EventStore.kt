@@ -6,6 +6,7 @@ import com.fishbot.safety.*
 import com.fishbot.ui.*
 
 import android.content.Context
+import com.fishbot.record.RunLedger
 import org.json.JSONObject
 import java.io.File
 
@@ -178,6 +179,17 @@ object EventStore {
         }
     }
 
+    /**
+     * The last run with the build it ran on filled in, when the runner did not name one.
+     *
+     * The field existed and was never filled, so a change in behaviour could not be dated from the row:
+     * "it started failing on the 24th" was all it could say. This file holds the Context, so the build
+     * is filled here rather than asked of every caller - and it is the same [RunLedger.buildTag] the
+     * ledger's own seam writes, so the row and the file cannot name different builds.
+     */
+    private fun dated(context: Context, run: LastRun): LastRun =
+        if (run.v.isNotBlank()) run else run.copy(v = RunLedger.buildTag(context))
+
     /** A run that worked: the event earns trust and keeps the score of how often it does. */
     fun noteSuccess(context: Context, eventId: String, lastRun: LastRun? = null) {
         update(context, eventId) { json ->
@@ -193,7 +205,7 @@ object EventStore {
             json.remove("reviewAtStep")
             json.remove("reviewOfSteps")
             // A run that finished leaves what it did, and the reason it once stopped goes with it.
-            if (lastRun != null) json.put("lastRun", lastRun.toJson())
+            if (lastRun != null) json.put("lastRun", dated(context, lastRun).toJson())
         }
     }
 
@@ -232,7 +244,7 @@ object EventStore {
             json.put("reviewedAt", System.currentTimeMillis())
             // Written through the same lock as the stats, so it can never race a teach landing on
             // the row and put an old list of steps back over it.
-            if (lastRun != null) json.put("lastRun", lastRun.toJson())
+            if (lastRun != null) json.put("lastRun", dated(context, lastRun).toJson())
         }
     }
 

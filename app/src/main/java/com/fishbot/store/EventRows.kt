@@ -729,6 +729,18 @@ object EventRows {
      * The timeout one step is given: what he waited, plus eight seconds of room for the screen,
      * never under eight and never past a minute.
      */
+    /**
+     * The timeout a step runs at: the number he set by hand when it is a usable one, the taught one
+     * otherwise.
+     *
+     * Pure, so the choice can be proved without a row file. A value outside
+     * [MIN_TIMEOUT_MS]..[MAX_TIMEOUT_MS] is not in force - a hand edit or an older build's number is
+     * not a decision this app can honour - and the taught value is clamped the way it always was.
+     */
+    fun timeoutInForce(overrideMs: Long, taughtMs: Long): Long =
+        overrideMs.takeIf { it in MIN_TIMEOUT_MS..MAX_TIMEOUT_MS }
+            ?: taughtMs.coerceIn(1000L, 120_000L)
+
     private fun timeoutFor(waitedMs: Int): Long =
         (waitedMs.toLong() + 8_000L).coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
 
@@ -759,6 +771,9 @@ object EventRows {
         accountId: String = AccountStore.active(context)
     ): Boolean {
         if (ms < MIN_TIMEOUT_MS || ms > MAX_TIMEOUT_MS) return false
+        // Written as its own field, never over timeoutMs: the taught value is derived from the wait he
+        // left before the press, and a re-teach rewrites it. In the same field, a re-teach would
+        // silently undo a number he set for a real reason and he would never know it happened.
         val file = rowFile(context, rowId, accountId)
         if (!file.isFile) return false
         val array = try {
@@ -779,10 +794,33 @@ object EventRows {
             for (i in 0 until side.length()) {
                 val o = side.optJSONObject(i) ?: continue
                 if (o.optString("id") != stepId) continue
-                o.put("timeoutMs", ms)
+                o.put("timeoutOverrideMs", ms)
                 doc.put("updatedAt", System.currentTimeMillis())
                 return@change
             }
+        }
+    }
+
+    /**
+     * Drops a timeout he set by hand, so the step's taught one is in force again.
+     *
+     * No re-teach and nothing to remember: the override is a key, and removing it is the whole
+     * change. Safe to call on a step that has none.
+     */
+    fun clearStepTimeout(
+        context: Context,
+        rowId: String,
+        kind: String,
+        stepId: String,
+        accountId: String = AccountStore.active(context)
+    ): Boolean = change(context, rowId, accountId, create = false) { doc ->
+        val side = doc.optJSONArray(kind) ?: return@change
+        for (i in 0 until side.length()) {
+            val o = side.optJSONObject(i) ?: continue
+            if (o.optString("id") != stepId) continue
+            o.remove("timeoutOverrideMs")
+            doc.put("updatedAt", System.currentTimeMillis())
+            return@change
         }
     }
 
@@ -1879,7 +1917,13 @@ object EventRows {
             "finished" -> StepAction.FINISHED
             else -> StepAction.TAP
         },
-        timeoutMs = o.optLong("timeoutMs", 15000L).coerceIn(1000L, 120000L),
+        // A timeout he set by hand is what the run uses, and the taught one stays in the file
+        // underneath it: resolving it here means the runner needs no change and no second number,
+        // and dropping the override puts the taught value back with nothing re-taught.
+        timeoutMs = timeoutInForce(
+            o.optLong("timeoutOverrideMs", 0L),
+            o.optLong("timeoutMs", 15000L)
+        ),
         fallback = when (o.optString("fallback", "retry").lowercase()) {
             "skip" -> StepFallback.SKIP
             "stop" -> StepFallback.STOP
@@ -1907,6 +1951,11 @@ object EventRows {
         loopEnd = o.optBoolean("loopEnd", false),
         // How long he waited before this press. 0 is a step taught before the rhythm was kept.
         waitedMs = o.optInt("waitedMs", 0).coerceIn(0, 60_000),
+        // A timeout he set by hand, or 0 for the taught one. Absent is the taught one: a row written
+        // before this existed has no override and must not read as one.
+        // Kept as its own value too, so a page can say which of the two is in force.
+        timeoutOverrideMs = o.optLong("timeoutOverrideMs", 0L)
+            .takeIf { it in MIN_TIMEOUT_MS..MAX_TIMEOUT_MS } ?: 0L,
         // The screen it was taught on, as a signature; empty is a step taught before this.
         screen = o.optString("screen"),
         pressX = o.optDouble("x", 0.0).toFloat(),
