@@ -3003,7 +3003,10 @@ class HomeActivity : Activity(), PageHost {
                             tries = row.lastRunTries,
                             first = row.lastRunFirst,
                             why = row.lastRunWhy,
-                            skipped = row.lastRunSkipped
+                            skipped = row.lastRunSkipped,
+                            // The flag the row carries: without it this list said «خلص تمام» about the
+                            // same run the row's own meta line called «النهاية مش متأكدة».
+                            unconfirmed = row.lastRunUnconfirmed
                         )
                     } else null
                     text = if (!row.pathTaught) getString(R.string.home_row_no_path)
