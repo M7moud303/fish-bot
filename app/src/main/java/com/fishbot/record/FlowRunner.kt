@@ -1826,17 +1826,11 @@ class FlowRunner(
     /** The signature line is written once per run: the first failure answers what it exists to answer. */
     private var signatureLogged = false
 
-    @Volatile
-    private var gestureCancelled = false
+    /** The phone's answer about the last gesture. Its own holder so it can be tested without a runner. */
+    private val gesture = GestureOutcome()
 
-    /** Called by the tap's own callback. A completed gesture writes nothing: it is the default reading. */
-    fun onGestureOutcome(ok: Boolean) {
-        // Assigned, not latched. `if (!ok) gestureCancelled = true` was a one-way latch: a completed gesture wrote
-        // nothing, so the first cancellation in a run would have marked every press after it as cancelled - the same
-        // shape as the bubble's moveOffPress one-shot and the popup counter that lived for the app's lifetime. A
-        // completed gesture is the default reading this field claims to be.
-        gestureCancelled = !ok
-    }
+    /** Called by the tap's own callback. */
+    fun onGestureOutcome(ok: Boolean) = gesture.onOutcome(ok)
 
     /**
      * The entry pictures the discovery pass looks with: his own, one per event that has one and can play.
