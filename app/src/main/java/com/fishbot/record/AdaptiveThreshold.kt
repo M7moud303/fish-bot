@@ -87,6 +87,27 @@ object AdaptiveThreshold {
     }
 
     /**
+     * The near placement of a miss whose attempt is already counted.
+     *
+     * [foldMiss] counts the attempt as well as the evidence, which is right for a caller with one fact
+     * to report - the store has that, when a run tells it about a miss. The runner does not: at a
+     * timeout it counts the attempt itself, then probes the frame for the best placement. Folding the
+     * probe through [foldMiss] counted that timeout twice, and only when the probe found something - so
+     * a step's attempt count depended on what happened to be on the screen rather than on how often it
+     * ran, and a step whose control was drawn a little differently reached the rules that read attempts
+     * at half its real number of failures.
+     *
+     * This adds the evidence and nothing else. An unusable placement returns the record unchanged,
+     * where [foldMiss] would have counted an attempt.
+     */
+    fun foldNearEvidence(record: StepRecord?, nearScore: Double?, atTaughtPosition: Boolean): StepRecord {
+        val now = record ?: StepRecord()
+        if (nearScore == null || !atTaughtPosition || nearScore < NEAR_FLOOR) return now
+        val scores = (now.scores + nearScore).takeLast(MAX_SCORES)
+        return now.copy(scores = scores)
+    }
+
+    /**
      * The record with one more attempt folded in, ready to be written back once per visit.
      *
      * [score] is null for an attempt that was never scored (a timeout): the attempt is counted and no

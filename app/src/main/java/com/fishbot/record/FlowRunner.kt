@@ -3376,7 +3376,7 @@ class FlowRunner(
                 val fy = near.centerY / screen.height
                 val atTaught = kotlin.math.abs(fx - step.matchX) <= 0.10f &&
                     kotlin.math.abs(fy - step.matchY) <= 0.10f
-                stepRecords[step.id] = AdaptiveThreshold.foldMiss(
+                stepRecords[step.id] = AdaptiveThreshold.foldNearEvidence(
                     recordFor(event, step), near.score, atTaught
                 )
                 // Kept for the store, not for the ledger: only a placement at the taught position is evidence
