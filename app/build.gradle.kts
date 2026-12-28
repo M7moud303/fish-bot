@@ -49,7 +49,16 @@ android {
     // defect a phone test finds late. Revert this block as soon as lint-gradle is in the cache, or
     // when the build moves to a machine that has it - 241 was assembled and signed on one tonight.
     lint {
-        checkReleaseBuilds = false
+        // On again. It was switched off because this machine's Gradle cache had no
+        // com.android.tools.lint:lint-gradle and every assembleRelease stopped before packaging; that is a cache
+        // problem, not a reason to stop reading the code.
+        //
+        // abortOnError is false on purpose: lint reports and does not block the artifact. A build that cannot
+        // produce an apk because of a lint warning is a build that ships nothing, and this project's phone tests
+        // are worth more than a gate here. The report is the point - NewApi on a minSdk 26 app is a crash on an
+        // older phone, which is exactly the class of defect a phone finds late.
+        checkReleaseBuilds = true
+        abortOnError = false
     }
 
     defaultConfig {
