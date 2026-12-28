@@ -192,7 +192,9 @@ object TicketGuard {
         screen: Bitmap?,
         x: Float,
         y: Float,
-        scale: Float
+        scale: Float,
+        /** The vertical factor, when the capture did not shrink both axes by the same amount. */
+        scaleY: Float = scale
     ): TicketRule.Verdict {
         // What the guard's own file says, before the screen is looked at at all. It used to be a
         // list: empty meant both "nothing was ever seeded" and "the file will not parse", and empty
@@ -223,7 +225,7 @@ object TicketGuard {
             // could ever do was refuse. The refusal is the policy, and it is written in one place.
             TicketRule.decide(
                 held,
-                look(context, screen, x, y, scale),
+                look(context, screen, x, y, scale, scaleY),
                 store = read.store
             )
         }
@@ -256,6 +258,8 @@ object TicketGuard {
         x: Float,
         y: Float,
         scale: Float,
+        /** The vertical factor: the capture's width is rounded down to 16 and its height is not. */
+        scaleY: Float = scale,
         /**
          * The matcher, as a parameter so a test can make it fault.
          *
@@ -299,8 +303,9 @@ object TicketGuard {
         val paths = read(context).paths
         var matchedPath = ""
         val s = if (scale > 0f) scale else 1f
+        val sy = if (scaleY > 0f) scaleY else s
         val px = x / s
-        val py = y / s
+        val py = y / sy
         val pad = PAD_PX / s
         // The press is judged in the window it is in, not on the whole screen. Matching each picture
         // against the full capture asked the wrong question: any placement anywhere could win the
@@ -486,13 +491,20 @@ object TicketGuard {
      * with this same window at the point the bot presses, so a later press in the same place lines
      * up. It is not what decides a refusal any more - [look] does.
      */
-    fun cropPrint(screen: Bitmap?, x: Float, y: Float, scale: Float): IntArray? {
+    fun cropPrint(
+        screen: Bitmap?,
+        x: Float,
+        y: Float,
+        scale: Float,
+        scaleY: Float = scale
+    ): IntArray? {
         if (screen == null || screen.width < 16 || screen.height < 16) return null
         val s = if (scale > 0f) scale else 1f
+        val sy = if (scaleY > 0f) scaleY else s
         val half = (CROP_PX / 2f / s).toInt().coerceAtLeast(24)
         val size = half * 2
         val cx = x / s
-        val cy = y / s
+        val cy = y / sy
         val left = (cx - half).toInt().coerceIn(0, (screen.width - size).coerceAtLeast(0))
         val top = (cy - half).toInt().coerceIn(0, (screen.height - size).coerceAtLeast(0))
         val width = size.coerceAtMost(screen.width)

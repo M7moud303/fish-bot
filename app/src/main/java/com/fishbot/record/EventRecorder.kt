@@ -246,6 +246,14 @@ object EventRecorder {
 
     @Volatile
     var frameScale: Float = FRAME_SCALE.toFloat()
+
+    /**
+     * The vertical factor from the frame to the screen, when it is not [frameScale].
+     *
+     * The capture's width is rounded down to a multiple of 16 and its height is not, so a 1080x2400
+     * screen gives a 528x1200 frame: 2.0455 across, 2.0 down. Zero means "the same as [frameScale]".
+     */
+    var frameScaleY: Float = 0f
         private set
 
     fun startIdentity(accountId: String) {
@@ -308,9 +316,10 @@ object EventRecorder {
     }
 
     /** Called from the capture loop with each processed frame, in screen pixels already scaled. */
-    fun onFrame(frame: Bitmap, ts: Long, scale: Float) {
+    fun onFrame(frame: Bitmap, ts: Long, scale: Float, scaleY: Float = scale) {
         if (!active) return
         frameScale = scale
+        frameScaleY = scaleY
         if (System.currentTimeMillis() - startedAt > MAX_MS) {
             // The session stops taking frames and presses, but it stays stoppable: clearing active
             // here made his stop a no-op - stopAndSaveChecked returns when nothing is active - so a
@@ -374,7 +383,7 @@ object EventRecorder {
             val frame = frames.lastOrNull { it.first <= now }
             if (frame != null && frame !== lastCropFrame) {
                 scale = frame.third
-                val box = screenTapBox(frame.second.width, frame.second.height, x, y, frame.third)
+                val box = screenTapBox(frame.second.width, frame.second.height, x, y, frame.third, frameScaleY)
                 if (box != null) {
                     crop = runCatching {
                         Bitmap.createBitmap(frame.second, box[0], box[1], box[2], box[3])
@@ -462,7 +471,7 @@ object EventRecorder {
         }
         try {
             val frame = ring.lastOrNull { it.first <= tap.ts } ?: ring.lastOrNull() ?: return false
-            val crop = cropAround(frame.second, tap.x, tap.y, frame.third) ?: return false
+            val crop = cropAround(frame.second, tap.x, tap.y, frame.third, frameScaleY) ?: return false
             val out = java.io.ByteArrayOutputStream()
             crop.compress(Bitmap.CompressFormat.PNG, 100, out)
             if (account == null) return false
@@ -840,8 +849,8 @@ object EventRecorder {
         return TeachMask.bitmap(keep, w, h)
     }
 
-    private fun cropAround(frame: Bitmap, cx: Float, cy: Float, scale: Float): Bitmap? {
-        val box = screenTapBox(frame.width, frame.height, cx, cy, scale) ?: return null
+    private fun cropAround(frame: Bitmap, cx: Float, cy: Float, scale: Float, scaleY: Float = scale): Bitmap? {
+        val box = screenTapBox(frame.width, frame.height, cx, cy, scale, scaleY) ?: return null
         return Bitmap.createBitmap(frame, box[0], box[1], box[2], box[3])
     }
 
@@ -868,10 +877,14 @@ object EventRecorder {
         frameH: Int,
         screenX: Float,
         screenY: Float,
-        scale: Float
+        scale: Float,
+        scaleY: Float = scale
     ): IntArray? {
         val s = if (scale > 0f) scale else 1f
-        return cropBox(frameW, frameH, screenX / s, screenY / s, scale)
+        val sy = if (scaleY > 0f) scaleY else s
+        // Each axis by its own factor: the press is divided into the frame's pixels before the box is
+        // cut, and one factor for both put the crop's centre below the point he pressed.
+        return cropBox(frameW, frameH, screenX / s, screenY / sy, scale)
     }
 
     fun cropBox(frameW: Int, frameH: Int, cx: Float, cy: Float, scale: Float): IntArray? {

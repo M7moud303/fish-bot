@@ -305,10 +305,13 @@ class FishAccessibilityService : AccessibilityService() {
                 return
             }
             if (result.ok) {
+                // One factor per axis, the same rule the runner presses with: this screenshot is not
+                // the display's own size, and its two axes are not shrunk by the same amount.
                 val scale = resources.displayMetrics.widthPixels.toFloat() / after.width.coerceAtLeast(1)
+                val scaleY = resources.displayMetrics.heightPixels.toFloat() / after.height.coerceAtLeast(1)
                 RecordDiag.diffsAccepted++
                 LiveStatus.onStepSaved()
-                EventRecorder.onTap(result.x * scale, result.y * scale)
+                EventRecorder.onTap(result.x * scale, result.y * scaleY)
                 SafetyLog.write(this, "tap from screen change at ${result.x},${result.y}")
             } else {
                 RecordDiag.lastRefusal = result.note
@@ -499,10 +502,14 @@ class FishAccessibilityService : AccessibilityService() {
                                 soft = frame
                             }
                             val screenW = resources.displayMetrics.widthPixels.toFloat()
+                            val screenH = resources.displayMetrics.heightPixels.toFloat()
                             RecordDiag.frames++
+                            // One factor per axis: this screenshot is not the display's own size, and
+                            // its two axes need not be shrunk by the same amount.
                             EventRecorder.onFrame(
                                 frame, System.currentTimeMillis(),
-                                if (frame.width > 0) screenW / frame.width else 1f
+                                if (frame.width > 0) screenW / frame.width else 1f,
+                                if (frame.height > 0) screenH / frame.height else 0f
                             )
                             resolvePendingDiff(frame)
                         } catch (t: Throwable) {

@@ -591,6 +591,7 @@ class CaptureService : Service() {
     private var forMode = false
     private var flowTapRefused = false
     private var flowScreenWidth = 0
+    private var flowScreenHeight = 0
     private var autopilotSeenGeneration = -1
 
     /**
@@ -1481,7 +1482,11 @@ class CaptureService : Service() {
                     .format(fpsNow, cw, chh, costMs)
             }
 
-            EventRecorder.onFrame(bmp, now, if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f)
+            EventRecorder.onFrame(
+                bmp, now,
+                if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f,
+                if (bmp.height > 0) screenSizeCached().second.toFloat() / bmp.height else 0f
+            )
             // Nothing the runner does can be right on a screen that is not the game. Every step search over
             // another app's screen is a full sweep that cannot match, and that is the app's own measured
             // cost for a frame - one core busy while the status still says it is running. So the search is
@@ -1754,7 +1759,12 @@ class CaptureService : Service() {
         // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
         // stale width makes every tap and the ticket guard use the wrong scale.
         flowScreenWidth = screenSizeCached().first
+        flowScreenHeight = screenSizeCached().second
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
+        // The two axes are not shrunk by the same amount: the frame's width is rounded down to a
+        // multiple of 16 and its height is not. One factor for both pressed lower than the control the
+        // lower down the screen it was.
+        runner.screenScaleY = if (bmp.height > 0) flowScreenHeight.toFloat() / bmp.height else 0f
         // The runner gets the monotonic clock: every duration it measures is an elapsed time, and
         // the gate it feeds stamps its last dispatch from the same clock. It used to get wall
         // clock here while the service stamped uptime millis, so the rate limit never fired.
@@ -1764,7 +1774,7 @@ class CaptureService : Service() {
             val service = FishAccessibilityService.instance
             // The gold-ticket guard sits in front of the touch itself, not in the flow: a run is
             // never the thing that decides whether a ticket may be spent.
-            val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale)
+            val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale, runner.screenScaleY)
             if (verdict.refused) {
                 log("حماية التذاكر: ${verdict.reason}")
                 LiveStatus.onRefusal(verdict.reason)
@@ -1883,7 +1893,12 @@ class CaptureService : Service() {
         // Refreshed, not read once: after a rotation buildDisplay rebuilds at the new size and a
         // stale width makes every tap and the ticket guard use the wrong scale.
         flowScreenWidth = screenSizeCached().first
+        flowScreenHeight = screenSizeCached().second
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
+        // The two axes are not shrunk by the same amount: the frame's width is rounded down to a
+        // multiple of 16 and its height is not. One factor for both pressed lower than the control the
+        // lower down the screen it was.
+        runner.screenScaleY = if (bmp.height > 0) flowScreenHeight.toFloat() / bmp.height else 0f
         runner.captureGapMs = arrivalGapMs
         runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {}, frameAt, sample)
         flowStatus = runner.status
@@ -1897,7 +1912,7 @@ class CaptureService : Service() {
     internal fun tapFor(runner: FlowRunner, bmp: Bitmap): (Float, Float) -> Boolean = { x, y ->
         val service = FishAccessibilityService.instance
         // He started this run by hand, and that changes nothing: a ticket is still not spent.
-        val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale)
+        val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale, runner.screenScaleY)
         if (verdict.refused) {
             log("حماية التذاكر: ${verdict.reason}")
             LiveStatus.onRefusal(verdict.reason)

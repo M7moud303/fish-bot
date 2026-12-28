@@ -259,10 +259,11 @@ class FlowRunner(
         // is in capture-bitmap pixels, and every caller multiplies a Match by screenScale. Left in
         // screen pixels, a text tap at x=300 was pressed at x=600, and the "did the tap land" check
         // looked at the wrong part of the screen for the same reason.
-        val s = if (screenScale > 0f) screenScale else 1f
+        val s = scaleX
+        val sy = scaleY
         return Match(
-            x = (target.left / s).toInt(), y = (target.top / s).toInt(),
-            width = (target.width / s).toInt(), height = (target.height / s).toInt(),
+            x = (target.left / s).toInt(), y = (target.top / sy).toInt(),
+            width = (target.width / s).toInt(), height = (target.height / sy).toInt(),
             score = 1.0, runnerUp = -1.0, templateScale = 1f
         )
     }
@@ -382,6 +383,23 @@ class FlowRunner(
 
     /** The capture bitmap is smaller than the screen, so taps are scaled back to real pixels. */
     var screenScale: Float = 1f
+
+    /**
+     * The vertical factor from the frame to the screen, when it is not the same as [screenScale].
+     *
+     * It usually is not: the capture is half the screen on both axes, but its width is then rounded
+     * down to a multiple of 16 and its height is left alone. A 1080x2400 screen gives a 528x1200 frame
+     * - 2.0455 across, 2.0 down - and one factor for both put every press further down than it should
+     * be, by 2.3% of the frame: 54 pixels at the bottom of that screen, nothing at the top. Zero means
+     * "same as the horizontal one", which is what every caller with one factor means.
+     */
+    var screenScaleY: Float = 0f
+
+    /** The horizontal factor, never zero. */
+    private val scaleX: Float get() = if (screenScale > 0f) screenScale else 1f
+
+    /** The vertical factor, never zero: [screenScaleY] when it was set, [scaleX] when it was not. */
+    private val scaleY: Float get() = if (screenScaleY > 0f) screenScaleY else scaleX
 
     /**
      * Whether the run is waiting for the step it is on, and for how long.
@@ -609,10 +627,9 @@ class FlowRunner(
         if (step.pressFx < 0f || step.pressFy < 0f) return null
         if (lastRoute == "text" || lastRoute.isEmpty()) return null
         if (match.width <= 0 || match.height <= 0) return null
-        val s = if (screenScale > 0f) screenScale else 1f
         val cx = (match.x + step.pressFx * match.width).coerceIn(match.x.toFloat(), (match.x + match.width).toFloat())
         val cy = (match.y + step.pressFy * match.height).coerceIn(match.y.toFloat(), (match.y + match.height).toFloat())
-        return (cx * s) to (cy * s)
+        return (cx * scaleX) to (cy * scaleY)
     }
 
     /**
@@ -1598,8 +1615,8 @@ class FlowRunner(
         // eighth, and a wide «لاحقا» was never dismissed.
         val popup = PopupGate.find(
             nodes,
-            (lastScreenWidth * screenScale).toInt(),
-            (lastScreenHeight * screenScale).toInt()
+            (lastScreenWidth * scaleX).toInt(),
+            (lastScreenHeight * scaleY).toInt()
         )
         // A confirm word that was on screen beside other clickables: the gate refused it on purpose,
         // and the log says so rather than letting a stopped run look like a mystery.
@@ -2981,7 +2998,7 @@ class FlowRunner(
             // the fish. The text route and the centre-crop fallback keep the centre: the stored fraction
             // describes the whole picture and does not transfer to a box that came from somewhere else.
             val aimed = aimedPoint(match, step)
-            val (x, y) = aimed ?: TouchPoint.inside(match, step, screenScale)
+            val (x, y) = aimed ?: TouchPoint.inside(match, step, scaleX, scaleY)
             status = "${event.name} • ${stepLabel(event)}"
             when (step.action) {
                 StepAction.WAIT -> {
@@ -3411,10 +3428,9 @@ class FlowRunner(
             // The frame goes out with the placement that was on it, for whoever keeps failed frames.
             // Handed over, never acted on here: a picture the app cut is a proposal until he taps.
             if (near != null && onFailedStep != null) {
-                val scale = if (screenScale > 0f) screenScale else 1f
                 onFailedStep.invoke(
                     event.id, step.id, screen, near, step.threshold,
-                    step.pressX / scale, step.pressY / scale
+                    step.pressX / scaleX, step.pressY / scaleY
                 )
             }
             // The outline found it where the fills could not: that is a reskin, not a broken step,
