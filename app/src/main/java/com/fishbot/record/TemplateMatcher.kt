@@ -51,6 +51,16 @@ data class Match(
 object TemplateMatcher {
 
     private const val WORK_WIDTH = 180
+
+    /**
+     * The smallest a centre crop may be, in grid cells, before the fallback refuses to cut one.
+     *
+     * A picture is scored on a grid [WORK_WIDTH] cells wide, and below this many cells the score is
+     * a similarity between two blurred patches rather than a match: see the refusal at the centre
+     * crop. Sixteen is the width of a taught crop itself, so on his geometry the fallback is never
+     * attempted for a step's picture and is kept for the bigger ones.
+     */
+    private const val CENTRE_MIN_CELLS = 16
     private const val SAMPLE_STEP = 2
 
     /** The floor at [WORK_WIDTH]: below this many pixels wide, a picture is not a picture. */
@@ -395,6 +405,14 @@ object TemplateMatcher {
         if (lastRefusal == AMBIGUITY_REFUSAL) return null
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
+        // And not when the centre would be a picture too small to mean anything. A taught crop is
+        // about seventeen cells across, so its centre is ten; at ten cells the score measures how
+        // alike two blurry patches are, and game art is very alike. Measured on his own frame, that
+        // ten-cell centre matched four places at 0.93, 0.928, 0.916 and 0.915 - all over the
+        // threshold, and the place it was cut from was not one of them. The fallback then hands back
+        // a confident score at the wrong place and the runner taps it. Under this many cells the
+        // fallback is not attempted at all: exact match or nothing, which is the app's own rule.
+        if (side * screen.gridScale < CENTRE_MIN_CELLS) return null
         val left = (template.width - side) / 2
         val top = (template.height - side) / 2
         // The centre is a different picture, so it has no mask: the step's mask belongs to the whole
