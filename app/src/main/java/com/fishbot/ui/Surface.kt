@@ -229,8 +229,18 @@ object Surface {
                 thicknessDp = if (pressed) 2f else 6f,
                 // Further off the page, so the light falls away faster: the same construction at a
                 // different distance, not a second material.
-                faceBottomColor = if (pressed) 0xE6101114.toInt() else 0xE6141518.toInt(),
-                rimTop = 0xCCFFFFFF.toInt(),
+                //
+                // The face is lifted off the defaults because it was measured, not guessed. On his
+                // phone the floating pill's face read 64 at the top and 44 at the bottom while the
+                // band it stands in read 55: the lower half of the button was darker than the
+                // surface under it, so it read as a dip rather than a piece he can press, and the
+                // only thing saying "raised" was one rim. The structure is untouched - same side,
+                // same three stops, same rims - and every stop moves up so the darkest one stays
+                // above the band it floats over.
+                faceTopColor = if (pressed) 0xE6383A40.toInt() else 0xE64D4E54.toInt(),
+                faceMidColor = if (pressed) 0xE62E3036.toInt() else 0xE63E3F44.toInt(),
+                faceBottomColor = if (pressed) 0xE61C1E22.toInt() else 0xE6282A2E.toInt(),
+                rimTop = 0xE6FFFFFF.toInt(),
                 rimBottom = 0x33FFFFFF
             )
         )
