@@ -2623,10 +2623,14 @@ class HomeActivity : Activity(), PageHost {
      * «متقدم»: everything the settings page could set that home did not carry yet.
      *
      * He asked for the settings page gone and for its content on home as cards; this is the last
-     * block of that content. Deleting the page also deleted the only writers for six numeric
-     * settings the capture path still reads - maxDepth, seats, tapDurationMs, swipeDurationMs,
-     * ignoreFirstMeters and matchThreshold - so they live here with their current values and a
-     * dialog that saves them, or a setting would be readable and unsettable.
+     * block of that content. Deleting the page also deleted the only writers for the numeric
+     * settings below, so they live here with their current values and a dialog that saves them, or
+     * a setting would be readable and unsettable.
+     *
+     * Two of the six this used to name are not read by the capture path at all - maxDepth and
+     * seats appear in the run path only in one log line (CaptureService.kt:971) - and
+     * matchThreshold has no reader anywhere. What is read: tapDurationMs and swipeDurationMs, by
+     * the tap and the swipe themselves (FishAccessibilityService.kt:767 and :677).
      *
      * Closed by default and remembers being open, the way the page did.
      */
