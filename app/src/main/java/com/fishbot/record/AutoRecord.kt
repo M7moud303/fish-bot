@@ -371,6 +371,41 @@ object AutoRecord {
                 (if (withImages) "" else " من غير صور") + " على $account",
             Toast.LENGTH_SHORT
         ).show()
+        // A teach he starts from the app leaves the phone showing fish-bot: the consent chain runs,
+        // the recorder arms, and the presses that take him from the app into the game land inside the
+        // recording window - so a fresh teach can begin with the launcher and the app instead of the
+        // game. The app knows the game's package and is allowed to open it, so it opens it here:
+        // after the toast, never before the consent, because an activity started earlier pushes the
+        // app to the background and the consent dialog then has nothing to come back to.
+        if (recordTarget != null) openGame(context)
+    }
+
+    /**
+     * Opens the game for a session he started from the app, and says one sentence when it cannot.
+     *
+     * The session stays armed either way. The game's package is learned from what the accessibility
+     * service sees in front, so a phone that has never run a session has no package to launch yet;
+     * refusing to arm the teach in that case would leave him with no way to teach at all. What the
+     * sentence buys is that the failure is not silent: without it the session records the launcher
+     * and nothing says why the row came out with the wrong steps.
+     */
+    private fun openGame(context: Context) {
+        val pkg = gamePackage(context)
+        val intent = if (pkg.isBlank()) null else runCatching {
+            context.packageManager.getLaunchIntentForPackage(pkg)
+        }.getOrNull()
+        if (intent == null) {
+            SafetyLog.write(context, "teach: no launch intent for the game package '$pkg'")
+            Toast.makeText(
+                context,
+                "مش عارف أفتح اللعبة لوحدي — افتحها إنت والخطوات هتتسجل من جواها",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = runCatching { context.startActivity(intent) }.isSuccess
+        SafetyLog.write(context, if (opened) "teach: opened $pkg" else "teach: opening $pkg threw")
     }
 
     /**
