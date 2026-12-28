@@ -46,4 +46,30 @@ object Gates {
         sdk >= 33 && !granted && !asked -> NotifyRoute.ASK
         else -> NotifyRoute.SETTINGS
     }
+
+    /** What the one start button does when it is pressed. */
+    enum class Opens { START, STOP, SERVICE, NOTIFICATIONS, TEACH }
+
+    /** The one start button's own words: its title, its line, and what a press on it does. */
+    data class StartButton(val title: String, val subtitle: String, val opens: Opens)
+
+    /**
+     * The verdict of the one start button, in one place.
+     *
+     * He asked for one button to be the judgement: it starts the run when nothing stands in the way,
+     * and when something does, the button itself names it and opens the one screen that fixes it -
+     * not a helper line under a row of switches, and not six switches he has to read as a checklist.
+     *
+     * The order is the order the gates themselves run in, so the button names the same gate a press
+     * would open. [rows] is how many events are taught: with none there is nothing to run, and the
+     * button's press is the teach.
+     */
+    fun startButton(running: Boolean, serviceUp: Boolean, notifications: Boolean, rows: Int): StartButton =
+        when {
+            running -> StartButton("إيقاف", "الالتقاط شغال — دوسة واحدة تقفله", Opens.STOP)
+            !serviceUp -> StartButton("ابدأ", "ناقص: الخدمة — الدوسة بتفتح مكانها", Opens.SERVICE)
+            !notifications -> StartButton("ابدأ", "ناقص: الإشعارات — الدوسة بتفتح مكانها", Opens.NOTIFICATIONS)
+            rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)
+            else -> StartButton("ابدأ", "التشغيل والتسجيل يبدأوا على طول", Opens.START)
+        }
 }

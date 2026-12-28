@@ -555,6 +555,12 @@ class HomeActivity : Activity(), PageHost {
         }
         // Anything missing before the bot can work is said here, on the page where he looks, with
         // the press that fixes it - not in a toast on the path that fails later.
+        //
+        // The judgement is one button, as he asked: «الحكم الأساسي من زرار واحد». It starts the run
+        // when nothing stands in the way, and when something does it names it in its own line and
+        // its press opens the one screen that fixes it. The switches stay below it and are not the
+        // judgement: they are how a thing is set, not whether the bot may start.
+        root.addView(startButton())
         // The area above the list is for the switches and nothing else: the run row and the three
         // stat tiles came off the page. The run is the banner's own tap and the أوتوبايليت cell,
         // and the three numbers are the banner's line.
@@ -615,6 +621,42 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun switchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit): LinearLayout =
         Rows.toggle(this, title, subtitle, checked, topMarginDp = 0, onChange = onChange)
+
+    /**
+     * The one button that decides: it starts the run, or it names what is missing and opens the place
+     * that fixes it.
+     *
+     * The verdict itself is [Gates.startButton], so the words are the same every time and can be
+     * tested without a screen. Nothing here remembers a failed attempt: the label is computed on every
+     * render from what is true now, so a condition that was fixed after a refusal is one press away
+     * from a start - a button that stayed in its refusal was the thing he complained about.
+     */
+    private fun startButton(): LinearLayout {
+        val verdict = Gates.startButton(
+            running = com.fishbot.capture.CaptureService.running,
+            serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
+            notifications = notificationsOn(),
+            rows = rows.size
+        )
+        return action(verdict.title, verdict.subtitle) {
+            when (verdict.opens) {
+                Gates.Opens.TEACH -> askRowName()
+                Gates.Opens.START -> {
+                    // One button that starts the run means the session AND the autopilot that plays
+                    // it: starting a session with the autopilot off left the app's most prominent
+                    // control doing half its job, silently.
+                    if (!com.fishbot.store.BotConfigLoader.load(this).autopilot) {
+                        com.fishbot.store.BotConfigLoader.setAutopilot(this, true)
+                    }
+                    onBadgeTap()
+                }
+                // Stop, and the two shut gates: the badge path already asks every gate in order and
+                // opens the screen that fixes the first one that is shut.
+                else -> onBadgeTap()
+            }
+            renderStatus()
+        }
+    }
 
     /**
      * The six switches, in one bar under the run block: two rows of three cells, the label above
