@@ -1908,7 +1908,14 @@ class FlowRunner(
         resetVisit()
         // The verdict on a rehearsal, written before the branches below decide what the run counted for: a rehearsal
         // never counts as a success, because nothing was pressed, but it is the only thing that can confirm a repair.
-        settleVerify(event, clean = credit && skippedSteps == 0 && (rehearsal || presses > 0))
+        // A rehearsal is clean when it reaches the end, whatever it walked past. In a rehearsal nothing
+        // is pressed, so an optional step - the SKIP fallback that exists for exactly that - is always
+        // skipped, because its control is not on the screen yet. Counting that as unclean kept the flag
+        // with "rehearsal stopped at 5/5" on a row that reached its last step, and the row went back
+        // into rehearsal for ever. A skip says nothing about whether a repaired picture matches, which
+        // is the only question a rehearsal asks; its count still goes to the ledger and the row line.
+        val walkedPastIsFine = rehearsal || skippedSteps == 0
+        settleVerify(event, clean = credit && walkedPastIsFine && (rehearsal || presses > 0))
         if (monitorOnly || rehearsal) {
             // A monitor run touches nothing, so it records nothing: no done-today, no success and
             // no failure streak change. It used to do all three, so a dry run left the bot
@@ -2006,6 +2013,21 @@ class FlowRunner(
         val total = event.steps.size
         val reached = (stepIndex + 1).coerceAtMost(total)
         val reason = "rehearsal stopped at $reached/$total, skipped=$skippedSteps"
+        // Bounded: two stopped rehearsals and the row plays with the picture he accepted. Without this
+        // a row whose path cannot pass a rehearsal - a step that only appears after the previous press
+        // - was the one row that could never run again, and the line named a step he had repaired.
+        val tries = runCatching { EventStore.bumpVerifyTries(context, event.id) }.getOrDefault(0)
+        if (tries >= EventStore.VERIFY_TRIES) {
+            runCatching { EventStore.clearVerify(context, event.id) }
+            runCatching {
+                EventStore.markReview(
+                    context, event.id,
+                    "التصليح ما اتأكدش بعد $tries محاولات — بيلعب بالصورة اللي قبلتها"
+                )
+            }
+            log("المراجعة: ${event.name} ما اتأكدش بعد $tries محاولات — هيلعب بالصورة اللي اتقبلت")
+            return
+        }
         runCatching { EventStore.markReview(context, event.id, reason) }
         log("المراجعة: ${event.name} ما اتأكدش — $reason")
     }

@@ -157,8 +157,38 @@ object EventStore {
      * between the app guessing once and pressing, and the app guessing and showing him first.
      */
     fun markVerify(context: Context, eventId: String) {
-        update(context, eventId) { json -> json.put("verifyNext", true) }
+        update(context, eventId) { json ->
+            json.put("verifyNext", true)
+            // A new repair starts its own count: the two tries belong to the picture he just accepted,
+            // not to the row's whole history.
+            json.put("verifyTries", 0)
+        }
     }
+
+    /**
+     * How many rehearsals have stopped since the picture was last repaired.
+     *
+     * The rehearsal exists so no tap lands where a taught picture did not match. But the re-cut crop
+     * IS a picture he accepted, so the rehearsal is an extra proof, not a condition he set - and an
+     * unbounded one costs him the event for ever: a rehearsal presses nothing, so a path whose second
+     * control only appears after the first press can never pass, and the flag would keep the row in
+     * rehearsal on every run after it.
+     */
+    fun verifyTries(context: Context, eventId: String): Int =
+        read(context, eventId)?.optInt("verifyTries", 0) ?: 0
+
+    /** Counts a stopped rehearsal, and answers how many there have been. */
+    fun bumpVerifyTries(context: Context, eventId: String): Int {
+        var tries = 0
+        update(context, eventId) { json ->
+            tries = json.optInt("verifyTries", 0) + 1
+            json.put("verifyTries", tries)
+        }
+        return tries
+    }
+
+    /** The most rehearsals a repaired picture gets before the row plays with the picture he accepted. */
+    const val VERIFY_TRIES = 2
 
     /** The next run of this row is a rehearsal. */
     fun verifyNext(context: Context, eventId: String): Boolean =
@@ -170,7 +200,10 @@ object EventStore {
      * A pass that stopped keeps the flag: it proved nothing about the steps it never reached.
      */
     fun clearVerify(context: Context, eventId: String) {
-        update(context, eventId) { json -> json.remove("verifyNext") }
+        update(context, eventId) { json ->
+            json.remove("verifyNext")
+            json.remove("verifyTries")
+        }
     }
 
     /** True when this event needs his eyes: it failed, or it was created without being confirmed. */
