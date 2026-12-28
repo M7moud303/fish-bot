@@ -419,19 +419,21 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * started, and a service that is off. Only the middle one gets the instruction.
      */
     /**
-     * The bubble's own pause word, read from the one resource the bubble's row is built from.
+     * The bubble's own stop word, read from the one resource the row that ends a teach is built from.
      *
-     * Six sentences told him to «اقف من الفقاعة» and the bubble has no such row: its rows are
-     * «إيقاف مؤقت» and «إغلاق الالتقاط نهائي». The words are taken from the row's own string here, so
-     * renaming the row renames every sentence that points at it, and a sixth copy cannot be typed.
+     * Six sentences told him to «اقف من الفقاعة» and the bubble has no such row. The first correction
+     * pointed them at «إيقاف مؤقت», and that was wrong: pause only stops the capture for a while and the
+     * recorder stays armed, so a teach told to pause never ends and never saves. The row that ends it is
+     * «إغلاق الالتقاط نهائي» (BubbleService.kt:649 -> stopService -> onDestroy -> AutoRecord.stopAndSave),
+     * and its string is the one every sentence takes its words from now.
      */
-    private val pauseWord: String get() = context.getString(R.string.bubble_pause)
+    private val stopWord: String get() = context.getString(R.string.bubble_stop)
 
     private fun teach(where: String, start: () -> Unit) {
         val wasRunning = EventRecorder.active
         start()
         if (wasRunning) {
-            Say.refuse(context, "فيه تعليم شغال بالفعل — «$pauseWord» من الفقاعة الأول")
+            Say.refuse(context, "فيه تعليم شغال بالفعل — «$stopWord» من الفقاعة الأول")
             return
         }
         if (EventRecorder.active) {
@@ -1076,7 +1078,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         )
         if (row.pathTaught) root.addView(anchorNotes(row.pathNotes))
         root.addView(button(if (row.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
-            teach("افتح اللعبة: الصندوق، بعدين الصف، بعدين «$pauseWord» من الفقاعة") {
+            teach("افتح اللعبة: الصندوق، بعدين الصف، بعدين «$stopWord» من الفقاعة") {
                 AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PATH)
             }
         })
@@ -1093,7 +1095,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sub(playState(row)))
         if (row.playTaught) root.addView(anchorNotes(row.playNotes))
         root.addView(button(if (row.playTaught) "علّم خطوات جوه الحدث من جديد" else "علّم خطوات جوه الحدث") {
-            teach("افتح الحدث ودوس اللي بتحبه، وبعدين «$pauseWord» من الفقاعة") {
+            teach("افتح الحدث ودوس اللي بتحبه، وبعدين «$stopWord» من الفقاعة") {
                 AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PLAY)
             }
         })
@@ -1266,7 +1268,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
         root.addView(
             button(if (entry.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
-                teach("افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين «$pauseWord» من الفقاعة") {
+                teach("افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين «$stopWord» من الفقاعة") {
                     AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PATH)
                 }
             }
@@ -1287,7 +1289,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             )
         )
         root.addView(button(if (entry.playTaught) "علّم خطوات جوه الوضع من جديد" else "علّم خطوات جوه الوضع") {
-            teach("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين «$pauseWord» من الفقاعة") {
+            teach("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين «$stopWord» من الفقاعة") {
                 AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PLAY)
             }
         })

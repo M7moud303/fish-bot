@@ -391,15 +391,45 @@ class EventsSection(private val activity: Activity) {
                     row.addView(thumb)
                 }
 
+                // The step's own evidence, under its name: the recorder measured all of it a moment
+                // ago and this page threw it away, so twenty thumbnails read alike and «حذف» sat one tap
+                // from a picture he had no reason to keep. The line is the note the row page already
+                // shows after the fact - same words, same orange for a fragile step - so the decision
+                // here is made with the numbers it was made without.
+                val column = LinearLayout(activity)
+                column.orientation = LinearLayout.VERTICAL
+                column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                column.setPadding(dp(12), 0, 0, 0)
+
                 val text = TextView(activity)
                 text.text = "خطوة ${index + 1}" +
                     (if (crop == null) " — بدون صورة" else "") +
                     if (step.taps > 1) " (×${step.taps})" else ""
                 text.setTextColor(activity.getColor(dev.glasskit.R.color.label))
                 IosTypography.apply(text, Style.CAPTION)
-                text.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                text.setPadding(dp(12), 0, 0, 0)
-                row.addView(text)
+                text.layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                column.addView(text)
+
+                // One line, never more: a caption that wraps to three lines on a twenty-step review
+                // makes the page unreadable, and a page he stops reading is worse than a silent one.
+                if (step.anchorNote.isNotBlank()) {
+                    val note = TextView(activity)
+                    note.text = step.anchorNote
+                    note.maxLines = 1
+                    note.ellipsize = android.text.TextUtils.TruncateAt.END
+                    note.setTextColor(
+                        if (step.fragile) 0xFFE8D48A.toInt()
+                        else activity.getColor(dev.glasskit.R.color.secondary)
+                    )
+                    IosTypography.apply(note, Style.CAPTION)
+                    note.layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    column.addView(note)
+                }
+                row.addView(column)
 
                 val remove = Button(activity)
                 remove.text = "حذف"

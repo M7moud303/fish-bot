@@ -103,7 +103,11 @@ enum class StopWhy(
      * it himself, while the log beside it said "gesture refused: autopilot is off". The app's own
      * sentence and its log contradicted each other about the same press.
      */
-    AUTOPILOT_OFF("التشغيل التلقائي مقفول", "شغّل المفتاح لو عايز البوت يدوس لوحده", false),
+    AUTOPILOT_OFF(
+        "الأوتوبايلوت مقفول",
+        "شغّله من صفحة الأحداث — زرار «شغّل الأوتوبايلوت»، وبعدها البوت هيدوس لوحده",
+        false
+    ),
     /**
      * The app waited for its own rate limit and the step's deadline ran out first.
      *

@@ -3990,7 +3990,7 @@ class HomeActivity : Activity(), PageHost {
         // failure goes to the app's own file, and the screen gets one plain line, never the exit.
         try {
             AutoRecord.startRowRecord(this, row.id, row.name, EventRows.KIND_PATH)
-            Say.instruction(this, getString(R.string.home_teach_hint, getString(R.string.bubble_pause)))
+            Say.instruction(this, getString(R.string.home_teach_hint, getString(R.string.bubble_stop)))
         } catch (e: Throwable) {
             Crash.note(this, e)
             Say.refuse(this, getString(R.string.msg_teach_failed))
