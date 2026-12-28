@@ -484,7 +484,11 @@ class EventsSection(private val activity: Activity) {
             // land in the same second, and then the second one overwrites the first. The row dialogs
             // had the same line and the same hole.
             val id = "event-" + System.currentTimeMillis()
-            val number = FlowLoader.load(activity, profile).events.size + 1
+            // The smallest number nobody wears, not the count plus one: the count reuses a live name
+            // after a delete, and the store keys an event's shared copy by its name.
+            val number = com.fishbot.record.EventNames.nextNumber(
+                FlowLoader.load(activity, profile).events.map { it.name }
+            )
             // The save encodes a PNG per step on disk; on this thread it froze the dialog he was
             // looking at. It goes to a worker and the word comes back here.
             toast("بستنى الحفظ…")
