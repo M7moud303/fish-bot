@@ -114,6 +114,48 @@ class WorldReadyTest {
     }
 
     @Test
+    fun aSlowCaptureIsNotAnAbsentGame() {
+        // Two seconds between the frames this loop is handed, and two hundred between the frames the capture saw
+        // arrive: the phone is slow at processing, the game was there the whole time. The gap the gate reads must be
+        // the capture's, or a weak phone suspends the run, says «مستني اللعبة ترجع», and ends as WORLD_GONE with the
+        // game on screen.
+        val taps = ArrayList<Pair<Float, Float>>()
+        val run = FlowRunner(
+            context = context,
+            flow = Flow(emptyList()),
+            state = FlowState(context),
+            monitorOnly = false,
+            accountConfirmed = true,
+            onlyEventId = null,
+            directEvent = FlowEvent(
+                id = "row-x", name = "مسار", entry = "/tmp/t.png",
+                steps = listOf(
+                    FlowStep(
+                        id = "step-0", image = "/tmp/t.png", action = StepAction.TAP,
+                        timeoutMs = 5000L, fallback = StepFallback.STOP
+                    )
+                )
+            ),
+            onDirectFinished = {},
+            loadTemplate = { Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888) },
+            log = {},
+            find = { _, _, _, _ ->
+                com.fishbot.record.Match(
+                    x = 10, y = 10, width = 40, height = 40, score = 0.95, runnerUp = -1.0, chroma = 1.0
+                )
+            }
+        )
+        run.captureGapMs = 200L
+        run.onFrame(screen, 1_000L, { x, y -> taps.add(x to y); true }, {})
+        assertFalse("the first frame plays", run.isSuspended)
+
+        run.captureGapMs = 200L
+        run.onFrame(screen, 3_000L, { x, y -> taps.add(x to y); true }, {})
+        assertFalse("a slow capture is not an absent game", run.isSuspended)
+        assertTrue("and the press still happens: $taps", taps.isNotEmpty())
+    }
+
+    @Test
     fun aFlatFrameSuspends() {
         val run = runner()
         run.onFrame(screen, 1_000L, { _, _ -> true }, {})

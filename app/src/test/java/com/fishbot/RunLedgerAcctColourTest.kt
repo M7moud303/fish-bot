@@ -90,6 +90,47 @@ class RunLedgerAcctColourTest {
     }
 
     @Test
+    fun theFramesAgeIsWrittenBesideTheOutcome() {
+        val text = RunLedger.line(
+            at = 1L, event = "e", step = "s1", attempt = 1, match = null, threshold = 0.86,
+            waitedMs = 900, outcome = "skipped-late", age = 420L
+        )
+        assertTrue(text, text.contains("age=420"))
+    }
+
+    @Test
+    fun anAgeThatWasNeverMeasuredIsADash() {
+        // The runner measures it from the frame's own stamp. Zero would read as "this press left on the very frame it
+        // was taken from", which is a measurement, not a missing one.
+        val text = RunLedger.line(
+            at = 1L, event = "e", step = "s1", attempt = 1, match = null, threshold = 0.86,
+            waitedMs = 900, outcome = "timeout", age = -1L
+        )
+        assertTrue(text, text.contains("age=-"))
+    }
+
+    @Test
+    fun theSeparationIsItsOwnFieldAndNotTheColour() {
+        // Two measurements, two ranges: colour is how well the placement agrees, 0..1; sep is how far apart the winner
+        // and the runner-up are in colour, 0..2. One field carrying both would make every old line mean something else.
+        val text = RunLedger.line(
+            at = 1L, event = "e", step = "s1", attempt = 1, match = null, threshold = 0.86,
+            waitedMs = 900, outcome = "found", colour = 0.91, sep = 1.42
+        )
+        assertTrue(text, text.contains("colour=0.91"))
+        assertTrue(text, text.contains("sep=1.42"))
+    }
+
+    @Test
+    fun aSeparationTheGateDidNotDecideIsADash() {
+        val text = RunLedger.line(
+            at = 1L, event = "e", step = "s1", attempt = 1, match = null, threshold = 0.86,
+            waitedMs = 900, outcome = "found", sep = -1.0
+        )
+        assertTrue(text, text.contains("sep=-"))
+    }
+
+    @Test
     fun theMatcherPutsTheColourItReadOnTheMatch() {
         // The attempt line can only carry a colour the matcher handed back. A search with no colour floor
         // still reads it once, on the winner, so a hit's line always has one.

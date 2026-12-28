@@ -91,19 +91,74 @@ class CaptureService : Service() {
         internal const val DEAD_MAN_LINE = "مفيش صور من 5 ثواني"
 
         /**
+         * Said on the page when the capture is mirroring one app instead of the display.
+         *
+         * The consent intent asks for the display explicitly on API 34+, so this fires only on a phone that ignored
+         * that request - a vendor build or a replaced dialog. That is why the sentence does not tell him to pick
+         * differently: he was not given the choice, the phone took one app anyway, and the run stops until it is
+         * sorted out.
+         *
+         * App capture excludes the status bar and the navigation bar. Every taught crop and every press this app makes is measured against
+         * display pixels, so a frame without those bars is a different origin and a different height: the crops would
+         * sit in the wrong place and the presses would land where nobody taught them. Naming it and stopping is the
+         * difference between a silent wrong-place tap and a sentence he can act on.
+         */
+        internal const val APP_SCOPE_LINE = "الموبايل خد تطبيق واحد رغم إن الطلب كان الشاشة كلها — وقفت لحد ما يتظبط"
+
+        /**
+         * Whether the platform's report of the captured content is the whole display.
+         *
+         * The report is the only thing here that comes from the system rather than from us: the virtual display is
+         * created at half the display size, so the frame's own dimensions say nothing about what is being mirrored.
+         * A rotation swaps width and height, so both orders count as the display. Silence - a size of zero - is not a
+         * verdict, because a check that cannot see must never stop a session that is working.
+         */
+        internal fun contentIsTheDisplay(
+            contentWidth: Int,
+            contentHeight: Int,
+            displayWidth: Int,
+            displayHeight: Int,
+            tolerancePx: Int = 8
+        ): Boolean {
+            if (contentWidth <= 0 || contentHeight <= 0 || displayWidth <= 0 || displayHeight <= 0) return true
+            fun near(a: Int, b: Int) = kotlin.math.abs(a - b) <= tolerancePx
+            return (near(contentWidth, displayWidth) && near(contentHeight, displayHeight)) ||
+                (near(contentWidth, displayHeight) && near(contentHeight, displayWidth))
+        }
+
+        /**
+         * Said on the page, once, when a frame cannot be written.
+         *
+         * A full disk is the one capture failure he can fix himself, so it says what to do instead of naming the
+         * call that failed. The technical detail goes to the log beside it.
+         */
+        internal const val FRAME_SPACE_LINE = "المساحة قليلة — امسح صور من المعرض"
+
+        /**
          * True when a live run has gone [DEAD_MAN_SILENCE_MS] without a frame.
          *
          * The decision on its own, so it can be tested without a service, a projection or a phone:
          * nothing is judged when no run is live, and a capture that has not delivered its first
-         * frame yet is not called dead (the session is still starting, and the run that needs frames
-         * has not looked at one either).
+         * frame yet is judged from the moment the run went live ([liveSinceAt]) instead of never.
+         * A run that went live a second ago is still starting; one that has been live and frameless
+         * for longer than the window is the capture that opened and stayed silent, and it is the
+         * one case no frame-based rule could ever reach.
          */
         internal fun framesAreStale(
             live: Boolean,
             lastFrameAt: Long,
             now: Long,
-            silenceMs: Long = DEAD_MAN_SILENCE_MS
-        ): Boolean = live && lastFrameAt > 0L && now - lastFrameAt > silenceMs
+            silenceMs: Long = DEAD_MAN_SILENCE_MS,
+            liveSinceAt: Long = 0L
+        ): Boolean {
+            if (!live) return false
+            // Whichever is later is the last moment the capture is known to have been alive: its last frame, or the
+            // moment the run went live when it has never been handed one. Reading only the frame made a capture that
+            // never delivers a frame - a projection that opened and stayed silent - a session "still starting" for
+            // as long as the run lasted, which is the one hang this check exists to end.
+            val aliveAt = maxOf(lastFrameAt, liveSinceAt)
+            return aliveAt > 0L && now - aliveAt > silenceMs
+        }
 
         /**
          * The newest lines of a log that has outgrown its cap, measured in UTF-8 bytes.
@@ -383,6 +438,9 @@ class CaptureService : Service() {
         }
     }
 
+    /** The one thing that decides whether a frame is still worth writing, for this session. */
+    private val frameWrites = FrameWriteLatch()
+
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
@@ -469,6 +527,46 @@ class CaptureService : Service() {
      */
     private fun armRunClock() {
         PlayBudget.armRun(SystemClock.elapsedRealtime())
+        markRunBegin()
+    }
+
+    /**
+     * Whether a run has written its first line and not its last.
+     *
+     * The ledger's run markers answer one question the attempt lines cannot: a begin with no end after it is a run
+     * that was cut off - a low-memory kill, an OEM cleaner, a force-stop, a reboot, accessibility taken away - none
+     * of which throw anything, so without these the page shows the last run's «تمام» for a run that died at step 2.
+     * One flag guards every door: the first end wins, and a second one writes nothing.
+     */
+    @Volatile
+    private var runMarked = false
+
+    /** The first line of a run. Called from the one place a run's clock is armed. */
+    private fun markRunBegin() {
+        if (runMarked) return
+        runMarked = true
+        RunLedger.begin(
+            this,
+            System.currentTimeMillis(),
+            // The event is not known yet: a flow discovers it and a mode walks its path to it. The account is, and
+            // it is what the report groups by.
+            "",
+            0,
+            AccountStore.activeLabel(this)
+        )
+    }
+
+    /**
+     * The last line of a run, from whichever door ended it. The first one wins.
+     *
+     * No verdict is written on the line. RunLedger.end can carry one, but none of these three doors can say which
+     * it is: the flow-end door is the queue running out and the run stopping itself, both, and a stop is not a
+     * finish. A field that is filled with the plausible answer is worse than a field that is not there.
+     */
+    private fun markRunEnd(why: String) {
+        if (!runMarked) return
+        runMarked = false
+        RunLedger.end(this, System.currentTimeMillis(), why, AccountStore.activeLabel(this))
     }
 
     /** Adds this run's time to today. Safe to call from every door a session can end through. */
@@ -699,6 +797,25 @@ class CaptureService : Service() {
         }
         projection = p
         p.registerCallback(object : MediaProjection.Callback() {
+            /**
+             * API 34 and up: the platform says how big the thing it is mirroring is.
+             *
+             * That is the one fact this app cannot work out for itself - the virtual display is created at half the
+             * display size, so every frame is that size whatever is behind it. A content size that is not the display
+             * is a single app being mirrored, with the system bars cut off, and every coordinate taught from a display
+             * frame is wrong by the bars.
+             */
+            override fun onCapturedContentResize(width: Int, height: Int) {
+                if (width <= 0 || height <= 0) return
+                val size = screenSize()
+                if (contentIsTheDisplay(width, height, size.first, size.second)) return
+                log("capture scope: content ${width}x$height is not the display ${size.first}x${size.second}")
+                noteError(APP_SCOPE_LINE)
+                status = APP_SCOPE_LINE
+                LiveStatus.onRefusal(APP_SCOPE_LINE)
+                if (flowRunner != null || modeRunner != null) abortRun(APP_SCOPE_LINE) else stopSelf()
+            }
+
             override fun onStop() {
                 // The system took the capture permission back - on Android 15 that is what a locked
                 // screen does. It used to stop silently: he looked at the phone and the bot had
@@ -972,16 +1089,35 @@ class CaptureService : Service() {
     private val deadMan = object : Runnable {
         override fun run() {
             val h = handler ?: return
-            val live = flowRunner != null || modeRunner != null
+            val current = flowRunner ?: modeRunner
+            val live = current != null
             val now = SystemClock.elapsedRealtime()
-            if (framesAreStale(live, lastFrameAt, now)) {
-                log("dead-man: no frame for ${(now - lastFrameAt) / 1000}s")
+            // When this run went live. A run is built from a frame on the flow path, so it has a lastFrameAt already;
+            // a mode is started from the page and may have been handed none at all, and without this stamp that run
+            // is judged on a frame that never comes.
+            if (!live) {
+                liveSinceAt = 0L
+                liveRunner = null
+            } else if (current !== liveRunner) {
+                liveRunner = current
+                liveSinceAt = now
+            }
+            if (framesAreStale(live, lastFrameAt, now, liveSinceAt = liveSinceAt)) {
+                log("dead-man: no frame for ${(now - maxOf(lastFrameAt, liveSinceAt)) / 1000}s")
                 abortRun(DEAD_MAN_LINE)
                 return
             }
             h.postDelayed(this, DEAD_MAN_CHECK_MS)
         }
     }
+
+    /** When the run that is live now went live, for a run the capture has not handed a frame yet. 0 when none is. */
+    @Volatile
+    private var liveSinceAt = 0L
+
+    /** The runner the stamp above belongs to, so a new run is not judged on the old run's silence. */
+    @Volatile
+    private var liveRunner: FlowRunner? = null
 
     /** The game's package, read once when the session starts: it does not change while a run does. */
     private var gamePackage: String = ""
@@ -1018,11 +1154,23 @@ class CaptureService : Service() {
     private fun isOurs(front: String): Boolean =
         front.isNotEmpty() && (front == packageName || front.startsWith("$packageName:"))
 
+    /** When the last frame arrived, for the gap the liveness gate reads. 0 before the first one. */
+    @Volatile
+    private var lastArrivalAt = 0L
+
+    /** The gap between the last two arrivals, stamped once per frame in handleFrame and read by the run it feeds. */
+    @Volatile
+    private var arrivalGapMs = 0L
+
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
         // The moment the frame arrived. Everything below - decoding, diffing, the search - happens after
         // it, and the runner needs the difference: a press on a frame that is a third of a second old lands
         // where the control used to be.
         val frameAt = SystemClock.elapsedRealtime()
+        // When this frame arrived, stamped before any work and before the throttle can drop it: a fast capture whose
+        // processing is slow must report a small gap, because the gap is the capture's and not the search's.
+        arrivalGapMs = if (lastArrivalAt == 0L) 0L else frameAt - lastArrivalAt
+        lastArrivalAt = frameAt
         LiveStatus.onFrameSeen()
         // Both capture paths feed the recorder, so both must count. Counting only the accessibility
         // screenshots made "no frames arrived" possible on a session that had frames all along.
@@ -1073,6 +1221,8 @@ class CaptureService : Service() {
 
             if (shot) {
                 snapshotRequest = false
+                // He asked for this picture, so it is worth one more try even after a failed write.
+                frameWrites.retry()
                 if (saveFrame(bmp, now)) {
                     savedFrames++
                     recordSavedFrame(SystemClock.elapsedRealtime())
@@ -1093,7 +1243,7 @@ class CaptureService : Service() {
                 } else {
                     lastRecordSave = now
                     val saveStart = System.currentTimeMillis()
-                    if (saveFrame(bmp, now)) {
+                    if (frameWrites.allow() && saveFrame(bmp, now)) {
                         savedFrames++
                         recordSavedFrame(SystemClock.elapsedRealtime())
                     }
@@ -1331,6 +1481,10 @@ class CaptureService : Service() {
                             // written; nothing downstream needs a new call.
                             acct = AccountStore.activeLabel(this),
                             colour = colour,
+                            // The frame's age when the runner reported this attempt, and the colour separation the look
+                            // was accepted on. Two readings the runner hands over; this is their only reader.
+                            age = RunLedger.lastAttemptAgeMs,
+                            sep = RunLedger.lastAttemptSeparation,
                             // The mirror's rate, beside the rate the app actually works at.
                             cb = cbFps
                         )
@@ -1380,6 +1534,8 @@ class CaptureService : Service() {
         // The runner gets the monotonic clock: every duration it measures is an elapsed time, and
         // the gate it feeds stamps its last dispatch from the same clock. It used to get wall
         // clock here while the service stamped uptime millis, so the rate limit never fired.
+        // The capture's own gap, so a slow phone is not read as an absent game.
+        runner.captureGapMs = arrivalGapMs
         runner.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
             // The gold-ticket guard sits in front of the touch itself, not in the flow: a run is
@@ -1399,7 +1555,13 @@ class CaptureService : Service() {
             } else {
                 service.tap(x, y)
             }
-        }, { stopSelf() }, frameAt, sample)
+        }, {
+            // The flow ended: the queue is empty or the run stopped itself. Either way this is the run's last line,
+            // and no verdict goes with it - this door cannot tell the two apart, and a stop that did not finish its
+            // events is not a success.
+            markRunEnd(runner.status.ifBlank { "خلص" })
+            stopSelf()
+        }, frameAt, sample)
         flowStatus = runner.status
     }
 
@@ -1492,6 +1654,7 @@ class CaptureService : Service() {
         // stale width makes every tap and the ticket guard use the wrong scale.
         flowScreenWidth = screenSizeCached().first
         runner.screenScale = if (bmp.width > 0) flowScreenWidth.toFloat() / bmp.width else 1f
+        runner.captureGapMs = arrivalGapMs
         runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {}, frameAt, sample)
         flowStatus = runner.status
         ModeRun.report(runner.status)
@@ -1759,6 +1922,10 @@ class CaptureService : Service() {
                         costMs = costMs,
                         acct = AccountStore.activeLabel(this),
                         colour = colour,
+                        // The frame's age when the runner reported this attempt, and the colour separation the look was
+                        // accepted on. Two readings the runner hands over; this is their only reader.
+                        age = RunLedger.lastAttemptAgeMs,
+                        sep = RunLedger.lastAttemptSeparation,
                         cb = cbFps
                     )
                 )
@@ -1824,6 +1991,9 @@ class CaptureService : Service() {
     }
 
     private fun endMode() {
+        // A mode or farm run ends here, whichever way it ended. A teach that never armed a run writes nothing:
+        // the flag is the guard.
+        markRunEnd(ModeRun.status.ifBlank { "خلص المود" })
         closeRunRecord("خلص المود")
         countRunMinutes()
         // The loop's pictures go with the loop, whatever ended it.
@@ -1859,7 +2029,7 @@ class CaptureService : Service() {
 
         val dir = FrameStore.dayDir(this, day)
         if (!dir.exists() && !dir.mkdirs()) {
-            noteError("مش قادر أعمل فولدر الصور: ${dir.absolutePath}")
+            noteFrameWriteStopped("مش قادر أعمل فولدر الصور: ${dir.absolutePath}")
             return false
         }
         return try {
@@ -1868,8 +2038,31 @@ class CaptureService : Service() {
             FrameStore.enforceCap(this)
             true
         } catch (e: Exception) {
-            noteError("كتابة الصورة فشلت: ${e.message}")
+            noteFrameWriteStopped("كتابة الصورة فشلت: ${e.message}")
             false
+        }
+    }
+
+    /**
+     * Stops the frame writes for the session, and says the one line a person can act on.
+     *
+     * The detail - which call threw and with what - is a log line, written once. What he reads is the plain sentence,
+     * because a full disk is his to fix and a message naming a Java exception is not.
+     */
+    private fun noteFrameWriteStopped(detail: String) {
+        log(detail)
+        if (!frameWrites.noteFailure()) return
+        lastError = FRAME_SPACE_LINE
+        lastErrorAt = System.currentTimeMillis()
+        status = FRAME_SPACE_LINE
+        log(FRAME_SPACE_LINE)
+        // The same failure means two different things to the two things he can be doing. A teach is its pictures:
+        // they are the entire product of it, so a teach that cannot save them is worthless and it stops rather than
+        // pretending to record. An autopilot run keeps its taps - those are what he asked for and they still work -
+        // and the line on the page is the only thing that changes for it.
+        if (EventRecorder.active) {
+            EventRecorder.cancel()
+            abortRun(FRAME_SPACE_LINE)
         }
     }
 
@@ -1889,6 +2082,9 @@ class CaptureService : Service() {
 
     override fun onDestroy() {
         log("stop")
+        // The capture stopped with a run still open. It is written before anything is torn down, so a run that
+        // ended because he stopped the service is not read later as one that was killed.
+        markRunEnd("الالتقاط وقف")
         SafetyGuard.onCleanStop(this)
         // No capture, no bubble: it is the control over a running session, nothing else.
         runCatching { stopService(Intent(this, BubbleService::class.java)) }
@@ -1967,3 +2163,31 @@ internal fun farmRuleFor(isRow: Boolean, rule: RunsRule?): RunsRule? = rule
  */
 internal fun usedUpPath(row: EventRow?, entry: ModeEntry?): String? =
     row?.drainedFrame?.takeIf { it.isNotBlank() } ?: entry?.drainedFrame
+
+/**
+ * Whether a frame may still be written, and whether [CaptureService.FRAME_SPACE_LINE] has been said.
+ *
+ * A write that fails on a full disk used to fail once per frame: the file was attempted, it threw, and an error line
+ * was written sixty times a minute while the page went on saying the session was recording. The first failure stops
+ * the writes and says one line; a snapshot he asks for is the one fresh try.
+ *
+ * Top level rather than inside the service so the rule can be asserted without a service, a projection or a phone.
+ */
+internal class FrameWriteLatch {
+    private var stopped = false
+
+    /** Whether another frame may be attempted. */
+    @Synchronized fun allow(): Boolean = !stopped
+
+    /** After a failed write: true the first time, so the line is said exactly once. */
+    @Synchronized fun noteFailure(): Boolean {
+        if (stopped) return false
+        stopped = true
+        return true
+    }
+
+    /** He asked for a picture: that is a fresh try, and it may fail and say the line again. */
+    @Synchronized fun retry() {
+        stopped = false
+    }
+}

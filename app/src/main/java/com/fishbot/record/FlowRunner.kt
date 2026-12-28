@@ -6,6 +6,7 @@ import com.fishbot.store.*
 import com.fishbot.ui.*
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import java.util.ArrayDeque
 
 /**
@@ -491,6 +492,18 @@ class FlowRunner(
     private val frameGapMs = 1_500L
 
     /**
+     * The gap between the last two frames the capture saw arrive, in milliseconds, or 0 when the caller did not say.
+     *
+     * The gap the runner can measure for itself is between the frames it was handed, and that includes everything the
+     * service does to a frame before handing it over - the copy, the noise sample, the recorder, a JPEG save, the
+     * throttle. On a phone whose cycle is over 1.3s that reads as a world that went away: the run suspends, says
+     * «مستني اللعبة ترجع», and ends as WORLD_GONE with the game on the screen the whole time. The capture knows its own
+     * arrival times, so it says; when it does not, the frame-to-frame gap is what it always was.
+     */
+    @Volatile
+    var captureGapMs: Long = 0L
+
+    /**
      * How old a frame may be when a press leaves, in milliseconds.
      *
      * The frame is taken, then searched, then pressed on: on a cool phone that is 30 to 80ms and the press
@@ -924,6 +937,43 @@ class FlowRunner(
         val pending = pendingEffect ?: return
         RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, 0L)
         pendingEffect = null
+    }
+
+    /**
+     * When the frame being worked on arrived, on the clock the press exits on.
+     *
+     * The runner needs it for one number: how old the picture was when a press left. A press on a frame a third of a
+     * second old lands where the control used to be, and without this the ledger cannot tell that from a search that
+     * took too long.
+     */
+    private var frameStampMs = 0L
+
+    /**
+     * Reports one attempt, stamped with the frame's age and the colour separation the look was accepted on.
+     *
+     * One helper rather than a tenth argument at nine call sites: the separation was already being passed at some of
+     * them and not others, which put two different measurements with two different ranges into one field. The tenth
+     * argument of the callback is the colour agreement again, and this is the only place it is written.
+     */
+    private fun reportAttempt(
+        eventId: String,
+        stepId: String,
+        attempt: Int,
+        match: Match?,
+        threshold: Double,
+        waitedMs: Long,
+        outcome: String,
+        frames: Int,
+        how: String
+    ) {
+        RunLedger.noteAttemptReadings(
+            if (frameStampMs > 0L) SystemClock.elapsedRealtime() - frameStampMs else -1L,
+            TemplateMatcher.lastColourSeparation
+        )
+        onAttempt?.invoke(
+            eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how,
+            match?.chroma ?: -1.0
+        )
     }
 
     /** True once the run has asked whether its mode may be played unattended. */
@@ -1972,6 +2022,9 @@ class FlowRunner(
     ) {
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
+        // The frame's own arrival time, on the clock the press exits on. Read once per frame, so every attempt reported
+        // from this frame can say how old the picture was when it was acted on.
+        frameStampMs = if (frameAtMs > 0L) frameAtMs else SystemClock.elapsedRealtime()
         // Before anything else in the run, and before the first press: a mode whose bad run costs him
         // something the game does not give back is not played by the app at all. Once per run, and it is
         // a stop with a sentence - not a row that quietly never appears.
@@ -2015,7 +2068,15 @@ class FlowRunner(
         stopFn = stop
         // How long the world was away between the last frame and this one. Measured at arrival, before
         // any decision, so a wait inside one phase is not read as a late frame later.
-        val gapMs = if (lastFrameMs == 0L) 0L else nowMs - lastFrameMs
+        // The capture's own arrival gap when it said, and the gap between the frames this loop was handed when it did
+        // not. The second includes the service's work on each frame, which is not the world going away.
+        val gapMs = if (captureGapMs > 0L) {
+            captureGapMs
+        } else if (lastFrameMs == 0L) {
+            0L
+        } else {
+            nowMs - lastFrameMs
+        }
         lastFrameMs = nowMs
         if (gapMs > 0L) {
             gaps[gapNext] = gapMs
@@ -2319,21 +2380,19 @@ class FlowRunner(
                 if (age > frameBudgetMs) {
                     lastSeen = null
                     marginalLooks = 0
-                    onAttempt?.invoke(
+                    reportAttempt(
                         event.id, step.id, stepRetries + 1, match, step.threshold,
                         StepClock.elapsed(nowMs, stepStartedAt), "skipped-late",
-                        stepFrames, howOf(step), match?.chroma ?: -1.0
-                    )
+                        stepFrames, howOf(step))
                     status = "${event.name} • ${stepLabel(event)} (الفريم قديم — بستنى واحد جديد)"
                     return
                 }
             }
             if (nowMs < resyncUntil && step.action == StepAction.TAP && !monitorOnly) {
-                onAttempt?.invoke(
+                reportAttempt(
                     event.id, step.id, stepRetries + 1, match, step.threshold,
                     StepClock.elapsed(nowMs, stepStartedAt), RunLedger.HELD_RESYNC,
-                    stepFrames, howOf(step), match?.chroma ?: -1.0
-                )
+                    stepFrames, howOf(step))
                 status = "${event.name} • ${stepLabel(event)} (بستنى الشاشة تستقر)"
                 return
             }
@@ -2362,12 +2421,11 @@ class FlowRunner(
                     lastSeen = seen
                     marginalLooks++
                     val moving = verdict == PressVerdict.HOLD_MOVING
-                    onAttempt?.invoke(
+                    reportAttempt(
                         event.id, step.id, stepRetries + 1, match, step.threshold,
                         StepClock.elapsed(nowMs, stepStartedAt),
                         if (moving) RunLedger.HELD_MOVING else RunLedger.HELD_UNSETTLED,
-                        stepFrames, howOf(step), match?.chroma ?: -1.0
-                    )
+                        stepFrames, howOf(step))
                     status = if (moving) {
                         "${event.name} • ${stepLabel(event)} (بستنى الحتة تثبت)"
                     } else {
@@ -2387,7 +2445,7 @@ class FlowRunner(
             // later frame of the same visit carries a larger waited and turns the set the budget is
             // argued from into a mix of first-match times and gate-delayed repeats.
             if (firstHit) {
-                onAttempt?.invoke(
+                reportAttempt(
                     event.id, step.id, stepRetries + 1, match, step.threshold,
                     StepClock.elapsed(nowMs, stepStartedAt),
                     // Which route found it: "exact" and "scaled" say the picture worked, "text" says the
@@ -2402,7 +2460,7 @@ class FlowRunner(
                     } else {
                         "found:$lastRoute"
                     },
-                    stepFrames, howOf(step), match?.chroma ?: -1.0
+                    stepFrames, howOf(step)
                 )
             }
             // Where the finger goes: his own spot inside the button when the step carries one, and a
@@ -2477,11 +2535,10 @@ class FlowRunner(
                         if (nowMs < extendedUntil) {
                             if (deadGapLogged != unchangedTaps) {
                                 deadGapLogged = unchangedTaps
-                                onAttempt?.invoke(
+                                reportAttempt(
                                     event.id, step.id, stepRetries + 1, match, step.threshold,
                                     StepClock.elapsed(nowMs, stepStartedAt),
-                                    RunLedger.heldDeadGap(rung), stepFrames, howOf(step), match?.chroma ?: -1.0
-                                )
+                                    RunLedger.heldDeadGap(rung), stepFrames, howOf(step))
                                 log(
                                     "الشاشة مردّتش على الدوسة — هستنى ${rung / 1000} ثانية " +
                                         "وبعدها أقف من غير دوسة تانية"
@@ -2538,7 +2595,7 @@ class FlowRunner(
                             ((match.x + match.width + tapRegionPad) * k).toInt(),
                             ((match.y + match.height + tapRegionPad) * k).toInt()
                         )
-                        onAttempt?.invoke(
+                        reportAttempt(
                             event.id, step.id, stepRetries + 1, null, step.threshold,
                             StepClock.elapsed(nowMs, stepStartedAt),
                             when {
@@ -2546,8 +2603,7 @@ class FlowRunner(
                                 atTap -> "tap-changed-where-tapped"
                                 else -> "tap-changed-elsewhere"
                             },
-                            stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
-                        )
+                            stepFrames, howOf(step))
                         if (!repeats(step)) pressJudged = true
                         val outcome = pressOutcome(diff, atTap)
                         when {
@@ -2749,10 +2805,9 @@ class FlowRunner(
             // ending, after the attempt is written with the score and the colour that refused it. It is never
             // pressed, and it does not bench the row: the floor is still a number with no day of evidence behind it.
             if (refusedPlacement != null) {
-                onAttempt?.invoke(
+                reportAttempt(
                     event.id, step.id, stepRetries + 1, refusedPlacement, step.threshold,
-                    StepClock.elapsed(nowMs, stepStartedAt), "rejected:colour", stepFrames, howOf(step), refusedPlacement.chroma
-                )
+                    StepClock.elapsed(nowMs, stepStartedAt), "rejected:colour", stepFrames, howOf(step))
                 val nearScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.score)
                 val colourScore = String.format(java.util.Locale.US, "%.2f", refusedPlacement.chroma)
                 log("صورة ${step.id} كانت على الشاشة بس اللون مش قريب (أحسن $nearScore · لون $colourScore)")
@@ -2800,7 +2855,7 @@ class FlowRunner(
             // Skipping or retrying for ever would mean acting on a screen nobody verified.
             when (step.fallback) {
                 StepFallback.RETRY -> {
-                    onAttempt?.invoke(
+                    reportAttempt(
                         event.id, step.id, stepRetries + 1, near, step.threshold,
                         StepClock.elapsed(nowMs, stepStartedAt),
                         // A refusal is not a miss: the picture was there and its colour was wrong,
@@ -2816,7 +2871,7 @@ class FlowRunner(
                             TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL -> "rejected:ambiguous"
                             else -> "timeout"
                         },
-                        stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
+                        stepFrames, howOf(step)
                     )
                     // Ten failures on one step of one event is not missing experience: with the record
                     // this step now keeps, a step still failing after ten rounds is a defect in the
@@ -2886,10 +2941,9 @@ class FlowRunner(
                     // "absent", not "skipped": a word AttemptHistory does not know, so an optional step's normal
                     // absence stays unscored and can never raise a threshold. "skipped" was in MISSES, which made a
                     // step that is supposed to be missing look like drift.
-                    onAttempt?.invoke(
+                    reportAttempt(
                         event.id, step.id, stepRetries + 1, null, step.threshold,
-                        StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step), TemplateMatcher.lastColourSeparation
-                    )
+                        StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
                     log("خطوة اختيارية مش موجودة: ${step.id} — بعديها")
                     // The first step is also the event's identity check: the entry picture is its own image. Passing
                     // over it means the run started without confirming which event it is in, and that is worth one

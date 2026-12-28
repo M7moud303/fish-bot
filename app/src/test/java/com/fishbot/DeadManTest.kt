@@ -19,7 +19,9 @@ import org.robolectric.annotation.Config
  *
  * These cases are what keep it from firing on a healthy session: nothing is judged when no run is
  * live (capture alone may legitimately be quiet), and a session that has not delivered its first
- * frame yet is still starting, not dead.
+ * frame yet is still starting, not dead. The one exception is the run that went live and was handed
+ * no frame at all: it is judged from the moment it went live, because a capture that never delivers
+ * is the case no frame-based rule can reach and it hung a session forever.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -50,6 +52,32 @@ class DeadManTest {
         assertFalse(
             "an idle capture that has been quiet for a minute is not a failed run",
             CaptureService.framesAreStale(live = false, lastFrameAt = 1_000L, now = 61_000L)
+        )
+    }
+
+    @Test
+    fun aRunThatWentLiveAndNeverGetsAFrameIsStillDead() {
+        assertTrue(
+            "a run live for longer than the window with no frame ever: the capture that opened and stayed silent",
+            CaptureService.framesAreStale(
+                live = true, lastFrameAt = 0L, now = 61_000L, liveSinceAt = 1_000L
+            )
+        )
+    }
+
+    @Test
+    fun aRunThatJustWentLiveIsGivenItsWindow() {
+        assertFalse(
+            "two seconds into a run with no frame yet is a capture still starting",
+            CaptureService.framesAreStale(
+                live = true, lastFrameAt = 0L, now = 3_000L, liveSinceAt = 1_000L
+            )
+        )
+        assertFalse(
+            "and a frame from before the run does not shorten the window it is given",
+            CaptureService.framesAreStale(
+                live = true, lastFrameAt = 0L, now = 1_000L + DEAD_MAN_SILENCE_MS, liveSinceAt = 1_000L
+            )
         )
     }
 

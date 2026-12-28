@@ -28,6 +28,26 @@ object RunLedger {
      * enough evidence. Its own word, never a miss: a wait that reads as a failure is a step the app
      * would raise a threshold on for waiting.
      */
+    /**
+     * How old the frame was when the attempt was reported, and the colour separation the look was accepted on.
+     *
+     * Both are set by the runner just before it reports an attempt and read by the writer of the line. They travel as a
+     * handoff rather than as more parameters because the attempt callback is already ten fields wide, and every extra
+     * one makes a test that builds a runner carry a value it does not use.
+     */
+    @Volatile
+    var lastAttemptAgeMs: Long = -1L
+        private set
+
+    @Volatile
+    var lastAttemptSeparation: Double = -1.0
+        private set
+
+    fun noteAttemptReadings(ageMs: Long, separation: Double) {
+        lastAttemptAgeMs = if (ageMs < 0L) -1L else ageMs
+        lastAttemptSeparation = if (separation.isNaN()) -1.0 else separation
+    }
+
     const val HELD_UNSETTLED = "held:unsettled"
 
     /**
@@ -131,7 +151,23 @@ object RunLedger {
         capW: Int = 0,
         capH: Int = 0,
         costMs: Long = -1L,
-        blame: Boolean? = null
+        blame: Boolean? = null,
+        /**
+         * How old the frame was when this attempt was reported, in milliseconds, or -1 when nothing measured it.
+         *
+         * age= is the frame, cost= is the work: a press aimed where the control used to be is either a slow frame or a
+         * slow search, and without this the two read the same.
+         */
+        age: Long = -1L,
+        /**
+         * The colour separation the look was accepted on, 0..2, or -1 when the colour gate did not decide it.
+         *
+         * Not the same number as [colour]: that one is how well the placement agrees with the picture, 0..1. This one is
+         * how far apart the winner's colour is from the runner-up's, which is what says whether two same-shape
+         * placements are two different things. A separation set too low does not show up as a refusal - it shows up
+         * later as a wrong press with nothing behind it - so it gets its own field rather than sharing one.
+         */
+        sep: Double = -1.0
     ): String {
         val score = match?.score?.let { round(it) } ?: "-"
         val second = match?.runnerUp?.takeIf { it >= 0.0 }?.let { round(it) } ?: "-"
@@ -191,6 +227,8 @@ object RunLedger {
      * The first line of a run. The event name is last, because it can hold spaces.
      *
             "blame=${when (blame) { true -> "1"; false -> "0"; null -> "-" }}",
+            "age=${if (age < 0L) "-" else age.toString()}",
+            "sep=${if (sep < 0.0) "-" else String.format(Locale.US, "%.2f", sep)}",
      * t= comes first and acct= is carried, the same shape the attempt lines use. The report's day filter
      * reads a line's first field as t= and groups by acct=, so a marker written any other way lands in
      * «lines before today» and in the unnamed account block - which is exactly what happened while these
