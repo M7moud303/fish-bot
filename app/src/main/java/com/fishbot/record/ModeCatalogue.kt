@@ -240,16 +240,26 @@ data class ModeEntry(
     val pathSource: String
         get() = if (hasOwnPath) "مسار متعلم" else "مفيش مسار لسه"
 
+    /**
+     * What to call this mode in a sentence, when its name is empty.
+     *
+     * Every mode's name is "" at this ref, so the status line read «جوه » with nothing after it and the
+     * path event was called «المسار إلى ». The id is what the catalogue does have, and a word after a
+     * word beats an empty slot after one.
+     */
+    private val called: String
+        get() = mode.name.ifBlank { mode.id }
+
     /** The path as the runner wants it: the first step's picture is what it looks for first. */
     val pathEvent: FlowEvent?
         get() = path.firstOrNull()?.image?.let { entry ->
-            FlowEvent(id = "path-${mode.id}", name = "المسار إلى ${mode.name}", entry = entry, steps = path)
+            FlowEvent(id = "path-${mode.id}", name = "المسار إلى $called", entry = entry, steps = path)
         }
 
     /** The steps inside the mode, only when he turned playing inside on for this mode. */
     val playEvent: FlowEvent?
         get() = if (!autoPlay) null else play.firstOrNull()?.image?.let { entry ->
-            FlowEvent(id = "play-${mode.id}", name = "جوه ${mode.name}", entry = entry, steps = play)
+            FlowEvent(id = "play-${mode.id}", name = "جوه $called", entry = entry, steps = play)
         }
 }
 
