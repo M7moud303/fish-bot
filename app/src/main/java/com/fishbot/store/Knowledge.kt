@@ -2,6 +2,7 @@ package com.fishbot.store
 
 import android.content.Context
 import com.fishbot.record.ScreenFingerprint
+import com.fishbot.safety.SafetyLog
 import org.json.JSONObject
 import java.io.File
 
@@ -36,10 +37,23 @@ object Knowledge {
     private fun file(context: Context): File =
         File(File(context.filesDir, "knowledge").apply { mkdirs() }, FILE)
 
-    private fun load(context: Context): MutableMap<String, KnowledgeEntry> {
+    /** The file's entries, and whether the file could be read at all. */
+    private class Loaded(val entries: LinkedHashMap<String, KnowledgeEntry>, val readable: Boolean)
+
+    /**
+     * Reads the file, and says whether it could be read.
+     *
+     * "No file" and "a file that will not parse" used to be one answer - an empty map - and the
+     * writer then saved that empty map back, so a single corrupt write replaced everything he had
+     * collected with the one item the run happened to learn next. The ticket guard had the same
+     * defect and got the same split: never-seeded and unreadable are different facts, and only one
+     * of them may be written over.
+     */
+    private fun load(context: Context): Loaded {
         val out = LinkedHashMap<String, KnowledgeEntry>()
         val f = file(context)
-        if (!f.isFile) return out
+        // Nothing to lose, so nothing to protect.
+        if (!f.isFile) return Loaded(out, readable = true)
         return try {
             val root = JSONObject(f.readText())
             val keys = root.keys()
@@ -55,10 +69,24 @@ object Knowledge {
                     unknown = o.optBoolean("unknown", false)
                 )
             }
-            out
+            Loaded(out, readable = true)
         } catch (e: Exception) {
-            out
+            Loaded(out, readable = false)
         }
+    }
+
+    /**
+     * Moves a file that will not parse out of the way, under a name that says what happened and
+     * when, and returns where it went - or null when it could not be moved.
+     *
+     * Kept, never deleted: the bytes are the only copy of what he collected, and a file that will
+     * not parse today may parse with a fix tomorrow.
+     */
+    private fun quarantine(context: Context): File? {
+        val f = file(context)
+        if (!f.isFile) return null
+        val kept = File(f.parentFile, "$FILE.corrupt-${System.currentTimeMillis()}")
+        return if (f.renameTo(kept)) kept else null
     }
 
     private fun save(context: Context, entries: Map<String, KnowledgeEntry>) {
@@ -78,7 +106,19 @@ object Knowledge {
     fun upsert(context: Context, name: String, stars: Int?, seenAt: Long, source: String): KnowledgeEntry? {
         val key = ScreenFingerprint.normalise(name)
         if (key.isBlank()) return null
-        val entries = load(context)
+        val loaded = load(context)
+        if (!loaded.readable) {
+            // A file that will not parse is moved aside before anything is written. If it cannot be
+            // moved, nothing is written at all: an unreadable store is a question for him, not a
+            // licence to replace it with whatever this run learned.
+            val kept = quarantine(context)
+            SafetyLog.write(
+                context,
+                "knowledge: $FILE would not parse — kept as ${kept?.name ?: "nothing"}, starting again"
+            )
+            if (kept == null) return null
+        }
+        val entries = loaded.entries
         val existing = entries[key]
         val entry = KnowledgeEntry(
             key = key,
@@ -95,11 +135,11 @@ object Knowledge {
     }
 
     fun get(context: Context, name: String): KnowledgeEntry? =
-        load(context)[ScreenFingerprint.normalise(name)]
+        load(context).entries[ScreenFingerprint.normalise(name)]
 
-    fun all(context: Context): List<KnowledgeEntry> = load(context).values.toList()
+    fun all(context: Context): List<KnowledgeEntry> = load(context).entries.values.toList()
 
     /** The items seen but never given a readable value: named at the end, never guessed. */
     fun unknownNames(context: Context): List<String> =
-        load(context).values.filter { it.unknown }.map { it.name }
+        load(context).entries.values.filter { it.unknown }.map { it.name }
 }
