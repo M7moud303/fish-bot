@@ -150,6 +150,19 @@ android {
                     "No debug signing config is available and no machine key was given: set FISHBOT_KEYSTORE."
                 )
                 )
+            // R8 and shrinking, on the type CI actually builds.
+            //
+            // CI runs `gradle assembleDebug` and the push token cannot change a workflow file, so the release type
+            // below is unreachable from CI for now. Rather than ship another unminified, debuggable apk, the debug
+            // type carries what the release type would: the same rules, the same shrinking, and debuggable off.
+            // The APK path does not move, so the existing upload step picks it up unchanged.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
         getByName("release") {
             // Signed with the machine key when the build machine has one, and with the debug key the phone already
