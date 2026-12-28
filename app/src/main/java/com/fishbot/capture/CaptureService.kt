@@ -6,13 +6,16 @@ import com.fishbot.safety.*
 import com.fishbot.store.*
 import com.fishbot.ui.*
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -125,6 +128,29 @@ class CaptureService : Service() {
             return (near(contentWidth, displayWidth) && near(contentHeight, displayHeight)) ||
                 (near(contentWidth, displayHeight) && near(contentHeight, displayWidth))
         }
+
+        /**
+         * Said when the screen locked and the platform took the projection with it.
+         *
+         * A lock is not a failure and it is not the event's fault: the media projection guide says screen projection
+         * stops when the device screen is locked, and Android 15's status bar chip suspends it the same way. Without
+         * this name the run stops with the frames going quiet, which reads on the page as a dead capture or as a step
+         * that timed out for a reason nobody can see.
+         */
+        internal const val LOCK_LINE = "الشاشة اتقفلت — الالتقاط وقف"
+
+        /** Said when the projection ended for a reason that is not the lock: he stopped it, or the system took it. */
+        internal const val PROJECTION_GONE_LINE = "الصلاحية اتقفلت — شغّل التسجيل تاني"
+
+        /**
+         * Which of the two a projection stop is.
+         *
+         * The public callback carries no reason code, so the keyguard is the only honest witness: a stop that arrives
+         * while the phone is locked is the lock ending the capture. Anything else - he stopped it, another app took
+         * it, the status bar chip on Android 15 - is the projection being gone, and that one he has to act on.
+         */
+        internal fun projectionStopLine(keyguardLocked: Boolean): String =
+            if (keyguardLocked) LOCK_LINE else PROJECTION_GONE_LINE
 
         /**
          * Said on the page, once, when a frame cannot be written.
@@ -817,20 +843,24 @@ class CaptureService : Service() {
             }
 
             override fun onStop() {
-                // The system took the capture permission back - on Android 15 that is what a locked
-                // screen does. It used to stop silently: he looked at the phone and the bot had
-                // simply gone, with the run's last line still saying it was running.
-                log("projection stopped by system")
-                val running = flowRunner != null || modeRunner != null
-                noteError("الصلاحية اتقفلت — لازم تشغّل التسجيل تاني")
-                if (running) {
-                    abortRun("الصلاحية اتقفلت — شغّل التسجيل تاني")
+                // The system took the capture permission back. Two different things end a projection and they read
+                // the same from here, so the keyguard decides which sentence he gets: a lock is the phone doing what
+                // it does, and the projection being gone is something he has to act on.
+                val locked = (getSystemService(KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked == true
+                val line = projectionStopLine(locked)
+                log("projection stopped by system (locked=$locked)")
+                noteError(line)
+                status = line
+                LiveStatus.onRefusal(line)
+                if (flowRunner != null || modeRunner != null) {
+                    abortRun(line)
                 } else {
                     stopSelf()
                 }
             }
         }, null)
         log("projection obtained")
+        watchLock()
         LiveStatus.onCaptureConsent(true)
         paused = false
         flowRunner = null
@@ -1074,6 +1104,49 @@ class CaptureService : Service() {
     /** How often a frame is processed while a run is live, and when nothing is running. */
     private val RUN_FRAME_GAP_MS = 200L
     private val IDLE_FRAME_GAP_MS = 1000L
+
+    /** The lock watcher, once per session: null until it registers, and unregistered when the capture stops. */
+    private var lockWatch: BroadcastReceiver? = null
+
+    /**
+     * Watches for the lock before the platform ends the projection.
+     *
+     * The platform's own callback arrives a moment later, and on some phones it does not arrive at all: the capture
+     * just goes quiet. Watching the screen going off and asking the keyguard is the app's own answer, and it lands on
+     * the same named reason the callback would have produced.
+     */
+    private fun watchLock() {
+        if (lockWatch != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+                val km = getSystemService(KEYGUARD_SERVICE) as? KeyguardManager ?: return
+                // Screen off is not always locked: a phone with a delayed lock keeps the capture, and the run with it.
+                if (!km.isKeyguardLocked) return
+                stopForLock()
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        val ok = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, filter)
+            }
+        }.isSuccess
+        if (!ok) log("lock watch: the receiver did not register")
+        lockWatch = receiver
+    }
+
+    /** Stops a live run because the phone locked, and says so, once. */
+    private fun stopForLock() {
+        log("projection: the screen locked")
+        noteError(LOCK_LINE)
+        status = LOCK_LINE
+        LiveStatus.onRefusal(LOCK_LINE)
+        if (flowRunner != null || modeRunner != null) abortRun(LOCK_LINE) else stopSelf()
+    }
 
     /**
      * The dead-man: the only check that survives the run's own loop dying.
@@ -2087,6 +2160,8 @@ class CaptureService : Service() {
         markRunEnd("الالتقاط وقف")
         SafetyGuard.onCleanStop(this)
         // No capture, no bubble: it is the control over a running session, nothing else.
+        runCatching { lockWatch?.let { unregisterReceiver(it) } }
+        lockWatch = null
         runCatching { stopService(Intent(this, BubbleService::class.java)) }
         scratchFull?.recycle()
         scratchFull = null
