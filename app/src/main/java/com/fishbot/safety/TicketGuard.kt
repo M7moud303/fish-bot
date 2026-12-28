@@ -303,7 +303,14 @@ object TicketGuard {
         // scenery. The window is the same CROP_PX square cropPrint cuts, centred on the press and
         // clamped to the screen, so the picture is compared on far more cells at its true size and a
         // placement elsewhere on the screen cannot win at all.
-        val half = (CROP_PX / 2f / s).toInt().coerceAtLeast(24)
+        // Wide enough for the widest picture it holds, not only for CROP_PX. A picture he marks
+        // himself is a taught crop - 17 cells, 114 capture px - and CROP_PX/2/s came to 55, so the
+        // window was 110 and the picture was four pixels wider than the frame it was searched in:
+        // findAt refuses a template as wide as the screen, so every picture he marked was invisible
+        // to the guard while the shipped one, cut at screen resolution, was the only one it could see.
+        val widest = decoded.maxOfOrNull { it.width } ?: 0
+        val forPicture = (widest / 2) + pad.toInt() + 1
+        val half = maxOf((CROP_PX / 2f / s).toInt().coerceAtLeast(24), forPicture)
         val windowSize = half * 2
         val left = (px - half).toInt().coerceIn(0, (screen.width - windowSize).coerceAtLeast(0))
         val top = (py - half).toInt().coerceIn(0, (screen.height - windowSize).coerceAtLeast(0))
