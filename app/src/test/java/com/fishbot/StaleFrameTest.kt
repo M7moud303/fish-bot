@@ -95,6 +95,9 @@ class StaleFrameTest {
         onDirectFinished = {},
         loadTemplate = { Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888) },
         log = {},
+        // The ledger line is written by the caller, as it is in the app; without this the fixture
+        // asserts a line nothing can write.
+        onAttempt = TestGlobals.ledgerOnAttempt(context),
         find = { _, _, _, _ ->
             if (!found) null
             else Match(x = 200, y = 200, width = 40, height = 40, score = CLEAR, runnerUp = 0.2)

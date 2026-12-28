@@ -87,6 +87,9 @@ class TwoFrameTapTest {
         onDirectFinished = {},
         loadTemplate = { Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888) },
         log = {},
+        // The ledger line is written by the caller, as it is in the app; without this the fixture
+        // asserts a line nothing can write.
+        onAttempt = TestGlobals.ledgerOnAttempt(context),
         find = { _, _, _, _ ->
             if (hit()) Match(x = 20, y = 20, width = 40, height = 40, score = score, runnerUp = 0.2)
             else null

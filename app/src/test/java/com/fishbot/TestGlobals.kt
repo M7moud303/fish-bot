@@ -33,4 +33,26 @@ object TestGlobals {
         TapGate.reset()
         ForegroundApp.clearForTest()
     }
+
+    /**
+     * The ledger write the app itself does, for a fixture that asserts a ledger line.
+     *
+     * The runner does not write the ledger: reportAttempt hands the line to onAttempt, and the app wires
+     * that in CaptureService. A fixture that leaves onAttempt null and then asserts "the wait is written
+     * as a wait" is asserting a line nothing can have written - which is how five tests came to be green
+     * over a path that could not reach them, and how four more came to be red for a reason that was the
+     * fixture's. This is that wiring, in one place, so a fixture cannot forget it again.
+     */
+    fun ledgerOnAttempt(
+        context: Context
+    ): (String, String, Int, com.fishbot.record.Match?, Double, Long, String, Int, String, Double) -> Unit =
+        { eventId, stepId, attempt, match, threshold, waitedMs, outcome, frames, how, colour ->
+            com.fishbot.record.RunLedger.append(
+                context,
+                com.fishbot.record.RunLedger.line(
+                    System.currentTimeMillis(), eventId, stepId, attempt,
+                    match, threshold, waitedMs, outcome, frames, how, colour = colour
+                )
+            )
+        }
 }
