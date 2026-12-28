@@ -3211,6 +3211,9 @@ class FlowRunner(
             // failing - without a score. The threshold is zero because the question is what the best
             // placement scored, not whether it was good enough.
             var probeFailed = false
+            // Set by the census below, read by the three step-0 stops. False until it is measured: a frame
+            // that never reached the census must not be read as "the event is not there".
+            var entryNowhere = false
             val near = try {
                 find(TemplateMatcher.Screen(screen), reference, mask, 0.0)
             } catch (e: Throwable) {
@@ -3293,6 +3296,14 @@ class FlowRunner(
                 // taught, and blaming the row for it benches a path that is fine.
                 val found = census(screen)
                 lastCensusHits = found.hits
+                // Measured once, here, so the three step-0 stops cannot drift apart: the census says the
+                // screen still holds his other events, the probe says this event's own picture is nowhere.
+                entryNowhere = EntryAbsence.outOfSeason(
+                    stepIndex = stepIndex,
+                    censusHits = lastCensusHits,
+                    probeFound = near != null,
+                    probeRan = !probeFailed
+                )
                 RunLedger.census(context, nowMs, event.id, step.id, found.hits, found.best, found.seen)
                 if (found.hits > 0 && found.seen.isNotBlank()) {
                     // The screen is one the app knows: say which, so the log answers "where was the bot" and not only
@@ -3356,7 +3367,7 @@ class FlowRunner(
                     }
                     stepRetries++
                     if (stepRetries > MAX_STEP_RETRIES) {
-                        failEvent(StopWhy.STEP_NOT_MATCHED)
+                        failEvent(EntryAbsence.stopFor(entryNowhere, StopWhy.STEP_NOT_MATCHED))
                         return
                     }
                     // A retry starts the step again, so the frame count starts with it: the two
@@ -3423,7 +3434,7 @@ class FlowRunner(
                         // the panel is open and this event is not offered today. Blaming it would
                         // streak and bench a good row that cannot earn the success that clears it.
                         // A near placement below the threshold still blames - that is the art moving.
-                        if (stepIndex == 0 && lastCensusHits > 0 && near == null && !probeFailed) {
+                        if (entryNowhere) {
                             log("${event.name}: مش على الشاشة النهارده — البوت مش هيعمل حاجة")
                             failEvent(StopWhy.OUT_OF_SEASON)
                             return
@@ -3490,7 +3501,7 @@ class FlowRunner(
                         when {
                             grown -> StopWhy.STEP_OUTGREW_WAIT
                             lateTimeout -> StopWhy.STEP_SLOW
-                            else -> StopWhy.STEP_TIMEOUT
+                            else -> EntryAbsence.stopFor(entryNowhere, StopWhy.STEP_TIMEOUT)
                         }
                     )
                     return
@@ -3499,6 +3510,38 @@ class FlowRunner(
         }
         status = "${event.name} • ${stepLabel(event)}"
     }
+}
+
+/**
+ * Whether a step-0 miss means the event is not on the screen today.
+ *
+ * His game rotates its events out and brings them back, and an event that is simply not offered today looks
+ * exactly like an event whose picture aged. StopWhy.OUT_OF_SEASON is that answer, and this is the one place
+ * that decides it: the entry step's miss was checked at one of the three step-0 stops and the other two kept
+ * blaming the row, so an out-of-season event still streaked a good row - REVIEW on the first run, benched on
+ * the sixth, and a benched row cannot earn the success that clears it.
+ *
+ * Both halves have to agree:
+ *
+ * - [censusHits] is how many of the app's pictures are on the frame. Zero means the screen is not his at all,
+ *   which already has its own stop before this is asked - so this needs at least one hit, or a wrong screen
+ *   would read as an event that is out of season.
+ * - [probeFound] is the timeout probe: the event's own picture, searched at the floor of zero, found somewhere
+ *   on the frame. Found but below the bar is the art having moved, which is a real repair and stays blamed;
+ *   found nowhere is absence.
+ * - [probeRan] is false when the probe threw. A measurement that was never taken cannot say the picture is
+ *   absent, so it answers no and the old stop stands.
+ *
+ * [stopFor] is the mapping itself, in one place, for the same reason.
+ */
+internal object EntryAbsence {
+
+    fun outOfSeason(stepIndex: Int, censusHits: Int, probeFound: Boolean, probeRan: Boolean): Boolean =
+        stepIndex == 0 && censusHits > 0 && !probeFound && probeRan
+
+    /** The stop for a step that did not appear: absence keeps the row, a picture that moved does not. */
+    fun stopFor(outOfSeason: Boolean, otherwise: StopWhy): StopWhy =
+        if (outOfSeason) StopWhy.OUT_OF_SEASON else otherwise
 }
 
 /**

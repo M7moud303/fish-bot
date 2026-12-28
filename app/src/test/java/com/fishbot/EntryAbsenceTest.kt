@@ -1,0 +1,83 @@
+package com.fishbot
+
+import com.fishbot.record.EntryAbsence
+import com.fishbot.record.StopWhy
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * An event the game has rotated out is not a row that failed.
+ *
+ * The queue already leaves an absent event alone: it is reported as `missing` and never handed to a run. The
+ * hole was the run that starts anyway - a mode run, or a queued event that rotated out between the sweep and
+ * its turn - which waits for step 0, times out, and stops. That stop blamed the row at two of its three
+ * branches, so the first one marked a good row under review and the sixth benched it, and a benched row cannot
+ * earn the success that clears the streak.
+ *
+ * The rule is four terms and both halves of it have to agree, so each one is asserted alone here: this is the
+ * difference between "not on the screen today" and "the picture moved", and getting it wrong in the other
+ * direction would hide a real break.
+ */
+class EntryAbsenceTest {
+
+    @Test
+    fun theEntryPictureNowhereOnHisOwnScreenIsAbsence() {
+        assertTrue(
+            "his other events on the screen, this one's picture nowhere: that is out of season",
+            EntryAbsence.outOfSeason(stepIndex = 0, censusHits = 3, probeFound = false, probeRan = true)
+        )
+    }
+
+    @Test
+    fun anyStepButTheFirstIsStillItsOwnStep() {
+        for (step in 1..5) {
+            assertFalse(
+                "step $step is a step in the path, not the event's own recognition",
+                EntryAbsence.outOfSeason(stepIndex = step, censusHits = 3, probeFound = false, probeRan = true)
+            )
+        }
+    }
+
+    @Test
+    fun aScreenWithNoneOfHisPicturesIsNotAbsence() {
+        // Zero hits is a screen the app does not know, and that already has its own stop before this is
+        // asked. Reading it as absence would call a wrong screen an event that is out of season.
+        assertFalse(EntryAbsence.outOfSeason(stepIndex = 0, censusHits = 0, probeFound = false, probeRan = true))
+    }
+
+    @Test
+    fun aPictureFoundBelowTheBarIsTheArtMoving() {
+        // The probe searched at the floor of zero and found it: the picture is there and no longer matches,
+        // which is a repair he has to make and stays blamed.
+        assertFalse(EntryAbsence.outOfSeason(stepIndex = 0, censusHits = 3, probeFound = true, probeRan = true))
+    }
+
+    @Test
+    fun aProbeThatNeverRanCannotSayThePictureIsAbsent() {
+        assertFalse(
+            "a measurement that was never taken must not answer absence",
+            EntryAbsence.outOfSeason(stepIndex = 0, censusHits = 3, probeFound = false, probeRan = false)
+        )
+    }
+
+    @Test
+    fun absenceStopsWithAReasonThatKeepsTheRow() {
+        assertEquals(StopWhy.OUT_OF_SEASON, EntryAbsence.stopFor(true, StopWhy.STEP_TIMEOUT))
+        assertEquals(StopWhy.OUT_OF_SEASON, EntryAbsence.stopFor(true, StopWhy.ENTRY_PICTURE))
+        assertEquals(StopWhy.OUT_OF_SEASON, EntryAbsence.stopFor(true, StopWhy.STEP_NOT_MATCHED))
+        assertFalse(
+            "an event that is out of season must not count against the row",
+            StopWhy.OUT_OF_SEASON.blamesTheEvent
+        )
+    }
+
+    @Test
+    fun everythingElseKeepsTheStopItHad() {
+        assertEquals(StopWhy.STEP_TIMEOUT, EntryAbsence.stopFor(false, StopWhy.STEP_TIMEOUT))
+        assertEquals(StopWhy.ENTRY_PICTURE, EntryAbsence.stopFor(false, StopWhy.ENTRY_PICTURE))
+        assertEquals(StopWhy.STEP_NOT_MATCHED, EntryAbsence.stopFor(false, StopWhy.STEP_NOT_MATCHED))
+        assertTrue("a picture that moved is still the row's to repair", StopWhy.ENTRY_PICTURE.blamesTheEvent)
+    }
+}
