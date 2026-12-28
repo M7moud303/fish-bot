@@ -296,6 +296,30 @@ object TicketGuard {
         val px = x / s
         val py = y / s
         val pad = PAD_PX / s
+        // The press is judged in the window it is in, not on the whole screen. Matching each picture
+        // against the full capture asked the wrong question: any placement anywhere could win the
+        // match, and the press only had to fall inside that placement to be refused - so a cream
+        // panel edge, banner text, sand and a roof, none of them the button, refused his presses on
+        // scenery. The window is the same CROP_PX square cropPrint cuts, centred on the press and
+        // clamped to the screen, so the picture is compared on far more cells at its true size and a
+        // placement elsewhere on the screen cannot win at all.
+        val half = (CROP_PX / 2f / s).toInt().coerceAtLeast(24)
+        val windowSize = half * 2
+        val left = (px - half).toInt().coerceIn(0, (screen.width - windowSize).coerceAtLeast(0))
+        val top = (py - half).toInt().coerceIn(0, (screen.height - windowSize).coerceAtLeast(0))
+        val windowW = windowSize.coerceAtMost(screen.width)
+        val windowH = windowSize.coerceAtMost(screen.height)
+        if (windowW < 16 || windowH < 16) {
+            refusal = "the screen around the press was too small to judge"
+            return TicketRule.Look.NOT_SEEN
+        }
+        val window = try {
+            Bitmap.createBitmap(screen, left, top, windowW, windowH)
+        } catch (e: Throwable) {
+            // Not "no button": the screen could not be cut, which is a guard that cannot see.
+            refusal = "the screen around the press could not be cut out"
+            return TicketRule.Look.NOT_SEEN
+        }
         for ((index, picture) in decoded.withIndex()) {
             // Two looks, both of them refusing. The strict one is the button as it was when the
             // picture was taken. The loose one exists because of the count: the number drawn on
@@ -306,7 +330,7 @@ object TicketGuard {
             // gold ticket.
             var how = "strict"
             var found = try {
-                match(screen, picture, MATCH)
+                match(window, picture, MATCH)
             } catch (e: Throwable) {
                 // A throw is not "not the button". It is "this picture could not be judged", and a
                 // guard that cannot judge a picture refuses the press rather than allowing it.
@@ -316,21 +340,27 @@ object TicketGuard {
             if (found == null) {
                 how = "loose"
                 found = try {
-                    match(screen, picture, LOOSE)
+                    match(window, picture, LOOSE)
                 } catch (e: Throwable) {
                     blind = true
                     null
                 }
             }
             if (found == null) continue
-            val insideX = px >= found.x - pad && px <= found.x + found.width + pad
-            val insideY = py >= found.y - pad && py <= found.y + found.height + pad
+            // The window's origin is not the screen's: the box goes back into the capture's own
+            // pixels before it is compared with the press, and the colour is read out of the window
+            // it was actually found in.
+            val inWindow = found
+            val boxX = inWindow.x + left
+            val boxY = inWindow.y + top
+            val insideX = px >= boxX - pad && px <= boxX + inWindow.width + pad
+            val insideY = py >= boxY - pad && py <= boxY + inWindow.height + pad
             if (insideX && insideY) {
                 // Brightness found the picture under the press. Colour decides whether it is the same
                 // button: a different hue of the same shape is not, and refusing it cost him a tap
                 // every time. Where the colour cannot be read, the refusal stands - a false refusal
                 // costs one tap, a false pass presses a button he never marked.
-                val distance = TemplateMatcher.colourDistance(screen, picture, found)
+                val distance = TemplateMatcher.colourDistance(window, picture, inWindow)
                 if (!TicketRule.sameColour(distance)) {
                     refusal = "a picture matched under the press in another colour " +
                         "(distance ${String.format(java.util.Locale.US, "%.1f", distance)})"
@@ -342,7 +372,7 @@ object TicketGuard {
                 matchedPath = paths.getOrElse(index) { "" }
                 lastMatchedPath = matchedPath
                 refusal = "the button was found under the press ($how match, score " +
-                    "${String.format(java.util.Locale.US, "%.2f", found.score)}, size ${found.templateScale}, " +
+                    "${String.format(java.util.Locale.US, "%.2f", inWindow.score)}, size ${inWindow.templateScale}, " +
                     "colour distance ${String.format(java.util.Locale.US, "%.1f", distance)})"
                 return TicketRule.Look.BUTTON
             }
