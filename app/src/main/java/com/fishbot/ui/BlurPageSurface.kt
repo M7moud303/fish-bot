@@ -49,6 +49,17 @@ class BlurPageSurface(context: Context) : View(context) {
     private var lastCaptureAt = 0L
 
     /**
+     * Whether this page is on the light ground.
+     *
+     * Read from the theme when the surface is built, so every page that paints itself gets the same
+     * answer without each one remembering to ask: the night tint is a dark wash over the blur and
+     * the day tint is white over it, and a page that keeps the night wash inside a light window is a
+     * black page in a white frame. The fallback field moves with it, so a page with nothing behind
+     * it is the light field rather than the night one.
+     */
+    private val day: Boolean = Theme.isDay(context)
+
+    /**
      * The scrim over the blurred capture.
      *
      * What is behind a sub-page is home, and home is busy: cards, numerals, a gold field. A hard blur
@@ -59,17 +70,6 @@ class BlurPageSurface(context: Context) : View(context) {
     private val scrim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (day) 0x8CFFFFFF.toInt() else 0x8C0E1114.toInt()
     }
-
-    /**
-     * Whether this page is on the light ground.
-     *
-     * Read from the theme when the surface is built, so every page that paints itself gets the same
-     * answer without each one remembering to ask: the night tint is a dark wash over the blur and
-     * the day tint is white over it, and a page that keeps the night wash inside a light window is a
-     * black page in a white frame. The fallback field moves with it, so a page with nothing behind
-     * it is the light field rather than the night one.
-     */
-    private val day: Boolean = Theme.isDay(context)
 
     private val src = Rect()
     private val dst = RectF()
