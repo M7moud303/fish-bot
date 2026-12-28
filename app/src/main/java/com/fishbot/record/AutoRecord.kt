@@ -313,9 +313,21 @@ object AutoRecord {
     }
 
     private fun startChecked(context: Context) {
-        if (EventRecorder.active) return
+        if (EventRecorder.active) {
+            // A session is already recording. Returning here in silence made a teach press on a page
+            // look like a dead button: nothing recorded, nothing said.
+            TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
+            return
+        }
         learnGamePackage(context, FishAccessibilityService.instance?.lastForegroundPackage)
         if (!CaptureService.running) {
+            // Said out loud, because the next thing he sees is his own home page: without this line
+            // the press reads as "nothing happened" and the consent question that follows looks like
+            // something the app did on its own.
+            com.fishbot.ui.Say.instruction(
+                context,
+                "محتاج إذن الالتقاط الأول — وافق على السؤال، والتسجيل يبدأ بعدها"
+            )
             // The system asks for capture once per session. Nothing else in the session needs a tap.
             awaitingConsent = true
             NavTrace.begin("الإعدادات", NavTrace.Source.AUTO, 0, "0,0")
