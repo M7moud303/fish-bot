@@ -483,6 +483,15 @@ class EventDetailPage(
                 setPadding(0, dp(2), 0, 0)
             })
         }
+        // «الحماية»: the two marks he can put on this step's own picture, here, beside the picture
+        // he just cut, before any run exists.
+        //
+        // Both marks used to live only on the log page's card, and that card is on the page he opens
+        // after something was refused. On a screen where the draw button is the only thing to press,
+        // that is one run too late: the crystals are gone before he can mark anything. This is a
+        // second door to the same room - same stored kinds, same refusal, and the log page's card
+        // stays exactly as it was.
+        body.addView(guardLine(step))
         // «بدّل السلوك»: what the run does when this step's picture is not on the screen. The subtitle
         // above already says which of the three is in force; this is the press that changes it. The
         // value travels with the step's id and slot, so the dialog promises only that much - a
@@ -699,6 +708,116 @@ class EventDetailPage(
     private fun say(line: String) {
         android.widget.Toast.makeText(activity, line, android.widget.Toast.LENGTH_LONG).show()
     }
+
+    /**
+     * What the guard does with this step's picture, and the marks he can set on it.
+     *
+     * The state line is always there, unset included: a control that only appears once a picture is
+     * marked leaves him no way to tell a protected step from an unprotected one, and the whole point
+     * of this line is the step he has not marked yet.
+     */
+    private fun guardLine(step: FlowStep): LinearLayout {
+        val picture = step.image?.let { File(it) }
+        val held = if (picture != null && picture.isFile) {
+            com.fishbot.safety.TicketGuard.heldKind(activity, picture)
+        } else null
+        val line = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        line.addView(TextView(activity).apply {
+            text = when (held) {
+                null -> "الحماية: الخطوة دي مش معلّمة — لو الزرار ده بيصرف، علّمه هنا"
+                com.fishbot.safety.TapGate.PURCHASE ->
+                    "الحماية: معلّمة زرار شراء — الضغط عليها بيوقف التشغيل"
+                com.fishbot.safety.TapGate.TICKET ->
+                    "الحماية: معلّمة زرار ممنوع — الضغط عليها بيوقف التشغيل"
+                else -> "الحماية: معلّمة — الضغط عليها بيوقف التشغيل"
+            }
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            setTextColor(if (held == null) 0xFF9AA0A6.toInt() else 0xFFE8D48A.toInt())
+        })
+        if (picture == null || !picture.isFile) {
+            // Nothing to mark with: the guard is taught a picture, and this step has none.
+            line.addView(TextView(activity).apply {
+                text = "مفيش صورة للخطوة دي — مفيش حاجة أعلّمها"
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFF9AA0A6.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+            return line
+        }
+        val presses = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
+            setPadding(0, dp(4), 0, 0)
+        }
+        presses.addView(guardMark(picture, com.fishbot.safety.TapGate.TICKET, "زرار ممنوع"))
+        presses.addView(guardMark(picture, com.fishbot.safety.TapGate.PURCHASE, "زرار شراء"))
+        if (held != null) {
+            presses.addView(TextView(activity).apply {
+                text = "شيل العلامة"
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFF9AA0A6.toInt())
+                setPadding(dp(10), dp(6), dp(10), dp(6))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    // The guard's own copy, not the step's crop: the entry it holds is keyed by the
+                    // picture's print, and handing it the step file removed nothing.
+                    val entry = com.fishbot.safety.TicketGuard.held(activity, picture)
+                    val gone = entry != null && com.fishbot.safety.TicketGuard.remove(activity, entry)
+                    say(if (gone) "شيلتها — الزرار ده مش ممنوع" else "مش قدرت أشيلها")
+                    if (gone) onChanged()
+                }
+            })
+        }
+        line.addView(presses)
+        return line
+    }
+
+    /**
+     * One mark on this step's picture, with the words the log page's card already uses.
+     *
+     * The stored kind and the refusal behind it are the log page's own: a second vocabulary here
+     * would be a second thing the runner has to know, and the two would drift.
+     */
+    private fun guardMark(picture: File, kind: String, label: String): View =
+        TextView(activity).apply {
+            text = label
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            setTextColor(0xFFE8D48A.toInt())
+            background = Surface.pill(activity)
+            gravity = Gravity.CENTER
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(8) }
+            setOnClickListener {
+                val added = com.fishbot.safety.TicketGuard.addOrRekind(
+                    activity, "${row.name} · ${picture.name}", picture, kind
+                )
+                say(
+                    when (added) {
+                        // The kind he pressed, not a constant: pressing «زرار شراء» and being
+                        // told «ممنوع» is the sentence naming the wrong thing about his money.
+                        com.fishbot.safety.TicketGuard.Add.ADDED ->
+                            if (kind == com.fishbot.safety.TapGate.PURCHASE) "اتضافت — الزرار ده بيصرف"
+                            else "اتضافت — الزرار ده ممنوع"
+                        com.fishbot.safety.TicketGuard.Add.REKINDED ->
+                            if (kind == com.fishbot.safety.TapGate.PURCHASE) "اتغيرت لزرار شراء"
+                            else "اتغيرت لزرار التذاكر"
+                        com.fishbot.safety.TicketGuard.Add.FAILED -> "مش قدرت أضيفها — الصورة مش موجودة"
+                    }
+                )
+                // The line above the presses is the state, so it has to be read again after the
+                // press: rebuilt from the row, the same way a dropped step and a changed behaviour
+                // already redraw this page.
+                onChanged()
+            }
+        }
 
     private fun subtitle(
         step: FlowStep,

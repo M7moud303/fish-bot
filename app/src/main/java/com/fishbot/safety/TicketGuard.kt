@@ -590,4 +590,43 @@ object TicketGuard {
      */
     fun kindOf(context: Context, path: String): String =
         read(context).kinds[path] ?: TapGate.TICKET
+
+    /**
+     * What [picture] is held as, or null when the guard does not hold it at all.
+     *
+     * [kindOf] answers for a path the guard knows, and defaults to the ticket kind - which is right
+     * for reading a stored entry and wrong for asking whether one exists: a picture he has never
+     * marked would answer «ticket» and the page would show a protected step that protects nothing.
+     * So the presence question is asked with the same id [addOrRekind] writes, and the answer is null
+     * until there is something to answer about.
+     */
+    fun heldKind(context: Context, picture: File): String? =
+        held(context, picture)?.let { kindOf(context, it.absolutePath) }
+
+    /**
+     * The guard's own file for [picture], or null when it does not hold it.
+     *
+     * The entry is a copy the guard made, under the picture's print, so it is not the step's file:
+     * removing the step's crop from the guard found no such entry and quietly did nothing, which
+     * read as «مش قدرت أشيلها» on a mark he could see. Everything that adds, reads or removes a mark
+     * goes through this one answer.
+     */
+    fun held(context: Context, picture: File): File? {
+        if (!picture.isFile) return null
+        return try {
+            val print = StepLibrary.print(picture.absolutePath) ?: return null
+            if (print.hash == 0L) return null
+            val id = "ticket-" + java.lang.Long.toHexString(print.hash)
+            val target = File(imagesDir(context), "$id.png")
+            val read = read(context)
+            // A guard whose file will not parse holds nothing that can be read, and saying
+            // «مش معلّمة» about a broken guard would be a promise this cannot keep.
+            if (read.store == TicketRule.Store.UNREADABLE) return null
+            if (read.paths.none { it == target.absolutePath }) return null
+            target.takeIf { it.isFile }
+        } catch (e: Exception) {
+            SafetyLog.write(context, "ticket guard held check failed: ${e.message}")
+            null
+        }
+    }
 }

@@ -3229,7 +3229,12 @@ class HomeActivity : Activity(), PageHost {
                     Say.show(
                         this@HomeActivity,
                         when (added) {
-                            com.fishbot.safety.TicketGuard.Add.ADDED -> "اتضافت — الزرار ده ممنوع"
+                            // The kind he pressed, not a constant: the same sentence serves both
+                            // buttons, so marking a purchase confirm said «ممنوع» - the wrong
+                            // thing about the one mark that protects his money.
+                            com.fishbot.safety.TicketGuard.Add.ADDED ->
+                                if (kind == com.fishbot.safety.TapGate.PURCHASE) "اتضافت — الزرار ده بيصرف"
+                                else "اتضافت — الزرار ده ممنوع"
                             // The picture was already held as something else: say that it changed,
                             // not that it was added, or he never learns the sentence moved.
                             // The kind he actually set, not a constant: re-marking a purchase
@@ -3959,7 +3964,7 @@ class HomeActivity : Activity(), PageHost {
         // failure goes to the app's own file, and the screen gets one plain line, never the exit.
         try {
             AutoRecord.startRowRecord(this, row.id, row.name, EventRows.KIND_PATH)
-            Say.instruction(this, getString(R.string.home_teach_hint))
+            Say.instruction(this, getString(R.string.home_teach_hint, getString(R.string.bubble_pause)))
         } catch (e: Throwable) {
             Crash.note(this, e)
             Say.refuse(this, getString(R.string.msg_teach_failed))
