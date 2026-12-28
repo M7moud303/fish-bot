@@ -2928,7 +2928,13 @@ class FlowRunner(
                     } else {
                         // A gold-ticket refusal is not this event failing: it stops the run and
                         // says so, and the row is not counted towards being benched.
-                        if (TapGate.refusedForTicket()) {
+                        val refusedFor = TapGate.refusedFor()
+                        if (refusedFor == TapGate.PURCHASE) {
+                            // A purchase confirm, not the ticket button. Refusing is the same act; the
+                            // sentence is not - telling him to wait for tickets to run out sends him to
+                            // wait for something that never happens.
+                            abort(StopWhy.PURCHASE)
+                        } else if (refusedFor.isNotBlank()) {
                             abort(StopWhy.TICKETS)
                         } else if (TapGate.lastTapRefusal == "foreground") {
                             // The press was refused because the game was not the app in front. That is

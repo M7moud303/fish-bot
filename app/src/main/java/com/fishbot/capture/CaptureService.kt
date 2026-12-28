@@ -1623,7 +1623,10 @@ class CaptureService : Service() {
             if (verdict.refused) {
                 log("حماية التذاكر: ${verdict.reason}")
                 LiveStatus.onRefusal(verdict.reason)
-                TapGate.lastTapRefusal = "ticket"
+                // The kind he marked the picture with, so the runner's sentence names the right
+                // thing: a ticket button and a purchase confirm are refused the same way and must not
+                // be explained the same way. Empty when no picture was under the press.
+                TapGate.lastTapRefusal = TicketGuard.lastRefusedKind(this).ifBlank { TapGate.TICKET }
                 false
             } else if (service == null) {
                 if (!flowTapRefused) {
@@ -1747,7 +1750,7 @@ class CaptureService : Service() {
         if (verdict.refused) {
             log("حماية التذاكر: ${verdict.reason}")
             LiveStatus.onRefusal(verdict.reason)
-            TapGate.lastTapRefusal = "ticket"
+            TapGate.lastTapRefusal = TicketGuard.lastRefusedKind(this).ifBlank { TapGate.TICKET }
             false
         } else {
             service != null && service.tap(x, y)

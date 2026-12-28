@@ -82,6 +82,15 @@ enum class StopWhy(
     TOO_MANY_TAPS("عدد الدوسات في الدقيقة عدّى الحد", "سيب اللعبة تهدى لحظة وجرّب تاني", false),
     POPUP_IN_THE_WAY("نافذة قافلة الشاشة", "اقفل النافذة بإيدك مرة واحدة", false),
     TICKETS("زرار ممنوع", "الزرار ده البوت مش بيدوسه — دوس بإيدك لو محتاجه", false),
+    /**
+     * A picture he marked as a purchase confirm was under the press.
+     *
+     * The guard already refused, and refusing is right; what was wrong is the sentence. Every refusal
+     * said the ticket button had appeared and told him to wait for tickets to run out, which for a
+     * confirm that spends gems is advice that never comes true. Not the event's fault, so the row is
+     * not benched.
+     */
+    PURCHASE("زرار شراء ظهر", "اقفله بإيدك وجرّب تاني", false),
     TAP_REFUSED("الدوسة اترفضت", "افتح الإعدادات وتأكد إن خدمة الوصول شغالة", false),
     /**
      * The press gate was closed while the run still thought it was live.

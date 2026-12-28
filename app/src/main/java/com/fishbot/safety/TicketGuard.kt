@@ -66,7 +66,17 @@ object TicketGuard {
      * Adds a picture of the ticket button. Called from wherever he can mark one; the guard itself
      * never guesses that a picture is the ticket button.
      */
-    fun add(context: Context, name: String, picture: File): Boolean {
+    fun add(
+        context: Context,
+        name: String,
+        picture: File,
+        /**
+         * What this picture is. One guard holds them all, and the sentence he reads depends on which
+         * one refused: a ticket button means "wait for the tickets", a purchase confirm means "close it
+         * yourself". Every entry was written without one, so every refusal said the ticket thing.
+         */
+        kind: String = TapGate.TICKET
+    ): Boolean {
         try {
             if (!picture.isFile) return false
             val print = StepLibrary.print(picture.absolutePath) ?: return false
@@ -84,7 +94,9 @@ object TicketGuard {
             val entries = read.paths.toMutableList()
             if (entries.none { it == target.absolutePath }) {
                 entries.add(target.absolutePath)
-                write(context, entries, name)
+                val kinds = read.kinds.toMutableMap()
+                kinds[target.absolutePath] = kind
+                write(context, entries, name, kinds)
             }
             cache.remove(key(context))
             bitmapsCache.remove(key(context))
@@ -243,11 +255,15 @@ object TicketGuard {
             return TicketRule.Look.NOT_SEEN
         }
         var blind = false
+        // Which held picture is under the press: the kind he marked it with is what the sentence he
+        // reads has to name, and bitmaps() is decoded in the same order as read().paths.
+        val paths = read(context).paths
+        var matchedPath = ""
         val s = if (scale > 0f) scale else 1f
         val px = x / s
         val py = y / s
         val pad = PAD_PX / s
-        for (picture in decoded) {
+        for ((index, picture) in decoded.withIndex()) {
             // Two looks, both of them refusing. The strict one is the button as it was when the
             // picture was taken. The loose one exists because of the count: the number drawn on
             // that button is the thing most likely to change, and a changed number only weakens the
@@ -290,6 +306,8 @@ object TicketGuard {
                     com.fishbot.ui.Say.refuse(context, TicketRule.REFUSAL_COLOUR)
                     continue
                 }
+                matchedPath = paths.getOrElse(index) { "" }
+                lastMatchedPath = matchedPath
                 refusal = "the button was found under the press ($how match, score " +
                     "${String.format(java.util.Locale.US, "%.2f", found.score)}, size ${found.templateScale}, " +
                     "colour distance ${String.format(java.util.Locale.US, "%.1f", distance)})"
@@ -306,6 +324,19 @@ object TicketGuard {
     /** Why the last refusal happened, for the log: which pass, what score, at what size. */
     @Volatile
     private var refusal = ""
+
+    /** The picture that was under the press, so a refusal can name the kind he marked it with. */
+    @Volatile
+    private var lastMatchedPath = ""
+
+    /**
+     * What the last refusal was about, as the entry was marked.
+     *
+     * Empty when the refusal was not a picture under the press - an unreadable screen, a file that will
+     * not parse - because those have their own reason and no mark to blame.
+     */
+    fun lastRefusedKind(context: Context): String =
+        lastMatchedPath.takeIf { it.isNotBlank() }?.let { kindOf(context, it) } ?: ""
 
     private fun lastRefusalDetail(): String = refusal.ifBlank { "the screen could not be read at the press" }
 
@@ -418,7 +449,11 @@ object TicketGuard {
     }
 
     /** What the guard's file says, and the pictures it names that are really on disk. */
-    private data class Read(val store: TicketRule.Store, val paths: List<String>)
+    private data class Read(
+        val store: TicketRule.Store,
+        val paths: List<String>,
+        val kinds: Map<String, String> = emptyMap()
+    )
 
     /**
      * The guard's own file, read as a state rather than as a list of paths.
@@ -439,24 +474,46 @@ object TicketGuard {
         // A file that lists nothing was written by something, so this is not a first run: it is a
         // guard with nothing to judge by.
         if (array.length() == 0) return Read(TicketRule.Store.UNREADABLE, emptyList())
+        val kinds = LinkedHashMap<String, String>()
+        val kindsJson = try { JSONObject(f.readText()).optJSONObject("kinds") } catch (e: Throwable) { null }
+        kindsJson?.let { k ->
+            for (name in k.keys()) kinds[name] = k.optString(name, TapGate.TICKET)
+        }
         val out = ArrayList<String>(array.length())
         for (i in 0 until array.length()) {
             val path = array.optString(i)
             if (path.isNotBlank() && File(path).isFile) out.add(path)
         }
         return if (out.isEmpty()) Read(TicketRule.Store.GONE, emptyList())
-        else Read(TicketRule.Store.READY, out)
+        else Read(TicketRule.Store.READY, out, kinds)
     }
 
-    private fun write(context: Context, pictures: List<String>, name: String) {
+    private fun write(
+        context: Context,
+        pictures: List<String>,
+        name: String,
+        kinds: Map<String, String> = emptyMap()
+    ) {
         val array = JSONArray()
         pictures.forEach { array.put(it) }
+        val kindJson = JSONObject()
+        pictures.forEach { kindJson.put(it, kinds[it] ?: TapGate.TICKET) }
         file(context).writeJsonAtomic(
             JSONObject()
                 .put("version", 1)
                 .put("note", name)
                 .put("pictures", array)
+                .put("kinds", kindJson)
                 .toString(2)
         )
     }
+
+    /**
+     * What the picture at [path] is, as it was marked.
+     *
+     * A guard written before kinds existed has no map, and every entry in it was a ticket button, so
+     * the default is the ticket kind and not an empty string.
+     */
+    fun kindOf(context: Context, path: String): String =
+        read(context).kinds[path] ?: TapGate.TICKET
 }

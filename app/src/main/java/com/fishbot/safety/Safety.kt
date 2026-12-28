@@ -166,6 +166,12 @@ object TapGate {
     /** The word the guard writes when it refuses a gold ticket. */
     const val TICKET = "ticket"
 
+    /** The word the guard writes when it refuses a purchase confirm he marked. */
+    const val PURCHASE = "purchase"
+
+    /** The refusal that is about which app is in front, not about a picture. */
+    const val FOREGROUND = "foreground"
+
     /** Starts the count again, for a line that describes one run rather than the whole process. */
     fun resetTicketCount() {
         ticketRefusals = 0
@@ -173,6 +179,15 @@ object TapGate {
 
     /** True when the last refused press was the ticket guard's doing. */
     fun refusedForTicket(): Boolean = lastTapRefusal == TICKET
+
+    /**
+     * What the last refused press was refused for, when the guard was the one that refused.
+     *
+     * The guard holds more than one kind of picture now, and every refusal used to say «زرار التذاكر
+     * ظهر» - which for a purchase confirm sends him to wait for tickets that will never run out. The
+     * kind travels with the entry he marked, so the sentence names the thing he marked.
+     */
+    fun refusedFor(): String = if (lastTapRefusal == FOREGROUND) "" else lastTapRefusal
 
     /** Test seam: no clearance is inherited from anything that ran before. */
     fun clearGuardForTest() {
