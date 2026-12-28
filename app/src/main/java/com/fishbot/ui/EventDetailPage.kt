@@ -660,7 +660,7 @@ class EventDetailPage(
     private fun proofLine(note: com.fishbot.record.StepNote?): String? {
         if (note == null || note.proof < 0.0) return null
         val pct = Math.round(note.proof * 100).toInt()
-        val twin = note.runnerUp >= 0.0 && note.runnerUp >= note.proof - 0.05
+        val twin = com.fishbot.record.MatchThreshold.isTwin(note.proof, note.runnerUp)
         return when {
             note.proof < com.fishbot.record.MatchThreshold.STEP ->
                 "الصورة واخدة $pct% · ضعيفة — بدّلها"

@@ -679,7 +679,7 @@ object TemplateMatcher {
         // is a tap on the wrong control, which surfaces as the next step failing - and a repair that
         // cuts its candidate here would be offered a picture of the twin. The runner-up is the number
         // that says so, and until now nothing read it.
-        if (found.runnerUp >= 0.0 && found.score - found.runnerUp < MatchThreshold.AMBIGUITY) {
+        if (MatchThreshold.isTwin(found.score, found.runnerUp)) {
             // Colour first, because it is the cheap answer and it settles the commonest pair: two
             // controls of one shape that are not the same colour are not two of the same thing, and
             // the brightness score cannot see the difference - that is what the chroma check exists

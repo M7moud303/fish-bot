@@ -188,6 +188,22 @@ object MatchThreshold {
     const val AMBIGUITY = 0.15
 
     /**
+     * Whether two placements are two of the same control, by the number the run refuses on.
+     *
+     * One predicate, because three places asked the question with three numbers: the matcher refuses a
+     * duplicate under [AMBIGUITY] (0.15), and the two cards that tell him «فيه زرار تاني شبهها» tested a
+     * literal 0.05 - the same number as [TIE], which is documented for a different question. The
+     * calibration paragraph above measures the duplicate case at gaps of 0.118 and 0.121, so the cards
+     * said nothing about exactly the pairs the run refuses, and he re-taught from the same control and
+     * got the same percentage back with no exit either screen named.
+     *
+     * The twin number comes from the search on the frame the picture was cut from, so it knows that one
+     * frame: a control that is single there and doubled elsewhere is still invisible to both.
+     */
+    fun isTwin(proof: Double, runnerUp: Double): Boolean =
+        proof >= 0.0 && runnerUp >= 0.0 && proof - runnerUp < AMBIGUITY
+
+    /**
      * How far apart two placements have to be in mean colour before they are read as two different
      * things.
      *
