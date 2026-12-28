@@ -2426,12 +2426,10 @@ class FlowRunner(
                 log("اللعبة مش قدام (${com.fishbot.capture.ForegroundApp.current}) — مش بدوس ولا بطابق")
             }
             if (foreignFrames >= foreignLimit) {
-                // The package goes on the line: it is also the only thing that says which window the service
-                // failed to report, if it ever does.
-                abort(
-                    StopWhy.NOT_THE_GAME.line() + " · " + com.fishbot.capture.ForegroundApp.current,
-                    blamesTheEvent = false
-                )
+                // The stop line is the one he reads on the row, so it says what happened and what to do -
+                // not the package name of whatever was in front. The package stays in the log line above,
+                // which is where it answers its question: which window the service saw.
+                abort(StopWhy.NOT_THE_GAME.line(), blamesTheEvent = false)
             }
             return
         }
