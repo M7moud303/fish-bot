@@ -106,6 +106,21 @@ class StartButtonTest {
     }
 
     @Test
+    fun withNothingTaughtTheBatteryWaitsItsTurn() {
+        // A fresh install with power saving on and nothing taught: the press must open the recorder,
+        // not the battery screen. Nothing taught stops the run from starting; the battery only
+        // threatens to cut one short, so it is named after the thing that is actually missing.
+        val b = Gates.startButton(ready().copy(rows = 0, batteryFree = false))
+        assertEquals(Gates.Opens.TEACH, b.opens)
+        assertEquals("سجّل حدث الأول", b.title)
+        // And safe mode still comes first: it is the one gate a press can clear by itself.
+        assertEquals(
+            Gates.Opens.SAFETY,
+            Gates.startButton(ready().copy(rows = 0, batteryFree = false, safeMode = true)).opens
+        )
+    }
+
+    @Test
     fun aLiveSessionIsStoppedByTheSameButton() {
         val b = Gates.startButton(ready().copy(running = true))
         assertEquals("إيقاف", b.title)

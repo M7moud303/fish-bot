@@ -38,7 +38,13 @@ class FramePrintTest {
     fun `light moving across the screen is a different fingerprint`() {
         val left = grey { x, _ -> if (x < 4) 30 else 200 }
         val right = grey { x, _ -> if (x < 4) 200 else 30 }
-        assertTrue(FramePrint.distance(FramePrint.of(left), FramePrint.of(right)) >= 16)
+        // One vertical edge can only set one bit per row: the hash compares horizontal neighbours, so
+        // the widest these two readings can be apart is HEIGHT (8 of 64 bits). Asking for 16 asked for
+        // more than the fingerprint has, and the test could never pass for any implementation of it.
+        assertTrue(
+            "a moved edge sets a bit in every row",
+            FramePrint.distance(FramePrint.of(left), FramePrint.of(right)) >= FramePrint.HEIGHT
+        )
     }
 
     @Test

@@ -108,9 +108,13 @@ object Gates {
         // Safe mode refuses the press until a check that actually passes clears it.
         state.safeMode ->
             StartButton("ابدأ", "الوضع الآمن شغال — الدوسة بتعمل فحص الأمان", Opens.SAFETY)
+        // Nothing taught comes before the battery warning: a run with no event cannot start at all,
+        // while the battery only threatens to end one half way. The other order sent a fresh install
+        // to a system screen first and only then told him to record an event - two system trips for
+        // one start, and the first one fixed nothing he could not run without.
+        state.rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)
         !state.batteryFree ->
             StartButton("ابدأ", "توفير الطاقة شغال، ممكن يقطع التشغيل في نصه — الدوسة بتفتحه", Opens.BATTERY)
-        state.rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)
         else -> StartButton("ابدأ", "التشغيل والتسجيل يبدأوا على طول", Opens.START)
     }
 }

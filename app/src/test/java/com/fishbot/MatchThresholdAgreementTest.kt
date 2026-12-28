@@ -74,11 +74,15 @@ class MatchThresholdAgreementTest {
     fun threeMarginalLooksInARowPressAnyway() {
         // The escape hatch: a step whose true score sits in the marginal band on animating art must
         // not wait for ever. Three looks is roughly 600ms at this app's frame rate.
-        val first = seen(0.88, at = 1_000L)
-        assertFalse(mayPress(seen(0.88, at = 1_300L), first, threshold, 21, marginalLooks = 0))
+        // The first look has no look before it, so nothing can agree with it: this used to pass the
+        // first look as the previous one, which agrees by construction (same centre, same size, 300ms
+        // apart) - so the assertion failed on the agreement rule rather than testing the hold.
+        assertFalse("one marginal look on its own holds", mayPress(seen(0.88, at = 1_300L), null, threshold, 21, marginalLooks = 0))
+        // And the escape hatch is the only reason the third presses: the look before it is far away, so
+        // it does not agree and the count alone decides.
         assertTrue(
             "the third marginal look presses, agreement or not",
-            mayPress(seen(0.88, at = 1_600L), first, threshold, 21, marginalLooks = 2)
+            mayPress(seen(0.88, at = 1_600L), seen(0.88, cx = 460, at = 1_300L), threshold, 21, marginalLooks = 2)
         )
     }
 
