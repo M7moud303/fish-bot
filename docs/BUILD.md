@@ -22,13 +22,6 @@ Everything needed is in this repository. Nothing depends on the machine it was d
 
 The Gradle wrapper is committed (`gradlew`, `gradle/wrapper/`), so no Gradle install is needed.
 
-## Signing
-`app/build.gradle.kts` signs every build with the keystore committed in this repo
-(`keystore.jks`, password in the same file). Android refuses an update whose certificate
-differs from the installed app, so keep this key with the project. To ship under your own
-key, replace `keystore.jks` and the three `storePassword` / `keyAlias` / `keyPassword`
-values in `app/build.gradle.kts`, and change `applicationId` to your own package name.
-
 ## Modules
 - `app` — the application: capture, bubble, page, recorder, flow engine.
 - `ui-kit` — the glass design system (`dev.glasskit`): palette, drawables, styles, `GlassSwitch`.
