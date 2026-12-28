@@ -40,7 +40,17 @@ class RowVerdictTest {
         runs: Int = 0,
         lastRunAt: Long = 0L,
         stopNote: String = ""
-    ) = RowVerdict.of(lastRun, unfinished, runs, lastRunAt, stopNote, stamp)
+    ) = RowVerdict.of(
+        lastRun = lastRun,
+        unfinished = unfinished,
+        runs = runs,
+        lastRunAt = lastRunAt,
+        stopNote = stopNote,
+        // Named: the two interruption parameters were added between stopNote and stamp, and the
+        // positional call passed the stamp function into a Long - the test source set did not compile,
+        // so the whole unit-test task could not run.
+        stamp = stamp
+    )
 
     @Test
     fun aRowTaughtAndNeverRunSaysSoAndHasNoHistory() {
