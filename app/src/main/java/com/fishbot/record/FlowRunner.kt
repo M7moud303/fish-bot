@@ -3157,7 +3157,12 @@ class FlowRunner(
                                     step.mask?.let { template(it) }, step.threshold
                                 ) == null
                             }.getOrDefault(false)
-                            val popup = if (gone) "unknown" else when {
+                            // Asked whatever the picture says. It used to be skipped when the control
+                            // had vanished - the answer was written as "unknown" without looking - so a
+                            // press that opened the game's purchase sheet was recorded as landed, logged
+                            // as a press that worked, and the run advanced a step it had not finished.
+                            // The sheet is the one thing that must never be read as progress.
+                            val popup = when {
                                 !treeUsable() -> "unknown"
                                 PopupGate.purchaseOffered(com.fishbot.capture.TreeSnapshot.nodes) -> "yes"
                                 else -> "no"

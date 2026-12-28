@@ -9,13 +9,16 @@ package com.fishbot.record
  *
  * Two facts, in this order:
  *
- * - If the step's own picture is gone from the screen after the press, the press landed, whatever the
- *   popup says. A claim button that disappears while a counter in a corner is the only visible change,
- *   and a control whose highlight is too small to clear the changed fraction, both look exactly like a
- *   missed press to the pixel test - and both are a press that worked. Stopping there costs the run, the
- *   streak and the bench.
- * - Otherwise it is today's three-way stop: a purchase window he can close, a press that missed with
- *   nothing over the game, or a press that missed and the app could not see.
+ * - A purchase sheet over the game stops the run, whatever the picture says. A control that vanished
+ *   under a sheet asking for money did not do the step: reading it as landed advances the run into a
+ *   screen it never reached, and the ledger then says the press worked.
+ * - Otherwise, if the step's own picture is gone from the screen after the press, the press landed. A
+ *   claim button that disappears while a counter in a corner is the only visible change, and a control
+ *   whose highlight is too small to clear the changed fraction, both look exactly like a missed press to
+ *   the pixel test - and both are a press that worked. Stopping there costs the run, the streak and the
+ *   bench.
+ * - Otherwise it is the three-way stop: a press that missed with nothing over the game, or a press that
+ *   missed and the app could not see.
  */
 object PressElsewhere {
 
@@ -28,8 +31,11 @@ object PressElsewhere {
     }
 
     fun of(gone: Boolean, popup: String): Verdict = when {
-        gone -> Verdict.Landed
+        // The purchase sheet first, whatever the picture says: a control that vanished under a sheet
+        // asking for money did not do the step, and reading it as landed advances a run into a screen
+        // it did not reach.
         popup == "yes" -> Verdict.Stop(StopWhy.POPUP_ABOVE)
+        gone -> Verdict.Landed
         popup == "no" -> Verdict.Stop(StopWhy.PRESS_ELSEWHERE)
         else -> Verdict.Stop(StopWhy.PRESS_ELSEWHERE_UNSEEN)
     }

@@ -16,15 +16,26 @@ import org.junit.Test
 class PressElsewhereTest {
 
     @Test
-    fun aPressThatRemovedTheControlLandedWhateverThePopupSays() {
+    fun aPressThatRemovedTheControlLanded() {
         // The control is gone from the screen after the press: the press worked, and the change being
         // somewhere else is only where the game chose to show it.
-        for (popup in listOf("yes", "no", "unknown")) {
+        for (popup in listOf("no", "unknown")) {
             assertTrue(
                 "gone with popup=$popup must be a landed press",
                 PressElsewhere.of(gone = true, popup = popup) is PressElsewhere.Verdict.Landed
             )
         }
+    }
+
+    @Test
+    fun aPurchaseSheetStopsEvenWhenTheControlVanished() {
+        // The one exception, and it is why the sheet is asked first: a control that disappeared under a
+        // sheet asking for money did not do the step, and reading it as landed advances the run into a
+        // screen it never reached.
+        assertEquals(
+            StopWhy.POPUP_ABOVE,
+            (PressElsewhere.of(gone = true, popup = "yes") as PressElsewhere.Verdict.Stop).why
+        )
     }
 
     @Test
