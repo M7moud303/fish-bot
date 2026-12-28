@@ -1621,6 +1621,11 @@ object EventRows {
                 // file rather than a crop to mint it from: a key left naming the old picture would
                 // hand the next re-teach the learning of a control this step no longer is.
                 o.remove("control")
+                // And the mask, which belongs to the picture it was cut with. Left in place it is
+                // either a size that no longer matches - dropped in silence, so the step is compared
+                // with no mask at all - or a region that was still on another screen, which then
+                // hides the part of this picture that matters.
+                o.remove("mask")
                 doc.put("updatedAt", System.currentTimeMillis())
             }
         }
@@ -1654,6 +1659,10 @@ object EventRows {
             // And the key that names the control goes with the picture it was minted from; this path
             // has a file, not a crop, so the next teach mints it again from what is really there.
             o.remove("control")
+            // The mask goes with the picture too: it was cut from the old one, and a mask whose size
+            // does not match is dropped in silence - the step is then compared with no mask, which
+            // is the one thing a mask exists to prevent.
+            o.remove("mask")
             doc.put("updatedAt", System.currentTimeMillis())
         }
         if (!changed) {

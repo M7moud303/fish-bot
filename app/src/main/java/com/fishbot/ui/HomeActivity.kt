@@ -3546,7 +3546,7 @@ class HomeActivity : Activity(), PageHost {
             )
             if (taken) {
                 EventStore.clearBench(this, row.id)
-                Say.show(this, "الخطوة بقت على الصورة الجديدة")
+                Say.show(this, "الخطوة بقت على الصورة الجديدة — القناع القديم اتشال")
             } else {
                 Say.refuse(this, "مش قدرت أستبدل الصورة — الصف زي ما هو")
             }
