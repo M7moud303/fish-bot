@@ -22,6 +22,7 @@ class StartButtonTest {
         overlay = true,
         notifications = true,
         batteryFree = true,
+        safeMode = false,
         rows = 3
     )
 
@@ -109,5 +110,17 @@ class StartButtonTest {
         val b = Gates.startButton(ready().copy(running = true))
         assertEquals("إيقاف", b.title)
         assertEquals(Gates.Opens.STOP, b.opens)
+    }
+
+    @Test
+    fun safeModeIsNamedAndItsPressIsTheCheck() {
+        val shut = ready().copy(safeMode = true)
+        val b = Gates.startButton(shut)
+        assertEquals(Gates.Opens.SAFETY, b.opens)
+        assertEquals(true, b.subtitle.contains("الوضع الآمن"))
+        // Safe mode comes before the battery warning: a run that cannot start is not a run that may
+        // be cut short.
+        val both = ready().copy(safeMode = true, batteryFree = false)
+        assertEquals(Gates.Opens.SAFETY, Gates.startButton(both).opens)
     }
 }

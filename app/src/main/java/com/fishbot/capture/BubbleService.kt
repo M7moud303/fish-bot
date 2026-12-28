@@ -265,7 +265,7 @@ class BubbleService : Service() {
             if (!waitingForAccessibility) {
                 waitingForAccessibility = true
                 SafetyLog.write(this, "bubble: no accessibility service, so no trusted window")
-                Say.show(this, "الفقاعة محتاجة خدمة الـaccessibility — شغّلها من الإعدادات")
+                Say.show(this, "الفقاعة محتاجة خدمة Accessibility — شغّلها من الإعدادات")
             }
             return
         }

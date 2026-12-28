@@ -48,7 +48,7 @@ object Gates {
     }
 
     /** What the one start button does when it is pressed. */
-    enum class Opens { START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, TEACH }
+    enum class Opens { START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, SAFETY, TEACH }
 
     /** The one start button's own words: its title, its line, and what a press on it does. */
     data class StartButton(val title: String, val subtitle: String, val opens: Opens)
@@ -68,6 +68,12 @@ object Gates {
         val overlay: Boolean,
         val notifications: Boolean,
         val batteryFree: Boolean,
+        /**
+         * Safe mode, which the gates ask about after the notifications and before the battery: it is
+         * entered after two abnormal returns of the service and stays until a safety check passes, so
+         * a button that did not read it promised a start the press then refused.
+         */
+        val safeMode: Boolean,
         val rows: Int
     )
 
@@ -99,6 +105,9 @@ object Gates {
         !state.notifications -> StartButton("ابدأ", "ناقص: الإشعارات — الدوسة بتفتح مكانها", Opens.NOTIFICATIONS)
         // Durability, not capability: the run plays without it, and what is lost is the guarantee
         // that the phone will not end it half way.
+        // Safe mode refuses the press until a check that actually passes clears it.
+        state.safeMode ->
+            StartButton("ابدأ", "الوضع الآمن شغال — الدوسة بتعمل فحص الأمان", Opens.SAFETY)
         !state.batteryFree ->
             StartButton("ابدأ", "توفير الطاقة شغال، ممكن يقطع التشغيل في نصه — الدوسة بتفتحه", Opens.BATTERY)
         state.rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)

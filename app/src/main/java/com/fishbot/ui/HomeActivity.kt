@@ -643,6 +643,9 @@ class HomeActivity : Activity(), PageHost {
                 overlay = android.provider.Settings.canDrawOverlays(this),
                 notifications = notificationsOn(),
                 batteryFree = ignoresBatteryOptimizations(),
+                // The fifth gate, and the one the verdict did not read: safe mode refuses the press
+                // until a check that actually passes clears it.
+                safeMode = com.fishbot.safety.SafetyGuard.safeMode(this),
                 rows = rows.size
             )
         )
