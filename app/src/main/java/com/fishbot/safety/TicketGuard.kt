@@ -118,7 +118,11 @@ object TicketGuard {
                     write(context, entries, name, kinds)
                     Add.ADDED
                 }
-                kinds[target.absolutePath] != kind -> {
+                // Compared against what the entry reads as, not against the raw map: a guard
+                // written before kinds has no kinds object at all, so the raw map answers null for
+                // every picture on his phone and every first mark would report a change that did
+                // not happen. kindOf is the same reading the refusal uses, and it defaults to TICKET.
+                kindOf(context, target.absolutePath) != kind -> {
                     kinds[target.absolutePath] = kind
                     write(context, entries, name, kinds)
                     Add.REKINDED

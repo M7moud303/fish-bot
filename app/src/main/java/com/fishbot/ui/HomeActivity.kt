@@ -3196,7 +3196,12 @@ class HomeActivity : Activity(), PageHost {
                             com.fishbot.safety.TicketGuard.Add.ADDED -> "اتضافت — الزرار ده ممنوع"
                             // The picture was already held as something else: say that it changed,
                             // not that it was added, or he never learns the sentence moved.
-                            com.fishbot.safety.TicketGuard.Add.REKINDED -> "اتغيرت لزرار شراء"
+                            // The kind he actually set, not a constant: re-marking a purchase
+                            // confirm as a ticket said «اتغيرت لزرار شراء», the opposite of what he
+                            // had just done.
+                            com.fishbot.safety.TicketGuard.Add.REKINDED ->
+                                if (kind == com.fishbot.safety.TapGate.PURCHASE) "اتغيرت لزرار شراء"
+                                else "اتغيرت لزرار التذاكر"
                             com.fishbot.safety.TicketGuard.Add.FAILED -> "مش قدرت أضيفها — الصورة مش موجودة"
                         }
                     )
