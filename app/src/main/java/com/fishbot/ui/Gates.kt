@@ -29,4 +29,21 @@ object Gates {
         if (closed.size < 2) return ""
         return "مقفول " + closed.size + ": " + closed.joinToString("، ") { it.name } + " — واحدة واحدة. "
     }
+
+    /**
+     * Where a press on a shut notification gate goes: the system's dialog, or the app's own page.
+     *
+     * The two are not interchangeable. Android 13+ draws the POST_NOTIFICATIONS dialog twice and then
+     * stops drawing it - from the third ask on, requestPermissions answers «denied» without showing
+     * anything - so a gate that asks every time leaves a start that cannot be made and a press that
+     * opens nothing. Past the ask, and whenever the permission is held while the app's notifications
+     * are still off, the app's notification page is the only place the switch lives.
+     */
+    enum class NotifyRoute { ASK, SETTINGS }
+
+    fun notifyRoute(sdk: Int, granted: Boolean, enabled: Boolean, asked: Boolean): NotifyRoute? = when {
+        enabled -> null
+        sdk >= 33 && !granted && !asked -> NotifyRoute.ASK
+        else -> NotifyRoute.SETTINGS
+    }
 }

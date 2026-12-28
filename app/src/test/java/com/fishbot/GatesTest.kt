@@ -2,6 +2,7 @@ package com.fishbot
 
 import com.fishbot.ui.Gates
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -48,5 +49,29 @@ class GatesTest {
             "مقفول 3: الظهور فوق التطبيقات، الإشعارات، توفير الطاقة — واحدة واحدة. ",
             Gates.summary(four.mapIndexed { i, g -> gate(g.name, i >= 1) })
         )
+    }
+
+    /**
+     * The notification gate's destination. The dialog is worth asking for once and no more: the
+     * system stops drawing it after two denials, so the third ask is a press that opens nothing.
+     */
+    @Test
+    fun aNotificationGateWithTheAskUnspentOpensTheDialog() {
+        assertEquals(Gates.NotifyRoute.ASK, Gates.notifyRoute(34, granted = false, enabled = false, asked = false))
+    }
+
+    @Test
+    fun aNotificationGatePastTheAskOpensTheAppsOwnPage() {
+        // The launch ask already spent it: a dialog from here would be the silent denial.
+        assertEquals(Gates.NotifyRoute.SETTINGS, Gates.notifyRoute(34, granted = false, enabled = false, asked = true))
+        // Permission held and the app's own notifications off: the switch is on that page, not in a dialog.
+        assertEquals(Gates.NotifyRoute.SETTINGS, Gates.notifyRoute(34, granted = true, enabled = false, asked = false))
+        // Before Android 13 there is no dialog to ask for at all.
+        assertEquals(Gates.NotifyRoute.SETTINGS, Gates.notifyRoute(30, granted = false, enabled = false, asked = false))
+    }
+
+    @Test
+    fun anOpenNotificationGateHasNoDestination() {
+        assertNull(Gates.notifyRoute(34, granted = true, enabled = true, asked = true))
     }
 }

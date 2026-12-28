@@ -228,12 +228,12 @@ class HomeActivity : Activity(), PageHost {
         // to end it. Asked once, with the app's own sentence, never blocking anything.
         if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsGranted()) {
             val asked = getSharedPreferences("fishbot", MODE_PRIVATE)
-                .getBoolean("notif_asked", false)
+                .getBoolean(KEY_NOTIF_ASKED, false)
             // Once. After that the line is enough - a dialog he already denied twice is not a
             // dialog any more, and asking again on every launch is nagging.
             if (!asked) {
                 Say.refuse(this, "محتاج إذن الإشعارات — من غيره زرار الإيقاف مش بيظهر")
-                getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean("notif_asked", true).apply()
+                getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
                 runCatching {
                     requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
                 }
@@ -337,7 +337,7 @@ class HomeActivity : Activity(), PageHost {
         // He may have granted the notification permission in the system screen; the stored "asked"
         // flag is cleared so the next launch does not repeat a line that is no longer true.
         if (notificationsGranted()) {
-            getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean("notif_asked", false).apply()
+            getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean(KEY_NOTIF_ASKED, false).apply()
         }
         build()
         refresh()
@@ -4337,6 +4337,13 @@ class HomeActivity : Activity(), PageHost {
 
         /** Set when he was sent to the app page for «السماح بالإعدادات المقيدة». */
         internal const val KEY_UNLOCK_SENT = "a11y_unlock_sent"
+
+        /**
+         * The POST_NOTIFICATIONS ask has been spent. One key, because two readers decide from it:
+         * the launch ask here, and the start gate, which has to know whether a dialog is still
+         * available before it decides between the dialog and the app's notification page.
+         */
+        internal const val KEY_NOTIF_ASKED = "notif_asked"
 
         /** Set when he was sent to the overlay page and came back without the permission. */
         internal const val KEY_OVERLAY_SENT = "overlay_unlock_sent"

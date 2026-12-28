@@ -91,22 +91,46 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     // The session's own notification is the run's stop control, and the lines that say a save
     // did not land arrive through the shade. He asked for this to be gated at the start rather
     // than warned about on a page: a run he cannot see or stop is not one worth starting.
-    if (!notificationsOn()) {
-        Say.refuse(
-            this,
-            ahead + "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف ولا سطر بيقول إيه حصل"
-        )
-        if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsGranted()) {
+    // Which screen answers this is not the same answer every time. Android 13+ draws the
+    // POST_NOTIFICATIONS dialog twice and then stops drawing it: from the third ask on,
+    // requestPermissions returns «denied» without showing anything at all. This gate asked on every
+    // press, so a fresh install that had already been refused once - the launch ask spends the first
+    // one - met a sentence naming a fault and a press that opened no screen: a start he could not
+    // make, and nothing on the page that could make it. Past the ask, the app's own notification page
+    // is the only place the switch lives, so that is where the press goes, and the sentence says
+    // which screen opened instead of leaving him to find it.
+    when (Gates.notifyRoute(
+        android.os.Build.VERSION.SDK_INT, notificationsGranted(), notificationsOn(), notificationsAsked()
+    )) {
+        Gates.NotifyRoute.ASK -> {
+            markNotificationsAsked()
+            Say.refuse(
+                this,
+                ahead + "الإشعارات مقفولة — وافق على السؤال اللي فتح، وبعدها دوس بدء تاني"
+            )
             runCatching {
                 requestPermissions(
                     arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
                     HomeActivity.REQUEST_NOTIFICATIONS
                 )
             }
-        } else {
-            openNotificationSettings()
+            return false
         }
-        return false
+        Gates.NotifyRoute.SETTINGS -> {
+            val opened = openNotificationSettings()
+            val line = if (opened) {
+                "فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
+            } else {
+                // No page opened, so the sentence is the page: the name it is under is the one the
+                // Apps list shows, read from the package manager, never written here.
+                "مقدرتش أفتح الصفحة — إعدادات النظام ← الإشعارات ← " + runCatching {
+                    packageManager.getApplicationLabel(applicationInfo).toString()
+                }.getOrDefault(packageName)
+            }
+            Say.refuse(this, ahead + "الإشعارات مقفولة — " + line)
+            return false
+        }
+        null -> {}
     }
     if (SafetyGuard.safeMode(this)) {
         // Safe mode is cleared only by a check that actually passes, never by a tap alone.
@@ -143,6 +167,22 @@ internal fun Activity.notificationsGranted(): Boolean =
         checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
         android.content.pm.PackageManager.PERMISSION_GRANTED
 
+/**
+ * Whether this app has already spent its POST_NOTIFICATIONS ask.
+ *
+ * The launch ask in HomeActivity writes the same key, so a dialog answered there counts here: the
+ * system's own rule is two dialogs and never a third, and the gate has to know which of the two it
+ * is on before it decides where a press goes.
+ */
+internal fun Activity.notificationsAsked(): Boolean =
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .getBoolean(HomeActivity.KEY_NOTIF_ASKED, false)
+
+internal fun Activity.markNotificationsAsked() {
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .edit().putBoolean(HomeActivity.KEY_NOTIF_ASKED, true).apply()
+}
+
 /** Whether the app may post notifications, the same rule the settings row reads. */
 internal fun Activity.notificationsOn(): Boolean = try {
     val nm = getSystemService(android.app.NotificationManager::class.java)
@@ -151,15 +191,23 @@ internal fun Activity.notificationsOn(): Boolean = try {
     false
 }
 
-internal fun Activity.openNotificationSettings() {
-    runCatching {
+/**
+ * The app's own notification page: once the system's dialog is spent, the switch lives here and
+ * nowhere else.
+ *
+ * Returns whether a screen opened, so the sentence that follows can name what he is looking at
+ * instead of claiming a page that never came up. The fallback is the system settings list, which is
+ * one step further from the switch but still a page he can use.
+ */
+internal fun Activity.openNotificationSettings(): Boolean {
+    val direct = runCatching {
         startActivity(
             Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
         )
-    }.onFailure {
-        runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-    }
+    }.isSuccess
+    if (direct) return true
+    return runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }.isSuccess
 }
 
 /**
