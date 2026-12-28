@@ -63,7 +63,15 @@ enum class StopWhy(
      * to send him to teach it again, because there is nothing to look for - the picture was never
      * taken. It blames the event on purpose: the row cannot finish until he re-teaches the step.
      */
-    STEP_NO_PICTURE("الخطوة دي ملهاش صورة", "علّم الخطوة دي تاني — مفيش صورة تتعرف بيها", true),
+    /**
+     * A step saved without a picture.
+     *
+     * The run stops: a step that cannot be matched cannot be timed either, so every step after it would be
+     * pressed at the wrong moment in a sequence the run can no longer verify. What it must not do is bench
+     * the row - he fixes this in ten seconds on the step's own page, and a benched row cannot earn the
+     * success that clears it.
+     */
+    STEP_NO_PICTURE("الخطوة دي ملهاش صورة", "علّم الخطوة دي تاني — مفيش صورة تتعرف بيها", false),
     STEP_NOT_MATCHED("الخطوة مش اتطابقت", "افتح الحدث وبدّل الخطوة دي", true),
     /**
      * The step's picture could not be opened: the file is gone, or unreadable.

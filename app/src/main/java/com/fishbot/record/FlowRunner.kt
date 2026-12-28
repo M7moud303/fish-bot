@@ -2696,28 +2696,6 @@ class FlowRunner(
             stepFrames = 0
         }
 
-        val image = step.image
-        if (image == null) {
-            // A draft step: he started teaching it and never finished, so there is no picture to look for.
-            // Two different facts, said differently.
-            if (stepIndex == 0) {
-                // The entry step is how the row recognises its own event. Without it the row cannot start, and
-                // walking past it would run an event the app never recognised.
-                failEvent(StopWhy.STEP_NO_PICTURE)
-                return
-            }
-            if (StepClock.expired(nowMs, stepStartedAt, budgetOf(step))) {
-                // Walked past, and said out loud: a run that steps over a step he never finished and reports a
-                // clean play is the shape this app keeps having to remove. Counted, so the run's own report
-                // carries it, and never a stop - a draft in the middle is his gap to fix, not the row's fault.
-                log("${stepLabel(event)} من غير صورة — اتعدت من غير تعليم")
-                skippedSteps++
-                advanceStep()
-            }
-            status = "${event.name} • ${stepLabel(event)}"
-            return
-        }
-
         val reference = template(image)
         if (reference == null) {
             log("صورة الخطوة مش موجودة: $image")
@@ -3175,21 +3153,7 @@ class FlowRunner(
                                     step.mask?.let { template(it) }, step.threshold
                                 ) == null
                             }.getOrDefault(false)
-                            if (gone) {
-                                val share0 = diff.changed.toFloat() / diff.cells.coerceAtLeast(1).toFloat()
-                                if (after !== screen) after.recycle()
-                                RunLedger.pressElsewhere(
-                                    context, nowMs, event.id, step.id,
-                                    "${match.x},${match.y},${match.width}x${match.height}",
-                                    share0, "unknown", gone = 1
-                                )
-                                log(
-                                    "الدوسة نزلت والتغيير كان برة الخطوة، وصورة الخطوة اختفت — يبقى الدوسة وصلت"
-                                )
-                                advanceStep()
-                                return
-                            }
-                            val popup = when {
+                            val popup = if (gone) "unknown" else when {
                                 !treeUsable() -> "unknown"
                                 PopupGate.purchaseOffered(com.fishbot.capture.TreeSnapshot.nodes) -> "yes"
                                 else -> "no"
@@ -3199,23 +3163,29 @@ class FlowRunner(
                             RunLedger.pressElsewhere(
                                 context, nowMs, event.id, step.id,
                                 "${match.x},${match.y},${match.width}x${match.height}",
-                                share, popup
+                                share, popup, gone = if (gone) 1 else 0
                             )
-                            log(
-                                "الدوسة نزلت برة الخطوة — التغيير حصل في حتة تانية " +
-                                    "(نسبة ${String.format(java.util.Locale.US, "%.2f", share)}، نافذة=$popup)"
-                            )
-                            // Three outcomes, not two. "yes" is a window he can close; "no" is the press missing with
-                            // nothing over the game; "unknown" - the usual answer here, because the tree carries no
-                            // words - says the press missed and the app could not see, instead of sending him to look
-                            // for a window that may not exist.
-                            abort(
-                                when (popup) {
-                                    "yes" -> StopWhy.POPUP_ABOVE
-                                    "no" -> StopWhy.PRESS_ELSEWHERE
-                                    else -> StopWhy.PRESS_ELSEWHERE_UNSEEN
+                            // The decision is PressElsewhere's, so it can be tested without a frame.
+                            when (val verdict = PressElsewhere.of(gone, popup)) {
+                                is PressElsewhere.Verdict.Landed -> {
+                                    log(
+                                        "الدوسة نزلت والتغيير كان برة الخطوة، وصورة الخطوة اختفت — يبقى الدوسة وصلت"
+                                    )
+                                    advanceStep()
                                 }
-                            )
+                                is PressElsewhere.Verdict.Stop -> {
+                                    log(
+                                        "الدوسة نزلت برة الخطوة — التغيير حصل في حتة تانية " +
+                                            "(نسبة ${String.format(java.util.Locale.US, "%.2f", share)}، " +
+                                            "نافذة=$popup)"
+                                    )
+                                    // Three outcomes, not two. "yes" is a window he can close; "no" is the press
+                                    // missing with nothing over the game; "unknown" - the usual answer here,
+                                    // because the tree carries no words - says the press missed and the app could
+                                    // not see, instead of sending him to look for a window that may not exist.
+                                    abort(verdict.why)
+                                }
+                            }
                             return
                         }
                     }
