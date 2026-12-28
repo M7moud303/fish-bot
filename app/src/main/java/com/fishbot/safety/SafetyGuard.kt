@@ -41,6 +41,16 @@ object SafetyGuard {
     private const val DEATH_CRASH = "crash"
     private const val DEATH_SYSTEM = "system"
 
+    /**
+     * A Java crash that was the app running out of room rather than getting something wrong.
+     *
+     * REASON_CRASH covers an unhandled OutOfMemoryError, and on the weakest phone that is the death the
+     * app causes itself. It is not the bot misbehaving - it is the bot running out of memory - so it
+     * does not count, and it says so in its own words. The only thing the human-readable description
+     * is trusted for is that one phrase; every other reason stays on the numeric code.
+     */
+    private const val DEATH_MEMORY = "memory"
+
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -93,7 +103,10 @@ object SafetyGuard {
                 ?: return DEATH_SYSTEM
             if (info.timestamp < since) return DEATH_SYSTEM
             when (info.reason) {
-                android.app.ApplicationExitInfo.REASON_CRASH,
+                android.app.ApplicationExitInfo.REASON_CRASH -> {
+                    val description = try { info.description } catch (e: Throwable) { null }
+                    if (description?.contains("OutOfMemoryError") == true) DEATH_MEMORY else DEATH_CRASH
+                }
                 android.app.ApplicationExitInfo.REASON_CRASH_NATIVE,
                 android.app.ApplicationExitInfo.REASON_ANR -> DEATH_CRASH
                 else -> DEATH_SYSTEM
@@ -114,6 +127,7 @@ object SafetyGuard {
         when (prefs(context).getString(KEY_DEATH, "")) {
             DEATH_CRASH -> "البوت وقف مرتين من غير ما تطلبه — وده كان كراش في التطبيق نفسه"
             DEATH_SYSTEM -> "البوت وقف مرتين من غير ما تطلبه — وده كان النظام هو اللي قفله، مش خطأ في الصفوف"
+            DEATH_MEMORY -> "البوت وقف مرتين من غير ما تطلبه — وده كان التطبيق خلص منه الذاكرة، مش خطأ في الصفوف"
             else -> "البوت وقف مرتين من غير ما تطلبه"
         }
 
