@@ -27,11 +27,20 @@ object SelfTuning {
      */
     val BOUNDS: Map<String, Bound> = mapOf(
         "tapDurationMs" to Bound(20.0, 400.0, 40.0),
-        "swipeDurationMs" to Bound(100.0, 1500.0, 100.0),
-        "maxDepth" to Bound(100.0, 10000.0, 50.0),
-        "seats" to Bound(1.0, 20.0, 1.0),
-        "matchThreshold" to Bound(0.50, 0.99, 0.02)
+        "swipeDurationMs" to Bound(100.0, 1500.0, 100.0)
     )
+    // Three keys left this map because nothing on the run path reads them, and a number the app offers to move while
+    // nothing reads it tells him the bot is tuning something it is not.
+    //
+    // matchThreshold went first: the number a step is actually matched at is its own threshold floored at
+    // MatchThreshold.STEP, and MatchThreshold records why - after a reskin a shipped picture scored 0.53 to 0.59, and
+    // at 0.50 the bot matched a different item and pressed it. A tunable that can reach 0.50 is exactly the state
+    // that floor exists to make impossible.
+    //
+    // maxDepth and seats went next: their only appearance in the run path is one log line (CaptureService.kt:971).
+    //
+    // What stays is real: tapDurationMs and swipeDurationMs are read by the tap and the swipe themselves
+    // (FishAccessibilityService.kt:767 and :677).
 
     /** The value one step from [current] toward [target], inside the key's bounds. */
     fun next(key: String, current: Double, target: Double): Double? {
