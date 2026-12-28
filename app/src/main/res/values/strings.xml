@@ -10,51 +10,20 @@
     <string name="a11y_label">BOT_303 — قراءة الشاشة والضغط</string>
     <string name="a11y_desc">بيقرأ الشاشة، وبيضغط في المكان اللي علّمته عليه. مش بياخد لمساتك، ومش بيقف على الكيبورد، ومش بيتحكم في أي حاجة تانية. وتقدر توقفه في أي وقت من الإشعار اللي بيظهر وإنت شغال.</string>
     <string name="app_name">BOT_303</string>
-    <string name="header_title">303</string>
-    <string name="app_tagline">التقاط وتحليل شاشة اللعبة</string>
-
-    <string name="start_capture">ابدأ التقاط الشاشة</string>
     <string name="stop_capture">إيقاف التقاط الشاشة</string>
-
-    <string name="section_state">الحالة</string>
     <string name="state_running">شغال</string>
     <string name="state_stopped">متوقف</string>
-    <string name="label_state">حالة الالتقاط</string>
-    <string name="label_fps">فريم/ثانية</string>
-    <string name="label_size">الحجم</string>
-    <string name="label_cost">وقت المعالجة</string>
-    <string name="label_saved">الصور المحفوظة</string>
-    <string name="label_saved_rate">صور محفوظة/ثانية</string>
     <string name="save_rate_1">1 صورة/ث</string>
     <string name="save_rate_2">2 صورة/ث</string>
     <string name="save_rate_5">5 صور/ث</string>
-    <string name="save_rate_title">سرعة حفظ الصور</string>
-    <string name="save_rate_5s">كل ٥ ثواني</string>
-    <string name="save_rate_3s">كل ٣ ثواني</string>
-    <string name="save_rate_2s">كل ثانيتين</string>
-    <string name="save_rate_1s">كل ثانية</string>
-    <string name="save_rate_2fps">٢ صورة/ث</string>
-    <string name="save_rate_note">التغيير يتطبق فورًا، ومعدل حفظ الصور منفصل عن عرض الفريمات.</string>
     <string name="save_rate_saved">تم تغيير سرعة حفظ الصور</string>
     <string name="save_rate_failed">تعذر حفظ سرعة الصور في config.json</string>
     <string name="bubble_capture_rate">فريم/ثانية: %1$s</string>
     <string name="bubble_saved_rate">صور محفوظة/ثانية: %1$s</string>
-    <string name="preview_hint">مفيش معاينة لسه</string>
-    <string name="value_none">—</string>
-
-    <string name="section_actions">الأدوات</string>
     <string name="row_gallery">الصور المسجلة</string>
-    <string name="row_record">تسجيل الصور</string>
     <string name="row_swipe">تجربة سحب</string>
     <string name="row_a11y">إعدادات Accessibility</string>
-    <string name="section_perms">الصلاحيات</string>
-    <string name="perm_a11y">خدمة Accessibility</string>
-    <string name="perm_overlay">الظهور فوق التطبيقات</string>
-    <string name="perm_notif">الإشعارات</string>
     <string name="perm_on">مفعّلة</string>
-    <string name="perm_off">مش مفعّلة</string>
-    <string name="row_bubble">الفقاعة العائمة</string>
-    <string name="row_bubble_sub">تحكم كامل من فوق اللعبة</string>
     <string name="btn_gallery_count">الصور المسجلة (%1$d)</string>
 
     <string name="gallery_title">الصور المسجلة</string>
@@ -97,7 +66,6 @@
 
     <string name="pause_capture">إيقاف مؤقت</string>
     <string name="resume_capture">استئناف</string>
-    <string name="stop_final">إغلاق الالتقاط نهائي</string>
     <string name="state_paused">موقوف مؤقتًا</string>
     <string name="msg_paused">الالتقاط موقوف مؤقتًا — هيكمّل من غير صلاحية جديدة</string>
     <string name="msg_resumed">رجّعنا الالتقاط</string>
@@ -105,16 +73,6 @@
     <string name="msg_rec_starting">ببدأ التقاط الشاشة عشان التسجيل يشتغل…</string>
     <string name="msg_frame_saved">اتحفظت صورة: %1$s</string>
     <string name="value_meters">%1$d م</string>
-
-    <string name="section_stats">الإحصائيات</string>
-    <string name="stat_metric">المقياس</string>
-    <string name="stat_last">آخر جلسة</string>
-    <string name="stat_best">أفضل نتيجة</string>
-    <string name="stat_fish">عدد الأسماك المصادة</string>
-    <string name="stat_stars">النجوم المحصلة</string>
-    <string name="stat_depth">أقصى عمق وصلت له</string>
-    <string name="stat_sessions">عدد الجلسات</string>
-    <string name="stat_note">محفوظة على التليفون — مش بتتمسح لما تقفل التطبيق</string>
 
     <string name="bubble_collapse">إغلاق القائمة</string>
     <string name="bubble_resume">استئناف</string>
@@ -128,10 +86,6 @@
     <string name="bubble_off">مقفول</string>
 
     <!-- إزالة الفقاعة من الشاشة -->
-    <string name="row_bubble_remove">إزالة الفقاعة من الشاشة</string>
-    <string name="row_tree">اللي البوت شايفه</string>
-    <string name="row_auto">التسجيل التلقائي</string>
-    <string name="row_auto_off">مقفول — شغّله لما تقرر</string>
     <string name="row_auto_on">شغال — ببدأ وأقف مع اللعبة لوحدي</string>
     <string name="bubble_remove">إزالة الفقاعة من الشاشة</string>
     <string name="bubble_removed">الفقاعة اتشالت من الشاشة</string>
@@ -154,10 +108,7 @@
     <string name="catch_table_upgrades">المستوى/العدد المرجعي</string>
     <string name="catch_table_limit">حد الصيد</string>
     <string name="catch_table_note">كل صف مبدئي، والجدول مش بيمثل مستويات أدوات الصيد المتعددة. اضغط على صف لتعديل قيمته.</string>
-
-    <string name="settings_title">إعدادات البوت</string>
     <string name="settings_auto_note">القيم دي البوت بيقيسها ويظبطها لوحده — مش محتاج تلمسها.</string>
-    <string name="settings_note">القيم اللي جنبها (مبدئي) افتراضات قابلة للتعديل، اضغط على أي سطر لتعديله. طبقة القرار بتقرأ القيم من الشاشة وقت التشغيل وترجع للافتراضي ده بس لما القراءة لسه مش متاحة، فأول ما قراءة الشاشة تشتغل هتتحدث لوحدها.</string>
     <string name="settings_save">حفظ</string>
     <string name="settings_invalid">القيمة خارج النطاق المسموح.</string>
     <string name="settings_failed">تعذر حفظ الإعداد.</string>
@@ -180,7 +131,6 @@
     <string name="setting_dialog_cancel">إلغاء</string>
 
     <!-- إحصائيات مباشرة -->
-    <string name="stat_live">الآن — مباشر</string>
 
     <!-- Home screen -->
     <string name="home_teach_hint">افتح اللعبة: الصندوق، بعدين الحدث، بعدين متابعة، وبعدين «%1$s» من %2$s</string>

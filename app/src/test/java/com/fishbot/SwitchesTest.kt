@@ -85,14 +85,15 @@ class SwitchesTest {
         assertEquals("both writes sit in the cell's own tap", 2, Regex("setAutopilot\\(").findAll(cell).count())
     }
 
-    /** «مراقبة فقط» has one control. The event page's toggle is a read-out, never a writer. */
+    /**
+     * «مراقبة فقط» has one control.
+     *
+     * This used to read EventsSection.kt as text and assert it did not write the switch. That file was
+     * the old event page and nothing constructed it: the assertion was about a page no code path
+     * reached. The file is gone, and the count below is the whole rule now - one writer, in the cell.
+     */
     @Test
     fun theMonitorOnlySwitchHasOneWriter() {
-        val events = File("src/main/java/com/fishbot/ui/EventsSection.kt").readText()
-        assertFalse(
-            "the event page must not write the monitor switch",
-            events.contains("setMonitorOnly(")
-        )
         val home = File("src/main/java/com/fishbot/ui/HomeActivity.kt").readText()
         assertEquals(
             "the cell is the only writer",
