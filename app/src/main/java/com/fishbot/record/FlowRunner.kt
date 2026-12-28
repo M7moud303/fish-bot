@@ -2882,7 +2882,13 @@ class FlowRunner(
             // Did this step run out of a budget that its own hits say was too short? Then the app is the
             // one that was wrong, not the event, and STEP_TIMEOUT would bench a row that works.
             val waited = StepClock.elapsed(nowMs, stepStartedAt)
-            val lateTimeout = budgetOf(step) > 0L && waited >= budgetOf(step) * 3 / 5
+            // Late is the app's own grown budget running out, not the flat taught number: only a step
+            // whose hits have taught the app a wait can be "still on its way". The old test was three
+            // fifths of whatever the budget was, and this branch is only reached once the budget is
+            // already spent - so it was true of every step that ever timed out, and STEP_TIMEOUT could
+            // not be said at all. He was told to wait for a step that was never coming, instead of
+            // being sent to open the event and look at it.
+            val lateTimeout = step.waitMs > 0L
             if (stepFrames < minLooksBeforeBlame || medianGapMs() > slowGapMs) {
                 log(
                     "الخطوة ${step.id} أخدت $stepFrames لقطة بس، والفريمات كل " +
