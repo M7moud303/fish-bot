@@ -1843,7 +1843,11 @@ class CaptureService : Service() {
         val entry = if (isRow) null else ModeCatalogue.entry(this, id)
         val row = if (isRow) EventRows.get(this, id) else null
         val title = row?.name ?: entry?.mode?.title ?: id
+        // A mode he starts by hand still has an inside. playEvent answers null when autoPlay is off, and autoPlay is
+        // about the app walking in on its own, not about whether the mode has steps - so a hand-started mode used to
+        // walk him to the door and stop there with «المسار بيوصلك وبس».
         val play = row?.forcedPlayEvent ?: entry?.playEvent
+            ?: if (ModeRun.handStarted) entry?.playEventWhenHandStarted else null
         if (play == null) {
             log("mode: وصلت $title — المسار بيوصلك وبس")
             ModeRun.report("وصلت $title")

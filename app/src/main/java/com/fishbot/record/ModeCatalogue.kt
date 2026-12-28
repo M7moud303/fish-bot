@@ -258,7 +258,18 @@ data class ModeEntry(
 
     /** The steps inside the mode, only when he turned playing inside on for this mode. */
     val playEvent: FlowEvent?
-        get() = if (!autoPlay) null else play.firstOrNull()?.image?.let { entry ->
+        get() = if (!autoPlay) null else playEventWhenHandStarted
+
+    /**
+     * The steps inside the mode, whatever his switch says.
+     *
+     * autoPlay decides whether the app walks into the mode on its own; it says nothing about whether there are
+     * steps inside it. A mode he starts by hand is already inside, so the steps are the ones to play - and reading
+     * [playEvent] there meant a mode with autoPlay off walked him to the door and stopped, with a line saying the
+     * path only delivers him.
+     */
+    val playEventWhenHandStarted: FlowEvent?
+        get() = play.firstOrNull()?.image?.let { entry ->
             FlowEvent(id = "play-${mode.id}", name = "جوه $called", entry = entry, steps = play)
         }
 }
