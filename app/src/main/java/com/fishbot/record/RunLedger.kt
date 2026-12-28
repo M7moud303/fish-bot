@@ -208,7 +208,13 @@ object RunLedger {
             "fps=${if (fps < 0.0) "-" else String.format(Locale.US, "%.1f", fps)}",
             "cb=${if (cb < 0.0) "-" else String.format(Locale.US, "%.1f", cb)}",
             "screen=${if (capW > 0 && capH > 0) "${capW}x$capH" else "-"}",
-            "cost=${if (costMs < 0L) "-" else costMs.toString()}"
+            "cost=${if (costMs < 0L) "-" else costMs.toString()}",
+            // blame= and the two readings beside it. They were written here once and ended up inside the comment
+            // below, which compiles and emits nothing - so the attempt lines carried neither age= nor sep=, and the
+            // test that looks for them failed on a green build.
+            "blame=${when (blame) { true -> "1"; false -> "0"; null -> "-" }}",
+            "age=${if (age < 0L) "-" else age.toString()}",
+            "sep=${if (sep < 0.0) "-" else String.format(Locale.US, "%.2f", sep)}"
         ).joinToString(" ")
     }
 
@@ -226,9 +232,6 @@ object RunLedger {
     /**
      * The first line of a run. The event name is last, because it can hold spaces.
      *
-            "blame=${when (blame) { true -> "1"; false -> "0"; null -> "-" }}",
-            "age=${if (age < 0L) "-" else age.toString()}",
-            "sep=${if (sep < 0.0) "-" else String.format(Locale.US, "%.2f", sep)}",
      * t= comes first and acct= is carried, the same shape the attempt lines use. The report's day filter
      * reads a line's first field as t= and groups by acct=, so a marker written any other way lands in
      * «lines before today» and in the unnamed account block - which is exactly what happened while these
