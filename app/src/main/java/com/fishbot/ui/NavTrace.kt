@@ -648,7 +648,19 @@ object NavTrace {
     /** The whole trace as one text file: a header that says how it was measured, then every move. */
     fun report(context: Context): String {
         val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        val dm = context.resources.displayMetrics
+        // The display's own size, not this window's: the capture reads Display.getRealMetrics, and the
+        // header used to print displayMetrics - the app's window minus the system decor - so it said a
+        // screen the app was not working on. Same read and same fallback as CaptureService.screenSize.
+        val dm = runCatching {
+            val mgr = context.getSystemService(android.hardware.display.DisplayManager::class.java)
+            val d = mgr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)
+            if (d != null) {
+                val real = android.util.DisplayMetrics()
+                @Suppress("DEPRECATION")
+                d.getRealMetrics(real)
+                if (real.widthPixels > 0 && real.heightPixels > 0) real else null
+            } else null
+        }.getOrNull() ?: context.resources.displayMetrics
         val refresh = runCatching {
             val mgr = context.getSystemService(android.hardware.display.DisplayManager::class.java)
             mgr?.getDisplay(android.view.Display.DEFAULT_DISPLAY)?.refreshRate ?: 0f
