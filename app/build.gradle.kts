@@ -12,10 +12,13 @@ plugins {
 
 // ---- signing, resolved once at configuration time ----------------------------------------------
 //
-// The machine's key wins when it is given, and otherwise the key committed at app/keystore/ is used. That key is
-// committed on purpose: losing the signing key is what cost him his data once already - a fresh key means a fresh
-// signature, and Android refuses an update signed by a key it does not know, so the only way back is an uninstall. The
-// repo is private and he is the only user, so a committed key is a far smaller risk than a key that can be lost again.
+// The key comes from the environment, never from this repository. It lives in a private repository of its own
+// (M7moud303/fish-bot-keys) because this one was public on 28 December 2026 for a few hours while the key was
+// committed in it: a key that has been readable is not a key, and that one was replaced the same day.
+//
+// `tools/fetch-key.sh` clones the key to ~/.fishbot-keys, outside the tree, and exports the four variables below.
+// app/keystore/keystore.properties is still read when a machine happens to have one, for a build box that keeps
+// the key beside the checkout, but the path is ignored by git and nothing is committed there.
 val fishbotKeyProps = Properties().apply {
     val file = rootProject.file("app/keystore/keystore.properties")
     if (file.isFile) file.inputStream().use { load(it) }
@@ -90,9 +93,9 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // The release key used to be refused if it was found in the tree. It is now committed at app/keystore/ on purpose -
-    // see the signing block above - because a lost key costs an uninstall and every row he taught. What is still
-    // refused is a key with no password beside it, which is a key that cannot sign anything.
+    // The key is never in the tree: it is fetched into ~/.fishbot-keys by tools/fetch-key.sh and passed in through
+    // FISHBOT_*. What is refused is a build that demands a signature and has no key at all, because that build
+    // would otherwise install itself with the debug key and need a second uninstall later.
     if (project.hasProperty("requireSignature") && !fishbotHasKey) {
         throw GradleException(
             "This build must be signed and no key is available: set FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD."
@@ -184,13 +187,12 @@ android {
             // installs over the one he has.
             // No silent fallback. A release build with no key used to sign itself with the debug key, which is the
             // worst outcome there is: he uninstalls once, installs a debug-signed apk, and every real build after it
-            // needs a second uninstall. The key is committed at app/keystore/ now, so this failing means the tree is
-            // broken, and it must say so.
+            // needs a second uninstall. The key is not in the tree at all now, so this failing means the build
+            // machine has not fetched it, and it must say exactly that.
             if (!fishbotHasKey) {
                 throw GradleException(
-                    "A release build needs a key and none was found. app/keystore/fishbot-release.jks must be in the " +
-                        "tree beside app/keystore/keystore.properties, or FISHBOT_KEYSTORE and its three friends " +
-                        "must be set."
+                    "A release build needs a key and none was found. Run tools/fetch-key.sh, or set " +
+                        "FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD."
                 )
             }
             signingConfig = signingConfigs.getByName("machine")
