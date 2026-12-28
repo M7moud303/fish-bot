@@ -1357,6 +1357,14 @@ class FlowRunner(
         // whether the stop counts against the event - it used to decide both, so an app-caused stop lost the one
         // thing that would have told him where to look.
         current?.let { event ->
+            // The failing step's visit is written here, before the note. failEvent does this and abort
+            // did not, and abort is the path every single-event run takes - the events list's run
+            // button, a run started by name, the last event of a queue. So the failure he watched on a
+            // row he was testing by hand left no record at all: the card read as never tried, and the
+            // adaptive bar got no evidence from the failures he actually saw. saveRecord's own
+            // visitWritten guard makes this a no-op where the visit was already written.
+            step()?.let { failing -> saveRecord(event, failing) }
+            resetVisit()
             EventStore.noteFailure(
                 context, event.id, reason, stepIndex + 1, event.steps.size,
                 lastRun = lastRun(event, reason),
