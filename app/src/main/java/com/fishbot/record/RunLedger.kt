@@ -249,8 +249,15 @@ object RunLedger {
      * throttled one.
      */
     fun batteryTemp(context: Context): String = try {
-        val manager = context.getSystemService(Context.BATTERY_SERVICE) as? android.os.BatteryManager
-        val tenths = manager?.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_TEMPERATURE)
+        // There is no BATTERY_PROPERTY_TEMPERATURE on BatteryManager - the property list is capacity, charge
+        // counter, current and energy - and the first version of this asked for it and did not compile. Temperature
+        // arrives on the ACTION_BATTERY_CHANGED broadcast as EXTRA_TEMPERATURE, in tenths of a degree; a null
+        // receiver reads the sticky intent without registering anything.
+        val sticky = context.registerReceiver(
+            null,
+            android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED)
+        )
+        val tenths = sticky?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE)
             ?: Integer.MIN_VALUE
         if (tenths == Integer.MIN_VALUE) "unknown"
         else String.format(Locale.US, "%.1f", tenths / 10.0)
