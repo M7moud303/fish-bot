@@ -2715,20 +2715,25 @@ class HomeActivity : Activity(), PageHost {
         card.addView(header)
 
         val cfg = com.fishbot.store.BotConfigLoader.load(this)
-        // «الي انا عامل عليهم مربع دول ادمجهم مع بعض»: the three timing/depth settings are one
-        // row carrying all three values, and its dialog walks through them one after another so a
-        // single tap still reaches every value.
+        // «الي انا عامل عليهم مربع دول ادمجهم مع بعض»: the two timing settings are one row carrying
+        // both values, and its dialog walks through them one after another so a single tap still
+        // reaches every value.
+        //
+        // «أقصى عمق» is gone from here: it is stored and it is settable, and nothing in a run reads it
+        // - its only appearance in the capture path is one log line. A number he can change that
+        // changes nothing is a promise the app does not keep, so the row no longer offers it. The
+        // stored key stays where it is.
+        //
+        // Each value carries its own name and unit: «500 · 300 مللي ثانية · 120 بكسل» read as one
+        // number and one unit for two settings, and neither of them said which setting it was.
         card.addView(
             action(
-                "مدة الضغط والسحب والعمق",
-                "${trimNumber(cfg.tapDurationMs.toDouble())} · " +
-                    "${trimNumber(cfg.swipeDurationMs.toDouble())} مللي ثانية · " +
-                    "${trimNumber(cfg.maxDepth.toDouble())} بكسل"
+                "مدة الضغط والسحب",
+                "ضغط ${trimNumber(cfg.tapDurationMs.toDouble())} مللي ثانية · " +
+                    "سحب ${trimNumber(cfg.swipeDurationMs.toDouble())} مللي ثانية"
             ) {
                 askNumber("مدة الضغط", "tapDurationMs", cfg.tapDurationMs.toDouble(), "مللي ثانية") {
-                    askNumber("مدة السحب", "swipeDurationMs", cfg.swipeDurationMs.toDouble(), "مللي ثانية") {
-                        askNumber("أقصى عمق", "maxDepth", cfg.maxDepth.toDouble(), "بكسل") { }
-                    }
+                    askNumber("مدة السحب", "swipeDurationMs", cfg.swipeDurationMs.toDouble(), "مللي ثانية") { }
                 }
             }
         )
