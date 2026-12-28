@@ -2,6 +2,7 @@ package com.fishbot
 
 import com.fishbot.record.AccessReads
 import com.fishbot.record.AccessReads.Page
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -54,6 +55,25 @@ class AccessReadsTest {
         // how a teach landed in the wrong account's folder, and a run does not make that safe.
         assertFalse(AccessReads.mayReadAccount(runActive = true, teachActive = true, Page.OURS_OTHER))
         assertFalse(AccessReads.mayReadAccount(runActive = true, teachActive = true, Page.OURS_DIAGNOSTIC))
+    }
+
+    @Test
+    fun theAccountIsNeverReadFromAnotherApp() {
+        // A run or a teach does not make the phone's dialogs the game's screen: the account is read to
+        // file a teach in the right folder, and another app's text is not that folder.
+        assertFalse(AccessReads.mayReadAccount(runActive = true, teachActive = true, Page.OTHER_APP))
+    }
+
+    @Test
+    fun aPackageIsPlacedOnThePageItIs() {
+        val own = "com.fishbot"
+        val game = "com.example.fishing"
+        assertEquals(Page.GAME, AccessReads.pageOf(game, own, game))
+        assertEquals(Page.OURS_OTHER, AccessReads.pageOf(own, own, game))
+        assertEquals(Page.OTHER_APP, AccessReads.pageOf("com.whatsapp", own, game))
+        // A phone with no game package yet: the first account is taught in an app nobody has named,
+        // and calling it another app's page would stop it ever being learned.
+        assertEquals(Page.GAME, AccessReads.pageOf(game, own, ""))
     }
 
     @Test

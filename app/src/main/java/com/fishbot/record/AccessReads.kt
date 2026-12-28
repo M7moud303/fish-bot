@@ -34,7 +34,27 @@ object AccessReads {
      * our pages: our settings page lists account names as ordinary text, and reading it as the game's
      * screen is how a teach landed in the wrong account's folder.
      */
-    enum class Page { GAME, OURS_DIAGNOSTIC, OURS_OTHER }
+    enum class Page { GAME, OURS_DIAGNOSTIC, OURS_OTHER, OTHER_APP }
+
+    /**
+     * Which of those pages a package is, from the package the event named.
+     *
+     * The game is whatever [AutoRecord] would call the game, so this and the capture cannot disagree
+     * about which app the bot plays. Anything that is not ours and not the game's is another app -
+     * the phone's own dialogs, his messages, a browser - and neither reading is ever about one.
+     *
+     * A phone with no game package yet (a fresh install, nothing taught, a profile that names none)
+     * calls a package that is not ours the game's page. That is the state the first account is taught
+     * in, and refusing there would stop an account ever being learned; the guess costs one reading
+     * and is still gated on a run or a teach.
+     */
+    fun pageOf(pkg: String?, ownPackage: String, gamePackage: String): Page = when {
+        pkg == null -> Page.GAME
+        pkg == ownPackage -> Page.OURS_OTHER
+        gamePackage.isBlank() -> Page.GAME
+        pkg == gamePackage -> Page.GAME
+        else -> Page.OTHER_APP
+    }
 
     /**
      * Whether the tree may be walked for the diagnostic snapshot.
@@ -53,6 +73,9 @@ object AccessReads {
      * decide which folder a teach lands in, and there is no folder to decide when nothing is being
      * taught or run. Reading it from one of our own pages is refused even then, because our page is
      * not the game's screen however many account names it shows.
+     *
+     * This is the rule [com.fishbot.capture.FishAccessibilityService] asks before it walks the tree for
+     * an account, and [pageOf] is how it names the page it is on.
      */
     fun mayReadAccount(runActive: Boolean, teachActive: Boolean, page: Page): Boolean =
         (runActive || teachActive) && page == Page.GAME

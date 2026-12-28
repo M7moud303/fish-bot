@@ -202,6 +202,9 @@ class FishAccessibilityService : AccessibilityService() {
                 if (pkg != null && pkg != this.packageName) {
                     lastForegroundPackage = pkg
                     AutoRecord.onForegroundPackage(this, pkg)
+                    // A session can learn the game's package here, and the account read must not go on
+                    // naming the old one.
+                    gamePackageRead = ""
                 }
                 snapshotTree(pkg)
             }
@@ -355,6 +358,17 @@ class FishAccessibilityService : AccessibilityService() {
         if (changed != null && changed == packageName) return
         // The no-text line is said once per run, so a new run starts with it unsaid.
         if (!EventRecorder.active) noTextSaid = false
+        // Whether an account may be read at all, asked before anything is read. AccessReads is that
+        // rule and it was written for this call; until now nothing called it, so every content change
+        // of whatever app was in front walked up to 300 nodes (throttled to 400ms, for ever, run or
+        // no run) for an answer that only decides which folder a teach lands in - and a text from
+        // another app could reach AccountResolver and become an account, or switch the active one.
+        //
+        // The refusal comes before the throttle is stamped: a refused read must not leave a timestamp
+        // that makes the first screen of the next run look already read.
+        val runActive = TapGate.runActive
+        val teachActive = EventRecorder.active
+        if (!AccessReads.mayReadAccount(runActive, teachActive, pageOf(changed))) return
         val now = SystemClock.uptimeMillis()
         if (now - lastScreenReadAt < SCREEN_READ_MS) return
         lastScreenReadAt = now
@@ -395,6 +409,27 @@ class FishAccessibilityService : AccessibilityService() {
         } finally {
             frame.recycle()
         }
+    }
+
+    /** The game's package, as AutoRecord would name it, kept until a window change may have taught another. */
+    @Volatile
+    private var gamePackageRead = ""
+
+    /**
+     * The page an event's package is, for [AccessReads].
+     *
+     * An empty answer is not cached: on a phone that has not learned its game yet, the read is a
+     * preference lookup and the answer can change the moment a session learns the package.
+     */
+    private fun pageOf(pkg: String?): AccessReads.Page =
+        AccessReads.pageOf(pkg, packageName, gamePackageReadOrNow())
+
+    private fun gamePackageReadOrNow(): String {
+        val cached = gamePackageRead
+        if (cached.isNotEmpty()) return cached
+        val read = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
+        if (read.isNotEmpty()) gamePackageRead = read
+        return read
     }
 
     /** The last screen the account crop was read from, when that screen had no text to name it. */
