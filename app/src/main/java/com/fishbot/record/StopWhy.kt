@@ -21,6 +21,19 @@ enum class StopWhy(
 ) {
     STEP_TIMEOUT("الخطوة مش ظهرت في وقتها", "افتح الحدث وشوف الخطوة دي على الشاشة", true),
     /**
+     * The picture the event is recognised by did not match, on the step that carries it.
+     *
+     * The same repair as any other step's, except that this one is the app's own boundary: it will not
+     * re-cut the entry picture by itself, and it says so. It still blames the event - if the entry
+     * picture no longer matches, the event's art did change - but the sentence names the picture he can
+     * fix rather than the step that "did not appear in time".
+     */
+    ENTRY_PICTURE(
+        "صورة البداية مش بتتطابق",
+        "هي اللي الحدث بيتعرف بيها — غيّرها بإيدك من صف الحدث، البوت مش بيغيّرها لوحده",
+        true
+    ),
+    /**
      * The step that stopped the run has no picture at all.
      *
      * A recovered or half-taught step, walked past for ever because nothing could ever match it. The

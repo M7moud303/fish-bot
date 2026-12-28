@@ -3225,7 +3225,9 @@ class FlowRunner(
                                 "دي آخر خطوة، وبيها بيعرف إن المرحلة خلصت"
                             }
                         )
-                        failEvent(StopWhy.STEP_TIMEOUT)
+                        // The first step's picture is the one the event is recognised by, and the
+                        // one repair the app will never make itself - so it is named.
+                        failEvent(if (stepIndex == 0) StopWhy.ENTRY_PICTURE else StopWhy.STEP_TIMEOUT)
                         return
                     }
                     if (skippedSteps >= MAX_SKIPS_PER_EVENT) {
