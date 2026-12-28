@@ -691,7 +691,30 @@ class CaptureService : Service() {
         }
     }
 
+    /** Whether the ledger has already been asked whether the last run was cut off. Once per service. */
+    @Volatile
+    private var cutRunChecked = false
+
+    /**
+     * Says that the last run never ended, once, at the first start after it.
+     *
+     * A begin with no end is a process the system killed: a low-memory kill, an OEM cleaner, a force-stop, a
+     * reboot, accessibility taken away. Nothing throws in any of those, so without this the last thing the record
+     * says about that run is that it began - and the page reads the run before it as the last one.
+     */
+    private fun noteACutRun() {
+        if (cutRunChecked) return
+        cutRunChecked = true
+        val cut = try {
+            RunLedger.closeCutRun(this, System.currentTimeMillis())
+        } catch (e: Throwable) {
+            null
+        } ?: return
+        log("التشغيل اللي قبله اتقطع من غير سطر نهاية (${cut.event}) — كتبت إنه اتقطع")
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        noteACutRun()
         // The stop action is answered before anything else, and it is answered unconditionally.
         // It used to sit below the safety check and below SafetyGuard.onServiceStart, so a stop
         // arriving on a service that was already running counted as an abnormal restart and could

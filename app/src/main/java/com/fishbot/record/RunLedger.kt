@@ -533,6 +533,28 @@ object RunLedger {
         return null
     }
 
+    /**
+     * Closes the newest run that began and never ended, and answers what it was.
+     *
+     * A begin with no end after it is the system having killed the process - a low-memory kill, an OEM cleaner, a
+     * force-stop, a reboot, accessibility taken away - none of which throw anything, so nothing else in the app
+     * ever learns it happened. The marker pair was written for exactly this and nothing read it, which left the
+     * page showing the last run's «تمام» for a run that died at step two.
+     *
+     * Only a recent one is closed. A ledger kept for days holds runs from builds before the end marker existed,
+     * and closing one of those tonight would write a lie about a night it did not happen in.
+     */
+    fun closeCutRun(context: Context, now: Long, maxAgeMs: Long = CUT_RUN_MAX_AGE_MS): RunStart? {
+        val open = unfinished(context) ?: return null
+        val age = now - open.at
+        if (age < 0L || age > maxAgeMs) return null
+        end(context, now, StopWhy.RUN_CUT_OFF.line())
+        return open
+    }
+
+    /** How old an unfinished run may be and still be this build's: a day, so yesterday's is left alone. */
+    private const val CUT_RUN_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+
     /** One field of a ledger line. The value runs to the next `key=` or the end of the line. */
     private fun field(line: String, key: String): String? {
         val start = line.indexOf(" $key=")
