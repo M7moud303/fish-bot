@@ -3408,6 +3408,16 @@ class FlowRunner(
                                 "دي آخر خطوة، وبيها بيعرف إن المرحلة خلصت"
                             }
                         )
+                        // Out of season, not broken. The entry picture is nowhere, the probe found no
+                        // placement at all, and the census found other events of his on this screen:
+                        // the panel is open and this event is not offered today. Blaming it would
+                        // streak and bench a good row that cannot earn the success that clears it.
+                        // A near placement below the threshold still blames - that is the art moving.
+                        if (stepIndex == 0 && found.hits > 0 && near == null && !probeFailed) {
+                            log("${event.name}: مش على الشاشة النهارده — البوت مش هيعمل حاجة")
+                            failEvent(StopWhy.OUT_OF_SEASON)
+                            return
+                        }
                         // The first step's picture is the one the event is recognised by, and the
                         // one repair the app will never make itself - so it is named.
                         failEvent(if (stepIndex == 0) StopWhy.ENTRY_PICTURE else StopWhy.STEP_TIMEOUT)

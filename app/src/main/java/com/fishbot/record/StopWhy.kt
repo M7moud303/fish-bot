@@ -21,6 +21,22 @@ enum class StopWhy(
 ) {
     STEP_TIMEOUT("الخطوة مش ظهرت في وقتها", "افتح الحدث وشوف الخطوة دي على الشاشة", true),
     /**
+     * The event's own entry picture is nowhere on a screen that holds his other events.
+     *
+     * The game rotates events out and brings them back, so an event that is simply not offered today
+     * looks exactly like an event whose picture aged - and it used to be blamed: one run against an
+     * out-of-season event streaked a good row and put it under review, and six benched it, with no way
+     * back but his hand, because a benched row cannot earn the success that clears the streak.
+     *
+     * Nothing to do about it, and it clears itself: the row is untouched, the step pointer is written,
+     * and the next run that finds the event again plays it.
+     */
+    OUT_OF_SEASON(
+        "الحدث مش على الشاشة النهارده",
+        "مش محتاج تعمل حاجة — هيرجع لوحده لما يظهر",
+        false
+    ),
+    /**
      * The picture the event is recognised by did not match, on the step that carries it.
      *
      * The same repair as any other step's, except that this one is the app's own boundary: it will not
