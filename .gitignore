@@ -26,3 +26,8 @@ captures/
 # The Android debug key is not a secret - every Android Studio install makes one with the published
 # password "android" - and CI needs it. The release key stays out.
 !debug.keystore.b64
+
+# The release key is committed on purpose: losing it costs an uninstall and every row he taught. The two patterns
+# above ignore every keystore by default; this is the one exception, and it is the only one.
+!app/keystore/fishbot-release.jks
+!app/keystore/keystore.properties

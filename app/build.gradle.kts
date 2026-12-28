@@ -182,8 +182,18 @@ android {
             // of this app are his, the phone will refuse an update signed by a key it does not know, and a release
             // build is otherwise unreachable from CI. It costs the security of the key and buys a build that
             // installs over the one he has.
-            signingConfig = if (fishbotHasKey) signingConfigs.getByName("machine")
-            else signingConfigs.getByName("debug")
+            // No silent fallback. A release build with no key used to sign itself with the debug key, which is the
+            // worst outcome there is: he uninstalls once, installs a debug-signed apk, and every real build after it
+            // needs a second uninstall. The key is committed at app/keystore/ now, so this failing means the tree is
+            // broken, and it must say so.
+            if (!fishbotHasKey) {
+                throw GradleException(
+                    "A release build needs a key and none was found. app/keystore/fishbot-release.jks must be in the " +
+                        "tree beside app/keystore/keystore.properties, or FISHBOT_KEYSTORE and its three friends " +
+                        "must be set."
+                )
+            }
+            signingConfig = signingConfigs.getByName("machine")
             // R8, on. This is the whole point of the release type: a debug build carries debuggable=true and does
             // no shrinking, tree shaking or resource shrinking, and the phone pays for all of it on every frame.
             isMinifyEnabled = true
