@@ -22,6 +22,43 @@ Everything needed is in this repository. Nothing depends on the machine it was d
 
 The Gradle wrapper is committed (`gradlew`, `gradle/wrapper/`), so no Gradle install is needed.
 
+## Signing a build you will install
+
+The signing key is **not** in this repository and never will be again. It lives in a private repository
+of its own, `M7moud303/fish-bot-keys`, which holds `fishbot-release.jks` and a `keystore.properties`
+beside it.
+
+Why: the key was committed here on 28 December 2026 and this repository was public for part of that
+afternoon, so it was readable by anyone. It was removed from the tree and replaced the same day. A key
+that has been read is not a key.
+
+To build with it:
+
+```
+tools/fetch-key.sh                                # clones the key to ~/.fishbot-keys and prints the exports
+eval "$(tools/fetch-key.sh)" && ./gradlew assembleDebug
+```
+
+or, in one step:
+
+```
+tools/fetch-key.sh -- ./gradlew assembleDebug
+```
+
+The script needs a token that can read that private repository: `FISHBOT_KEYS_TOKEN`, or the token file
+this machine already keeps under `~/.vault/github-token-fish-bot-push-*/password`. It clones to
+`~/.fishbot-keys`, outside this tree, and exports `FISHBOT_KEYSTORE`, `FISHBOT_STORE_PASSWORD`,
+`FISHBOT_KEY_ALIAS` and `FISHBOT_KEY_PASSWORD`.
+
+What a builder must have before a signed build will succeed: a token for the key repository, and nothing
+else. Without the four variables a build still runs, but it is signed with the debug key - which installs
+only over a debug-signed app, and needs an uninstall to replace a real one. A release build with no key
+fails outright rather than falling back: `assembleRelease` with no `FISHBOT_*` stops with a message
+saying so.
+
+CI has no key, so its APK is debug-signed. Anything handed to the phone is signed on a machine that has
+fetched the key.
+
 ## Modules
 - `app` — the application: capture, bubble, page, recorder, flow engine.
 - `ui-kit` — the glass design system (`dev.glasskit`): palette, drawables, styles, `GlassSwitch`.
