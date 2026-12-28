@@ -154,7 +154,6 @@
     <string name="home_state_running">الالتقاط شغال</string>
     <string name="home_state_stopped">الالتقاط واقف</string>
     <string name="home_section_events">الأحداث (%1$d)</string>
-    <string name="home_run_autopilot">شغّل الأوتوبايلوت</string>
     <string name="home_action_teach">سجّل حدث جديد</string>
     <string name="home_action_teach_hint">مفيش أحداث لسه — علّم أول حدث، وكل حدث بتعلّمه بيتضاف للقائمة ويتلعب لوحده</string>
     <string name="home_action_teach_one">الأحداث دي محتاجة مسار — علّم واحد منهم</string>
