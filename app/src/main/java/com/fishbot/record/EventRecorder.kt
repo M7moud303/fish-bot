@@ -914,7 +914,7 @@ object EventRecorder {
                     .put("fh", step.frameH)
                     .put("proof", step.proofScore)
                     .put("mask", if (crop != null && step.mask != null) maskFile.absolutePath else "")
-                    .put("timeoutMs", 15000)
+                    .put("timeoutMs", com.fishbot.store.EventRows.timeoutFor(step.waitedMs))
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
             )
         }

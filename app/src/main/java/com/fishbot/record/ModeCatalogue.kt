@@ -532,7 +532,7 @@ object ModeCatalogue {
                     .put("action", if (i == steps.size - 1) "finished" else "tap")
                     .put("repeat", step.taps > 1)
                     .put("waitedMs", step.waitedMs)
-                    .put("timeoutMs", (step.waitedMs.toLong() + 8_000L).coerceIn(8_000L, 60_000L))
+                    .put("timeoutMs", com.fishbot.store.EventRows.timeoutFor(step.waitedMs))
                     .put("screen", step.screen)
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
                     .put("stable", step.stable.toDouble())

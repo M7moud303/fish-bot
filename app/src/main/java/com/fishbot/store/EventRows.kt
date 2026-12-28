@@ -776,7 +776,15 @@ object EventRows {
         overrideMs.takeIf { it in MIN_TIMEOUT_MS..MAX_TIMEOUT_MS }
             ?: taughtMs.coerceIn(1000L, 120_000L)
 
-    private fun timeoutFor(waitedMs: Int): Long =
+    /**
+     * How long a step gets to appear, from how long he took before pressing it.
+     *
+     * Public because three writers ask this question and two of them used to answer it themselves: the review save
+     * wrote a flat 15000 for every step, so a stage intro that takes 18 seconds stopped at 15 with «الخطوة مش ظهرت في
+     * وقتها» and went to REVIEW, while the same teach through the row path got 26 seconds and played. One function,
+     * one answer.
+     */
+    fun timeoutFor(waitedMs: Int): Long =
         (waitedMs.toLong() + 8_000L).coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS)
 
     /**
