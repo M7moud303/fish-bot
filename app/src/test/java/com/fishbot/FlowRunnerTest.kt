@@ -189,6 +189,70 @@ class FlowRunnerTest {
     }
 
     @Test
+    fun aLeadingPicturelessStepIsWalkedPastAndTheRowRuns() {
+        // The recorder keeps a press that came before the first frame with no picture on purpose, and
+        // forcedPathEvent takes the entry as the step that carries the picture. That press was never
+        // matchable and never pressed, so walking past it skips nothing - refusing it stopped every
+        // row whose path begins with one.
+        val list = listOf(
+            FlowStep(
+                id = "step-0", image = "", action = StepAction.TAP,
+                timeoutMs = 1000L, fallback = StepFallback.STOP
+            ),
+            FlowStep(
+                id = "step-1", image = "/tmp/template.png", action = StepAction.TAP,
+                timeoutMs = 1000L, fallback = StepFallback.STOP
+            )
+        )
+        val e = FlowEvent(id = "path-raid", name = "مسار", entry = "/tmp/template.png", steps = list)
+        val taps = ArrayList<Pair<Float, Float>>()
+        val finished = ArrayList<String>()
+        val run = runner(e, found = true, taps = taps, finished = finished)
+
+        var now = 1_000_000L
+        repeat(20) {
+            now += 1_000
+            run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
+        }
+
+        assertTrue("the run ended", finished.isNotEmpty())
+        assertFalse("and a leading picture-less step is not a failure", run.isAborted)
+    }
+
+    @Test
+    fun aPicturelessStepAfterAPicturedOneStopsTheRun() {
+        // In the middle it is a skip the run did not make: the step it replaces had a picture, so the
+        // path is broken there and claiming progress would be a claim nobody verified.
+        val list = listOf(
+            FlowStep(
+                id = "step-0", image = "/tmp/template.png", action = StepAction.TAP,
+                timeoutMs = 1000L, fallback = StepFallback.STOP
+            ),
+            FlowStep(
+                id = "step-1", image = "", action = StepAction.TAP,
+                timeoutMs = 1000L, fallback = StepFallback.STOP
+            ),
+            FlowStep(
+                id = "step-2", image = "/tmp/template.png", action = StepAction.TAP,
+                timeoutMs = 1000L, fallback = StepFallback.STOP
+            )
+        )
+        val e = FlowEvent(id = "path-raid", name = "مسار", entry = "/tmp/template.png", steps = list)
+        val taps = ArrayList<Pair<Float, Float>>()
+        val finished = ArrayList<String>()
+        val run = runner(e, found = true, taps = taps, finished = finished)
+
+        var now = 1_000_000L
+        repeat(20) {
+            now += 1_000
+            run.onFrame(screen, now, { x, y -> taps.add(x to y); true }, {})
+        }
+
+        assertTrue("the run stopped instead of skipping a step it had a picture for", run.isAborted)
+        assertEquals(StopWhy.STEP_NO_PICTURE.line(), TapGate.stopReason)
+    }
+
+    @Test
     fun thePopupBudgetIsThisRunsNotTheProcesses() {
         // Twenty dismissals in the life of the app used to exhaust the budget for every later run:
         // a popup then could not be closed, no step matched, and the row was blamed for it.

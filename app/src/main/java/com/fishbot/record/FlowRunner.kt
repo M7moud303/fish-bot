@@ -2440,12 +2440,19 @@ class FlowRunner(
             // either - so a row recovered without pictures finished as a clean run with steps nobody
             // ever looked at, and a picture-less first step let the run press inside a screen nothing
             // had recognised. Same guards, same word, same count as the ladder.
-            if (stepIndex == 0 || stepIndex + 1 >= event.steps.size) {
+            // A leading picture-less step is not a skip: the recorder keeps a press that came before
+            // the first frame with no picture on purpose, forcedPathEvent takes the entry as the step
+            // that carries the picture, and that press was never matchable and never pressed - the
+            // event is already recognised by the entry picture before it runs. Walking past it skips
+            // nothing. Everywhere else it is a skip the run did not make: in the middle the run would
+            // claim progress it did not get, and at the end completion it never verified.
+            val leading = event.steps.take(stepIndex).all { it.image.isNullOrBlank() }
+            if (!leading || stepIndex + 1 >= event.steps.size) {
                 log(
-                    "${step.id}: مش بعديها — " + if (stepIndex == 0) {
-                        "دي أول خطوة، ومنها بيتعرف الحدث، وملهاش صورة"
-                    } else {
+                    "${step.id}: مش بعديها — " + if (leading) {
                         "دي آخر خطوة، وبيها بيعرف إن المرحلة خلصت، وملهاش صورة"
+                    } else {
+                        "الخطوة اللي قبلها ليها صورة، ودي ملهاش — يبقى دي مش خطوة قبل الصور"
                     }
                 )
                 failEvent(StopWhy.STEP_NO_PICTURE)
