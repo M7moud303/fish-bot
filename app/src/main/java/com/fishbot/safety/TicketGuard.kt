@@ -76,11 +76,29 @@ object TicketGuard {
          * yourself". Every entry was written without one, so every refusal said the ticket thing.
          */
         kind: String = TapGate.TICKET
-    ): Boolean {
+    ): Boolean = addOrRekind(context, name, picture, kind) != Add.FAILED
+
+    /** What [addOrRekind] did, so the page can say which of the two happened. */
+    enum class Add { ADDED, REKINDED, FAILED }
+
+    /**
+     * Marks a picture, or changes what an already-marked one is.
+     *
+     * The entry's id is the picture's own print, so one step image is always one entry. Pressing
+     * «علّمها زرار شراء» on a picture already marked as a ticket therefore found the entry present,
+     * changed nothing and returned true - the card said it took, and the next refusal still used the
+     * old sentence. Changing what a picture is now rewrites its kind, and says so.
+     */
+    fun addOrRekind(
+        context: Context,
+        name: String,
+        picture: File,
+        kind: String = TapGate.TICKET
+    ): Add {
         try {
-            if (!picture.isFile) return false
-            val print = StepLibrary.print(picture.absolutePath) ?: return false
-            if (print.hash == 0L) return false
+            if (!picture.isFile) return Add.FAILED
+            val print = StepLibrary.print(picture.absolutePath) ?: return Add.FAILED
+            if (print.hash == 0L) return Add.FAILED
             val id = "ticket-" + java.lang.Long.toHexString(print.hash)
             val target = File(imagesDir(context), "$id.png")
             if (!target.isFile) picture.copyTo(target, overwrite = false)
@@ -89,21 +107,31 @@ object TicketGuard {
             // losing whatever it held. A broken guard needs a person, not a quiet overwrite.
             if (read.store == TicketRule.Store.UNREADABLE) {
                 SafetyLog.write(context, "ticket guard add refused: the guard's file will not parse")
-                return false
+                return Add.FAILED
             }
             val entries = read.paths.toMutableList()
-            if (entries.none { it == target.absolutePath }) {
-                entries.add(target.absolutePath)
-                val kinds = read.kinds.toMutableMap()
-                kinds[target.absolutePath] = kind
-                write(context, entries, name, kinds)
+            val kinds = read.kinds.toMutableMap()
+            val done = when {
+                entries.none { it == target.absolutePath } -> {
+                    entries.add(target.absolutePath)
+                    kinds[target.absolutePath] = kind
+                    write(context, entries, name, kinds)
+                    Add.ADDED
+                }
+                kinds[target.absolutePath] != kind -> {
+                    kinds[target.absolutePath] = kind
+                    write(context, entries, name, kinds)
+                    Add.REKINDED
+                }
+                // Already held as this: nothing changed, and nothing is wrong.
+                else -> Add.ADDED
             }
             cache.remove(key(context))
             bitmapsCache.remove(key(context))
-            return true
+            return done
         } catch (e: Exception) {
             SafetyLog.write(context, "ticket guard add failed: ${e.message}")
-            return false
+            return Add.FAILED
         }
     }
 
@@ -239,6 +267,11 @@ object TicketGuard {
         // Cleared first: every early return below is a refusal, and a refusal must never be
         // described with the previous press's reason.
         refusal = ""
+        // And the same for the picture: this was written only on a match and never cleared, so a
+        // refusal with no picture under the press - an unreadable screen, a missing file - inherited
+        // the kind of the last picture that ever matched, possibly from an earlier run, and told him
+        // to close a button that was not on the screen. Empty means "there was no picture".
+        lastMatchedPath = ""
         if (screen == null || screen.width < 16 || screen.height < 16) return TicketRule.Look.NOT_SEEN
         // A recycled capture still reports its width and height and throws on every read of its
         // pixels. Asking whether it can be read at all is the difference between "the button is not

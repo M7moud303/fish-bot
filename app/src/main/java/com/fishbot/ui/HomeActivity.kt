@@ -3187,12 +3187,18 @@ class HomeActivity : Activity(), PageHost {
                 setPadding(dp(12), dp(10), dp(12), dp(10))
                 isClickable = true
                 setOnClickListener {
-                    val added = com.fishbot.safety.TicketGuard.add(
+                    val added = com.fishbot.safety.TicketGuard.addOrRekind(
                         this@HomeActivity, "${row.name} · ${image.substringAfterLast('/')}", java.io.File(image), kind
                     )
                     Say.show(
                         this@HomeActivity,
-                        if (added) "اتضافت — الزرار ده ممنوع" else "مش قدرت أضيفها — الصورة مش موجودة"
+                        when (added) {
+                            com.fishbot.safety.TicketGuard.Add.ADDED -> "اتضافت — الزرار ده ممنوع"
+                            // The picture was already held as something else: say that it changed,
+                            // not that it was added, or he never learns the sentence moved.
+                            com.fishbot.safety.TicketGuard.Add.REKINDED -> "اتغيرت لزرار شراء"
+                            com.fishbot.safety.TicketGuard.Add.FAILED -> "مش قدرت أضيفها — الصورة مش موجودة"
+                        }
                     )
                     refreshLogPageIfOpen()
                 }
