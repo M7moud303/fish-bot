@@ -1642,6 +1642,28 @@ object EventRows {
             temp.delete()
             return false
         }
+        // The picture goes into place BEFORE the row names it. The other order wrote the row first
+        // and renamed after, so a rename that failed left the row naming a file that was not there -
+        // and since a step with no picture stops the run with STEP_NO_PICTURE and blames the event,
+        // a repair he made left the row worse than it was.
+        //
+        // The old picture is kept aside for the length of the write: the two share a path, so a row
+        // write that fails has to put the old one back rather than leave the new picture under a
+        // step whose numbers describe the old one.
+        val backup = File(target.absolutePath + ".prev")
+        val hadOld = target.isFile
+        if (hadOld) {
+            runCatching { target.copyTo(backup, overwrite = true) }
+            if (!backup.isFile) {
+                temp.delete()
+                return false
+            }
+        }
+        if (!temp.renameTo(target)) {
+            backup.delete()
+            temp.delete()
+            return false
+        }
         val changed = change(context, rowId, accountId, create = false) { doc ->
             val array = doc.optJSONArray(kind) ?: return@change
             val o = array.optJSONObject(index) ?: return@change
@@ -1666,17 +1688,17 @@ object EventRows {
             doc.put("updatedAt", System.currentTimeMillis())
         }
         if (!changed) {
-            temp.delete()
+            // The row was not written, so it still names the step it had: the picture at that path
+            // has to be the one that step was measured on.
+            if (hadOld && backup.isFile) {
+                runCatching { backup.copyTo(target, overwrite = true) }
+            } else {
+                target.delete()
+            }
+            backup.delete()
             return false
         }
-        val moved = temp.renameTo(target)
-        if (!moved) {
-            // The row now names a picture that is not there. Put the old one back by dropping the
-            // change is not possible from here, so the honest thing is to say it failed and leave
-            // the candidate where it was rather than report a step that cannot find its picture.
-            temp.delete()
-            return false
-        }
+        backup.delete()
         return true
     }
 
