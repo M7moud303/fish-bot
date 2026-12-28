@@ -68,6 +68,17 @@ object TemplateMatcher {
      * written where nothing could test it. It is here, beside the width it is a fraction of, so the
      * teaching side and the reader cannot drift apart by a pixel.
      */
+    /**
+     * One search cell, in capture pixels.
+     *
+     * A picture is scored on a grid [WORK_WIDTH] cells wide whatever the capture's size, so a cell is
+     * captureWidth/180. A taught crop has to be a whole number of these: its length in cells is
+     * otherwise fractional, the matcher truncates it and stretches the template to fit, and a three
+     * per cent stretch on a sixteen-cell template costs about a third of the correlation - an exact
+     * crop of a frame scored 0.677 against this app's own 0.86 threshold.
+     */
+    fun cellPx(captureWidth: Int): Float = captureWidth.toFloat() / WORK_WIDTH
+
     fun minPicturePx(captureWidth: Int): Int {
         if (captureWidth <= 0) return 0
         return (MIN_PICTURE_AT_WORK * captureWidth + WORK_WIDTH - 1) / WORK_WIDTH

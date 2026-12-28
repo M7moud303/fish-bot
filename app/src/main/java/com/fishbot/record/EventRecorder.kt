@@ -797,11 +797,21 @@ object EventRecorder {
     fun cropBox(frameW: Int, frameH: Int, cx: Float, cy: Float, scale: Float): IntArray? {
         if (frameW < 16 || frameH < 16) return null
         val s = if (scale > 0f) scale else 1f
-        val half = (CROP_PX / 2f / s).toInt().coerceAtLeast(24)
-        val left = (cx - half).toInt().coerceIn(0, (frameW - 1).coerceAtLeast(0))
-        val top = (cy - half).toInt().coerceIn(0, (frameH - 1).coerceAtLeast(0))
-        val width = (half * 2).coerceAtMost(frameW - left)
-        val height = (half * 2).coerceAtMost(frameH - top)
+        // A whole number of the matcher's cells, then the pixels derived from it: a fractional
+        // length is truncated and the template stretched to fit, and the stretch is what made an
+        // exact crop of a frame score under the threshold. 220 screen px is 110 capture px, which is
+        // 16.5 cells at 180 across; the crop is 17 cells, 114 capture px, and he cannot see the
+        // difference.
+        val cell = com.fishbot.record.TemplateMatcher.cellPx(frameW)
+        val cells = Math.round((CROP_PX / s) / cell).coerceAtLeast(2)
+        // The length of that many cells, rounded up. The matcher truncates its own count
+        // ((template.width * gridScale).toInt()), so a length that rounded down would land one cell
+        // short and stretch by a whole cell instead of by the fraction of one the rounding cost.
+        val len = Math.ceil((cells * cell).toDouble()).toInt().coerceAtLeast(MIN_ANCHOR_PX * 2)
+        val left = (cx - len / 2f).toInt().coerceIn(0, (frameW - 1).coerceAtLeast(0))
+        val top = (cy - len / 2f).toInt().coerceIn(0, (frameH - 1).coerceAtLeast(0))
+        val width = len.coerceAtMost(frameW - left)
+        val height = len.coerceAtMost(frameH - top)
         if (width < 16 || height < 16) return null
         return intArrayOf(left, top, width, height)
     }

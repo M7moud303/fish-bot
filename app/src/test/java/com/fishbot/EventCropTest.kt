@@ -23,11 +23,12 @@ class EventCropTest {
         val box = EventRecorder.cropBox(frameW = 640, frameH = 288, cx = 320f, cy = 144f, scale = 1f)
         assertNotNull(box)
         val b = box!!
-        // A 220 pixel window on the screen, in a frame that is the screen at this scale.
-        assertEquals(220, b[2])
-        assertEquals(220, b[3])
-        assertEquals(320 - 110, b[0])
-        assertEquals(144 - 110, b[1])
+        // A 220 pixel window on the screen, in a frame that is the screen at this scale: 62 cells
+        // of this frame's 3.556 pixels, which is 221 pixels - the nearest whole number of cells.
+        assertEquals(221, b[2])
+        assertEquals(221, b[3])
+        assertEquals(209, b[0])
+        assertEquals(33, b[1])
     }
 
     @Test
@@ -38,10 +39,10 @@ class EventCropTest {
         val box = EventRecorder.cropBox(frameW = 640, frameH = 288, cx = 635f, cy = 280f, scale = 1f)!!
         assertTrue("left ${box[0]} + width ${box[2]} must fit 640", box[0] + box[2] <= 640)
         assertTrue("top ${box[1]} + height ${box[3]} must fit 288", box[1] + box[3] <= 288)
-        assertEquals(525, box[0])
-        assertEquals(115, box[2])
-        assertEquals(170, box[1])
-        assertEquals(118, box[3])
+        assertEquals(524, box[0])
+        assertEquals(116, box[2])
+        assertEquals(169, box[1])
+        assertEquals(119, box[3])
     }
 
     @Test
@@ -49,9 +50,9 @@ class EventCropTest {
         // The recorder keeps frames at a third of the screen, so a 220 pixel window is a third of
         // that in the frame. This is the whole reason the scale is a parameter.
         val box = EventRecorder.cropBox(frameW = 640, frameH = 288, cx = 320f, cy = 144f, scale = 3f)!!
-        assertEquals(72, box[2])
-        assertEquals(72, box[3])
-        assertEquals(320 - 36, box[0])
+        assertEquals(75, box[2])
+        assertEquals(75, box[3])
+        assertEquals(282, box[0])
     }
 
     @Test
@@ -64,8 +65,8 @@ class EventCropTest {
         )!!
         val same = EventRecorder.cropBox(frameW = 360, frameH = 640, cx = 300f, cy = 200f, scale = 3f)!!
         assertArrayEquals(same, box)
-        assertEquals(72, box[2])
-        assertEquals(300 - 36, box[0])
+        assertEquals(74, box[2])
+        assertEquals(263, box[0])
         assertTrue("a screen tap at x=900 cut a ${box[2]} pixel window", box[2] >= 60)
     }
 
@@ -87,6 +88,6 @@ class EventCropTest {
     fun aZeroScaleIsTreatedAsOneRatherThanDividingByZero() {
         val box = EventRecorder.cropBox(frameW = 640, frameH = 288, cx = 320f, cy = 144f, scale = 0f)
         assertNotNull(box)
-        assertEquals(220, box!![2])
+        assertEquals(221, box!![2])
     }
 }
