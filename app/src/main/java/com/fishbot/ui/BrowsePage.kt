@@ -1111,7 +1111,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         IosTypography.apply(name, Style.BODY)
         card.addView(name)
         val state = TextView(context)
+        // The bench first. A benched row is taught and switched on, so it used to read the most confident line on
+        // the page - «مسار متعلم (9 خطوات) • جوه الحدث شغال» - about the one row the runner refuses to start.
         state.text = when {
+            row.benched -> "موقوف — علّمه من جديد قبل ما تشغّله"
             !row.pathTaught -> "مفيش مسار لسه"
             row.playTaught && row.autoPlay ->
                 "مسار متعلم (${Steps.of(row.path.size)}) • جوه الحدث شغال"
@@ -1120,8 +1123,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
         state.setTextColor(
             context.getColor(
-                if (row.pathTaught) dev.glasskit.R.color.accent_light
-                else dev.glasskit.R.color.secondary
+                when {
+                    row.benched -> dev.glasskit.R.color.amber
+                    row.pathTaught -> dev.glasskit.R.color.accent_light
+                    else -> dev.glasskit.R.color.secondary
+                }
             )
         )
         IosTypography.apply(state, Style.CAPTION)
