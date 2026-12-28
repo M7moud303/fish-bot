@@ -316,7 +316,7 @@ class EventDetailPage(
         // only when that run finished clean: a row that never ran drew a full bar before this, and a
         // run that stopped on step five drew the same bar as one that ran through - both read to him
         // as "it worked", which is the one thing this card must never say wrongly.
-        if (!ran) return card
+        if (row.lastRunAt <= 0L) return card
         // A run that skipped a step is not a clean run, on the runner's own count: the bar is the one
         // thing on this card that must never read as "it worked" when a step was walked past.
         val clean = row.stopNote.isBlank() && !row.benched && row.lastRunSkipped == 0
