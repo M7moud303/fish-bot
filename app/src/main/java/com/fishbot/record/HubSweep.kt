@@ -47,8 +47,17 @@ object HubSweep {
     const val PITCH = 66
     const val PITCH_SLACK = 6
 
-    /** A diamond has to stand this far above the strip's own mean to be one. */
-    private const val DIAMOND_LIFT = 12
+    /** The profile's own rows, and what makes a separator: pale, warm, flat, and below its pale neighbours. */
+    private const val COL_PROFILE_TOP = 60
+    private const val COL_PROFILE_BOTTOM = 540
+    private const val PROFILE_WIDTH = COL_RIGHT - COL_LEFT
+    private const val WARM_MIN = 0.90
+    private const val SPREAD_MAX = 20
+    private const val DIP_MAX = -8.0
+    private const val PALE_MEAN = 180.0
+
+    /** The shortest gap the last row may have: it is the clipped one, and 57 and 56 px on his two frames. */
+    private const val CLIP_SHORT_GAP = 50
 
     /** The thresholds this pass judges with: the app's own, not new ones. */
     const val STEP = MatchThreshold.STEP
@@ -143,83 +152,91 @@ object HubSweep {
         return false
     }
 
-    /** The mean luma of every capture row in a strip, so a peak in it can be found without a Bitmap in hand. */
-    fun stripLuma(frame: Bitmap, left: Int, right: Int, top: Int, bottom: Int): IntArray {
+    /**
+     * The y of every separator in the column, in capture pixels.
+     *
+     * Read from the column's own row profile, not from a strip down its middle: that strip runs exactly where the
+     * row text is centred, so glyphs peak in luma as hard as the separator diamond does. Measured on his two hub
+     * frames, the strip found 31 and 32 peaks 2 to 14 px apart and the pitch filter refused the whole list.
+     *
+     * A separator is a pale warm band with almost no variation across it, sitting below the pale rows around it:
+     * warm >= [WARM_MIN] and spread <= [SPREAD_MAX] and dip <= [DIP_MAX]. Each term alone fails - glyph rows reach
+     * warm 0.79 and uniform dark rows reach warm 0.99 - which is why it is a conjunction.
+     *
+     * Known limit: these numbers were measured on his screenshots, not on live capture frames. If the live hub draws
+     * the separator with different contrast, [DIP_MAX] is the number that moves, and it has the thinnest margin in the
+     * whole rule (-8.4 against -8).
+     */
+    fun separators(frame: Bitmap): List<Int> {
+        val rows = profile(frame)
+        val pale = rows.map { it.mean > PALE_MEAN }
+        val out = ArrayList<Int>()
+        var run: Int? = null
+        for (i in rows.indices) {
+            val r = rows[i]
+            val dip = dipOf(rows, pale, i)
+            val separator = r.warm >= WARM_MIN && r.spread <= SPREAD_MAX && dip <= DIP_MAX
+            if (separator) {
+                if (run == null) run = i
+            } else if (run != null) {
+                out.add(run + (i - 1 - run) / 2)
+                run = null
+            }
+        }
+        if (run != null) out.add(run + (rows.size - 1 - run) / 2)
+        return out
+    }
+
+    /** One capture row of the column's profile. */
+    private class RowProfile(val warm: Double, val spread: Int, val mean: Double)
+
+    private fun profile(frame: Bitmap): List<RowProfile> {
         val sx = frame.width.toFloat() / CAPTURE_WIDTH
         val sy = frame.height.toFloat() / CAPTURE_HEIGHT
-        val out = IntArray((bottom - top).coerceAtLeast(0))
-        for (y in top until bottom) {
+        val out = ArrayList<RowProfile>(COL_PROFILE_BOTTOM - COL_PROFILE_TOP)
+        for (y in COL_PROFILE_TOP until COL_PROFILE_BOTTOM) {
             val py = (y * sy).toInt().coerceIn(0, frame.height - 1)
-            var sum = 0L
+            var warm = 0
             var n = 0
-            var x = left
-            while (x < right) {
+            val lum = ArrayList<Int>(PROFILE_WIDTH / 2)
+            var x = COL_LEFT + 10
+            while (x < COL_RIGHT - 10) {
                 val px = (x * sx).toInt().coerceIn(0, frame.width - 1)
-                sum += luma(frame.getPixel(px, py))
+                val c = frame.getPixel(px, py)
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val b = c and 0xFF
+                if (r > 195 && g > 165 && b < 200 && r - b > 25) warm++
+                lum.add((r * 299 + g * 587 + b * 114) / 1000)
                 n++
                 x += 2
             }
-            out[y - top] = if (n == 0) 0 else (sum / n).toInt()
+            val sorted = lum.sorted()
+            val p10 = if (sorted.isEmpty()) 0 else sorted[(0.10 * sorted.size).toInt().coerceIn(0, sorted.size - 1)]
+            val p90 = if (sorted.isEmpty()) 0 else sorted[(0.90 * sorted.size).toInt().coerceIn(0, sorted.size - 1)]
+            out.add(RowProfile(if (n == 0) 0.0 else warm.toDouble() / n, p90 - p10, lum.average()))
         }
         return out
     }
 
     /**
-     * The y of every separator diamond in a strip's own luma, in capture pixels.
+     * The row's mean luma minus the median mean of the pale rows three to twelve pixels above and below it.
      *
-     * A diamond is a local maximum standing clear of the strip's mean. Two pixels apart is one diamond, not two,
-     * so a peak is taken once and the scan resumes past it.
+     * Pale only, because beside the maroon banner the rows are dark and would drag the median down until every row
+     * looked like a separator.
      */
-    fun peaks(luma: IntArray, top: Int): List<Int> {
-        if (luma.size < 3) return emptyList()
-        val mean = luma.average()
-        val out = ArrayList<Int>()
-        var i = 1
-        while (i < luma.size - 1) {
-            if (luma[i] > mean + DIAMOND_LIFT && luma[i] >= luma[i - 1] && luma[i] >= luma[i + 1]) {
-                var best = i
-                var j = i
-                while (j < luma.size - 1 && luma[j + 1] >= luma[i] - 2 && j - i < 8) {
-                    j++
-                    if (luma[j] > luma[best]) best = j
-                }
-                out.add(top + best)
-                i = j + 2
-            } else {
-                i++
-            }
+    private fun dipOf(rows: List<RowProfile>, pale: List<Boolean>, i: Int): Double {
+        val near = ArrayList<Double>()
+        for (j in maxOf(0, i - 12)..minOf(rows.size - 1, i + 12)) {
+            if (kotlin.math.abs(j - i) < 3) continue
+            if (!pale[j]) continue
+            near.add(rows[j].mean)
         }
-        return out
-    }
-
-    /**
-     * The list's boundaries, top edge first, or null when the pitch says this is not a list.
-     *
-     * A gap outside [PITCH] ± [PITCH_SLACK] means the column moved, or something is drawn over it, or the list is
-     * mid-scroll. None of those is a row count, so the pass stops instead of counting what it happened to catch.
-     */
-    fun boundaries(peaks: List<Int>, topEdge: Int): List<Int>? {
-        if (peaks.isEmpty()) return null
-        val all = ArrayList<Int>()
-        all.add(topEdge)
-        all.addAll(peaks)
-        for (i in 1 until all.size) {
-            val gap = all[i] - all[i - 1]
-            if (gap < PITCH - PITCH_SLACK || gap > PITCH + PITCH_SLACK) return null
-        }
-        return all
-    }
-
-    /** The rows the boundaries describe, with the half-drawn one at the bottom left out. */
-    fun rowsFrom(boundaries: List<Int>): List<HubRect> {
-        val out = ArrayList<HubRect>()
-        for (i in 1 until boundaries.size) {
-            val top = boundaries[i - 1]
-            val bottom = boundaries[i]
-            if (bottom > CLIP_BOTTOM) break
-            out.add(HubRect(COL_LEFT, top, COL_RIGHT, bottom))
-        }
-        return out
+        if (near.isEmpty()) return 0.0
+        near.sort()
+        val median = if (near.size % 2 == 1) near[near.size / 2]
+        else (near[near.size / 2 - 1] + near[near.size / 2]) / 2.0
+        return rows[i].mean - median
     }
 
     /**
@@ -239,15 +256,27 @@ object HubSweep {
         return (left * back).toInt() to (right * back).toInt()
     }
 
-    /** The whole geometry of one frame's list, or null when the list cannot be read. */
+    /**
+     * The whole geometry of one frame's list, or null when the list cannot be read.
+     *
+     * The top edge is the first separator minus one pitch: on his frames the column's own top is 113 and 122, and the
+     * first separators are at 184 and 186, so the arithmetic lands within six pixels of it. The last gap is allowed to
+     * be short, because the last row is the clipped one.
+     */
     fun geometry(frame: Bitmap, hub: HubBlock?, tab: Int): Geometry? {
-        val strip = stripLuma(frame, DIAMOND_LEFT, DIAMOND_RIGHT, COL_TOP - 20, CLIP_BOTTOM)
-        val found = peaks(strip, COL_TOP - 20)
+        val found = separators(frame)
         if (found.isEmpty()) return null
-        // The top edge is the column's first boundary. When the ornament above it was cut off by the tab bar, the
-        // pitch is the only thing left to place it with.
-        val topEdge = if (found.first() - COL_TOP in -4..12) COL_TOP else found.first() - PITCH
-        val all = boundaries(found, topEdge) ?: return null
+        val topEdge = found.first() - PITCH
+        if (topEdge < 60) return null
+        val all = ArrayList<Int>(found.size + 1)
+        all.add(topEdge)
+        all.addAll(found)
+        for (i in 1 until all.size) {
+            val gap = all[i] - all[i - 1]
+            val last = i == all.size - 1
+            val low = if (last) CLIP_SHORT_GAP else PITCH - PITCH_SLACK
+            if (gap < low || gap > PITCH + PITCH_SLACK) return null
+        }
         return Geometry(tab, topEdge, all)
     }
 

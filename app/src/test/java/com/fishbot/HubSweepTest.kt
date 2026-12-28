@@ -17,61 +17,18 @@ import org.junit.Test
  */
 class HubSweepTest {
 
-    /** A strip whose only features are the diamonds at these capture y values. */
-    private fun strip(top: Int, bottom: Int, diamonds: List<Int>): IntArray {
-        val out = IntArray(bottom - top) { 60 }
-        for (y in diamonds) {
-            val i = y - top
-            if (i in 1 until out.size - 1) {
-                out[i] = 140
-                out[i - 1] = 90
-                out[i + 1] = 90
-            }
-        }
-        return out
-    }
-
+    /**
+     * The pitch rule, on the numbers it is asked about.
+     *
+     * The reader that produces separators is measured on his two frames in HubGeometryTest; this is the arithmetic
+     * that turns a series into boundaries and rows.
+     */
     @Test
-    fun `the measured tops give five rows`() {
-        val top = 93
-        val luma = strip(top, HubSweep.CLIP_BOTTOM, listOf(182, 248, 316, 383, 449))
-        val found = HubSweep.peaks(luma, top)
-        assertEquals(listOf(182, 248, 316, 383, 449), found)
-        val all = HubSweep.boundaries(found, 113)
-        assertNotNull(all)
-        val rows = HubSweep.rowsFrom(all!!)
-        assertEquals(5, rows.size)
-        assertEquals(113, rows.first().top)
-        assertEquals(182, rows.first().bottom)
-        assertEquals(449, rows.last().bottom)
-        // Every row is the column's interior, and nothing else.
-        assertTrue(rows.all { it.left == HubSweep.COL_LEFT && it.right == HubSweep.COL_RIGHT })
-    }
-
-    @Test
-    fun `the dragon frame's tops give five rows too`() {
-        val top = 93
-        val luma = strip(top, HubSweep.CLIP_BOTTOM, listOf(185, 252, 315, 383, 450))
-        val found = HubSweep.peaks(luma, top)
-        val all = HubSweep.boundaries(found, 113)
-        assertNotNull(all)
-        assertEquals(5, HubSweep.rowsFrom(all!!).size)
-    }
-
-    @Test
-    fun `a gap that is not the pitch is not a list`() {
-        val top = 93
-        val luma = strip(top, HubSweep.CLIP_BOTTOM, listOf(182, 272, 362))
-        val found = HubSweep.peaks(luma, top)
-        assertEquals(listOf(182, 272, 362), found)
-        assertNull(HubSweep.boundaries(found, 113))
-    }
-
-    @Test
-    fun `a row whose bottom is past the clip is not read`() {
-        val rows = HubSweep.rowsFrom(listOf(113, 179, 245, 311, 377, 507))
-        assertEquals(4, rows.size)
-        assertEquals(377, rows.last().bottom)
+    fun `a row whose bottom is at the clip is the clipped one`() {
+        val rows = HubSweep.rowsFrom(listOf(118, 184, 250, 316, 382, 448, 505))
+        assertEquals("the last row ends exactly at the clip and is dropped", 5, rows.size)
+        assertEquals(118, rows.first().top)
+        assertEquals(448, rows.last().bottom)
     }
 
     @Test
