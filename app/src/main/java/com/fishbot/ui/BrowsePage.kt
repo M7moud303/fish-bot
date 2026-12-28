@@ -982,12 +982,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
 
         root.addView(sectionHeader("جوه الحدث"))
-        root.addView(
-            sub(
-                if (row.playTaught) "${stepsLabel(row.play.size)} متعلمة"
-                else "مفيش خطوات متعلمة جوه الحدث لسه"
-            )
-        )
+        root.addView(sub(playState(row)))
         if (row.playTaught) root.addView(anchorNotes(row.playNotes))
         root.addView(button(if (row.playTaught) "علّم خطوات جوه الحدث من جديد" else "علّم خطوات جوه الحدث") {
             AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PLAY)
@@ -1011,7 +1006,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         IosTypography.apply(label, Style.BODY)
         column.addView(label)
         val warning = TextView(context)
-        warning.text = if (!row.playTaught) "محتاج خطوات متعلمة الأول"
+        warning.text = if (!row.playTaught) playState(row)
         else if (row.autoPlay) "شغال — البوت بيلعب جوه الحدث بدالك"
         else "المسار بيوصلك وبس"
         warning.setTextColor(
@@ -1046,6 +1041,20 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         })
     }
 
+    /**
+     * What the play side is, in one line, for the two places on this page that ask.
+     *
+     * A row can carry four play steps and still have taught none the bot can see: a session that
+     * saved its taps and no frames. Both lines called that «مفيش خطوات متعلمة» - the state of a row
+     * with nothing in it - so he was told to teach steps he had already taught, with no hint that
+     * the pictures were the missing half.
+     */
+    private fun playState(row: EventRow): String = when {
+        row.play.isEmpty() -> "مفيش خطوات متعلمة جوه الحدث لسه"
+        !row.playTaught -> "${stepsLabel(row.play.size)} من غير صور — علّمها تاني"
+        else -> "${stepsLabel(row.play.size)} متعلمة"
+    }
+
     private fun runRow(rowId: String) {
         if (CaptureService.running) {
             ModeRun.requestRow(rowId)
@@ -1053,6 +1062,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             host.closePage()
             return
         }
+        // The gates every other start passes, asked of the host that owns them: this path used to go
+        // straight to the consent prompt, so a run could start with accessibility off - a session
+        // with no hands that then died without pressing anything.
+        if (!host.startAllowed()) return
         pendingMode = rowId
         pendingIsRow = true
         val mpm = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager

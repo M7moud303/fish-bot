@@ -23,6 +23,16 @@ interface PageHost {
     fun closePage()
 
     /**
+     * The gates every start has to pass, whichever control asked for it.
+     *
+     * The answers and the screens that fix them live in [startGates], and every host answers with
+     * it. It is on the host rather than in the page because a page cannot open a system screen and
+     * must not keep a second copy of the rule: the events page used to start a run without asking,
+     * and with accessibility off that run had no hands.
+     */
+    fun startAllowed(): Boolean
+
+    /**
      * True when this host is the deck: the page travels inside the window instead of a window
      * starting or finishing. The move is the deck's, so nothing here may add a window animation.
      *

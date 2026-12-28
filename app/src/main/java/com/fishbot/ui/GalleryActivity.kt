@@ -25,6 +25,9 @@ class GalleryActivity : Activity(), PageHost {
 
     override val activity: Activity get() = this
 
+    /** The same gates home asks, from the one place that owns them. */
+    override fun startAllowed(): Boolean = startGates()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val p = GalleryPage(this)

@@ -82,7 +82,6 @@ class HomeActivity : Activity(), PageHost {
 
     }
 
-
     private lateinit var root: LinearLayout
     /** The page's own scroller: the blur behind the card is refreshed when it stops. */
     private lateinit var pageScroll: ScrollView
@@ -160,11 +159,6 @@ class HomeActivity : Activity(), PageHost {
             handler.postDelayed(this, 1000L)
         }
     }
-
-    private fun notificationsGranted(): Boolean =
-        android.os.Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -899,25 +893,6 @@ class HomeActivity : Activity(), PageHost {
         setBackgroundColor(0x2EFFFFFF)
     }
 
-    /** Whether the app may post notifications, the same rule the settings row reads. */
-    private fun notificationsOn(): Boolean = try {
-        val nm = getSystemService(android.app.NotificationManager::class.java)
-        nm?.areNotificationsEnabled() ?: false
-    } catch (_: Throwable) {
-        false
-    }
-
-    private fun openNotificationSettings() {
-        runCatching {
-            startActivity(
-                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
-            )
-        }.onFailure {
-            runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }
-        }
-    }
-
     /**
      * A gold card floats: the page shows under its soft shadow, and the blur behind it reads as
      * depth under a pane rather than as paint on the page. Elevation only, so no row below moves.
@@ -1324,7 +1299,6 @@ class HomeActivity : Activity(), PageHost {
      */
     private fun gold(): android.graphics.drawable.Drawable = Surface.gold(this)
 
-
     /**
      * One action, and only one. It is the teach when nothing is taught, and the run of the row that
      * has a path when there is one; its caption says which row, so its meaning is never a guess.
@@ -1377,7 +1351,6 @@ class HomeActivity : Activity(), PageHost {
      */
     private var movingToPage = -1
 
-
     /** The page the deck was on before this window was built, restored once settings exists. */
     private var pendingDeckPage: Int = 0
     private val STATE_DECK_PAGE = "deck_page"
@@ -1412,7 +1385,6 @@ class HomeActivity : Activity(), PageHost {
 
     /** The band at the screen's bottom edge: the page's own colour, fading to nothing upward. */
     private var bottomFog: View? = null
-
 
     fun pinCard() {
         val d = deck ?: return
@@ -2110,7 +2082,6 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
-
     /**
      * Once the deck is at rest on settings, the two pages it can go deeper to are built here.
      *
@@ -2137,7 +2108,6 @@ class HomeActivity : Activity(), PageHost {
         )
         page.layout(0, 0, deck.width, deck.height)
     }
-
 
     /**
      * The harness asks for the deck to be marked ready without a finger.
@@ -2819,27 +2789,6 @@ class HomeActivity : Activity(), PageHost {
             }
             .setNegativeButton("إلغاء", null)
             .show()
-    }
-
-    /**
-     * A system screen, opened in one tap, with a sentence saying which one actually opened.
-     *
-     * The direct screen is the one he needs - this app's own permission page, not the list of every
-     * app on the phone, which is where he got lost. An OEM that does not answer it gets the app's
-     * detail page instead, and the word he reads names the one he is looking at, so a page that is
-     * not the one he expected is still a page he can use.
-     */
-    private fun openSystemScreen(primary: Intent, said: String): String {
-        if (runCatching { startActivity(primary) }.isSuccess) return said
-        val details = Intent(
-            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            android.net.Uri.parse("package:$packageName")
-        )
-        return if (runCatching { startActivity(details) }.isSuccess) {
-            "الشاشة المباشرة مش موجودة عندك — فتحت صفحة التطبيق: الأذونات ← الظهور فوق التطبيقات"
-        } else {
-            "مقدرتش أفتح الإعدادات — افتحها من إعدادات النظام: التطبيقات ← fishbot ← الأذونات"
-        }
     }
 
     private fun trimNumber(v: Double): String =
@@ -4172,232 +4121,11 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
-     * What every start has to pass first, whichever control asked for it: the accessibility service
-     * the bot acts through, and safe mode, which only a check that actually passes can clear.
-     * Every refusal says why, so no caller can claim a start that did not happen.
+     * What every start has to pass first, whichever control asked for it. The gates themselves live
+     * in StartGates so the events page, which is its own window with its own host, asks the same
+     * ones: it used to ask none, and a run could begin with no hands.
      */
-    private fun startAllowed(): Boolean {
-        // Counted once, in the order they run, so a refusal can say how many are still ahead instead
-        // of him finding out one press and one trip out of the app at a time. Empty unless two or
-        // more are shut, which leaves the ordinary single-gate press exactly as it was.
-        val ahead = Gates.summary(
-            listOf(
-                Gates.Gate("الخدمة", FishAccessibilityService.instance == null),
-                Gates.Gate("الظهور فوق التطبيقات", !android.provider.Settings.canDrawOverlays(this)),
-                Gates.Gate("الإشعارات", !notificationsOn()),
-                Gates.Gate("توفير الطاقة", !ignoresBatteryOptimizations())
-            )
-        )
-        if (FishAccessibilityService.instance == null) {
-            // Two states wear the same refusal. «مقفولة» is the service switched off, and the row in
-            // متقدم says so. The other is the service listed as on in the system settings while the
-            // app has no connection to it - the process was killed and has not come back, which is
-            // what an OEM battery saver does to an accessibility service. The row then says «مفتوحة
-            // — البوت بيقرأ الشاشة» and this gate said «مش مفعّلة», which is a page contradicting
-            // itself and a fix that cannot be found.
-            //
-            // The line said where to go and left him to get there: the overlay gate already opens
-            // its own system screen on the same press, so this one does too. One press, the screen
-            // that fixes it, and a sentence that matches the state he is actually in.
-            val listed = com.fishbot.capture.BubbleControl.accessibilityOn(this)
-            Say.refuse(
-                this,
-                ahead + (if (listed) "الخدمة مفتوحة بس لسه ما وصلتش — اقفلها وافتحها من إعدادات Accessibility"
-                else getString(R.string.msg_a11y_off)) +
-                    // And the state of the other four things that stop a read, so the sentence names
-                    // the fault instead of leaving him to guess which one it is.
-                    Diagnosis.reading(this).let { if (it.isEmpty()) "" else "\n" + it }
-            )
-            askForAccessibility()
-            return false
-        }
-        // The stop control he uses mid-game is the bubble, and without this permission it never
-        // appears: a session he cannot stop with his thumb is worse than one that did not start.
-        // It was warned about on the page and never gated the start.
-        if (!android.provider.Settings.canDrawOverlays(this)) {
-            Say.refuse(
-                this,
-                ahead + "الظهور فوق التطبيقات مش مفعّل — من غيره زرار الإيقاف مش هيظهر"
-            )
-            askForOverlayPermission()
-            return false
-        }
-        // The session's own notification is the run's stop control, and the lines that say a save
-        // did not land arrive through the shade. He asked for this to be gated at the start rather
-        // than warned about on a page: a run he cannot see or stop is not one worth starting.
-        if (!notificationsOn()) {
-            Say.refuse(
-                this,
-                ahead + "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف ولا سطر بيقول إيه حصل"
-            )
-            if (android.os.Build.VERSION.SDK_INT >= 33 && !notificationsGranted()) {
-                runCatching {
-                    requestPermissions(
-                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
-                        REQUEST_NOTIFICATIONS
-                    )
-                }
-            } else {
-                openNotificationSettings()
-            }
-            return false
-        }
-        if (SafetyGuard.safeMode(this)) {
-            // Safe mode is cleared only by a check that actually passes, never by a tap alone.
-            val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
-            if (!result.passed) {
-                Say.refuse(this, "مش هبدأ: " + (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى"))
-                renderStatus()
-                return false
-            }
-            SafetyGuard.exitSafeMode(this)
-        }
-        // A foreground service is what keeps a run alive while the game is in front, and a
-        // battery-optimised app is the case where the system stops it anyway - the run then dies
-        // half way with nothing said. It is a gate and not a warning for the same reason the others
-        // are: a run that cannot survive to the end is not one worth starting. The press that fixes
-        // it is the same press that was refused, and the row in متقدم carries the state.
-        if (!ignoresBatteryOptimizations()) {
-            Say.refuse(this, ahead + "توفير الطاقة بيوقف البوت في نص التشغيل. " + askIgnoreBattery())
-            return false
-        }
-        return true
-    }
-
-    /** Whether the system has been told to leave this app alone in the background. */
-    private fun ignoresBatteryOptimizations(): Boolean = try {
-        val pm = getSystemService(android.os.PowerManager::class.java)
-        pm == null || pm.isIgnoringBatteryOptimizations(packageName)
-    } catch (_: Throwable) {
-        true
-    }
-
-    /**
-     * The screen that lets the app keep running, in one tap, with a sentence naming the one that
-     * actually opened.
-     *
-     * The direct request is what he needs - it asks about this app, not about a list of every app on
-     * the phone. It throws on a build that has not declared the request permission, so the list is
-     * the fallback, and the third sentence is the honest one when neither opens.
-     */
-    private fun askIgnoreBattery(): String {
-        val direct = Intent(
-            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-            android.net.Uri.parse("package:$packageName")
-        )
-        if (runCatching { startActivity(direct) }.isSuccess) {
-            return "فتحت صفحة توفير الطاقة — دوس «مش محسّن» وارجع"
-        }
-        val list = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-        return if (runCatching { startActivity(list) }.isSuccess) {
-            "فتحت قائمة توفير الطاقة — دور على BOT_303 واختار «مش محسّن»"
-        } else {
-            "مقدرتش أفتح توفير الطاقة — من إعدادات النظام: البطارية ← توفير الطاقة"
-        }
-    }
-
-    /**
-     * The accessibility screen, with the one step Android 13+ puts in front of it.
-     *
-     * The step is real, but this comment used to claim it fires for him, and it does not. Android
-     * greys a service out under «Downloaded apps» for an app installed from a downloaded APK, and
-     * that is not how this build reaches him: he installs over adb, and adb does not set the
-     * restricted app-op. So [com.fishbot.capture.BubbleControl.guardedInstall] answers false on his
-     * phone, the dialog below never opens, and the silent [BubbleControl.askFor] path is the correct
-     * one - the system screen, with nothing in front of it. The dialog stays for a phone that really
-     * is guarded: the unlock there is «السماح بالإعدادات المقيدة» in the app's own page, and it only
-     * appears after the restricted-setting message has been seen once.
-     *
-     * Do not make the false branch open the dialog to "be safe": on his phone it would put a
-     * three-step unlock in front of a screen that needs no unlock.
-     */
-    private fun askForAccessibility() {
-        if (!com.fishbot.capture.BubbleControl.guardedInstall(this)) {
-            com.fishbot.capture.BubbleControl.askFor(
-                this, com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
-            )
-            return
-        }
-        noteUnlockSent()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("الخدمة مقفولة على النسخة دي")
-            .setMessage(
-                "أندرويد بيمنع خدمة Accessibility لتطبيق متحمّل من بره. الترتيب اللي بيفتحها:\n" +
-                    "١. من إعدادات Accessibility دوس اسم الخدمة واقفل رسالة «Restricted setting».\n" +
-                    "٢. إعدادات ← التطبيقات ← fishbot ← الثلاث نقط ← «السماح بالإعدادات المقيدة».\n" +
-                    "٣. اكتب بصمة أو رمز الجهاز، وارجع شغّل الخدمة.\n" +
-                    "ولو مفيش ثلاث نقط عندك، الجهاز مش مفعّل الحماية دي — شغّلها على طول."
-            )
-            .setPositiveButton("افتح صفحة التطبيق") { _, _ -> openAppInfo() }
-            .setNegativeButton("تمام", null)
-            .show()
-    }
-
-    /** The same unlock in front of «الظهور فوق التطبيقات»: some Android 15 ROMs guard it too. */
-    private fun askForOverlay() {
-        if (!com.fishbot.capture.BubbleControl.guardedInstall(this)) {
-            com.fishbot.capture.BubbleControl.askFor(
-                this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
-            )
-            return
-        }
-        noteOverlayAttempt()
-        android.app.AlertDialog.Builder(this)
-            .setTitle("الصلاحية مقفولة على النسخة دي")
-            .setMessage(
-                "لو «الظهور فوق التطبيقات» باين مقفول ومش بيتفتح:\n" +
-                    "إعدادات ← التطبيقات ← fishbot ← الثلاث نقط ← «السماح بالإعدادات المقيدة»، " +
-                    "وبعدين فعّل الصلاحية."
-            )
-            .setPositiveButton("افتح صفحة التطبيق") { _, _ -> openAppInfo() }
-            .setNegativeButton("تمام", null)
-            .show()
-    }
-
-    /**
-     * The overlay permission, and the unlock only when the first attempt already failed.
-     *
-     * Most ROMs do not guard this one, so the first press goes straight to the page that flips it -
-     * a dialog about restricted settings in front of a switch that works is friction for nothing. If
-     * he comes back still without it and the build is a downloaded APK, the block is the likely
-     * reason and the second press names the unlock instead.
-     */
-    private fun askForOverlayPermission() {
-        val page = Intent(
-            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            android.net.Uri.parse("package:$packageName")
-        )
-        if (!android.provider.Settings.canDrawOverlays(this) &&
-            com.fishbot.capture.BubbleControl.guardedInstall(this) && overlayAttempted()
-        ) {
-            askForOverlay()
-            return
-        }
-        if (!android.provider.Settings.canDrawOverlays(this)) noteOverlayAttempt()
-        val said = openSystemScreen(page, "فتحت صفحة الظهور فوق التطبيقات — فعّلها وارجع")
-        android.widget.Toast.makeText(this, said, android.widget.Toast.LENGTH_LONG).show()
-    }
-
-    /** The app's own page, where the three dots and the restricted-settings switch live. */
-    private fun openAppInfo() {
-        runCatching {
-            startActivity(
-                Intent(
-                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    android.net.Uri.parse("package:$packageName")
-                )
-            )
-        }
-    }
-
-    /**
-     * He was sent to the app page for the unlock. The system does not let an app read whether the
-     * restricted setting was allowed, but «still off after an attempt» is its signature, and that is
-     * what the row says on his return instead of repeating «مقفولة» as if nothing had happened.
-     */
-    private fun noteUnlockSent() {
-        getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean(KEY_UNLOCK_SENT, true).apply()
-    }
+    override fun startAllowed(): Boolean = startGates(::renderStatus)
 
     private fun unlockSent(): Boolean =
         getSharedPreferences("fishbot", MODE_PRIVATE).getBoolean(KEY_UNLOCK_SENT, false)
@@ -4405,14 +4133,6 @@ class HomeActivity : Activity(), PageHost {
     private fun clearUnlockSent() {
         getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean(KEY_UNLOCK_SENT, false).apply()
     }
-
-    /** The same «sent and still blocked» signature, kept apart from the accessibility one. */
-    private fun noteOverlayAttempt() {
-        getSharedPreferences("fishbot", MODE_PRIVATE).edit().putBoolean(KEY_OVERLAY_SENT, true).apply()
-    }
-
-    private fun overlayAttempted(): Boolean =
-        getSharedPreferences("fishbot", MODE_PRIVATE).getBoolean(KEY_OVERLAY_SENT, false)
 
     private fun requestProjection() {
         val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -4453,13 +4173,13 @@ class HomeActivity : Activity(), PageHost {
         var forceShellColor: Int? = null
 
         /** POST_NOTIFICATIONS, asked once on Android 13+. */
-        private const val REQUEST_NOTIFICATIONS = 52
+        internal const val REQUEST_NOTIFICATIONS = 52
 
         /** Set when he was sent to the app page for «السماح بالإعدادات المقيدة». */
-        private const val KEY_UNLOCK_SENT = "a11y_unlock_sent"
+        internal const val KEY_UNLOCK_SENT = "a11y_unlock_sent"
 
         /** Set when he was sent to the overlay page and came back without the permission. */
-        private const val KEY_OVERLAY_SENT = "overlay_unlock_sent"
+        internal const val KEY_OVERLAY_SENT = "overlay_unlock_sent"
     }
 
     /**
