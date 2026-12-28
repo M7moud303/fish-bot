@@ -1610,7 +1610,10 @@ class FlowRunner(
         // step in front there is nothing to restart and nothing to blame.
         stepStartedAt = nowMs
         status = "قفلت نافذة (${PopupGate.dismissals})"
-        log("قفلت نافذة: ${popup.text.trim()}")
+        // The clickable count goes into the line: a dismissal on a screen with one clickable thing
+        // is a different event from one on a screen with nine, and the log is the only place that
+        // difference is ever recorded.
+        log("قفلت نافذة: ${popup.text.trim()} (${PopupGate.lastClickables} زرار)")
         return true
     }
 

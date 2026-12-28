@@ -53,8 +53,20 @@ object PopupGate {
      * because a dialog with a choice is a decision and the decision is his.
      */
     private val CONFIRM_WORDS = listOf(
-        "تم", "موافق", "حسنا", "حسناً", "ok", "okay", "confirm"
+        "موافق", "حسنا", "حسناً", "ok", "okay", "confirm"
     )
+
+    /**
+     * The one word that agrees to something and is also the confirm on a purchase sheet.
+     *
+     * Named apart from the list above so the rule can say it by name: «تم» is what a reward claim and
+     * a purchase sheet both offer, so it is pressable only when it is the only clickable node on the
+     * screen - a single-button alert has one way out, and a dialog with a choice is a decision, and
+     * the decision is his. The clickable count is a property of the dialog's shape and not of its
+     * words, which is what makes it hold when the price is drawn as an icon and no purchase word is
+     * on screen at all.
+     */
+    private val PURCHASE_CONFIRM = listOf("تم")
 
     /** How big a dismiss button may be, as a fraction of the screen. */
     private const val MAX_FRACTION = 0.25f
@@ -137,6 +149,17 @@ object PopupGate {
     var blockedConfirm: String = ""
         private set
 
+    /**
+     * How many clickable nodes the last look found.
+     *
+     * Set by [find] and read by the caller's log line: a dismissal that happened on a screen with one
+     * clickable thing is a different event from one that happened on a screen with nine, and the log
+     * is the only place that difference is ever recorded.
+     */
+    @Volatile
+    var lastClickables: Int = 0
+        private set
+
     /** How many dismissals this run has done, and when the last one landed. */
     @Volatile
     var dismissals: Int = 0
@@ -163,6 +186,7 @@ object PopupGate {
      */
     fun find(nodes: List<TreeSnapshot.Node>, screenWidth: Int, screenHeight: Int): TreeSnapshot.Node? {
         blockedConfirm = ""
+        lastClickables = nodes.count { it.clickable }
         if (screenWidth <= 0 || screenHeight <= 0) return null
         if (purchaseOffered(nodes)) return null
         // Asked before any close or confirm word is looked at: a dialog that spends is not a popup, however
@@ -202,7 +226,7 @@ object PopupGate {
     fun isConfirmWord(text: String): Boolean {
         val t = text.trim().lowercase()
         if (t.isEmpty()) return false
-        return CONFIRM_WORDS.any { w -> t == w }
+        return CONFIRM_WORDS.any { w -> t == w } || PURCHASE_CONFIRM.any { w -> t == w }
     }
 
     /**
