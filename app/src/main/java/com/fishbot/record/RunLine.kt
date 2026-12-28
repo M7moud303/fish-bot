@@ -1,0 +1,65 @@
+package com.fishbot.record
+
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/**
+ * A row's last run, in the shape a person reads rather than the shape the app stores.
+ *
+ * The report that leaves the phone used to write the raw fields: `last 1766944800000 3/4 412345ms
+ * first 0/4`. An epoch and a millisecond count are internal, and nothing else in the report is in that
+ * shape; worse, `first 0/4` reads as "no step was clean" for a run that ended early, which is exactly
+ * the misreading the card's «مش مقيس» exists to prevent - and this file is read with no card beside it.
+ *
+ * So: the time as HH:mm, with the date when it was not today; how far it got; how long it took as
+ * m:ss; and the first-try count through [FirstTry], which is the same rule the card uses.
+ *
+ * Pure, so it can be run: no Context, no view, nothing that needs a device.
+ */
+object RunLine {
+
+    /**
+     * One row's last run.
+     *
+     * @param at when the run ended, epoch millis
+     * @param now the clock the "today" test is made against
+     * @param done steps that worked, [of] steps in the row
+     * @param ms how long it took; zero means it was never measured, and says so rather than 0:00
+     * @param first steps that worked first time; zero means nothing was scored
+     */
+    fun of(at: Long, now: Long, done: Int, of: Int, ms: Long, first: Int): String {
+        val head = "last " + clock(at, now) + " · " + done + "/" + of
+        val took = if (ms > 0L) {
+            val seconds = ms / 1000L
+            " · " + String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60)
+        } else {
+            " · —"
+        }
+        // The word on its own when nothing was scored: «مش مقيس من أول مرة» would be a sentence about a
+        // measurement that does not exist.
+        val firstTry = if (first <= 0) {
+            " · " + FirstTry.of(first)
+        } else {
+            " · " + FirstTry.of(first) + " من أول مرة"
+        }
+        return head + took + firstTry
+    }
+
+    /** HH:mm, and the date too when it was not today - the report outlives the day it was written. */
+    fun clock(at: Long, now: Long): String = try {
+        val time = SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
+        if (sameDay(at, now)) time
+        else time + " " + SimpleDateFormat("d/M", Locale.US).format(Date(at))
+    } catch (e: Throwable) {
+        "—"
+    }
+
+    private fun sameDay(a: Long, b: Long): Boolean {
+        val one = Calendar.getInstance().apply { timeInMillis = a }
+        val two = Calendar.getInstance().apply { timeInMillis = b }
+        return one.get(Calendar.YEAR) == two.get(Calendar.YEAR) &&
+            one.get(Calendar.DAY_OF_YEAR) == two.get(Calendar.DAY_OF_YEAR)
+    }
+}

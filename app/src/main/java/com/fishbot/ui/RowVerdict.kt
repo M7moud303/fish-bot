@@ -245,7 +245,7 @@ object RowVerdict {
      * while this card printed «مش مقيس» for the same field on the same screen: a zero there reads as
      * "every step needed a second go", which is a claim about steps the run never attempted.
      */
-    fun firstOf(first: Int): String = if (first <= 0) "مش مقيس" else first.toString()
+    fun firstOf(first: Int): String = com.fishbot.record.FirstTry.of(first)
 
     /** How far the run got, or null when there is no total to divide by. */
     private fun fraction(done: Int, of: Int): Float? {

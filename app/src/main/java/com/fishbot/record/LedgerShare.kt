@@ -110,20 +110,26 @@ object LedgerShare {
             val reason = com.fishbot.store.EventStore.reviewReason(context, row.id)
             if (reason.isNotBlank()) review++
             val of = if (row.lastRunOf > 0) row.lastRunOf else row.path.size + row.play.size
+            // The same run the row's card shows, in the shape a person reads: the clock, how far it got,
+            // how long it took, and the first-try count through the rule the card uses. The raw fields
+            // used to go into the file - an epoch, a millisecond count, and a bare zero for a run that
+            // never scored a step, which reads as "no step was clean" in a file with no card beside it.
             val lastRun = if (row.lastRunAt > 0L) {
                 if (sameDay(row.lastRunAt, now)) {
                     runs++
                     if (of > 0 && row.lastRunDone >= of) finished++
                 }
-                "last " + row.lastRunAt + " " + row.lastRunDone + "/" + of +
-                    " " + row.lastRunMs + "ms first " + row.lastRunFirst + "/" + of
+                RunLine.of(
+                    at = row.lastRunAt, now = now, done = row.lastRunDone, of = of,
+                    ms = row.lastRunMs, first = row.lastRunFirst
+                )
             } else {
                 "last none"
             }
             // The card's cut-off state, said here too, and only while it is newer than the run that
             // ended: an interrupted marker older than a clean run is history, not the row's state.
             val interrupted = if (row.interruptedAt > row.lastRunAt && row.interruptedAt > 0L) {
-                " · interrupted " + row.interruptedAt +
+                " · interrupted " + RunLine.clock(row.interruptedAt, now) +
                     (if (row.interruptedStep > 0) " step " + row.interruptedStep else "")
             } else ""
             // The bench state beside the streak, so a benched row and a row with a streak cannot be
