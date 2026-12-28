@@ -1329,7 +1329,10 @@ object EventRows {
                 // which the runner reads as «seen it, end the event» with no tap - so the last
                 // thing he pressed was never pressed by the bot.
                 .put("action", "tap")
+                // The choice travels with the behaviour: FlowRunner.repeats needs repeat AND repeatChosen, and
+                // pressing the control twice is the choice. See the same pair in EventRecorder.
                 .put("repeat", step.taps > 1)
+                .put("repeatChosen", step.taps > 1)
                 // The rhythm he taught, not one number for every step: a step behind a slow load
                 // gets the time it needs, and a step he pressed straight away does not sit for
                 // fifteen seconds when the screen is wrong.
