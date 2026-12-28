@@ -664,6 +664,57 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * step's own picture and its number. Everything here is read from the row files: a step already
      * carries its picture, and the entry is the first step that has one. Nothing is written.
      */
+    /**
+     * The last screen the bot did not recognise, when the note about it is still fresh.
+     *
+     * The note is written on every unknown screen and was read by nothing - a file on his phone for
+     * nobody. This is the page that shows what the bot sees, so it is where it belongs: the next time he
+     * says the bot did not know what to do, the screen is already here. A note older than a week is not
+     * shown at all - that is the reader's own rule, and a screen from a run he does not remember under
+     * today's row name is the kind of wrong the app has been removing all night.
+     */
+    private fun unknownScreenCard(): LinearLayout? {
+        val note = runCatching { com.fishbot.record.UnknownScreen.latest(context) }.getOrNull() ?: return null
+        val picture = runCatching { com.fishbot.record.UnknownScreen.picture(context) }.getOrNull()
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Surface.card(context)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        card.addView(TextView(context).apply {
+            text = "آخر شاشة البوت ما عرفهاش"
+            IosTypography.apply(this, Style.CAPTION)
+            setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+        })
+        val name = note.optString("eventName").ifBlank { note.optString("event") }
+        val words = note.optJSONArray("words")?.let { array ->
+            (0 until array.length()).mapNotNull { array.optString(it).takeIf(String::isNotBlank) }
+        } ?: emptyList()
+        card.addView(TextView(context).apply {
+            text = (if (name.isBlank()) "من غير اسم حدث" else name) +
+                (if (words.isEmpty()) "" else " · " + words.joinToString(" · ").take(120))
+            IosTypography.apply(this, Style.CAPTION)
+            setTextColor(context.getColor(dev.glasskit.R.color.label))
+            setPadding(0, dp(4), 0, 0)
+        })
+        val shown = picture?.let { file ->
+            runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+        }
+        if (shown != null) {
+            card.addView(android.widget.ImageView(context).apply {
+                setImageBitmap(shown)
+                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(180)
+                ).apply { topMargin = dp(8) }
+            })
+        }
+        return card
+    }
+
     private fun renderPictureList() {
         // The pinned name sits on the window's bar; this is the room under it, so the first card
         // starts below the fog's ramp rather than inside it.
@@ -673,6 +724,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(
             sub("الصور اللي البوت بيتعرف بيها. اللعبة دي مالهاش نص على الشاشة، فالمطابقة بالصور وبس.")
         )
+        unknownScreenCard()?.let { root.addView(it) }
         if (!rowsLoaded) {
             ensureRows(rowsAccountId) { render() }
             root.addView(sub("بحمّل الصور…"))
