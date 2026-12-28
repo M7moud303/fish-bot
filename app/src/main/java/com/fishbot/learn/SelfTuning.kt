@@ -37,7 +37,7 @@ object SelfTuning {
     // at 0.50 the bot matched a different item and pressed it. A tunable that can reach 0.50 is exactly the state
     // that floor exists to make impossible.
     //
-    // maxDepth and seats went next: their only appearance in the run path is one log line (CaptureService.kt:971).
+    // maxDepth and seats went next: their only appearance in the run path is one log line (CaptureService.kt:1011).
     //
     // What stays is real: tapDurationMs and swipeDurationMs are read by the tap and the swipe themselves
     // (FishAccessibilityService.kt:767 and :677).

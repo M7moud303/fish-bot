@@ -1533,7 +1533,9 @@ class CaptureService : Service() {
             // instead of timing a step out on a screen the game was never on.
             if (!gameInFront()) {
                 noteAwayOnce()
-                (modeRunner ?: flowRunner)?.noteWorldAway(now)
+                // The monotonic clock, the one the frames and the runner's own stamps are on: the
+                // wall clock here made every pause count as zero.
+                (modeRunner ?: flowRunner)?.noteWorldAway(nowUp)
                 return
             }
             if (awaySaid) awaySaid = false

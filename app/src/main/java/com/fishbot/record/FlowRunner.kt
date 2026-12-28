@@ -942,13 +942,26 @@ class FlowRunner(
      * leave the step's clock running, or the step times out on a screen the game was never on. So the wait
      * is entered from here instead, with the same one-line record of why.
      */
+    /**
+     * [nowMs] is the monotonic clock the frames carry - the one [enterSuspend] stores and [resume]
+     * subtracts - and the ledger line stamps itself from the wall clock, because a line headed
+     * "paused at" is read as a time of day.
+     *
+     * The caller used to hand it the wall clock, which is a different clock: the pause then ended
+     * with `awayMs += (elapsedRealtime - wallClock)`, a negative number the coerce turned into zero.
+     * So "away from the game" was always 0, the budget and the ceiling counted a phone call as play,
+     * and a run came back from a long call dead with «قعد أطول من اللازم» - while the log said it
+     * came back after -1767 seconds.
+     */
     fun noteWorldAway(nowMs: Long) {
         if (aborted || finished) return
         val front = com.fishbot.capture.ForegroundApp.current
         val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
         if (front.isNotEmpty() && game.isNotEmpty() && front != game && !interruptedLogged) {
             interruptedLogged = true
-            RunLedger.paused(context, nowMs, front, step()?.id.orEmpty())
+            // The line is stamped from the wall clock; [nowMs] is the monotonic one and would be
+            // written as a time of day from another world.
+            RunLedger.paused(context, System.currentTimeMillis(), front, step()?.id.orEmpty())
             log("اللعبة مش في المقدمة ($front) — وقفت مؤقتًا ومش بحسبها على الخطوة")
         }
         enterSuspend(nowMs)
@@ -2538,7 +2551,9 @@ class FlowRunner(
             val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
             if (front.isNotEmpty() && game.isNotEmpty() && front != game && !interruptedLogged) {
                 interruptedLogged = true
-                RunLedger.paused(context, nowMs, front, step()?.id.orEmpty())
+                // The line is stamped from the wall clock; [nowMs] is the monotonic one and would be
+            // written as a time of day from another world.
+            RunLedger.paused(context, System.currentTimeMillis(), front, step()?.id.orEmpty())
                 log("اللعبة مش في المقدمة ($front) — وقفت مؤقتًا ومش بحسبها على الخطوة")
             }
             enterSuspend(nowMs)

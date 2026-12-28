@@ -2674,7 +2674,7 @@ class HomeActivity : Activity(), PageHost {
      * a setting would be readable and unsettable.
      *
      * Two of the six this used to name are not read by the capture path at all - maxDepth and
-     * seats appear in the run path only in one log line (CaptureService.kt:971) - and
+     * seats appear in the run path only in one log line (CaptureService.kt:1011) - and
      * matchThreshold has no reader anywhere. What is read: tapDurationMs and swipeDurationMs, by
      * the tap and the swipe themselves (FishAccessibilityService.kt:767 and :677).
      *
