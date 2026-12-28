@@ -53,7 +53,9 @@ class LedgerDayTest {
                 "t=3 event=x"
             )
         )
-        assertEquals("capture 30–60 fps · 1080x2400 · cost 8–12.5 ms", some)
+        // The line grew the two readings the press budget decides on: how old the frame was, and the
+        // phone's temperature. Neither is on these lines, so both are a dash - not a zero.
+        assertEquals("capture 30–60 fps · 1080x2400 · cost 8–12.5 ms · age — ms · temp —", some)
     }
 
     @Test
@@ -68,7 +70,7 @@ class LedgerDayTest {
         val stopped = LedgerShare.captureHealth(
             listOf("t=1 fps=0.0 screen=1080x2400 cost=0.0 event=x")
         )
-        assertEquals("capture 0 fps · 1080x2400 · cost 0 ms", stopped)
+        assertEquals("capture 0 fps · 1080x2400 · cost 0 ms · age — ms · temp —", stopped)
     }
 
     @Test

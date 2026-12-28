@@ -210,7 +210,14 @@ object AttemptHistory {
             fields[match.groupValues[1]] = match.groupValues[2].trim()
         }
         val id = fields["step"]?.takeIf { it.isNotBlank() } ?: return null
-        val outcome = fields["outcome"]?.takeIf { it.isNotBlank() } ?: return null
+        // The outcome word and its route are written as two fields (outcome=found route=text), and
+        // this reader kept only the word: a text hit came back as outcome "found", so `textHit` was
+        // false for every new line and its synthetic 1.0 was averaged in as a picture's score - the
+        // exact flattery the reader exists to prevent. Lines already on his phone carry the welded
+        // form, so both shapes are read here.
+        val word = fields["outcome"]?.takeIf { it.isNotBlank() } ?: return null
+        val route = fields["route"]?.trim().orEmpty()
+        val outcome = if (route.isBlank() || route == "-") word else "$word:$route"
         return Attempt(
             stepId = id,
             event = fields["event"]?.trim().orEmpty(),
