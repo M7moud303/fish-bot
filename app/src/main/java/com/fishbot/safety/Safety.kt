@@ -200,9 +200,25 @@ object TapGate {
      */
     fun refusedFor(): String = if (lastTapRefusal == FOREGROUND) "" else lastTapRefusal
 
+    /**
+     * The press the guard cleared is not the press that will happen.
+     *
+     * The guard decides from the screen it read, and the bubble moves out of the press before the touch
+     * leaves. If it was sitting over the forbidden control, the guard read the bubble and answered "not the
+     * button" - a clearance for a screen that no longer exists, followed by a press that lands where the
+     * bubble was. Nothing re-checked the guard after the move, so the one case the guard exists for went
+     * through with its permission.
+     *
+     * Called by whatever moves the screen under the press, so the next press is judged on the screen it
+     * will actually touch.
+     */
+    fun clearGuard() {
+        guardClearedAt = 0L
+    }
+
     /** Test seam: no clearance is inherited from anything that ran before. */
     fun clearGuardForTest() {
-        guardClearedAt = 0L
+        clearGuard()
         lastTapRefusal = ""
     }
 

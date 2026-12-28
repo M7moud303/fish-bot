@@ -974,6 +974,10 @@ class BubbleService : Service() {
         if (moved) {
             movedOffPress = true
             publishGeometry()
+            // The screen under the press just changed, so the clearance the guard wrote a moment ago was
+            // about a screen that no longer exists: it read the bubble where the finger is going and
+            // answered "not the button". The press is judged again on the next frame, against the real one.
+            com.fishbot.safety.TapGate.clearGuard()
         }
         return moved
     }
