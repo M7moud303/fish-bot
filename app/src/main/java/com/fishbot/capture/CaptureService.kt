@@ -1636,6 +1636,9 @@ class CaptureService : Service() {
             val monitor = FlowPrefs.monitorOnly(this)
             TapGate.monitorOnly = monitor
             TapGate.runActive = true
+            // A run reads the screen from its first frame, and a stamp left from an idle session would
+            // skip that frame.
+            FishAccessibilityService.instance?.resetReadClocks()
             armRunClock()
             // He asked for this by name: after a teach the bot goes into the game and plays on its
             // own. A run armed while the game is not in front used to wait for a screen that was

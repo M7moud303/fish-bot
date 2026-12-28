@@ -122,6 +122,12 @@ class FishAccessibilityService : AccessibilityService() {
      */
     private fun snapshotTree(pkg: String?) {
         if (pkg == null || pkg == this.packageName) return
+        // Nothing is read when nothing needs it. A run and a teach are the two times the screen is read
+        // for a reason, and the page he reads is filled while the game is in front - so it arrives as
+        // one of those two. An idle phone with a game animating used to walk the tree every second and
+        // a half for the whole session, for a page nobody had open.
+        val page = AccessReads.pageOf(pkg, packageName, AutoRecord.gamePackage(this))
+        if (!AccessReads.mayWalkTree(TapGate.runActive, EventRecorder.active, page)) return
         val now = android.os.SystemClock.elapsedRealtime()
         // Two cadences. A run presses on the popup gate, which reads this tree per press, and a
         // recording reads labels off it as he presses - both want it as fresh as the throttle allows.
@@ -330,6 +336,18 @@ class FishAccessibilityService : AccessibilityService() {
     }
 
     private var lastScreenReadAt = 0L
+
+    /**
+     * Both throttles start over.
+     *
+     * A reading refused while nothing was happening leaves its stamp behind, and the first screen of
+     * the session that follows would be skipped by a stamp from before it. The rule in [AccessReads]
+     * cannot see a stamp, which is why this is the service's job and it is called at every start.
+     */
+    fun resetReadClocks() {
+        lastScreenReadAt = 0L
+        lastTreeAt = 0L
+    }
 
     /**
      * Reads the account the screen shows, from the text the tree offers. One decision per screen:
@@ -661,6 +679,8 @@ class FishAccessibilityService : AccessibilityService() {
      * work, so the page can say so instead of showing "recording".
      */
     fun startTapCapture(requireFrames: Boolean = true): Boolean {
+        // The session's first screen must not be skipped by a stamp left over from before it.
+        resetReadClocks()
         if (tapCapture) return !requireFrames || canRecordFrames()
         if (requireFrames && !canRecordFrames()) {
             SafetyLog.write(this, "recording refused: screenshots need Android 11 or newer")
