@@ -55,6 +55,16 @@ class CutRunTest {
         assertEquals("the closed run is not the one that was open", "rowpath:arena", cut!!.event)
         assertEquals("the closed run's start is not the one that was written", beganAt, cut.at)
         assertEquals("the closing line never landed", true, awaitOpen(false))
+
+        // And it is marked as cut, not as ended: the report counts these lines, and a close that wrote
+        // an end line would say the app stopped a run the phone actually killed.
+        val until = System.currentTimeMillis() + 4_000L
+        var killed = false
+        while (System.currentTimeMillis() < until && !killed) {
+            killed = RunLedger.read(context, 200).any { it.contains("run=killed ") }
+            if (!killed) Thread.sleep(20L)
+        }
+        assertEquals("the cut run was closed without saying it was cut", true, killed)
     }
 
     @Test

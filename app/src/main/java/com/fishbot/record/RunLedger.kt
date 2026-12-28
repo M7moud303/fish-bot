@@ -240,6 +240,17 @@ object RunLedger {
     fun beginLine(at: Long, event: String, loop: Int, acct: String = ""): String =
         "t=$at run=begin at=$at loop=$loop acct=${clean(acct)} event=${clean(event)}"
 
+    /**
+     * A run the system ended: it began, and no end line was ever written.
+     *
+     * Its own marker rather than an end line, because the two are different facts: an end says the app
+     * stopped the run and why, and this says nobody did - a low-memory kill, an OEM cleaner, a
+     * force-stop, a reboot. The report counts these, and until one was written the count was of a line
+     * that never existed: a day the phone killed three runs read as a clean day.
+     */
+    fun killedLine(at: Long, beganAt: Long, event: String, acct: String = ""): String =
+        "t=$at run=killed began=$beganAt acct=${clean(acct)} event=${clean(event)}"
+
     /** The last line of a run: which run ended, when, and why. */
     fun endLine(at: Long, why: String, acct: String = ""): String =
         "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}"
@@ -506,6 +517,10 @@ object RunLedger {
     fun begin(context: Context, at: Long, event: String, loop: Int, acct: String = ""): Boolean =
         append(context, beginLine(at, event, loop, acct))
 
+    /** Queues the marker for a run the system ended. See [killedLine]. */
+    fun killed(context: Context, at: Long, beganAt: Long, event: String, acct: String = ""): Boolean =
+        append(context, killedLine(at, beganAt, event, acct))
+
     /** Queues the end of a run. Every stop path that closes a run writes one. */
     fun end(context: Context, at: Long, why: String, acct: String = ""): Boolean =
         append(context, endLine(at, why, acct))
@@ -520,7 +535,9 @@ object RunLedger {
     fun unfinished(context: Context): RunStart? {
         for (line in read(context, OPEN_SCAN).asReversed()) {
             // The kind is no longer the first field: t= is, so the whole line is looked at.
-            if (line.contains("run=end ")) return null
+            // A killed run is closed too: without this the scan walked past its own marker and found
+            // the same begin again, so every start would re-kill a run that was already accounted for.
+            if (line.contains("run=end ") || line.contains("run=killed ")) return null
             if (line.contains("run=begin ")) {
                 // t= first on new lines, at= on the ones written before the shape changed: both are the
                 // same instant, and a reader that only knew one would call every old run unfinished.
@@ -547,8 +564,11 @@ object RunLedger {
     fun closeCutRun(context: Context, now: Long, maxAgeMs: Long = CUT_RUN_MAX_AGE_MS): RunStart? {
         val open = unfinished(context) ?: return null
         val age = now - open.at
+        // Only a run younger than a day is this build's. A ledger kept for days holds runs from before
+        // the end marker existed, and closing one of those would write a lie about a night it did not
+        // happen in - so an older one is left open on purpose.
         if (age < 0L || age > maxAgeMs) return null
-        end(context, now, StopWhy.RUN_CUT_OFF.line())
+        killed(context, now, open.at, open.event)
         return open
     }
 

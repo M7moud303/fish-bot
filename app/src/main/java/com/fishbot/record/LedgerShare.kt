@@ -166,8 +166,13 @@ object LedgerShare {
         val began = todayLines.count { it.contains("run=begin ") || it.contains("run=start ") }
         val ended = todayLines.count { it.contains("run=end ") }
         val killed = todayLines.count { it.contains("run=killed ") }
+        // And the gap stated rather than left to be noticed: a begin that is neither ended nor marked
+        // is a run this file cannot account for, and a report that can say so cannot quietly certify a
+        // clean day.
+        val unaccounted = began - ended - killed
         head.appendLine(
-            "runs begun " + began + " · ended " + ended + " · cut off " + killed
+            "runs begun " + began + " · ended " + ended + " · cut off " + killed +
+                (if (unaccounted > 0) " · unaccounted " + unaccounted else "")
         )
         // The press count, read back. The runner writes one event=done line per event with presses= on
         // it precisely so this file can answer «did that event actually do anything» without opening
