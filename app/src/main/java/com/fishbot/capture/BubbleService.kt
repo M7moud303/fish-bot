@@ -857,7 +857,10 @@ class BubbleService : Service() {
         // that exists to keep the screen on, not to end the app.
         if (!view.isAttachedToWindow) return
         val ours = ForegroundApp.current == packageName || ForegroundApp.current.startsWith("$packageName.")
-        val want = keepsScreenOn(CaptureService.running, ours)
+        // The work: a run is live, or a teach is recording. Not the capture session, which is running whenever the
+        // game is open and is not work by itself.
+        val busy = ModeRun.running != null || EventRecorder.active
+        val want = keepsScreenOn(busy, ours)
         val has = (params.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
         if (want == has) return
         params.flags = keepScreenOnFlags(params.flags, want)
@@ -1120,11 +1123,15 @@ internal fun raiseOverDim(manager: android.view.ViewManager?, view: View?, param
 }
 
 /**
- * True when the bubble window should hold the screen awake: a run is live and none of our own
- * windows is in front. Our app in front means he is looking at us, not at the game, and the run is
- * either not started or stopped by hand - nothing to keep awake for.
+ * True when the bubble window should hold the screen awake: work is happening and none of our own windows is in
+ * front. Our app in front means he is looking at us, not at the game, and nothing is being pressed for him.
+ *
+ * [busy] is the work, not the capture session. It used to be CaptureService.running, which is true whenever the
+ * capture is on - and the capture is on the whole time the game is open - so the screen was held awake for as long
+ * as he had the game up, whether or not a run or a teach was doing anything. A phone whose screen never sleeps
+ * while a game is open is a battery complaint waiting to happen, and nothing was being kept awake for.
  */
-internal fun keepsScreenOn(running: Boolean, oursInFront: Boolean): Boolean = running && !oursInFront
+internal fun keepsScreenOn(busy: Boolean, oursInFront: Boolean): Boolean = busy && !oursInFront
 
 /** The bubble window's flags with FLAG_KEEP_SCREEN_ON set or cleared, and nothing else touched. */
 internal fun keepScreenOnFlags(flags: Int, want: Boolean): Int = if (want) {

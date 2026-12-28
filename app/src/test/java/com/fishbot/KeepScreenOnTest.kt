@@ -25,9 +25,14 @@ class KeepScreenOnTest {
 
     @Test
     fun theScreenIsHeldOnlyWhileARunIsLiveAndTheGameIsInFront() {
-        assertTrue("a run with the game in front", keepsScreenOn(running = true, oursInFront = false))
-        assertFalse("our own page in front", keepsScreenOn(running = true, oursInFront = true))
-        assertFalse("nothing running", keepsScreenOn(running = false, oursInFront = false))
+        assertTrue("a run with the game in front", keepsScreenOn(busy = true, oursInFront = false))
+        assertFalse("our own page in front", keepsScreenOn(busy = true, oursInFront = true))
+        assertFalse("nothing running", keepsScreenOn(busy = false, oursInFront = false))
+
+        // The bug this rule exists for now: the capture session is on the whole time the game is open, and that is
+        // not work. A screen held awake for a session that is pressing nothing is a battery cost with no run behind
+        // it, so the answer is false while nothing is being played or taught.
+        assertFalse("the capture is on but nothing is running", keepsScreenOn(busy = false, oursInFront = false))
     }
 
     @Test
