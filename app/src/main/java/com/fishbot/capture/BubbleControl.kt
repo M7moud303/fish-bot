@@ -82,6 +82,24 @@ object BubbleControl {
     fun isOn(context: Context): Boolean =
         prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false) && canRun(context)
 
+    /** Whether he has the bubble switched on, whatever the gates say about it right now. */
+    fun isWanted(context: Context): Boolean =
+        prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false)
+
+    /**
+     * Which gate is shut for the bubble, in the words the cell shows, or null when none is.
+     *
+     * The switch went back off on its own with nothing beside it saying why, and the permission it needed
+     * was the one thing he could not guess. This is that sentence, and it names the gate by the name the
+     * system screen uses.
+     */
+    fun missing(context: Context): String? = when {
+        !accessibilityOn(context) -> "محتاج إذن إمكانية الوصول"
+        !Settings.canDrawOverlays(context) -> "محتاج إذن الظهور فوق التطبيقات"
+        !overlayOn(context) -> "الظهور فوق التطبيقات مقفول"
+        else -> null
+    }
+
     /**
      * Starts the bubble for a session that is now running, when he has it switched on and both
      * gates are open.
@@ -116,14 +134,12 @@ object BubbleControl {
             runCatching { context.stopService(Intent(context, BubbleService::class.java)) }
             return State.OFF
         }
-        if (!accessibilityOn(context)) {
-            prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
-            return State.NEEDS_ACCESSIBILITY
-        }
-        if (!Settings.canDrawOverlays(context)) {
-            prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
-            return State.NEEDS_OVERLAY
-        }
+        // A refused attempt does not erase his choice: it says which gate is shut and leaves the stored
+        // value alone. Clearing it meant a switch that had to be turned on again after he fixed the
+        // permission - and until he did, nothing on the page said why it went back off.
+        if (!accessibilityOn(context)) return State.NEEDS_ACCESSIBILITY
+        if (!Settings.canDrawOverlays(context)) return State.NEEDS_OVERLAY
+        if (!overlayOn(context)) return State.NEEDS_OVERLAY
         prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, true).apply()
         runCatching { context.startService(Intent(context, BubbleService::class.java)) }
         return State.ON

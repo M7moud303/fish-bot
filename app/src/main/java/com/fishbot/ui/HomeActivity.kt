@@ -651,8 +651,12 @@ class HomeActivity : Activity(), PageHost {
             // The bubble row and the overlay row are one permission seen twice. A bubble that is
             // switched on but cannot draw over the game is not on, and a page that shows it on and
             // says nothing is what left him with a switch that did nothing.
-            if (com.fishbot.capture.BubbleControl.isOn(this)) {
-                cellBlocked["الفقاعة العائمة"] = "محتاج إذن الظهور فوق التطبيقات"
+            // Said whether the switch reads on or off: a bubble he asked for and the phone refused is
+            // exactly the case where the line has to name the gate.
+            if (com.fishbot.capture.BubbleControl.isWanted(this)) {
+                com.fishbot.capture.BubbleControl.missing(this)?.let { why ->
+                    cellBlocked["الفقاعة العائمة"] = why
+                }
             }
         }
         if (notif && !notificationsOn()) {
