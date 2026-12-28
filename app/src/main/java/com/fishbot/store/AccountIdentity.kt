@@ -73,7 +73,7 @@ object AccountIdentity {
                             " gap=" + String.format(
                                 java.util.Locale.US, "%.3f", pick.bestScore - pick.otherScore
                             ) +
-                            " margin=$RUN_FRAME_MARGIN — not confirmed"
+                            " margin=${AccountMatch.RUN_FRAME_MARGIN} — not confirmed"
                     )
                 }
                 null
