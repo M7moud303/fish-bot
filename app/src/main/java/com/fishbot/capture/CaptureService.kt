@@ -52,15 +52,6 @@ class CaptureService : Service() {
         internal const val LOG_TAIL_BYTES = 150_000
 
         /**
-         * How soon a second shortage of memory means "there is nothing left to free".
-         *
-         * Longer than a frame at the run's two a second, so the frame that triggered the release does not
-         * count against the one after it - shorter than a step timeout, so a phone that is really out of
-         * room stops the run instead of skipping frames for a minute.
-         */
-        internal const val MEMORY_RELEASE_QUIET_MS = 2_000L
-
-        /**
          * Whether a trim level is the system saying this process is the one short of room.
          *
          * RUNNING_LOW and RUNNING_CRITICAL are about the app in front, which is this one while a run is
@@ -72,11 +63,15 @@ class CaptureService : Service() {
                 level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
 
         /**
-         * Whether a shortage of memory came so soon after the caches were freed that there is nothing
-         * left to free. Pure for the same reason.
+         * Whether a shortage of memory came while the caches were still empty.
+         *
+         * It used to be a two-second timer, and the timer caught the cache rebuild its own release had
+         * caused: releaseCaches empties the template bitmaps, the next look decodes them again from file,
+         * and that decode is a large allocation on the same thread - which the window then read as "the
+         * phone cannot carry the capture". What matters is the state, not the clock: the caches are still
+         * empty, so there is nothing left to free. Pure for the same reason as the rest.
          */
-        internal fun nothingLeftToFree(lastReleaseAt: Long, now: Long): Boolean =
-            lastReleaseAt > 0L && now - lastReleaseAt < MEMORY_RELEASE_QUIET_MS
+        internal fun nothingLeftToFree(cachesStillEmpty: Boolean): Boolean = cachesStillEmpty
 
         /**
          * How often the dead-man looks, and how long a live run may go without a frame before it is
@@ -513,6 +508,15 @@ class CaptureService : Service() {
     private var lastMemoryReleaseAt = 0L
 
     /**
+     * True from the moment the caches are let go until a frame gets through again.
+     *
+     * The state, not a clock: what says "there is nothing left to free" is that the pictures are still
+     * released, not that the last release was recent.
+     */
+    @Volatile
+    private var cachesReleased = false
+
+    /**
      * One mode being farmed: what to replay, the rule that bounds it, and where the settle is.
      *
      * [entryPicture] is the picture of the control the run starts on, which is what "the game is
@@ -637,6 +641,7 @@ class CaptureService : Service() {
      * cache another thread may be reading; see the notes on each release.
      */
     private fun releaseCaches(line: String) {
+        cachesReleased = true
         flowRunner?.releaseTemplates()
         modeRunner?.releaseTemplates()
         ElementSlots.release()
@@ -658,7 +663,7 @@ class CaptureService : Service() {
      */
     private fun frameLostToMemory(): Boolean {
         val now = SystemClock.elapsedRealtime()
-        val justReleased = nothingLeftToFree(lastMemoryReleaseAt, now)
+        val justReleased = nothingLeftToFree(cachesReleased)
         lastMemoryReleaseAt = now
         if (justReleased) {
             log("الذاكرة لسه ضايقة بعد ما سيبت الكاشات — بوقف")
@@ -1011,13 +1016,21 @@ class CaptureService : Service() {
             try {
                 img = rd.acquireLatestImage() ?: return@setOnImageAvailableListener
                 handleFrame(img, cw, chh)
+                // A frame that got through is the proof that the rebuild after a release worked, so
+                // the caches are no longer empty and a later shortage gets its own release again.
+                cachesReleased = false
             } catch (e: Throwable) {
                 // Every frame allocates a full-size bitmap plus a diff sample plus a teach copy, so
                 // an OutOfMemoryError is a real outcome here. Caught as Throwable, it is turned into a
                 // sentence instead of walking out of the listener on the cap thread - and a shortage of
                 // memory loses one frame rather than the whole run, unless the caches were just freed.
                 if (e is OutOfMemoryError) {
-                    if (frameLostToMemory()) runCatching { stopSelf() }
+                    if (frameLostToMemory()) {
+                        // The other shortage path tells him; this one used to vanish into a log line,
+                        // so a run could end with no sentence anywhere but the log.
+                        noteError("الذاكرة ضاقت أكتر من مرة — وقفت")
+                        runCatching { stopSelf() }
+                    }
                 } else {
                     log("frame error: ${e.message}")
                 }

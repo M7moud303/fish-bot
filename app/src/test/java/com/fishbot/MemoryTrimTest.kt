@@ -118,19 +118,20 @@ class MemoryTrimTest {
     }
 
     @Test
-    fun aSecondShortageRightAfterTheCachesWereFreedIsTheEndOfIt() {
-        val at = 10_000L
+    fun aSecondShortageWhileTheCachesAreStillEmptyIsTheEndOfIt() {
+        // Not a timer: the release empties the template bitmaps and the next look decodes them again, so
+        // a window measured in seconds caught the rebuild it had caused. The state is what answers it.
         assertFalse(
             "the first shortage is answered by letting go",
-            CaptureService.nothingLeftToFree(0L, at)
+            CaptureService.nothingLeftToFree(cachesStillEmpty = false)
         )
         assertTrue(
-            "one arriving a moment later has nothing left to free",
-            CaptureService.nothingLeftToFree(at, at + 500L)
+            "one arriving while they are still empty has nothing left to free",
+            CaptureService.nothingLeftToFree(cachesStillEmpty = true)
         )
         assertFalse(
-            "and a later one is answered the same way as the first",
-            CaptureService.nothingLeftToFree(at, at + CaptureService.MEMORY_RELEASE_QUIET_MS)
+            "and once a frame got through, the next shortage is answered the same way as the first",
+            CaptureService.nothingLeftToFree(cachesStillEmpty = false)
         )
     }
 
