@@ -575,7 +575,7 @@ object RunLedger {
             // is written first on the next launch, so without this filter the newest line is the
             // launch itself: a run killed at 22:40 and reopened at 09:00 was dated 09:00, and the gap
             // the sentence exists to say was the one thing it could not say.
-            .firstOrNull { !it.contains("run=killed ") }
+            .firstOrNull { !isMarker(it, "killed") }
             ?.let { field(it, "t")?.toLongOrNull() }
 
     /**
@@ -590,8 +590,8 @@ object RunLedger {
             // The kind is no longer the first field: t= is, so the whole line is looked at.
             // A killed run is closed too: without this the scan walked past its own marker and found
             // the same begin again, so every start would re-kill a run that was already accounted for.
-            if (line.contains("run=end ") || line.contains("run=killed ")) return null
-            if (line.contains("run=begin ")) {
+            if (isMarker(line, "end") || isMarker(line, "killed")) return null
+            if (isMarker(line, "begin")) {
                 // t= first on new lines, at= on the ones written before the shape changed: both are the
                 // same instant, and a reader that only knew one would call every old run unfinished.
                 val at = field(line, "t")?.toLongOrNull()
@@ -639,6 +639,15 @@ object RunLedger {
 
     /** How old an unfinished run may be and still be this build's: a day, so yesterday's is left alone. */
     private const val CUT_RUN_MAX_AGE_MS = 24L * 60L * 60L * 1000L
+
+    /**
+     * Whether this line is the marker of a run's [kind] - begin, end, killed or day.
+     *
+     * The shape of a marker line lives here and nowhere else. It is not at the start of the line - t= is -
+     * and three readers each wrote their own version of that fact, one of them as a startsWith that could
+     * never match.
+     */
+    private fun isMarker(line: String, kind: String): Boolean = line.contains(" run=$kind ")
 
     /** One field of a ledger line. The value runs to the next `key=` or the end of the line. */
     private fun field(line: String, key: String): String? {
@@ -741,7 +750,11 @@ object RunLedger {
         // exist to say where a run began and ended, and a block that starts mid-run makes both
         // answers wrong. Start at the first run boundary instead - and if there is none in the kept
         // half, leave it, because a trim that empties the file is worse than an uneven one.
-        val boundary = kept.indexOfFirst { it.startsWith("run=end ") }
+        // The marker is not at the start of the line: every line begins with t= since the markers took
+        // that shape, so startsWith matched nothing, boundary was always -1, and the trim kept the cut
+        // wherever it fell - the one case this block exists to prevent. One reader for the shape, so a
+        // future change to it cannot leave one of these three behind.
+        val boundary = kept.indexOfFirst { isMarker(it, "end") }
         if (boundary >= 0 && boundary < kept.size - 1) kept = kept.drop(boundary + 1)
         try {
             target.writeJsonAtomicRaw(kept.joinToString("\n", postfix = "\n"))
