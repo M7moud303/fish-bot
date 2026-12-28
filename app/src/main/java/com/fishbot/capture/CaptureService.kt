@@ -1437,7 +1437,9 @@ class CaptureService : Service() {
                 if (identified == null) {
                     // On the screen, not only in files/log.txt: the capture keeps running, the card
                     // stays live and nothing plays, so a reason he cannot read is a silent stop.
-                    val why = "الحساب مش معروف من الشاشة — واقف. علّم الحساب من صفحة ما يراه البوت."
+                    // The same page the stop card names, by the same words: the card can carry the
+                    // three-step path and this line cannot, so both say the page and the card adds the way.
+                    val why = "الحساب مش معروف من الشاشة — واقف. علّم الحساب من «اللي البوت شايفه على الشاشة»."
                     log(why)
                     LiveStatus.onRefusal(why)
                     return
@@ -1681,7 +1683,7 @@ class CaptureService : Service() {
             }
             if (!AccountStore.identityKnown(this)) {
                 log("mode: الحساب مش معروف من الشاشة — مش هبدأ المسار")
-                ModeRun.report("الحساب مش متأكد — وقفت")
+                ModeRun.report("الحساب مش معروف من الشاشة — وقفت. علّم الحساب من «اللي البوت شايفه على الشاشة»")
                 endMode()
                 return
             }
