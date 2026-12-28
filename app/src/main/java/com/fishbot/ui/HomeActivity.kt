@@ -3210,8 +3210,27 @@ class HomeActivity : Activity(), PageHost {
             // pictures. This used to dereference it for every step on the page and take the app down
             // the moment the page was built.
             val image = step.image ?: continue
-            card.addView(TextView(this).apply {
-                text = "خلّيها زرار ممنوع — ${step.id}"
+            card.addView(markingButton("خلّيها زرار ممنوع — ${step.id}", image, row, com.fishbot.safety.TapGate.TICKET))
+            card.addView(markingButton("علّمها زرار شراء — ${step.id}", image, row, com.fishbot.safety.TapGate.PURCHASE))
+        }
+        return card
+    }
+
+    /**
+     * One marking action on the log page's card.
+     *
+     * Two kinds now, and the kind is what the refusal sentence names: the ticket button tells him to
+     * wait for the tickets, and a purchase confirm tells him to close it himself. Marking is the only
+     * way a picture gets into the guard - the guard never guesses - so a kind with no button is a kind
+     * that can never exist.
+     */
+    private fun markingButton(
+        label: String,
+        image: String,
+        row: EventRow,
+        kind: String
+    ): android.view.View = TextView(this).apply {
+                text = label
                 IosTypography.apply(this, Style.BODY)
                 setTextColor(getColor(dev.glasskit.R.color.label))
                 background = surface()
@@ -3220,7 +3239,7 @@ class HomeActivity : Activity(), PageHost {
                 isClickable = true
                 setOnClickListener {
                     val added = com.fishbot.safety.TicketGuard.add(
-                        this@HomeActivity, "${row.name} · ${step.id}", java.io.File(image)
+                        this@HomeActivity, "${row.name} · ${image.substringAfterLast('/')}", java.io.File(image), kind
                     )
                     Say.show(
                         this@HomeActivity,
@@ -3231,9 +3250,6 @@ class HomeActivity : Activity(), PageHost {
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(6) }
-            })
-        }
-        return card
     }
 
     /** The card lives in the log page now, so answering it has to rebuild that page, not home. */
