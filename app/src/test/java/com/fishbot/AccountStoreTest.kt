@@ -56,6 +56,27 @@ class AccountStoreTest {
         assertEquals("acc2", AccountStore.active(context))
     }
 
+    /**
+     * A substitution is a switch he did not make.
+     *
+     * setActive clears the target account's confirmation on every switch, and active() used to move
+     * him to account 1 when the saved id was not in range and leave that account's flag standing - so
+     * identityKnown answered true for an account whose identity was never read off the screen. The
+     * state is reachable from a restore, a partial write, or a kill in the middle of a removal.
+     */
+    @Test
+    fun aSubstitutedAccountIsNotAConfirmedOne() {
+        reset(2)
+        AccountStore.confirm(context, "acc1")
+        assertTrue(AccountStore.identityKnown(context, "acc1"))
+        // The saved active id points at an account that is no longer in range.
+        context.getSharedPreferences("accounts", Context.MODE_PRIVATE)
+            .edit().putString("active", "acc9").apply()
+
+        assertEquals("acc1", AccountStore.active(context))
+        assertFalse(AccountStore.identityKnown(context, "acc1"))
+    }
+
     @Test
     fun theLastAccountCannotBeDeleted() {
         reset(1)

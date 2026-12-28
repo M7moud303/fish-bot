@@ -30,7 +30,16 @@ object AccountStore {
     fun active(context: Context): String {
         val saved = prefs(context).getString(KEY_ACTIVE, null)
         val valid = (1..count(context)).map { id(it) }
-        return if (saved != null && valid.contains(saved)) saved else valid.first()
+        if (saved != null && valid.contains(saved)) return saved
+        // A substitution is a switch he did not make, so it is un-confirmed exactly as a switch he did
+        // make is: setActive clears the flag for the account it moves to, and this path used to move
+        // him to account 1 and leave that account's flag standing. identityKnown then answered true
+        // for an account whose identity was never read off the screen, which is the one thing
+        // «مفيش دوس من غير ما يكون الحساب متأكد» forbids. Reachable when the prefs are inconsistent -
+        // a restore, a partial write, a kill in the middle of a removal.
+        val substitute = valid.first()
+        prefs(context).edit().putBoolean("confirmed.$substitute", false).apply()
+        return substitute
     }
 
     fun setActive(context: Context, id: String) {
