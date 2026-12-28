@@ -24,6 +24,7 @@ object SafetyGuard {
     private const val KEY_SAFE_MODE = "safe_mode"
     private const val KEY_SAFE_REASON = "safe_reason"
     private const val KEY_STARTED_AT = "started_at"
+    private const val KEY_DEATH = "last_death"
 
     /**
      * Why the process died the last time it died, as far as the phone will say.
