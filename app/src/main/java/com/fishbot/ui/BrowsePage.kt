@@ -983,7 +983,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private fun renderModes(accountId: String) {
         root.addView(title("الأحداث والأوضاع"))
-        root.addView(sub("نافذة الأحداث هي المدخل: كل صف بيتعلم مرة، وبيتقفل لو مش موجود في الموسم"))
+        // «وبيتقفل لو مش موجود في الموسم» described the model the queue dropped: a row that is not on
+        // the screen today was said to be closed by a season, and the app has no idea about seasons.
+        // What is true is that a row stays exactly as he taught it until he removes it himself.
+        root.addView(sub("كل صف بيتعلم مرة، وبيفضل زي ما هو لحد ما تشيله بإيدك."))
 
         // The events window is the primary container: its rows are taught as he finds them, and
         // nothing is seeded. An empty list is the honest state of a fresh install - and "not read yet"

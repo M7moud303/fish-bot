@@ -67,7 +67,11 @@ class EventsSection(private val activity: Activity) {
             )
         )
         container.addView(label("الأحداث"))
-        container.addView(hint("علّم على اللي تحبه، وارتّبه بالسهمين. البوت بيلاقي اللي موجود النهارده لوحده."))
+        // The rotation, said as it is. The old line promised the bot would find «اللي موجود النهارده»
+        // by itself - a claim about his game the app never reads - and it also made his arrow order
+        // sound like the queue's order, which it is not: the queue takes the least recently played
+        // first, and the arrows only decide between two rows the rotation cannot separate.
+        container.addView(hint("علّم على اللي تحبه، وارتّبه بالسهمين. البوت بيلف عليهم بالتناوب، اللي ما اتلعبش من زمان الأول، والسهمين بيفرّقوا لو الاتنين زي بعض."))
 
         // The event rows and the row that adds one share one list, and the adding row is appended to
         // it after the loop: its place is the last child of the list the event rows are built into,
