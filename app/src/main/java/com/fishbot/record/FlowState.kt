@@ -87,5 +87,14 @@ class FlowState(context: Context) {
         const val IN_PROGRESS = "in-progress"
         const val DONE = "done"
         const val SKIPPED = "skipped"
+
+        /**
+         * Played, and the app could not tell whether the stage closed.
+         *
+         * Not SKIPPED: that word is a decision - the bot chose to pass this event by today. This is a
+         * state of knowledge: the run happened, nothing was credited because the one fact that decides
+         * a success was missing, and the row says so instead of borrowing either word.
+         */
+        const val UNCONFIRMED = "unconfirmed"
     }
 }

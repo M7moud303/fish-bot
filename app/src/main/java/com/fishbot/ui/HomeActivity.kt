@@ -3658,6 +3658,12 @@ class HomeActivity : Activity(), PageHost {
                             append(", ")
                             append("اتخطّى النهاردة")
                         }
+                        // Played, and nothing credited: not a skip, which is a decision, and not a
+                        // finish, which the app could not confirm.
+                        com.fishbot.record.FlowState.UNCONFIRMED -> {
+                            append(", ")
+                            append("اتلعب — النهاية مش متأكدة")
+                        }
                     }
                 }
                 // Grey, the spec's meta class. The green was ours: a green-dominance pass over his

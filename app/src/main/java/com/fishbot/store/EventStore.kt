@@ -119,7 +119,15 @@ object EventStore {
          * without pressing anything. A run that finished with any of these did not really do the
          * whole event, and a card that says «تمام» for it is wrong.
          */
-        val skipped: Int = 0
+        val skipped: Int = 0,
+        /**
+         * The run played and the stage never confirmed it closed, so nothing was credited.
+         *
+         * The card decides a clean finish from `why` being empty, and this run has no stop reason - it
+         * reached the end. Without this flag the card printed the previous run's clean line as if this
+         * one had not happened, and the home row called it a skip.
+         */
+        val unconfirmed: Boolean = false
     ) {
         fun toJson(): JSONObject = JSONObject()
             .put("at", at)
@@ -132,6 +140,7 @@ object EventStore {
             .put("why", why)
             .put("v", v)
             .put("skipped", skipped)
+            .put("unconfirmed", unconfirmed)
     }
 
     /** The last run recorded on an event file, or null when it has never run. */
@@ -148,7 +157,8 @@ object EventStore {
             first = o.optInt("first", 0),
             why = o.optString("why", ""),
             v = o.optString("v", ""),
-            skipped = o.optInt("skipped", 0)
+            skipped = o.optInt("skipped", 0),
+            unconfirmed = o.optBoolean("unconfirmed", false)
         )
     }
 

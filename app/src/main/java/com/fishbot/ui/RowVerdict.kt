@@ -52,7 +52,15 @@ object RowVerdict {
         DONE,
 
         /** A run finished, but passed over steps on the way: the event was not fully played. */
-        DONE_SKIPPED
+        DONE_SKIPPED,
+
+        /**
+         * A run played and the stage never confirmed it closed, so nothing was credited.
+         *
+         * Not DONE: a clean line here was the card printing the previous run, and the day counted
+         * nothing at all. Not STOPPED either - nothing stopped it.
+         */
+        RAN_UNCONFIRMED
     }
 
     /**
@@ -177,6 +185,19 @@ object RowVerdict {
                 note = "أول تشغيل هيكون من الزرار تحت",
                 bar = null,
                 warn = false
+            )
+        }
+        // A run that played and could not be confirmed: said before anything that would call it a
+        // finish, because the reason field is empty by construction here - it reached the end.
+        if (lastRun.unconfirmed) {
+            return Verdict(
+                state = State.RAN_UNCONFIRMED,
+                line = "آخر تشغيل " + stamp(lastRun.at) + " · اتلعب، والمرحلة مش متأكدة إنها قفلت",
+                short = "النهاية مش متأكدة",
+                note = "مش محسوبة نجاح ولا فشل — التطبيق مش عارف المرحلة قفلت ولا لأ",
+                bar = fraction(lastRun.done, lastRun.of),
+                warn = true,
+                history = history
             )
         }
         // A finished run with steps passed over is not a clean finish, whatever its reason field

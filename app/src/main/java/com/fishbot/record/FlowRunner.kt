@@ -1379,7 +1379,11 @@ class FlowRunner(
      * deadline in this file, so a clock correction mid-run cannot turn into a negative or an invented
      * number.
      */
-    private fun lastRun(event: FlowEvent, why: String): EventStore.LastRun = EventStore.LastRun(
+    private fun lastRun(
+        event: FlowEvent,
+        why: String,
+        unconfirmed: Boolean = false
+    ): EventStore.LastRun = EventStore.LastRun(
         at = System.currentTimeMillis(),
         ms = if (runStartedAt > 0L && lastNowMs > runStartedAt) lastNowMs - runStartedAt else 0L,
         // The total above includes the pause; this is the part of it the world was away for. It is
@@ -1391,7 +1395,8 @@ class FlowRunner(
         tries = presses,
         first = firstTrySteps,
         why = why,
-        skipped = skippedSteps
+        skipped = skippedSteps,
+        unconfirmed = unconfirmed
     )
 
     private fun abort(why: StopWhy) {
@@ -2062,7 +2067,16 @@ class FlowRunner(
             // The stage never closed, or the app could not tell whether it did: nothing is credited, the day is
             // not marked done and the bench streak is left alone. Crediting here was worse than the old stop - it
             // said "finished" about the one verdict that means "I do not know".
-            state.mark(event.id, FlowState.SKIPPED)
+            state.mark(event.id, FlowState.UNCONFIRMED)
+            // The run is written, and marked: the card decides a clean finish from the reason being
+            // empty, and this run has no stop to report - it reached the end. Without the record the
+            // card printed the previous run's line and the day counted nothing at all. Nothing is
+            // credited: no ok, no failed, no streak, and the row is not put under review.
+            EventStore.noteFailure(
+                context, event.id, "المرحلة مش متأكدة إنها قفلت",
+                stepIndex, event.steps.size,
+                lastRun = lastRun(event, "", unconfirmed = true), counts = false
+            )
             log("خلص ${event.name} — المرحلة مش متأكدة إنها قفلت، مش هتحسب نجاح")
             status = "خلص — المرحلة مش متأكدة إنها قفلت"
         } else if (skippedSteps > 0) {
