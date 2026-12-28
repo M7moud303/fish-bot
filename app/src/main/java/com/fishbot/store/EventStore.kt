@@ -261,7 +261,14 @@ object EventStore {
             json.remove("reviewAtStep")
             json.remove("reviewOfSteps")
             // A run that finished leaves what it did, and the reason it once stopped goes with it.
-            if (lastRun != null) json.put("lastRun", dated(context, lastRun).toJson())
+            if (lastRun != null) {
+                json.put("lastRun", dated(context, lastRun).toJson())
+                // When it ran, on the stats object, which is where the report reads it from. Nothing wrote
+                // this key, so every row printed "last none", the day's run and finished counts were always
+                // zero, and a row interrupted once showed the marker for ever.
+                stats.put("lastRunAt", System.currentTimeMillis())
+                json.put("stats", stats)
+            }
         }
     }
 
@@ -314,7 +321,14 @@ object EventStore {
             if (steps > 0) json.put("lastStopOfSteps", steps)
             // Written through the same lock as the stats, so it can never race a teach landing on
             // the row and put an old list of steps back over it.
-            if (lastRun != null) json.put("lastRun", dated(context, lastRun).toJson())
+            if (lastRun != null) {
+                json.put("lastRun", dated(context, lastRun).toJson())
+                // The same key noteSuccess writes, for the same reason: the report reads the row's last run
+                // from stats.lastRunAt, and nothing wrote it.
+                val statsNow = json.optJSONObject("stats") ?: JSONObject()
+                statsNow.put("lastRunAt", System.currentTimeMillis())
+                json.put("stats", statsNow)
+            }
         }
     }
 
