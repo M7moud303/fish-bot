@@ -178,7 +178,6 @@ object StepLibrary {
 
     private fun key(context: Context): String = context.filesDir.absolutePath
 
-    /** The library, or null when the file is there and cannot be read. No file is an empty library. */
     /**
      * The library format this build writes, and the highest one it will read.
      *
@@ -189,6 +188,7 @@ object StepLibrary {
      */
     private const val VERSION = 1
 
+    /** The library, or null when the file is there and cannot be read. No file is an empty library. */
     private fun readOrNull(context: Context): List<LibraryStep>? {
         val f = file(context)
         if (!f.isFile) return emptyList()
