@@ -34,8 +34,8 @@ object FailedFrame {
         Thread(r, "failed-frame").apply { isDaemon = true }
     }
 
-    /** How long a candidate may wait for him before it is worth nothing. */
-    private const val KEEP_DAYS = 7L
+    /** How long a candidate may wait for him before it is worth nothing: [CandidateAge]'s rule. */
+    private const val KEEP_DAYS = CandidateAge.KEEP_DAYS
 
     /** The key a candidate is recorded under, beside the steps and the stats of its row. */
     private const val KEY = "failedFrame"
@@ -97,7 +97,7 @@ object FailedFrame {
      * from one call instead of one per step.
      */
     fun pending(context: Context, eventId: String): Pending? {
-        val entry = read(context, eventId)?.optJSONObject(KEY) ?: return null
+        val entry = live(context, eventId) ?: return null
         val step = entry.optString("step")
         val path = entry.optString("file")
         if (step.isBlank() || path.isBlank()) return null
@@ -111,8 +111,7 @@ object FailedFrame {
 
     /** The candidate waiting for this step, or null when there is none. What a card shows. */
     fun take(context: Context, eventId: String, stepId: String): File? {
-        val row = read(context, eventId) ?: return null
-        val entry = row.optJSONObject(KEY) ?: return null
+        val entry = live(context, eventId) ?: return null
         if (entry.optString("step") != stepId) return null
         val path = entry.optString("file")
         if (path.isBlank()) return null
@@ -122,7 +121,7 @@ object FailedFrame {
 
     /** The candidate's own numbers, for a card that wants to say how the old picture scored. */
     fun look(context: Context, eventId: String): Double? =
-        read(context, eventId)?.optJSONObject(KEY)?.optDouble("look")?.takeIf { it > 0.0 }
+        live(context, eventId)?.optDouble("look")?.takeIf { it > 0.0 }
 
     /** Called when he decides: an accepted or refused candidate is not a file anything reads. */
     fun forget(context: Context, eventId: String, stepId: String) {
@@ -152,6 +151,38 @@ object FailedFrame {
             }
         } catch (e: Exception) {
             // The picture on disk is the thing that matters; a lost pointer is pruned by age.
+        }
+    }
+
+    /**
+     * The row's candidate, if it is still one worth offering.
+     *
+     * Every reader goes through here, because the write path was the only place that pruned: `note` drops
+     * old files after it writes a new crop, and a row that never fails again never writes one, so its
+     * candidate was kept and offered for ever. The `at` it stores was written and read by nothing.
+     *
+     * A stale candidate is removed here rather than left for the next write: the file and the pointer both
+     * go, so the read path does the pruning and the next card has nothing to find.
+     */
+    private fun live(context: Context, eventId: String): JSONObject? {
+        val entry = read(context, eventId)?.optJSONObject(KEY) ?: return null
+        if (CandidateAge.keep(entry.optLong("at", 0L), System.currentTimeMillis())) return entry
+        expire(context, eventId, entry)
+        return null
+    }
+
+    /** Drops one candidate: its file, and the pointer to it if the pointer is still that one. */
+    private fun expire(context: Context, eventId: String, entry: JSONObject) {
+        val path = entry.optString("file")
+        val at = entry.optLong("at", 0L)
+        if (path.isNotBlank()) runCatching { File(path).delete() }
+        runCatching {
+            rowFile(context, eventId)?.updateJsonAtomic { json ->
+                val now = json.optJSONObject(KEY) ?: return@updateJsonAtomic
+                // Only the entry that was read: a fresh candidate written since - same step, new file,
+                // new time - must not be cleared by a read that started before it landed.
+                if (now.optString("file") == path && now.optLong("at", 0L) == at) json.remove(KEY)
+            }
         }
     }
 
