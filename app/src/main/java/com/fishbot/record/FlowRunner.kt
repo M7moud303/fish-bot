@@ -1819,7 +1819,7 @@ class FlowRunner(
         for (event in flow.events) {
             val path = event.entry ?: continue
             if (event.steps.isEmpty()) continue
-            val picture = Flow.openImage(context, path) ?: continue
+            val picture = FlowLoader.openImage(context, path) ?: continue
             out.add(event.id to picture)
         }
         return out

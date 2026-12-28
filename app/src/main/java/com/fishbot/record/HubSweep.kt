@@ -76,12 +76,10 @@ object HubSweep {
         return (r * 299 + g * 587 + b * 114) / 1000
     }
 
-    private fun saturation(colour: Int): Double {
-        val r = (colour shr 16) and 0xFF
-        val g = (colour shr 8) and 0xFF
-        val b = colour and 0xFF
-        val max = maxOf(r, g, b)
-        val min = minOf(r, g, b)
+    /** How far a mean colour is from grey: 0 for a grey, 1 for a pure hue. */
+    private fun saturationOf(colour: IntArray): Double {
+        val max = maxOf(colour[0], colour[1], colour[2])
+        val min = minOf(colour[0], colour[1], colour[2])
         return if (max == 0) 0.0 else (max - min).toDouble() / max
     }
 
@@ -117,7 +115,7 @@ object HubSweep {
         var count = 0
         for ((i, band) in TABS.withIndex()) {
             val c = meanColour(frame, band.first, BAND_TOP, band.second, BAND_BOTTOM)
-            if (saturation(c) >= ACTIVE) {
+            if (saturationOf(c) >= ACTIVE) {
                 found = i
                 count++
             }
