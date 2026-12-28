@@ -404,6 +404,46 @@ object FrameStore {
         return dropped
     }
 
+    /** Today's folder keeps at least this many frames, whatever the disk is doing. */
+    const val TODAY_FLOOR = 20
+
+    /**
+     * Frees up to [bytes] by deleting the oldest of today's frames, and returns what it freed.
+     *
+     * enforceCap deliberately skips today's folder and returns early when the total is under the cap,
+     * so the case it cannot handle is today's folder alone being large while the disk is nearly full:
+     * nothing is deleted, the next write throws, and the recording stops for the session with hours of
+     * pictures still on disk. This is the function the save path calls when the disk is short - not
+     * part of the routine cap, because a routine that deletes today's pictures is a routine that
+     * throws away the frames he would want to look at.
+     *
+     * Bounded twice: it only ever touches today's folder, and it stops at [TODAY_FLOOR] frames.
+     * Oldest first by name, which is the timestamp the writer gives them.
+     */
+    fun freeToday(context: Context, bytes: Long, now: Long = System.currentTimeMillis()): Long {
+        if (bytes <= 0L) return 0L
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+        val dir = dayDir(context, today)
+        if (!dir.isDirectory) return 0L
+        val frames = dir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".jpg", true) }
+            ?.sortedBy { it.name }
+            ?: return 0L
+        var freed = 0L
+        var left = frames.size
+        for (file in frames) {
+            if (freed >= bytes) break
+            if (left <= TODAY_FLOOR) break
+            val size = file.length()
+            if (file.delete()) {
+                freed += size
+                left--
+            }
+        }
+        if (freed > 0L) invalidateCount()
+        return freed
+    }
+
     /**
      * How many frames there are and what they weigh together, in one unsorted walk.
      *
