@@ -687,16 +687,23 @@ object EventRows {
         val maskFile = File(images, "row-$rowId-$kind-$index-r$stamp.mask.png")
         val written = try {
             FileOutputStream(picture).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            step.mask?.let { mask ->
-                runCatching {
-                    FileOutputStream(maskFile).use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                }
-            }
             true
         } catch (e: Exception) {
             false
         }
-        if (!written) {
+        // The mask's own result, the way the teach writer takes it. It used to be thrown away, so a
+        // repair could store a mask path for a file that was never written - and the matcher, given
+        // a mask it cannot read, searches without one and presses on the pixels the mask exists to
+        // ignore. A mask that was taught and did not land makes the repair a failure: the picture
+        // goes with it and the row keeps the step it had.
+        val maskWritten = if (step.mask == null) {
+            true
+        } else {
+            runCatching {
+                FileOutputStream(maskFile).use { step.mask.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }.isSuccess
+        }
+        if (!written || !maskWritten) {
             picture.delete()
             maskFile.delete()
             return false
