@@ -1760,9 +1760,7 @@ class FlowRunner(
         phase = Phase.PLAY
         coverWanted = true
         status = "${ev.name} • بداية"
-        // A repaired row rehearses once: this is the only reader of the flag the repair paths write.
-        rehearsal = runCatching { EventStore.verifyNext(context, ev.id) }.getOrDefault(false)
-        if (rehearsal) log("مراجعة: ${ev.name} هيمشي من غير دوس لحد ما التصليح يتأكد")
+        beginRehearsal(ev)
         // An event the day says is unfinished resumes where it stopped; anything else starts at zero. The
         // picture is still the arbiter - if that step is not on the screen, nothing is pressed - so a resume is
         // exactly as safe as a play.
@@ -1856,6 +1854,18 @@ class FlowRunner(
         lastProgressAt = lastNowMs
         val index = stepIndex
         onPosition?.invoke(ev.id, ev.name, index, ev.steps.size, ev.steps.getOrNull(index)?.id.orEmpty())
+    }
+
+    /**
+     * Reads the row's rehearsal flag for the event about to start, whichever path starts it.
+     *
+     * There are two ways an event begins - the queued one in nextEvent and the single direct one the caller hands
+     * over - and the first version of this read only the first, so a direct run of a repaired row pressed as usual
+     * and no verdict was ever written. One reader, called from both.
+     */
+    private fun beginRehearsal(ev: FlowEvent) {
+        rehearsal = runCatching { EventStore.verifyNext(context, ev.id) }.getOrDefault(false)
+        if (rehearsal) log("مراجعة: ${ev.name} هيمشي من غير دوس لحد ما التصليح يتأكد")
     }
 
     /**
@@ -2223,6 +2233,7 @@ class FlowRunner(
             state.markInProgress(directEvent.id, stepIndex)
             stepStartedAt = 0L
             status = "${directEvent.name} • بداية"
+            beginRehearsal(directEvent)
             if (resumeAt > 0) log("بكمل ${directEvent.name} من الخطوة ${stepIndex + 1}")
             log("ببدأ ${directEvent.name}")
         }

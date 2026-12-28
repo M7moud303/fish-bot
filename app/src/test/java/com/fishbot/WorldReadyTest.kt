@@ -152,6 +152,13 @@ class WorldReadyTest {
         run.captureGapMs = 200L
         run.onFrame(screen, 3_000L, { x, y -> taps.add(x to y); true }, {})
         assertFalse("a slow capture is not an absent game", run.isSuspended)
+
+        // The press is a different rule from the gate, and the first version of this test confused them: a press needs
+        // two looks that agree inside MatchThreshold.AGREEMENT_MS, so two frames two seconds apart can pass the gate
+        // and still not be pressable - which is correct, and is why the run waits instead of pressing on a stale look.
+        // A slow capture's next frame arrives close behind the last one, so this is what it actually delivers.
+        run.captureGapMs = 200L
+        run.onFrame(screen, 3_200L, { x, y -> taps.add(x to y); true }, {})
         assertTrue("and the press still happens: $taps", taps.isNotEmpty())
     }
 
