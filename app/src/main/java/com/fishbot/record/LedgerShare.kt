@@ -157,7 +157,14 @@ object LedgerShare {
             " · review " + review + " · ledger lines " + todayLines.size + " today" +
             (if (perAccount.isBlank()) "" else ", " + perAccount) + " · " +
             earlierLines.size + " earlier")
-        head.appendLine("runs " + runs + " · finished " + finished + " · stopped " + (runs - finished))
+        // The counts here are rows, not runs: `runs` above is incremented inside the per-row loop, and
+        // `finished` only when that row's last run got through every step. A farm of thirty rounds on one
+        // row read «runs 1 · finished 1», and a row that finished four times and failed the fifth read
+        // «runs 1 · stopped 1». The day's real run count is the seam arithmetic below, printed once, under
+        // the word runs.
+        head.appendLine(
+            "rows run today " + runs + " · rows finished " + finished + " · rows stopped " + (runs - finished)
+        )
         // Which build the day's attempts ran on, and how many lines under each. A day with an install in
         // the middle of it used to read as one build - the header's own version, read when he taps share -
         // so every finding of the form «did the new build make it worse» was attributed to whichever
@@ -180,8 +187,17 @@ object LedgerShare {
         )
         // Runs, and how many of them the phone ended rather than the app. A killed run writes no end
         // line, and without this count the file reads as a day of clean runs.
-        val began = todayLines.count { it.contains("run=begin ") || it.contains("run=start ") }
-        val ended = todayLines.count { it.contains("run=end ") }
+        //
+        // Counted by the seams that carry an id, not by the word. One run writes two beginnings - markRunBegin's
+        // `run=begin` and noteRunPosition's `run=start` - and two endings - markRunEnd's `run=end` and
+        // closeRunRecord's seam `run=end ... id=...`. Counting the words made a clean flow run read
+        // «unaccounted 1» and a mode end read begun 1 ended 2, so the line alarmed on clean days and was
+        // quiet on the day it exists to catch. The plain markers are still counted, and printed only when
+        // they disagree with the seams, because that difference is the signal.
+        val began = todayLines.count { it.contains("run=start ") && it.contains("id=") }
+        val ended = todayLines.count { it.contains("run=end ") && it.contains("id=") }
+        val plainBegins = todayLines.count { it.contains("run=begin ") }
+        val plainEnds = todayLines.count { it.contains("run=end ") && !it.contains("id=") }
         val killed = todayLines.count { it.contains("run=killed ") }
         // And the gap stated rather than left to be noticed: a begin that is neither ended nor marked
         // is a run this file cannot account for, and a report that can say so cannot quietly certify a
@@ -191,6 +207,8 @@ object LedgerShare {
             "runs begun " + began + " · ended " + ended + " · cut off " + killed +
                 (if (unaccounted > 0) " · unaccounted " + unaccounted else "")
         )
+        if (plainBegins != began) head.appendLine("begin markers " + plainBegins + " · seam begins " + began)
+        if (plainEnds != ended) head.appendLine("end markers " + plainEnds + " · seam ends " + ended)
         // When the newest cut-off run actually died, and when it began.
         //
         // A killed seam carries three moments and they are not the same one: `began=` is the run's
