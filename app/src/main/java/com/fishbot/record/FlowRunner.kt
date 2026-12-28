@@ -2085,7 +2085,7 @@ class FlowRunner(
         return kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > MatchThreshold.settlePx(screen.width)
     }
 
-    private fun watchStageEnd(screen: Bitmap, nowMs: Long) {
+    private fun watchStageEnd(screen: Bitmap, nowMs: Long, sample: IntArray? = null) {
         val event = current ?: run { awaitingStageEnd = false; return }
         val before = beforeTouch
         if (before == null) {
@@ -2107,6 +2107,17 @@ class FlowRunner(
         }
         val changed = ScreenDiff.anyChange(before, after)
         if (after !== screen) after.recycle()
+        // A blank frame is not progress in any state, and it is the one frame that answers "everything changed"
+        // to every question: a screen that went off differs from the stage everywhere at once, so the change test
+        // says yes and the control it pressed is of course gone. Lock the phone or take a call in the seconds after
+        // a stage's last button and the stage would close with the game still holding it, the row marked done, and
+        // the next scan skipping it - with nothing later to catch it. The world gate lets one flat frame through
+        // on purpose, so this belt is what makes the order of the guards stop mattering here: the wait keeps
+        // waiting, and the deadline gives the verdict that credits nothing.
+        if (flat(screen, sample)) {
+            status = "${event.name} • بستنى المرحلة تقفل"
+            return
+        }
         // A change is a hint, never the verdict. A fish stage does not hold still after the last press:
         // the catch animation plays, coins fly, a counter rolls, a banner slides - and every one of those
         // cleared the old floor, so the run declared the stage closed while the game still held it. The
@@ -2275,7 +2286,7 @@ class FlowRunner(
         if (awaitingStageEnd) {
             // Nothing else may look at this frame: the step is done, and the only question left is whether the
             // game left the stage.
-            watchStageEnd(screen, nowMs)
+            watchStageEnd(screen, nowMs, frameSample)
             return
         }
         // The event that just started gets its picture from the first frame it is played on: the run
@@ -2814,8 +2825,15 @@ class FlowRunner(
                         // is live, not a broken run: it waits, and the monitor line is what tells him
                         // nothing was pressed. Only a gate that is closed under a live run stops it.
                         if (refusal == TapGate.Refusal.NOT_ARMED) {
-                            log("الهجمة مش مسموحة (NOT_ARMED) — بوقف")
-                            abort(StopWhy.TAP_REFUSED)
+                            // The gate was closed under a run that is still live, which is never the service
+                            // being off - the frames are arriving through it. Whatever closed the gate is on
+                            // the gate's own record, and that is the line the log gets.
+                            val closed = TapGate.stopReason
+                            log(
+                                "الهجمة مش مسموحة (NOT_ARMED) — بوقف" +
+                                    if (closed.isBlank()) "" else " · القفل اتقفل بـ: $closed"
+                            )
+                            abort(StopWhy.GATE_CLOSED)
                         }
                         return
                     }

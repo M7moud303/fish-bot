@@ -74,6 +74,15 @@ enum class StopWhy(
     POPUP_IN_THE_WAY("نافذة قافلة الشاشة", "اقفل النافذة بإيدك مرة واحدة", false),
     TICKETS("زرار ممنوع", "الزرار ده البوت مش بيدوسه — دوس بإيدك لو محتاجه", false),
     TAP_REFUSED("الدوسة اترفضت", "افتح الإعدادات وتأكد إن خدمة الوصول شغالة", false),
+    /**
+     * The press gate was closed while the run still thought it was live.
+     *
+     * This is not the accessibility service being off: the frames this run is reading arrive through that
+     * service, so a live run with a closed gate is a gate something else closed - a stop path that fired, a
+     * touch of his, another part of the app ending the run. Saying «روح اتأكد إن الخدمة شغالة» sent him to a
+     * settings page that was already correct, and he came back to the same stop.
+     */
+    GATE_CLOSED("الضغط اتقفل والتشغيل لسه شغال", "شغّله تاني — البوت كان وقف لوحده", false),
     ATTEMPTS_GONE("المحاولات خلصت", "استنى المحاولات ترجع أو علّم حدث تاني", false),
     /**
      * The game is not back on the mode's own screen, and the settle has run out of time.
@@ -140,7 +149,14 @@ enum class StopWhy(
      * mode not being there at all.
      */
     LOSS_RISK("الوضع ده ممكن يخسّرك لو البوت غلط", "العبه بإيدك — البوت مش بيلعب الأوضاع دي لوحده", false),
-    SAFETY_CEILING("وصلت سقف الأمان", "زوّد السقف من صفحة الوضع لو عايز أكتر", false),
+    // The hint used to send him to «صفحة الوضع» to raise a ceiling that has no control anywhere in the app.
+    // It is his own safety limit, not the game's number, and starting the loop again is the thing he can
+    // actually do - so that is what the line says.
+    SAFETY_CEILING(
+        "وصلت سقف الأمان",
+        "شغّله تاني لو عايز أكتر — السقف حد أمان من عندنا، مش حد اللعبة",
+        false
+    ),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),
     PURCHASE_OFFER("اللعبة بتعرض شراء", "اشتري بإيدك لو عايز، البوت مش هيدفع", false),
     /**
