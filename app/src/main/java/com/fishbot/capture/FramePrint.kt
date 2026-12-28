@@ -5,6 +5,10 @@ import android.graphics.Bitmap
 /**
  * A screen's fingerprint: the 64-bit dHash of a frame.
  *
+ * Named FramePrint and not ScreenFingerprint, because record/ScreenFingerprint already exists and does something
+ * else - it normalises the words on a screen into an event key. Two objects with one name under two star imports
+ * made the name unresolved everywhere it was used, which is what broke the build on the first version of this file.
+ *
  * The frame is reduced to 9 x 8 greyscale and each pixel is compared with the one to its right - brighter is a 1,
  * darker or equal is a 0 - which gives 8 rows of 8 bits. That is a number that survives a repaint, a scroll of a few
  * pixels and a brightness change, and changes when the screen is a different screen.
@@ -17,7 +21,7 @@ import android.graphics.Bitmap
  * Not for the main thread. [of] allocates a small bitmap and walks 72 pixels, and a caller that runs it per frame on
  * the UI thread would pay for it there. The callers that matter are the capture thread and a worker.
  */
-object ScreenFingerprint {
+object FramePrint {
 
     /** One more column than bits, because a comparison needs a neighbour: 9 x 8 pixels give 8 x 8 bits. */
     const val WIDTH = 9
