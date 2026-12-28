@@ -440,7 +440,10 @@ class EventsSection(private val activity: Activity) {
             content = scroll,
             positiveLabel = "احفظ"
         ) {
-            val id = "event-" + System.currentTimeMillis() / 1000
+            // Milliseconds, not seconds: an id built from a coarse clock is unique until two saves
+            // land in the same second, and then the second one overwrites the first. The row dialogs
+            // had the same line and the same hole.
+            val id = "event-" + System.currentTimeMillis()
             val number = FlowLoader.load(activity, profile).events.size + 1
             // The save encodes a PNG per step on disk; on this thread it froze the dialog he was
             // looking at. It goes to a worker and the word comes back here.

@@ -1892,8 +1892,15 @@ class CaptureService : Service() {
         val now = System.currentTimeMillis()
         val book = FarmBook.resume(FarmBook.read(this, play.id, now), now, rule.ceiling, rule.budgetMs)
         if (book.runs >= rule.ceiling) {
-            log("farm: $title — لفة النهارده خلصت (${book.runs}/${rule.ceiling})")
-            ModeRun.report("لفة النهارده خلصت (${book.runs}/${rule.ceiling}) — شغّله بكرة أو زوّد السقف")
+            // The app's own ceiling and its own count, and nothing about the game's day. «لفة النهارده
+            // خلصت» claimed the game had nothing left today, which the app never read, and the number
+            // in the brackets was his safety ceiling presented as the game's cap - the one thing
+            // RepeatRule's own KDoc says this field must never be. StopWhy made the same correction for
+            // «المحاولات خلصت» and it never reached this line. The same words in the log and the report,
+            // so the two cannot disagree.
+            val ceilingLine = "خلصت السقف بتاع التطبيق: ${book.runs}/${rule.ceiling} لفة — زوّد السقف لو عايز أكمل"
+            log("farm: $title — $ceilingLine")
+            ModeRun.report(ceilingLine)
             endMode()
             return
         }
