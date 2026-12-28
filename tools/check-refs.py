@@ -27,6 +27,13 @@ for p,s in src.items():
     for d in re.finditer(r"^(?:@\w+\s*)?(?:public |internal |private |abstract |sealed |data |enum |open |annotation |inline )*(?:class|object|interface|typealias) (\w+)",s,re.M):
         decl.setdefault(d.group(1),set()).add(pkg)
 allpkgs=set(pkgof.values())
+# Read-and-confirmed false hits, so the count means something: path | Name | why.
+ignored=set()
+_ignore_file=io.open("tools/check-refs.ignore",encoding="utf-8").read() if glob.glob("tools/check-refs.ignore") else ""
+for line in _ignore_file.splitlines():
+    if not line.strip() or line.lstrip().startswith("#"): continue
+    parts=[q.strip() for q in line.split("|")]
+    if len(parts)>=2: ignored.add((parts[0].lstrip("./"),parts[1]))
 problems=[]
 for p,s in src.items():
     pkg=pkgof.get(p)
@@ -40,7 +47,11 @@ for p,s in src.items():
         else:
             imported_syms.add(i.rsplit(".",1)[-1])
             if i in allpkgs: imported_pkgs.add(i)
-    own=set(re.findall(r"^\s*(?:private |internal |public )?(?:class|object|interface|typealias) (\w+)",s,re.M))
+    # `data ` and `value ` are modifiers too, and a nested declaration is indented: without them a file's own
+    # `data class Press` inside its object read as a foreign type (TapRule.kt was one of the two false hits).
+    own=set(re.findall(
+        r"^\s*(?:@\w+\s*)*(?:public |internal |private |abstract |sealed |data |value |enum |open |annotation |inline )*"
+        r"(?:class|object|interface|typealias) (\w+)", s, re.M))
     body=re.sub(r"^import .*$","",s,flags=re.M)
     # KDoc links and qualified access are not uses that need an import: a link is documentation, and `Owner.Name`
     # names a member of a type that is itself checked. What matters is a bare name, which is the shape that fails.
@@ -50,12 +61,16 @@ for p,s in src.items():
     body=re.sub(r'"(\\.|[^"\\])*"','""',body)
     # And a name in a line comment is prose, not a reference.
     body=re.sub(r"//[^\n]*","",body)
+    # A KDoc block that survived the strip above because it was opened inside another comment still leaves its
+    # leading `*` lines: those are prose too (SuiteHygieneTest.kt named Render in one and was the other false hit).
+    body=re.sub(r"(?m)^\s*\*.*$","",body)
     for u in set(re.findall(r"(?<!\w)(?<!\.)([A-Z]\w*)\b",body)):
         if u in imported_syms or u in own: continue
         pk=decl.get(u)
         if not pk: continue
         if pkg in pk or pk & imported_pkgs: continue
         if any(f"{q}.{u}" in body for q in pk): continue   # written out in full in the code
+        if (p.lstrip("./"),u) in ignored: continue
         problems.append((p,pkg,u,sorted(pk)))
 for p,pkg,u,pk in problems:
     print("UNRESOLVED",p.replace(root+"/app/src/",""),"|",u,"declared in",pk,"| file package",pkg)

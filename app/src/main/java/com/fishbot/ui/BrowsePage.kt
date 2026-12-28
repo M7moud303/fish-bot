@@ -424,7 +424,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * Six sentences told him to «اقف من الفقاعة» and the bubble has no such row. The first correction
      * pointed them at «إيقاف مؤقت», and that was wrong: pause only stops the capture for a while and the
      * recorder stays armed, so a teach told to pause never ends and never saves. The row that ends it is
-     * «إغلاق الالتقاط نهائي» (BubbleService.kt:649 -> stopService -> onDestroy -> AutoRecord.stopAndSave),
+     * «خلصت — اقفل الالتقاط» (BubbleService.kt:649 -> stopService -> onDestroy -> AutoRecord.stopAndSave),
      * and its string is the one every sentence takes its words from now.
      */
     private val stopWord: String get() = context.getString(R.string.bubble_stop)
@@ -1340,7 +1340,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // and had no caller outside the catalogue - and the row showed the English subtitle instead, so twenty-one
         // modes read as interchangeable. The note wins the slot; the subtitle is only there when there is no note,
         // because one caption under a name is a caption and two are a paragraph.
-        val note = listOf(entry.visibilityNote, entry.partyNote)
+        val note = listOf(entry.visibilityNote, entry.mode.partyNote)
             .filter { it.isNotBlank() }
             .joinToString(" · ")
         if (note.isNotBlank()) {

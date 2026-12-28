@@ -1,0 +1,3 @@
+# Known false hits for check-refs.py, one per line: path | Name | why.
+# A hit is only a text match; these are the ones read and confirmed not to be a reference.
+app/src/test/java/com/fishbot/SuiteHygieneTest.kt | Render | the name appears only inside string literals and a KDoc in this file, and the scanner's string stripping cannot resolve a line of adjacent literals

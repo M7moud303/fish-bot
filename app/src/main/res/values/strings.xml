@@ -124,7 +124,7 @@
     <string name="bubble_snapshot">صورة الآن</string>
     <string name="bubble_snapshot_queued">بتحفظ صورة…</string>
     <string name="bubble_open_app">فتح التطبيق</string>
-    <string name="bubble_stop">إغلاق الالتقاط نهائي</string>
+    <string name="bubble_stop">خلصت — اقفل الالتقاط</string>
     <string name="bubble_on">مفعّل</string>
     <string name="bubble_off">مقفول</string>
 
