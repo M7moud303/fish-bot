@@ -45,7 +45,6 @@
     <string name="section_actions">الأدوات</string>
     <string name="row_gallery">الصور المسجلة</string>
     <string name="row_record">تسجيل الصور</string>
-    <string name="row_record_sub">حفظ صور اللعبة في مجلد FishBot</string>
     <string name="row_swipe">تجربة سحب</string>
     <string name="row_a11y">إعدادات Accessibility</string>
     <string name="section_perms">الصلاحيات</string>
@@ -86,7 +85,7 @@
 
     <string name="msg_start_first">شغّل التقاط الشاشة الأول</string>
     <string name="msg_stopping">بوقف الالتقاط…</string>
-    <string name="msg_rec_on">بدأ التسجيل — الصور بتتحفظ في Pictures/FishBot</string>
+    <string name="msg_rec_on">بدأ التسجيل — الصور بتتحفظ جوّه التطبيق، وتشوفها من «الصور المسجلة». مش في الاستوديو</string>
     <string name="msg_rec_off">وقف التسجيل — %1$d صورة</string>
     <string name="msg_a11y_off">الخدمة مش مفعّلة — فعّلها من إعدادات Accessibility</string>
     <string name="msg_swiping">بجرّب السحب…</string>
