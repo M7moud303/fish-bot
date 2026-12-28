@@ -179,7 +179,9 @@ internal fun Activity.openSystemScreen(primary: Intent, said: String): String {
     return if (runCatching { startActivity(details) }.isSuccess) {
         "الشاشة المباشرة مش موجودة عندك — فتحت صفحة التطبيق: الأذونات ← الظهور فوق التطبيقات"
     } else {
-        "مقدرتش أفتح الإعدادات — افتحها من إعدادات النظام: التطبيقات ← fishbot ← الأذونات"
+        "مقدرتش أفتح الإعدادات — افتحها من إعدادات النظام: التطبيقات ← " +
+            runCatching { packageManager.getApplicationLabel(applicationInfo).toString() }
+                .getOrDefault(packageName) + " ← الأذونات"
     }
 }
 
@@ -266,11 +268,16 @@ internal fun Activity.askForOverlay() {
         return
     }
     noteOverlayAttempt()
+    // The name the Apps list shows, read the same way the accessibility dialog reads it. It is BOT_303,
+    // not Fish Bot: a hardcoded name here sent him looking for an entry that is not on his phone.
+    val label = runCatching {
+        packageManager.getApplicationLabel(applicationInfo).toString()
+    }.getOrDefault(packageName)
     android.app.AlertDialog.Builder(this)
         .setTitle("الصلاحية مقفولة على النسخة دي")
         .setMessage(
             "لو «الظهور فوق التطبيقات» باين مقفول ومش بيتفتح:\n" +
-                "إعدادات ← التطبيقات ← fishbot ← الثلاث نقط ← «السماح بالإعدادات المقيدة»، " +
+                "إعدادات ← التطبيقات ← $label ← الثلاث نقط ← «السماح بالإعدادات المقيدة»، " +
                 "وبعدين فعّل الصلاحية."
         )
         .setPositiveButton("افتح صفحة التطبيق") { _, _ -> openAppInfo() }
