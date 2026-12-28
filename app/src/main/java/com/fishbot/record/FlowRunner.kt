@@ -1812,6 +1812,22 @@ class FlowRunner(
     }
 
     /**
+     * The phone's own answer about the last gesture it dispatched.
+     *
+     * Set from the accessibility service's callback, which is the only place that knows whether a gesture completed
+     * or was cancelled. Nothing reads it yet: the press branch still treats "the gate cleared it and the system took
+     * it" as a press that landed, and settling a cancelled press on the next frame is the change that follows this
+     * plumbing. Kept volatile because it is written from the service's callback thread and read on the frame thread.
+     */
+    @Volatile
+    private var gestureCancelled = false
+
+    /** Called by the tap's own callback. A completed gesture writes nothing: it is the default reading. */
+    fun onGestureOutcome(ok: Boolean) {
+        if (!ok) gestureCancelled = true
+    }
+
+    /**
      * The entry pictures the discovery pass looks with: his own, one per event that has one and can play.
      *
      * Decoded per pass rather than taken from the run's own template cache: that cache holds the pictures the run

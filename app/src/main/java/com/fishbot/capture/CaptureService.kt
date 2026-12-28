@@ -1833,7 +1833,10 @@ class CaptureService : Service() {
             TapGate.lastTapRefusal = TicketGuard.lastRefusedKind(this)
             false
         } else {
-            service != null && service.tap(x, y)
+            // The callback carries the phone's answer back to the runner: the Boolean above says the gate cleared
+            // the press and the gesture was dispatched, and whether it completed is a later fact that only this
+            // callback knows.
+            service != null && service.tap(x, y, null) { ok -> runner.onGestureOutcome(ok) }
         }
     }
 

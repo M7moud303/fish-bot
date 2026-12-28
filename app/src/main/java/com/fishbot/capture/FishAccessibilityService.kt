@@ -748,7 +748,20 @@ class FishAccessibilityService : AccessibilityService() {
      * close - nothing in the app ever counted a catch - so it was removed rather than left looking
      * like a promise.
      */
-    fun tap(x: Float, y: Float, durationMs: Long? = null): Boolean {
+    fun tap(
+        x: Float,
+        y: Float,
+        durationMs: Long? = null,
+        /**
+         * The phone's own answer about the gesture, when the caller wants it.
+         *
+         * The Boolean this function returns means one thing: the gate cleared the press and the gesture was handed
+         * to the system. Whether the system then completed it is a different fact, and it arrives later - a cancelled
+         * gesture is what Android does when a finger touches during it, the screen locks, or another gesture starts.
+         * Null keeps every existing caller exactly as it was.
+         */
+        callback: ((Boolean) -> Unit)? = null
+    ): Boolean {
         // One decision, computed once and acted on once. The guard's clearance is asked here and
         // nowhere else, because a tap is the only gesture the guard clears.
         var press = tapPress(x, y, TapGate.overlayRefusal(x, y))
@@ -768,7 +781,7 @@ class FishAccessibilityService : AccessibilityService() {
         if (!verdict.allowed) return refuse(verdict, press)
         TapGate.lastTapRefusal = ""
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
-        return swipe(x, y, x, y, duration)
+        return swipe(x, y, x, y, duration, callback)
     }
 
     /** Everything the tap's verdict depends on, read once. */
