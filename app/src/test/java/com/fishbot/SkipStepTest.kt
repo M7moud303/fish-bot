@@ -123,9 +123,15 @@ class SkipStepTest {
             onScreen = setOf("one.png", "three.png")
         )
         val now = android.os.SystemClock.elapsedRealtime() + 60_000L
-        run.onFrame(patterned(), now, tap(taps), {})                             // the entry step
-        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 1_200L, tap(taps), {})  // the chore's window, absent
-        run.onFrame(patterned(0xFF808080.toInt()), now + 1_600L, tap(taps), {})  // the step after it
+        // Three looks at the missing step before its 1000ms runs out, then a fourth past it: the app
+        // blames a step only after minLooksBeforeBlame looks, and a fixture that gives it one is asking
+        // the fair-look guard its question instead of the ladder's.
+        run.onFrame(patterned(), now, tap(taps), {})                              // the entry step
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 200L, tap(taps), {})     // the chore, look 1
+        run.onFrame(patterned(0xFF808080.toInt()), now + 400L, tap(taps), {})     // look 2
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 600L, tap(taps), {})     // look 3
+        run.onFrame(patterned(0xFF808080.toInt()), now + 1_200L, tap(taps), {})   // past its window: skip
+        run.onFrame(patterned(), now + 1_400L, tap(taps), {})                     // the step after it
 
         assertEquals("a missing chore is not a failure", "", TapGate.stopReason)
         assertEquals("one step was walked past", 1, run.skippedSteps)
@@ -144,8 +150,12 @@ class SkipStepTest {
             onScreen = setOf("two.png")
         )
         val now = android.os.SystemClock.elapsedRealtime() + 60_000L
+        // The entry press, then three looks and a fourth past the window, as above.
         run.onFrame(patterned(), now, tap(taps), {})
-        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 1_200L, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 200L, tap(taps), {})
+        run.onFrame(patterned(0xFF808080.toInt()), now + 400L, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 600L, tap(taps), {})
+        run.onFrame(patterned(0xFF808080.toInt()), now + 1_200L, tap(taps), {})
 
         assertEquals(
             "the entry picture is how the row is recognised: it stops",
@@ -167,8 +177,12 @@ class SkipStepTest {
             onScreen = setOf("one.png")
         )
         val now = android.os.SystemClock.elapsedRealtime() + 60_000L
+        // The entry press, then three looks and a fourth past the window, as above.
         run.onFrame(patterned(), now, tap(taps), {})
-        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 1_200L, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 200L, tap(taps), {})
+        run.onFrame(patterned(0xFF808080.toInt()), now + 400L, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 600L, tap(taps), {})
+        run.onFrame(patterned(0xFF808080.toInt()), now + 1_200L, tap(taps), {})
 
         assertEquals(
             "the last press is what ends the stage: it stops",
@@ -191,8 +205,12 @@ class SkipStepTest {
             onScreen = setOf("one.png", "three.png")
         )
         val now = android.os.SystemClock.elapsedRealtime() + 60_000L
+        // The entry press, then three looks and a fourth past the window, as above.
         run.onFrame(patterned(), now, tap(taps), {})
-        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 1_200L, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 200L, tap(taps), {})
+        run.onFrame(patterned(0xFF808080.toInt()), now + 400L, tap(taps), {})
+        run.onFrame(patterned(0xFFFFFFFF.toInt()), now + 600L, tap(taps), {})
+        run.onFrame(patterned(0xFF808080.toInt()), now + 1_200L, tap(taps), {})
 
         assertEquals(
             "STOP is still STOP",
