@@ -747,6 +747,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val list = sweep.optJSONArray("list")
         val shown = sweep.optInt("shown", 0)
         val fresh = sweep.optInt("fresh", 0)
+        val unclear = sweep.optInt("unclear", 0)
         var drawn = 0
         if (list != null) {
             for (i in 0 until list.length()) {
@@ -779,7 +780,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 setPadding(0, dp(6), 0, 0)
             })
         }
-        if (drawn == 0) {
+        // Keyed off the counts, not off the pictures drawn. A row can be found and its crop fail to cut, and a pass
+        // that reported «2 صف هنا، 2 جداد» over «مفيش صف غريب في المرة دي» says two opposite things on one card.
+        if (fresh == 0 && unclear == 0) {
             card.addView(TextView(context).apply {
                 text = "مفيش صف غريب في المرة دي"
                 IosTypography.apply(this, Style.CAPTION)
