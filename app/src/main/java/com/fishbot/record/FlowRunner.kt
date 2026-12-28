@@ -2228,6 +2228,17 @@ class FlowRunner(
         // The frame's own arrival time, on the clock the press exits on. Read once per frame, so every attempt reported
         // from this frame can say how old the picture was when it was acted on.
         frameStampMs = if (frameAtMs > 0L) frameAtMs else SystemClock.elapsedRealtime()
+        // The time the world was away is credited here, on the first frame back, and before any clock
+        // is asked a question about the run. It used to be credited in resume(), which runs after the
+        // ceiling check below - so the first frame back from a long absence was measured as if the app
+        // had been sitting there the whole time: a run interrupted for longer than ten minutes minus
+        // what it had already spent came back dead with «التشغيل قعد أطول من اللازم», advice about a
+        // problem he did not have. Stamping to now is what makes this safe to run twice: resume()'s own
+        // awayMs += then adds zero, so the pause counts exactly once whether the run resumes or stops.
+        if (phase == Phase.SUSPENDED && suspendStartedAt > 0L) {
+            awayMs += (frameStampMs - suspendStartedAt).coerceAtLeast(0L)
+            suspendStartedAt = frameStampMs
+        }
         // Before anything else in the run, and before the first press: a mode whose bad run costs him
         // something the game does not give back is not played by the app at all. Once per run, and it is
         // a stop with a sentence - not a row that quietly never appears.
@@ -2299,7 +2310,10 @@ class FlowRunner(
         // Two clocks, and they answer different questions. The ceiling is the pathological case and it
         // says so; the budget is the app's own time for the work in hand and it stops at a boundary, not
         // in the middle of a step. Both are checked here, between frames, never inside one.
-        if (nowMs - runStartedAt > maxRunMs) {
+        // The same subtraction the budget makes at :1797. Without it the ceiling counted the minutes
+        // the world was away as the app being slow, which is the one thing resume()'s own comment says
+        // they are not.
+        if (nowMs - runStartedAt - awayMs > maxRunMs) {
             abort(StopWhy.RUN_TOO_LONG)
             return
         }
