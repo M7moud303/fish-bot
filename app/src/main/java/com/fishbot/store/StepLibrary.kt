@@ -524,8 +524,14 @@ object StepLibrary {
      * A shared step that scores worse on a real screen is marked fragile once, for every row that
      * uses it, so one weakening is not reported once per event. Returns true when it just turned
      * fragile, which is worth saying out loud.
+     *
+     * [bar] is the threshold the step was judged at in the run that produced [score]: the caller passes
+     * the same AdaptiveThreshold.effective number the runner used, which can sit under this entry's own
+     * threshold once the history supports a lower one. Without it a shared step was called fragile for
+     * scoring 0.82 while every row that uses it was running it at 0.80. A negative bar means the caller
+     * has no run to point at and the entry's own threshold is used.
      */
-    fun noteScore(context: Context, id: String, score: Double): Boolean {
+    fun noteScore(context: Context, id: String, score: Double, bar: Double = -1.0): Boolean {
         var note: String? = null
         val written = updateIfChanged(context) { steps ->
             val at = steps.indexOfFirst { it.id == id }
@@ -540,7 +546,7 @@ object StepLibrary {
                 fragile = step.fragile,
                 anchor = step.anchor,
                 score = score,
-                threshold = step.threshold
+                threshold = if (bar > 0.0) bar else step.threshold
             ) ?: return@updateIfChanged false
             steps[at] = step.copy(
                 seen = if (after.seen >= 0.0) after.seen else step.seen,

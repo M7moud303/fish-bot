@@ -1194,6 +1194,16 @@ object EventRows {
         return null
     }
 
+    /**
+     * One step's record, read from the step itself, or null when it has none.
+     *
+     * The runner reads the same record to work out the threshold a step actually plays at, and anything
+     * else that judges a score has to use that number rather than the configured one - otherwise a step
+     * whose bar the app lowered is called fragile for scoring under a bar it no longer plays at.
+     */
+    fun recordFrom(step: JSONObject): StepRecord? =
+        if (step.has("record")) recordOf(step) else null
+
     /** One step's record out of its JSON, zeroed when it has none. */
     private fun recordOf(o: JSONObject): StepRecord {
         val r = o.optJSONObject("record") ?: return StepRecord()

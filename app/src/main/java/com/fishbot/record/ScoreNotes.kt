@@ -49,13 +49,29 @@ object ScoreNotes {
                 if (ref.isNotBlank()) {
                     // A shared step is one step for every row that uses it, so its score belongs to
                     // the library and a weakening is written once, into each row that references it.
-                    // This row file is not touched at all.
-                    demoted = StepLibrary.noteScore(context, ref, score)
+                    // This row file is not touched at all. The bar is the one this run judged it at,
+                    // read the same way the runner reads it: the library owns the number, this row's
+                    // history can lower it, and the path's first step is never lowered.
+                    val sharedBar = StepLibrary.resolve(context, ref)?.threshold
+                        ?: step.optDouble("threshold", MatchThreshold.STEP)
+                    val configuredShared = MatchThreshold.taught(sharedBar)
+                    val bar = if (target.side == "path" && i == 0) configuredShared
+                    else AdaptiveThreshold.effective(configuredShared, EventRows.recordFrom(step))
+                    demoted = StepLibrary.noteScore(context, ref, score, bar)
                     return@updateJsonAtomicIfChanged false
                 }
-                // The rule is Fragility's, against the bar this step plays at - not against the first
-                // score it ever got, and with the flag coming off when the picture comes back over the bar.
-                val threshold = MatchThreshold.taught(step.optDouble("threshold", MatchThreshold.STEP))
+                // The rule is Fragility's, against the bar this step PLAYS at - not the one it was taught
+                // with, and not the first score it ever got. The runner judges a step at
+                // AdaptiveThreshold.effective(configured, record) - the history can lower the bar - and
+                // reading the configured number here called a step fragile for scoring 0.82 while it was
+                // running at 0.80. The entry step is never lowered, the same exception the runner makes.
+                val configured = MatchThreshold.taught(step.optDouble("threshold", MatchThreshold.STEP))
+                // Only the path's first step is exempt, which is the runner's own rule: it is how the row
+                // is recognised, so its bar is never lowered.
+                val entryStep = target.side == "path" && i == 0
+                val threshold = if (entryStep) configured else {
+                    AdaptiveThreshold.effective(configured, EventRows.recordFrom(step))
+                }
                 val fragileNow = step.optBoolean("fragile", false)
                 val after = Fragility.after(
                     seen = step.optDouble("seen", -1.0),
