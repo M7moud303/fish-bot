@@ -2388,6 +2388,36 @@ class FlowRunner(
         // The whole path, not the first 64 steps: a long recovered teach must not hand a
         // picture-less step to the matcher as if it were real.
         while (step.image.isNullOrBlank()) {
+            // A picture-less step is the ladder's skip, and it used to have a door of its own: walked
+            // past here, before any look, before the timeout, before the fallback was consulted, and
+            // so past every guard the skip branch carries. The skip was not counted, nothing was
+            // written, the entry and last-step guards did not apply and the skip ceiling did not
+            // either - so a row recovered without pictures finished as a clean run with steps nobody
+            // ever looked at, and a picture-less first step let the run press inside a screen nothing
+            // had recognised. Same guards, same word, same count as the ladder.
+            if (stepIndex == 0 || stepIndex + 1 >= event.steps.size) {
+                log(
+                    "${step.id}: مش بعديها — " + if (stepIndex == 0) {
+                        "دي أول خطوة، ومنها بيتعرف الحدث، وملهاش صورة"
+                    } else {
+                        "دي آخر خطوة، وبيها بيعرف إن المرحلة خلصت، وملهاش صورة"
+                    }
+                )
+                failEvent(StopWhy.STEP_NO_PICTURE)
+                return
+            }
+            if (skippedSteps >= MAX_SKIPS_PER_EVENT) {
+                log("عدّيت ${MAX_SKIPS_PER_EVENT} خطوات في ${event.name} — ده مش خطوة اختيارية")
+                failEvent(StopWhy.STEP_TIMEOUT)
+                return
+            }
+            skippedSteps++
+            // "absent", the ladder's own word: a word AttemptHistory does not know, so a step with no
+            // picture stays unscored and can never raise a threshold.
+            reportAttempt(
+                event.id, step.id, stepRetries + 1, null, step.threshold,
+                StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
+            log("خطوة من غير صورة: ${step.id} — بعديها")
             // advanceStep has exits that do not move the index: the stage-end branch waits for the
             // game to leave the screen, and finishEvent ends the event. Looping on the index alone
             // meant the last picture-less step of a sequence returned itself for ever and onFrame

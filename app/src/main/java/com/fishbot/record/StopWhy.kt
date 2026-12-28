@@ -20,6 +20,15 @@ enum class StopWhy(
     val blamesTheEvent: Boolean
 ) {
     STEP_TIMEOUT("الخطوة مش ظهرت في وقتها", "افتح الحدث وشوف الخطوة دي على الشاشة", true),
+    /**
+     * The step that stopped the run has no picture at all.
+     *
+     * A recovered or half-taught step, walked past for ever because nothing could ever match it. The
+     * generic timeout sentence sends him to look at a step on the screen, which is right; this one has
+     * to send him to teach it again, because there is nothing to look for - the picture was never
+     * taken. It blames the event on purpose: the row cannot finish until he re-teaches the step.
+     */
+    STEP_NO_PICTURE("الخطوة دي ملهاش صورة", "علّم الخطوة دي تاني — مفيش صورة تتعرف بيها", true),
     STEP_NOT_MATCHED("الخطوة مش اتطابقت", "افتح الحدث وبدّل الخطوة دي", true),
     /**
      * The screen holds something that looks like the step's control but not enough to press: a
