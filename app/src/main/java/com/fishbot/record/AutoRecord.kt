@@ -149,6 +149,20 @@ object AutoRecord {
         if (game.isBlank() || packageName == null) return
         if (packageName == game) {
             if (!EventRecorder.active) {
+                // Not while a run is live. An automatic session is started by the game coming to the
+                // front, never by him, and during a farm the projection is already reading the screen
+                // for the matcher - so a recording here puts a second capture path on the same screen,
+                // the accessibility screenshots at 340 ms apart, each one a full-resolution copy
+                // before it is scaled down, for a session with no target that the farm never asked
+                // for. A session he started from a page carries a target and is still allowed: that is
+                // his own decision, and the two are already told apart here.
+                val refusal = autoStartRefusal(TapGate.runActive, recordTarget != null)
+                if (refusal != null) {
+                    // Recorded, because this is the one refusal he cannot see: no card, no button,
+                    // nothing on the page that failed. The line is the only account of it.
+                    SafetyLog.write(context, "auto teach refused: $refusal")
+                    return
+                }
                 startedAutomatically = true
                 start(context)
             }
@@ -160,6 +174,22 @@ object AutoRecord {
             stopAndSave(context)
             stopCaptureIfOurs(context)
         }
+    }
+
+    /**
+     * Why an automatic session may not start now, or null when it may.
+     *
+     * Pure, so the rule can be asked without a phone, a foreground report or a service: the caller
+     * passes the two facts it already has. [runLive] is the safety gate's own answer - the same flag
+     * every press is judged by - so this cannot drift from "the bot is running".
+     *
+     * [target] is whether a session he started is waiting to record. That one is allowed through: he
+     * asked for it, it knows what it is recording, and refusing it would throw away a teach he pressed.
+     */
+    fun autoStartRefusal(runLive: Boolean, target: Boolean): String? = when {
+        !runLive -> null
+        target -> null
+        else -> "a run is live, and the projection is already reading the screen"
     }
 
     /** Records a session that will be saved as one mode's path, or as its steps inside. */
