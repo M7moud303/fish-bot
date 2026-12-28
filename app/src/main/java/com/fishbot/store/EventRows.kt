@@ -259,7 +259,16 @@ data class StepRecord(
     val hits: Int = 0,
     val firstTryHits: Int = 0,
     val bestScore: Double = -1.0,
-    val scores: List<Double> = emptyList()
+    val scores: List<Double> = emptyList(),
+    /**
+     * Visits in a row that ended without finding this step. A visit that found it puts it back to zero.
+     *
+     * It is kept across runs on purpose. The runner used to count failures in a map of its own, and a
+     * runner lives for one run - which gives a step at most four attempts before the event fails - so
+     * the line that says "ten failures is a defect in the learning, not missing experience" could
+     * never be reached. The count belongs to the step, and the step is what the row stores.
+     */
+    val fails: Int = 0
 ) {
     /** The share of looks that found the step, or -1 before it has been looked at at all. */
     val hitRate: Double get() = if (attempts <= 0) -1.0 else hits.toDouble() / attempts
@@ -1178,6 +1187,7 @@ object EventRows {
         .put("hits", record.hits)
         .put("firstTry", record.firstTryHits)
         .put("best", record.bestScore)
+        .put("fails", record.fails)
         .put("scores", JSONArray().also { array -> record.scores.forEach { array.put(it) } })
 
     /** One step's record, or null when it has never been looked at. */
@@ -1232,6 +1242,7 @@ object EventRows {
             hits = r.optInt("hits", 0).coerceAtLeast(0),
             firstTryHits = r.optInt("firstTry", 0).coerceAtLeast(0),
             bestScore = r.optDouble("best", -1.0),
+            fails = r.optInt("fails", 0).coerceAtLeast(0),
             scores = list.takeLast(MAX_RECORDED_SCORES)
         )
     }

@@ -96,14 +96,16 @@ object AdaptiveThreshold {
     ): StepRecord {
         val now = record ?: StepRecord()
         val attempts = now.attempts + 1
+        // A miss is a visit that ended without finding the step, whatever the frame held.
+        val fails = now.fails + 1
         if (nearScore == null || !atTaughtPosition || nearScore < NEAR_FLOOR) {
-            return now.copy(attempts = attempts)
+            return now.copy(attempts = attempts, fails = fails)
         }
         // The same gap a hit needs: a near placement with a twin beside it is the wrong thing under a
         // picture that looks like the step.
-        if (!clearOfTwin(nearScore, runnerUp)) return now.copy(attempts = attempts)
+        if (!clearOfTwin(nearScore, runnerUp)) return now.copy(attempts = attempts, fails = fails)
         val scores = (now.scores + nearScore).takeLast(MAX_SCORES)
-        return now.copy(attempts = attempts, scores = scores)
+        return now.copy(attempts = attempts, scores = scores, fails = fails)
     }
 
     /**
@@ -160,7 +162,7 @@ object AdaptiveThreshold {
     ): StepRecord {
         val now = record ?: StepRecord()
         val attempts = now.attempts + 1
-        if (score == null) return now.copy(attempts = attempts)
+        if (score == null) return now.copy(attempts = attempts, fails = now.fails + 1)
         // A hit with a twin beside it is not evidence about this step's picture. His own frames show it:
         // four of eight crops held a placement that was not the control and scored over 0.70, one of
         // them 0.8528 - over STEP itself. Fed back as hits, those numbers walked the bar down to the
@@ -174,6 +176,9 @@ object AdaptiveThreshold {
         }
         return now.copy(
             attempts = attempts,
+            // A visit that found the step breaks the streak: the diagnosis is about a step that keeps
+            // failing, not one that failed ten times across its life.
+            fails = 0,
             hits = now.hits + 1,
             firstTryHits = now.firstTryHits + if (firstTry) 1 else 0,
             bestScore = maxOf(now.bestScore, score),

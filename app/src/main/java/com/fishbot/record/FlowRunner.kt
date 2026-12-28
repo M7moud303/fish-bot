@@ -1012,8 +1012,6 @@ class FlowRunner(
     /** Steps whose record has been read from the row already, so a look does not read a file. */
     private val recordSeeded = HashSet<String>()
 
-    /** How many times each step has failed, across runs of this process: ten is a defect, not data. */
-    private val stepFails = HashMap<String, Int>()
 
     /**
      * Steps whose recorded size has already found them, in this process.
@@ -3578,8 +3576,10 @@ class FlowRunner(
                     // Ten failures on one step of one event is not missing experience: with the record
                     // this step now keeps, a step still failing after ten rounds is a defect in the
                     // learning or the matching, and the row has to say so rather than wait for more data.
-                    val fails = (stepFails[step.id] ?: 0) + 1
-                    stepFails[step.id] = fails
+                    // The count is the step's own, kept in its record and carried between runs. A map
+                    // here lived for one run, and one run gives a step at most MAX_STEP_RETRIES + 1
+                    // attempts, so the line below could never be reached.
+                    val fails = stepRecords[step.id]?.fails ?: 0
                     if (fails >= 10) {
                         log("${step.id} فشل 10 مرات — عيب في التعلم أو المطابقة، مش محتاج خبرة أكتر")
                         status = "${event.name} • ${step.id} فشل 10 مرات — عيب"
