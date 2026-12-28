@@ -152,7 +152,28 @@ enum class StopWhy(
      * not benched.
      */
     PURCHASE("زرار شراء ظهر", "اقفله بإيدك وجرّب تاني", false),
-    TAP_REFUSED("الدوسة اترفضت", "افتح الإعدادات وتأكد إن خدمة الوصول شغالة", false),
+    /**
+     * A press the app refused, with no word it can put on the line.
+     *
+     * The next line used to send him to the settings to check that the accessibility service was
+     * running, and that cannot be the answer: the frames a run reads arrive through that service, so a
+     * run whose service is off has nothing to press on, and the words that do reach this line are
+     * TapRule's own - monitor, no run - neither of which the service can cause. He went to a page that
+     * was already correct and came back to the same stop. The two refusals the app can name say so in
+     * their own values below.
+     */
+    TAP_REFUSED("الدوسة اترفضت", "شغّله تاني، التطبيق هو اللي منعها مش اللعبة", false),
+    /**
+     * The bubble was over the point the press was aimed at.
+     *
+     * Its own reason because the app knows what was in the way, and it is his own control: one drag
+     * moves it and the press is judged again. The words are the ones the live line already says
+     * ([com.fishbot.safety.TapRule.userLine]), so the card and the notice cannot describe one press two
+     * ways - and the generic line no longer sends him to a settings page for a bubble.
+     */
+    BUBBLE_OVER("الفقاعة في نص الدوسة", "اسحبها من مكانها وشغّله تاني", false),
+    /** The panel was over the point the press was aimed at: his own window, closed in one tap. */
+    PANEL_OVER("لوحة التحكم في نص الدوسة", "اقفلها وشغّله تاني", false),
     /**
      * The press gate was closed while the run still thought it was live.
      *

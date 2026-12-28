@@ -20,8 +20,9 @@ package com.fishbot.safety
  * [Verdict.refusal] is the word the gate records for it.
  *
  * That word is not a sentence: the runner maps it to one, and the mapping lives in one place
- * (FlowRunner's refusal branch). Three of the words are mapped to their own reasons - the ticket button,
- * a purchase confirm, and the autopilot being off - and the rest to the generic refusal. The catch-all
+ * (FlowRunner's refusal branch). Five of the words are mapped to their own reasons - the ticket button,
+ * a purchase confirm, the autopilot being off, the bubble and the panel over the press - and the rest to
+ * the generic refusal. The catch-all
  * that read every other word as «زرار ممنوع» is what made a switched-off autopilot read as a forbidden
  * button, so a new verdict needs its mapping checked there rather than assumed.
  */

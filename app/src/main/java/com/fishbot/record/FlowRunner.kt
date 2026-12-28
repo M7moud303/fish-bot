@@ -3327,10 +3327,16 @@ class FlowRunner(
                             // sentence: the run ended saying «زرار ممنوع» while the log beside it said
                             // "gesture refused: autopilot is off".
                             abort(StopWhy.AUTOPILOT_OFF)
+                        } else if (refusedFor == TapRule.Verdict.BUBBLE.refusal) {
+                            // The bubble was over the press, and that is his own control: the line names it
+                            // and says to move it. This used to fall into the generic refusal, which sent
+                            // him to the accessibility settings for a bubble sitting on a button.
+                            abort(StopWhy.BUBBLE_OVER)
+                        } else if (refusedFor == TapRule.Verdict.PANEL.refusal) {
+                            abort(StopWhy.PANEL_OVER)
                         } else if (refusedFor.isNotBlank()) {
-                            // Every other word - monitor, no run, the bubble over the press, the panel
-                            // over the screen - is not the ticket button either. The generic refusal
-                            // tells the truth without naming a cause the app cannot see.
+                            // Every other word - monitor, no run - is not the ticket button either. The
+                            // generic refusal tells the truth without naming a cause the app cannot see.
                             abort(StopWhy.TAP_REFUSED)
                         } else if (TapGate.lastTapRefusal == "foreground") {
                             // The press was refused because the game was not the app in front. That is
