@@ -77,7 +77,8 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     if (!android.provider.Settings.canDrawOverlays(this)) {
         Say.show(
             this,
-            "الظهور فوق التطبيقات مش مفعّل — الفقاعة مش هتظهر. الإيقاف هيفضل من الإشعار"
+            "الظهور فوق التطبيقات مش مفعّل، الفقاعة مش هتظهر، والإيقاف هيفضل من الإشعار. " +
+                "البداية اتأجلت دوسة واحدة: دوس بدء تاني لما ترجع، فعّلتها أو سبتها."
         )
         askForOverlayPermission()
         // Still a refusal on this press, and the warning is why: the press opens the system's overlay
