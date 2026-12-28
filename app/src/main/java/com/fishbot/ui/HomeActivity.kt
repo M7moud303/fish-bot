@@ -1684,6 +1684,10 @@ class HomeActivity : Activity(), PageHost {
         // zone, both photographing the page under them. His rule, on every page over home: nothing
         // is drawn over the list unblurred, and the title never scrolls away with the content.
         val scrollUnder = findScrollIn(page)
+        // Every page over home refreshes its glass as it scrolls, not only when it is built: the
+        // capture is what the page's cards stand on, and a capture taken once shows the top of the
+        // list under a scrolled page. The browse and gallery pages already did this for themselves.
+        scrollUnder?.viewTreeObserver?.addOnScrollChangedListener { glass.refresh(this) }
         val d0 = resources.displayMetrics.density
         // The bands are drawn above the page, not inside it, and the page's own cards cannot climb
         // over them: elevation decides the order among siblings here, and a card inside the page

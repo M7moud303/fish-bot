@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Rect
 import android.graphics.RectF
@@ -48,12 +49,34 @@ class BlurPageSurface(context: Context) : View(context) {
     private val src = Rect()
     private val dst = RectF()
 
-    /** The no-capture field: two stops and a hairline, built once per height. */
-    private val fieldPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** The no-capture field: a small bitmap stretched back up, built once per height. */
+    private var fieldCache: Bitmap? = null
     private var fieldForH = -1f
     private val edgePx = 1f * resources.displayMetrics.density
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = if (day) 0x14000000 else 0x14FFFFFF
+    }
+
+    /**
+     * Refresh when the page arrives and whenever it comes back to the front.
+     *
+     * The 120ms throttle below is a rate limit, not a schedule: nothing was asking for a capture when
+     * a page was first shown, so the first frames had no blur at all and fell to the field. A page
+     * that appears now asks for its own capture.
+     */
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        ask()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility == View.VISIBLE) ask()
+    }
+
+    private fun ask() {
+        val activity = context as? Activity ?: return
+        post { refresh(activity) }
     }
 
     fun refresh(activity: Activity) {
@@ -84,33 +107,58 @@ class BlurPageSurface(context: Context) : View(context) {
             // Nothing behind it yet - the first frames of the page, or a capture that came back
             // null. This used to be one flat fill, and on his phone that is exactly what the page
             // was: a near-black rectangle with no gradient, no edge and nothing that reads as a
-            // surface, next to a home page built from lit glass. A page that has no page behind it
-            // still has to look like a page, so the field is built the same way every other surface
-            // is: a face that falls away from the light, and one hairline where the light lands.
+            // surface, next to a home page built from lit glass.
+            //
+            // He asked for a real blur on every sub-page, so the field is not a fill: it is the
+            // app's own field - a gradient and one pool of light - drawn small and stretched back up
+            // with bilinear filtering, which is the same cheap blur the rest of the app is built on.
+            // It is built once per size and drawn with nothing allocated per frame.
             drawField(canvas, w.toFloat(), h.toFloat())
         }
     }
 
     /**
-     * The field a page stands on when there is nothing to blur.
+     * The field a page stands on when there is nothing to blur yet.
      *
-     * Two stops of the page's own colour, the top one lifted by the same small step the glass uses,
-     * and a hairline along the top edge at 8% white. It is not a blur and does not pretend to be
-     * one - it is a surface, so the page reads as a made thing rather than as a missing feature.
+     * Not a fill: a small bitmap - the page's own colour as a gradient, with one pool of light in the
+     * upper left like every card in the app - drawn back up to the surface's size with bilinear
+     * filtering. Upsampling a 24x48 bitmap to a phone screen is a blur by construction, it costs one
+     * draw, and it is built once per height.
      */
     private fun drawField(canvas: Canvas, w: Float, h: Float) {
-        if (fieldPaint.shader == null || fieldForH != h) {
-            fieldForH = h
-            fieldPaint.shader = LinearGradient(
-                0f, 0f, 0f, h,
-                if (day) intArrayOf(0xFFFBFCFD.toInt(), 0xFFE9EBEF.toInt())
-                else intArrayOf(0xFF1E2229.toInt(), 0xFF101317.toInt()),
-                null,
-                Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(0f, 0f, w, h, fieldPaint)
+        val bmp = fieldBitmap(h)
+        src.set(0, 0, bmp.width, bmp.height)
+        dst.set(0f, 0f, w, h)
+        canvas.drawBitmap(bmp, src, dst, paint)
         // The light lands on the top edge, the way it does on every card in the app.
         canvas.drawRect(0f, 0f, w, edgePx, edgePaint)
+    }
+
+    private fun fieldBitmap(h: Float): Bitmap {
+        fieldCache?.let { if (fieldForH == h) return it }
+        val bw = 24
+        val bh = 48
+        val bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val body = Paint(Paint.ANTI_ALIAS_FLAG)
+        body.shader = LinearGradient(
+            0f, 0f, 0f, bh.toFloat(),
+            if (day) intArrayOf(0xFFFBFCFD.toInt(), 0xFFE9EBEF.toInt())
+            else intArrayOf(0xFF262A31.toInt(), 0xFF0D1013.toInt()),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), body)
+        val light = Paint(Paint.ANTI_ALIAS_FLAG)
+        light.shader = RadialGradient(
+            bw * 0.3f, bh * 0.16f, bh * 0.55f,
+            if (day) 0x40FFFFFF else 0x26FFFFFF,
+            0x00FFFFFF,
+            Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), light)
+        fieldCache = bmp
+        fieldForH = h
+        return bmp
     }
 }
