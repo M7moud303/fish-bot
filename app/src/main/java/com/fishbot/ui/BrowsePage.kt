@@ -1335,7 +1335,21 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         name.setTextColor(context.getColor(dev.glasskit.R.color.label))
         IosTypography.apply(name, Style.BODY)
         column.addView(name)
-        if (entry.mode.hasArabic) {
+        // The second line says what the mode asks of him before he teaches it: whether other people see him here,
+        // and whether it needs a party. ModeCatalogue has answered both per mode all along - visibilityNote is tested
+        // and had no caller outside the catalogue - and the row showed the English subtitle instead, so twenty-one
+        // modes read as interchangeable. The note wins the slot; the subtitle is only there when there is no note,
+        // because one caption under a name is a caption and two are a paragraph.
+        val note = listOf(entry.visibilityNote, entry.partyNote)
+            .filter { it.isNotBlank() }
+            .joinToString(" · ")
+        if (note.isNotBlank()) {
+            val noteLine = TextView(context)
+            noteLine.text = note
+            noteLine.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+            IosTypography.apply(noteLine, Style.CAPTION)
+            column.addView(noteLine)
+        } else if (entry.mode.hasArabic) {
             val subLine = TextView(context)
             subLine.text = entry.mode.sub
             subLine.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
