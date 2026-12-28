@@ -2235,6 +2235,11 @@ class CaptureService : Service() {
             noteFrameWriteStopped("مش قادر أعمل فولدر الصور: ${dir.absolutePath}")
             return false
         }
+        // The app never asked the disk anything. Its own cap (CAP_BYTES) can sit above the space that
+        // is really free - on a phone with 600MB left the cap said there was room, today's folder was
+        // untouchable, the write threw, and the recording stopped for the rest of the session while
+        // frames from two hours ago sat there it could have deleted.
+        if (!makeRoomForFrame()) return false
         return try {
             FileOutputStream(File(dir, name)).use { bmp.compress(Bitmap.CompressFormat.JPEG, 90, it) }
             noteSaved(name)
@@ -2243,6 +2248,47 @@ class CaptureService : Service() {
         } catch (e: Exception) {
             noteFrameWriteStopped("كتابة الصورة فشلت: ${e.message}")
             false
+        }
+    }
+
+    /**
+     * Whether there is room to write one more frame, freeing what can be freed first.
+     *
+     * The order matters and it is the platform's own advice: ask the system to release its caches first
+     * (allocateBytes may delete cached files itself), and only then start deleting his frames - oldest
+     * of today's, because the cap refuses to touch today and something has to.
+     */
+    /**
+     * The free space below which the app stops trusting its own cap.
+     *
+     * 200MB is about three hundred frames at the size his captures write, so it is a full session's
+     * worth of room rather than a threshold that fires on a phone that is merely full-ish. It is a floor
+     * for writing, not a policy about his storage: below it the app frees what it can and says so, and
+     * above it nothing about the disk changes the run.
+     */
+    private val MIN_FREE_BYTES = 200L * 1024L * 1024L
+
+    private fun makeRoomForFrame(): Boolean {
+        return try {
+            if (filesDir.usableSpace >= MIN_FREE_BYTES) return true
+            runCatching {
+                val sm = getSystemService(android.os.storage.StorageManager::class.java)
+                sm?.allocateBytes(android.os.storage.StorageManager.UUID_DEFAULT, MIN_FREE_BYTES)
+            }
+            if (filesDir.usableSpace >= MIN_FREE_BYTES) {
+                log("disk: مساحة قليلة — النظام فضّى كاشه، كملت")
+                return true
+            }
+            val freed = FrameStore.freeOldestToday(this, MIN_FREE_BYTES - filesDir.usableSpace)
+            if (filesDir.usableSpace >= MIN_FREE_BYTES) {
+                log("disk: مساحة قليلة — شلت $freed صورة من صور النهارده")
+                return true
+            }
+            noteFrameWriteStopped("المساحة خلصت — مفيش مكان لصور أكتر")
+            false
+        } catch (e: Throwable) {
+            // A disk question that cannot be asked is not a reason to stop recording.
+            true
         }
     }
 

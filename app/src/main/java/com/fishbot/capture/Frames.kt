@@ -331,6 +331,38 @@ object FrameStore {
      * gallery is read a day at a time, and half a day of frames reads as a run that lost pictures.
      * Throttled, because it is called after every save.
      */
+    /**
+     * Deletes the oldest frames of TODAY until [needBytes] is free, and answers how many went.
+     *
+     * enforceCap refuses to touch today's folder - a half day of frames reads as a run that lost
+     * pictures - and that is right when it is trimming to the app's own cap. It is wrong when the
+     * phone is out of space: then the choice is between the oldest pictures of today and no pictures at
+     * all, and the recording is the thing that matters. Only called when the disk says it is short.
+     */
+    fun freeOldestToday(context: Context, needBytes: Long, now: Long = System.currentTimeMillis()): Int {
+        if (needBytes <= 0L) return 0
+        val day = try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+        } catch (e: Throwable) {
+            return 0
+        }
+        val dir = dayDir(context, day)
+        val files = dir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".jpg", true) }
+            ?.sortedBy { it.lastModified() } ?: return 0
+        var freed = 0
+        var bytes = 0L
+        for (file in files) {
+            if (bytes >= needBytes) break
+            val size = file.length()
+            if (file.delete()) {
+                freed++
+                bytes += size
+            }
+        }
+        return freed
+    }
+
     fun enforceCap(context: Context, now: Long = System.currentTimeMillis()): Int {
         synchronized(CAP_LOCK) {
             if (now - lastCapAt < CAP_INTERVAL_MS) return 0
