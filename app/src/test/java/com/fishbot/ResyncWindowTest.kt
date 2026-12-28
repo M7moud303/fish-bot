@@ -47,7 +47,7 @@ class ResyncWindowTest {
 
     @Before
     fun setUp() {
-        TestGlobals.reset()
+        TestGlobals.reset(ApplicationProvider.getApplicationContext())
         context = ApplicationProvider.getApplicationContext()
         screen = patterned()
         TapGate.runActive = true

@@ -2921,9 +2921,10 @@ class FlowRunner(
                     abort(StopWhy.UNKNOWN_SCREEN)
                 }
             }
-            return
-            // A step that cannot be matched with confidence ends the run and says which one it was.
-            // Skipping or retrying for ever would mean acting on a screen nobody verified.
+            // A step that cannot be matched with confidence does not stay unmatched: the row's own fallback picks
+            // what happens next, and every branch below either leaves the step or ends the run. This block used to
+            // sit behind a bare `return`, which made it unreachable - so a step that timed out on a screen the app
+            // knew did nothing at all, frame after frame, and SKIP, RETRY and STOP never ran once.
             when (step.fallback) {
                 StepFallback.RETRY -> {
                     reportAttempt(
@@ -2994,15 +2995,32 @@ class FlowRunner(
                     status = "${event.name} • ${step.id} (مش لاقي · أحسن $best)"
                 }
                 StepFallback.SKIP -> {
-                    // A step that is allowed to be missing - a chore already done today, a screen the game only
-                    // shows sometimes - is passed over instead of stopping the run. A skip presses nothing, and the
-                    // next step still has to match on its own before anything is tapped, so walking past one cannot
-                    // produce a press nobody verified. The shipped profile's own start step carries this fallback,
-                    // so a first step that could not skip meant an optional step ending the run and benching the row.
+                    // A step in the middle of a path that is allowed to be missing - a chore already done today, a
+                    // screen the game only shows sometimes - is passed over instead of stopping the run. A skip
+                    // presses nothing, and the next step still has to match on its own before anything is tapped,
+                    // so walking past one cannot produce a press nobody verified.
                     //
-                    // Bounded per event: a path whose pictures all vanished must not slide through the whole event on
-                    // skips. Past the bound it is a timeout, which is the honest reading of a row that no longer
-                    // matches anywhere.
+                    // Neither end of a path may be walked past, and both stop in the same words a row that never
+                    // allowed a skip uses. The entry step is how the row is recognised: skipped, the run walks into
+                    // an event that is not on screen and starts pressing inside whatever is there, which is the one
+                    // place a skip turns "not here" into a wrong action. The last step is the press that ends the
+                    // stage: skipped, the run reaches the end of the path and finishEvent's skipped branch marks the
+                    // event done and counts it as played, so a stage that never closed is recorded as one that did.
+                    //
+                    // Bounded per event as well: a path whose pictures all vanished must not slide through the whole
+                    // event on skips. Past the bound it is a timeout, which is the honest reading of a row that no
+                    // longer matches anywhere.
+                    if (stepIndex == 0 || stepIndex + 1 >= event.steps.size) {
+                        log(
+                            "${step.id}: مش بعديها — " + if (stepIndex == 0) {
+                                "دي أول خطوة، ومنها بيتعرف الحدث"
+                            } else {
+                                "دي آخر خطوة، وبيها بيعرف إن المرحلة خلصت"
+                            }
+                        )
+                        failEvent(StopWhy.STEP_TIMEOUT)
+                        return
+                    }
                     if (skippedSteps >= MAX_SKIPS_PER_EVENT) {
                         log("عدّيت ${MAX_SKIPS_PER_EVENT} خطوات في ${event.name} — ده مش خطوة اختيارية")
                         failEvent(StopWhy.STEP_TIMEOUT)
@@ -3016,11 +3034,6 @@ class FlowRunner(
                         event.id, step.id, stepRetries + 1, null, step.threshold,
                         StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
                     log("خطوة اختيارية مش موجودة: ${step.id} — بعديها")
-                    // The first step is also the event's identity check: the entry picture is its own image. Passing
-                    // over it means the run started without confirming which event it is in, and that is worth one
-                    // sentence - the same one the resume feature uses, so the app says the same thing wherever it
-                    // starts a run without that confirmation.
-                    if (stepIndex == 0) log("مش هيتأكد إنه الحدث الصح")
                     status = "${event.name} • عدّيت الخطوة ${StopWhy.stepNumber(stepIndex)}"
                     stepRetries = 0
                     stepStartedAt = 0L

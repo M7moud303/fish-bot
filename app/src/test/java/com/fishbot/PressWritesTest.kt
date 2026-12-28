@@ -58,7 +58,7 @@ class PressWritesTest {
 
     @Before
     fun setUp() {
-        TestGlobals.reset()
+        TestGlobals.reset(ApplicationProvider.getApplicationContext())
         context = ApplicationProvider.getApplicationContext()
         // A known starting point: no accounts, no rows, no remembered pick.
         context.getSharedPreferences("accounts", Context.MODE_PRIVATE).edit().clear().commit()

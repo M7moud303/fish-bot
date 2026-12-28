@@ -43,7 +43,7 @@ class StepStatusTest {
 
     @Before
     fun setUp() {
-        TestGlobals.reset()
+        TestGlobals.reset(ApplicationProvider.getApplicationContext())
         context = ApplicationProvider.getApplicationContext()
         screen = Bitmap.createBitmap(540, 960, Bitmap.Config.ARGB_8888)
         TapGate.runActive = true

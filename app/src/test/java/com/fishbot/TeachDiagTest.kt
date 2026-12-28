@@ -1,5 +1,7 @@
 package com.fishbot
 
+import androidx.test.core.app.ApplicationProvider
+
 import com.fishbot.capture.*
 import com.fishbot.record.*
 import com.fishbot.safety.*

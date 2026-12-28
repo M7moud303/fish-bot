@@ -47,7 +47,7 @@ class SkipFallbackTest {
 
     @Before
     fun setUp() {
-        TestGlobals.reset()
+        TestGlobals.reset(ApplicationProvider.getApplicationContext())
         context = ApplicationProvider.getApplicationContext()
         context.getSharedPreferences("accounts", Context.MODE_PRIVATE).edit().clear().commit()
         screen = Bitmap.createBitmap(720, 1280, Bitmap.Config.ARGB_8888)
@@ -131,9 +131,12 @@ class SkipFallbackTest {
     }
 
     @Test
-    fun skippingTheFirstStepSaysTheEventWasNotConfirmed() {
-        // The first step's picture is the event's identity check. Passing over it means the run started without
-        // confirming which event it is in, and the app says so in one sentence - the same one the resume feature uses.
+    fun theFirstStepNeverSkipsWhateverTheRowSays() {
+        // The first step's picture is the event's identity check, and it is the one place a skip turns "not here"
+        // into a wrong action: walked past, the run enters an event that is not on screen and starts pressing inside
+        // whatever is there. So a row that says skip on its first step still stops, in the same words a row that
+        // never allowed a skip uses. This case used to assert the opposite - a skip plus one sentence - and the
+        // sentence is gone with the behaviour.
         val lines = ArrayList<String>()
         val runner = FlowRunner(
             context = context,
@@ -158,7 +161,14 @@ class SkipFallbackTest {
             now += 200
             runner.onFrame(screen, now, { _, _ -> true }, {})
         }
-        assertTrue("it says so: $lines", lines.any { it.contains("مش هيتأكد إنه الحدث الصح") })
+        assertTrue(
+            "it stops as a step that did not appear: ${runner.status}",
+            runner.status.contains(StopWhy.STEP_TIMEOUT.cause)
+        )
+        assertFalse(
+            "and nothing was walked past: $lines",
+            lines.any { it.contains("مش هيتأكد إنه الحدث الصح") }
+        )
     }
 
     @Test

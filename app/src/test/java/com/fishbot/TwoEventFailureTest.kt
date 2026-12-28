@@ -43,7 +43,7 @@ class TwoEventFailureTest {
 
     @Before
     fun setUp() {
-        TestGlobals.reset()
+        TestGlobals.reset(ApplicationProvider.getApplicationContext())
         context = ApplicationProvider.getApplicationContext()
         screen = patterned()
         aEntry = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)

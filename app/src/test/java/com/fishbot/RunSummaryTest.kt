@@ -1,5 +1,7 @@
 package com.fishbot
 
+import androidx.test.core.app.ApplicationProvider
+
 import com.fishbot.record.RunSummary
 import com.fishbot.safety.TapGate
 import org.junit.Assert.assertEquals
@@ -19,7 +21,7 @@ class RunSummaryTest {
 
     @Before
     fun setUp() {
-        TestGlobals.reset()
+        TestGlobals.reset(ApplicationProvider.getApplicationContext())
         TapGate.resetTicketCount()
         TapGate.lastTapRefusal = ""
     }
