@@ -101,7 +101,12 @@ object LedgerShare {
             // exactly where it stopped.
             if (status.startsWith(FlowState.IN_PROGRESS + ":")) partial++
             val streak = com.fishbot.store.EventStore.consecutiveFailures(context, row.id)
-            if (streak >= 3) benched++
+            // The run's own rule, not a copy of it. This counted a row as out of the rotation at three
+            // while EventStore.FAILS_TO_BENCH has been six since 2ad2240 - so the file that leaves the
+            // phone said a row was benched while the runner kept playing it, and one row could read
+            // "streak 3" in its own line and be counted as benched in the header above it.
+            val benchedRow = com.fishbot.store.EventStore.isBenched(context, row.id)
+            if (benchedRow) benched++
             val reason = com.fishbot.store.EventStore.reviewReason(context, row.id)
             if (reason.isNotBlank()) review++
             val of = if (row.lastRunOf > 0) row.lastRunOf else row.path.size + row.play.size
@@ -121,9 +126,15 @@ object LedgerShare {
                 " · interrupted " + row.interruptedAt +
                     (if (row.interruptedStep > 0) " step " + row.interruptedStep else "")
             } else ""
+            // The bench state beside the streak, so a benched row and a row with a streak cannot be
+            // read as the same thing: the reason a row is out is the count against the rule, and
+            // reviewReason below is a different state - محل نظر - that a benched row may not have.
+            val benchState = if (benchedRow) {
+                " · محبوس " + streak + "/" + com.fishbot.store.EventStore.FAILS_TO_BENCH
+            } else ""
             events.appendLine(
                 "row " + row.name + " · path " + row.path.size + " · play " + row.play.size +
-                    " · today " + status + " · streak " + streak + interrupted +
+                    " · today " + status + " · streak " + streak + benchState + interrupted +
                     " · " + lastRun +
                     (if (reason.isNotBlank()) " · محل نظر: " + reason else "")
             )
