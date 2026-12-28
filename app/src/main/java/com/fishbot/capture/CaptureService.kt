@@ -692,7 +692,6 @@ class CaptureService : Service() {
         cachesReleased = true
         flowRunner?.releaseTemplates()
         modeRunner?.releaseTemplates()
-        ElementSlots.release()
         SoftGlass.releaseNoiseTile()
         DrawCost.clear()
         log(line)

@@ -217,18 +217,14 @@ object TicketGuard {
             }
             TicketRule.decide(held, TicketRule.Look.NOT_SEEN, store = read.store)
         } else {
-            // Read here, not passed in: the switch is his, and a caller that forgot to pass it must
-            // not be able to arm the exception. It is off unless he turned it on in the app, and off
-            // if the file merely says so without the marker that he did.
-            val exception = BotConfigLoader.elementExceptionOn(context)
-            // The element slots are read only when he has armed the exception, and the reading is
-            // still UNKNOWN: the reader cannot answer yet.
+            // One question, one answer: is the ticket button under the finger. There is no second
+            // path here any more - the exception this guard used to offer needed a switch nothing in
+            // the app wrote and a slot reading that always answered "unknown", so the only thing it
+            // could ever do was refuse. The refusal is the policy, and it is written in one place.
             TicketRule.decide(
                 held,
                 look(context, screen, x, y, scale),
-                ElementSlots.read(context, screen, exception),
-                store = read.store,
-                exception = exception
+                store = read.store
             )
         }
         if (verdict.refused) {

@@ -176,38 +176,6 @@ object BotConfigLoader {
         return writeConfigValue(context, "theme", theme)
     }
 
-    /**
-     * Whether the element exception is armed: the key is set and the marker is set with it.
-     *
-     * What the marker proves is narrow, and this comment used to claim more than that. It records
-     * that the value went in through the app's own writer ([writeConfigValue]) rather than being
-     * typed into config.json by hand - that is all. It does not prove he decided: writeConfigValue
-     * sets the key and `_userEdited.<key>` together for whatever key it is handed, so any app code
-     * calling it with this key arms the exception exactly as a settings switch would. The one hole
-     * it does close is the hand edit: a config that carries the key and no marker reads as off.
-     *
-     * Nothing arms it today. [setElementException] exists and has no caller anywhere in the app -
-     * the settings page is frozen - so the exception is unreachable whatever anyone sets, and what
-     * keeps it closed in practice is ElementSlots returning UNKNOWN, not this function.
-     *
-     * There was never an older key for this - the exception used to be a constant in the source, so
-     * no shipped config carries anything to migrate. Every existing config reads as off. It is also
-     * deliberately not a field on BotConfig: the one setting whose key must never be read as the
-     * decision has no plain value to reach for by accident.
-     */
-    fun elementExceptionOn(context: Context): Boolean = try {
-        val json = readWritableConfig(context)?.let(::JSONObject)
-        if (json == null) {
-            false
-        } else {
-            val set = json.optBoolean("elementException", false)
-            val chosen = json.optJSONObject("_userEdited")?.optBoolean("elementException", false) ?: false
-            TicketRule.armed(set, chosen)
-        }
-    } catch (_: Throwable) {
-        false
-    }
-
     /** True until the user has changed this value through the app. */
     fun isSettingDefault(context: Context, key: String): Boolean {
         return try {
