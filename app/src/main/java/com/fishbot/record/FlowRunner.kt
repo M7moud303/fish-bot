@@ -2825,7 +2825,8 @@ class FlowRunner(
             // Watched before anything acts on it: the hit is the evidence the step's own threshold is
             // argued from, and the first look of a step is the one that says how reliable it is.
             stepRecords[step.id] = AdaptiveThreshold.fold(
-                recordFor(event, step), match.score, firstTry = stepFrames <= 1
+                recordFor(event, step), match.score, firstTry = stepFrames <= 1,
+                runnerUp = match.runnerUp
             )
             if (match.score > visitBest) visitBest = match.score
             // Whether this is the first frame of this visit that found the step. The attempt line below
@@ -3377,7 +3378,7 @@ class FlowRunner(
                 val atTaught = kotlin.math.abs(fx - step.matchX) <= 0.10f &&
                     kotlin.math.abs(fy - step.matchY) <= 0.10f
                 stepRecords[step.id] = AdaptiveThreshold.foldNearEvidence(
-                    recordFor(event, step), near.score, atTaught
+                    recordFor(event, step), near.score, atTaught, runnerUp = near.runnerUp
                 )
                 // Kept for the store, not for the ledger: only a placement at the taught position is evidence
                 // about this step's picture.

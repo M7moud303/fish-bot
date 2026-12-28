@@ -1,8 +1,10 @@
 package com.fishbot
 
 import com.fishbot.record.AdaptiveThreshold
+import com.fishbot.record.MatchThreshold
 import com.fishbot.store.StepRecord
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -193,5 +195,27 @@ class AdaptiveThresholdTest {
             AdaptiveThreshold.effective(0.86, record),
             0.0001
         )
+
+    @Test
+    fun aHitWithATwinBesideItIsNotEvidence() {
+        // His own frames: a placement that was not the control scored 0.8528 with another placement
+        // close under it. Six of those used to walk the bar down to 0.78 on a step that was never
+        // really found.
+        var blurred: StepRecord? = null
+        repeat(6) { blurred = AdaptiveThreshold.fold(blurred, 0.82, firstTry = true, runnerUp = 0.80) }
+        assertEquals(0.86, AdaptiveThreshold.effective(0.86, blurred), 0.0)
+        assertEquals("the hit is still a hit", 6, blurred!!.hits)
+
+        // The same six scores with daylight under them are evidence, and do lower it.
+        var clear: StepRecord? = null
+        repeat(6) { clear = AdaptiveThreshold.fold(clear, 0.82, firstTry = true, runnerUp = 0.55) }
+        assertEquals(0.78, AdaptiveThreshold.effective(0.86, clear), 0.0001)
+    }
+
+    @Test
+    fun theGapIsTheMatchersOwnAmbiguity() {
+        assertTrue(AdaptiveThreshold.clearOfTwin(0.82, 0.82 - MatchThreshold.AMBIGUITY))
+        assertFalse(AdaptiveThreshold.clearOfTwin(0.82, 0.82 - MatchThreshold.AMBIGUITY + 0.01))
+        assertTrue("no runner-up measured says nothing against it", AdaptiveThreshold.clearOfTwin(0.82, -1.0))
     }
 }

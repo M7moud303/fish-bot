@@ -100,12 +100,31 @@ object AdaptiveThreshold {
      * This adds the evidence and nothing else. An unusable placement returns the record unchanged,
      * where [foldMiss] would have counted an attempt.
      */
-    fun foldNearEvidence(record: StepRecord?, nearScore: Double?, atTaughtPosition: Boolean): StepRecord {
+    fun foldNearEvidence(
+        record: StepRecord?,
+        nearScore: Double?,
+        atTaughtPosition: Boolean,
+        runnerUp: Double = -1.0
+    ): StepRecord {
         val now = record ?: StepRecord()
         if (nearScore == null || !atTaughtPosition || nearScore < NEAR_FLOOR) return now
+        // The same gap as a hit: a placement at the taught position with a twin beside it is not the
+        // picture, it is the wrong thing under a picture that looks like it.
+        if (!clearOfTwin(nearScore, runnerUp)) return now
         val scores = (now.scores + nearScore).takeLast(MAX_SCORES)
         return now.copy(scores = scores)
     }
+
+    /**
+     * True when a score stands clear of the best other placement, by the gap the matcher itself refuses
+     * a match under.
+     *
+     * A runner-up that was never measured (-1) says nothing either way, and is treated as clear: the
+     * store's own path has no second score to compare with, and refusing evidence for a number it never
+     * looked at would be the same mistake in the other direction.
+     */
+    fun clearOfTwin(score: Double, runnerUp: Double): Boolean =
+        runnerUp < 0.0 || score - runnerUp >= MatchThreshold.AMBIGUITY
 
     /**
      * The record with one more attempt folded in, ready to be written back once per visit.
@@ -113,11 +132,26 @@ object AdaptiveThreshold {
      * [score] is null for an attempt that was never scored (a timeout): the attempt is counted and no
      * evidence is added, because a step that only ever misses must never have its bar lowered.
      */
-    fun fold(record: StepRecord?, score: Double?, firstTry: Boolean): StepRecord {
+    fun fold(
+        record: StepRecord?,
+        score: Double?,
+        firstTry: Boolean,
+        runnerUp: Double = -1.0
+    ): StepRecord {
         val now = record ?: StepRecord()
         val attempts = now.attempts + 1
         if (score == null) return now.copy(attempts = attempts)
-        val scores = (now.scores + score).takeLast(MAX_SCORES)
+        // A hit with a twin beside it is not evidence about this step's picture. His own frames show it:
+        // four of eight crops held a placement that was not the control and scored over 0.70, one of
+        // them 0.8528 - over STEP itself. Fed back as hits, those numbers walked the bar down to the
+        // floor and the bot pressed the wrong thing while the report said it matched. The gap is the
+        // same [MatchThreshold.AMBIGUITY] the matcher refuses a match for: without it, "it scored well"
+        // says nothing about what it scored well on.
+        val scores = if (clearOfTwin(score, runnerUp)) {
+            (now.scores + score).takeLast(MAX_SCORES)
+        } else {
+            now.scores
+        }
         return now.copy(
             attempts = attempts,
             hits = now.hits + 1,
