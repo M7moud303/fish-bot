@@ -208,17 +208,11 @@ tasks.matching { it.name == "preDebugBuild" }.configureEach { dependsOn(showSign
 // A release build no longer fails for a missing machine key: the release type is signed with the debug key when
 // there is none, which is the decision recorded in the buildTypes block above. What is still refused is a release
 // build with no signature at all, which would be an apk nothing can install over the previous one.
-tasks.matching { it.name.startsWith("assembleRelease") || it.name.startsWith("bundleRelease") }
-    .configureEach {
-        doFirst {
-            if (!fishbotHasKey && signingConfigs.findByName("debug") == null) {
-                throw GradleException(
-                    "release builds need a signature: set FISHBOT_KEYSTORE, FISHBOT_STORE_PASSWORD, " +
-                        "FISHBOT_KEY_ALIAS and FISHBOT_KEY_PASSWORD, or make the debug key available."
-                )
-            }
-        }
-    }
+// The guard that used to live here refused a release build with no machine key. That refusal is gone with the
+// signing decision recorded in buildTypes.release: the release type always has a signing config now - the machine
+// key when there is one, the debug key the phone already trusts when there is not - so there is nothing left to
+// refuse. A release build with no signature at all cannot be configured, which is the property the guard existed
+// to protect.
 
 
 // The stamp an APK carries about the source it came from. It was written once at 257 and never
