@@ -343,11 +343,27 @@ object HubSweep {
     )
 
     data class Result(val tabs: Int, val reads: List<RowRead>, val stopped: String?) {
-        /** Rows that are on this screen and are not any of his. */
-        val fresh: Int get() = reads.count { it.verdict !is Verdict.Recognised }
+        /**
+         * Rows nothing of his answered to at all: these are the ones he has never taught.
+         *
+         * A refused row is deliberately not in this count. It is refused precisely because one of his own pictures
+         * answered to it and the pass would not choose between two of them, so calling it new would send him to
+         * re-teach a row he already has - the opposite of what this pass is for.
+         */
+        val fresh: Int get() = reads.count { it.verdict is Verdict.Unrecognised }
+
+        /** Rows two of his pictures answered to, or two answers too close to choose between. */
+        val unclear: Int get() = reads.count { it.verdict is Verdict.Refused }
+
         val rows: Int get() = reads.size
-        /** «N صف هنا، M منهم جداد» - the one line the page shows. */
-        val line: String get() = "$rows صف هنا، $fresh منهم جداد"
+
+        /**
+         * «N صف هنا، X جداد، Y مش واضح» - the one line the page shows.
+         *
+         * The unclear clause is left out when it is zero: a zero he cannot act on is noise beside a count.
+         */
+        val line: String
+            get() = "$rows صف هنا، $fresh جداد" + if (unclear > 0) "، $unclear مش واضح" else ""
     }
 
     /**

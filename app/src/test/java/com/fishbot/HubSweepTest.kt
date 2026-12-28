@@ -102,6 +102,39 @@ class HubSweepTest {
         assertEquals(0.74, (verdict as HubSweep.Verdict.Unrecognised).best, 0.0001)
     }
 
+    private fun read(verdict: HubSweep.Verdict) =
+        HubSweep.RowRead(com.fishbot.store.HubRect(0, 0, 10, 10), 0, verdict)
+
+    @Test
+    fun `a refused row is not a new row`() {
+        val result = HubSweep.Result(
+            tabs = 1,
+            reads = listOf(
+                read(HubSweep.Verdict.Recognised("a", 0.93)),
+                read(HubSweep.Verdict.Refused("a", "b", 0.02)),
+                read(HubSweep.Verdict.Unrecognised(0.20))
+            ),
+            stopped = null
+        )
+        assertEquals(3, result.rows)
+        assertEquals(1, result.fresh)
+        assertEquals(1, result.unclear)
+        assertEquals("3 صف هنا، 1 جداد، 1 مش واضح", result.line)
+    }
+
+    @Test
+    fun `the unclear clause is left out when it is zero`() {
+        val result = HubSweep.Result(
+            tabs = 1,
+            reads = listOf(
+                read(HubSweep.Verdict.Recognised("a", 0.93)),
+                read(HubSweep.Verdict.Unrecognised(0.22))
+            ),
+            stopped = null
+        )
+        assertEquals("2 صف هنا، 1 جداد", result.line)
+    }
+
     @Test
     fun `a stopped pass carries no count`() {
         val pass = HubSweep.Pass(emptyList())

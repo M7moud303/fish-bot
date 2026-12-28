@@ -96,6 +96,7 @@ object HubSweepStore {
                     .put("at", System.currentTimeMillis())
                     .put("rows", result.rows)
                     .put("fresh", result.fresh)
+                    .put("unclear", result.unclear)
                     .put("tabs", result.tabs)
                     .put("line", result.line)
                     .put("shown", shown)
