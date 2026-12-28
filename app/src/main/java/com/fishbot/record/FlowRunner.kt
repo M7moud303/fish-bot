@@ -361,6 +361,16 @@ class FlowRunner(
     private val sweepSeen = HashMap<String, Boolean>()
     /** Where each member's entry picture was found in this sweep: the numbers two members are compared on. */
     private val sweepPlaces = HashMap<String, Match>()
+
+    /**
+     * The discovery pass, once per run: what is on the hub that the app has never played.
+     *
+     * It is not a run and it plays nothing. It starts on the one frame where the queue is empty and the screen is
+     * the hub, it presses one thing in its whole life - a hub tab band - and it writes nothing to a taught row.
+     * [hubSweepTried] is what keeps it to one per run even when the first pass found nothing.
+     */
+    private var hubSweep: HubSweep.Pass? = null
+    private var hubSweepTried = false
     /** Entry pictures this sweep recognised below the step line: the row is there, its picture is stale. */
     private val sweepNear = HashMap<String, Double>()
     private var sweeping = false
@@ -1782,12 +1792,37 @@ class FlowRunner(
                 else -> "مفيش أحداث ظاهرة — بستنى"
             }
             log("مفيش حاجة ألعبها دلوقتي — هعمل سكان تاني بعد ${idleRescanMs / 1000} ثانية")
+            // The one moment the hub can be looked at: the queue is empty, so nothing is being pressed, and the
+            // screen is the list. One pass per run, and only on a frame that is demonstrably the hub.
+            if (hubSweep == null && !hubSweepTried && HubSweep.hubSeen(screen)) {
+                hubSweepTried = true
+                hubSweep = HubSweep.Pass(sweepEntries())
+                status = "بشوف اللي على الشاشة"
+                log("مسح الهب: بقرا الصفوف اللي على الشاشة")
+            }
             return
         }
         log("لاقيت ${scan.queue.size} حدث: ${scan.queue.joinToString(", ") { it.name }}")
         pending.clear()
         pending.addAll(scan.queue)
         nextEvent()
+    }
+
+    /**
+     * The entry pictures the discovery pass looks with: his own, one per event that has one and can play.
+     *
+     * Decoded per pass rather than taken from the run's own template cache: that cache holds the pictures the run
+     * is matching this frame, and a pass that recycled one of them would break the run it was started by.
+     */
+    private fun sweepEntries(): List<Pair<String, Bitmap>> {
+        val out = ArrayList<Pair<String, Bitmap>>()
+        for (event in flow.events) {
+            val path = event.entry ?: continue
+            if (event.steps.isEmpty()) continue
+            val picture = Flow.openImage(context, path) ?: continue
+            out.add(event.id to picture)
+        }
+        return out
     }
 
     /**
@@ -2443,6 +2478,23 @@ class FlowRunner(
             log("رجعت اللعبة بعد ${away / 1000} ثانية — الخطوة بدأت من أولها")
         }
         if (phase == Phase.SUSPENDED) resume(nowMs)
+        // The discovery pass owns the frame while it runs. It ends itself - one tab band per frame after a settle -
+        // and its one output is a count and the pictures of the rows it could not name. Nothing here is a press
+        // inside an event: the queue was empty when it started and it stays empty while it looks.
+        val pass = hubSweep
+        if (pass != null) {
+            if (!pass.done) pass.onFrame(screen, tap)
+            if (pass.done) {
+                hubSweep = null
+                val found = pass.result
+                pass.release()
+                if (found != null) {
+                    log(if (found.stopped != null) "مسح الهب وقف: ${found.stopped}" else "مسح الهب: ${found.line}")
+                    HubSweepStore.write(context, found)
+                }
+            }
+            return
+        }
         // The stage wait is not a hole in the run's own safety. It used to return before the ceiling, the account
         // fail-safe and the world check, so while the run was waiting for a stage to close a phone call went
         // unnoticed and the only exit was a timeout. All three have run above by the time this line is reached.

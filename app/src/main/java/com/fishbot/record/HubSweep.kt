@@ -1,0 +1,422 @@
+package com.fishbot.record
+
+import android.graphics.Bitmap
+import com.fishbot.store.HubBlock
+import com.fishbot.store.HubRect
+
+/**
+ * One pass over the hub window: what rows are on it, and which of them the app has never played.
+ *
+ * This is a discovery pass, not a run. It presses one thing in the whole pass - a hub tab band, after that band's
+ * own saturation has been read - and it writes nothing to a taught row: no step, no picture, no bench, no
+ * play count, no mark. Its only output is a count, a picture of each row it could not recognise, and a line for
+ * the page that already shows him what the bot met and did not know.
+ *
+ * The two facts it must never invent are the ones the rest of the app spends its care on: what a row *is*, and
+ * where it sits. A row it cannot name is reported as unnamed. A row whose column is not on the screen, or whose
+ * boundaries are not a list, is not read at all - a count taken from a scrolling list is worse than no count.
+ *
+ * Geometry is in capture pixels at [CAPTURE_WIDTH] x [CAPTURE_HEIGHT], which is the size the game track measured
+ * on his own frames. A frame of another size is scaled on the way in, never assumed.
+ */
+object HubSweep {
+
+    const val CAPTURE_WIDTH = 1200
+    const val CAPTURE_HEIGHT = 540
+
+    /** The four category bands at the top of the hub, left to right, in capture pixels. */
+    val TABS = listOf(440 to 520, 552 to 632, 665 to 745, 777 to 857)
+
+    /** The band's own vertical extent: the row the tabs are drawn in. */
+    const val BAND_TOP = 25
+    const val BAND_BOTTOM = 65
+
+    /** The one band whose mean saturation reaches this is the open category. */
+    const val ACTIVE = 0.40
+
+    /** The column's interior, and the row pitch the list is drawn at. */
+    const val COL_LEFT = 240
+    const val COL_RIGHT = 428
+    const val COL_TOP = 113
+    const val CLIP_BOTTOM = 505
+
+    /** The ornament strip the separator diamonds sit in: the row boundaries are read from here, not from lines. */
+    const val DIAMOND_LEFT = 328
+    const val DIAMOND_RIGHT = 342
+
+    const val PITCH = 66
+    const val PITCH_SLACK = 6
+
+    /** A diamond has to stand this far above the strip's own mean to be one. */
+    private const val DIAMOND_LIFT = 12
+
+    /** The thresholds this pass judges with: the app's own, not new ones. */
+    const val STEP = MatchThreshold.STEP
+    const val TIE = MatchThreshold.TIE
+    const val AMBIGUITY = MatchThreshold.AMBIGUITY
+
+    /**
+     * Below this a row holds nothing of his at all: it is a row of some other event, and it is kept as a picture
+     * rather than attached to anything. It is the floor, not a match: nothing at this score is ever named.
+     */
+    const val CENSUS = 0.45
+
+    /** How far clear of the runner-up a winner has to be before the pass will call a row by its name. */
+    const val MARGIN = 0.06
+
+    /** Frames to let a tab press land before the next read: the list animates, and a frame mid-slide is not a list. */
+    private const val SETTLE_FRAMES = 4
+
+    // ---------------------------------------------------------------- reading a frame
+
+    fun luma(colour: Int): Int {
+        val r = (colour shr 16) and 0xFF
+        val g = (colour shr 8) and 0xFF
+        val b = colour and 0xFF
+        return (r * 299 + g * 587 + b * 114) / 1000
+    }
+
+    private fun saturation(colour: Int): Double {
+        val r = (colour shr 16) and 0xFF
+        val g = (colour shr 8) and 0xFF
+        val b = colour and 0xFF
+        val max = maxOf(r, g, b)
+        val min = minOf(r, g, b)
+        return if (max == 0) 0.0 else (max - min).toDouble() / max
+    }
+
+    /** The mean colour of a capture-pixel rect, as r, g, b. */
+    fun meanColour(frame: Bitmap, left: Int, top: Int, right: Int, bottom: Int): IntArray {
+        val sx = frame.width.toFloat() / CAPTURE_WIDTH
+        val sy = frame.height.toFloat() / CAPTURE_HEIGHT
+        var r = 0L
+        var g = 0L
+        var b = 0L
+        var n = 0
+        var y = top
+        while (y < bottom) {
+            val py = (y * sy).toInt().coerceIn(0, frame.height - 1)
+            var x = left
+            while (x < right) {
+                val px = (x * sx).toInt().coerceIn(0, frame.width - 1)
+                val c = frame.getPixel(px, py)
+                r += (c shr 16) and 0xFF
+                g += (c shr 8) and 0xFF
+                b += c and 0xFF
+                n++
+                x += 3
+            }
+            y += 3
+        }
+        return if (n == 0) intArrayOf(0, 0, 0) else intArrayOf((r / n).toInt(), (g / n).toInt(), (b / n).toInt())
+    }
+
+    /** The band index that is open: exactly one band at or above [ACTIVE], or null when none or two are. */
+    fun activeTab(frame: Bitmap): Int? {
+        var found = -1
+        var count = 0
+        for ((i, band) in TABS.withIndex()) {
+            val c = meanColour(frame, band.first, BAND_TOP, band.second, BAND_BOTTOM)
+            if (saturation(c) >= ACTIVE) {
+                found = i
+                count++
+            }
+        }
+        return if (count == 1) found else null
+    }
+
+    /**
+     * Whether this frame is the hub at all.
+     *
+     * Two things the window cannot be mistaken for: the fixed entry button at the bottom, which is blue, and a row
+     * filled maroon, which is what a selected row looks like. A screen with neither is some other screen, and the
+     * pass does not start on it.
+     */
+    fun hubSeen(frame: Bitmap): Boolean {
+        val button = meanColour(frame, 635, 437, 795, 482)
+        val blue = button[2] - button[0] > 25 && button[2] > 90
+        if (!blue) return false
+        var y = COL_TOP
+        while (y + PITCH <= CLIP_BOTTOM) {
+            val c = meanColour(frame, COL_LEFT + 10, y + 8, COL_RIGHT - 10, y + PITCH - 8)
+            if (c[0] - c[1] > 60) return true
+            y += PITCH
+        }
+        return false
+    }
+
+    /** The mean luma of every capture row in a strip, so a peak in it can be found without a Bitmap in hand. */
+    fun stripLuma(frame: Bitmap, left: Int, right: Int, top: Int, bottom: Int): IntArray {
+        val sx = frame.width.toFloat() / CAPTURE_WIDTH
+        val sy = frame.height.toFloat() / CAPTURE_HEIGHT
+        val out = IntArray((bottom - top).coerceAtLeast(0))
+        for (y in top until bottom) {
+            val py = (y * sy).toInt().coerceIn(0, frame.height - 1)
+            var sum = 0L
+            var n = 0
+            var x = left
+            while (x < right) {
+                val px = (x * sx).toInt().coerceIn(0, frame.width - 1)
+                sum += luma(frame.getPixel(px, py))
+                n++
+                x += 2
+            }
+            out[y - top] = if (n == 0) 0 else (sum / n).toInt()
+        }
+        return out
+    }
+
+    /**
+     * The y of every separator diamond in a strip's own luma, in capture pixels.
+     *
+     * A diamond is a local maximum standing clear of the strip's mean. Two pixels apart is one diamond, not two,
+     * so a peak is taken once and the scan resumes past it.
+     */
+    fun peaks(luma: IntArray, top: Int): List<Int> {
+        if (luma.size < 3) return emptyList()
+        val mean = luma.average()
+        val out = ArrayList<Int>()
+        var i = 1
+        while (i < luma.size - 1) {
+            if (luma[i] > mean + DIAMOND_LIFT && luma[i] >= luma[i - 1] && luma[i] >= luma[i + 1]) {
+                var best = i
+                var j = i
+                while (j < luma.size - 1 && luma[j + 1] >= luma[i] - 2 && j - i < 8) {
+                    j++
+                    if (luma[j] > luma[best]) best = j
+                }
+                out.add(top + best)
+                i = j + 2
+            } else {
+                i++
+            }
+        }
+        return out
+    }
+
+    /**
+     * The list's boundaries, top edge first, or null when the pitch says this is not a list.
+     *
+     * A gap outside [PITCH] ± [PITCH_SLACK] means the column moved, or something is drawn over it, or the list is
+     * mid-scroll. None of those is a row count, so the pass stops instead of counting what it happened to catch.
+     */
+    fun boundaries(peaks: List<Int>, topEdge: Int): List<Int>? {
+        if (peaks.isEmpty()) return null
+        val all = ArrayList<Int>()
+        all.add(topEdge)
+        all.addAll(peaks)
+        for (i in 1 until all.size) {
+            val gap = all[i] - all[i - 1]
+            if (gap < PITCH - PITCH_SLACK || gap > PITCH + PITCH_SLACK) return null
+        }
+        return all
+    }
+
+    /** The rows the boundaries describe, with the half-drawn one at the bottom left out. */
+    fun rowsFrom(boundaries: List<Int>): List<HubRect> {
+        val out = ArrayList<HubRect>()
+        for (i in 1 until boundaries.size) {
+            val top = boundaries[i - 1]
+            val bottom = boundaries[i]
+            if (bottom > CLIP_BOTTOM) break
+            out.add(HubRect(COL_LEFT, top, COL_RIGHT, bottom))
+        }
+        return out
+    }
+
+    /**
+     * The column for this frame, from the taught block when there is one.
+     *
+     * A block was measured at [HubBlock.width]; on a frame of another width its numbers are not this frame's, so
+     * they are scaled. Without a block the measured interior is used, which is what his own frames show.
+     */
+    fun columnFor(hub: HubBlock?, frame: Bitmap): Pair<Int, Int> {
+        if (hub == null || hub.width <= 0) return COL_LEFT to COL_RIGHT
+        val k = frame.width.toFloat() / hub.width
+        val left = (hub.column.left * k).toInt()
+        val right = (hub.column.right * k).toInt()
+        if (right - left < 40) return COL_LEFT to COL_RIGHT
+        // And back into capture pixels, which is what every other number here is in.
+        val back = CAPTURE_WIDTH.toFloat() / frame.width
+        return (left * back).toInt() to (right * back).toInt()
+    }
+
+    /** The whole geometry of one frame's list, or null when the list cannot be read. */
+    fun geometry(frame: Bitmap, hub: HubBlock?, tab: Int): Geometry? {
+        val strip = stripLuma(frame, DIAMOND_LEFT, DIAMOND_RIGHT, COL_TOP - 20, CLIP_BOTTOM)
+        val found = peaks(strip, COL_TOP - 20)
+        if (found.isEmpty()) return null
+        // The top edge is the column's first boundary. When the ornament above it was cut off by the tab bar, the
+        // pitch is the only thing left to place it with.
+        val topEdge = if (found.first() - COL_TOP in -4..12) COL_TOP else found.first() - PITCH
+        val all = boundaries(found, topEdge) ?: return null
+        return Geometry(tab, topEdge, all)
+    }
+
+    data class Geometry(val tab: Int, val topEdge: Int, val boundaries: List<Int>) {
+        fun rows(): List<HubRect> = rowsFrom(boundaries)
+    }
+
+    /** A capture-pixel rect, in the frame's own pixels. */
+    fun inFrame(rect: HubRect, frame: Bitmap): HubRect {
+        val sx = frame.width.toFloat() / CAPTURE_WIDTH
+        val sy = frame.height.toFloat() / CAPTURE_HEIGHT
+        return HubRect(
+            (rect.left * sx).toInt().coerceIn(0, frame.width - 1),
+            (rect.top * sy).toInt().coerceIn(0, frame.height - 1),
+            (rect.right * sx).toInt().coerceIn(1, frame.width),
+            (rect.bottom * sy).toInt().coerceIn(1, frame.height)
+        )
+    }
+
+    // ---------------------------------------------------------------- judging a row
+
+    sealed class Verdict {
+        /** This row is one of his, and clear of the next by [MARGIN]. It is not reported as new. */
+        data class Recognised(val id: String, val score: Double) : Verdict()
+
+        /** Nothing here is his, or nothing here is his by enough. Kept as a picture, attached to nothing. */
+        data class Unrecognised(val best: Double) : Verdict()
+
+        /** Two of his own pictures answer to this row, or two answers are too close to choose between. */
+        data class Refused(val first: String, val second: String, val gap: Double) : Verdict()
+    }
+
+    /**
+     * The verdict for one row's scores.
+     *
+     * The order matters and it is the app's own: a tie is refused before a winner is believed, because a row
+     * attached to the wrong event is a lie about what he taught, and a picture of an unnamed row is not.
+     */
+    fun classifyScores(scores: List<Pair<String, Double>>): Verdict {
+        val ranked = scores.sortedByDescending { it.second }
+        val best = ranked.firstOrNull() ?: return Verdict.Unrecognised(0.0)
+        if (best.second < CENSUS) return Verdict.Unrecognised(best.second)
+        val second = ranked.getOrNull(1)
+        val gap = if (second == null) 1.0 else best.second - second.second
+        if (second != null && gap < AMBIGUITY) return Verdict.Refused(best.first, second.first, gap)
+        if (best.second >= STEP && gap >= MARGIN) return Verdict.Recognised(best.first, best.second)
+        return Verdict.Unrecognised(best.second)
+    }
+
+    /** The row's own picture, in the frame's pixels, or null when it cannot be cut. */
+    fun crop(row: HubRect, frame: Bitmap): Bitmap? {
+        val rect = inFrame(row, frame)
+        return try {
+            Bitmap.createBitmap(frame, rect.left, rect.top, rect.width, rect.height)
+        } catch (e: Throwable) {
+            null
+        }
+    }
+
+    /** The verdict for one row of a frame, looked at with every entry picture the queue knows. */
+    fun classify(row: HubRect, frame: Bitmap, entries: List<Pair<String, Bitmap>>): Verdict {
+        val rect = inFrame(row, frame)
+        val crop = try {
+            Bitmap.createBitmap(frame, rect.left, rect.top, rect.width, rect.height)
+        } catch (e: Throwable) {
+            null
+        } ?: return Verdict.Unrecognised(0.0)
+        return try {
+            val scores = ArrayList<Pair<String, Double>>()
+            for ((id, picture) in entries) {
+                val found = TemplateMatcher.findTolerant(crop, picture, CENSUS)
+                if (found != null) scores.add(id to found.score)
+            }
+            classifyScores(scores)
+        } finally {
+            crop.recycle()
+        }
+    }
+
+    // ---------------------------------------------------------------- one pass
+
+    /**
+     * One row, as this pass read it.
+     *
+     * [picture] is the row's own crop, kept only when the row is not his: a recognised row is not reported and its
+     * crop is thrown away on the spot. The crop is the pass's, and whoever writes it recycles it.
+     */
+    data class RowRead(
+        val rect: HubRect,
+        val tab: Int,
+        val verdict: Verdict,
+        val picture: Bitmap? = null
+    )
+
+    data class Result(val tabs: Int, val reads: List<RowRead>, val stopped: String?) {
+        /** Rows that are on this screen and are not any of his. */
+        val fresh: Int get() = reads.count { it.verdict !is Verdict.Recognised }
+        val rows: Int get() = reads.size
+        /** «N صف هنا، M منهم جداد» - the one line the page shows. */
+        val line: String get() = "$rows صف هنا، $fresh منهم جداد"
+    }
+
+    /**
+     * One sweep, frame by frame.
+     *
+     * It is given a frame and the run's own tap, and it answers whether it took the frame. A frame it takes is one
+     * the run does not act on: the queue is empty when it starts, and it stays empty while it looks.
+     */
+    class Pass(private val entries: List<Pair<String, Bitmap>>) {
+
+        var done = false
+            private set
+
+        var result: Result? = null
+            private set
+
+        private var settle = 0
+        private val reads = ArrayList<RowRead>()
+        private var tabsRead = 0
+        private var stopped: String? = null
+
+        /** Once per run, and only on the hub. */
+        fun wanted(queueEmpty: Boolean, frame: Bitmap): Boolean =
+            queueEmpty && !done && hubSeen(frame)
+
+        fun onFrame(frame: Bitmap, tap: (Float, Float) -> Boolean): Boolean {
+            if (done) return false
+            if (settle > 0) {
+                settle--
+                return true
+            }
+            val tab = activeTab(frame)
+            if (tab == null) return stop("مش عارف أنهي تاب مفتوح")
+            val geometry = geometry(frame, null, tab)
+            if (geometry == null) return stop("الصفوف مش متقاسة")
+            tabsRead++
+            for (row in geometry.rows()) {
+                val verdict = classify(row, frame, entries)
+                val picture = if (verdict is Verdict.Recognised) null else crop(row, frame)
+                reads.add(RowRead(row, tab, verdict, picture))
+            }
+            if (tab < TABS.size - 1) {
+                // The one press this pass makes, and it is a tab band.
+                val band = TABS[tab + 1]
+                val sx = frame.width.toFloat() / CAPTURE_WIDTH
+                val sy = frame.height.toFloat() / CAPTURE_HEIGHT
+                tap(((band.first + band.second) / 2f) * sx, ((BAND_TOP + BAND_BOTTOM) / 2f) * sy)
+                settle = SETTLE_FRAMES
+                return true
+            }
+            return finish(null)
+        }
+
+        /** Ends the pass. A stopped pass has no count: half a screen is not a count of anything. */
+        fun stop(reason: String): Boolean = finish(reason)
+
+        private fun finish(reason: String?): Boolean {
+            stopped = reason
+            done = true
+            result = Result(tabsRead, reads.toList(), reason)
+            return true
+        }
+
+        /** The entry pictures are this pass's own copy; the run's templates belong to the run. */
+        fun release() {
+            for ((_, picture) in entries) runCatching { picture.recycle() }
+            for (read in reads) runCatching { read.picture?.recycle() }
+        }
+    }
+}

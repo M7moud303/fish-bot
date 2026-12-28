@@ -715,6 +715,81 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         return card
     }
 
+    /**
+     * What the last discovery pass found on the hub: a count, and a picture of each row the app could not name.
+     *
+     * It names nothing. The app has no name for these rows - that is the whole point of the pass - and a card that
+     * guessed one would be the exact wrong this app spends its care on. Each picture carries the tab it came from,
+     * because that is the one thing known about it.
+     */
+    private fun hubSweepCard(): LinearLayout? {
+        val sweep = runCatching { com.fishbot.store.HubSweepStore.latest(context) }.getOrNull() ?: return null
+        val line = sweep.optString("line").takeIf(String::isNotBlank) ?: return null
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Surface.card(context)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        card.addView(TextView(context).apply {
+            text = "آخر مرة بصيت على الهب"
+            IosTypography.apply(this, Style.CAPTION)
+            setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+        })
+        card.addView(TextView(context).apply {
+            text = line
+            IosTypography.apply(this, Style.CAPTION)
+            setTextColor(context.getColor(dev.glasskit.R.color.label))
+            setPadding(0, dp(4), 0, 0)
+        })
+        val list = sweep.optJSONArray("list")
+        val shown = sweep.optInt("shown", 0)
+        val fresh = sweep.optInt("fresh", 0)
+        var drawn = 0
+        if (list != null) {
+            for (i in 0 until list.length()) {
+                val entry = list.optJSONObject(i) ?: continue
+                val name = entry.optString("picture").takeIf(String::isNotBlank) ?: continue
+                val file = runCatching { com.fishbot.store.HubSweepStore.picture(context, name) }.getOrNull() ?: continue
+                val picture = runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: continue
+                card.addView(TextView(context).apply {
+                    text = "تاب ${entry.optInt("tab", 0)}" +
+                        (if (entry.optString("verdict") == "unclear") " · مش واضح" else "")
+                    IosTypography.apply(this, Style.CAPTION)
+                    setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+                    setPadding(0, dp(6), 0, 0)
+                })
+                card.addView(android.widget.ImageView(context).apply {
+                    setImageBitmap(picture)
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(70)
+                    ).apply { topMargin = dp(4) }
+                })
+                drawn++
+            }
+        }
+        if (fresh > shown && shown > 0) {
+            card.addView(TextView(context).apply {
+                text = "وغيرهم ${fresh - shown}"
+                IosTypography.apply(this, Style.CAPTION)
+                setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+                setPadding(0, dp(6), 0, 0)
+            })
+        }
+        if (drawn == 0) {
+            card.addView(TextView(context).apply {
+                text = "مفيش صف غريب في المرة دي"
+                IosTypography.apply(this, Style.CAPTION)
+                setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+                setPadding(0, dp(4), 0, 0)
+            })
+        }
+        return card
+    }
+
     private fun renderPictureList() {
         // The pinned name sits on the window's bar; this is the room under it, so the first card
         // starts below the fog's ramp rather than inside it.
@@ -725,6 +800,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             sub("الصور اللي البوت بيتعرف بيها. اللعبة دي مالهاش نص على الشاشة، فالمطابقة بالصور وبس.")
         )
         unknownScreenCard()?.let { root.addView(it) }
+        hubSweepCard()?.let { root.addView(it) }
         if (!rowsLoaded) {
             ensureRows(rowsAccountId) { render() }
             root.addView(sub("بحمّل الصور…"))
