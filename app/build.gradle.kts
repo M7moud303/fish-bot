@@ -1,3 +1,5 @@
+import java.util.Properties
+
 import java.io.File
 import java.io.FileInputStream
 import java.security.KeyStore
@@ -14,7 +16,7 @@ plugins {
 // committed on purpose: losing the signing key is what cost him his data once already - a fresh key means a fresh
 // signature, and Android refuses an update signed by a key it does not know, so the only way back is an uninstall. The
 // repo is private and he is the only user, so a committed key is a far smaller risk than a key that can be lost again.
-val fishbotKeyProps = java.util.Properties().apply {
+val fishbotKeyProps = Properties().apply {
     val file = rootProject.file("app/keystore/keystore.properties")
     if (file.isFile) file.inputStream().use { load(it) }
 }
