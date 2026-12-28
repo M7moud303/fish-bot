@@ -319,9 +319,18 @@ object RunLedger {
          *
          * Blank writes no field at all, so a line keeps the shape it had before this existed.
          */
-        build: String = ""
+        build: String = "",
+        /**
+         * The last moment the app heard from the run, for a seam that closes a run nobody ended.
+         *
+         * The kill is written when the app comes back, and `at=` is that launch. This is the run's own
+         * last activity, so the line and the card name the same moment instead of one of them naming
+         * the morning after.
+         */
+        last: Long = 0L
     ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
         (if (build.isBlank()) "" else " build=${clean(build)}") +
+        (if (last <= 0L) "" else " last=$last") +
         " event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
     /** Queues a seam. Same queue and same file as every other line. */
@@ -333,8 +342,9 @@ object RunLedger {
         event: String,
         step: String,
         note: String,
-        acct: String = ""
-    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context)))
+        acct: String = "",
+        last: Long = 0L
+    ): Boolean = append(context, boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), last))
 
     /**
      * The build this app is, as one token: the version name and the version code, `1.9.20(275)`.
@@ -532,6 +542,16 @@ object RunLedger {
      * Read backwards and stop at the first marker of either kind: attempts between the two are
      * skipped, so a run's own attempts can never be mistaken for its ending.
      */
+    /**
+     * When the newest line in the ledger was written, or null when there is nothing to read.
+     *
+     * Every line carries t=, so the last one is the last moment the app heard from whatever was
+     * running. It is what dates a killed run honestly: the launch is when the death was noticed, not
+     * when it happened.
+     */
+    fun lastLineTime(context: Context): Long? =
+        read(context, 1).firstOrNull()?.let { field(it, "t")?.toLongOrNull() }
+
     fun unfinished(context: Context): RunStart? {
         for (line in read(context, OPEN_SCAN).asReversed()) {
             // The kind is no longer the first field: t= is, so the whole line is looked at.

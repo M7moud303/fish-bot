@@ -745,7 +745,7 @@ class CaptureService : Service() {
         if (killed != null) {
             RunLedger.boundary(
                 this, killed.endedAt, killed.id, RunLedger.BOUNDARY_KILLED,
-                killed.eventName, killed.stepId, killed.where()
+                killed.eventName, killed.stepId, killed.where(), last = killed.endedAt
             )
             // On the event's own slot, and not as a failure: a run the process did not outlive is not the
             // event failing, and counting it would put a good row under review after three phone calls.

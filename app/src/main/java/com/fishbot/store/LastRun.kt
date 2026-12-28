@@ -36,9 +36,17 @@ object LastRun {
         val step: Int,
         val steps: Int,
         val stepId: String,
-        /** 0 while the run is going. A run that never wrote an end was cut off. */
+        /**
+         * 0 while the run is going. A run that never wrote an end was cut off.
+         *
+         * For a killed run this is the last moment the app heard from it - the newest ledger line -
+         * and not the moment the app came back. The difference is a night: a run force-stopped at
+         * 23:40 used to be stamped 09:12, the next launch.
+         */
         val endedAt: Long,
-        val reason: String
+        val reason: String,
+        /** When the death was noticed, which is the launch. 0 on records written before this existed. */
+        val detectedAt: Long = 0L
     ) {
         val open: Boolean get() = endedAt == 0L
 
@@ -60,6 +68,7 @@ object LastRun {
             put("stepId", stepId)
             put("endedAt", endedAt)
             put("reason", reason)
+            put("detectedAt", detectedAt)
         }.toString()
 
         companion object {
@@ -75,7 +84,8 @@ object LastRun {
                     steps = o.optInt("steps"),
                     stepId = o.optString("stepId"),
                     endedAt = o.optLong("endedAt"),
-                    reason = o.optString("reason")
+                    reason = o.optString("reason"),
+                    detectedAt = o.optLong("detectedAt")
                 )
             } catch (e: Throwable) {
                 null
@@ -194,7 +204,12 @@ object LastRun {
         val app = context.applicationContext
         val current = read(app) ?: return null
         if (!current.open) return null
-        val closed = current.copy(endedAt = now, reason = KILLED)
+        // The honest time is the last thing the ledger heard from this run, not the moment the app
+        // came back. The floor check rejects a line from an earlier run - he may have started
+        // something else between - and falls back to now rather than borrowing another run's clock.
+        val lastActivity = com.fishbot.record.RunLedger.lastLineTime(app)
+            ?.takeIf { it in current.startedAt..now } ?: now
+        val closed = current.copy(endedAt = lastActivity, detectedAt = now, reason = KILLED)
         write(app, closed)
         return closed
     }
@@ -217,15 +232,25 @@ object LastRun {
         val where = record.where()
         return when {
             record.open -> if (where.isEmpty()) "التشغيل شغال" else "شغال على $where"
-            record.reason == KILLED ->
-                if (where.isEmpty()) {
-                    "آخر تشغيل: وقف فجأة"
-                } else {
-                    "آخر تشغيل: وقف فجأة عند $where"
-                }
+            record.reason == KILLED -> {
+                val base = if (where.isEmpty()) "آخر تشغيل: وقف فجأة" else "آخر تشغيل: وقف فجأة عند $where"
+                val late = record.detectedAt > 0L && record.detectedAt - record.endedAt > TEN_MINUTES
+                base + " — آخر نشاط " + clock(record.endedAt) +
+                    if (late) " (اتعرف عليه " + clock(record.detectedAt) + ")" else ""
+            }
             record.reason.isBlank() -> if (where.isEmpty()) "" else "آخر تشغيل: خلص $where"
             else -> "آخر تشغيل: وقف — ${record.reason}" + if (where.isEmpty()) "" else " ($where)"
         }
+    }
+
+    /** Ten minutes: past this the gap between the last activity and the launch is worth saying. */
+    private const val TEN_MINUTES = 10L * 60_000L
+
+    /** HH:mm, the way he reads a clock. */
+    private fun clock(at: Long): String = try {
+        java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(at))
+    } catch (e: Throwable) {
+        ""
     }
 
     private fun read(context: Context): Record? = try {
