@@ -1727,6 +1727,25 @@ class CaptureService : Service() {
         // app could not keep up with.
         if (!FrameGate.willProcess(shot, nowUp, lastSave, gapMs, recordingDue)) return
 
+        // Whose screen is this, asked before the frame is copied rather than after it. A live run that is
+        // waiting out a phone call, a browser or his own page used to pay for the whole frame first - the
+        // plane copied into a bitmap, the screen sampled for the noise floor, a frame handed to the recorder -
+        // and only then reach the runner's own "the game is not in front", five times a second, for the length
+        // of the call. At a 528x1200 capture that is 2.5MB of copy and a full-screen sample per frame, for a
+        // screen the app had already decided not to look at.
+        //
+        // The runner is told exactly what it was told before, on the clock this frame already carries, and the
+        // branch is limited to the case it replaces: a run is live, no teach is recording (the teach reads the
+        // frames itself, and a teach over another app is not this question), and no snapshot was asked for - he
+        // asked for that picture by name, so it is taken wherever it lands.
+        if (!shot && runLive && !EventRecorder.active && !gameInFront()) {
+            noteAwayOnce()
+            // The monotonic clock, the one the frames and the runner's own stamps are on: the wall clock
+            // here made every pause count as zero.
+            (modeRunner ?: flowRunner)?.noteWorldAway(nowUp)
+            return
+        }
+
         // The whole frame body is timed, not the copy: the search is the overwhelming majority of a frame, and a
         // cost that stopped before it said «8 ms» on a phone taking 300. Counted here, because reaching this line
         // means this frame is going to be processed rather than dropped by the gap.
