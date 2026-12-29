@@ -441,9 +441,20 @@ object Backup {
                     val target = targetFor(context, entry.name)
                     if (target == null && isStaleEntry(entry.name)) {
                         stale++
-                        // An entry whose header carries no size adds nothing: that only weakens the check
-                        // by that entry, which is the safe direction.
-                        if (entry.size > 0L) staleBytes += entry.size
+                        // Counted by reading the entry, not from its header. A zip written through a stream
+                        // keeps its sizes in a data descriptor, so the local header carries none and
+                        // `entry.size` is -1 here - the same -1 the size cap below already allows for. The
+                        // header's own size left this at zero, and the byte check then called a whole older
+                        // backup cut and refused a restore that had put every row and picture back.
+                        val buf = ByteArray(8192)
+                        while (true) {
+                            val n = zip.read(buf)
+                            if (n < 0) break
+                            staleBytes += n
+                            if (staleBytes > MAX_BYTES) {
+                                throw IllegalStateException("النسخة دي أكبر من إنها تترجع")
+                            }
+                        }
                     }
                     if (target != null) {
                         // The header's own size, before a byte of it reaches the disk. The cap used to
