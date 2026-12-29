@@ -874,6 +874,17 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        // No notification, no stop control: the shade is the button he stops the run with once the game
+        // is in front, and the bubble is a second control he may not have. The starts that come straight
+        // here from the events page never ask the settings gates, so the refusal lives in the service,
+        // once - the same reasoning as the ticket guard, which is also not a per-call-site check.
+        SafetyCheck.stopButtonLine(nm.areNotificationsEnabled())?.let { why ->
+            log(why)
+            LiveStatus.onRefusal(why)
+            TapGate.close(why)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val chId = NOTIFY_CHANNEL
         nm.createNotificationChannel(
             NotificationChannel(chId, "Capture", NotificationManager.IMPORTANCE_LOW)

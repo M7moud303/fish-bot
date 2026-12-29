@@ -94,4 +94,17 @@ object SafetyCheck {
         val tag = buildTag(context)
         return if (passed(context, tag)) Result(true, emptyList()) else run(context, tag)
     }
+
+    /**
+     * What a start has to say when the phone will not show the app's notifications, or null when it will.
+     *
+     * The notification is the stop control: the bubble is off on a fresh install, the overlay may be
+     * refused, and the game is in front - so a session with notifications off is a session he can only
+     * stop by opening the app. Every start that skips the settings screen lands here (a row or a mode
+     * from the events page, an identity teach, the badge), and the gates in the UI are the ones that
+     * open the right system screen; this is the refusal itself, in one place.
+     */
+    fun stopButtonLine(notificationsEnabled: Boolean): String? =
+        if (notificationsEnabled) null
+        else "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف، فعّلهم من إعدادات التطبيق"
 }
