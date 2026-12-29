@@ -329,12 +329,15 @@ object EventRows {
      * here and read by nothing at all.
      *
      * Only what the fresh recording does not state is carried: whether the step is required or
-     * optional, and how well it has held up on real runs. What the recording does state - how still
+     * optional, how well it has held up on real runs, and how long he told the bot to wait for it.
+     * The wait is here because the recording cannot state it - he sets it on the page, after the teach -
+     * and without it a re-teach silently put the taught number back, which the app itself encourages
+     * since a fresh teach is what clears a bench. What the recording does state - how still
      * its anchor was, whether it came out fragile, what it was called, where the picture was found -
      * is measured again from the new picture, and the old answer would be a claim about a picture
      * that no longer exists.
      */
-    private val CARRIED_KEYS = listOf("fallback", "seen", "record")
+    private val CARRIED_KEYS = listOf("fallback", "seen", "record", "timeoutOverrideMs")
 
     /**
      * The field that names the control a step presses, beside the id that names its position.
@@ -1438,9 +1441,13 @@ object EventRows {
                 byControl[control]?.remove(same)
                 for (key in CARRIED_KEYS) if (same.has(key)) fresh.put(key, same.get(key))
             } else if (legacy) {
-                // No picture to compare: only his own decision travels, and only by slot.
+                // No picture to compare: only his own decision travels, and only by slot - and his own
+                // decision is two things now: which way to fall back, and how long to wait. A row taught
+                // before the timeout control existed can still carry one, because the dialog is offered
+                // on any step.
                 byId["$kind-$i"]?.let { slot ->
                     if (slot.has("fallback")) fresh.put("fallback", slot.get("fallback"))
+                    if (slot.has("timeoutOverrideMs")) fresh.put("timeoutOverrideMs", slot.get("timeoutOverrideMs"))
                 }
             }
             // Whatever the old step in this slot said, a step with no picture is optional: there is
