@@ -129,11 +129,15 @@ object Gates {
         // is missing, and that the press is the one that opens it.
         !state.overlay && !state.overlayAsked ->
             StartButton("ابدأ", "إذن الظهور فوق التطبيقات مقفول، من غيره مفيش فقاعة — الدوسة بتفتحه", Opens.OVERLAY)
+        // Notifications before the spent overlay, because that is the order the gates run in: startGates
+        // asks the overlay block and then the notification route, and both notification branches refuse
+        // and open a screen. With the spent-overlay line first, the button promised a start and named
+        // the notification as the stop control at the exact moment the notification was what was off.
+        !state.notifications -> StartButton("ابدأ", "ناقص: الإشعارات — الدوسة بتفتح مكانها", Opens.NOTIFICATIONS)
         // The screen has been opened once, so the press starts the session and the line says what he
         // is left without - the same words the gate prints on that press.
         !state.overlay ->
             StartButton("ابدأ", "الفقاعة مش هتظهر، والإيقاف من الإشعار", Opens.START)
-        !state.notifications -> StartButton("ابدأ", "ناقص: الإشعارات — الدوسة بتفتح مكانها", Opens.NOTIFICATIONS)
         // Durability, not capability: the run plays without it, and what is lost is the guarantee
         // that the phone will not end it half way.
         // Safe mode refuses the press until a check that actually passes clears it.

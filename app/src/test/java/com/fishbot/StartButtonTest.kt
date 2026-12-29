@@ -141,6 +141,19 @@ class StartButtonTest {
     }
 
     @Test
+    fun aSpentOverlayDoesNotHideTheNotificationGate() {
+        // The gates ask the overlay block and then the notification route, and both notification
+        // branches refuse and open a screen. A button that named the notification as the stop control
+        // while the notification was the thing that was off sent him to a screen it said would not come.
+        val both = ready().copy(overlay = false, overlayAsked = true, notifications = false)
+        assertEquals(Gates.Opens.NOTIFICATIONS, Gates.startButton(both).opens)
+        assertEquals(true, Gates.startButton(both).subtitle.contains("الإشعارات"))
+        // And the unasked overlay still comes first: that press really does open the overlay page.
+        val unasked = ready().copy(overlay = false, overlayAsked = false, notifications = false)
+        assertEquals(Gates.Opens.OVERLAY, Gates.startButton(unasked).opens)
+    }
+
+    @Test
     fun aLiveSessionIsStoppedByTheSameButton() {
         val b = Gates.startButton(ready().copy(running = true))
         assertEquals("إيقاف", b.title)
