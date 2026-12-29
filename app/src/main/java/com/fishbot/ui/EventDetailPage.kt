@@ -539,6 +539,21 @@ class EventDetailPage(
             isFocusable = true
             setOnClickListener { askTimeout(step, kind) }
         })
+        // «دوسة مكررة»: whether this step presses once or twice. The recorder writes `repeat` from what
+        // it saw - two presses on the same control, or one press that two signals both reported - and the
+        // runner plays a step twice only when he has said so as well (FlowRunner.repeats). Nothing wrote
+        // that second half: the store's setter was written for this card and had no caller, so a step he
+        // really double-tapped played once, the stage never advanced, and the row failed its way towards
+        // the bench with nothing on the page saying why. The line is the state, the dialog is the choice.
+        body.addView(TextView(activity).apply {
+            text = repeatLine(step)
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            setTextColor(0xFF9AA0A6.toInt())
+            setPadding(0, dp(4), 0, 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { askRepeat(step, kind) }
+        })
         // The picture, at his row thumbnail size: 50x39, r12.
         val thumb = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(dp(50), dp(39)).apply { marginEnd = dp(10) }
@@ -769,6 +784,43 @@ class EventDetailPage(
 
     private fun afterTimeout(saved: Boolean) {
         if (saved) onChanged() else say("مش قدرت أحفظ وقت الخطوة — جرّب تاني")
+    }
+
+    /**
+     * «دوسة مكررة»: whether the run presses this step's control once or twice.
+     *
+     * The recorder's `repeat` is what it saw, and it is not his decision: one press two signals both
+     * reported carries the same count as two presses he meant. So the choice is written as its own key
+     * (EventRows.setStepRepeat, which also sets the behaviour when it is turned on), and the runner
+     * plays twice only when both are true. The dialog opens on the state the step is in, and the line
+     * under it already says which of the three that is.
+     */
+    private fun askRepeat(step: FlowStep, kind: String) {
+        val items = arrayOf("مرة واحدة", "مرتين")
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(repeatLine(step))
+            .setMessage(
+                if (step.repeat) {
+                    "التسجيل سجّل دوسة مكررة على الزرار ده. البوت بيدوس مرة واحدة لحد ما تأكد إنك عايزه يدوس مرتين."
+                } else {
+                    "التسجيل سجّل دوسة واحدة. لو الخطوة محتاجة دوسة مكررة، اختار مرتين."
+                }
+            )
+            .setSingleChoiceItems(items, if (step.repeatChosen) 1 else 0) { dialog, which ->
+                dialog.dismiss()
+                Thread {
+                    val saved = com.fishbot.store.EventRows.setStepRepeat(
+                        activity, row.id, kind, step.id, which == 1
+                    )
+                    activity.runOnUiThread { afterRepeat(saved) }
+                }.start()
+            }
+            .setNegativeButton("إلغاء", null)
+            .show()
+    }
+
+    private fun afterRepeat(saved: Boolean) {
+        if (saved) onChanged() else say("مش قدرت أحفظ الدوسة — جرّب تاني")
     }
 
     /**
@@ -1084,4 +1136,17 @@ class EventDetailPage(
             today.get(Calendar.DAY_OF_YEAR) == when_.get(Calendar.DAY_OF_YEAR)
         return if (sameDay) "$time، النهاردة" else time
     }
+}
+
+/**
+ * What the step card says about pressing this step once or twice.
+ *
+ * Pure on the two flags, so the three states can be read without a screen: the choice he made, the
+ * double press the recorder saw and he has not confirmed, and a single press. The middle one is the
+ * state that was unreachable before this card had a press: the run plays once and the page said nothing.
+ */
+internal fun repeatLine(step: FlowStep): String = when {
+    step.repeatChosen -> "البوت بيدوس مرتين — اختيارك"
+    step.repeat -> "البوت بيدوس مرة واحدة — التسجيل شاف دوسة مكررة"
+    else -> "البوت بيدوس مرة واحدة"
 }
