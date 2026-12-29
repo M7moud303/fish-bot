@@ -817,8 +817,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     text = "تاب ${entry.optInt("tab", 0)}" +
                         (if (entry.optString("verdict") == "unclear") " · مش واضح" else "") +
                         // The dot the hub itself draws on a row nothing here can name, said as what was
-                        // seen and not as what it means: «النقطة عليه» is the wording HubLine already
-                        // carries for this dot. This line called it «جديد/غير مقروء» - two meanings
+                        // seen and not as what it means: «النقطة عليه» is the wording this dot carried.
+                        // This line called it «جديد/غير مقروء» - two meanings
                         // joined by a slash, on the one card whose own rule is that it names nothing,
                         // from a read that is one bit (RedDot.present). He can look at the row and see
                         // a dot; nobody can see «غير مقروء».
@@ -1234,7 +1234,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // clearHub, and nothing in the app calls either - so row.hub is always null and this line could
         // never be drawn. The detail page dropped its own hub section for the same reason. Wiring setHub
         // from the teach, which is what knows the game's window and tab, is a design decision and not a
-        // line of this card; HubLine stays for whoever wires it.
+        // line of this card.
         if (row.fragileCount > 0) {
             val fragile = TextView(context)
             fragile.text = "⚠ ${Steps.of(row.fragileCount)} هشة — ممكن ما تتطابقش"
