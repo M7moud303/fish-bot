@@ -417,6 +417,12 @@ object Backup {
         // Entries the restore left alone because they are logs or captures. An older backup counts them
         // among its files, so they are taken off the manifest's number rather than read as missing.
         var stale = 0
+        // And the bytes those entries hold. The file count was corrected for them and the byte count was
+        // not, so every backup written before the logs were left out restored all his rows and pictures
+        // and then said «النسخة ناقصة — ملف جواها مقصوص» about a file that was whole - app.log and its .1
+        // alone reach half a megabyte - and the next move on that sentence is to put the before-import
+        // copy back over a restore that actually worked.
+        var staleBytes = 0L
         val input = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("مش قادر أفتح الملف")
         input.buffered().use { raw ->
@@ -433,7 +439,12 @@ object Backup {
                         continue
                     }
                     val target = targetFor(context, entry.name)
-                    if (target == null && isStaleEntry(entry.name)) stale++
+                    if (target == null && isStaleEntry(entry.name)) {
+                        stale++
+                        // An entry whose header carries no size adds nothing: that only weakens the check
+                        // by that entry, which is the safe direction.
+                        if (entry.size > 0L) staleBytes += entry.size
+                    }
                     if (target != null) {
                         // The header's own size, before a byte of it reaches the disk. The cap used to
                         // be checked after the entry was written, so one oversized entry could fill the
@@ -482,7 +493,7 @@ object Backup {
         // than a success, and the sentence names the copy of what is on the phone, because that copy is
         // the way back.
         val missing = (manifest.files - files - stale).coerceAtLeast(0)
-        val cut = manifest.bytes > 0L && bytes < manifest.bytes
+        val cut = manifest.bytes > 0L && bytes + staleBytes < manifest.bytes
         if (missing > 0 || cut) {
             throw IllegalStateException(
                 (if (missing > 0) {
