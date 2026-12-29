@@ -4,6 +4,9 @@ keystore.jks
 debug.keystore.b64
 *.jks
 *.keystore
+# ...except this one: it is the debug key this project signs with, and the build now points at it by
+# path. Without the exception the file is never committed, and the CI build fails on a missing store.
+!debug.keystore
 .gradle/
 
 # Build output, local machine paths and anything that carries a secret.
