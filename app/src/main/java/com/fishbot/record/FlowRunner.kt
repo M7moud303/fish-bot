@@ -1568,7 +1568,15 @@ class FlowRunner(
     private fun lastRun(
         event: FlowEvent,
         why: String,
-        unconfirmed: Boolean = false
+        unconfirmed: Boolean = false,
+        /**
+         * Whether the run reached the end of the path.
+         *
+         * The step index never moves past the last step, so a finished three-step path was stored as
+         * 2/3 and every clean run read as one that stopped short - the report's row line said «2/3»
+         * and its header counted no run as finished at all. A stop is still the index it stopped at.
+         */
+        finished: Boolean = false
     ): EventStore.LastRun = EventStore.LastRun(
         at = System.currentTimeMillis(),
         // Played time, not wall time: the card is what he judges a run by, and the pause a call put
@@ -1578,7 +1586,7 @@ class FlowRunner(
         // already subtracted from both budget checks and was never written anywhere, so a run stopped
         // by time after a three-minute call read exactly like one that spent ten minutes pressing.
         away = awayMs,
-        done = stepIndex.coerceAtMost(event.steps.size),
+        done = if (finished) event.steps.size else stepIndex.coerceAtMost(event.steps.size),
         of = event.steps.size,
         tries = presses,
         first = firstTrySteps,
@@ -2335,7 +2343,7 @@ class FlowRunner(
             EventStore.noteFailure(
                 context, event.id, "",
                 stepIndex, event.steps.size,
-                lastRun = lastRun(event, ""), counts = false
+                lastRun = lastRun(event, "", finished = true), counts = false
             )
             log("خلص ${event.name} — بس عدّى $skippedSteps خطوة")
             // Through the counting rule, not by hand: this line is not a log. It goes to the live
@@ -2346,7 +2354,7 @@ class FlowRunner(
             state.mark(event.id, FlowState.DONE)
             // A run that worked is a run too: without this the row keeps the numbers of the last bad
             // evening under a green card, and "how long does this take now" has no answer.
-            EventStore.noteSuccess(context, event.id, lastRun(event, ""))
+            EventStore.noteSuccess(context, event.id, lastRun(event, "", finished = true))
             // One more event played today, for the account that is active now. Counted here, where
             // the event actually got through, and not on the frames that keep a run going: a farm
             // that repeats the same event five times played five, and a monitor run that touched

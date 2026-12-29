@@ -127,6 +127,14 @@ object Gates {
         val safeMode: Boolean,
         val rows: Int,
         /**
+         * How many of those rows have anything taught on them.
+         *
+         * A row that exists and was never taught cannot play, so it is not a reason the start button
+         * may promise a run. The count defaults to [rows] so a caller that does not know keeps the old
+         * reading rather than claiming nothing is taught.
+         */
+        val taught: Int = rows,
+        /**
          * Whether each warning gate has already spent its one press.
          *
          * The gate lets the second press through (warnRoute), so a button that still said «الدوسة
@@ -182,6 +190,10 @@ object Gates {
         // to a system screen first and only then told him to record an event - two system trips for
         // one start, and the first one fixed nothing he could not run without.
         state.rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)
+        // A row that exists with nothing taught is the same dead press as no row at all: the session
+        // starts, plays nothing, and logs one line. He has two of those on his phone, and the button
+        // told him both times that the run and the recording start straight away.
+        state.taught <= 0 -> StartButton("علّم حدث", "الأحداث دي محتاجة مسار — علّم واحد منهم", Opens.TEACH)
         !state.batteryFree && !state.batteryAsked ->
             StartButton("ابدأ", "توفير الطاقة شغال، ممكن يقطع التشغيل في نصه — الدوسة بتفتحه", Opens.BATTERY)
         !state.batteryFree ->

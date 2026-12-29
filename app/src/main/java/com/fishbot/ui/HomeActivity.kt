@@ -643,6 +643,9 @@ class HomeActivity : Activity(), PageHost {
                 // until a check that actually passes clears it.
                 safeMode = com.fishbot.safety.SafetyGuard.safeMode(this),
                 rows = rows.size,
+                // Rows that can actually play. A row with nothing taught on it is a name and no
+                // path, and a start over one of those plays nothing at all.
+                taught = rows.count { it.pathTaught || it.playTaught },
                 // The gate's own one-press flags: once the screen has been opened the press starts
                 // the session, and the button has to say that instead of promising a screen.
                 // The warning's own flag, the same one the gate reads - not askForOverlayPermission's,
@@ -653,7 +656,10 @@ class HomeActivity : Activity(), PageHost {
         )
         return action(verdict.title, verdict.subtitle) {
             when (verdict.opens) {
-                Gates.Opens.TEACH -> askRowName()
+                // A row that exists with nothing taught is taught from its own page, not by naming a
+                // new one: the page has the two teach buttons, and naming a second row left the first
+                // one exactly as empty as it was.
+                Gates.Opens.TEACH -> if (rows.isNotEmpty()) openTreePage() else askRowName()
                 Gates.Opens.START -> {
                     // One button that starts the run means the session AND the autopilot that plays
                     // it: starting a session with the autopilot off left the app's most prominent
@@ -4424,7 +4430,15 @@ class HomeActivity : Activity(), PageHost {
             return false
         }
         if (consentPending) return false
-        if (!startAllowed()) return false
+        if (!startAllowed()) {
+            // The gates refused, so the start never happened and nothing may stay armed: the row and
+            // the badge flags used to survive a refused press, and the next press then turned into a
+            // start aimed at the row he had already given up on.
+            pendingRow = null
+            pendingBadgeStart = false
+            pendingAutopilot = false
+            return false
+        }
         pendingBadgeStart = true
         // The banner is the run: it starts the session AND arms the autopilot, exactly as the
         // أوتوبايليت cell does. Starting a session with the autopilot off left his most prominent
