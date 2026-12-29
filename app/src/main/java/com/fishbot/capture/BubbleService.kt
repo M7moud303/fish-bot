@@ -322,6 +322,12 @@ class BubbleService : Service() {
                 this,
                 "bubble: add refused: ${e.javaClass.simpleName}: ${e.message}"
             )
+            // And said, not only written. The notification was up and the switch was on, so the app looked
+            // healthy while nothing was on the screen: the press that asked for it got no sentence, and the
+            // cell and the diagnosis page had no reason to show - the same silence the foreground refusal in
+            // onCreate was fixed for. The line stays for the page, and the press hears it once.
+            BubbleControl.noteRefusal("النظام رفض رسم الفقاعة — جرّب تاني")
+            Say.refuse(this, "الفقاعة ما ظهرتش — النظام رفض رسمها على الشاشة. جرّب تاني")
             stopSelf()
             return
         }

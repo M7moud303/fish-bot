@@ -73,15 +73,12 @@ object Diagnosis {
      * One source now, so the two surfaces cannot disagree about the same failure.
      */
     fun bubble(context: Context): String {
+        // BubbleControl.missing() is the one answer, and its last branch is the system's own refusal of
+        // the bubble's notification - so this reads it without a second copy. There used to be a block
+        // after this return, asking for that refusal itself: unreachable, and it would have been a second
+        // way to say one thing.
         val why = runCatching { com.fishbot.capture.BubbleControl.missing(context) }.getOrNull()
         return if (why.isNullOrBlank()) "" else "الفقاعة: $why"
-        // Both gates can be open and the bubble still never appear: the system can refuse the
-        // service's own foreground notification, and BubbleControl keeps that reason. Without this
-        // the page answered «مفيش مشكلة» about a bubble that had already been refused - the same
-        // silent failure the bubble cell stopped telling, on the page he opens to read the answer.
-        val refused = com.fishbot.capture.BubbleControl.lastRefusal
-        if (refused.isNotEmpty()) return "الفقاعة: " + refused
-        return ""
     }
 
     /** Both lines, one under the other, for the place that shows a full answer. */
