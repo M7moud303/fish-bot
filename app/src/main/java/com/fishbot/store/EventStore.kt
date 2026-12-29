@@ -307,6 +307,11 @@ object EventStore {
             json.remove("reviewReason")
             json.remove("reviewAtStep")
             json.remove("reviewOfSteps")
+            // And the date written beside that note. It was left behind, and the card prints it
+            // unconditionally, so a row that failed once and then ran clean showed «تمام» with
+            // « · 29 ديسمبر 21:40» under it - a date that dates nothing, on the card he opens to decide
+            // whether to re-teach, and the one state where he cannot tell whether the row is fine.
+            json.remove("reviewedAt")
             // A run that finished leaves what it did, and the reason it once stopped goes with it.
             if (lastRun != null) {
                 json.put("lastRun", dated(context, lastRun).toJson())

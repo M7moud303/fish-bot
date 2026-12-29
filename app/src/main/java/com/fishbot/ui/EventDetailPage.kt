@@ -295,7 +295,11 @@ class EventDetailPage(
             // it was - and the note stays until a run succeeds, so a stop from three days ago read as
             // the last thing that happened. A row written before the key existed carries NOT_KNOWN and
             // prints exactly what it printed before.
-            val when_ = if (row.reviewedAt > 0L) " · " + stamp(row.reviewedAt) else ""
+            // Only when there is a note to date. A row file written before the store stopped leaving the
+            // key behind still carries it, and a date under «تمام» dates nothing.
+            val when_ = if (row.reviewedAt > 0L && verdict.note.isNotBlank()) {
+                " · " + stamp(row.reviewedAt)
+            } else ""
             text = verdict.note + when_
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             setTextColor(0xFF9AA0A6.toInt())
