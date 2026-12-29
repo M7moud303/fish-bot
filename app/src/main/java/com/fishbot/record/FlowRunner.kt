@@ -11,6 +11,36 @@ import android.os.SystemClock
 import java.util.ArrayDeque
 
 /**
+ * The order the census looks in: the running event's own pictures first, then everything else.
+ *
+ * The cap is what makes the order matter. Built in flow order, a flow of more than ten rows filled the list with
+ * pictures from rows the run had already walked past, and the running event's own were the ones dropped - so a
+ * step that timed out on the row he was on read as a screen the app has never seen, and UNKNOWN_SCREEN aborts the
+ * run instead of letting the row's fallback answer. The cap may only ever drop pictures that are not this run's.
+ *
+ * Path to the name he would recognise: an entry picture is the event's own name, a step picture is the event's
+ * name and the step's id. First name wins, so an entry that is also a step's picture keeps the event's name.
+ */
+internal fun knownLabels(
+    events: List<FlowEvent>,
+    current: FlowEvent?,
+    cap: Int
+): List<Pair<String, String>> {
+    val labels = LinkedHashMap<String, String>()
+    fun add(event: FlowEvent) {
+        event.entry?.takeIf { it.isNotBlank() }?.let { labels.putIfAbsent(it, event.name) }
+        for (step in event.steps) {
+            step.image?.takeIf { it.isNotBlank() }?.let { labels.putIfAbsent(it, "${event.name} / ${step.id}") }
+        }
+    }
+    current?.let { add(it) }
+    for (event in events) {
+        if (event.id != current?.id) add(event)
+    }
+    return labels.entries.take(cap).map { it.key to it.value }
+}
+
+/**
  * Works the profile's known events the way a person would: look at the events screen, pick out the
  * events that are actually there today, play each one through its short step flow, then look again.
  *
@@ -21,6 +51,7 @@ import java.util.ArrayDeque
  * the event محل نظر and leaves the screen to him. A step that does not appear follows its own
  * fallback (retry, skip or stop); an unknown event is left alone.
  */
+
 class FlowRunner(
     private val context: android.content.Context,
     private val flow: Flow,
@@ -1216,23 +1247,8 @@ class FlowRunner(
      */
     private fun knownPictures(): List<Pair<String, Bitmap>> {
         knownCache?.let { return it }
-        // Path to the name he would recognise: an entry picture is the event's own name, a step picture is the
-        // step's own id. First name wins, so an entry that is also a step's picture keeps the event's name.
-        val labels = LinkedHashMap<String, String>()
-        for (event in flow.events) {
-            event.entry?.takeIf { it.isNotBlank() }?.let { labels.putIfAbsent(it, event.name) }
-            for (step in event.steps) {
-                step.image?.takeIf { it.isNotBlank() }?.let { labels.putIfAbsent(it, "${event.name} / ${step.id}") }
-            }
-        }
-        current?.let { event ->
-            for (step in event.steps) {
-                step.image?.takeIf { it.isNotBlank() }?.let { labels.putIfAbsent(it, "${event.name} / ${step.id}") }
-            }
-        }
         val out = ArrayList<Pair<String, Bitmap>>()
-        for ((path, label) in labels) {
-            if (out.size >= knownCap) break
+        for ((path, label) in knownLabels(flow.events, current, knownCap)) {
             template(path)?.let { out.add(label to it) }
         }
         knownCache = out
@@ -2044,6 +2060,10 @@ class FlowRunner(
         // The two-frame rule is per step, like every other per-step watchdog: a look that belonged to
         // the last event's step must never agree with the first look of this one's.
         lastSeen = null
+        // And the census list, for the same reason: built once per run it froze on whichever event was current
+        // when the first timeout asked, so a later row's pictures were the ones missing from it. Per event it
+        // follows the run, and the order above keeps this event's own pictures inside the cap.
+        knownCache = null
         marginalLooks = 0
         deadGapLogged = -1
         pressJudged = false
