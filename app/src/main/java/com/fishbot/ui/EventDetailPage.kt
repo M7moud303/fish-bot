@@ -259,10 +259,42 @@ class EventDetailPage(
      */
     private fun startPlayTeach() {
         if (!activity.startAllowed()) return
+        // The four ways a teach press can end, read from the facts rather than assumed: the row page
+        // has asked this question since it was written, and this door skipped it - so a press during a
+        // running teach, before the consent was answered, or with the service off said nothing at all,
+        // and the page closed anyway, over a teach that never started.
+        val wasRunning = com.fishbot.record.EventRecorder.active
         com.fishbot.record.AutoRecord.startRowRecord(
             activity, row.id, row.name, com.fishbot.store.EventRows.KIND_PLAY
         )
-        activity.closePageOverHome(com.fishbot.ui.HomeActivity.EVENT_DETAIL_TAG)
+        when (
+            com.fishbot.record.TeachStartVerdict.of(
+                wasRunning = wasRunning,
+                active = com.fishbot.record.EventRecorder.active,
+                awaitingConsent = com.fishbot.record.AutoRecord.awaitingConsent,
+                serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
+                startRefused = com.fishbot.record.AutoRecord.startRefused
+            )
+        ) {
+            com.fishbot.record.TeachStartVerdict.Verdict.STARTED -> {
+                // And how it ends, in the words the row page uses: a teach with no way out is a
+                // session he sits in until it times out.
+                say("افتح الحدث ودوس اللي بتحبه، وبعدين اقفل التسجيل من الفقاعة")
+                activity.closePageOverHome(com.fishbot.ui.HomeActivity.EVENT_DETAIL_TAG)
+            }
+            com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
+                Say.refuse(activity, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+            // The bounce already carries the consent request, and opening anything here is what put
+            // the settings screen over that dialog.
+            com.fishbot.record.TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
+                Say.show(activity, "وافق على إذن الالتقاط والتسجيل يبدأ")
+            com.fishbot.record.TeachStartVerdict.Verdict.NO_SERVICE -> {
+                Say.refuse(activity, "التعليم مبدأش — خدمة Accessibility مقفولة. شغّلها وارجع")
+                activity.askForAccessibility()
+            }
+            com.fishbot.record.TeachStartVerdict.Verdict.REFUSED ->
+                Say.refuse(activity, "مش هيتسجل — الصور محتاجة أندرويد ١١ أو أحدث")
+        }
     }
 
     private fun benchBlock(): LinearLayout {
