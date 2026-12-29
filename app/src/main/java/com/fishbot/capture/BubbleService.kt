@@ -12,6 +12,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Point
 import android.graphics.Rect
@@ -513,6 +514,59 @@ class BubbleService : Service() {
         if (expanded) collapsePanel() else expandPanel()
     }
 
+    /**
+     * Where the panel sits for a given bubble: on the side with room, and inside the screen.
+     *
+     * Its own function because two callers need the same rule now: opening the panel, and a screen
+     * that changed size under a panel that is already open. Two copies of the rule would drift, and
+     * the one that drifted would be the rotation, which is the rare path nobody watches.
+     */
+    private fun panelSpot(bp: WindowManager.LayoutParams, panelW: Int, panelH: Int): Point {
+        val screenW = resources.displayMetrics.widthPixels
+        val screenH = resources.displayMetrics.heightPixels
+        val gap = dp(6)
+        // Open on the side of the bubble that has room; the screen edge wins over the bubble.
+        var px = if (screenW - (bp.x + bp.width) >= panelW + gap) bp.x + bp.width + gap
+        else bp.x - panelW - gap
+        px = max(dp(4), min(px, screenW - panelW - dp(4)))
+        var py = bp.y + bp.height / 2 - panelH / 2
+        py = max(dp(8), min(py, screenH - panelH - dp(8)))
+        return Point(px, py)
+    }
+
+    /**
+     * A rotation is a new screen under windows that have not moved.
+     *
+     * The bubble is added at an absolute x/y in the display's coordinates, and a rotation changes
+     * those coordinates without moving the window: the default spot is 45% of the screen's height,
+     * which is 1080 on a 1080x2400 phone - the full height of that same phone in landscape - so the
+     * bubble that was at mid-height on the side ends up below the bottom edge the moment the game
+     * turns the screen, and the only control he has over a live run is off the screen. Nothing here
+     * re-ran the rule that keeps it inside the safe area, because the only paths that call it are his
+     * own finger on the bubble, and a rotation is not a touch.
+     *
+     * The panel goes with it. Its position is derived from the bubble's, so a panel that was open
+     * across the rotation is left hanging over the old spot, and the tap path's record of where our
+     * own windows are ([AppOverlay]) is republished for the same reason: a press judged against a
+     * window that has moved is a press that opens his panel in the middle of a run.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val view = bubble ?: return
+        val bp = bubbleParams ?: return
+        clamp(bp)
+        runCatching { windowManager?.updateViewLayout(view, bp) }
+        val pv = panel
+        val pp = panelParams
+        if (expanded && pv != null && pp != null) {
+            val spot = panelSpot(bp, pp.width, pp.height)
+            pp.x = spot.x
+            pp.y = spot.y
+            runCatching { windowManager?.updateViewLayout(pv, pp) }
+        }
+        publishGeometry()
+    }
+
     private fun expandPanel() {
         if (expanded) return
         val wm = windowManager ?: return
@@ -530,14 +584,9 @@ class BubbleService : Service() {
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
         )
         val panelH = p.measuredHeight
-        val gap = dp(6)
-
-        // Open on the side of the bubble that has room; the screen edge wins over the bubble.
-        var px = if (screenW - (bp.x + bp.width) >= panelW + gap) bp.x + bp.width + gap
-        else bp.x - panelW - gap
-        px = max(dp(4), min(px, screenW - panelW - dp(4)))
-        var py = bp.y + bp.height / 2 - panelH / 2
-        py = max(dp(8), min(py, screenH - panelH - dp(8)))
+        val spot = panelSpot(bp, panelW, panelH)
+        val px = spot.x
+        val py = spot.y
 
         val pp = OverlayWindows.panel(panelW, panelH.coerceAtLeast(dp(80)), px, py)
 
