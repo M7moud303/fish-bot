@@ -90,6 +90,10 @@ object LedgerShare {
         // today counts in none of them.
         var runs = 0
         var finished = 0
+        // A run that walked past a step reached the end and did not play the path in full. It is not
+        // finished and it is not stopped - nothing stopped on it - so without a count of its own it fell
+        // into «rows stopped», which is the number he reads as «the bot broke».
+        var skipped = 0
         // A run that played and could not be confirmed is neither finished nor stopped, and it used to be
         // counted as one or the other here: the header's own arithmetic said a day had finished every run
         // it ran.
@@ -133,6 +137,7 @@ object LedgerShare {
                     // a generous reading of a run the app itself knows was not played in full is the
                     // one thing it must not contain.
                     else if (of > 0 && row.lastRunDone >= of && row.lastRunSkipped == 0) finished++
+                    else if (of > 0 && row.lastRunDone >= of) skipped++
                 }
                 RunLine.of(
                     at = row.lastRunAt, now = now, done = row.lastRunDone, of = of,
@@ -187,7 +192,8 @@ object LedgerShare {
         // them would be a run this file has no word for.
         head.appendLine(
             "rows run today " + runs + " · rows finished " + finished + " · rows stopped " +
-                (runs - finished - unconfirmed) + " · unconfirmed " + unconfirmed
+                (runs - finished - skipped - unconfirmed) + " · skipped " + skipped +
+                " · unconfirmed " + unconfirmed
         )
         // Which build the day's attempts ran on, and how many lines under each. A day with an install in
         // the middle of it used to read as one build - the header's own version, read when he taps share -
