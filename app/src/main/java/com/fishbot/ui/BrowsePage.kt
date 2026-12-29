@@ -1285,7 +1285,14 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         )
         if (row.pathTaught) root.addView(anchorNotes(row.pathNotes))
         root.addView(button(if (row.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
-            teach("افتح اللعبة: الصندوق، بعدين الصف، بعدين «$stopWord» من الفقاعة") {
+            teach(
+                TeachWords.hint(
+                    hasBubble = com.fishbot.capture.BubbleControl.isOn(context),
+                    bubbleStop = stopWord,
+                    noticeAction = context.getString(R.string.notice_stop_action),
+                    opensGame = true
+                )
+            ) {
                 AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PATH)
             }
         })

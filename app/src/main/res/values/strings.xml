@@ -82,6 +82,8 @@
     <string name="bubble_snapshot_queued">بتحفظ صورة…</string>
     <string name="bubble_open_app">فتح التطبيق</string>
     <string name="bubble_stop">خلصت — اقفل الالتقاط</string>
+    <!-- The notification's own action, and the word the teach sentence names when there is no bubble. -->
+    <string name="notice_stop_action">إيقاف التشغيل</string>
     <string name="bubble_on">مفعّل</string>
     <string name="bubble_off">مقفول</string>
 

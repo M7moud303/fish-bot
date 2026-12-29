@@ -2540,7 +2540,9 @@ class CaptureService : Service() {
         .setSmallIcon(android.R.drawable.ic_menu_camera)
         // The action aborts the run, not the capture: the service keeps reading the screen for the
         // pages until it is stopped from the app.
-        .addAction(Notification.Action.Builder(null, "إيقاف التشغيل", stopIntent).build())
+        .addAction(
+            Notification.Action.Builder(null, getString(R.string.notice_stop_action), stopIntent).build()
+        )
 
     /** The channel the run's notification lives on. */
     private val NOTIFY_CHANNEL = "cap"

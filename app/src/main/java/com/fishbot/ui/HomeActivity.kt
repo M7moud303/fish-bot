@@ -4088,10 +4088,21 @@ class HomeActivity : Activity(), PageHost {
             // ordinary path is a teach with no bubble on the screen, and this sentence used to send
             // him to «اقفل التسجيل» from a bubble that was never there. The notification is the
             // guaranteed control, because it is what the refusal gate leaves him with.
-            val stopFrom = if (android.provider.Settings.canDrawOverlays(this)) "الفقاعة" else "إشعار 303"
+            // The word and the place come from whether the bubble is actually on, not from the overlay
+            // permission: on a fresh install the permission is granted by the start gate while the
+            // bubble's own switch is off and nothing starts it, which is the one combination where the
+            // old test named a bubble that was never there. The notification's label and this sentence
+            // read the same string, so the word he is told matches the button he finds.
             Say.instruction(
                 this,
-                getString(R.string.home_teach_hint, getString(R.string.bubble_stop), stopFrom)
+                TeachWords.hint(
+                    hasBubble = com.fishbot.capture.BubbleControl.isOn(this),
+                    bubbleStop = getString(R.string.bubble_stop),
+                    noticeAction = getString(R.string.notice_stop_action),
+                    // The teach press opens the game itself, so «افتح اللعبة» would be a step he
+                    // cannot take.
+                    opensGame = true
+                )
             )
         } catch (e: Throwable) {
             Crash.note(this, e)

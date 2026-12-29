@@ -1,0 +1,41 @@
+package com.fishbot.record
+
+/**
+ * The sentence that tells him how to teach, and the word its control actually carries.
+ *
+ * Two things were wrong with it and both are here now. The word: the bubble's stop row is «خلصت — اقفل
+ * الالتقاط» and the notification's only action is «إيقاف التشغيل», and the sentence always took the
+ * bubble's word - on a fresh install, where the bubble's switch is off and nothing starts it, it sent him
+ * to a row that was not on the screen. The place: it was chosen by whether the overlay permission was
+ * granted, which on a fresh install is the one combination where the bubble is off and the permission is
+ * on. Both come from one answer now - is the bubble actually on - and the word the sentence names is the
+ * label the notification really carries.
+ *
+ * Pure, so the word and the place can be pinned without a screen or a service.
+ */
+object TeachWords {
+
+    /** Where the stop lives, in his words. */
+    fun place(hasBubble: Boolean): String = if (hasBubble) "الفقاعة" else "إشعار 303"
+
+    /** The control the sentence names: the bubble's own row, or the notification's action. */
+    fun controlWord(hasBubble: Boolean, bubbleStop: String, noticeAction: String): String =
+        if (hasBubble) bubbleStop else noticeAction
+
+    /**
+     * The whole line.
+     *
+     * [opensGame] is false when the app opens the game itself on that same press, because telling him to
+     * do what is about to happen reads as a step he has to take.
+     */
+    fun hint(
+        hasBubble: Boolean,
+        bubbleStop: String,
+        noticeAction: String,
+        opensGame: Boolean
+    ): String {
+        val word = controlWord(hasBubble, bubbleStop, noticeAction)
+        val path = "الصندوق، بعدين الحدث، بعدين متابعة، وبعدين «$word» من " + place(hasBubble)
+        return if (opensGame) path else "افتح اللعبة: $path"
+    }
+}
