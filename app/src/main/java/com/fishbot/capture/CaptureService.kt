@@ -901,6 +901,8 @@ class CaptureService : Service() {
             }
             val line = "${stamp.format(Date())} $msg\n"
             FileOutputStream(f, true).use { it.write(line.toByteArray()) }
+            // The same line in the one file he can open and send: the mechanism lens.
+            com.fishbot.record.AppLog.write(this, com.fishbot.record.AppLog.Lens.MECHANISM, msg)
         } catch (e: Throwable) {
             // logging must never break the service
         }

@@ -42,6 +42,8 @@ object SafetyLog {
             synchronized(lock) {
                 if (file.length() > MAX_BYTES) rotate(context, file)
                 file.appendText("${stamp.format(Date())}  $line\n")
+                // The same line, in the one file he can open, copy and send: the faults lens.
+                com.fishbot.record.AppLog.write(context, com.fishbot.record.AppLog.Lens.FAULT, line)
             }
         } catch (t: Throwable) {
             // A log that cannot be written must never break the thing it is describing.

@@ -23,6 +23,9 @@ class LauncherActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The app log's one context, so a line written from a place that carries only words can still
+        // land in the file he opens and sends.
+        com.fishbot.record.AppLog.init(this)
         // Read once and then moved out of the way. It used to be read and left where it was, so the same crash was
         // reported on every launch after it, for as long as the file existed - a diagnostic that keeps saying the
         // app died is worse than none, because he stops believing the next one.

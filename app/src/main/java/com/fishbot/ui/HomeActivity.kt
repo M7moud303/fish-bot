@@ -2961,8 +2961,89 @@ class HomeActivity : Activity(), PageHost {
                 android.widget.Toast.makeText(this, askIgnoreBattery(), android.widget.Toast.LENGTH_LONG).show()
             }
         )
+        card.addView(
+            action(
+                "سجل التطبيق",
+                "كل حاجة عملها التطبيق، بكلام مقروء — تنسخه وتبعته"
+            ) { showAppLog() }
+        )
         preconditions()?.let { card.addView(it) }
         return card
+    }
+
+    /**
+     * The app's own log, as he asked for it: one file, three lenses, and a way to copy it or send it.
+     *
+     * The three switches dial the volume by kind rather than turning the whole thing off, because the
+     * volume is what comes off when the app is stable and the three questions stay: what went wrong,
+     * how it works, and what he saw.
+     */
+    private fun showAppLog() {
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (lens in com.fishbot.record.AppLog.Lens.values()) {
+            content.addView(
+                com.fishbot.ui.Rows.toggle(
+                    this,
+                    lens.label,
+                    "",
+                    com.fishbot.record.AppLog.enabled(this, lens),
+                    topMarginDp = 0
+                ) { on -> com.fishbot.record.AppLog.setEnabled(this, lens, on) }
+            )
+        }
+        val body = TextView(this).apply {
+            text = com.fishbot.record.AppLog.text(this@HomeActivity, 400).ifBlank { "مفيش سطور لسه" }
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            textSize = 10f
+            setTextIsSelectable(true)
+            setPadding(dp(4), dp(8), dp(4), dp(4))
+        }
+        content.addView(ScrollView(this).apply {
+            addView(body)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(300)
+            ).apply { topMargin = dp(8) }
+        })
+        GlassDialog.custom(
+            this,
+            "سجل التطبيق",
+            "سطر لكل حدث: الوقت، العدسة، والكلام. «نسخ» بيحطه في الحافظة، و«مشاركة» بيبعته زي ما هو.",
+            content,
+            positiveLabel = "نسخ",
+            neutralLabel = "مشاركة",
+            onNeutral = { shareAppLog() },
+            onPositive = {
+                copyAppLog()
+                true
+            }
+        )
+    }
+
+    private fun copyAppLog() {
+        val text = com.fishbot.record.AppLog.text(this, 400)
+        if (text.isBlank()) {
+            Say.refuse(this, "مفيش سطور لسه")
+            return
+        }
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("fishbot log", text))
+        Say.show(this, "اتنسخ — الصقه وابعته")
+    }
+
+    private fun shareAppLog() {
+        val text = com.fishbot.record.AppLog.text(this, 400)
+        if (text.isBlank()) {
+            Say.refuse(this, "مفيش سطور لسه")
+            return
+        }
+        runCatching {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                putExtra(Intent.EXTRA_SUBJECT, "fishbot log")
+            }
+            startActivity(Intent.createChooser(send, "شارك سجل التطبيق"))
+        }
     }
 
     /** One number, its current value, and a dialog that writes it back to the config. */

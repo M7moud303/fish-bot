@@ -113,6 +113,9 @@ object LiveStatus {
 
     fun onRefusal(reason: String) {
         lastRefusal = reason
+        // The line he reads on the page, in the file he can copy and send: the experience lens. It is
+        // what he saw, which is the one thing no other log can answer.
+        AppLog.write(AppLog.Lens.EXPERIENCE, reason)
     }
 
     /**
