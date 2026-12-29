@@ -29,6 +29,21 @@ import java.util.ArrayDeque
  * and the game back at the hub, where the step is nowhere and resuming spends the budget looking for it and
  * fails a row whose path was fine. The picture is what tells them apart.
  */
+/**
+ * Which ending a press that changed nothing earns.
+ *
+ * The same physical fact as a step that timed out - a press, then a screen that did not move - and it gets the
+ * same two questions. Frames arriving slower than [slowGapMs] mean the screen had no chance to answer: that is
+ * the phone, it blames nobody, and it must not bench a row. Otherwise a repeat step that changes nothing is the
+ * sweep running out, and a one-shot step that pressed and waited its whole rung on a screen that never answered
+ * is a screen that never answered.
+ */
+internal fun deadTapStop(repeatStep: Boolean, slowPhone: Boolean): StopWhy = when {
+    slowPhone -> StopWhy.SLOW_DEVICE
+    repeatStep -> StopWhy.SCREEN_STILL
+    else -> StopWhy.SCREEN_NEVER_ANSWERED
+}
+
 internal fun resumeIndex(pointer: Int?, pictureHere: Boolean): Int =
     if (pointer != null && pointer > 0 && pictureHere) pointer else 0
 
@@ -1926,9 +1941,9 @@ class FlowRunner(
      * The phone's own answer about the last gesture it dispatched.
      *
      * Set from the accessibility service's callback, which is the only place that knows whether a gesture completed
-     * or was cancelled. Nothing reads it yet: the press branch still treats "the gate cleared it and the system took
-     * it" as a press that landed, and settling a cancelled press on the next frame is the change that follows this
-     * plumbing. Kept volatile because it is written from the service's callback thread and read on the frame thread.
+     * or was cancelled. The press branch reads it when a settled press changed nothing: a cancelled gesture is
+     * neither a press that landed nor a dead tap, so it is counted as neither and does not bench the row.
+     * Kept volatile because it is written from the service's callback thread and read on the frame thread.
      */
     /** The signature line is written once per visit: the first failure of a visit answers what it exists for. */
     private var signatureLogged = false
@@ -3277,20 +3292,29 @@ class FlowRunner(
                         val outcome = pressOutcome(diff, atTap)
                         when {
                             outcome == PressOutcome.NOTHING -> {
-                                unchangedTaps++
-                                if (unchangedTaps >= unchangedTapsToAbort) {
-                                    if (after !== screen) after.recycle()
-                                    // A repeat step that changes nothing is the sweep running out: the
-                                    // screen is still. A one-shot step that pressed, waited the full
-                                    // rung and still changed nothing is a screen that never answered.
-                                    abort(
-                                        if (repeats(step)) {
-                                            StopWhy.SCREEN_STILL
-                                        } else {
-                                            StopWhy.SCREEN_NEVER_ANSWERED
-                                        }
-                                    )
-                                    return
+                                // A gesture the phone cancelled never happened: his finger during it, the
+                                // screen locking, another gesture starting. The accessibility callback is
+                                // the proof, and it is the one fact that separates "the press did nothing"
+                                // from "there was no press". Counted as dead it benched a row for a press
+                                // that never left, so it is counted as neither and cleared here - the next
+                                // cancellation is a second fact, not this one twice.
+                                if (gesture.cancelled) {
+                                    gesture.clear()
+                                    log("الدوسة اتلغت من الموبايل — مش هحسبها دوسة ولا دوسة ميتة")
+                                } else {
+                                    unchangedTaps++
+                                    if (unchangedTaps >= unchangedTapsToAbort) {
+                                        if (after !== screen) after.recycle()
+                                        // A repeat step that changes nothing is the sweep running out: the
+                                        // screen is still. A one-shot step that pressed, waited the full
+                                        // rung and still changed nothing is a screen that never answered.
+                                        // Unless the phone is the suspect: frames arriving slower than the
+                                        // slow-device line mean the screen had no chance to answer, and that
+                                        // is the same reading the timeout branch already makes. It blames
+                                        // nobody, so it does not bench the row.
+                                        abort(deadTapStop(repeats(step), medianGapMs() > slowGapMs))
+                                        return
+                                    }
                                 }
                             }
                             // It landed where it was aimed, or the whole screen moved: a page opening
