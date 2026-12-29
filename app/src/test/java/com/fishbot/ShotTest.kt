@@ -295,7 +295,7 @@ class ShotTest {
         val w = base.resources.displayMetrics.widthPixels
         val h = base.resources.displayMetrics.heightPixels
         val intent = android.content.Intent(base, BrowseActivity::class.java)
-            .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_ACCOUNTS)
+            .putExtra(BrowseActivity.EXTRA_LEVEL, BrowseActivity.LEVEL_TREE)
         val activity = Robolectric.buildActivity(BrowseActivity::class.java, intent).setup().get()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
 
@@ -463,8 +463,8 @@ class ShotTest {
             draw(activity.window.decorView, w, h, path)
         }
 
-        shoot(BrowseActivity.LEVEL_ACCOUNTS, null, null, Render.path("shot-accounts.png"))
-        shoot(BrowseActivity.LEVEL_ACCOUNTS, null, null, Render.path("shot-accounts-end.png"), scrollToEnd = true)
+        shoot(BrowseActivity.LEVEL_TREE, null, null, Render.path("shot-accounts.png"))
+        shoot(BrowseActivity.LEVEL_TREE, null, null, Render.path("shot-accounts-end.png"), scrollToEnd = true)
         shoot(BrowseActivity.LEVEL_ACCOUNT, "acc1", null, Render.path("shot-account.png"))
         shoot(BrowseActivity.LEVEL_EVENT, "acc1", "event-1", Render.path("shot-event.png"))
         shoot(BrowseActivity.LEVEL_MODES, "acc1", null, Render.path("shot-modes.png"))

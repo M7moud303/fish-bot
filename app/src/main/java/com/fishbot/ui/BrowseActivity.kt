@@ -206,7 +206,6 @@ class BrowseActivity : Activity(), PageHost {
         const val EXTRA_MODE = BrowsePage.EXTRA_MODE
         const val EXTRA_EVENT = BrowsePage.EXTRA_EVENT
         const val LEVEL_TREE = BrowsePage.LEVEL_TREE
-        const val LEVEL_ACCOUNTS = BrowsePage.LEVEL_ACCOUNTS
         const val LEVEL_ACCOUNT = BrowsePage.LEVEL_ACCOUNT
         const val LEVEL_ROW = BrowsePage.LEVEL_ROW
         const val LEVEL_MODES = BrowsePage.LEVEL_MODES

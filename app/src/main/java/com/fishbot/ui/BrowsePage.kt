@@ -212,10 +212,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private fun renderBody() {
         root.removeAllViews()
-        // Accounts are cancelled: the page that listed them is never shown, whatever asks for it.
-        // The browse page now opens straight on the events of the one account.
-        val requested = args?.getStringExtra(EXTRA_LEVEL) ?: LEVEL_TREE
-        val level = if (requested == LEVEL_ACCOUNTS) LEVEL_TREE else requested
+        // The level asked for, as asked for. There is no accounts page any more: the browse page opens
+        // straight on the events of the one account, and the level that used to be redirected here was
+        // a constant nothing could reach a screen with.
+        val level = args?.getStringExtra(EXTRA_LEVEL) ?: LEVEL_TREE
         // One way back per page: the top level goes home, every deeper page names the level above it.
         // The bubble floats over the bottom of the screen, so a page never ends under it.
         // The column starts below the floating back circle, so the first line of the page is
@@ -1966,7 +1966,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         const val EXTRA_LEVEL = "level"
         const val EXTRA_ACCOUNT = "account"
         const val EXTRA_EVENT = "event"
-        const val LEVEL_ACCOUNTS = "accounts"
         const val LEVEL_ACCOUNT = "account"
         const val LEVEL_EVENT = "event"
         const val LEVEL_MODES = "modes"
