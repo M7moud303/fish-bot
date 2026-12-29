@@ -282,6 +282,12 @@ class FishAccessibilityService : AccessibilityService() {
                     RecordDiag.lastRefusal = "دوسة بره اللعبة — مش هتتسجل كخطوة"
                     LiveStatus.onRefusal(RecordDiag.lastRefusal)
                     SafetyLog.write(this, "click refused: not in the game")
+                    // And the press is the one fact that can name the game. A profile that names a build
+                    // he does not have refused every press of every teach this way, while the game sat in
+                    // front of him, and nothing anywhere corrected it. The app he pressed in during a
+                    // teach is the game, so it is learned here too - where the slot is still empty, and
+                    // never in place of a value already learned.
+                    com.fishbot.record.AutoRecord.learnGamePackage(this, event.packageName?.toString())
                 } else if (!bounds.isEmpty && com.fishbot.safety.TapGate.overlayRefusal(
                         bounds.exactCenterX(), bounds.exactCenterY()
                     ) != null
@@ -297,6 +303,12 @@ class FishAccessibilityService : AccessibilityService() {
                     LiveStatus.onRefusal(RecordDiag.lastRefusal)
                     SafetyLog.write(this, "click refused: our own overlay")
                 } else if (!bounds.isEmpty) {
+                    // The first press of a teach names the game: the app he is pressing in while a teach
+                    // is recording is the game by his own act, and it is the only sighting that cannot
+                    // be something he happened to have open before this one. Learning it from here is
+                    // what makes a build the profile does not name a teach that works, instead of one
+                    // where every press is refused as a press outside the game.
+                    com.fishbot.record.AutoRecord.learnGamePackage(this, event.packageName?.toString())
                     EventRecorder.onTap(bounds.exactCenterX(), bounds.exactCenterY())
                     if (EventRecorder.isIdentityCapture) {
                         val saved = EventRecorder.finishIdentity(this)

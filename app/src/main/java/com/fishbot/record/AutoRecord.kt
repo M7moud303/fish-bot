@@ -438,7 +438,14 @@ object AutoRecord {
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
         }
-        learnGamePackage(context, FishAccessibilityService.instance?.lastForegroundPackage)
+        // The game package is learned from a press, not from here. What this read was the last app
+        // other than ours to come to the front, which is the game only if he happened to come from it:
+        // a teach begun after a message learned the messenger as the game, for good, because learning
+        // never replaces a value it already has. From then on every press he made in the game was
+        // refused as «دوسة بره اللعبة» and the teach saved nothing, the automatic session started when
+        // the messenger came to the front, and a run refused to press at all. The press path learns it
+        // instead - see FishAccessibilityService's click branch, where the app he is pressing in while
+        // a teach is recording is the game by his own act.
         if (!CaptureService.running) {
             // Said out loud, because the next thing he sees is his own home page: without this line
             // the press reads as "nothing happened" and the consent question that follows looks like
