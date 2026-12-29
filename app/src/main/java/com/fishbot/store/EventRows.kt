@@ -182,7 +182,20 @@ data class EventRow(
     /** True when the only steps this side has are recovered draft steps. */
     val pathDraftOnly: Boolean get() = path.isNotEmpty() && path.none { !it.image.isNullOrBlank() }
     val playDraftOnly: Boolean get() = play.isNotEmpty() && play.none { !it.image.isNullOrBlank() }
-    val fragileCount: Int get() = pathNotes.count { it.fragile } + playNotes.count { it.fragile }
+    /**
+     * Steps whose picture is there and unstable - and steps with no picture at all, counted apart.
+     *
+     * Both were written fragile, so the card said «هشة» about a step that has nothing to match: «هشة»
+     * means a picture that is there and unstable, and its advice is a better crop, while a step with no
+     * picture needs a teach and cannot be recut. The rest of the app already separates them («بدون
+     * صورة», «من غير صور — علّمها تاني»); the card, which is where the row is summarised before a run,
+     * was the one place that merged them. A draft step is written with stable 0.0, which is what tells
+     * the two apart without a new field.
+     */
+    val fragileCount: Int get() =
+        pathNotes.count { it.fragile && it.stable > 0f } + playNotes.count { it.fragile && it.stable > 0f }
+    val draftCount: Int get() =
+        pathNotes.count { it.fragile && it.stable <= 0f } + playNotes.count { it.fragile && it.stable <= 0f }
     /**
      * The way in to this row, or null when he has not switched the row on.
      *

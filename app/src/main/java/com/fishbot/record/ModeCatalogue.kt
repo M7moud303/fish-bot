@@ -246,7 +246,11 @@ data class ModeEntry(
 
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
-    val fragileCount: Int get() = pathNotes.count { it.fragile } + playNotes.count { it.fragile }
+    /** Steps whose picture is there and unstable, counted apart from steps with no picture at all. */
+    val fragileCount: Int get() =
+        pathNotes.count { it.fragile && it.stable > 0f } + playNotes.count { it.fragile && it.stable > 0f }
+    val draftCount: Int get() =
+        pathNotes.count { it.fragile && it.stable <= 0f } + playNotes.count { it.fragile && it.stable <= 0f }
 
     /** Said in words on the page: a mode has a path of its own or it has none. */
     val pathSource: String

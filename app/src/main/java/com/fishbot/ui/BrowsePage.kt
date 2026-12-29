@@ -1302,6 +1302,15 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             IosTypography.apply(fragile, Style.CAPTION)
             card.addView(fragile)
         }
+        // A step with no picture is not «هشة»: there is nothing to match and nothing to recut, and the
+        // only fix is a teach - the words the play side already uses.
+        if (row.draftCount > 0) {
+            val drafts = TextView(context)
+            drafts.text = "⚠ ${Steps.of(row.draftCount)} من غير صورة — علّمها تاني"
+            drafts.setTextColor(context.getColor(dev.glasskit.R.color.orange))
+            IosTypography.apply(drafts, Style.CAPTION)
+            card.addView(drafts)
+        }
         card.setOnClickListener { openRow(accountId, row.id) }
         return card
     }
@@ -1589,6 +1598,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             fragile.setTextColor(context.getColor(dev.glasskit.R.color.orange))
             IosTypography.apply(fragile, Style.CAPTION)
             column.addView(fragile)
+        }
+        if (entry.draftCount > 0) {
+            val drafts = TextView(context)
+            drafts.text = "⚠ ${Steps.of(entry.draftCount)} من غير صورة — علّمها تاني"
+            drafts.setTextColor(context.getColor(dev.glasskit.R.color.orange))
+            IosTypography.apply(drafts, Style.CAPTION)
+            column.addView(drafts)
         }
         row.addView(column)
         row.setOnClickListener { openMode(accountId, entry.mode.id) }
