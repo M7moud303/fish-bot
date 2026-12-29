@@ -89,6 +89,31 @@ class ModeCatalogueTest {
     }
 
     @Test
+    fun aModeTeachKeepsWhereHePressedAndTheWordsOnTheControl() {
+        // The teach writer named fourteen keys while the reader asks for twenty-eight: x, y, matchX,
+        // matchY, label and mask were not among them, so a mode's press went to the centre of the
+        // match instead of where he pressed, the search started from no prior, and the mask that keeps
+        // a counter out of the picture was never even saved.
+        val step = EventRecorder.Step(
+            "step-0",
+            Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888),
+            1,
+            pressX = 11f,
+            pressY = 12f,
+            matchFx = 0.25f,
+            matchFy = 0.5f,
+            label = "دوس"
+        )
+        assertTrue(ModeCatalogue.saveSteps(context, "arena", ModeCatalogue.KIND_PATH, listOf(step)))
+        val taught = ModeCatalogue.entry(context, "arena")!!
+        assertEquals(11f, taught.path[0].pressX, 1e-6f)
+        assertEquals(12f, taught.path[0].pressY, 1e-6f)
+        assertEquals(0.25f, taught.path[0].matchX, 1e-6f)
+        assertEquals(0.5f, taught.path[0].matchY, 1e-6f)
+        assertEquals("دوس", taught.path[0].label)
+    }
+
+    @Test
     fun playingInsideAModeNeedsItsOwnStepsAndItsOwnSwitch() {
         ModeCatalogue.saveSteps(context, "raid", ModeCatalogue.KIND_PATH, steps(2))
         ModeCatalogue.saveSteps(context, "raid", ModeCatalogue.KIND_PLAY, steps(4))

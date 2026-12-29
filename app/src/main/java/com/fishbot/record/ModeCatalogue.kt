@@ -563,6 +563,7 @@ object ModeCatalogue {
             // dropped, which is the last place a five-minute teach could still vanish.
             val crop = step.crop
             var image = ""
+            var maskPath = ""
             if (crop != null) {
                 val file = File(images, "mode-$modeId-$kind-$i.png")
                 try {
@@ -570,6 +571,17 @@ object ModeCatalogue {
                     image = file.absolutePath
                 } catch (e: Exception) {
                     image = ""
+                }
+                // The mask the matcher must ignore, beside the picture and never inside it. This
+                // writer did not save it at all, so a mode taught on a button that carries a count or
+                // a timer ran the matcher on the numbers.
+                val mask = step.mask
+                if (mask != null) {
+                    val maskFile = File(images, "mode-$modeId-$kind-$i.mask.png")
+                    val ok = runCatching {
+                        FileOutputStream(maskFile).use { mask.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    }.isSuccess
+                    if (ok) maskPath = maskFile.absolutePath
                 }
             }
             written++
@@ -591,6 +603,16 @@ object ModeCatalogue {
                     // the search the runner does today.
                     .put("fw", step.frameW)
                     .put("fh", step.frameH)
+                    // Where he pressed and where the picture was found, in the row file's own keys, and
+                    // the words on the control. The reader asks for all four and this writer named none
+                    // of them: a mode's press went to the centre of the match instead of where he
+                    // pressed, the search started from no prior, and the text route had nothing to read.
+                    .put("x", step.pressX.toDouble())
+                    .put("y", step.pressY.toDouble())
+                    .put("matchX", step.matchFx.toDouble())
+                    .put("matchY", step.matchFy.toDouble())
+                    .put("label", step.label)
+                    .put("mask", maskPath)
             )
             // The same shape the row path writes: a block that repeats, from this step to the one
             // marked loopEnd.
