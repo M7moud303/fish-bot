@@ -70,6 +70,15 @@ object EventRecorder {
         /** The words on the control under the finger, read at the moment of the press. */
         val label: String = "",
         /**
+         * Where the press fell inside [crop], in the crop's own pixels, or -1 when there was no crop.
+         *
+         * Carried on the press because that is the only moment the scales are in hand: the crop is
+         * the screen divided by them, and by stop the field may belong to a later teach. From this
+         * and the box the anchor keeps, a step's press fraction is arithmetic rather than a guess.
+         */
+        val pressCropX: Float = -1f,
+        val pressCropY: Float = -1f,
+        /**
          * The screen he pressed on, as a signature: 1152 bits saying where the structure is, not
          * what colour it is, so a reskin moves it little.
          *
@@ -97,7 +106,33 @@ object EventRecorder {
      * What one press gives a step: the picture, the share of it that stayed still, and the mask of
      * the pixels that did not.
      */
-    data class Anchor(val picture: Bitmap, val stable: Float, val mask: Bitmap?)
+    data class Anchor(
+        val picture: Bitmap,
+        val stable: Float,
+        val mask: Bitmap?,
+        /**
+         * Where the press fell inside [picture], as fractions of its width and height, or -1 when it
+         * cannot be said - no crop, no frame, or a press from before this was measured.
+         *
+         * The runner's tapPointFor reads these and falls back to the centre of the match when they
+         * are negative, which is what every step taught before this does.
+         */
+        val pressFx: Float = -1f,
+        val pressFy: Float = -1f
+    )
+
+    /**
+     * Where a press falls inside a picture, as a fraction of one axis, or -1 when it cannot be said.
+     *
+     * [origin] is where the kept picture starts inside the crop the press was measured in, and 0 when
+     * the whole crop is the picture. A fraction outside 0..1 is left as it is: the anchor keeps the
+     * part of the picture that held still, and on a control that moved that box can be beside his
+     * finger rather than under it - which is worth seeing, not worth rounding.
+     */
+    internal fun pressFraction(pressInCrop: Float, origin: Int, size: Int): Float {
+        if (pressInCrop < 0f || size <= 0) return -1f
+        return (pressInCrop - origin) / size
+    }
 
     data class Step(
         val id: String,
@@ -168,6 +203,18 @@ object EventRecorder {
          * and a run that started on the wrong screen burned fifteen seconds a step before giving up.
          */
         val waitedMs: Int = 0,
+        /**
+         * Where inside the stored picture he pressed, as fractions of its width and height, or -1
+         * when it was not measured.
+         *
+         * The picture is cut around the press, but the anchor then keeps only the part of it that
+         * held still - and that box can sit anywhere in the crop - so the press is not the picture's
+         * centre, and on a control that moved it can even fall outside the box. The runner presses
+         * the centre of whatever it matches when this is negative, which is up to about 110 screen
+         * pixels from where his finger was.
+         */
+        val pressFx: Float = -1f,
+        val pressFy: Float = -1f,
         /** The screen this step was taught on, as a signature. Empty when it could not be read. */
         val screen: String = "",
         /**
@@ -379,6 +426,11 @@ object EventRecorder {
         var screen = ""
         var bubble: Rect? = null
         var scale = frameScale
+        // Where the press fell inside the crop, in the crop's own pixels. Computed here because this
+        // is the only place the two scales are in hand: the crop is the screen divided by them, and
+        // the anchor may later keep a box that sits anywhere in it.
+        var pressCropX = -1f
+        var pressCropY = -1f
         synchronized(frames) {
             val frame = frames.lastOrNull { it.first <= now }
             if (frame != null && frame !== lastCropFrame) {
@@ -405,6 +457,10 @@ object EventRecorder {
                         frameTs = frame.first
                         frameW = frame.second.width
                         frameH = frame.second.height
+                        val sx = if (frame.third > 0f) frame.third else 1f
+                        val sy = if (frameScaleY > 0f) frameScaleY else sx
+                        pressCropX = x / sx - box[0]
+                        pressCropY = y / sy - box[1]
                         // The screen this press belongs to, read while the frame is here. Cheap: it
                         // samples the same 24x48 cells the capture already uses for a diff.
                         screen = runCatching { ScreenDiff.signature(frame.second) }.getOrDefault("")
@@ -438,7 +494,8 @@ object EventRecorder {
             taps.add(
                 Tap(
                     now, x, y, crop, scale, before, frameTs,
-                    frameW = frameW, frameH = frameH, label = label, screen = screen, bubble = bubble
+                    frameW = frameW, frameH = frameH, label = label, screen = screen, bubble = bubble,
+                    pressCropX = pressCropX, pressCropY = pressCropY
                 )
             )
         }
@@ -560,7 +617,9 @@ object EventRecorder {
                 // The picture and the mask come from the frames that were in front of him when he
                 // pressed: they are kept on the press itself (see Tap), because by stop the ring
                 // holds the last second of the teach and nothing older.
-                val anchor = tap.crop?.let { crop -> anchorFor(crop, tap.before, tap.bubble) }
+                val anchor = tap.crop?.let { crop ->
+                    anchorFor(crop, tap.before, tap.bubble, tap.pressCropX, tap.pressCropY)
+                }
                 // Prove the crop on the frame it was cut from, before it is stored: the matcher that
                 // will look for it on a run is the one that looks for it here, so a step that cannot
                 // find itself now would never match later, and it is better to know at teach time
@@ -620,6 +679,11 @@ object EventRecorder {
                         frameW = tap.frameW,
                         frameH = tap.frameH,
                         waitedMs = waited,
+                        // Where the press fell inside the picture that was kept. Negative when it was
+                        // not measured: no crop, or a press from before this was written - and the
+                        // runner then presses the centre, exactly as it did.
+                        pressFx = anchor?.pressFx ?: -1f,
+                        pressFy = anchor?.pressFy ?: -1f,
                         screen = tap.screen,
                         stable = AnchorReading.stable(anchor?.stable),
                         mask = anchor?.mask,
@@ -725,14 +789,32 @@ object EventRecorder {
      *
      * Returns the anchor picture and the share of the original crop that stayed still.
      */
-    private fun anchorFor(crop: Bitmap, before: List<Bitmap>, bubble: Rect? = null): Anchor {
+    private fun anchorFor(
+        crop: Bitmap,
+        before: List<Bitmap>,
+        bubble: Rect? = null,
+        pressX: Float = -1f,
+        pressY: Float = -1f
+    ): Anchor {
+        // Where the press falls inside the picture this call returns, as fractions of its own width
+        // and height. Both are plain arithmetic in their own functions so a test can check the sign
+        // and the origin without a Bitmap: the picture is cut around the press, then the anchor keeps
+        // a box that can sit anywhere inside it, and getting either origin wrong aims every press a
+        // little off without anything failing.
+        fun inWhole(axis: Float, size: Int): Float = pressFraction(axis, 0, size)
+        fun inKept(axis: Float, origin: Int, size: Int): Float = pressFraction(axis, origin, size)
         val previous = before.firstOrNull { it.width == crop.width && it.height == crop.height }
         // Nothing to compare with: this is the first press of the session, so nothing was measured -
         // and a made-up 1f read on the page as «الصورة كلها تقريبًا», the most confident sentence there
         // is, about a picture nobody looked at twice. -1f is the app's word for "not measured", and the
         // page and the fragile rule both read it as such. No mask either: a mask says which part of the
         // picture is known to hold still, and here nothing is known.
-        if (previous == null) return Anchor(crop, -1f, null)
+        if (previous == null) {
+            return Anchor(
+                crop, -1f, null,
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height)
+            )
+        }
         val cells = 6
         val cellW = (crop.width / cells).coerceAtLeast(1)
         val cellH = (crop.height / cells).coerceAtLeast(1)
@@ -792,7 +874,12 @@ object EventRecorder {
         // -1 is the app's word for "nothing was measured", and a picture that is entirely the bubble
         // has nothing of his in it to measure.
         val fraction = if (countedCells > 0) stableCells.toFloat() / countedCells else -1f
-        if (maxX < minX || maxY < minY) return Anchor(crop, 0f, maskFor(crop, before, null, bubble))
+        if (maxX < minX || maxY < minY) {
+            return Anchor(
+                crop, 0f, maskFor(crop, before, null, bubble),
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height)
+            )
+        }
         val boxLeft = (minX * cellW).coerceIn(0, crop.width - 1)
         val boxTop = (minY * cellH).coerceIn(0, crop.height - 1)
         val boxRight = (((maxX + 1) * cellW).coerceAtMost(crop.width))
@@ -801,12 +888,21 @@ object EventRecorder {
         val boxH = boxBottom - boxTop
         // A box too small to recognise is worse than the whole crop, so it is not used.
         if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) {
-            return Anchor(crop, fraction, maskFor(crop, before, null, bubble))
+            return Anchor(
+                crop, fraction, maskFor(crop, before, null, bubble),
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height)
+            )
         }
         val box = intArrayOf(boxLeft, boxTop, boxW, boxH)
         val picture = runCatching { Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH) }
-            .getOrNull() ?: return Anchor(crop, fraction, maskFor(crop, before, null, bubble))
-        return Anchor(picture, fraction, maskFor(crop, before, box, bubble))
+            .getOrNull() ?: return Anchor(
+            crop, fraction, maskFor(crop, before, null, bubble),
+            inWhole(pressX, crop.width), inWhole(pressY, crop.height)
+        )
+        return Anchor(
+            picture, fraction, maskFor(crop, before, box, bubble),
+            inKept(pressX, boxLeft, boxW), inKept(pressY, boxTop, boxH)
+        )
     }
 
     /**
@@ -998,6 +1094,13 @@ object EventRecorder {
                     // both places; this is the third writer, and the one whose own comment says its
                     // output must be what the loader reads.
                     .put("waitedMs", step.waitedMs)
+                    // Where inside the stored picture he pressed, as fractions of it. The runner
+                    // presses the centre of whatever it matches when these are missing, and the
+                    // picture is cut around the press but the anchor keeps a box that can sit
+                    // anywhere in it - so on a control that moved, the centre is not where he
+                    // pressed, and this is the only number that says where it was.
+                    .put("pressFx", step.pressFx.toDouble())
+                    .put("pressFy", step.pressFy.toDouble())
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
             )
         }

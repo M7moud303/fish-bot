@@ -645,6 +645,11 @@ object ModeCatalogue {
                     // pressed, the search started from no prior, and the text route had nothing to read.
                     .put("x", step.pressX.toDouble())
                     .put("y", step.pressY.toDouble())
+                    // Where inside the picture he pressed, in the same key names the row writer uses:
+                    // the runner presses the centre of the match when these are absent, and a mode
+                    // taught on a button that moved has its press somewhere else in the box.
+                    .put("pressFx", step.pressFx.toDouble())
+                    .put("pressFy", step.pressFy.toDouble())
                     .put("matchX", step.matchFx.toDouble())
                     .put("matchY", step.matchFy.toDouble())
                     .put("label", step.label)
