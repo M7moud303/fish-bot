@@ -663,12 +663,15 @@ object LedgerShare {
      * this part - one intent - comes back to the main thread. A share button that froze the page
      * for a second was the same defect the stop paths had.
      */
+    /** The content URI the provider serves one shared file on. */
+    fun uriFor(file: File): Uri = Uri.Builder()
+        .scheme("content")
+        .authority(AUTHORITY)
+        .appendPath(file.name)
+        .build()
+
     fun shareFile(context: Context, file: File): Boolean = try {
-        val uri = Uri.Builder()
-            .scheme("content")
-            .authority(AUTHORITY)
-            .appendPath(file.name)
-            .build()
+        val uri = uriFor(file)
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "application/octet-stream"
             putExtra(Intent.EXTRA_STREAM, uri)

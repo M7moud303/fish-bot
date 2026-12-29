@@ -3226,16 +3226,12 @@ class HomeActivity : Activity(), PageHost {
                 val file = runCatching { com.fishbot.record.AppLog.exportFile(this) }.getOrNull()
                 if (file == null) {
                     Say.refuse(this, "مفيش سطور جديدة من آخر مرة حفظت")
-                } else if (!com.fishbot.record.LedgerShare.shareFile(this, file)) {
+                } else if (!shareLogFile(file)) {
                     // The file is on the phone either way, and the path is said rather than a share sheet
                     // that did not open.
                     Say.show(this, "الملف اتحفظ: ${file.name} — مش لاقي برنامج يبعته")
                 } else {
-                    // The share opened, so the lines in that file are no longer pending. Called here and
-                    // not at the write: an export that could not leave the app keeps its lines for the next
-                    // one.
-                    com.fishbot.record.AppLog.confirmExported(this)
-                    Say.show(this, "الملف جاهز — ابعته زي أي ملف")
+                    Say.show(this, "الملف جاهز — اختار اللي تبعته بيه")
                 }
             }
         )
@@ -3297,6 +3293,58 @@ class HomeActivity : Activity(), PageHost {
                 true
             }
         )
+    }
+
+    /** The action the chooser answers on, so the export is confirmed by a send and not by a sheet opening. */
+    private val logShareAction = "com.fishbot.LOG_SHARED"
+
+    /**
+     * Shares one saved log file and confirms the export only when the chooser says something was sent.
+     *
+     * `startActivity(createChooser(...))` returning true means the sheet opened, and the page read that as
+     * "the lines left" - so opening the sheet and pressing back confirmed an export that never happened, and
+     * the tile then said there was nothing new while nothing had gone. The chooser's own result is the only
+     * signal the app has: on RESULT_OK the lines stop being pending, and on anything else they stay, which is
+     * the safe direction - he re-sends from the saved list rather than losing the session.
+     */
+    private fun shareLogFile(file: java.io.File): Boolean {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(context: android.content.Context, intent: Intent) {
+                runCatching { unregisterReceiver(this) }
+                if (resultCode == RESULT_OK) com.fishbot.record.AppLog.confirmExported(this@HomeActivity)
+            }
+        }
+        return try {
+            val filter = android.content.IntentFilter(logShareAction)
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(receiver, filter, RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(receiver, filter)
+            }
+            val pending = android.app.PendingIntent.getBroadcast(
+                this,
+                0,
+                Intent(logShareAction).setPackage(packageName),
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    // The chooser fills the result in, so the intent has to be mutable on 31 and up.
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE
+                } else {
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                }
+            )
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, com.fishbot.record.LedgerShare.uriFor(file))
+                putExtra(Intent.EXTRA_SUBJECT, "fishbot log")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(send, "شارك سجل التطبيق", pending.intentSender))
+            true
+        } catch (t: Throwable) {
+            runCatching { unregisterReceiver(receiver) }
+            false
+        }
     }
 
     private fun copyAppLog() {
