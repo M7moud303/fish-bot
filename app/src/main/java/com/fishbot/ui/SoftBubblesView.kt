@@ -15,13 +15,22 @@ import kotlin.random.Random
  * no highlights of their own - a bubble must read as a diffuse glow through a row, never as a
  * droplet on the lens. They live strictly behind the page and they stop when the page does.
  *
- * Three wide glows, built once per size, one circle each per frame at 25fps.
+ * Three wide glows, built once per size, one circle each per frame, eight frames a second.
  */
 class SoftBubblesView(context: Context) : View(context) {
 
     private companion object {
         /** One clock for the whole process: the glows carry on where the last page left them. */
         val clockStart = System.currentTimeMillis()
+
+        /**
+         * One tick per this many milliseconds: eight a second, not twenty-five.
+         *
+         * The glows drift at a fraction of a pixel a frame, so the eye reads the same slow slide at
+         * either rate - while the cost is a radial gradient per blob, drawn over the game for the
+         * whole run on the phone whose heat ends runs early.
+         */
+        const val FRAME_MS = 120L
     }
 
     private class Blob(
@@ -46,13 +55,6 @@ class SoftBubblesView(context: Context) : View(context) {
             tint = Color.argb(0x26, 212, 175, 55), speed = 0.00014f, drift = 0.007f, phase = 2.1f)
     )
 
-    /**
-     * How often the panel redraws: eight times a second, not twenty-five.
-     *
-     * The blobs drift at a fraction of a pixel a frame, so the eye reads the slow slide the same at
-     * either rate - while the cost is a radial gradient per blob, drawn over the game for the whole
-     * run on the phone whose heat ends runs early.
-     */
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     /** A faint edge, so an orb in the open field is a bubble and not a smear. */
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -100,11 +102,6 @@ class SoftBubblesView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         removeCallbacks(tick)
         super.onDetachedFromWindow()
-    }
-
-    private companion object {
-        /** One tick per this many milliseconds. */
-        const val FRAME_MS = 120L
     }
 
     private fun build(w: Float, h: Float) {
