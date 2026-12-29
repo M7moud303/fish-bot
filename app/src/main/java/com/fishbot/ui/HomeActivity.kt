@@ -2780,7 +2780,11 @@ class HomeActivity : Activity(), PageHost {
                     val said = when {
                         file == null -> "مفيش سجل تشغيل لسه"
                         com.fishbot.record.LedgerShare.shareFile(this, file) -> null
-                        else -> "مقدرتش أفتح المشاركة — الملف في مجلد runledger"
+                        // The folder is app-private - files/runledger, which no file manager on his
+                        // phone can open - so naming it handed him an instruction he could not follow,
+                        // the one thing StopWhy's header says a sentence must never do. The report is
+                        // written; what failed is the sheet, and the sheet is what to try again.
+                        else -> "مقدرتش أفتح المشاركة — الملف اتحفظ، جرّب تاني"
                     }
                     if (said != null) {
                         android.widget.Toast.makeText(this, said, android.widget.Toast.LENGTH_LONG).show()
