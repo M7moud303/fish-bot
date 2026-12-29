@@ -16,24 +16,19 @@ import org.junit.Test
 class AccessReadsTest {
 
     @Test
-    fun aTreeIsNotWalkedWhenNothingIsHappening() {
-        // The whole point of the guard: the game in front, no run, no teach, no page. This is the
-        // state the phone is in most of the day, and it was walking the tree up to 40 times a minute.
-        assertFalse(AccessReads.mayWalkTree(runActive = false, teachActive = false, Page.GAME))
-        assertFalse(AccessReads.mayWalkTree(runActive = false, teachActive = false, Page.OURS_OTHER))
+    fun aTreeIsWalkedOnTheGamesPageWithNothingRunning() {
+        // The teaching page opens before the teach starts, so a gate that asked "is a run or a teach
+        // active" refused the walk exactly when he needed the event names - and a name typed by hand
+        // is a row that never matches. The page is the question now, and the cadence is what keeps an
+        // idle phone cheap.
+        assertTrue(AccessReads.mayWalkTree(Page.GAME))
     }
 
     @Test
-    fun aTreeIsWalkedDuringARunOrATeach() {
-        assertTrue(AccessReads.mayWalkTree(runActive = true, teachActive = false, Page.GAME))
-        assertTrue(AccessReads.mayWalkTree(runActive = false, teachActive = true, Page.GAME))
-    }
-
-    @Test
-    fun aTreeIsWalkedOnTheDiagnosticPageWithNothingRunning() {
-        // The snapshot exists for that page. Refusing it there would leave the page empty and the
-        // guard would look like a bug.
-        assertTrue(AccessReads.mayWalkTree(runActive = false, teachActive = false, Page.OURS_DIAGNOSTIC))
+    fun aTreeIsNotWalkedOnAnyOtherPage() {
+        // Another app's screen is not the game's, and neither is our own list.
+        assertFalse(AccessReads.mayWalkTree(Page.OURS_OTHER))
+        assertFalse(AccessReads.mayWalkTree(Page.OTHER_APP))
     }
 
     @Test
@@ -54,7 +49,6 @@ class AccessReadsTest {
         // Our settings page lists account names as ordinary text. Reading it as the game's screen is
         // how a teach landed in the wrong account's folder, and a run does not make that safe.
         assertFalse(AccessReads.mayReadAccount(runActive = true, teachActive = true, Page.OURS_OTHER))
-        assertFalse(AccessReads.mayReadAccount(runActive = true, teachActive = true, Page.OURS_DIAGNOSTIC))
     }
 
     @Test
@@ -78,9 +72,11 @@ class AccessReadsTest {
 
     @Test
     fun theTwoAnswersAreNotTheSameQuestion() {
-        // The diagnostic page may be walked and must not be read for an account, in the same state.
-        // If these two ever become one function, this is the case that catches it.
-        assertTrue(AccessReads.mayWalkTree(runActive = false, teachActive = false, Page.OURS_DIAGNOSTIC))
-        assertFalse(AccessReads.mayReadAccount(runActive = false, teachActive = false, Page.OURS_DIAGNOSTIC))
+        // On the game's page with nothing running the tree may be walked and the account may not be
+        // read: the walk is for the names he is about to be offered, the account is only read to file
+        // a teach in the right folder. If these ever become one function, this is the case that
+        // catches it.
+        assertTrue(AccessReads.mayWalkTree(Page.GAME))
+        assertFalse(AccessReads.mayReadAccount(runActive = false, teachActive = false, Page.GAME))
     }
 }

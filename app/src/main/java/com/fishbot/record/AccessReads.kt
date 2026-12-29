@@ -13,8 +13,8 @@ package com.fishbot.record
  * Each reading answers one question, and neither question exists when nothing is happening:
  * - the account is read so a teach lands in the right account's folder, so it matters while a run or
  *   a teach is going, and not otherwise;
- * - the tree snapshot exists for the diagnostic page, so it is allowed while that page is in front as
- *   well as during a run or a teach.
+ * - the tree snapshot exists for the names offered while teaching and for the popup gate, and both
+ *   are about the game's own screen, so it is allowed there and nowhere else.
  *
  * The rule is here, apart from the service and the throttle, for the same reason ModeGate is: it is a
  * decision with three inputs, and it can be tested without a screen or a service. The service keeps
@@ -29,12 +29,12 @@ object AccessReads {
     /**
      * Which page is in front.
      *
-     * [OURS_DIAGNOSTIC] is our own diagnostic page, the one the tree snapshot is for. It is separate
-     * from [OURS_OTHER] because a snapshot is wanted there and the account is never read from any of
-     * our pages: our settings page lists account names as ordinary text, and reading it as the game's
-     * screen is how a teach landed in the wrong account's folder.
+     * Our own pages are one value: the account is never read from any of them, because our settings
+     * page lists account names as ordinary text and reading it as the game's screen is how a teach
+     * landed in the wrong account's folder. There used to be a second value for the diagnostic page,
+     * because the tree snapshot was allowed there - it is not any more: the walk is the game's page.
      */
-    enum class Page { GAME, OURS_DIAGNOSTIC, OURS_OTHER, OTHER_APP }
+    enum class Page { GAME, OURS_OTHER, OTHER_APP }
 
     /**
      * Which of those pages a package is, from the package the event named.
@@ -57,14 +57,18 @@ object AccessReads {
     }
 
     /**
-     * Whether the tree may be walked for the diagnostic snapshot.
+     * Whether the tree may be walked: on the game's page, and nowhere else.
      *
-     * A run and a teach are both times the screen is being read for a reason; the diagnostic page is
-     * the third. Everything else - the phone sitting on the game's menu, another app, our own list -
-     * answers no.
+     * This used to ask whether a run or a teach was active, with our diagnostic page as the third
+     * exception - and that gate cut the event names off the teaching page. «سجّل حدث جديد» opens
+     * before the teach starts, so with no run going the walk was refused, WindowNames.recent stayed
+     * empty, and the name he had to type by hand is the one field a row cannot be repaired for: a name
+     * typed by hand is a row that never matches. What the walk is for - the names offered while
+     * teaching, and the popup gate's per-press read - is all about the game's own screen, so the page
+     * is the whole question. The cadence below it is unchanged: the fast one during a run or a teach,
+     * the slow one otherwise.
      */
-    fun mayWalkTree(runActive: Boolean, teachActive: Boolean, page: Page): Boolean =
-        runActive || teachActive || page == Page.OURS_DIAGNOSTIC
+    fun mayWalkTree(page: Page): Boolean = page == Page.GAME
 
     /**
      * Whether the account may be read from the screen.

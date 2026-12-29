@@ -122,12 +122,12 @@ class FishAccessibilityService : AccessibilityService() {
      */
     private fun snapshotTree(pkg: String?) {
         if (pkg == null || pkg == this.packageName) return
-        // Nothing is read when nothing needs it. A run and a teach are the two times the screen is read
-        // for a reason, and the page he reads is filled while the game is in front - so it arrives as
-        // one of those two. An idle phone with a game animating used to walk the tree every second and
-        // a half for the whole session, for a page nobody had open.
+        // Only the game's own page is read. The walk feeds the names offered while teaching and the
+        // popup gate's per-press read, and both are about that screen - and the teaching page opens
+        // before the teach starts, so gating on "a run or a teach is active" left the names empty
+        // exactly when he needed them. The cadence below is what keeps an idle phone cheap.
         val page = AccessReads.pageOf(pkg, packageName, AutoRecord.gamePackage(this))
-        if (!AccessReads.mayWalkTree(TapGate.runActive, EventRecorder.active, page)) return
+        if (!AccessReads.mayWalkTree(page)) return
         val now = android.os.SystemClock.elapsedRealtime()
         // Two cadences. A run presses on the popup gate, which reads this tree per press, and a
         // recording reads labels off it as he presses - both want it as fresh as the throttle allows.

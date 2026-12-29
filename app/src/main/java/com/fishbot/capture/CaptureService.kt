@@ -1791,7 +1791,8 @@ class CaptureService : Service() {
             )
             flowRunner = runner
             // A run reads the popup gate on its first press, and the gate answers from the tree. The
-            // idle walk may be up to twenty seconds old now, so the run asks for one of its own.
+            // slow cadence only walks while the game's page is in front, so a run that starts from our
+            // own page has no walk behind it at all: it asks for one of its own.
             FishAccessibilityService.instance?.walkTreeNow()
             log("flow: ${flow.events.size} حدث، مراقبة=$monitor")
         }
