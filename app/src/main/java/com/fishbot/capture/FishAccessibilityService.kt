@@ -517,7 +517,7 @@ class FishAccessibilityService : AccessibilityService() {
 
     private var lastFrameAt = 0L
 
-    private fun captureFrame(force: Boolean = false) {
+    private fun captureFrame(force: Boolean = false, retried: Boolean = false) {
         if (Build.VERSION.SDK_INT < 30) return
         val now = SystemClock.uptimeMillis()
         // Faster while recording, so a quick tap cannot fall between two frames; slower otherwise.
@@ -611,6 +611,19 @@ class FishAccessibilityService : AccessibilityService() {
                             this@FishAccessibilityService,
                             "frame capture refused: $errorCode — $meaning"
                         )
+                        // A touch's after-frame cannot wait for the throttle - the picture has to be taken
+                        // after the tap - so it is asked for at once, and a quick second tap asks sooner than
+                        // the system's own floor and is refused with 3. That tap's step was lost with only
+                        // this line to show for it: one retry goes out a floor later, which is the first
+                        // moment the system will answer. Once, so a refusal that is not about timing cannot
+                        // become a loop.
+                        if (errorCode == SCREENSHOT_INTERVAL_TOO_SHORT && force && !retried) {
+                            main.postDelayed({
+                                if (pendingDiffFrom != null && EventRecorder.active) {
+                                    captureFrame(force = true, retried = true)
+                                }
+                            }, FRAME_INTERVAL_RECORDING_MS)
+                        }
                     }
                 }
             )
@@ -930,6 +943,15 @@ class FishAccessibilityService : AccessibilityService() {
          * floor for the clock the system measures with.
          */
         internal const val FRAME_INTERVAL_RECORDING_MS = 340L
+
+        /**
+         * The platform's own code for "you asked again too soon".
+         *
+         * AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT. Spelled out rather than referenced: it is
+         * a constant of the framework, and the number is what [screenshotRefusalLine] already maps to «بطلب صور
+         * أسرع من اللي النظام بيسمح بيه».
+         */
+        internal const val SCREENSHOT_INTERVAL_TOO_SHORT = 3
 
         /**
          * How long a press waits after the bubble moved out of its way: one window traversal, with a
