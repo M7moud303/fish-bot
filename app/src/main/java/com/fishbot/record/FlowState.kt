@@ -117,7 +117,10 @@ class FlowState(context: Context) {
      */
     private fun pruneOtherDays() {
         val keep = "${today()}/"
-        val stale = prefs.all.keys.filter { !it.startsWith(keep) }
+        // Today's keys, and the stage pointer, which belongs to the game and not to the day. Without the
+        // second exemption this deleted the pointer in the same call that wrote it - markInProgress
+        // writes it and then calls mark, which ends here - so the midnight fix was inert.
+        val stale = prefs.all.keys.filter { !it.startsWith(keep) && !it.startsWith(PROGRESS_PREFIX) }
         if (stale.isEmpty()) return
         val edit = prefs.edit()
         for (key in stale) edit.remove(key)
