@@ -71,4 +71,24 @@ class SharedStepTest {
         val slowRow = rowStep(StepAction.TAP).copy(timeoutMs = 60000L)
         assertEquals(60000L, slowRow.withSharedPicture(libraryStep()).timeoutMs)
     }
+
+    @Test
+    fun theRowKeepsItsOwnMask() {
+        // A mask is what a step has when its button carries a count, a timer or a price. The library
+        // has no mask of its own - LibraryStep has no such field - so the row's is the only one there
+        // is, and the merge used to throw it away: `if (shared.image != null) shared.mask else mask`
+        // was always true and always wrote null. The step then matched with the numbers in its
+        // picture, timed out when they changed, and the row was benched for a picture that was fine.
+        val row = rowStep(StepAction.TAP).copy(mask = "/rows/own.mask.png")
+        assertEquals("/rows/own.mask.png", row.withSharedPicture(libraryStep()).mask)
+    }
+
+    @Test
+    fun aLibraryMaskWouldWinIfTheLibraryHadOne() {
+        // It does not today, and this is the line that would make it work if it ever did: the picture
+        // is the library's, so a mask cut for that picture belongs with it.
+        val row = rowStep(StepAction.TAP).copy(mask = "/rows/own.mask.png")
+        val shared = libraryStep().copy(mask = "/library/theirs.mask.png")
+        assertEquals("/library/theirs.mask.png", row.withSharedPicture(shared).mask)
+    }
 }

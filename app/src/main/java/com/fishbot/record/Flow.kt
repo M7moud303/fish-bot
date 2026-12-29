@@ -436,9 +436,15 @@ fun FlowStep.withSharedPicture(shared: FlowStep): FlowStep = copy(
     ref = shared.ref ?: ref,
     threshold = shared.threshold,
     timeoutMs = maxOf(timeoutMs, shared.timeoutMs),
-    // The mask belongs to the picture it was taught on, so it goes with it: the row's mask over the
-    // library's picture would blank out pixels that have nothing to do with each other.
-    mask = if (shared.image != null) shared.mask else mask
+    // The mask belongs to the picture it was taught on, so a library mask would win if the library
+    // had one - and it does not: LibraryStep has no mask field at all, so shared.mask is always null.
+    // The condition that stood here read `if (shared.image != null) shared.mask else mask`, and image
+    // is a non-null String on every entry with a picture, so it was always true and always wrote
+    // null: the row's own mask, which the reader had just taken off the row, was thrown away by the
+    // merge on both readers' paths. A step whose button carries a count or a timer then matched with
+    // the numbers in its picture, timed out when they changed, benched the row, and sent him to
+    // re-teach a step that was fine.
+    mask = shared.mask ?: mask
     // frameWidth and frameHeight stay the row's, and that is a trap rather than a decision: Step has
     // no field for either, so a picture borrowed from an entry taught at another capture width would
     // be searched at this row's scale. Nothing writes a shared entry from another width today, so it
