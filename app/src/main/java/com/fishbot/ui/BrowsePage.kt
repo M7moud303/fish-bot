@@ -114,6 +114,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
 
+    /** The row's own stamp when this page last drew it, so a return can tell a changed row from a still one. */
+    private var shownRowStamp = -1L
+
     // The deck owns the horizontal gesture on this page: it is one of its slots now, so the drag
     // that brings the page in is the same drag that takes it back out. A detector here would be a
     // second owner of the same finger.
@@ -133,6 +136,30 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     /** The list the page scrolls in, so the window's band can photograph and follow it. */
     fun scrollView(): android.view.View? = contentScroll
+
+    /**
+     * Draws the page again when the window comes back, if what it shows has changed.
+     *
+     * A teach ends out in the game, with this page behind it: the save lands while the page is stopped
+     * and the confirmation is a toast over the game. Nothing redrew the page on the way back, so the
+     * row he had just taught still read «مفيش مسار لسه — علّمه مرة واحدة», with the button that starts a
+     * teach and no «شغّل المسار» at all - and pressing that button again taught the path a second time
+     * over the one he had just made.
+     *
+     * The row's own updatedAt is what every save writes, so a return with nothing taught leaves the
+     * page exactly where he left it instead of rebuilding it under his thumb and losing the scroll.
+     */
+    fun refreshOnReturn() {
+        if (!::root.isInitialized) return
+        if ((args?.getStringExtra(EXTRA_LEVEL) ?: LEVEL_TREE) != LEVEL_ROW) return
+        val rowId = args?.getStringExtra(EXTRA_MODE).orEmpty()
+        if (rowId.isBlank()) return
+        val accountId = args?.getStringExtra(EXTRA_ACCOUNT) ?: AccountStore.active(context)
+        val stamp = runCatching {
+            EventRows.get(context, rowId, accountId)?.updatedAt ?: -1L
+        }.getOrDefault(-1L)
+        if (stamp != shownRowStamp) render()
+    }
 
     fun attach() {
         backUnregister = Back.install(host.activity) { closePage() }
@@ -1445,6 +1472,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             root.addView(title("الحدث مش موجود"))
             return
         }
+        // What this page is showing, so a return from the game can tell whether the row moved.
+        shownRowStamp = row.updatedAt
         root.addView(title(row.name))
         root.addView(sub("حدث من قائمة الأحداث، بالاسم اللي اتقرأ من الشاشة"))
 

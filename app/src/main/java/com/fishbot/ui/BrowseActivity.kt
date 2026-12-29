@@ -168,6 +168,16 @@ class BrowseActivity : Activity(), PageHost {
         swipe = WindowSwipeBack(this, p) { finish() }
     }
 
+    /**
+     * The window was away - a teach or a one-step repair runs out in the game with this page behind it -
+     * so the page is asked whether what it shows has moved. It redraws itself only when the row it is
+     * on has, so coming back to a page nothing changed leaves it where he left it.
+     */
+    override fun onResume() {
+        super.onResume()
+        page?.refreshOnReturn()
+    }
+
     /** A pull on the window's own chrome is the window's; everything else belongs to the page. */
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
         // The sideways drag first: a horizontal move is the way back wherever it starts, including on
