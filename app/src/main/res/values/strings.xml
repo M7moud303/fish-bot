@@ -22,7 +22,7 @@
     <string name="bubble_saved_rate">صور محفوظة/ثانية: %1$s</string>
     <string name="row_gallery">الصور المسجلة</string>
     <string name="row_swipe">تجربة سحب</string>
-    <string name="row_a11y">إعدادات Accessibility</string>
+    <string name="row_a11y">إعدادات إمكانية الوصول</string>
     <string name="perm_on">مفعّلة</string>
     <string name="btn_gallery_count">الصور المسجلة (%1$d)</string>
 
