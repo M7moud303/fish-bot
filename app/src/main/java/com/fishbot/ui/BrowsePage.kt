@@ -1883,7 +1883,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * is written is the ref's, not the row's step id.
      */
     private fun applyThreshold(
-        accountId: String,
         eventId: String,
         event: org.json.JSONObject,
         proposal: com.fishbot.learn.ThresholdPolicy.Proposal
@@ -1901,7 +1900,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val ok = if (ref.isNotBlank()) {
             com.fishbot.store.StepLibrary.setThreshold(context, ref, proposal.to)
         } else {
-            com.fishbot.store.EventRows.setThreshold(context, eventId, proposal.stepId, proposal.to, accountId)
+            // Where this event actually lives, not only its window copy: the sentence above reads
+            // the file this resolves to, so a number written anywhere else is a press that says
+            // «الحد بقى» and leaves the sentence and the button exactly as they were.
+            com.fishbot.store.EventStore.setThreshold(context, eventId, proposal.stepId, proposal.to)
         }
         toast(
             if (ok) "الحد بقى ${com.fishbot.learn.ThresholdPolicy.pct(proposal.to)}"
@@ -1935,7 +1937,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             if (proposal != null) {
                 root.addView(
                     button("ارفع الحد لـ${com.fishbot.learn.ThresholdPolicy.pct(proposal.to)}") {
-                        applyThreshold(accountId, eventId, event, proposal)
+                        applyThreshold(eventId, event, proposal)
                     }
                 )
             }

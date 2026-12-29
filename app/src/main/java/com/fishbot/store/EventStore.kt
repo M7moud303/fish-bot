@@ -74,6 +74,40 @@ object EventStore {
      * and its stats now live in the same file, a run aborting while a teach was landing wrote back
      * the steps it had read a moment earlier and undid the teach, the one loss he would feel.
      */
+    /**
+     * Writes one step's threshold into the file this event actually lives in.
+     *
+     * [file] is the one answer to "where is this event": the shared row first, then the account's own
+     * row, then the catalogue, then the event's own file. Writing a step's number into the window copy
+     * alone left the page that shows it reading the other file: the review proposed the same number
+     * again after the press, the button under the sentence came back, and for an event that has no
+     * window copy at all the press refused with «الخطوة مش في الحدث» about a step that was in the
+     * event he was looking at. A row keeps its two sides under `path` and `play`; an event file keeps
+     * one list under `steps`. All three are read through this same resolution, so all three are
+     * written here, and the number is bounded by the policy's own floor and ceiling because a bar
+     * outside them is either one nothing can reach or one that matches anything.
+     */
+    fun setThreshold(context: Context, eventId: String, stepId: String, threshold: Double): Boolean {
+        if (eventId.isBlank() || stepId.isBlank()) return false
+        val value = threshold.coerceIn(
+            com.fishbot.learn.ThresholdPolicy.FLOOR,
+            com.fishbot.learn.ThresholdPolicy.CEILING
+        )
+        var hit = false
+        val wrote = file(context, eventId).updateJsonAtomic { json ->
+            for (key in arrayOf("steps", "path", "play")) {
+                val array = json.optJSONArray(key) ?: continue
+                for (i in 0 until array.length()) {
+                    val step = array.optJSONObject(i) ?: continue
+                    if (step.optString("id") != stepId) continue
+                    step.put("threshold", value)
+                    hit = true
+                }
+            }
+        }
+        return wrote && hit
+    }
+
     private fun update(context: Context, eventId: String, change: (JSONObject) -> Unit) {
         try {
             file(context, eventId).updateJsonAtomic(change)
