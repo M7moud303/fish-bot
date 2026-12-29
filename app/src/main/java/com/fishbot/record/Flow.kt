@@ -424,7 +424,21 @@ object FlowLoader {
             // unchecked rather than assumed to have passed.
             effect = StepEffect.of(step.optString("effect")),
             // A declaration the app filled in at teach time, not one the step was taught with.
-            effectDefaulted = step.optBoolean("effectDefault", false)
+            effectDefaulted = step.optBoolean("effectDefault", false),
+            // The keys the recorder writes and this reader dropped. The row's own reader keeps every one
+            // of them (EventRows.readStep), and the runner resolves a recognised event with
+            // `flow.events.firstOrNull { it.id == ... }` over the list this loader fills first, so a step
+            // that came from a recorded file ran without them: no press point, so the failed-frame offer
+            // was refused (Recut refuses a press outside the box it would crop); no taught position, so
+            // the near-evidence that tunes the bar was never collected; no label, so the text route had
+            // nothing to look for; and no timeout he set by hand, so WaitBudget fell back to the taught
+            // number and a step he lengthened for a slow screen timed out on the old one.
+            pressX = step.optDouble("x", 0.0).toFloat(),
+            pressY = step.optDouble("y", 0.0).toFloat(),
+            matchX = step.optDouble("matchX", 0.0).toFloat(),
+            matchY = step.optDouble("matchY", 0.0).toFloat(),
+            label = step.optString("label"),
+            timeoutOverrideMs = step.optLong("timeoutOverrideMs", 0L)
         )
     }
 

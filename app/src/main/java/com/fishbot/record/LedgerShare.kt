@@ -264,7 +264,7 @@ object LedgerShare {
         head.appendLine(effectHealth(todayLines))
         // The same reading as the row's sentence, said once for the whole day: which events' last three
         // watched presses did nothing. A flag for him to look at, never a decision.
-        head.appendLine(effectFlags(todayLines))
+        head.appendLine(effectFlags(todayLines, rows))
         head.appendLine(captureHealth(todayLines))
 
         val tail = StringBuilder()
@@ -557,10 +557,22 @@ object LedgerShare {
     }
 
     /** Which events' last three watched presses came to nothing: «flags —» when none, never a zero. */
-    fun effectFlags(lines: List<String>): String {
+    fun effectFlags(
+        lines: List<String>,
+        rows: List<com.fishbot.store.EventRow> = emptyList()
+    ): String {
         val flagged = EffectWatch.flagged(lines)
         if (flagged.isEmpty()) return "flags —"
-        return "flags " + flagged.size + " · " + flagged.joinToString(", ")
+        // Named the way he sees them, not by storage id: this is the one line whose whole job is to
+        // point him at the rows whose presses stopped landing, and it printed «rowpath:01J8XQ…».
+        // A row's path and play are two ids for one row, so the two sides are folded into one name.
+        val names = LinkedHashMap<String, String>()
+        for (row in rows) {
+            names["rowpath:" + row.id] = row.name
+            names["rowplay:" + row.id] = row.name
+        }
+        val named = flagged.map { names[it] ?: "صف اتشال" }.distinct()
+        return "flags " + named.size + " · " + named.joinToString(", ")
     }
 
     /**
