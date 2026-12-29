@@ -2568,6 +2568,14 @@ class CaptureService : Service() {
     }
 
     /**
+     * The one Screen the farm's settle check reads a frame through. See [runFarm].
+     *
+     * Nothing may hold it past the frame it was bound to: the capture reuses one scratch bitmap, so the
+     * pixels underneath change without the object changing.
+     */
+    private var settleLook: TemplateMatcher.Screen? = null
+
+    /**
      * One frame of the settle: is the game offering this mode again?
      *
      * Three signals, all booleans, and the rule decides - never a count read off the screen. The
@@ -2589,7 +2597,12 @@ class CaptureService : Service() {
             return
         }
         if (!loop.settling) return
-        val screen = TemplateMatcher.Screen(bmp)
+        // The frame is read through one Screen, rebound rather than rebuilt. The settle check runs on
+        // every frame of a farm between rounds - the entry picture, the used-up picture, and nothing else
+        // - and a new Screen per frame allocates the frame's brightness array and walks every pixel of it
+        // twice, on a farm that runs for hours. rebind keeps the arrays and replaces only what they hold;
+        // it clears the read flag, the lattice and the edges, so nothing from the last frame survives.
+        val screen = settleLook?.also { it.rebind(bmp) } ?: TemplateMatcher.Screen(bmp).also { settleLook = it }
         val stillOffered = loop.entryPicture?.let {
             TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP) != null
         } ?: false
