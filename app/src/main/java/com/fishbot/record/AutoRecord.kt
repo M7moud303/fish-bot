@@ -698,20 +698,32 @@ object AutoRecord {
      * picture, and a step whose history says nothing keeps the wait he taught it. Nothing is written when
      * the ledger is empty or says no step has earned a different wait, and a row he never repairs never
      * learns one - that step keeps running on his own number.
+     *
+     * The ledger names a step by its slot id alone - `path-1`, `play-2` - and every row has those same ids,
+     * so the history is read per row: this row's own events, `rowpath:<id>` and `rowplay:<id>`. Read whole,
+     * one row's slow second step would raise the learned wait of every other row's second step, and a step
+     * that never answers in one row would look never-found in all of them.
      */
     private fun refreshLearnedWaits(context: Context, rowId: String, repairedStepId: String) {
         runCatching {
             val row = EventRows.get(context, rowId) ?: return
             val file = RunLedger.file(context)
             if (!file.isFile) return
-            val health = com.fishbot.learn.AttemptHistory.healthOf(
-                com.fishbot.learn.AttemptHistory.parseAll(file.readText())
+            val attempts = com.fishbot.learn.AttemptHistory.parseAll(file.readText())
+            val health = mapOf(
+                ModeCatalogue.KIND_PATH to com.fishbot.learn.AttemptHistory.healthOf(
+                    attempts.filter { it.event == "rowpath:$rowId" }
+                ),
+                ModeCatalogue.KIND_PLAY to com.fishbot.learn.AttemptHistory.healthOf(
+                    attempts.filter { it.event == "rowplay:$rowId" }
+                )
             )
-            if (health.isEmpty()) return
             for ((kind, steps) in listOf(ModeCatalogue.KIND_PATH to row.path, ModeCatalogue.KIND_PLAY to row.play)) {
+                val forThisKind = health[kind].orEmpty()
+                if (forThisKind.isEmpty()) continue
                 for (step in steps) {
                     if (step.id == repairedStepId) continue
-                    val learned = com.fishbot.learn.WaitBudget.learn(step, health[step.id]) ?: continue
+                    val learned = com.fishbot.learn.WaitBudget.learn(step, forThisKind[step.id]) ?: continue
                     EventRows.setStepWait(context, rowId, kind, step.id, learned)
                 }
             }
