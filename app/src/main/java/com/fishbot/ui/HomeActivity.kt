@@ -800,7 +800,25 @@ class HomeActivity : Activity(), PageHost {
                     }
                 }),
                 "الاشعارات" to (notif to {
-                    Say.set(this, !notif)
+                    // Two different switches wear this one cell. The switch is the app's own voice; the
+                    // line under it is the system's refusal of the app's notifications, which is a switch
+                    // on a page this one cannot flip. Turning the voice off in that state changed the wrong
+                    // thing and took the line with it, so the page stopped naming the fault it had just
+                    // pointed at - and the cell, which reads the voice, showed off as if the notification
+                    // gate had been dealt with. While the system is the one blocking, the press opens the
+                    // page that holds that switch, which is what the other permission cells do.
+                    if (notif && !notificationsOn()) {
+                        Say.show(
+                            this,
+                            if (openNotificationSettings()) {
+                                "فتحت صفحة إشعارات التطبيق — فعّلها وارجع"
+                            } else {
+                                "مقدرتش أفتح صفحة الإشعارات — إعدادات النظام ← الإشعارات"
+                            }
+                        )
+                    } else {
+                        Say.set(this, !notif)
+                    }
                     build()
                 })
             )
