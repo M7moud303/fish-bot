@@ -92,6 +92,18 @@ object AutoRecord {
         // different package, so the profile's value as an override meant auto-record never fired on
         // his phone and nothing anywhere said why. The profile is the fallback for the very first
         // run, before anything has been learned.
+        // A learned value that is a launcher is not a game: the profile decides again, without him having
+        // to find the page that clears it. This is the read half of the same rule the learn applies.
+        if (learned.isNotBlank() && looksLikeNotTheGame(context, learned, deep = false)) {
+            if (!packageMismatchLogged) {
+                packageMismatchLogged = true
+                SafetyLog.write(
+                    context,
+                    "game package: learned $learned is a launcher or a system surface — using the profile"
+                )
+            }
+            return fromProfile
+        }
         if (learned.isBlank()) return fromProfile
         if (fromProfile.isNotBlank() && learned != fromProfile && !packageMismatchLogged) {
             packageMismatchLogged = true
@@ -123,7 +135,8 @@ object AutoRecord {
         val profile = GameProfiles.current()
         val out = ArrayList<String>()
         val learned = prefs(context).getString(KEY_PACKAGE, "") ?: ""
-        if (learned.isNotBlank()) out.add(learned)
+        // Same rule as [gamePackage]: a launcher learned as the game is not in the family at all.
+        if (learned.isNotBlank() && !looksLikeNotTheGame(context, learned, deep = false)) out.add(learned)
         out.addAll(profile.packages)
         if (profile.packageName.isNotBlank()) out.add(profile.packageName)
         return out.distinct()
@@ -180,6 +193,46 @@ object AutoRecord {
     )
 
     /**
+     * Packages that are never the game, however they were reached.
+     *
+     * His phone learned Samsung's game launcher as the game - he pressed «علّم» while the launcher was in
+     * front - and because learning never replaces, every press in the real game was refused as a press
+     * outside the game from then on: touches counted nothing, no step was cut, and the run said the game
+     * was not in front while the tree read the game's own package. A launcher has a launch intent, so
+     * [isSystemSurface] does not catch it, and it is the app that sits in front of the game more often
+     * than anything else on a Samsung.
+     */
+    private val NOT_THE_GAME = listOf(
+        "com.samsung.android.game.gamehome",
+        "com.samsung.android.game.gametools",
+        "com.samsung.android.game.gos",
+        "com.samsung.android.game.gamebooster",
+        "com.samsung.android.lool",
+        "com.android.launcher",
+        "com.sec.android.app.launcher",
+        "com.google.android.apps.nexuslauncher",
+        "com.miui.home",
+        "com.huawei.android.launcher"
+    )
+
+    /**
+     * True for a package that can never be the game: a launcher, the system UI, or an input method.
+     *
+     * Asked before learning, so a wrong value is never written, and asked at read time, so a value
+     * already written on a phone stops being load-bearing without him hunting a page to correct it.
+     */
+    fun looksLikeNotTheGame(context: Context, packageName: String?, deep: Boolean = true): Boolean {
+        if (packageName.isNullOrBlank()) return true
+        val p = packageName.lowercase()
+        if (NOT_THE_GAME.any { p == it || p.startsWith("$it.") }) return true
+        if (p.endsWith(".launcher") || p.contains(".launcher.")) return true
+        // [deep] asks the package manager as well - an input method, a package with no launcher activity.
+        // False on the frame path, where [gamePackage] is read for every frame and two IPC calls there
+        // would be a per-frame cost for an answer the cheap rules already give for every real game.
+        return deep && isSystemSurface(context, packageName)
+    }
+
+    /**
      * Whether a package is a system surface rather than an app he opened.
      *
      * The side-gesture pad and the system UI sit in front of everything, and an input method is in front
@@ -219,6 +272,16 @@ object AutoRecord {
         // Never learn a system surface as the game: the side-gesture pad and the system UI sit in
         // front of everything and would otherwise be stored as "the game".
         if (isSystemSurface(context, packageName)) return
+        // Nor a launcher. His phone learned Samsung's game launcher this way, and because a learned value
+        // is never replaced, every press in the real game was refused from then on - the one mistake that
+        // makes the whole app look broken. Said in the log, because a refusal he cannot see is a silence.
+        if (looksLikeNotTheGame(context, packageName)) {
+            SafetyLog.write(
+                context,
+                "game package refused: $packageName is a launcher or a system surface, not the game"
+            )
+            return
+        }
         // Learned once, and only when nothing has been learned yet. This used to ask the effective
         // package, which is the profile's default - so a profile that named any build at all meant
         // nothing was ever learned, and the phone's own build never took over.
