@@ -1396,22 +1396,21 @@ class FlowRunner(
         val pending = pendingEffect ?: return
         val waited = nowMs - pending.at
         if (waited < MatchThreshold.EFFECT_SETTLE_MS) return
-        // The two fingerprints this press is measured with, computed once per press from frames already in hand -
-        // the touch frame and this one - and written on the line below. Nothing reads them.
-        val fromPrint = runCatching { com.fishbot.capture.FramePrint.of(beforeTouch ?: screen) }.getOrDefault(0L)
-        val toPrint = runCatching { com.fishbot.capture.FramePrint.of(screen) }.getOrDefault(0L)
         val now = EffectSample.of(screen, pending.x, pending.y, pending.width, pending.height)
         if (now == null) {
+            val (fromPrint, toPrint) = effectPrints(screen)
             RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, waited, fromPrint, toPrint)
             pendingEffect = null
             return
         }
         val delta = pending.before.difference(now)
         if (!delta.isNaN() && delta >= MatchThreshold.EFFECT) {
+            val (fromPrint, toPrint) = effectPrints(screen)
             RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.CHANGED.word, delta, waited, fromPrint, toPrint)
             log("أثر الدوسة اتشاف: ${pending.stepId} (${String.format(java.util.Locale.US, "%.2f", delta)})")
             pendingEffect = null
         } else if (waited >= MatchThreshold.EFFECT_WINDOW_MS) {
+            val (fromPrint, toPrint) = effectPrints(screen)
             RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, "unchanged", delta, waited, fromPrint, toPrint)
             log(
                 "أثر الدوسة مش اتشاف: ${pending.stepId} " +
@@ -1419,6 +1418,26 @@ class FlowRunner(
             )
             pendingEffect = null
         }
+    }
+
+    /**
+     * The two fingerprints an effect line carries, built where the line is written and nowhere else.
+     *
+     * They used to be built at the top of [checkEffect], before the decision. From EFFECT_SETTLE_MS to
+     * EFFECT_WINDOW_MS - 300ms to 2500ms after every press - that ran on every frame the run was handed:
+     * two full-frame reductions of the screen, each a createScaledBitmap down to 9x8 with bilinear
+     * sampling, so the whole 1080x2400 frame read twice per frame, on the thread that feeds the bot its
+     * pictures. Eleven frames inside one window, twenty-two reductions, for two numbers no decision
+     * reads and one ledger line needs once. The first of the two is the touch frame's, which does not
+     * change inside the window: it was the same number, recomputed every frame.
+     *
+     * Same values, same line: the print of the frame the line is written on, and the print of the frame
+     * the touch landed on when there is one.
+     */
+    private fun effectPrints(screen: Bitmap): Pair<Long, Long> {
+        val fromPrint = runCatching { com.fishbot.capture.FramePrint.of(beforeTouch ?: screen) }.getOrDefault(0L)
+        val toPrint = runCatching { com.fishbot.capture.FramePrint.of(screen) }.getOrDefault(0L)
+        return fromPrint to toPrint
     }
 
     /**
