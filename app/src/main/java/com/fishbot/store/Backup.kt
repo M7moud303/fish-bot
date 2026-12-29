@@ -356,14 +356,34 @@ object Backup {
     }
 
     /**
+     * True for an entry of a backup that holds a log or a capture rather than anything he taught.
+     *
+     * [shouldSkip] is the rule that decides what a backup carries, and a restore did not apply it: a
+     * copy written before that rule existed - the ones already in his Downloads, which are the ones he
+     * has to restore - still carries `log.txt` and `safety.log`, and a restore wrote the old install's
+     * lines over the new log. The first thing he then read on the diagnostics page was a fault from
+     * before the reinstall, with nothing saying which install wrote it. The same rule now decides both
+     * halves, so what a backup leaves out is what a restore leaves out.
+     */
+    fun isStaleEntry(entry: String): Boolean {
+        val name = entry.replace('\\', '/')
+        if (!name.startsWith(FILES)) return false
+        val rel = name.removePrefix(FILES)
+        return rel.isNotEmpty() && shouldSkip(rel)
+    }
+
+    /**
      * Where one entry of a backup belongs, or null for an entry that is not ours to write.
      *
      * An entry name is data from a file he picked, and a name with `..` in it is how a restore writes
-     * outside the app: nothing is written unless it resolves inside the folder it is meant for.
+     * outside the app: nothing is written unless it resolves inside the folder it is meant for. An
+     * entry that is a log or a capture is not his work either, and is not written back: see
+     * [isStaleEntry].
      */
     fun targetFor(context: Context, entry: String): File? {
         val name = entry.replace('\\', '/')
         if (name.startsWith("/") || name.contains("../") || name.endsWith("/..")) return null
+        if (isStaleEntry(name)) return null
         if (name.startsWith(FILES)) {
             val rel = name.removePrefix(FILES)
             if (rel.isEmpty()) return null
@@ -394,6 +414,9 @@ object Backup {
             ?: throw IllegalStateException("مقدرتش أحفظ نسخة من اللي على الموبايل، فمش هلمس حاجة")
         var files = 0
         var bytes = 0L
+        // Entries the restore left alone because they are logs or captures. An older backup counts them
+        // among its files, so they are taken off the manifest's number rather than read as missing.
+        var stale = 0
         val input = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("مش قادر أفتح الملف")
         input.buffered().use { raw ->
@@ -410,6 +433,7 @@ object Backup {
                         continue
                     }
                     val target = targetFor(context, entry.name)
+                    if (target == null && isStaleEntry(entry.name)) stale++
                     if (target != null) {
                         // The header's own size, before a byte of it reaches the disk. The cap used to
                         // be checked after the entry was written, so one oversized entry could fill the
@@ -457,7 +481,7 @@ object Backup {
         // nothing, and he would teach them again believing the backup was whole. Said as a refusal rather
         // than a success, and the sentence names the copy of what is on the phone, because that copy is
         // the way back.
-        val missing = manifest.files - files
+        val missing = (manifest.files - files - stale).coerceAtLeast(0)
         val cut = manifest.bytes > 0L && bytes < manifest.bytes
         if (missing > 0 || cut) {
             throw IllegalStateException(

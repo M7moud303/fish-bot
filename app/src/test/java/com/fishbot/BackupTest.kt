@@ -85,4 +85,35 @@ class BackupTest {
             row?.absolutePath
         )
     }
+
+    @Test
+    fun anOlderBackupsLogsAreNotWrittenBack() {
+        // The backups already in his Downloads were written before the log rule existed, so they carry
+        // log.txt and safety.log. A restore wrote them over the new install's log, and the first thing
+        // he read on the diagnostics page was a fault from before the reinstall, with nothing saying
+        // which install wrote it. What a backup leaves out, a restore leaves out.
+        for (stale in listOf(
+            "files/log.txt", "files/log.txt.1", "files/boot.txt", "files/last-crash.txt",
+            "files/launch-crash.txt", "files/safety.log", "files/safety.log.1",
+            "files/app.log", "files/app.log.1", "files/frames/day/0001.webp", "files/runledger/run.txt"
+        )) {
+            assertTrue("$stale is a log or a capture, not his work", Backup.isStaleEntry(stale))
+        }
+        for (his in listOf(
+            "files/window/row1.json", "files/window/row1.webp", "files/images/p1.webp",
+            "files/config.json", "files/accounts/a1/window/row1.json", "files/undo/row1-path-0.json",
+            "files/teach-draft.json", "prefs/fishbot.xml", "manifest.json"
+        )) {
+            assertFalse("$his is his work and comes back", Backup.isStaleEntry(his))
+        }
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertNull("an old backup's log entry lands nowhere", Backup.targetFor(context, "files/log.txt"))
+        assertNull("and neither does its gallery", Backup.targetFor(context, "files/frames/day/0001.webp"))
+        val row = Backup.targetFor(context, "files/window/row1.json")
+        assertEquals(
+            "a row still lands under the app's own files",
+            java.io.File(context.filesDir, "window/row1.json").absolutePath,
+            row?.absolutePath
+        )
+    }
 }
