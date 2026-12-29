@@ -119,6 +119,14 @@ class EventDetailPage(
             }
         }
 
+        // The door to this row's run steps.
+        //
+        // The only other caller of a KIND_PLAY teach is the row page, and the row page opens when he
+        // names a new row or from the bar's «الحدث» for the last row he happened to have open - so an
+        // old row with nothing taught inside the event had no way to learn it at all: a run over it
+        // walks the path and then has nothing to play. The selection he ticks events into makes that
+        // immediate, so the press that teaches a ticked event lives on the page of the event.
+        column.addView(teachPlayBlock())
         // «زرار ممنوع»: the guard's own setting, on the page of the event it protects. It was drawn in
         // the events list under the tapped row, which put a safety switch inside a list of events.
         activity.ticketGuardSection(row)?.let { column.addView(it) }
@@ -206,6 +214,57 @@ class EventDetailPage(
      * clears the flag, the reason and the streak together, so the row can be tried again without a
      * re-teach - which is the whole of what accepting a row means, and what the run path reads.
      */
+    /** The press that teaches how this row plays, on the page he already reaches by tapping it. */
+    private fun teachPlayBlock(): LinearLayout {
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Surface.card(activity)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        box.addView(TextView(activity).apply {
+            text = if (row.play.isEmpty())
+                "خطوات اللعب جوه الحدث مش متعلَّمة — البوت بيوصّل بالمسار وبعد كده مش عنده حاجة يعملها."
+            else
+                "متعلَّم " + Counts.steps(row.play.size) + " جوه الحدث — تقدر تعلّمهم من جديد."
+            setTextColor(0xFFE8D48A.toInt())
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+        })
+        box.addView(TextView(activity).apply {
+            text = if (row.play.isEmpty()) "علّم خطوات جوه الحدث" else "علّم من جديد"
+            setTextColor(0xFFE8D48A.toInt())
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            typeface = Typeface.DEFAULT_BOLD
+            background = Surface.pill(activity)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            setOnClickListener { startPlayTeach() }
+        })
+        return box
+    }
+
+    /**
+     * Starts the teach for this row's run steps.
+     *
+     * The gates first, the same ones a run asks: a teach that starts with the accessibility service off
+     * records nothing, and the refusal belongs at the press rather than a screen later. Then the page
+     * closes, because the steps are taken in the game and the next thing he should see is the game.
+     */
+    private fun startPlayTeach() {
+        if (!activity.startAllowed()) return
+        com.fishbot.record.AutoRecord.startRowRecord(
+            activity, row.id, row.name, com.fishbot.store.EventRows.KIND_PLAY
+        )
+        activity.closePageOverHome(com.fishbot.ui.HomeActivity.EVENT_DETAIL_TAG)
+    }
+
     private fun benchBlock(): LinearLayout {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL

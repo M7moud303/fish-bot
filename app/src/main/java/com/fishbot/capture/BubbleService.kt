@@ -344,6 +344,11 @@ class BubbleService : Service() {
             foregroundListener = listener
             ForegroundApp.addListener(listener)
         }
+        // A bubble created while our own app is in front - the ordinary case, because the session is
+        // started from home - was added VISIBLE and waited for a window report that may not come until
+        // he switches apps. «الزرار العايم بيظهر وانا ف التطبيق» is that frame, and every frame after
+        // it. The rule is the same one applyForeground applies: visible means a run outside the app.
+        applyForeground(ForegroundApp.current)
     }
 
     /**
@@ -355,6 +360,9 @@ class BubbleService : Service() {
     private val foregroundSettle = VisibilitySettle()
 
     private var foregroundListener: ((String) -> Unit)? = null
+
+    /** The second look the visibility settle needs before it can act (see applyForeground). */
+    private val foregroundRecheck = Runnable { applyForeground(ForegroundApp.current) }
     private var screenReceiver: android.content.BroadcastReceiver? = null
 
     /** The accessibility service whose window manager holds the bubble, or null when there is no bubble. */
@@ -378,7 +386,16 @@ class BubbleService : Service() {
         // "ours" is not evidence that he opened the app. Following each report flashed the bubble on and
         // off while he sat on the game doing nothing, and the settle that guards the capture half of this
         // decision never guarded this half.
-        if (!foregroundSettle.shouldAct(want, android.os.SystemClock.elapsedRealtime())) return
+        if (!foregroundSettle.shouldAct(want, android.os.SystemClock.elapsedRealtime())) {
+            // The settle answers "has this been the answer long enough", so it needs to be asked again
+            // to give it. A window report arrives once per change and nothing reports a steady state,
+            // so the first answer - "not yet, ask me in a second" - was the last one ever asked for:
+            // the bubble sat on our own page until he happened to switch apps twice. Ask once more
+            // after the settle window, which is the call that lets it act.
+            handler.removeCallbacks(foregroundRecheck)
+            handler.postDelayed(foregroundRecheck, SETTLE_MS + 100L)
+            return
+        }
         appForeground = ours
         view.visibility = if (want) View.VISIBLE else View.GONE
         // Coming back to our own window releases the screen, going to the game takes it.
@@ -1293,7 +1310,10 @@ internal fun keepScreenOnFlags(flags: Int, want: Boolean): Int = if (want) {
  *
  * Pure and time-injected, so the rule can be tested without a service or a screen.
  */
-internal class VisibilitySettle(private val settleMs: Long = 1_000L) {
+/** How long an answer has to hold before the bubble follows it. One number, read by both sides. */
+internal const val SETTLE_MS = 1_000L
+
+internal class VisibilitySettle(private val settleMs: Long = SETTLE_MS) {
 
     private var last = false
     private var since = 0L
