@@ -4731,7 +4731,9 @@ class HomeActivity : Activity(), PageHost {
         liveShown = open
         liveLabel.visibility = if (open) android.view.View.VISIBLE else android.view.View.GONE
         val rest = parentWidth()
-        val target = if (open) rest + dp(76) else rest
+        // Never wider than the box it sits in: the word now shows at rest as well, and a card that is
+        // permanently wider than the page is a card clipped at both ends on every screen he opens.
+        val target = if (open) minOf(rest + dp(76), rest) else rest
         if (!PageTransition.enabled) {
             // No animator running (the render harness): land on the final shape, and the resting shape
             // is the parent's width rather than a number.
