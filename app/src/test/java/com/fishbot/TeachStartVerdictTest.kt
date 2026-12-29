@@ -40,6 +40,32 @@ class TeachStartVerdictTest {
     }
 
     @Test
+    fun aRefusalWithTheServiceUpIsNotASuccess() {
+        // The recorder refused with the service up - on his phone, a frames teach on Android 8-10.
+        // The old fall-through answered STARTED here, so the page said it was recording.
+        assertEquals(
+            Verdict.REFUSED,
+            TeachStartVerdict.of(
+                wasRunning = false, active = false, awaitingConsent = false,
+                serviceUp = true, startRefused = true
+            )
+        )
+    }
+
+    @Test
+    fun aClosedServiceIsStillTheSettingsScreenEvenWhenTheStartRefused() {
+        // Both are true when the service is gone: the refusal is a symptom, and the sentence that
+        // names the missing service is the one with a screen behind it.
+        assertEquals(
+            Verdict.NO_SERVICE,
+            TeachStartVerdict.of(
+                wasRunning = false, active = false, awaitingConsent = false,
+                serviceUp = false, startRefused = true
+            )
+        )
+    }
+
+    @Test
     fun aSecondPressWhileRecordingIsTheStopWord() {
         assertEquals(
             Verdict.RUNNING,

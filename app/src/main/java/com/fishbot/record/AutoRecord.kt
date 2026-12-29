@@ -56,6 +56,18 @@ object AutoRecord {
     var awaitingConsent = false
         private set
 
+    /**
+     * True when the last start was refused by the recorder itself, with the service up.
+     *
+     * The one path that reaches it on a real phone: a start that needs frames on Android 8, 9 or 10,
+     * where this service cannot take a screenshot - so the recorder refuses and nothing is recorded.
+     * A caller reading only "is it active" answers that as a start that took, and the page then told him
+     * it was recording while it was not.
+     */
+    @Volatile
+    var startRefused = false
+        private set
+
     @Volatile
     private var awaitingChain = false
 
@@ -389,8 +401,12 @@ object AutoRecord {
             return
         }
         awaitingChain = false
+        startRefused = false
         val service = FishAccessibilityService.instance
         if (service == null || !service.startTapCapture(requireFrames = withImages)) {
+            // The caller is told, not left to infer it from "not active": with the service up this is
+            // the frames refusal (Android 8-10), not a closed service.
+            startRefused = true
             SafetyLog.write(context, "recording not started: the service cannot see the screen")
             // A session that never started is not a request in flight. Left armed, the target made
             // autoStartRefusal answer "he asked for it" the next time he opened the game, so the app

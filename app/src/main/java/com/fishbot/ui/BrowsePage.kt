@@ -466,7 +466,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 wasRunning = wasRunning,
                 active = EventRecorder.active,
                 awaitingConsent = AutoRecord.awaitingConsent,
-                serviceUp = FishAccessibilityService.instance != null
+                serviceUp = FishAccessibilityService.instance != null,
+                startRefused = AutoRecord.startRefused
             )
         ) {
             TeachStartVerdict.Verdict.STARTED -> toast(where)
@@ -480,6 +481,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 Say.refuse(context, "التعليم مبدأش — خدمة Accessibility مقفولة. شغّلها وارجع")
                 (context as? Activity)?.askForAccessibility()
             }
+            // The service is up and the recorder still refused: on his phone that is a teach needing
+            // pictures on Android 8, 9 or 10, where the screenshot this service records from does not
+            // exist. The accessibility sentence would send him to fix something that is not wrong, and
+            // "recording" would be a lie about a session that records nothing.
+            TeachStartVerdict.Verdict.REFUSED ->
+                Say.refuse(context, "مش هيتسجل — الصور محتاجة أندرويد ١١ أو أحدث")
         }
     }
 

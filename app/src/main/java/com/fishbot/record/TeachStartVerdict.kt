@@ -25,17 +25,37 @@ object TeachStartVerdict {
         /** The accessibility service is closed: the settings screen is the answer. */
         NO_SERVICE,
 
+        /**
+         * The service is up and the recorder still refused the start - on his phone, a teach that
+         * needs frames on Android 8, 9 or 10, where this service cannot take a screenshot.
+         *
+         * Its own verdict because the accessibility sentence would be false here, and so would
+         * "recording": both send him to fix something that is not the problem.
+         */
+        REFUSED,
+
         /** The start took. */
         STARTED
     }
 
-    fun of(wasRunning: Boolean, active: Boolean, awaitingConsent: Boolean, serviceUp: Boolean): Verdict = when {
+    fun of(
+        wasRunning: Boolean,
+        active: Boolean,
+        awaitingConsent: Boolean,
+        serviceUp: Boolean,
+        startRefused: Boolean = false
+    ): Verdict = when {
         wasRunning -> Verdict.RUNNING
         active -> Verdict.STARTED
         // Checked before the service, because a consent that is on its way looks exactly like a refusal
         // to a reader that only has the two booleans - and the service can be perfectly fine here.
         awaitingConsent -> Verdict.WAITING_FOR_CONSENT
+        // A closed service is the first explanation for an inactive recorder, and it is the only one
+        // with a screen to open.
         !serviceUp -> Verdict.NO_SERVICE
+        // The service is up and the recorder refused anyway. The old fall-through called this STARTED,
+        // so the page said "recording" about a session that recorded nothing.
+        startRefused -> Verdict.REFUSED
         else -> Verdict.STARTED
     }
 }
