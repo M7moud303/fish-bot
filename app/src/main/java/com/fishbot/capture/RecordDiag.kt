@@ -13,11 +13,15 @@ object RecordDiag {
 
     @Volatile var clicks = 0
     /**
-     * Every touch the service received, whether or not a recording was live to use it.
+     * Every touch the service was handed while a session was aimed or live, whether a recorder took it.
      *
      * [touchStarts] counts only the ones a live recorder took, so a session where the recorder came up
      * after he started touching read exactly like a session where the phone never delivered a touch at
      * all - and those two have nothing in common. This is the one that says whether the events arrived.
+     *
+     * It is counted through [onTouch] and not by the service directly, because the count has to be a
+     * session's and not the day's: the page shows it beside the ones a recorder took, and a number that
+     * kept rising while he tapped around the app after the teach read as touches that teach had lost.
      */
     @Volatile var touchesSeen = 0
     @Volatile var touchStarts = 0
@@ -25,6 +29,19 @@ object RecordDiag {
     @Volatile var diffsAccepted = 0
     @Volatile var lastRefusal = ""
     @Volatile var frames = 0
+
+    /**
+     * One touch the service was handed, and whether a session was aimed or live to use it.
+     *
+     * A touch outside a session is his finger on this app, not a touch the teach lost, and it is not
+     * counted: the page reads this number against [touchStarts], and a count that ran all day made
+     * every teach look like it dropped the presses he made afterwards. A session that is aimed but not
+     * yet live still counts - the recorder arms after he has started pressing his way into the game,
+     * which is the case this number exists for.
+     */
+    fun onTouch(aimedOrLive: Boolean) {
+        if (aimedOrLive) touchesSeen++
+    }
 
     fun reset() {
         clicks = 0

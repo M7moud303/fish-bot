@@ -295,8 +295,10 @@ class FishAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
                 // Counted before the recording gate: a touch the service received while nothing was
                 // recording is not a touch the phone failed to deliver, and the summary has to be able to
-                // tell those apart.
-                RecordDiag.touchesSeen++
+                // tell those apart. It is a session's count, though, not the day's: a touch after the
+                // teach has ended is his finger on this app, and counting it made every teach read as if
+                // it had lost the presses he made afterwards.
+                RecordDiag.onTouch(com.fishbot.record.AutoRecord.hasTarget() || EventRecorder.active)
                 if (EventRecorder.active) {
                     RecordDiag.touchStarts++
                     LiveStatus.onTouch("لمسة")

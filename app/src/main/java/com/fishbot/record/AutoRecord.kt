@@ -416,6 +416,11 @@ object AutoRecord {
     }
 
     fun start(context: Context) {
+        // The session's counters start when he asks for the session, not when the recorder arms. The
+        // recorder arms after the consent chain and after the presses that take him into the game, so a
+        // reset at arm threw away the touches this count was added to see - the ones that arrive while a
+        // session is aimed and nothing is recording yet.
+        RecordDiag.reset()
         try {
             startChecked(context)
         } catch (e: Throwable) {
@@ -572,7 +577,6 @@ object AutoRecord {
         } else {
             { checkpointSoon(app) }
         }
-        RecordDiag.reset()
         LiveStatus.onRecordingStarted(withImages = withImages, automatic = startedAutomatically)
         LiveStatus.onGame(gamePackage(context))
         val account = AccountStore.activeLabel(context)
