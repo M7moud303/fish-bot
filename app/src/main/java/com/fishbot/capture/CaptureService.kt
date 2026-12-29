@@ -164,6 +164,14 @@ class CaptureService : Service() {
         internal const val A11Y_GONE_LINE = "خدمة Accessibility اتقفلت — التشغيل وقف"
 
         /**
+         * Said while the system holds the mirror paused.
+         *
+         * Not a failure and nothing to do: the pause lifts by itself and the frames come back with it. It is
+         * said so a quiet screen has a name instead of looking like a capture that stopped working.
+         */
+        internal const val PAUSED_LINE = "الشاشة متوقفة مؤقتًا من النظام — بستنى ترجع"
+
+        /**
          * Which of the two a projection stop is.
          *
          * The public callback carries no reason code, so the keyguard is the only honest witness: a stop that arrives
@@ -196,9 +204,14 @@ class CaptureService : Service() {
             lastFrameAt: Long,
             now: Long,
             silenceMs: Long = DEAD_MAN_SILENCE_MS,
-            liveSinceAt: Long = 0L
+            liveSinceAt: Long = 0L,
+            paused: Boolean = false
         ): Boolean {
             if (!live) return false
+            // A mirror the system holds paused delivers no frames at all, and it resumes by itself. Silence there
+            // is the expected state, not a capture that died - judging it here ended a run five seconds into a
+            // pause that was going to lift on its own, with «مفيش صور من 5 ثواني» as the reason.
+            if (paused) return false
             // Whichever is later is the last moment the capture is known to have been alive: its last frame, or the
             // moment the run went live when it has never been handed one. Reading only the frame made a capture that
             // never delivers a frame - a projection that opened and stayed silent - a session "still starting" for
@@ -1292,17 +1305,52 @@ class CaptureService : Service() {
     }
 
     /**
-     * What the virtual display says when the system stops it.
+     * True while the system holds the mirror paused, which is not the same state as stopped.
      *
-     * This callback was null, so a display the system took away was never reported anywhere: the
+     * A paused VirtualDisplay delivers no frames and comes back by itself - the status bar's own sharing chip,
+     * the screen in its always-on state, a call on top - so the dead-man has to know the difference: it reads
+     * silence, and this is silence the app is waiting out.
+     */
+    @Volatile
+    private var displayPaused = false
+
+    /**
+     * What the virtual display says when the system stops it or holds it paused.
+     *
+     * The stopped callback was null once, so a display the system took away was never reported anywhere: the
      * ImageReader simply stopped delivering frames, and the run sat on its last frame until every
      * step timeout had spent its retries - and a working event was marked محل نظر and, after three
      * of those, benched. The projection's own onStop was handled and this was not, and they are
      * different failures: the projection can be alive with a display the system stopped (a rotation
      * rebuild that lost its surface, Android 14's session checks), and the run is dead either way.
+     *
+     * Paused is the third state and it is not a failure: see [displayPaused].
      */
     private fun displayCallback(): VirtualDisplay.Callback = object : VirtualDisplay.Callback() {
+        /**
+         * The system paused the mirror. Nothing is wrong with the capture: no frames arrive while it is paused,
+         * and it resumes on its own.
+         *
+         * This callback had no handler at all, so a pause was indistinguishable from a capture that died - the
+         * dead-man fired five seconds in and the run ended with «مفيش صور من 5 ثواني», which names the symptom
+         * and hides the cause. The run now waits the pause out and carries on when the frames come back.
+         *
+         * Not called on a phone older than Android 10, where the callback does not exist and nothing pauses a
+         * mirror this way; overriding it is safe there because nothing calls it.
+         */
+        override fun onPaused() {
+            displayPaused = true
+            log("virtual display paused by the system")
+            LiveStatus.onRefusal(PAUSED_LINE)
+        }
+
+        override fun onResumed() {
+            displayPaused = false
+            log("virtual display resumed")
+        }
+
         override fun onStopped() {
+            displayPaused = false
             log("virtual display stopped by the system")
             noteError("الشاشة وقفت — شغّل التسجيل تاني")
             val live = flowRunner != null || modeRunner != null
@@ -1414,7 +1462,7 @@ class CaptureService : Service() {
                 liveRunner = current
                 liveSinceAt = now
             }
-            if (framesAreStale(live, lastFrameAt, now, liveSinceAt = liveSinceAt)) {
+            if (framesAreStale(live, lastFrameAt, now, liveSinceAt = liveSinceAt, paused = displayPaused)) {
                 log("dead-man: no frame for ${(now - maxOf(lastFrameAt, liveSinceAt)) / 1000}s")
                 abortRun(DEAD_MAN_LINE)
                 return

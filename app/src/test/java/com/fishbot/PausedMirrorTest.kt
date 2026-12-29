@@ -1,0 +1,64 @@
+package com.fishbot
+
+import com.fishbot.capture.CaptureService
+import com.fishbot.capture.CaptureService.Companion.DEAD_MAN_SILENCE_MS
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A mirror the system paused is not a capture that died.
+ *
+ * The system pauses the projection on its own - the share bar, the screen going into AOD, a call on top -
+ * and delivers no frames at all until the pause lifts, then resumes by itself. The dead-man read that
+ * silence as a dead capture and ended the run five seconds in, with «مفيش صور من 5 ثواني» as the reason: the
+ * symptom, not the cause, and the frames that came back a moment later had no run left to serve.
+ *
+ * The rule is pure, so it is checked here without a phone. DeadManTest is the same rule for the states it
+ * already covered, and it is Robolectric, which does not run in this environment.
+ */
+class PausedMirrorTest {
+
+    @Test
+    fun aPausedMirrorIsNeverStaleHoweverLongItIsSilent() {
+        assertFalse(
+            "a pause the system owns is not a dead capture",
+            CaptureService.framesAreStale(
+                live = true,
+                lastFrameAt = 1_000L,
+                now = 1_000L + DEAD_MAN_SILENCE_MS * 10,
+                paused = true
+            )
+        )
+    }
+
+    @Test
+    fun theSameSilenceUnpausedIsStillTheFailureItWas() {
+        // The default is what every other caller and the old test read, so the pause cannot have loosened it.
+        assertTrue(
+            CaptureService.framesAreStale(
+                live = true,
+                lastFrameAt = 1_000L,
+                now = 1_000L + DEAD_MAN_SILENCE_MS + 1
+            )
+        )
+        assertTrue(
+            CaptureService.framesAreStale(
+                live = true,
+                lastFrameAt = 1_000L,
+                now = 1_000L + DEAD_MAN_SILENCE_MS + 1,
+                paused = false
+            )
+        )
+    }
+
+    @Test
+    fun aPauseWithNoRunLiveIsStillNothingToJudge() {
+        assertFalse(
+            CaptureService.framesAreStale(live = false, lastFrameAt = 1_000L, now = 99_000L, paused = true)
+        )
+        assertFalse(
+            CaptureService.framesAreStale(live = false, lastFrameAt = 1_000L, now = 99_000L, paused = false)
+        )
+    }
+}
