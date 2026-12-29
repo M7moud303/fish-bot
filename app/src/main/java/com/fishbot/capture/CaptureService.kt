@@ -2274,6 +2274,14 @@ class CaptureService : Service() {
             // comment above the read promised exactly that. Writing "" twice is writing it once.
             BotConfigLoader.setRunEvent(this, "")
             markRunEnd(runner.status.ifBlank { "خلص" })
+            // And the record is closed here, with the sentence the runner had in hand. This was the one
+            // door that ended a run without closing it: abortRun, endMode and onDestroy all close, and
+            // this one left it open for onDestroy to close with «الالتقاط وقف» - so a run that stopped
+            // itself reached him as «آخر تشغيل: وقف — الالتقاط وقف», which says what the service did and
+            // not why the run ended. The prefix comes off because the runner builds «وقفت: <reason>» and
+            // the line already says «وقف — ». Closing twice is safe: LastRun.end answers with the record
+            // it already closed when it is no longer open.
+            closeRunRecord(runner.status.removePrefix("وقفت: ").ifBlank { "خلص" })
             stopSelf()
         }, frameAt, sample)
         flowStatus = runner.status
