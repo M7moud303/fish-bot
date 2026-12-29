@@ -84,13 +84,13 @@ enum class StopWhy(
     STEP_REPEATED("الخطوة اتكررت أكتر من اللازم", "افتح الحدث وشوف الخطوة دي", true),
     SCREEN_STILL("الشاشة مش بتتغير بعد الدوس", "افتح الحدث وشوف الخطوة دي", true),
     WRONG_SELECTION("الحدث مش اتحدد", "اختار الحدث بإيدك وشغّله", true),
-    // The hint names the page and the button by the words they carry on the screen: «صفحة الحسابات» is a page
-    // that does not exist under that name, and «أكّد» is on no control anywhere. The accounts live behind the
-    // home row «اللي البوت شايفه على الشاشة», on the page titled «الحسابات», and the one control there is
-    // «علّم الحساب من الشاشة». If either is renamed later, a search for it lands on this line too.
+    // The hint names the row and the button by the words they carry on the screen, and it is one page now:
+    // the home row is «اللي البوت شايفه على الشاشة», and the identity teach button sits on that page itself
+    // (BrowsePage's tree level) - the accounts level it used to name has had no door since c4c0986f. If
+    // either is renamed later, a search for it lands on this line too.
     ACCOUNT_UNCONFIRMED(
         "الحساب مش متأكد",
-        "افتح «اللي البوت شايفه على الشاشة» ← «الحسابات» ← «علّم الحساب من الشاشة»",
+        "افتح «اللي البوت شايفه على الشاشة» ← «علّم الحساب من الشاشة»",
         false
     ),
     // The sentence became reachable tonight: FlowRunner.serviceGone() ends a run whose service went
