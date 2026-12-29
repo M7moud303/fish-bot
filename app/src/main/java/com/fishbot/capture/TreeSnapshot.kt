@@ -52,6 +52,9 @@ object TreeSnapshot {
      */
     data class Verdict(val text: Int, val clickable: Int, val at: Long)
 
+    /** How long a measured verdict is trusted before one walk re-learns it. */
+    const val VERDICT_MAX_AGE_MS = 5 * 60_000L
+
     @Volatile
     var verdicts: Map<String, Verdict> = emptyMap()
         private set
@@ -185,6 +188,20 @@ object TreeSnapshot {
      */
     fun offersNothing(pkg: String): Boolean =
         verdicts[pkg]?.let { it.text == 0 && it.clickable == 0 } ?: false
+
+    /**
+     * The verdict on this package, but only while it is still worth trusting.
+     *
+     * A verdict was kept for ever: a package measured empty while the app sat idle stayed "empty" through
+     * a reinstall or a game update, and the slow cadence it bought was never re-measured. [maxAgeMs] is
+     * the app's own five-minute bound - the same age the names offered at teach time accept - past which
+     * the answer is unknown again and one walk re-learns it.
+     */
+    fun offersNothing(pkg: String, now: Long, maxAgeMs: Long = VERDICT_MAX_AGE_MS): Boolean {
+        val verdict = verdicts[pkg] ?: return false
+        if (verdict.at > 0L && now - verdict.at > maxAgeMs) return false
+        return verdict.text == 0 && verdict.clickable == 0
+    }
 
     fun clear() {
         packageName = ""

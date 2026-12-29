@@ -54,6 +54,19 @@ private const val TREE_IDLE_MS = 20_000L
  */
 private const val TREE_EMPTY_MS = 60_000L
 
+/**
+ * Which cadence applies to one walk, from the three facts the caller already has.
+ *
+ * Pure and internal so the order can be asserted without a service, a phone or an event: the order is
+ * the whole fix - a state change outranks the empty verdict, which outranks the run, which outranks idle.
+ */
+internal fun treeGapMs(stateChanged: Boolean, offersNothing: Boolean, needed: Boolean): Long = when {
+    stateChanged -> TREE_NEEDED_MS
+    offersNothing -> TREE_EMPTY_MS
+    needed -> TREE_NEEDED_MS
+    else -> TREE_IDLE_MS
+}
+
 class FishAccessibilityService : AccessibilityService() {
 
     /** One background thread for every frame this service decodes, diffed in order. */
@@ -133,7 +146,7 @@ class FishAccessibilityService : AccessibilityService() {
      * Keeps one bounded picture of the tree for the diagnostic page. Reading only: it never taps,
      * never records and never holds a bitmap.
      */
-    private fun snapshotTree(pkg: String?) {
+    private fun snapshotTree(pkg: String?, stateChanged: Boolean = false) {
         if (pkg == null || pkg == this.packageName) return
         // Only the game's own page is read. The walk feeds the names offered while teaching and the
         // popup gate's per-press read, and both are about that screen - and the teaching page opens
@@ -152,11 +165,17 @@ class FishAccessibilityService : AccessibilityService() {
         // its list is empty, every reader of it gets nothing, and on this game that is the normal case.
         // The verdict is learned by the walk itself, so a game that starts offering nodes is back on the
         // fast cadence on the first walk that finds one.
-        val gap = when {
-            TreeSnapshot.offersNothing(pkg) -> TREE_EMPTY_MS
-            someoneNeedsTheTree() -> TREE_NEEDED_MS
-            else -> TREE_IDLE_MS
-        }
+        // A window state change is the one moment a new tree can appear - the game's web shop, a rate
+        // dialog, an Android dialog owned by the game - and the empty verdict was checked before this,
+        // so during every run the new window waited out a whole minute on the old empty tree. The popup
+        // gate reads that tree per press and refuses anything over two seconds old, so it answered
+        // "unknown" and a press that opened a sheet asking for money was written as landed. The order
+        // is the fix: a state change first, then the empty verdict, then the run, then idle.
+        val gap = treeGapMs(
+            stateChanged = stateChanged,
+            offersNothing = TreeSnapshot.offersNothing(pkg, now),
+            needed = someoneNeedsTheTree()
+        )
         if (now - lastTreeAt < gap) return
         lastTreeAt = now
         walkTree(pkg)
@@ -246,7 +265,9 @@ class FishAccessibilityService : AccessibilityService() {
                     // naming the old one.
                     gamePackageRead = ""
                 }
-                snapshotTree(pkg)
+                // A window state change: a new tree can be here, so the empty verdict does not hold it
+                // back for a minute.
+                snapshotTree(pkg, stateChanged = true)
             }
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
                 // The page he reads is filled while the game is in front, so it is refreshed here
