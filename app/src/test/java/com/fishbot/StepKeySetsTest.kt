@@ -29,13 +29,15 @@ class StepKeySetsTest {
     /**
      * Keys the mode reader asks for that a recording cannot know.
      *
-     * `effect`, `ref`, `repeatChosen`, `threshold`, `timeoutOverrideMs` and `waitMs` are set on the
-     * step after it is taught, or carried from the step that pressed the same control; `loopStart`,
-     * `loopTimes`, `loopEnd` and the `times` inside the loop object come from the step page's own
-     * writer, not from the teach.
+     * `effect`, `effectDefault`, `ref`, `repeatChosen`, `threshold`, `timeoutOverrideMs` and `waitMs`
+     * are set on the step after it is taught, or carried from the step that pressed the same control;
+     * `loopStart`, `loopTimes`, `loopEnd` and the `times` inside the loop object come from the step
+     * page's own writer, not from the teach. The mode teach writes no effect at all, so a mode's press
+     * is an observation - which is the same reading a row taught before the app started filling the
+     * default in gets, and it is deliberate: nothing declared it.
      */
     private val MODE_READ_ELSEWHERE = setOf(
-        "effect", "ref", "repeatChosen", "threshold", "timeoutOverrideMs", "waitMs",
+        "effect", "effectDefault", "ref", "repeatChosen", "threshold", "timeoutOverrideMs", "waitMs",
         "loopStart", "loopTimes", "loopEnd", "times"
     )
 
@@ -63,17 +65,35 @@ class StepKeySetsTest {
         assertSameKeys("row step", written, read, ROW_WRITTEN_ELSEWHERE, ROW_READ_ELSEWHERE)
     }
 
+    /**
+     * The step's record: the learning a threshold is argued from.
+     *
+     * It is written by recordJson and read by recordOf, and a key that goes missing on one side is not a
+     * cosmetic loss - the scores are what AdaptiveThreshold measures a bar from, and the attempts and
+     * fails are what the ten-failure diagnosis counts. A record that reads back as empty is a step that
+     * starts learning from nothing on every run.
+     */
+    @Test
+    fun theRecordWriterAndTheRecordReaderNameTheSameKeys() {
+        val text = source("src/main/java/com/fishbot/store/EventRows.kt")
+        val written = written(body(text, "private fun recordJson("))
+        val read = read(body(text, "private fun recordOf("))
+        // The key the record lives under on the step is written and read by the caller, not by these two.
+        assertSameKeys("step record", written, read, emptySet(), setOf("record"), minKeys = 5)
+    }
+
     private fun assertSameKeys(
         what: String,
         written: Set<String>,
         read: Set<String>,
         writtenElsewhere: Set<String>,
-        readElsewhere: Set<String>
+        readElsewhere: Set<String>,
+        minKeys: Int = 10
     ) {
         assertTrue("the $what writer was not found - the source moved, and this test has to move with it",
-            written.size >= 10)
+            written.size >= minKeys)
         assertTrue("the $what reader was not found - the source moved, and this test has to move with it",
-            read.size >= 10)
+            read.size >= minKeys)
         val neverRead = (written - read - writtenElsewhere).sorted()
         assertTrue(
             "the $what writer writes keys nothing reads: $neverRead - either read them back or name " +
