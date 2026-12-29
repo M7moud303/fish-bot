@@ -45,16 +45,37 @@ class FishApp : Application() {
         }
     }
 
+    /**
+     * Whether this is the app's own process, and not the launcher's diagnostic one.
+     *
+     * The launcher runs in `:diag`, so a dying app still has somewhere to say what happened - which means this
+     * Application exists twice, and the boot line below is read by that process to answer one question: did the
+     * app itself get as far as starting? A diagnostic process that wrote the line too answered it with its own
+     * start, every time: «اتقفل قبل ما يسجّل إنه بدأ» could never be said, and the line that was said carried the
+     * diagnostic process's clock instead of the app's.
+     *
+     * getProcessName is API 28; below it the platform's own file answers the same question.
+     */
+    private fun isTheAppProcess(): Boolean = try {
+        if (android.os.Build.VERSION.SDK_INT >= 28) getProcessName() == packageName
+        else java.io.File("/proc/self/cmdline").readText().trim('\u0000').trim() == packageName
+    } catch (e: Throwable) {
+        true
+    }
+
     override fun onCreate() {
         super.onCreate()
-        // Before anything else, and flushed straight to disk: a line that says this process got as
-        // far as starting. If the app dies without a Java crash, this file is new and the crash file
-        // is not - and that is the only way to tell a native death from one our handler can see.
+        // Before anything else, and flushed straight to disk: a line that says the app got as far as
+        // starting. If it dies without a Java crash, this file is new and the crash file is not - and
+        // that is the only way to tell a native death from one our handler can see. Only the app's own
+        // process writes it: see isTheAppProcess.
         runCatching {
-            val line = System.currentTimeMillis().toString() + " " + versionName()
-            val one = java.io.File(filesDir, "boot.txt")
-            one.writeText(line)
-            getExternalFilesDir(null)?.let { java.io.File(it, "boot.txt").writeText(line) }
+            if (isTheAppProcess()) {
+                val line = System.currentTimeMillis().toString() + " " + versionName()
+                val one = java.io.File(filesDir, "boot.txt")
+                one.writeText(line)
+                getExternalFilesDir(null)?.let { java.io.File(it, "boot.txt").writeText(line) }
+            }
         }
         // The shipped config merged into his, before anything reads a setting: his own choices stay,
         // and every number this build corrected reaches a phone that had been edited once. Nothing to
