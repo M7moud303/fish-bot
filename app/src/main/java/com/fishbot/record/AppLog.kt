@@ -35,6 +35,9 @@ object AppLog {
     private const val MAX_BYTES = 256 * 1024L
     private const val PREFS = "app_log"
 
+    /** Where the last export stopped, as a line count. */
+    private const val KEY_EXPORTED = "exported_lines"
+
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
     private val lock = Any()
 
@@ -125,9 +128,40 @@ object AppLog {
      *
      * [lines] is how many of the newest lines the body carries. The head always says the total.
      */
-    fun report(context: Context, lines: Int = 400): String {
+    /** How many lines the last export took, so the next one starts where it stopped. */
+    fun exportedLines(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_EXPORTED, 0)
+
+    private fun markExported(context: Context, lines: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_EXPORTED, lines.coerceAtLeast(0)).apply()
+    }
+
+    /**
+     * The lines written since the last export, and nothing before them.
+     *
+     * He asked for this in his own words - «كل مره اسنخ السجل السجل يتمسح» - because one file per session
+     * is what makes the file he sends describe the run he is reporting. A watermark rather than a wipe:
+     * the buffer stays append-only, so a crash a second later still has its lines, and the next export
+     * simply starts after this one.
+     */
+    fun since(context: Context): String {
+        val file = File(context.filesDir, FILE)
+        if (!file.isFile) return ""
+        val all = runCatching { file.readLines() }.getOrDefault(emptyList())
+        val from = exportedLines(context).coerceIn(0, all.size)
+        return all.drop(from).joinToString("\n")
+    }
+
+    /** How many lines the next export will carry, for the sentence on the page. */
+    fun pendingLines(context: Context): Int {
         val all = total(context)
-        val body = text(context, lines)
+        return (all - exportedLines(context)).coerceAtLeast(0)
+    }
+
+    fun report(context: Context, lines: Int = 400): String {
+        val all = pendingLines(context)
+        val body = since(context).lines().takeLast(lines).joinToString("\n")
         val shown = if (body.isBlank()) 0 else body.lines().size
         val head = StringBuilder()
         val build = runCatching { com.fishbot.record.RunLedger.buildTag(context) }.getOrDefault("")
@@ -156,6 +190,35 @@ object AppLog {
     fun emptyReason(context: Context): String =
         if (Lens.values().any { enabled(context, it) }) "مفيش سطور لسه"
         else "التلات عدسات مقفولة — مفيش سطر بيتكتب"
+
+    /**
+     * The whole session as one file he can send, and the log rolls over after it.
+     *
+     * The file is written first and only a file that exists with bytes in it is shared; the watermark
+     * moves after that, so a failed write leaves the log exactly as it was and the next attempt carries
+     * the same lines. Named with the build, the day and the time so two of them are told apart when he
+     * sends one.
+     */
+    fun exportFile(context: Context): File? {
+        val body = since(context)
+        if (body.isBlank()) return null
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val build = runCatching { com.fishbot.record.RunLedger.buildTag(context) }.getOrDefault("")
+            .ifBlank { "?" }
+        val dir = File(context.filesDir, "runledger").apply { mkdirs() }
+        val file = File(dir, "fishbot-log-$build-$stamp.txt")
+        val text = report(context, Int.MAX_VALUE)
+        return try {
+            file.writeText(text)
+            if (!file.isFile || file.length() == 0L) null
+            else {
+                markExported(context, total(context))
+                file
+            }
+        } catch (t: Throwable) {
+            null
+        }
+    }
 
     fun clear(context: Context) {
         runCatching { File(context.filesDir, FILE).delete() }

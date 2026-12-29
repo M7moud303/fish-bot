@@ -3236,10 +3236,37 @@ class HomeActivity : Activity(), PageHost {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(300)
             ).apply { topMargin = dp(8) }
         })
+        // The whole session as a file, which is what he asked for: pasting 1800 lines into a chat in ten
+        // chunks is a cost he has been paying for our bugs. The file holds only what came after the last
+        // one, so the file he sends describes the run he is reporting.
+        content.addView(
+            com.fishbot.ui.Rows.action(
+                this,
+                "احفظ السجل ملف",
+                if (com.fishbot.record.AppLog.pendingLines(this) > 0) {
+                    "اللي بعده هيبقى فيه ${com.fishbot.record.AppLog.pendingLines(this)} سطر — من آخر مرة حفظت"
+                } else {
+                    "مفيش جديد من آخر مرة حفظت"
+                },
+                0
+            ) {
+                val file = runCatching { com.fishbot.record.AppLog.exportFile(this) }.getOrNull()
+                if (file == null) {
+                    Say.refuse(this, "مفيش سطور جديدة من آخر مرة حفظت")
+                } else if (!com.fishbot.record.LedgerShare.shareFile(this, file)) {
+                    // The file is on the phone either way, and the path is said rather than a share sheet
+                    // that did not open.
+                    Say.show(this, "الملف اتحفظ: ${file.name} — مش لاقي برنامج يبعته")
+                } else {
+                    Say.show(this, "الملف جاهز — ابعته زي أي ملف")
+                }
+            }
+        )
         GlassDialog.custom(
             this,
             "سجل التطبيق",
-            "سطر لكل حدث: الوقت، العدسة، والكلام. «نسخ» بيحطه في الحافظة، و«مشاركة» بيبعته زي ما هو.",
+            "سطر لكل حدث: الوقت، العدسة، والكلام. «نسخ» بيحطه في الحافظة، و«مشاركة» بيبعته زي ما هو. " +
+                "«احفظ السجل ملف» بيحفظ الجديد بس، والسجل بيبدأ من جديد بعده.",
             content,
             positiveLabel = "نسخ",
             neutralLabel = "مشاركة",
