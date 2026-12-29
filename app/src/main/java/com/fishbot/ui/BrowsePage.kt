@@ -449,19 +449,38 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      */
     private val stopWord: String get() = context.getString(R.string.bubble_stop)
 
+    /**
+     * One teach press, and the four ways it can end, read from the facts rather than inferred.
+     *
+     * A start with no capture running arms the consent request and bounces home with
+     * EXTRA_START_CAPTURE, so the recorder is still inactive when this returns - and the old code read
+     * that as a closed accessibility service, said so, and opened the settings screen over a consent
+     * dialog that was on its way. It happens on every second teach: a teach ends by stopping the capture,
+     * and capture stays off until the badge starts it.
+     */
     private fun teach(where: String, start: () -> Unit) {
         val wasRunning = EventRecorder.active
         start()
-        if (wasRunning) {
-            Say.refuse(context, "فيه تعليم شغال بالفعل — «$stopWord» من الفقاعة الأول")
-            return
+        when (
+            TeachStartVerdict.of(
+                wasRunning = wasRunning,
+                active = EventRecorder.active,
+                awaitingConsent = AutoRecord.awaitingConsent,
+                serviceUp = FishAccessibilityService.instance != null
+            )
+        ) {
+            TeachStartVerdict.Verdict.STARTED -> toast(where)
+            TeachStartVerdict.Verdict.RUNNING ->
+                Say.refuse(context, "فيه تعليم شغال بالفعل — «$stopWord» من الفقاعة الأول")
+            // The bounce already carries the request, and the gate it meets has its own sentence. Opening
+            // anything here is what put the settings screen over the consent dialog.
+            TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
+                Say.show(context, "وافق على إذن الالتقاط والتسجيل يبدأ")
+            TeachStartVerdict.Verdict.NO_SERVICE -> {
+                Say.refuse(context, "التعليم مبدأش — خدمة Accessibility مقفولة. شغّلها وارجع")
+                (context as? Activity)?.askForAccessibility()
+            }
         }
-        if (EventRecorder.active) {
-            toast(where)
-            return
-        }
-        Say.refuse(context, "التعليم مبدأش — خدمة Accessibility مقفولة. شغّلها وارجع")
-        (context as? Activity)?.askForAccessibility()
     }
 
     private fun toast(text: String) {

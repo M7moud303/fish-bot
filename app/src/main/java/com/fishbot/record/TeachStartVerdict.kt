@@ -1,0 +1,41 @@
+package com.fishbot.record
+
+/**
+ * Why a press on a teach button did or did not start a session, from the four facts that decide it.
+ *
+ * The page used to infer this from one boolean: it called the start, then read
+ * `EventRecorder.active`, and a false answer meant "the accessibility service is closed". That is one of
+ * three reasons. A start with no capture running says its consent instruction, arms the request, bounces
+ * home with EXTRA_START_CAPTURE and returns with the recorder still inactive - so the page told him the
+ * service was off and opened the accessibility settings screen over a consent dialog that was on its way,
+ * and neither half was true. It is reachable on every second teach, because each teach ends by stopping
+ * the capture and capture stays off until the badge starts it.
+ *
+ * Pure, so the four cases are pinned without a page, a service or a dialog.
+ */
+object TeachStartVerdict {
+
+    enum class Verdict {
+        /** A session is already recording: nothing to start, and the stop word is the way out. */
+        RUNNING,
+
+        /** The consent request is in flight: the bounce carries it, and nothing else may open. */
+        WAITING_FOR_CONSENT,
+
+        /** The accessibility service is closed: the settings screen is the answer. */
+        NO_SERVICE,
+
+        /** The start took. */
+        STARTED
+    }
+
+    fun of(wasRunning: Boolean, active: Boolean, awaitingConsent: Boolean, serviceUp: Boolean): Verdict = when {
+        wasRunning -> Verdict.RUNNING
+        active -> Verdict.STARTED
+        // Checked before the service, because a consent that is on its way looks exactly like a refusal
+        // to a reader that only has the two booleans - and the service can be perfectly fine here.
+        awaitingConsent -> Verdict.WAITING_FOR_CONSENT
+        !serviceUp -> Verdict.NO_SERVICE
+        else -> Verdict.STARTED
+    }
+}
