@@ -44,6 +44,17 @@ object HoldPolicy {
     fun holdMs(status: String): Long =
         if (status == FlowState.DONE) AFTER_DONE_MS else AFTER_OTHER_MS
 
+    /**
+     * The hold for an event, from the row's own record rather than the day's word.
+     *
+     * [finishedAt] is when the event last finished cleanly and does not roll at midnight; [lastRunAt]
+     * is when the app last handed it to a run. A finish at or after that stamp is the run he is being
+     * held away from, and anything else - a failure, a stop, a run that never started - is not held
+     * at all, which is the same answer the day-word version gave inside one day.
+     */
+    fun holdFor(finishedAt: Long, lastRunAt: Long): Long =
+        if (finishedAt > 0 && finishedAt >= lastRunAt) AFTER_DONE_MS else AFTER_OTHER_MS
+
     /** The same number in whole minutes, for the line he reads. */
     fun minutes(ms: Long): Long = ms / 60_000L
 }

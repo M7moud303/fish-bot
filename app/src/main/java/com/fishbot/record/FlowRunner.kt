@@ -2040,7 +2040,9 @@ class FlowRunner(
             // zero and got the full half hour. That is backwards: a blameless stop is the one the app most
             // wants retried at once. HoldPolicy was written for exactly this question and had no caller; this
             // is its one-line wire.
-            holdFor = { member -> HoldPolicy.holdMs(state.status(member.id)) },
+            // The row's own finish, not the day's word: the word rolls at midnight and the hold was
+            // read off it, so a run that crossed midnight walked back into what it had just finished.
+            holdFor = { member -> HoldPolicy.holdFor(state.finishedAt(member.id), member.lastRunAt) },
             // The events he ticked in the list. Null when he ticked none, which is every event.
             allow = com.fishbot.store.RunPick.filter(context)
         )
@@ -2432,6 +2434,7 @@ class FlowRunner(
             // clean. It is not a failure either - nothing was wrong with the row - so no streak is
             // touched and no review reason is written.
             state.mark(event.id, FlowState.DONE)
+            state.markFinished(event.id)
             // Played, and counted as one: the event got through the run, which is the only thing this
             // number claims. It is the app's own record of what it did - not the game's counter, which
             // renews and gives more than one - and the day it lands in is the day of the run, because
@@ -2454,6 +2457,7 @@ class FlowRunner(
             status = "خلص — عدّى " + com.fishbot.ui.Steps.of(skippedSteps)
         } else {
             state.mark(event.id, FlowState.DONE)
+            state.markFinished(event.id)
             // A run that worked is a run too: without this the row keeps the numbers of the last bad
             // evening under a green card, and "how long does this take now" has no answer.
             EventStore.noteSuccess(context, event.id, lastRun(event, "", finished = true))

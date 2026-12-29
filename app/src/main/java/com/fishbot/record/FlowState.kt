@@ -42,6 +42,22 @@ class FlowState(context: Context) {
     fun isDoneToday(eventId: String): Boolean = status(eventId) == DONE
 
     /**
+     * When this event last finished cleanly, wall clock, 0 when it never has - and it does not roll
+     * at midnight.
+     *
+     * The hold that keeps a run from walking straight back into the event it just finished was read
+     * off the day's word, and the day's word rolls at local midnight: a row finished at 23:50 read
+     * PENDING at 00:00, HoldPolicy answered zero, and a run that crossed midnight played it again on
+     * the same screen and spent an attempt doing it. He plays at night, so that was his ordinary
+     * hour. Same shape as [markInProgress]'s pointer: the fact belongs to the run, not to the day.
+     */
+    fun finishedAt(eventId: String): Long = prefs.getLong("$FINISHED_PREFIX$eventId", 0L)
+
+    fun markFinished(eventId: String, at: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong("$FINISHED_PREFIX$eventId", at).apply()
+    }
+
+    /**
      * The event was started and has not finished: the step it is on, from zero.
      *
      * Without this the day held one word per event - pending, done, skipped - and the step index lived only
@@ -135,6 +151,8 @@ class FlowState(context: Context) {
     }
 
     companion object {
+        /** Dayless on purpose: see [finishedAt]. */
+        private const val FINISHED_PREFIX = "finished/"
         /** The prefix the stage pointer lives under, beside the day rather than inside it. */
         private const val PROGRESS_PREFIX = "progress."
 
