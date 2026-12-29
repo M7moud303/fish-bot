@@ -1384,7 +1384,7 @@ class FlowRunner(
         // so the reading covered only the last press of a cluster and the three-press sentence was built
         // from whichever presses happened to be last. Unchecked is the honest word for it: the press was
         // cut short by the next one, not by the screen, and nothing was judged.
-        settlePending()
+        settlePendingEffect()
         // A declaration the app filled in at teach time is not a promise about the game, so it is not
         // read as one: its press is reported as an observation, and a control that legitimately does not
         // repaint never reads as a row that has stopped working.
@@ -1407,12 +1407,6 @@ class FlowRunner(
      * drop the earlier press without a line, which loses the measurement and lets the three-press
      * sentence read presses that are not the last three.
      */
-    private fun settlePending() {
-        val pending = pendingEffect ?: return
-        pendingEffect = null
-        RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE_WORD, -1.0, 0L)
-    }
-
     /**
      * Looks at the region of a pending press on each frame, until it has changed or its window ran out.
      *
@@ -1642,6 +1636,11 @@ class FlowRunner(
     /** The stop itself: the gate closes, the status says why, and the caller's stop runs. */
     private fun stopNow(reason: String) {
         if (aborted) return
+        // The press the run was still watching is settled here too, beside the three other doors that
+        // end a run: a dead tap stops with SCREEN_STILL, and without this the very press that caused
+        // the stop left no effect line - so the ledger held one fewer watched press than the run made
+        // and the three-press sentence counted the wrong three.
+        settlePendingEffect()
         // Nothing is being waited for once the run is over.
         stepWait.end()
         aborted = true
