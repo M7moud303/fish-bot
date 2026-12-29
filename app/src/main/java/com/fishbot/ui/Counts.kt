@@ -26,6 +26,14 @@ object Counts {
     fun seconds(n: Int): String = of(n, "ثانية واحدة", "ثانيتين", "ثواني", "ثانية")
 
     /**
+     * Minutes, which [com.fishbot.record.PlayBudget] is the only counter of.
+     *
+     * The day's play time was measured and had no line of its own to be said in, so the first place
+     * that shows it would have written the Arabic rule a fourth time.
+     */
+    fun minutes(n: Int): String = of(n, "دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة")
+
+    /**
      * Pictures, which had their own file for one release. The rule was written twice - once here for
      * steps, once in Pictures.kt for pictures - and two homes for one rule is how they drift: the next
      * count gets written against whichever file its author found first. Pictures.of is this call now,

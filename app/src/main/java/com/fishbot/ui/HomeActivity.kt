@@ -3038,6 +3038,28 @@ class HomeActivity : Activity(), PageHost {
         topMarginDp = com.fishbot.ui.Rows.GAP_DP
     ) { openTreePage() }
 
+    /**
+     * Today's play, as [PlayBudget] has counted it, in one line - or null when nothing was played.
+     *
+     * The budget has measured this since it was written: minutes and events, per account, per day, a
+     * fortnight kept. Its own header says the number is "measured and shown", and its only reader was
+     * the report he has to build and share before he can read it - so the day he just had was missing
+     * from the one card that offers that report. Read where the page is built, so a refresh re-reads.
+     *
+     * Nothing is invented for a day with nothing in it: null keeps the card's own words rather than a
+     * «0 دقيقة» that reads like a measurement. A run under a minute is counted in events and not in
+     * minutes - the minute count is whole minutes - so that day is under one, not a zero.
+     */
+    private fun playedTodayLine(): String? {
+        val minutes = runCatching { PlayBudget.minutesToday(this) }.getOrDefault(0)
+        val events = runCatching { PlayBudget.eventsToday(this) }.getOrDefault(0)
+        if (minutes <= 0 && events <= 0) return null
+        val parts = ArrayList<String>()
+        parts.add(if (minutes > 0) Counts.minutes(minutes) else "أقل من دقيقة")
+        if (events > 0) parts.add(Counts.events(events))
+        return "النهاردة: " + parts.joinToString(" · ")
+    }
+
     private fun advancedCard(): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3092,7 +3114,7 @@ class HomeActivity : Activity(), PageHost {
             val where = runCatching { NavTrace.export(this) }.getOrElse { "مقدرتش أكتب الملف" }
             android.widget.Toast.makeText(this, "السجل اتحفظ في $where", android.widget.Toast.LENGTH_LONG).show()
         })
-        card.addView(action( "شارك سجل التشغيل", "ملف اليوم: الأحداث والنتايج والانهيارات") {
+        card.addView(action( "شارك سجل التشغيل", playedTodayLine() ?: "ملف اليوم: الأحداث والنتايج والانهيارات") {
             // The report reads the whole ledger and two files per row: on this thread that is a
             // visible freeze on a tap. It is built on a worker; only the share sheet comes back.
             android.widget.Toast.makeText(this, "بجهّز الملف…", android.widget.Toast.LENGTH_SHORT).show()
