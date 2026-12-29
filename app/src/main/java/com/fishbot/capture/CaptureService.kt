@@ -1595,6 +1595,10 @@ class CaptureService : Service() {
     /** When the «teach wins» line was last written, so a long teach says it once a minute, not per frame. */
     private var teachWinsSaidAt = 0L
 
+    /** «مراقبة فقط» as it was when this mode path started, and whether he started it by hand. */
+    private var monitorPrefAtPathStart = false
+    private var handStartAtPath = false
+
     /** True when the app in front is the game, or when it cannot tell - which must never block a run. */
     private fun gameInFront(): Boolean {
         if (gamePackage.isEmpty()) {
@@ -2122,6 +2126,13 @@ class CaptureService : Service() {
      * and an unconfirmed account still stops everything before the first step.
      */
     private fun runMode(bmp: Bitmap, now: Long, frameAt: Long, sample: IntArray?) {
+        // The switch, re-read on every frame of a mode run: a change he makes after the start always
+        // wins, and with no change the start's decision stands - so a hand start still presses and an
+        // automatic run still obeys «مراقبة فقط». Above the farm branch, so a farm inherits it.
+        val monitorNow = FlowPrefs.monitorOnly(this)
+        TapGate.monitorOnly =
+            if (monitorNow != monitorPrefAtPathStart) monitorNow
+            else (!handStartAtPath && monitorNow)
         // A farm owns the loop from its first run to its stop: the mode's path is walked once, and
         // every round after that is the taught play sequence again, not a second trip through the
         // path. Handing the frame over here is what keeps runMode's single-pass body untouched.
@@ -2184,6 +2195,12 @@ class CaptureService : Service() {
             TapGate.monitorOnly =
                 if (ModeRun.handStarted) false
                 else FlowPrefs.monitorOnly(this)
+            // Kept so the per-frame read below can tell a change he made from the decision this start
+            // made: the switch was read once here and never again, so flipping it on during a mode or a
+            // farm changed nothing and the bot kept pressing, and a hand start - which deliberately
+            // forces it off - left the switch reading on while the app pressed.
+            monitorPrefAtPathStart = FlowPrefs.monitorOnly(this)
+            handStartAtPath = ModeRun.handStarted
             // A hand start presses, so the session has to be armed to press. autopilotEnabled is
             // config.autopilot (off by default), and FishAccessibilityService.tap refuses without
             // it: he pressed play, saw «رايح <name>», the bot walked the path and pressed nothing,
