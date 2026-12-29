@@ -814,24 +814,31 @@ class EventDetailPage(
 
     /** «امسح» on one step: he is asked once, then the row is rebuilt without it. */
     private fun confirmDrop(step: FlowStep, kind: String) {
+        // The step's own number, so the refusal can name it. The entry is the first step that carries a
+        // picture, not index 0 - a press before the first frame is kept with no picture - so a refusal
+        // that said «الخطوة الأولى» was pointing at the wrong row on exactly the rows that need it.
+        // From the list this step is actually in: a step inside the event read «الخطوة 0» because the
+        // number was always taken from the path, whatever the press was about.
+        val steps = if (kind == "play") row.play else row.path
+        val stepNumber = steps.indexOfFirst { it.id == step.id }.let { if (it >= 0) it + 1 else 0 }
         android.app.AlertDialog.Builder(activity)
             .setTitle("تمسح الخطوة دي؟")
-            .setMessage("الخطوة ${row.path.indexOfFirst { it.id == step.id }.let { if (it >= 0) it + 1 else 0 }} هتتشال من الحدث. صورتها تفضل محفوظة.")
+            .setMessage("الخطوة $stepNumber هتتشال من الحدث. صورتها تفضل محفوظة.")
             .setNegativeButton("لا", null)
             .setPositiveButton("امسح") { _, _ ->
                 Thread {
                     val result = com.fishbot.store.EventRows.dropStep(activity, row.id, kind, step.id)
-                    activity.runOnUiThread { afterDrop(result) }
+                    activity.runOnUiThread { afterDrop(result, stepNumber) }
                 }.start()
             }
             .show()
     }
 
-    private fun afterDrop(result: com.fishbot.store.EventRows.StepDrop) {
+    private fun afterDrop(result: com.fishbot.store.EventRows.StepDrop, stepNumber: Int) {
         when (result) {
             com.fishbot.store.EventRows.StepDrop.DROPPED -> onChanged()
             com.fishbot.store.EventRows.StepDrop.ENTRY ->
-                say("الخطوة الأولى مش بتتشال — صورتها اللي البوت بيعرف بيها الحدث")
+                say("الخطوة $stepNumber هي اللي البوت بيعرف بيها الحدث — مش بتتشال")
             com.fishbot.store.EventRows.StepDrop.LAST ->
                 say("لو شلت آخر خطوة الحدث مش هيدوس حاجة")
             com.fishbot.store.EventRows.StepDrop.MISSING -> say("الخطوة مش موجودة في الحدث")
