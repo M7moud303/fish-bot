@@ -4035,6 +4035,12 @@ class HomeActivity : Activity(), PageHost {
      * a row ends up taught for a window it will never match.
      */
     fun askRowName() {
+        // The gates before the name, not after it. A teach that could not start used to be discovered on
+        // the bounce: the name had been typed, the row had been created, «افتح اللعبة…» had been said,
+        // and only then did the gate refuse and open a settings screen - an empty row in the list with no
+        // steps, and two sentences about one press, the second contradicting the first. The events page
+        // asks these gates before its own teach press for exactly this reason.
+        if (!startAllowed()) return
         val names = WindowNames.recent(this)
         if (names.isNotEmpty()) {
             val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
