@@ -47,9 +47,17 @@ class StepWaitDecisionTest {
     }
 
     @Test
-    fun aLearnedWaitIsNeverMoreThanHalfAgainHisNumber() {
-        assertEquals(30_000L, WaitBudget.effectiveFor(taughtMs = 8_000L, learnedMs = 40_000L, overrideMs = 20_000L))
-        assertEquals(20_000L, WaitBudget.effectiveFor(taughtMs = 8_000L, learnedMs = 1_000L, overrideMs = 20_000L))
+    fun aLearnedWaitIsNeverMoreThanHalfAgainTheTaughtNumber() {
+        assertEquals(12_000L, WaitBudget.effectiveFor(taughtMs = 8_000L, learnedMs = 40_000L, overrideMs = 0L))
+        assertEquals(8_000L, WaitBudget.effectiveFor(taughtMs = 8_000L, learnedMs = 1_000L, overrideMs = 0L))
+    }
+
+    @Test
+    fun hisNumberWinsOverALearnedWaitThatIsLarger() {
+        // The one case the clamp got wrong: a learned wait above his own number used to win, so the page
+        // and the stop line quoted a number he never typed.
+        assertEquals(20_000L, WaitBudget.effectiveFor(taughtMs = 8_000L, learnedMs = 40_000L, overrideMs = 20_000L))
+        assertEquals(20_000L, WaitBudget.effectiveFor(taughtMs = 8_000L, learnedMs = 11_000L, overrideMs = 20_000L))
     }
 
     @Test

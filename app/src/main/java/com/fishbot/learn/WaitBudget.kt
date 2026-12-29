@@ -97,7 +97,15 @@ object WaitBudget {
      * not use: «الوقت اللي اتعلمته بقى قصير» sent him to re-teach a step whose real problem was his own
      * timeout being too short.
      */
-    fun effective(step: FlowStep): Long = effectiveFor(step.timeoutMs, step.waitMs, 0L)
+    fun effective(step: FlowStep): Long {
+        // His own number first: a timeout he set by hand is not the learner's to narrow. EventRows.readStep
+        // already resolves the override into timeoutMs on the way in, so the clamp below usually lands on
+        // it anyway - but on a row whose learned wait is larger than his number the learned one won, and
+        // the page and the stop line then quoted a number he never typed. The write path stops that for new
+        // numbers; this covers the rows already on his phone.
+        if (step.timeoutOverrideMs > 0L) return step.timeoutOverrideMs
+        return effectiveFor(step.timeoutMs, step.waitMs, 0L)
+    }
 
     /**
      * The same arithmetic, from the three numbers a row carries rather than a built step.
@@ -109,8 +117,10 @@ object WaitBudget {
      * and wins whenever it is larger, so a lower number he sets would change nothing at all.
      */
     fun effectiveFor(taughtMs: Long, learnedMs: Long, overrideMs: Long): Long {
-        val timeout = if (overrideMs > 0L) overrideMs else taughtMs
-        if (timeout <= 0L) return 0L
-        return if (learnedMs > 0L) learnedMs.coerceIn(timeout, (timeout * 3L) / 2L) else timeout
+        // The same precedence as [effective]: a number he set is the answer, and the learner only ever
+        // moves the taught number.
+        if (overrideMs > 0L) return overrideMs
+        if (taughtMs <= 0L) return 0L
+        return if (learnedMs > 0L) learnedMs.coerceIn(taughtMs, (taughtMs * 3L) / 2L) else taughtMs
     }
 }
