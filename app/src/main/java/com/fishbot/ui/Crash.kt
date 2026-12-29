@@ -45,6 +45,9 @@ object Crash {
 
     private const val KEY_REPORTED = "crash_reported"
 
+    /** Whether this launch has already shown the crash screen: once per process, not once per install. */
+    private const val KEY_SHOWN = "crash_shown"
+
     /** Installs once; a second call replaces the handler harmlessly. */
     fun install(context: Context) {
         val app = context.applicationContext
@@ -53,6 +56,15 @@ object Crash {
         runCatching {
             val f = file(app)
             if (f.isFile) lastText = f.readText()
+        }
+        // The crash screen is once per launch, and the flag that says so was never cleared: it stayed true from
+        // the first crash the app ever had, so every crash after it fell through to the platform handler and the
+        // screen this file exists for was never shown again. Cleared here, at the start of each process, which is
+        // what «once per launch» means - and the flag is set again the moment the screen is started, so a second
+        // crash while it is up still dies normally instead of stacking screens.
+        runCatching {
+            app.getSharedPreferences("fishbot", Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_SHOWN, false).apply()
         }
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -80,8 +92,8 @@ object Crash {
                 // launch: a second crash while the screen is up falls through and dies normally,
                 // which is the only thing that stops a crash screen from looping.
                 val prefs = app.getSharedPreferences("fishbot", Context.MODE_PRIVATE)
-                if (!prefs.getBoolean("crash_shown", false)) {
-                    prefs.edit().putBoolean("crash_shown", true).commit()
+                if (!prefs.getBoolean(KEY_SHOWN, false)) {
+                    prefs.edit().putBoolean(KEY_SHOWN, true).commit()
                     val intent = android.content.Intent(app, CrashActivity::class.java)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
                             android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
