@@ -3195,7 +3195,10 @@ class HomeActivity : Activity(), PageHost {
             )
         }
         val body = TextView(this).apply {
-            text = com.fishbot.record.AppLog.text(this@HomeActivity, 400).ifBlank { "مفيش سطور لسه" }
+            // The head describes the slice: build, device, how many of how many, and which lenses are
+            // on. An empty body used to print «مفيش سطور لسه» even when it was empty because every
+            // lens was off, which reads as a day with no faults.
+            text = com.fishbot.record.AppLog.report(this@HomeActivity, 400)
             setTextColor(getColor(dev.glasskit.R.color.label))
             textSize = 10f
             setTextIsSelectable(true)
@@ -3223,9 +3226,9 @@ class HomeActivity : Activity(), PageHost {
     }
 
     private fun copyAppLog() {
-        val text = com.fishbot.record.AppLog.text(this, 400)
-        if (text.isBlank()) {
-            Say.refuse(this, "مفيش سطور لسه")
+        val text = com.fishbot.record.AppLog.report(this, 400)
+        if (com.fishbot.record.AppLog.total(this) == 0) {
+            Say.refuse(this, com.fishbot.record.AppLog.emptyReason(this))
             return
         }
         val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
@@ -3234,16 +3237,18 @@ class HomeActivity : Activity(), PageHost {
     }
 
     private fun shareAppLog() {
-        val text = com.fishbot.record.AppLog.text(this, 400)
-        if (text.isBlank()) {
-            Say.refuse(this, "مفيش سطور لسه")
+        // The head travels with the body: what comes back to me has to say which build and which day
+        // it is, and how much of the file it is.
+        val text = com.fishbot.record.AppLog.report(this, 400)
+        if (com.fishbot.record.AppLog.total(this) == 0) {
+            Say.refuse(this, com.fishbot.record.AppLog.emptyReason(this))
             return
         }
         runCatching {
             val send = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
                 putExtra(Intent.EXTRA_TEXT, text)
-                putExtra(Intent.EXTRA_SUBJECT, "fishbot log")
+                putExtra(Intent.EXTRA_SUBJECT, "fishbot log " + com.fishbot.record.RunLedger.buildTag(this@HomeActivity))
             }
             startActivity(Intent.createChooser(send, "شارك سجل التطبيق"))
         }

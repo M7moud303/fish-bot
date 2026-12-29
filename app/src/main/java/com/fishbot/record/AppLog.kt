@@ -101,6 +101,62 @@ object AppLog {
         return all.takeLast(lines).joinToString("\n")
     }
 
+    /**
+     * How many lines the file holds right now, and how many of them [text] hands over.
+     *
+     * A slice of unknown size from an unknown build with unknown lenses on is not a report: a log
+     * that is empty because all three lenses are off read exactly like a day with no faults, and a
+     * log cut at 400 lines read like a complete one. Both facts are the reader's, so both are said.
+     */
+    fun total(context: Context): Int {
+        val file = File(context.filesDir, FILE)
+        if (!file.isFile) return 0
+        return runCatching { file.readLines().size }.getOrDefault(0)
+    }
+
+    /**
+     * What leaves the phone: a head that describes the slice, then the lines.
+     *
+     * One function for the three doors - the sheet, the clipboard and the share - because three
+     * readers each building their own head is three descriptions of one file, and they drifted: the
+     * sheet printed a sentence for an empty body that named none of the three reasons it can be
+     * empty, and the share sent the body alone with no build, no device and no count, so what came
+     * back to me was a slice of unknown size from an unknown build.
+     *
+     * [lines] is how many of the newest lines the body carries. The head always says the total.
+     */
+    fun report(context: Context, lines: Int = 400): String {
+        val all = total(context)
+        val body = text(context, lines)
+        val shown = if (body.isBlank()) 0 else body.lines().size
+        val head = StringBuilder()
+        val build = runCatching { com.fishbot.record.RunLedger.buildTag(context) }.getOrDefault("")
+        head.append("build: ").append(if (build.isBlank()) "?" else build).append('\n')
+        head.append("device: ").append(android.os.Build.MANUFACTURER).append(' ')
+            .append(android.os.Build.MODEL).append(" · Android ")
+            .append(android.os.Build.VERSION.RELEASE).append('\n')
+        head.append("day: ")
+            .append(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())).append('\n')
+        head.append("lines: ").append(shown).append(" من ").append(all).append('\n')
+        head.append("lenses: ")
+        head.append(Lens.values().joinToString(" · ") { "${it.label} ${if (enabled(context, it)) "شغالة" else "مقفولة"}" })
+        head.append('\n')
+        if (body.isBlank()) {
+            // The sentence has to name the reason. «مفيش سطور لسه» was printed for a file that was
+            // never written because every lens is off, which is the one state that reads as health.
+            val anyOn = Lens.values().any { enabled(context, it) }
+            head.append(if (!anyOn) "التلات عدسات مقفولة — مفيش سطر بيتكتب" else "مفيش سطور لسه")
+            return head.toString()
+        }
+        head.append("\n").append(body)
+        return head.toString()
+    }
+
+    /** The sentence for a body that has nothing in it, and only that: the reason, in his words. */
+    fun emptyReason(context: Context): String =
+        if (Lens.values().any { enabled(context, it) }) "مفيش سطور لسه"
+        else "التلات عدسات مقفولة — مفيش سطر بيتكتب"
+
     fun clear(context: Context) {
         runCatching { File(context.filesDir, FILE).delete() }
         runCatching { File(context.filesDir, PREVIOUS).delete() }
