@@ -107,6 +107,17 @@ data class LibraryStep(
     )
 }
 
+/**
+ * The word a library entry is read with.
+ *
+ * The library has no last step, so "finished" in an entry can only be a legacy last step - learned
+ * before the candidate guard existed, or already on his phone from before it. It reads as the press it
+ * was, which is what the row reader does with its own last step. A blank word is a tap, the default
+ * every other reader uses.
+ */
+internal fun libraryAction(word: String): String =
+    if (word.equals("finished", ignoreCase = true) || word.isBlank()) "tap" else word
+
 object StepLibrary {
 
     private const val FILE = "steps.json"
@@ -223,7 +234,11 @@ object StepLibrary {
                     id = id,
                     name = o.optString("name", id),
                     image = image,
-                    action = o.optString("action", "tap"),
+                    // A library entry has no notion of a last step, so the only "finished" one can
+                    // hold is a legacy last step learned before the candidate guard existed - and an
+                    // entry already on his phone was written with it. It reads as the press it was,
+                    // the same rule the row reader applies to its own last step.
+                    action = libraryAction(o.optString("action")),
                     repeat = o.optBoolean("repeat", false),
                     repeatChosen = o.optBoolean("repeatChosen", false),
                     timeoutMs = o.optLong("timeoutMs", 15000L),
@@ -675,7 +690,11 @@ object StepLibrary {
                 context = context,
                 name = nameFor(cluster.seed.side, cluster.seed.role),
                 picture = picture,
-                action = seed?.optString("action", cluster.seed.action) ?: cluster.seed.action,
+                // The candidate's word, not the raw document's: the candidate is where a legacy last
+                // step's "finished" was turned into the press it was (see StepCandidate above), and
+                // reading the document again threw that away - the entry was written with the word the
+                // guard exists to remove, and every row that borrows the picture plays it back.
+                action = cluster.seed.action,
                 repeat = seed?.optBoolean("repeat", cluster.seed.repeat) ?: cluster.seed.repeat,
                 // The choice is read from the row's own document, which is where a teach writes it;
                 // the candidate carries the behaviour and not the decision.
