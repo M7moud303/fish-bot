@@ -1809,11 +1809,24 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      *
      * Read only. RowReview proposes; nothing here writes a threshold or a picture.
      */
+    /**
+     * One review line and, when the policy proposed a number, the line that carries it.
+     *
+     * The proposal was computed and thrown away: [com.fishbot.record.RowReview] named the number and
+     * the page printed the sentence about it, so a drifting step could only be repaired by re-teaching
+     * it. The proposal travels here so the button under the sentence writes exactly the number the
+     * sentence names.
+     */
+    private data class ReviewLine(
+        val text: String,
+        val change: com.fishbot.record.RowReview.StepLine?
+    )
+
     private fun reviewLine(
         accountId: String,
         eventId: String,
         event: org.json.JSONObject
-    ): String? = runCatching {
+    ): ReviewLine? = runCatching {
         val file = com.fishbot.record.RunLedger.file(context)
         if (!file.isFile) return null
         val ledger = file.readText()
@@ -1853,11 +1866,50 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         if (review.attempts == 0) return null
         val change = review.changes.firstOrNull()
         if (change == null) {
-            "قراءة السجل: ${Counts.attempts(review.attempts)} — مفيش حاجة تتغير"
+            ReviewLine("قراءة السجل: ${Counts.attempts(review.attempts)} — مفيش حاجة تتغير", null)
         } else {
-            change.sentence + (if (change.evidence.isNotBlank()) " · ${change.evidence}" else "")
+            ReviewLine(
+                change.sentence + (if (change.evidence.isNotBlank()) " · ${change.evidence}" else ""),
+                change
+            )
         }
     }.getOrNull()
+
+    /**
+     * Writes the proposed threshold where that step's number actually lives.
+     *
+     * An inline step keeps its number in the row's own file; a step that borrows its picture keeps it
+     * in the library entry it names, and that entry is shared by every row using it - so the id that
+     * is written is the ref's, not the row's step id.
+     */
+    private fun applyThreshold(
+        accountId: String,
+        eventId: String,
+        event: org.json.JSONObject,
+        proposal: com.fishbot.learn.ThresholdPolicy.Proposal
+    ) {
+        var ref = ""
+        val array = event.optJSONArray("steps")
+        if (array != null) {
+            for (i in 0 until array.length()) {
+                val step = array.optJSONObject(i) ?: continue
+                if (step.optString("id") != proposal.stepId) continue
+                ref = step.optString("ref")
+                break
+            }
+        }
+        val ok = if (ref.isNotBlank()) {
+            com.fishbot.store.StepLibrary.setThreshold(context, ref, proposal.to)
+        } else {
+            com.fishbot.store.EventRows.setThreshold(context, eventId, proposal.stepId, proposal.to, accountId)
+        }
+        toast(
+            if (ok) "الحد بقى ${com.fishbot.learn.ThresholdPolicy.pct(proposal.to)}"
+            else "مقدرتش أكتب الحد — الخطوة مش في الحدث"
+        )
+        // Re-read, so the sentence he is looking at is the one the new number produces.
+        render()
+    }
 
     private fun renderEvent(accountId: String, eventId: String) {
         val event = eventsOf(accountId).firstOrNull { it.optString("id") == eventId }
@@ -1875,7 +1927,19 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // What the row's own ledger says, in one sentence with its numbers. The app wrote the evidence
         // and never read it back, so «محل نظر» was a label with no explanation and the answer was
         // always a re-teach of a step the numbers already described.
-        reviewLine(accountId, eventId, event)?.let { root.addView(sub(it)) }
+        reviewLine(accountId, eventId, event)?.let { line ->
+            root.addView(sub(line.text))
+            // The number the sentence names, on the control that writes it. Only raising: the policy
+            // has no verdict that lowers a bar, and a control for it would be a rule nothing supports.
+            val proposal = line.change?.proposal
+            if (proposal != null) {
+                root.addView(
+                    button("ارفع الحد لـ${com.fishbot.learn.ThresholdPolicy.pct(proposal.to)}") {
+                        applyThreshold(accountId, eventId, event, proposal)
+                    }
+                )
+            }
+        }
 
         val entry = event.optString("entry")
         if (entry.isNotBlank()) {

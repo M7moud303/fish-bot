@@ -295,6 +295,34 @@ object StepLibrary {
             write(context, steps)
         }
 
+    /**
+     * Raises one library step's threshold, for every row that borrows its picture.
+     *
+     * The library is where a ref'd step's number lives, and it is one entry for every row that uses
+     * it: the change is written against what is on disk, under the same lock as every other writer,
+     * so a teach landing at the same moment cannot put the old list back.
+     */
+    fun setThreshold(context: Context, stepId: String, threshold: Double): Boolean {
+        if (stepId.isBlank()) return false
+        val value = threshold.coerceIn(
+            com.fishbot.learn.ThresholdPolicy.FLOOR,
+            com.fishbot.learn.ThresholdPolicy.CEILING
+        )
+        var hit = false
+        val ok = updateIfChanged(context) { steps ->
+            var changed = false
+            for (i in steps.indices) {
+                if (steps[i].id != stepId) continue
+                hit = true
+                if (steps[i].threshold == value) continue
+                steps[i] = steps[i].copy(threshold = value)
+                changed = true
+            }
+            changed
+        }
+        return ok && hit
+    }
+
     private fun update(context: Context, change: (MutableList<LibraryStep>) -> Unit): Boolean =
         synchronized(LIBRARY_LOCK) {
             val current = readOrNull(context)

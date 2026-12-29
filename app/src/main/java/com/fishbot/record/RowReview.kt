@@ -154,15 +154,14 @@ object RowReview {
             return StepLine(
                 stepId = health.stepId,
                 kind = Kind.RAISE,
-                // The sentence used to read as an instruction the app would carry out: «ارفع الحد من
-                // 82% لـ86%» with no button, no editor and no setter anywhere, so the only action the
-                // page offered for a drifting step was a re-teach - which writes the bar back to the
-                // number this same sentence says is too low. It now says what is true: the number is
-                // wrong, and nothing in the app raises it.
+                // The sentence said «مفيش زرار بيرفعه دلوقتي» while there was no writer at all: the
+                // review proposed a number and nothing in the app could write it, so the only repair
+                // for a drifting step was a re-teach - which writes the bar back to the number this
+                // same sentence says is too low. The writer and the button exist now, so the sentence
+                // carries the evidence and the button carries the number.
                 sentence = "الحد محتاج يرفع من ${ThresholdPolicy.pct(proposal.from)} لـ" +
                     "${ThresholdPolicy.pct(proposal.to)} — أعلى miss ${ThresholdPolicy.pct(health.bestMiss)}، " +
-                    "أقل hit ${ThresholdPolicy.pct(health.worstHit)}. مفيش زرار بيرفعه دلوقتي، " +
-                    "والتعليم من جديد بيرجّعه زي ما هو.",
+                    "أقل hit ${ThresholdPolicy.pct(health.worstHit)}.",
                 evidence = "",
                 proposal = proposal,
                 current = current,

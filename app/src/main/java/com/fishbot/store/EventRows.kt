@@ -1549,6 +1549,44 @@ object EventRows {
         }
     }
 
+    /**
+     * Raises one inline step's threshold in the row's own file.
+     *
+     * The half that was missing: [com.fishbot.record.RowReview] has proposed a stricter number for a
+     * drifting step since it was written, and nothing anywhere could write it, so the only repair the
+     * page offered was a re-teach - which puts the bar back to the number the proposal says is too
+     * low. Bounded by [com.fishbot.learn.ThresholdPolicy]'s own floor and ceiling, because a number
+     * outside them is either a bar nothing can reach or one that matches anything.
+     *
+     * A step that borrows its picture from the library is not written here: its number lives in the
+     * library entry, and [StepLibrary.setThreshold] owns it. False means nothing was written.
+     */
+    fun setThreshold(
+        context: Context,
+        rowId: String,
+        stepId: String,
+        threshold: Double,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val value = threshold.coerceIn(
+            com.fishbot.learn.ThresholdPolicy.FLOOR,
+            com.fishbot.learn.ThresholdPolicy.CEILING
+        )
+        var hit = false
+        val ok = change(context, rowId, accountId, create = false) { json ->
+            for (key in arrayOf("path", "play")) {
+                val array = json.optJSONArray(key) ?: continue
+                for (i in 0 until array.length()) {
+                    val step = array.optJSONObject(i) ?: continue
+                    if (step.optString("id") != stepId) continue
+                    step.put("threshold", value)
+                    hit = true
+                }
+            }
+        }
+        return ok && hit
+    }
+
     /** Renames a row, and creates it when it does not exist yet: a new row starts with its name. */
     fun rename(context: Context, rowId: String, name: String, accountId: String = AccountStore.active(context)): Boolean {
         val now = System.currentTimeMillis()
