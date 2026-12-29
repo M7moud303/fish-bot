@@ -18,9 +18,9 @@ import com.fishbot.record.AutoRecord
  *
  * The service is called «خدمة Accessibility» here and nowhere else: that is the name on the row that
  * opens it (home's «متقدم» card), the name in the strings the gates say, and the name the guide uses.
- * These lines used to say «خدمة إمكانية الوصول», so home showed that sentence under the counts and the
- * row that fixes it a scroll further down under another name - two names for the one thing he has to
- * find, on one screen.
+ * These lines used to carry an older name for the same setting, so home showed that sentence under the
+ * counts and the row that fixes it a scroll further down under another name - two names for the one
+ * thing he has to find, on one screen.
  */
 object Diagnosis {
 

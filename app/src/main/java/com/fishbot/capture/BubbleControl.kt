@@ -113,7 +113,10 @@ object BubbleControl {
      * system screen uses.
      */
     fun missing(context: Context): String? = when {
-        !accessibilityOn(context) -> "محتاج إذن إمكانية الوصول"
+        // The name the rest of the app uses. This row renders under the bubble switch on home, and it
+        // carried the older name for the same setting while every other line used this one - two names
+        // for one thing, and this is the row he reads when the switch went back off by itself.
+        !accessibilityOn(context) -> "محتاج خدمة Accessibility"
         !Settings.canDrawOverlays(context) -> "محتاج إذن الظهور فوق التطبيقات"
         !overlayOn(context) -> "الظهور فوق التطبيقات مقفول"
         // All three gates can be open and the bubble still never appears: the system can refuse the

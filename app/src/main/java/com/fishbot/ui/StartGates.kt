@@ -65,7 +65,7 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
             // Nothing is appended here any more. Diagnosis.reading's first branch is this very service,
             // and its other four branches sit behind it, so inside this `if` the call could only ever
             // return the same fault in other words - and it did: a second line under this one, calling
-            // the service «خدمة إمكانية الوصول» under a line that had just called it Accessibility.
+            // the service by an older name, under a line that had just called it Accessibility.
             // The other faults are on the page (Diagnosis.blocked and Diagnosis.both), where a line of
             // its own can be read without arguing with this one.
         )

@@ -93,7 +93,10 @@ enum class StopWhy(
         "افتح «اللي البوت شايفه على الشاشة» ← «الحسابات» ← «علّم الحساب من الشاشة»",
         false
     ),
-    SERVICE_OFF("الخدمة مش شغالة", "شغّل خدمة الوصول من إعدادات النظام", false),
+    // The sentence became reachable tonight: FlowRunner.serviceGone() ends a run whose service went
+    // away, and it used to name the setting by the older name and point at the system settings page,
+    // while the row he has to open is labelled «خدمة Accessibility» on home.
+    SERVICE_OFF("الخدمة مش شغالة", "شغّل خدمة Accessibility من إعداداتها", false),
     RUN_TOO_LONG("التشغيل قعد أطول من اللازم", "جرّب الحدث لوحده", false),
     /**
      * Nothing to play, and nothing has moved for a minute and a half.
