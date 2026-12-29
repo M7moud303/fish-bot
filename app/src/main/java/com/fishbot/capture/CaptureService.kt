@@ -1799,6 +1799,13 @@ class CaptureService : Service() {
                     teachWinsSaidAt = nowUp
                     log("التعليم شغال — الأوتوبايلوت مش بيدوس لحد ما يخلص")
                 }
+                // The same note the branch above makes when the game is not in front, and for the same
+                // reason: the run is not playing while a teach has the screen. Without it the teach is
+                // counted as the run sitting there - the ceiling can stop the run with «قعد أطول من
+                // اللازم», and stepStartedAt is never reset, so the step he was teaching by hand can
+                // expire with «الخطوة مش ظهرت في وقتها». noteWorldAway ignores an aborted or finished
+                // run and stamps the pause once, so both skips behave alike.
+                (modeRunner ?: flowRunner)?.noteWorldAway(nowUp)
                 return
             }
             if (ModeRun.pending() != null || ModeRun.running != null) {
