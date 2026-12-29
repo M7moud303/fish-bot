@@ -712,8 +712,13 @@ class HomeActivity : Activity(), PageHost {
                 cellBlocked["الفقاعة العائمة"] = why
             }
         }
-        if (notif && !notificationsOn()) {
-            cellBlocked["الاشعارات"] = "إشعارات النظام مقفولة"
+        // The gate's question, not half of it: the app switch and the capture channel are two switches
+        // and the button asks both. This note asked only the first, so with the channel blocked the
+        // cell carried no line at all while the button named the notifications as what was missing.
+        if (notif && !runNotificationOn()) {
+            cellBlocked["الاشعارات"] =
+                if (!notificationsOn()) "إشعارات النظام مقفولة"
+                else "قناة التشغيل مقفولة — من صفحة إشعارات التطبيق"
         }
         val bubble = com.fishbot.capture.BubbleControl.isOn(this) && overlayPerm
         val auto = AutoRecord.autoEnabled(this)
@@ -807,7 +812,12 @@ class HomeActivity : Activity(), PageHost {
                     // pointed at - and the cell, which reads the voice, showed off as if the notification
                     // gate had been dealt with. While the system is the one blocking, the press opens the
                     // page that holds that switch, which is what the other permission cells do.
-                    if (notif && !notificationsOn()) {
+                    // Both switches the gate reads, not only the app's: a blocked capture channel is the
+                    // state the start button calls «ناقص: الإشعارات», and pressing this cell in that state
+                    // turned the app's own voice off instead - the exact wrong press this branch was added
+                    // to remove, still there for the channel. Both faults live on the same system page,
+                    // which is where the press goes.
+                    if (notif && !runNotificationOn()) {
                         Say.show(
                             this,
                             if (openNotificationSettings()) {
