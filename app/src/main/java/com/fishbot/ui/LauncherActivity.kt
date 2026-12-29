@@ -27,9 +27,14 @@ class LauncherActivity : Activity() {
         // reported on every launch after it, for as long as the file existed - a diagnostic that keeps saying the
         // app died is worse than none, because he stops believing the next one.
         val crash = read("last-crash.txt")
-        if (crash.isNotBlank()) moveAside("last-crash.txt")
+        // A caught error is written to this same file so the home screen can say it once, and it is not a
+        // crash: the process did not die, and nothing is waiting for him behind a black screen. Opening
+        // that screen for it is the app telling him it fell over on a launch where it did not. The file
+        // is left where it is, so the home line still reports what happened.
+        val caught = Crash.isCaught(crash)
+        if (crash.isNotBlank() && !caught) moveAside("last-crash.txt")
         val boot = read("boot.txt")
-        if (crash.isBlank()) {
+        if (crash.isBlank() || caught) {
             // A normal launch: hand over and disappear. Nothing of the diagnostic shows.
             runCatching {
                 startActivity(Intent(this, HomeActivity::class.java))

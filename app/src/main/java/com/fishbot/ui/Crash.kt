@@ -25,6 +25,12 @@ object Crash {
 
     private const val FILE = "last-crash.txt"
 
+    /** The first word of a record that was caught, not thrown out of the process. */
+    private const val CAUGHT = "caught: "
+
+    /** Whether the record on disk is a caught error rather than a crash that ended the process. */
+    fun isCaught(text: String): Boolean = text.startsWith(CAUGHT)
+
     private fun file(context: Context): File = File(context.filesDir, FILE)
 
     /**
@@ -130,7 +136,11 @@ object Crash {
                 if (where != null) append(" — ${where.fileName}:${where.lineNumber}")
             }
             lastLine = line
-            file(app).writeJsonAtomic(line + "\n\n" + trace.take(4000))
+            // Marked, because this file has two readers and only one of them is about a process that
+            // died: the launcher opens a black diagnostic screen for anything in it, and a start that
+            // failed on his phone is not that. The marker is the first word so the launcher can tell
+            // the two apart without reading the trace.
+            file(app).writeJsonAtomic(CAUGHT + line + "\n\n" + trace.take(4000))
             SafetyLog.write(app, "caught: $line")
         } catch (ignored: Throwable) {
         }
