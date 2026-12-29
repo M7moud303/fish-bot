@@ -279,7 +279,22 @@ class FishAccessibilityService : AccessibilityService() {
                 node.getBoundsInScreen(bounds)
                 if (!bounds.isEmpty && !inTheGame()) {
                     // Same rule on the node path: a click reported by another app is not a step.
-                    RecordDiag.lastRefusal = "دوسة بره اللعبة — مش هتتسجل كخطوة"
+                    //
+                    // And when a game is already learned and it is not the app he just pressed in, that is
+                    // the cause - the learned value is wrong - so the line says it and names the door that
+                    // fixes it. «دوسة بره اللعبة» on its own names neither. The value is not rewritten
+                    // here: any press in another app during a teach would become the game.
+                    val pressed = event.packageName?.toString()
+                    val learned = runCatching {
+                        com.fishbot.record.AutoRecord.learnedGamePackage(this)
+                    }.getOrDefault("")
+                    RecordDiag.lastRefusal =
+                        if (learned.isNotBlank() && pressed != null && pressed != learned) {
+                            "دوسة بره اللعبة — المتعلّم إن اللعبة $learned، وانت دوست في $pressed. " +
+                                "افتح «اللي البوت شايفه على الشاشة» واعتمد اللي قدامك كلعبة"
+                        } else {
+                            "دوسة بره اللعبة — مش هتتسجل كخطوة"
+                        }
                     LiveStatus.onRefusal(RecordDiag.lastRefusal)
                     SafetyLog.write(this, "click refused: not in the game")
                     // And the press is the one fact that can name the game. A profile that names a build

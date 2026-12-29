@@ -2595,11 +2595,10 @@ class HomeActivity : Activity(), PageHost {
                 tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
                     openGalleryPage()
                 },
-                // «اللي البوت شايفه» was the tile beside this one. It is not a page of its own any
-                // more: its log lives at the top of «ما يراه البوت», so the tile that opened it is
-                // gone rather than left pointing at a page that no longer exists. The gallery tile
-                // takes the whole row.
-                null
+                // The log's own tile, beside the gallery: the card it used to sit in is «متقدم», and
+                // he does not read that as the settings - he said so plainly. This grid is the row of
+                // things he opens, so the log belongs here, one tap from the top of the page.
+                tile("السجل", "نسخ وابعت") { showAppLog() }
             )
         )
         grid.addView(
@@ -2960,12 +2959,6 @@ class HomeActivity : Activity(), PageHost {
             ) {
                 android.widget.Toast.makeText(this, askIgnoreBattery(), android.widget.Toast.LENGTH_LONG).show()
             }
-        )
-        card.addView(
-            action(
-                "سجل التطبيق",
-                "كل حاجة عملها التطبيق، بكلام مقروء — تنسخه وتبعته"
-            ) { showAppLog() }
         )
         preconditions()?.let { card.addView(it) }
         return card
