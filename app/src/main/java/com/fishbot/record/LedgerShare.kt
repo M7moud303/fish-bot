@@ -204,6 +204,18 @@ object LedgerShare {
             "log lines " + logText.lines().count { it.isNotBlank() } +
                 " · safety lines " + safetyText.lines().count { it.isNotBlank() }
         )
+        // How long the bot played today, and how many events it played. PlayBudget has measured both, per
+        // account and per day, since it was written - and nothing read them back, so the number was written
+        // on every run and shown nowhere, while the object's own header said it was "measured and shown".
+        // The account is the one the rest of this file describes: the rows, the ledger and this line all read
+        // the active account.
+        //
+        // Printed even when it is zero. A header that drops a field when its value is zero reads as a fault,
+        // and «0 min · 0 events» is the truth about a day that has not played yet - the same reason the log
+        // and safety counts are printed as counts rather than left out when they are small.
+        val playedMinutes = runCatching { PlayBudget.minutesToday(context) }.getOrDefault(0)
+        val playedEvents = runCatching { PlayBudget.eventsToday(context) }.getOrDefault(0)
+        head.appendLine("played today " + playedMinutes + " min · " + playedEvents + " events")
         // Runs, and how many of them the phone ended rather than the app. A killed run writes no end
         // line, and without this count the file reads as a day of clean runs.
         //

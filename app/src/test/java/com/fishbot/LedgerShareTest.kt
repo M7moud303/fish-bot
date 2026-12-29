@@ -66,6 +66,31 @@ class LedgerShareTest {
     }
 
     @Test
+    fun theHeaderSaysHowLongTheBotPlayedToday() {
+        // A report exists only when there is a day to describe: the same crash file the test above uses is
+        // enough, and it is written first so both reports below have something to say.
+        File(context.filesDir, "last-crash.txt").writeText("IllegalStateException — nowhere")
+
+        // Nothing played yet. The line is still there: a header that drops a field at zero reads as a fault,
+        // and this is the one case a fresh install always starts in.
+        val empty = LedgerShare.report(activity())!!.readText()
+        assertTrue(
+            "a day with nothing played says so, with a zero rather than nothing",
+            empty.contains("played today 0 min · 0 events")
+        )
+
+        // And the number the app actually measures: PlayBudget is the only writer of it, and this is the same
+        // reader the report uses.
+        com.fishbot.record.PlayBudget.addMs(context, 42L * 60_000L)
+        repeat(7) { com.fishbot.record.PlayBudget.addEvent(context) }
+        val played = LedgerShare.report(activity())!!.readText()
+        assertTrue(
+            "the header carries the minutes and the events the app counted",
+            played.contains("played today 42 min · 7 events")
+        )
+    }
+
+    @Test
     fun aHeavyDayCannotProduceAnUnshareableFile() {
         // Two megabytes of ledger lines: more than the cap, so the report must trim rather than
         // hand the share sheet something enormous.
