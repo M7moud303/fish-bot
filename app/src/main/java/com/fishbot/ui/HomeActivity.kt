@@ -4404,7 +4404,13 @@ class HomeActivity : Activity(), PageHost {
             // stopped by a request that only ever meant "start one". onBadgeTap's first branch is
             // the stop branch.
             window.decorView.post {
-                if (!CaptureService.running) onBadgeTap()
+                if (CaptureService.running) return@post
+                // The badge's own answer is whether it got as far as asking the system for capture, which
+                // is the only point a session can start from. A gate that refused on the way never put
+                // anything to the system, so the request that bounced here has no dialog coming and must
+                // not stay armed: the page would answer «وافق على إذن الالتقاط» about a dialog that does
+                // not exist, and the next consent he answered would be read as this teach's.
+                if (!onBadgeTap()) com.fishbot.record.AutoRecord.onConsentNeverAsked()
             }
         }
     }

@@ -459,6 +459,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * and capture stays off until the badge starts it.
      */
     private fun teach(where: String, start: () -> Unit) {
+        // The gates first, exactly as a run's own start asks them on this page: a gate that refuses has
+        // its own sentence and opens its own screen, and the consent this press was about to arm is one
+        // the system is never asked for. Without this the page said «وافق على إذن الالتقاط» over that
+        // refusal, about a dialog that does not exist - and the request it left armed was still there
+        // for the next consent he answered.
+        if (!host.startAllowed()) return
         val wasRunning = EventRecorder.active
         start()
         when (

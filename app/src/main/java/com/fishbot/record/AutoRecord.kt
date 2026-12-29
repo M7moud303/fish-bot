@@ -367,6 +367,25 @@ object AutoRecord {
         waitForCapture(context, 0)
     }
 
+    /**
+     * The consent this request was waiting for was never asked.
+     *
+     * A start that needs a capture session bounces to the home screen for the system's answer, and the
+     * gates are asked on the way there - so a gate that refuses returns before anything is put to the
+     * system. Nothing was on its way, and the request stayed armed anyway: the page answered «وافق على
+     * إذن الالتقاط» about a dialog that did not exist, and the next consent he did answer - a plain
+     * start from the badge - was read as this teach's, so the recorder armed over the row he had given
+     * up on an hour earlier and saved what he played into its path.
+     *
+     * The aim goes with it: a request that was never made is not a request in flight.
+     */
+    fun onConsentNeverAsked() {
+        if (!awaitingConsent) return
+        awaitingConsent = false
+        awaitingChain = false
+        recordTarget = null
+    }
+
     /** The system dialog came back no: record what can be recorded, and say so. */
     fun onConsentDenied(context: Context) {
         awaitingConsent = false

@@ -149,4 +149,24 @@ class AutoRecordTest {
         AutoRecord.learnGamePackage(context, "com.igg.castleclash")
         assertEquals("com.other.thing", AutoRecord.gamePackage(context))
     }
+
+    /**
+     * A start the gates refused never asked the system anything, so the request ends there.
+     *
+     * The bounce to home passes the gates first, and a gate that refuses returns before the consent is
+     * put to the system. The request used to stay armed: the page said «وافق على إذن الالتقاط» about a
+     * dialog that does not exist, and the next consent he answered was read as this teach's, arming a
+     * recording over the row he had given up on.
+     */
+    @Test
+    fun aTeachWhoseConsentWasNeverAskedLetsGoOfItsRow() {
+        AutoRecord.startRowRecord(context, "row-1", "صف قديم", EventRows.KIND_PATH)
+        assertTrue("the press is waiting for the system's answer", AutoRecord.awaitingConsent)
+        assertEquals("صف قديم", AutoRecord.recordingName)
+
+        AutoRecord.onConsentNeverAsked()
+
+        assertFalse("nothing is on its way", AutoRecord.awaitingConsent)
+        assertEquals("and the row is not a request in flight", "", AutoRecord.recordingName)
+    }
 }
