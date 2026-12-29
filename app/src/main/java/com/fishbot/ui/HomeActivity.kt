@@ -697,15 +697,19 @@ class HomeActivity : Activity(), PageHost {
         cellBlocked.clear()
         if (overlayStored && !overlayPerm) {
             cellBlocked["فوق التطبيقات"] = "محتاج إذن النظام"
-            // The bubble row and the overlay row are one permission seen twice. A bubble that is
-            // switched on but cannot draw over the game is not on, and a page that shows it on and
-            // says nothing is what left him with a switch that did nothing.
-            // Said whether the switch reads on or off: a bubble he asked for and the phone refused is
-            // exactly the case where the line has to name the gate.
-            if (com.fishbot.capture.BubbleControl.isWanted(this)) {
-                com.fishbot.capture.BubbleControl.missing(this)?.let { why ->
-                    cellBlocked["الفقاعة العائمة"] = why
-                }
+        }
+        // The bubble row and the overlay row are one permission seen twice. A bubble that is switched on
+        // but cannot draw over the game is not on, and a page that shows it on and says nothing is what
+        // left him with a switch that did nothing.
+        // Said whether the switch reads on or off, and read whenever the bubble is wanted - not only
+        // while the overlay permission is the missing piece. It used to sit inside that branch, so the
+        // one refusal that arrives with every gate open - the phone refusing the bubble's own
+        // notification or window, which BubbleControl keeps in lastRefusal - left the cell reading on
+        // with nothing on the screen and no line under it. The press says it once as a toast; the page
+        // had nothing, so a toast he missed was the whole story.
+        if (com.fishbot.capture.BubbleControl.isWanted(this)) {
+            com.fishbot.capture.BubbleControl.missing(this)?.let { why ->
+                cellBlocked["الفقاعة العائمة"] = why
             }
         }
         if (notif && !notificationsOn()) {
