@@ -65,6 +65,10 @@ class FishApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // A teaching session is a live recording, and a recording does not survive the process that was
+        // making it. Left standing, the flag refuses every new event with a sentence about a session
+        // that is not running - which is what «بكتب الاسم ومش بيتسجل» looks like from his side.
+        com.fishbot.record.EventRecorder.forgetSession()
         // Before anything else, and flushed straight to disk: a line that says the app got as far as
         // starting. If it dies without a Java crash, this file is new and the crash file is not - and
         // that is the only way to tell a native death from one our handler can see. Only the app's own

@@ -4043,6 +4043,13 @@ class HomeActivity : Activity(), PageHost {
      * a row ends up taught for a window it will never match.
      */
     fun askRowName() {
+        // A teach that is still running is asked about here, before the name dialog, not after it: the
+        // refusal used to happen when the name was saved, so he typed a name, pressed, and lost it to a
+        // message behind the dialog. One press now, and it says what to end.
+        if (com.fishbot.record.EventRecorder.active) {
+            Say.refuse(this, "فيه تعليم شغال دلوقتي — اقفله من الفقاعة الأول، وبعدين اعمل الحدث")
+            return
+        }
         // The gates before the name, not after it. A teach that could not start used to be discovered on
         // the bounce: the name had been typed, the row had been created, «افتح اللعبة…» had been said,
         // and only then did the gate refuse and open a settings screen - an empty row in the list with no
@@ -4140,7 +4147,10 @@ class HomeActivity : Activity(), PageHost {
             positiveLabel = "تمام"
         ) {
             val name = input.text?.toString()?.trim().orEmpty()
-            if (name.isBlank()) {
+            // The hint is not a value. An event named «اسم الحدث» is on his phone, which is this field's
+            // own hint text saved as a name - however it got there, a name equal to the hint is not a name
+            // he typed, and it must be refused rather than written into the list.
+            if (name.isBlank() || name == input.hint?.toString()) {
                 Say.refuse(this, "الاسم فاضي — مش هعمل حدث من غير اسم")
                 false
             } else {

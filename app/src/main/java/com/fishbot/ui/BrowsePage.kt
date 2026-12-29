@@ -1302,8 +1302,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             positiveLabel = "تمام"
         ) {
             val name = input.text?.toString()?.trim().orEmpty()
-            if (name.isBlank()) {
-                toast("الاسم فاضي — مش هعمل صف من غير اسم")
+            // The hint is not a value: a name equal to the field's own hint was never typed by him.
+            if (name.isBlank() || name == input.hint?.toString()) {
+                toast("الاسم فاضي — مش هعمل حدث من غير اسم")
                 false
             } else {
                 // A name that already belongs to a row opens that row: two rows with one name are

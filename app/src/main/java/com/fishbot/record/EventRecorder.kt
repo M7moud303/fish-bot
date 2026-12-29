@@ -283,6 +283,17 @@ object EventRecorder {
     var active = false
         private set
 
+    /**
+     * Drops a teaching session that cannot be live any more.
+     *
+     * Called once at process start. A teach is a live recording, and nothing survives the process that
+     * was making it - but the flag did, so every new event was refused with a sentence about a session
+     * that was not running, and the name he typed was lost to a message behind the dialog.
+     */
+    fun forgetSession() {
+        active = false
+    }
+
     /** Identity capture: the next tap marks the account name/ID on screen, cropped and saved. */
     @Volatile
     private var identityTarget: String? = null
