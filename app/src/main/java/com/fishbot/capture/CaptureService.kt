@@ -2022,17 +2022,27 @@ class CaptureService : Service() {
                 endMode()
                 return
             }
-            // The party half of ModeGate, and only the party half. Seven modes are not solo - Torch Battle, Guild
+            // Two of ModeGate's three halves, and not the third. Seven modes are not solo - Torch Battle, Guild
             // Wars, Fortress Feud, Team Dungeons, Team HBM, Arid Ruins, Challenge a Boss - and a replay there costs
             // other people, so the autopilot never takes one on its own. His own press is his choice and is not
             // refused: only a run the app started for itself is.
+            //
+            // The cadence half is the mode's own word from the profile, and it was the one half with nowhere to
+            // come from: the gate has had AUTO and MANUAL, a stop sentence and a test since it was written, and the
+            // catalogue carried no field to say which, so a mode with no counter - always on screen, and therefore
+            // the mode this loop ran hardest - could never be marked his to start. It is read now, and blank still
+            // means automatic, so no mode changes behaviour until the profile says the word.
             //
             // The window half is deliberately not wired. It needs minutes since midnight in the server's time and
             // the app only has device time, so wiring it would refuse a Torch Battle that is actually open whenever
             // the server day differs from his. windowOpen is passed as true for that reason: nothing here can
             // refuse on a window it cannot read.
             if (!ModeRun.handStarted) {
-                val why = ModeGate.refuses(entry?.mode?.party.orEmpty(), windowOpen = true)
+                val why = ModeGate.refuses(
+                    party = entry?.mode?.party.orEmpty(),
+                    windowOpen = true,
+                    cadence = entry?.mode?.cadence.orEmpty()
+                )
                 if (why != null) {
                     log("mode: $title — ${why.line()}")
                     ModeRun.report(why.line())

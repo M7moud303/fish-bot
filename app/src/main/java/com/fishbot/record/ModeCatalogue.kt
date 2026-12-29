@@ -56,6 +56,18 @@ data class GameMode(
      * in that direction costs him one switch and the other direction costs him the account.
      */
     val visibility: String = VISIBILITY_PUBLIC,
+    /**
+     * How the autopilot may take it: [ModeGate.AUTO] for a mode it may start whenever the mode is on
+     * screen, [ModeGate.MANUAL] for one that is his to start however available it looks.
+     *
+     * The rule it feeds is the one that stops a mode with no counter from becoming the mode the bot runs
+     * hardest - it is always on screen, so "on screen" cannot be the only question. That rule was written
+     * in ModeGate with its own stop sentence and its own test, and there was no word to say it: the parse
+     * below had party, risk and visibility and nothing here, so every mode read as automatic. The word is
+     * the profile's, like the other three, and blank or unknown reads as [ModeGate.AUTO] because a typo
+     * must not quietly take a mode away from him.
+     */
+    val cadence: String = ModeGate.AUTO,
     /** The window the game opens it in, or null when it runs all the time. */
     val window: ModeWindow? = null
 ) {
@@ -317,6 +329,17 @@ object ModeCatalogue {
         } catch (e: Exception) {
             return emptyList()
         }
+        return parse(text)
+    }
+
+    /**
+     * The same list, from the file's own text.
+     *
+     * Split out so the reading and the parsing are not one function: a test can hand this a mode with one
+     * word changed and see what the catalogue makes of it, which is the only way to assert that a word the
+     * profile carries reaches the gate that acts on it.
+     */
+    internal fun parse(text: String): List<GameMode> {
         val array = try {
             JSONObject(text).optJSONArray("modes")
         } catch (e: Exception) {
@@ -339,6 +362,7 @@ object ModeCatalogue {
                     party = partyOf(o.optString("party")),
                     risk = riskOf(o.optString("risk")),
                     visibility = visibilityOf(o.optString("visibility")),
+                    cadence = cadenceOf(o.optString("cadence")),
                     window = windowOf(o.optJSONObject("window"))
                 )
             )
@@ -480,6 +504,18 @@ object ModeCatalogue {
         VISIBILITY_PRIVATE -> VISIBILITY_PRIVATE
         VISIBILITY_COOP -> VISIBILITY_COOP
         else -> VISIBILITY_PUBLIC
+    }
+
+    /**
+     * The stored word for how the autopilot may take this mode.
+     *
+     * Only [ModeGate.MANUAL] is manual: blank is [ModeGate.AUTO], which is every mode in the game's own
+     * list today, and an unknown word is AUTO too - the fail-safe direction here is the other one, because
+     * reading a typo as manual would take a mode he can play away from him silently.
+     */
+    private fun cadenceOf(raw: String): String = when (raw.trim().lowercase()) {
+        ModeGate.MANUAL -> ModeGate.MANUAL
+        else -> ModeGate.AUTO
     }
 
     private fun partyOf(raw: String): String = when (raw.trim().lowercase()) {
