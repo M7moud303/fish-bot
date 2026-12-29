@@ -1072,6 +1072,28 @@ class FlowRunner(
         enterSuspend(nowMs)
     }
 
+    /**
+     * The capture's notice that a teach has the screen: the run waits, and this wait has no limit.
+     *
+     * The pause is entered exactly as [noteWorldAway] enters it - same phase, same stamp, same cleared
+     * flat-screen reading - and the one difference is the fact the caller has: a teach is known to be
+     * live, so waiting is not evidence that the game is gone. [enterSuspend] stops the run past
+     * [suspendLimitMs] with «اللعبة مش قدامي», and a teach runs up to six minutes (EventRecorder.MAX_MS)
+     * against that three-minute limit - so the skip that keeps the autopilot off his frames would end the
+     * run with a sentence about the game being away while the game was in front and he was teaching it.
+     */
+    fun noteTeachAway(nowMs: Long) {
+        if (aborted || finished) return
+        // Entered once, and never asked whether it has gone on too long: the second call is the one that
+        // asks, and a teach is minutes by design. The pause is still counted on resume, so the minutes he
+        // spent teaching are not charged to the run's play.
+        if (phase != Phase.SUSPENDED) enterSuspend(nowMs)
+        // The status while a teach has the screen. The world-away branch's own line, «مستني اللعبة
+        // ترجع», is not what is happening here: the game is in front the whole time, and it is a teach
+        // that has the screen.
+        status = "التعليم شغال — التشغيل مستني لحد ما يخلص"
+    }
+
     /** The first frame that is the game again: the step starts its clock over, from here. */
     private fun resume(nowMs: Long) {
         phase = phaseBeforeSuspend
