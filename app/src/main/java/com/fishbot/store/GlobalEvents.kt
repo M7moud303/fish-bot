@@ -44,8 +44,12 @@ object GlobalEvents {
     ) {
         fun line(): String = when {
             alreadyDone -> "الأحداث المشتركة متظبطة خلاص"
-            collisions.isEmpty() -> "نقلت $migrated حدث للمخزن المشترك"
-            else -> "نقلت $migrated حدث، و$kept اتسجلوا مرتين: ${collisions.joinToString(" • ")}"
+            collisions.isEmpty() ->
+                "نقلت " + com.fishbot.ui.Counts.events(migrated) + " للمخزن المشترك"
+            else ->
+                "نقلت " + com.fishbot.ui.Counts.events(migrated) + "، و" +
+                    com.fishbot.ui.Counts.events(kept) + " اتسجلوا مرتين: " +
+                    collisions.joinToString(" • ")
         }
     }
 

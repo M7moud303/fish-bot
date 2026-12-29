@@ -1006,7 +1006,9 @@ class CaptureService : Service() {
         }
         if (SafetyGuard.safeMode(this) || abnormal >= 2) {
             val why = if (abnormal >= 2) {
-                "الخدمة رجعت لوحدها $abnormal مرة" +
+                // The app's one counting rule, not a hand-built plural: Counts owns it for every noun
+                // the app counts, and a second copy is the state a copy is in right before it drifts.
+                "الخدمة رجعت لوحدها " + com.fishbot.ui.Counts.times(abnormal) +
                     (killed?.let { " — " + LastRun.line(it) } ?: "")
             } else {
                 SafetyGuard.safeReason(this)
