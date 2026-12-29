@@ -274,18 +274,29 @@ class CaptureService : Service() {
         @JvmStatic
         fun onAccessibilityLost() {
             val service = activeService ?: return
-            if (!running) return
+            // What has to end is a decision of its own, in AccessibilityLost, so it can be tested
+            // without a service: this function only does it.
+            val action = AccessibilityLost.decide(
+                captureRunning = running,
+                teachLive = EventRecorder.active,
+                runLive = service.flowRunner != null || service.modeRunner != null
+            )
+            if (action == AccessibilityLost.Action.NOTHING) return
             // A teach is a session too, and it loses its hands the same way: the taps it was waiting
             // for never arrive, so it sits there saying "recording" while nothing is recorded. It ends
             // here with its frames dropped, and the aim it was given goes with it - the row is not a
             // request in flight any more.
-            if (EventRecorder.active) {
+            if (action == AccessibilityLost.Action.CANCEL_TEACH ||
+                action == AccessibilityLost.Action.CANCEL_TEACH_AND_END_RUN
+            ) {
                 service.log("accessibility: the service went away - the teach cannot record")
                 runCatching { EventRecorder.cancel() }
                 runCatching { AutoRecord.cancelModeRecord() }
                 runCatching { LiveStatus.onRecordingStopped() }
             }
-            if (service.flowRunner == null && service.modeRunner == null) return
+            // A teach with no run behind it keeps its capture: nothing was being pressed, and the
+            // projection consent is not worth spending on a service he switched back on.
+            if (action == AccessibilityLost.Action.CANCEL_TEACH) return
             service.log("accessibility: the service went away - the run cannot press")
             service.abortRun(A11Y_GONE_LINE)
         }
