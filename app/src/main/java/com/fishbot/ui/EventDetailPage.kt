@@ -951,14 +951,18 @@ class EventDetailPage(
         // The pause, when there was one. A run stopped by time after a three-minute call and a run that
         // spent ten minutes pressing read identically without this, and the bar drew the call as work.
         // A record with no measurement says nothing rather than «0:00».
+        // Two facts, side by side and neither inside the other: since the play time stopped counting
+        // the pause, «منهم 10:00 بره اللعبة» said the away time was part of the play time, which it is
+        // not. And the clamp went with it - it printed a number that was never measured (a ten-minute
+        // pause in a five-minute run read as five), which is the one thing this line must not do.
         val away = if (row.lastRunAway > 0L) {
-            val awaySeconds = (row.lastRunAway / 1000L).coerceAtMost(seconds)
-            "، منهم " + String.format(Locale.US, "%d:%02d", awaySeconds / 60, awaySeconds % 60) +
-                " بره اللعبة"
+            val awaySeconds = row.lastRunAway / 1000L
+            " · والموبايل كان بعيد " +
+                String.format(Locale.US, "%d:%02d", awaySeconds / 60, awaySeconds % 60)
         } else ""
         // The shared rule, not a copy: a run that never got that far has no first-try count, and a zero
         // printed there would say every step needed a second attempt about a run that attempted one.
-        return "$done/$of خطوة في $took$away · ${RowVerdict.firstOf(first)} منهم من أول محاولة"
+        return "$done/$of خطوة · اتلعب $took$away · ${RowVerdict.firstOf(first)} منهم من أول محاولة"
     }
 
     private fun stamp(at: Long): String {
