@@ -2314,17 +2314,6 @@ class HomeActivity : Activity(), PageHost {
      * Home no longer has a page beside it to swipe into, so the events page is opened the way every
      * other sub-page is - as a window standing on home, closed by the back button or a swipe back.
      */
-    private fun openEvents(source: NavTrace.Source = NavTrace.Source.TAP) {
-        if (isFinishing) return
-        // The rise is the page sliding inside its own window, which is what this flag reports.
-        NavTrace.begin("الأحداث والأوضاع", source, PageTransition.ENTER_MS, "window open", slide = true)
-        startActivity(
-            android.content.Intent(this, BrowseActivity::class.java).putExtra(
-                BrowseActivity.EXTRA_LEVEL, BrowsePage.LEVEL_TREE
-            )
-        )
-    }
-
     /** One selector: a small label, the value it holds right now, and a chevron that turns over. */
     private fun selectorRow(
         title: String,
@@ -4366,12 +4355,6 @@ class HomeActivity : Activity(), PageHost {
         var forceList = -1
 
         /**
-         * The bubble asked for the settings page. It used to open MainActivity - a second settings
-         * screen, the same settings reached a different way - so the app had two of them.
-         */
-        const val EXTRA_OPEN_SETTINGS = "open_settings"
-
-        /**
          * Auto-record asked for a session: the same start the 303 card does, consent and all.
          *
          * Deliberately not MainActivity's "start_capture": SettingsPage reads that key from its
@@ -4407,16 +4390,15 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
-     * A start from outside this screen: the bubble asking for settings, or auto-record asking for a
-     * session. One app, one settings screen - these are the two intents that used to go to
-     * MainActivity instead.
+     * A start from outside this screen: auto-record asking for a session.
+     *
+     * The bubble's «افتح التطبيق» used to arrive here too, with EXTRA_OPEN_SETTINGS, and this is
+     * where it was turned into the events list at LEVEL_TREE - so a row that says "open the app"
+     * opened the bot's tree instead of the home page it names. The extra is gone with that handler:
+     * launching this screen is opening the app.
      */
     private fun handleStartIntent(intent: Intent?) {
         if (intent == null) return
-        if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS, false)) {
-            intent.removeExtra(EXTRA_OPEN_SETTINGS)
-            openEvents(NavTrace.Source.SYSTEM)
-        }
         if (intent.getBooleanExtra(EXTRA_START_CAPTURE, false)) {
             intent.removeExtra(EXTRA_START_CAPTURE)
             // The badge's own start: accessibility, safe mode, then the consent the system asks

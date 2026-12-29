@@ -921,11 +921,12 @@ class BubbleService : Service() {
     // ---------------------------------------------------------------- helpers
 
     private fun openApp() {
-        NavTrace.begin("الإعدادات", NavTrace.Source.BUBBLE, 0, "0,0")
-        // The app's own settings page, inside the deck: the same screen he reaches by swiping,
-        // instead of MainActivity's second copy of it.
+        // The home page, which is what the row says. It carried EXTRA_OPEN_SETTINGS, and that extra
+        // opened the events list at LEVEL_TREE - «ما يراه البوت», a diagnostic page. A row called
+        // «افتح التطبيق» that lands him on the bot's own tree is a promise it does not keep; the home
+        // page is the app's front door and every other screen is one tap from it.
+        NavTrace.begin("الرئيسية", NavTrace.Source.BUBBLE, 0, "0,0")
         val i = Intent(this, HomeActivity::class.java)
-            .putExtra(HomeActivity.EXTRA_OPEN_SETTINGS, true)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         try {
             startActivity(i)
