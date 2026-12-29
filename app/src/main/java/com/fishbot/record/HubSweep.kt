@@ -397,6 +397,31 @@ object HubSweep {
         }
     }
 
+    /**
+     * The part of an entry picture that a row actually shows.
+     *
+     * The picture is cut where he taught it - a square window around his press - and a hub row is
+     * 188 wide by 66 tall, so the square is taller than the row and necessarily reaches into the row
+     * above and the row below. Comparing the two whole shapes can only work by shrinking the reference
+     * down the phone-size ladder, which is the route that file calls where the confident wrong answers
+     * live. The band is the picture's full width and the height that matches the row's aspect, taken
+     * from the middle, where his press was.
+     *
+     * Full width on purpose: a band taken thinner loses the art that tells two rows apart, and two rows
+     * would start matching one entry.
+     */
+    data class Band(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+        val width: Int get() = right - left
+        val height: Int get() = bottom - top
+    }
+
+    fun bandIn(pictureW: Int, pictureH: Int, rowW: Int, rowH: Int): Band? {
+        if (pictureW <= 0 || pictureH <= 0 || rowW <= 0 || rowH <= 0) return null
+        val bandH = (pictureW.toLong() * rowH / rowW).toInt().coerceIn(1, pictureH)
+        val top = (pictureH - bandH) / 2
+        return Band(0, top, pictureW, top + bandH)
+    }
+
     /** The verdict for one row of a frame, looked at with every entry picture the queue knows. */
     fun classify(row: HubRect, frame: Bitmap, entries: List<Pair<String, Bitmap>>): Verdict {
         val rect = inFrame(row, frame)
@@ -408,8 +433,25 @@ object HubSweep {
         return try {
             val scores = ArrayList<Pair<String, Double>>()
             for ((id, picture) in entries) {
-                val found = TemplateMatcher.findTolerant(crop, picture, CENSUS)
-                if (found != null) scores.add(id to found.score)
+                // Like with like: the row-shaped part of the taught picture, not the whole square it
+                // was cut as. Without this the reference is taller than the row it is looked for in,
+                // and only the shrink ladder can place it.
+                val band = bandIn(picture.width, picture.height, crop.width, crop.height)
+                if (band == null) continue
+                val wholePicture = band.top == 0 && band.height == picture.height
+                val reference = if (wholePicture) {
+                    picture
+                } else {
+                    runCatching {
+                        Bitmap.createBitmap(picture, band.left, band.top, band.width, band.height)
+                    }.getOrNull() ?: continue
+                }
+                try {
+                    val found = TemplateMatcher.findTolerant(crop, reference, CENSUS)
+                    if (found != null) scores.add(id to found.score)
+                } finally {
+                    if (!wholePicture) reference.recycle()
+                }
             }
             val verdict = classifyScores(scores)
             // Read on the column's own rect, which is the only place a dot means anything: the same disc
