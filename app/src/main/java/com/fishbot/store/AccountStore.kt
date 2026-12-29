@@ -283,6 +283,9 @@ object AccountStore {
             // 4. the numbers, as the journal wrote them down.
             applyJournal(context, journal)
             file.delete()
+            // Every folder above the removed one changed number, so every identity file is now a
+            // different account's: nothing read before this may be served after it.
+            forgetIdentities()
         }
     }
 
@@ -409,6 +412,7 @@ object AccountStore {
         } catch (e: Exception) {
             // Without the marker the picture is treated as a picture, which is the safe reading.
         }
+        forgetIdentities()
         true
     } catch (e: Exception) {
         false
@@ -426,27 +430,57 @@ object AccountStore {
             } catch (e: Exception) {
                 // Without the position the matcher falls back to a wider search.
             }
+            forgetIdentities()
         }
         return ok
+    }
+
+    /**
+     * What one account's identity file said, read once and then kept.
+     *
+     * Both answers in it - was this crop taught from the screen, and where on the screen was it - are
+     * asked on every account read, and the accessibility service makes that read every 400ms for the
+     * whole of every run and every teach. Each ask was a file open plus a JSON parse, and for an account
+     * with no identity file at all it was a FileNotFoundException built and caught: with five accounts
+     * that is twelve failed opens a second on the thread the accessibility events arrive on, to answer a
+     * question whose answer only moves when he teaches or clears an identity - which is exactly when
+     * [forgetIdentities] is called.
+     */
+    private class Identity(val fromScreen: Boolean, val at: Pair<Int, Int>?)
+
+    private val identities = java.util.concurrent.ConcurrentHashMap<String, Identity>()
+
+    /** Drops every cached identity file. Called wherever one is written, cleared or moved. */
+    private fun forgetIdentities() {
+        identities.clear()
+    }
+
+    private fun identityOf(context: Context, accountId: String): Identity {
+        identities[accountId]?.let { return it }
+        val json = try {
+            org.json.JSONObject(File(dir(context, accountId), "identity.json").readText())
+        } catch (e: Exception) {
+            null
+        }
+        val value = Identity(
+            json?.optBoolean("fromScreen", false) ?: false,
+            // The old read used getInt, so a file with only one of the two threw and was read as no
+            // position at all. Asking for both keeps that answer.
+            if (json != null && json.has("x") && json.has("y")) json.optInt("x") to json.optInt("y") else null
+        )
+        identities[accountId] = value
+        return value
     }
 
     /**
      * True only when the crop was taught from the live screen by tapping it. Anything else is a
      * picture: it may be shown, but it must never be used to claim the account was recognised.
      */
-    fun identityFromScreen(context: Context, accountId: String = active(context)): Boolean = try {
-        org.json.JSONObject(File(dir(context, accountId), "identity.json").readText())
-            .optBoolean("fromScreen", false)
-    } catch (e: Exception) {
-        false
-    }
+    fun identityFromScreen(context: Context, accountId: String = active(context)): Boolean =
+        identityOf(context, accountId).fromScreen
 
-    fun identityAt(context: Context, accountId: String): Pair<Int, Int>? = try {
-        val json = org.json.JSONObject(File(dir(context, accountId), "identity.json").readText())
-        json.getInt("x") to json.getInt("y")
-    } catch (e: Exception) {
-        null
-    }
+    fun identityAt(context: Context, accountId: String): Pair<Int, Int>? =
+        identityOf(context, accountId).at
 
     /** True when this account already holds recorded events, so nothing may create a twin beside it. */
     fun hasEvents(context: Context, accountId: String = active(context)): Boolean =
@@ -456,6 +490,7 @@ object AccountStore {
         identityFile(context, accountId).delete()
         confirm(context, accountId).let { } // confirmation is re-earned by matching the identity
         prefs(context).edit().putBoolean("confirmed.$accountId", false).apply()
+        forgetIdentities()
     }
 
     /** One file per event inside this account: steps, images and stats never mix. */
