@@ -2541,7 +2541,9 @@ class CaptureService : Service() {
         // The action aborts the run, not the capture: the service keeps reading the screen for the
         // pages until it is stopped from the app.
         .addAction(
-            Notification.Action.Builder(null, getString(R.string.notice_stop_action), stopIntent).build()
+            Notification.Action.Builder(
+                null, getString(com.fishbot.R.string.notice_stop_action), stopIntent
+            ).build()
         )
 
     /** The channel the run's notification lives on. */
