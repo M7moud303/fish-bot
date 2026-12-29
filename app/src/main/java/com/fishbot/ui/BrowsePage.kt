@@ -1717,7 +1717,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      *
      * Read only. RowReview proposes; nothing here writes a threshold or a picture.
      */
-    private fun reviewLine(eventId: String, event: org.json.JSONObject): String? = runCatching {
+    private fun reviewLine(
+        accountId: String,
+        eventId: String,
+        event: org.json.JSONObject
+    ): String? = runCatching {
         val file = com.fishbot.record.RunLedger.file(context)
         if (!file.isFile) return null
         val ledger = file.readText()
@@ -1743,7 +1747,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             ledger = ledger,
             event = eventId,
             steps = steps,
-            account = null,
+            // The label the ledger actually stores (RunLedger writes acct= from
+            // AccountStore.activeLabel), not null: passing null meant the review could never narrow,
+            // so a row played on two accounts was reviewed as one row's history.
+            account = AccountStore.label(context, accountId),
             current = { id -> current[id] ?: 0.0 }
         )
         if (review.attempts == 0) return null
@@ -1767,7 +1774,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // What the row's own ledger says, in one sentence with its numbers. The app wrote the evidence
         // and never read it back, so «محل نظر» was a label with no explanation and the answer was
         // always a re-teach of a step the numbers already described.
-        reviewLine(eventId, event)?.let { root.addView(sub(it)) }
+        reviewLine(accountId, eventId, event)?.let { root.addView(sub(it)) }
 
         val entry = event.optString("entry")
         if (entry.isNotBlank()) {

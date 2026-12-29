@@ -228,7 +228,13 @@ object AttemptHistory {
         return Attempt(
             stepId = id,
             event = fields["event"]?.trim().orEmpty(),
-            account = fields["account"]?.trim().orEmpty(),
+            // acct is the key RunLedger.line actually writes (RunLedger.kt:191), and this reader asked
+            // for "account", which nothing writes - so every attempt line carried the account and the
+            // one reader that wants it threw it away, RowReview never narrowed, and a row played on two
+            // accounts was reviewed as one row's history. The fixture agreed with the reader because it
+            // wrote the same wrong key, which is how it stayed invisible. "account" is kept as the
+            // legacy fallback for lines already on his phone.
+            account = (fields["acct"] ?: fields["account"])?.trim().orEmpty(),
             score = fields["score"]?.toDoubleOrNull(),
             second = fields["second"]?.toDoubleOrNull(),
             threshold = fields["threshold"]?.toDoubleOrNull() ?: 0.0,

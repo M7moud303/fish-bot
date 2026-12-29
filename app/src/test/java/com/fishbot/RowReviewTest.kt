@@ -19,12 +19,12 @@ class RowReviewTest {
     private fun hit(step: String, score: Double, threshold: Double, event: String = "row", account: String = "") =
         "t=1 event=$event step=$step attempt=1 score=$score second=0.40 ratio=2.3 size=1.0 at=10,20 " +
             "threshold=$threshold waited=120 outcome=found frames=8 how=exact fps=30.0 screen=540x1200 cost=18" +
-            if (account.isEmpty()) "" else " account=$account"
+            if (account.isEmpty()) "" else " acct=$account"
 
     private fun miss(step: String, score: Double, threshold: Double, event: String = "row", account: String = "") =
         "t=2 event=$event step=$step attempt=1 score=$score second=0.30 ratio=1.4 size=1.0 at=11,21 " +
             "threshold=$threshold waited=9000 outcome=timeout frames=20 how=exact fps=30.0 screen=540x1200 cost=18" +
-            if (account.isEmpty()) "" else " account=$account"
+            if (account.isEmpty()) "" else " acct=$account"
 
     private fun ledger(vararg lines: String) = lines.joinToString("\n")
 

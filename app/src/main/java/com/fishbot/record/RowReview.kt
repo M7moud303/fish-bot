@@ -21,10 +21,11 @@ import com.fishbot.learn.ThresholdPolicy
  * - It never mixes events. A step id is only unique inside its event, so a review of one row reads
  *   that row's attempts and nothing else.
  *
- * The account is the one field it cannot filter on yet: the ledger's attempt line carries the event
- * and the step, and no `account=`. [AttemptHistory.Attempt.account] reads it the moment something
- * writes it, and [Review.accountScoped] says whether this review could use it - so a card can say
- * "these numbers are the row's" honestly instead of implying more than the ledger knows.
+ * The account is on the line: RunLedger writes acct=, and [AttemptHistory.Attempt.account] reads it
+ * (with the older `account` key as a fallback for lines already on his phone). [Review.accountScoped]
+ * says whether this review could use it, so a card can say "these numbers are the row's" honestly
+ * instead of implying more than the ledger knows - and it is false only when the caller passed no
+ * account or no line names one.
  */
 object RowReview {
 
