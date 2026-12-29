@@ -133,6 +133,20 @@ android {
                 keyPassword = fishbotKeyPassword.ifBlank { fishbotStorePassword }
             }
         }
+        // The debug key this project has always meant to sign with, named explicitly.
+        //
+        // It was restored into ~/.android/debug.keystore by the workflow and then never used: two builds
+        // from the same workflow came out with two different certificates (65a7e642… and d7bafc6b…), and
+        // neither was this key's (C4B8BF38…). Android refuses to install an APK over one signed with a
+        // different key, so every build he took from CI cost him an uninstall - and every event he had
+        // taught with it. The file is in the repo, so the build signs with the file rather than with
+        // whatever happens to be in a home directory.
+        create("fixedDebug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     testOptions {
@@ -182,8 +196,8 @@ android {
             // back to the platform debug key, which Gradle always defines; findByName with a clear
             // failure beats getByName throwing an anonymous "not found".
             signingConfig = if (fishbotHasKey) signingConfigs.getByName("machine") else (
-                signingConfigs.findByName("debug") ?: throw GradleException(
-                    "No debug signing config is available and no machine key was given: set FISHBOT_KEYSTORE."
+                signingConfigs.findByName("fixedDebug") ?: throw GradleException(
+                    "No fixed debug signing config is available and no machine key was given: set FISHBOT_KEYSTORE."
                 )
                 )
             // R8 and shrinking, on the type CI actually builds.
