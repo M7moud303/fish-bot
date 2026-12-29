@@ -638,7 +638,9 @@ class HomeActivity : Activity(), PageHost {
                 rows = rows.size,
                 // The gate's own one-press flags: once the screen has been opened the press starts
                 // the session, and the button has to say that instead of promising a screen.
-                overlayAsked = overlayAttempted(),
+                // The warning's own flag, the same one the gate reads - not askForOverlayPermission's,
+                // which decides whether the next press shows the unlock dialog instead of the page.
+                overlayAsked = overlayWarned(),
                 batteryAsked = batteryAttempted()
             )
         )

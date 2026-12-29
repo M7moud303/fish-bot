@@ -77,7 +77,11 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     // notifications (the gate below). So a missing overlay costs him the thumb control, not the run -
     // it is a warning now, and it says which control he is missing. Gating it put a wall in front of a
     // run that would have worked, which is the wall he keeps meeting.
-    when (Gates.warnRoute(!android.provider.Settings.canDrawOverlays(this), overlayAttempted())) {
+    // The warning's own key, not the one askForOverlayPermission reads: marking that one first made
+    // its guarded-install branch always true, so this press opened the restricted-settings dialog
+    // instead of the system page the button promises - on every downloaded build, which is how every
+    // build reaches him.
+    when (Gates.warnRoute(!android.provider.Settings.canDrawOverlays(this), overlayWarned())) {
         // The press opens the system's overlay page, and the caller starts the capture consent the
         // moment this returns true: two system screens fired back to back fight over the front, and if
         // the settings page wins the consent prompt never appears. So the first press refuses and
@@ -88,7 +92,7 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
                 "الظهور فوق التطبيقات مش مفعّل، الفقاعة مش هتظهر، والإيقاف هيفضل من الإشعار. " +
                     "البداية اتأجلت دوسة واحدة: دوس بدء تاني لما ترجع، فعّلتها أو سبتها."
             )
-            noteOverlayAttempt()
+            noteOverlayWarned()
             askForOverlayPermission()
             return false
         }
@@ -454,6 +458,18 @@ internal fun Activity.noteUnlockSent() {
 internal fun Activity.noteOverlayAttempt() {
     getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE).edit().putBoolean(HomeActivity.KEY_OVERLAY_SENT, true).apply()
 }
+
+/** The warning's own one-press flag: spent when the press opens the system page, nothing else. */
+internal fun Activity.noteOverlayWarned() {
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .edit().putBoolean(KEY_OVERLAY_WARNED, true).apply()
+}
+
+internal fun Activity.overlayWarned(): Boolean =
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .getBoolean(KEY_OVERLAY_WARNED, false)
+
+private const val KEY_OVERLAY_WARNED = "overlay_warned"
 
 /** The battery warning's own one-press flag, the same shape as the overlay's. */
 internal fun Activity.noteBatteryAttempt() {
