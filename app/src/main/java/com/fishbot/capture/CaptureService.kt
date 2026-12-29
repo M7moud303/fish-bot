@@ -45,6 +45,9 @@ import java.util.Locale
 class CaptureService : Service() {
 
     companion object {
+        /** How often the «teach wins» skip is written while a teach is live. */
+        const val TEACH_WINS_SAY_MS = 60_000L
+
         /** Past this the log is trimmed rather than deleted: about a session of ordinary lines. */
         internal const val MAX_LOG_BYTES = 200_000
 
@@ -1589,6 +1592,9 @@ class CaptureService : Service() {
     /** True once he has been told the game is not in front, so it is said once per absence. */
     private var awaySaid = false
 
+    /** When the «teach wins» line was last written, so a long teach says it once a minute, not per frame. */
+    private var teachWinsSaidAt = 0L
+
     /** True when the app in front is the game, or when it cannot tell - which must never block a run. */
     private fun gameInFront(): Boolean {
         if (gamePackage.isEmpty()) {
@@ -1780,6 +1786,17 @@ class CaptureService : Service() {
                 return
             }
             if (awaySaid) awaySaid = false
+            // Teach wins. A teach capture can be live while a run is armed - he teaches one step from the
+            // row page and the autopilot is already walking the same path - and a run acting on those
+            // frames would press while he is teaching the step he is teaching. The skip is logged, so a
+            // run that walks without pressing says why instead of looking stuck.
+            if (EventRecorder.active) {
+                if (teachWinsSaidAt == 0L || nowUp - teachWinsSaidAt > TEACH_WINS_SAY_MS) {
+                    teachWinsSaidAt = nowUp
+                    log("التعليم شغال — الأوتوبايلوت مش بيدوس لحد ما يخلص")
+                }
+                return
+            }
             if (ModeRun.pending() != null || ModeRun.running != null) {
                 runMode(bmp, now, frameAt, sample)
             } else {
