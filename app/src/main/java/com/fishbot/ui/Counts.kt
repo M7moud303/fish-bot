@@ -19,6 +19,14 @@ object Counts {
 
     fun attempts(n: Int): String = of(n, "محاولة واحدة", "محاولتين", "محاولات", "محاولة")
 
+    /**
+     * Pictures, which had their own file for one release. The rule was written twice - once here for
+     * steps, once in Pictures.kt for pictures - and two homes for one rule is how they drift: the next
+     * count gets written against whichever file its author found first. Pictures.of is this call now,
+     * and Pictures.kt is gone.
+     */
+    fun pictures(n: Int): String = of(n, "صورة واحدة", "صورتين", "صور", "صورة")
+
     private fun of(n: Int, one: String, dual: String, few: String, many: String): String = when {
         n == 1 -> one
         n == 2 -> dual
