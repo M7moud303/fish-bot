@@ -8,6 +8,22 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!--
+      Which packages this app may ask about at all.
+
+      targetSdk 34 filters package visibility: without this, getLaunchIntentForPackage returns null for
+      every app we were not granted sight of, which cannot be told apart from "this package has no
+      launcher activity" - and a test built on it called real apps system surfaces. The launcher
+      question is legitimate now for anything he can open, and so is the launch a teach makes and the
+      app's own pickers on API 30+.
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <!--
       The direct per-app battery-optimisation request. It is a normal permission - nothing to ask
       for at runtime - and it exists for one call: the battery gate opens the system dialog that
       exempts THIS app, instead of dropping him on the list of every app to find us himself. Without

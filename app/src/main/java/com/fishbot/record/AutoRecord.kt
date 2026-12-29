@@ -200,6 +200,14 @@ object AutoRecord {
             imm?.enabledInputMethodList?.any { it.packageName == packageName } ?: false
         }.getOrDefault(false)
         if (ime) return true
+        // A package the app is not allowed to see is unknown, not a system surface. Package visibility
+        // filtering answers "no launcher activity" for everything it hides, and reading that as a surface
+        // froze the front value at the last visible package - so the run would not suspend while he was in
+        // another app and would keep pressing there. Unknown goes the other way: it counts as an app.
+        val visible = runCatching {
+            context.packageManager.getPackageInfo(packageName, 0)
+        }.isSuccess
+        if (!visible) return false
         return runCatching {
             context.packageManager.getLaunchIntentForPackage(packageName) == null
         }.getOrDefault(false)
