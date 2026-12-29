@@ -92,7 +92,15 @@ object Crash {
                 // launch: a second crash while the screen is up falls through and dies normally,
                 // which is the only thing that stops a crash screen from looping.
                 val prefs = app.getSharedPreferences("fishbot", Context.MODE_PRIVATE)
-                if (!prefs.getBoolean(KEY_SHOWN, false)) {
+                // Only when the thread that draws it is still there. A crash on the main thread takes the
+                // one thread that can create and run an activity with it, so this started a screen that
+                // could never be drawn - and because the previous handler is not chained on this path, the
+                // process did not die and the system's own crash dialog never came up either. What he got
+                // was the app frozen on whatever was in front, with nothing to read and nothing to press.
+                // The file is written above, so a main-thread crash is still reported on the next launch,
+                // and falling through to the previous handler is what gives it the dialog and the restart.
+                val drawerAlive = thread !== android.os.Looper.getMainLooper().thread
+                if (drawerAlive && !prefs.getBoolean(KEY_SHOWN, false)) {
                     prefs.edit().putBoolean(KEY_SHOWN, true).commit()
                     val intent = android.content.Intent(app, CrashActivity::class.java)
                         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
