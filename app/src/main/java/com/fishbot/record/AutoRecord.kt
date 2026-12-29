@@ -171,10 +171,6 @@ object AutoRecord {
         prefs(context).edit().putString(KEY_PACKAGE, packageName).apply()
     }
 
-    /**
-     * Learns the game from the first session he records by hand: the app in front at that moment is
-     * the game, so every later session needs no button at all.
-     */
     private val SYSTEM_SURFACES = listOf(
         "com.android.systemui",
         "com.samsung.android.sidegesturepad",
@@ -213,6 +209,10 @@ object AutoRecord {
         }.getOrDefault(false)
     }
 
+    /**
+     * Learns the game from the first session he records by hand: the app in front at that moment is
+     * the game, so every later session needs no button at all.
+     */
     fun learnGamePackage(context: Context, packageName: String?) {
         if (packageName.isNullOrBlank()) return
         if (packageName == context.packageName) return
@@ -249,6 +249,11 @@ object AutoRecord {
         if (!autoEnabled(context)) return
         val game = gamePackage(context)
         if (game.isBlank() || packageName == null) return
+        // A keyboard, the side-gesture pad and the system UI are reported as window-state changes too,
+        // and they sit in front of the game without him leaving it. The front value refuses them (see
+        // [isSystemSurface]); this switch read the raw report, so an edge swipe during an automatic
+        // teach ended that teach and saved it half-written. Same question, same answer.
+        if (isSystemSurface(context, packageName)) return
         if (isTheGamePackage(context, packageName)) {
             if (!EventRecorder.active) {
                 // Not while a run is live. An automatic session is started by the game coming to the
