@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.fishbot.record.LedgerShare
 import com.fishbot.record.RunLedger
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -109,6 +110,37 @@ class ReportSectionsTest {
             "effects 3 · changed 1 · unchanged 1 · unchecked 1 · ambiguous 1",
             LedgerShare.effectHealth(lines)
         )
+    }
+
+    @Test
+    fun theCutOffLineNamesTheNewestKilledRunAndItsThreeMoments() {
+        // Three runs the phone ended today, oldest first. The newest began at now-7000, last spoke at
+        // now-1500 and was noticed at now-1000. The line used to say "unknown" three times and describe
+        // the first of the three: every field was read with its key written without the "=", so each
+        // value came back as "=123" and no number parsed out of it - including the one that picks the
+        // newest.
+        val now = 1_800_000_000_000L
+        val lines = listOf(
+            RunLedger.boundaryLine(
+                now - 3000, "run-1", RunLedger.BOUNDARY_KILLED, "e1", "s1", "n",
+                began = now - 9000, last = now - 4000
+            ),
+            RunLedger.boundaryLine(
+                now - 2000, "run-2", RunLedger.BOUNDARY_KILLED, "e2", "s2", "n",
+                began = now - 8000, last = now - 2500
+            ),
+            RunLedger.boundaryLine(
+                now - 1000, "run-3", RunLedger.BOUNDARY_KILLED, "e3", "s3", "n",
+                began = now - 7000, last = now - 1500
+            )
+        )
+        assertEquals(
+            "cut off — newest began " + (now - 7000) + " · last activity " + (now - 1500) +
+                " · noticed " + (now - 1000),
+            LedgerShare.cutOffLine(lines)
+        )
+        // A day the phone did not end a run prints no line at all, never a row of unknowns.
+        assertNull(LedgerShare.cutOffLine(listOf("t=1 event=rowpath:e1 step=s1 attempt=1 outcome=found")))
     }
 
     @Test

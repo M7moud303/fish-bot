@@ -247,18 +247,7 @@ object LedgerShare {
         // noticed. Without this line the report could only count cut-off runs, and the two fields
         // written for exactly this question had no reader at all - a field nobody reads is the same
         // shape as a value written on one side and never read on the other.
-        val cutOff = todayLines.filter { it.contains("run=killed ") }
-        if (cutOff.isNotEmpty()) {
-            val newest = cutOff.maxByOrNull { field(it, "t")?.toLongOrNull() ?: 0L }
-            val beganAt = newest?.let { field(it, "began")?.toLongOrNull() } ?: 0L
-            val diedAt = newest?.let { field(it, "last")?.toLongOrNull() } ?: 0L
-            val noticedAt = newest?.let { field(it, "at")?.toLongOrNull() } ?: 0L
-            head.appendLine(
-                "cut off — newest began " + (if (beganAt > 0L) beganAt.toString() else "unknown") +
-                    " · last activity " + (if (diedAt > 0L) diedAt.toString() else "unknown") +
-                    " · noticed " + (if (noticedAt > 0L) noticedAt.toString() else "unknown")
-            )
-        }
+        cutOffLine(todayLines)?.let { head.appendLine(it) }
         // The press count, read back. The runner writes one event=done line per event with presses= on
         // it precisely so this file can answer «did that event actually do anything» without opening
         // log.txt: a line that ended with no press is not a success, and a day of them is a day of the
@@ -530,6 +519,30 @@ object LedgerShare {
         val flagged = EffectWatch.flagged(lines)
         if (flagged.isEmpty()) return "flags —"
         return "flags " + flagged.size + " · " + flagged.joinToString(", ")
+    }
+
+    /**
+     * The newest run the phone ended, with the three moments its seam carries.
+     *
+     * A killed seam holds `began=` (the run's start), `last=` (the newest thing it wrote before it
+     * died) and `at=` (the launch that noticed). This read all three through [field] with the key given
+     * without its `=`, and [field] removes exactly the key it is handed - so every value came back as
+     * "=123", which parses as no number at all, and the line said "unknown" three times for a seam that
+     * carried all three. The newest run was chosen by the same broken read, so every seam compared
+     * equal and the first of the day was the one described.
+     *
+     * Pure, so the reading is tested without a phone: what it returns is a line of the report.
+     */
+    fun cutOffLine(lines: List<String>): String? {
+        val cutOff = lines.filter { it.contains("run=killed ") }
+        if (cutOff.isEmpty()) return null
+        val newest = cutOff.maxByOrNull { field(it, "t=")?.toLongOrNull() ?: 0L } ?: return null
+        val beganAt = field(newest, "began=")?.toLongOrNull() ?: 0L
+        val diedAt = field(newest, "last=")?.toLongOrNull() ?: 0L
+        val noticedAt = field(newest, "at=")?.toLongOrNull() ?: 0L
+        return "cut off — newest began " + (if (beganAt > 0L) beganAt.toString() else "unknown") +
+            " · last activity " + (if (diedAt > 0L) diedAt.toString() else "unknown") +
+            " · noticed " + (if (noticedAt > 0L) noticedAt.toString() else "unknown")
     }
 
     /** One field of a line by its key, or null when the line does not carry it. */
