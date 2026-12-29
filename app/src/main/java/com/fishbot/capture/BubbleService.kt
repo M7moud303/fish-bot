@@ -378,7 +378,11 @@ class BubbleService : Service() {
      */
     private fun applyForeground(pkg: String) {
         val view = bubble ?: return
-        val want = bubbleVisibleFor(pkg, packageName) ?: return
+        // Visible means one thing: a session is live and he is not looking at us. A bubble over a phone
+        // with nothing running is a control with nothing behind it, and over our own page it is a
+        // window in the way of the page he opened.
+        val outside = bubbleVisibleFor(pkg, packageName) ?: return
+        val want = outside && sessionLive()
         val ours = !want
         if (ours && expanded) collapsePanel()
         // The answer has to hold before the window follows it. Every window state change is reported, ours
@@ -407,6 +411,15 @@ class BubbleService : Service() {
      * so it is watched here: waking up re-reads the last package and never leaves the bubble hidden
      * by a stale value.
      */
+    /**
+     * Whether there is a session for the bubble to be the control of: a capture run, or a teach.
+     *
+     * The bubble is his stop control for both, so it is up for both - and only for them. His rule, in
+     * his words: it is not floating over a phone where nothing is happening.
+     */
+    private fun sessionLive(): Boolean =
+        CaptureService.running || com.fishbot.record.EventRecorder.active
+
     private fun watchScreen(on: Boolean) {
         if (screenReceiver != null) return
         val receiver = object : android.content.BroadcastReceiver() {
@@ -979,6 +992,10 @@ class BubbleService : Service() {
     }
 
     private fun applyState() {
+        // The session is what the bubble's visibility follows, and this is the one place that hears a
+        // session start or stop: without this the rule only reached the bubble on the next window
+        // report, which for a run started from our own page is the next time he switches apps.
+        if (bubble != null) applyForeground(ForegroundApp.current)
         bubble?.state = when {
             !CaptureService.running -> BubbleView.IDLE
             CaptureService.paused -> BubbleView.PAUSED
