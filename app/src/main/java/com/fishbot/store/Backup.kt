@@ -99,7 +99,13 @@ object Backup {
         val first = relative.substringBefore('/')
         if (first in SKIP_ROOTS) return true
         if (relative.contains('/')) return false
-        return relative in SKIP_FILES || relative.endsWith(".txt")
+        // .log as well as .txt: SafetyLog writes safety.log and AppLog writes app.log, each with a .1
+        // beside it, and none of them ended in .txt - so all four went into the zip against this
+        // class's own reason and against the manifest's leftOut line. A restore then wrote the old
+        // install's lines over the new log, and the first thing he read on the diagnostics page was a
+        // fault from before the reinstall, with nothing saying which install wrote it.
+        return relative in SKIP_FILES || relative.endsWith(".txt") ||
+            relative.endsWith(".log") || relative.endsWith(".log.1")
     }
 
     /** Every file of his work under [root], in a stable order, so two backups of one state match. */

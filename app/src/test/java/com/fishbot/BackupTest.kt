@@ -51,6 +51,8 @@ class BackupTest {
         assertTrue("a running log is not a record", Backup.shouldSkip("log.txt"))
         assertTrue("the ledger is a running log too", Backup.shouldSkip("runledger/day.txt"))
         assertTrue("a restore that died leaves a wreck", Backup.shouldSkip("window/a.json.restore"))
+        assertTrue("the safety log is a running log too", Backup.shouldSkip("safety.log"))
+        assertTrue("and its previous file", Backup.shouldSkip("app.log.1"))
         assertFalse("a taught row goes in", Backup.shouldSkip("window/a.json"))
         assertFalse("a row's pictures go in", Backup.shouldSkip("accounts/acc1/images/p2.png"))
         assertFalse("the shared step library goes in", Backup.shouldSkip("steps.json"))
