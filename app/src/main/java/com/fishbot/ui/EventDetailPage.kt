@@ -26,7 +26,7 @@ import java.util.Locale
  * One event, opened: what he asked for when he tapped a row and got nothing.
  *
  * His own frame is the brief: the gold band and the title at the top, «الحالة» over a card split
- * into three counts, the last run with its gold line, then «المسار (n)» and «جو الحدث (n)» as rows
+ * into three counts, the last run with its gold line, then «المسار (n)» and «جوه الحدث (n)» as rows
  * of steps, and one gold pill pinned at the bottom that runs the event.
  *
  * Nothing on this page is invented. The counts are the row's own steps, a step's row shows the
@@ -98,7 +98,7 @@ class EventDetailPage(
                 )
             }
         }
-        column.addView(sectionTitle("جو الحدث (${row.play.size})"))
+        column.addView(sectionTitle("جوه الحدث (${row.play.size})"))
         // Two kinds of row live in one list. A row taught before the last step was allowed to be
         // pressed still ends on an end screen: the bot sees that screen and does not press it.
         // Anything taught from now on presses its last step. Saying which one this row is here
