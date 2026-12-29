@@ -9,7 +9,6 @@ import com.fishbot.store.*
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
@@ -757,7 +756,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             setPadding(0, dp(4), 0, 0)
         })
         val shown = picture?.let { file ->
-            runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
+            // Drawn full width, so the width is what it is sampled to: a screen capture decoded at its
+            // own 1080 px to fill the page's width is the same picture twice as wide as the screen.
+            runCatching {
+                com.fishbot.capture.FrameStore.decodePath(file.absolutePath, resources.displayMetrics.widthPixels)
+            }.getOrNull()
         }
         if (shown != null) {
             card.addView(android.widget.ImageView(context).apply {
@@ -810,7 +813,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 val entry = list.optJSONObject(i) ?: continue
                 val name = entry.optString("picture").takeIf(String::isNotBlank) ?: continue
                 val file = runCatching { com.fishbot.store.HubSweepStore.picture(context, name) }.getOrNull() ?: continue
-                val picture = runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: continue
+                val picture = runCatching {
+                    // dp(70) tall and full width: sampled to the width it is drawn at, not to the capture's own.
+                    com.fishbot.capture.FrameStore.decodePath(file.absolutePath, resources.displayMetrics.widthPixels)
+                }.getOrNull() ?: continue
                 card.addView(TextView(context).apply {
                     text = "تاب ${entry.optInt("tab", 0)}" +
                         (if (entry.optString("verdict") == "unclear") " · مش واضح" else "") +
@@ -925,14 +931,23 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     /** One picture from the row files, or a plain box when it cannot be read. */
     private fun pictureView(path: String?, sizeDp: Int): android.view.View {
+        // Sampled down to the square it is drawn in. These are whole-screen captures, and an ImageView
+        // filling 30dp from a 1080x1200 bitmap keeps 5MB to show a 120px square: a step list of ten with
+        // three pictures each held a hundred and fifty megabytes of bitmaps, built on the main thread,
+        // which is the shape that ends at the app's own «الذاكرة ضاقت» line. FrameStore.decodePath and
+        // FrameStore.decode are the tree's one sampler for exactly this - their own doc names the 46dp
+        // thumbnail - and this call was the one that still decoded at full size.
+        val want = dp(sizeDp)
         val bmp = runCatching {
             path?.let { p ->
                 if (p.startsWith("content:")) {
-                    context.contentResolver.openInputStream(android.net.Uri.parse(p))?.use {
-                        BitmapFactory.decodeStream(it)
-                    }
+                    com.fishbot.capture.FrameStore.decode(
+                        context,
+                        com.fishbot.capture.Frame(android.net.Uri.parse(p), "", 0L),
+                        want
+                    )
                 } else {
-                    BitmapFactory.decodeFile(p)
+                    com.fishbot.capture.FrameStore.decodePath(p, want)
                 }
             }
         }.getOrNull()
@@ -1487,6 +1502,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // straight to the consent prompt, so a run could start with accessibility off - a session
         // with no hands that then died without pressing anything.
         if (!host.startAllowed()) return
+        // The row is armed before the consent, exactly as the warm branch above arms it: without this the
+        // cold press started a capture session that played nothing at all. Autopilot defaults to off and
+        // the only control that turns it on is the start button, so every frame returned with «الأوتوبايليت
+        // مقفول» and nothing reached him - the same press that refuses clearly when a session is already
+        // running said nothing at all when it was not.
+        ModeRun.requestRow(rowId)
         pendingMode = rowId
         pendingIsRow = true
         val mpm = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager

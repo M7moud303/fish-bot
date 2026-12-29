@@ -657,9 +657,13 @@ class HomeActivity : Activity(), PageHost {
         return action(verdict.title, verdict.subtitle) {
             when (verdict.opens) {
                 // A row that exists with nothing taught is taught from its own page, not by naming a
-                // new one: the page has the two teach buttons, and naming a second row left the first
-                // one exactly as empty as it was.
-                Gates.Opens.TEACH -> if (rows.isNotEmpty()) openTreePage() else askRowName()
+                // new one: that page carries the two teach buttons, and naming a second row left the
+                // first one exactly as empty as it was. The tree page was the wrong door - it has
+                // three buttons and none of them teaches a row - so the press opens the row itself.
+                Gates.Opens.TEACH -> {
+                    val untaught = rows.firstOrNull { !it.pathTaught && !it.playTaught }
+                    if (untaught != null) openRowPage(untaught.id) else askRowName()
+                }
                 Gates.Opens.START -> {
                     // One button that starts the run means the session AND the autopilot that plays
                     // it: starting a session with the autopilot off left the app's most prominent
@@ -2189,6 +2193,28 @@ class HomeActivity : Activity(), PageHost {
                 blurSource = host.getChildAt(0)
                 attach()
                 resume()
+            }
+        }
+    }
+
+    /**
+     * One row's own page, over home, for the press that has to teach a row that exists.
+     *
+     * The same door and the same shell as the tree; only the level changes, and the row id travels in
+     * the extra the row level reads.
+     */
+    fun openRowPage(rowId: String) {
+        if (isFinishing) return
+        openOverHome(TREE_TAG, title = "الحدث", glassLayer = true, band = true, foot = false) {
+            com.fishbot.ui.BrowsePage(
+                DoorPageHost(this, TREE_TAG),
+                android.content.Intent()
+                    .putExtra(BrowseActivity.EXTRA_LEVEL, BrowsePage.LEVEL_ROW)
+                    .putExtra(BrowseActivity.EXTRA_MODE, rowId)
+            ).also { page ->
+                page.ownSurface = false
+                browsePage = page
+                page.attach()
             }
         }
     }
