@@ -4692,6 +4692,11 @@ class HomeActivity : Activity(), PageHost {
             // A hand-started run never arms the automatic path. The autopilot is the switch's alone,
             // so with it off this says so instead of quietly turning it on to make the row work.
             if (!CaptureService.isAutopilotOn()) {
+                // The pick goes with the refusal, like its two siblings above. Left in config.json, the
+                // advice in this sentence completed it: turning the switch on reaches takeRunEvent, which
+                // returns the row he was just told could not run - so the run he never asked for plays that
+                // one row and ends «خلصت الجولة المختارة», and another failure goes on its streak.
+                com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
                 Say.refuse(this, "الأوتوبايليت مقفول — شغّله من المفتاح")
                 return
             }
