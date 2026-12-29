@@ -137,7 +137,10 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
                 // Two different switches, and the sentence names the one that is actually shut: the
                 // app's notifications, or the capture channel on its own.
                 if (captureChannelBlocked()) {
-                    "قناة Capture مقفولة لوحدها — فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
+                    // The channel's name from the resource the service creates it with, so the word in
+                    // this sentence is the word in his settings list and the two cannot drift.
+                    "قناة " + getString(R.string.notice_channel) +
+                        " مقفولة لوحدها — فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
                 } else {
                     "فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
                 }

@@ -958,7 +958,15 @@ class CaptureService : Service() {
         // promises is not in the shade.
         val chId = NOTIFY_CHANNEL
         nm.createNotificationChannel(
-            NotificationChannel(chId, "Capture", NotificationManager.IMPORTANCE_LOW)
+            // The name his phone's settings list shows, in Arabic like the bubble's channel: this one
+            // was the literal "Capture" and sat in that list beside «الفقاعة العائمة». A channel can be
+            // renamed on an installed app - only its importance cannot be raised - so the phones that
+            // already carry it get the new name too.
+            NotificationChannel(
+                chId,
+                getString(com.fishbot.R.string.notice_channel),
+                NotificationManager.IMPORTANCE_LOW
+            )
         )
         val channelBlocked = runCatching {
             nm.getNotificationChannel(chId)?.importance == NotificationManager.IMPORTANCE_NONE

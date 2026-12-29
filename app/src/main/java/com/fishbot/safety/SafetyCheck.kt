@@ -121,8 +121,8 @@ object SafetyCheck {
      */
     fun stopButtonLine(notificationsEnabled: Boolean, channelBlocked: Boolean = false): String? =
         if (runNotificationOn(notificationsEnabled, channelBlocked)) null
-        // The app-level switch and the channel are two blocked states, and only the first was read: a
-        // "Capture" channel at IMPORTANCE_NONE leaves areNotificationsEnabled() true while every notify
+        // The app-level switch and the channel are two blocked states, and only the first was read: the
+        // run's own channel at IMPORTANCE_NONE leaves areNotificationsEnabled() true while every notify
         // is dropped, so the run started with no stop button in the shade.
         else "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف، فعّلهم من إعدادات التطبيق"
 }

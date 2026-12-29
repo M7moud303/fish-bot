@@ -84,6 +84,11 @@
     <string name="bubble_stop">خلصت — اقفل الالتقاط</string>
     <!-- The notification's own action, and the word the teach sentence names when there is no bubble. -->
     <string name="notice_stop_action">إيقاف التشغيل</string>
+    <!-- The run's own channel, in the same language as «الفقاعة العائمة» beside it. Its name was the
+         literal "Capture", so the phone's notification settings listed one Arabic channel and one
+         English one under BOT_303, and the sentence that sends him to that page had to quote the
+         English name to be found. -->
+    <string name="notice_channel">التشغيل</string>
     <string name="bubble_on">مفعّل</string>
     <string name="bubble_off">مقفول</string>
 
