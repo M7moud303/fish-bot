@@ -2854,15 +2854,18 @@ class HomeActivity : Activity(), PageHost {
         //
         // Each value carries its own name and unit: «500 · 300 مللي ثانية · 120 بكسل» read as one
         // number and one unit for two settings, and neither of them said which setting it was.
+        // «مدة السحب» is gone for the reason «أقصى عمق» went: nothing in the app ever swipes. There is
+        // one dispatchGesture and one stroke, built inside FishAccessibilityService.swipe, and its only
+        // caller is tap - which passes the same point twice (FishAccessibilityService.kt:916). So the
+        // number was settable and read by nothing he could see: a swipe duration for a gesture the bot
+        // never makes. The key and the swipe path stay where they are, so a swipe step has somewhere to
+        // land when one exists; only the row stops offering it.
         card.addView(
             action(
-                "مدة الضغط والسحب",
-                "ضغط ${trimNumber(cfg.tapDurationMs.toDouble())} مللي ثانية · " +
-                    "سحب ${trimNumber(cfg.swipeDurationMs.toDouble())} مللي ثانية"
+                "مدة الضغط",
+                "ضغط ${trimNumber(cfg.tapDurationMs.toDouble())} مللي ثانية"
             ) {
-                askNumber("مدة الضغط", "tapDurationMs", cfg.tapDurationMs.toDouble(), "مللي ثانية") {
-                    askNumber("مدة السحب", "swipeDurationMs", cfg.swipeDurationMs.toDouble(), "مللي ثانية") { }
-                }
+                askNumber("مدة الضغط", "tapDurationMs", cfg.tapDurationMs.toDouble(), "مللي ثانية") { }
             }
         )
         // «والي انا مشخبط هليهم دول احذفهم لان البوت دا مش لحدث الصيد بس»: المقاعد, حد المطابقة
