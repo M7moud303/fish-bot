@@ -89,7 +89,12 @@ android {
         targetSdk = 34
         // He asked to start from 0 after the key change. versionCode cannot be 0 - Android rejects it - so 1 is the
         // floor and "0.1" is the name he sees.
-        versionCode = 6
+        //
+        // The code is what the phone checks, and it has to climb over the last build he was handed: 268
+        // (versionName 1.9.14). At 6 every APK from main is refused on his phone with
+        // INSTALL_FAILED_VERSION_DOWNGRADE, which names neither the reason nor the fix - a build that
+        // installs on a fresh phone and nowhere else. The name stays «0.6», which is what he reads.
+        versionCode = 269
         versionName = "0.6"
         // The instrumented set is where the things Robolectric cannot answer live: the capture
         // service, its notification, the accessibility service and the projection. It needs a
