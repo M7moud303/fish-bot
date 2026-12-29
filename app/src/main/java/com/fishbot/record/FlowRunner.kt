@@ -802,6 +802,18 @@ class FlowRunner(
      */
     private val stageEndMs = 15_000L
 
+    /**
+     * How often the stage-end question is asked, on the frame clock.
+     *
+     * It was asked on every frame the run was handed - one check per 200ms, seventy-five of them for one
+     * fifteen-second wait - and every check costs a whole-frame downscale to 180px, a 1,152-cell change
+     * reading, and up to two whole-screen searches for a picture (the entry, and the pressed control).
+     * Half a second is finer than the thing being watched: a screen that closes takes longer than that to
+     * finish closing, and the deadline below is what gives the verdict when it never does.
+     */
+    private val stageWatchMs = 500L
+    private var stageWatchedAt = 0L
+
     /** How far outside the step's own picture a change still counts as that step's change. */
     private val tapRegionPad = 8f
     private val MAX_STEP_RETRIES = 3
@@ -2498,6 +2510,8 @@ class FlowRunner(
             awaitingStageEnd = true
             stageStep = event.steps.lastOrNull()
             stageHints = 0
+            // A new wait asks its first question on the first frame it is handed, not half a second later.
+            stageWatchedAt = 0L
             // The frame clock, not the wall clock: every other deadline in this file is measured from the frame
             // time the caller passes, and this one was the exception. A clock correction ended the wait instantly
             // or never, and a phone asleep did not pause it - on the one branch that decides a stage's fate.
@@ -2603,6 +2617,10 @@ class FlowRunner(
 
     private fun watchStageEnd(screen: Bitmap, nowMs: Long, sample: IntArray? = null) {
         val event = current ?: run { awaitingStageEnd = false; return }
+        // The cadence, before anything is read: see stageWatchMs. A frame that arrives inside the window
+        // is not looked at, and the deadline check it would have made is made on the next one.
+        if (nowMs - stageWatchedAt < stageWatchMs) return
+        stageWatchedAt = nowMs
         val before = beforeTouch
         if (before == null) {
             awaitingStageEnd = false
