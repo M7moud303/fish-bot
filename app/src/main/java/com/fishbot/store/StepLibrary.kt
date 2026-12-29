@@ -78,9 +78,12 @@ data class LibraryStep(
     fun toFlowStep(): FlowStep = FlowStep(
         id = id,
         image = image,
+        // No "finished" branch: the library has no last step, so the word can only be a legacy one,
+        // and it is normalised on load (libraryAction) and on write (the candidate's word) - nothing
+        // can reach this function carrying it. The branch that mapped it was dead the day those two
+        // landed, and a dead branch on the page that explains behaviour is how it comes back.
         action = when (action.lowercase()) {
             "wait" -> StepAction.WAIT
-            "finished" -> StepAction.FINISHED
             else -> StepAction.TAP
         },
         timeoutMs = timeoutMs.coerceIn(1000L, 120000L),

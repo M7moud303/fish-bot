@@ -39,7 +39,10 @@ object LiveStatus {
         get() {
             val refused = captureRefused
             if (refused.isNotEmpty()) return refused
-            return "التصوير: " + if (consent) "اتوافق عليه، ووصل $framesSeen صورة" else "موافقة مش موجودة"
+            // The same rule: this is a line on the page, not a rate or a log, so a count that passes
+            // through 2..10 in the first second of a run still has to be said properly.
+            return "التصوير: " + if (consent)
+                "اتوافق عليه، ووصل " + com.fishbot.ui.Steps.of(framesSeen) else "موافقة مش موجودة"
         }
 
     /** The refusal line, until the next frame or consent replaces it, exactly as the field did. */

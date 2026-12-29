@@ -2158,7 +2158,10 @@ class FlowRunner(
             // PlayBudget keys it by day.
             PlayBudget.addEvent(context)
             log("خلص ${event.name} — بس عدّى $skippedSteps خطوة")
-            status = "خلص — عدّى $skippedSteps خطوة"
+            // Through the counting rule, not by hand: this line is not a log. It goes to the live
+            // card through LiveStatus, so two skipped steps read «عدّى 2 خطوة» - and skippedSteps is
+            // bounded by MAX_SKIPS_PER_EVENT, which puts it in the range the rule changes.
+            status = "خلص — عدّى " + com.fishbot.ui.Steps.of(skippedSteps)
         } else {
             state.mark(event.id, FlowState.DONE)
             // A run that worked is a run too: without this the row keeps the numbers of the last bad
