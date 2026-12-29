@@ -2028,10 +2028,25 @@ class HomeActivity : Activity(), PageHost {
             renderStatus()
         }, ::onBarPick)
         pageBar = bar
-        (backdrop.layoutParams as? FrameLayout.LayoutParams)?.let {
-            it.bottomMargin = PageBar.heightPx(this)
-            backdrop.layoutParams = it
+        // The page's box is shortened by the bar's own height, and that height is whatever the window
+        // says the system strip is - not the framework dimen, which is not a promise under gesture
+        // navigation. The bar reports the number once it has been laid out with the real insets, and
+        // the page's own bottom control moves with it: one number for both, or one of them ends up in
+        // the gesture area.
+        fun seatBar(h: Int) {
+            (backdrop.layoutParams as? FrameLayout.LayoutParams)?.let {
+                if (it.bottomMargin == h) return
+                it.bottomMargin = h
+                backdrop.layoutParams = it
+            }
+            (bar.layoutParams as? FrameLayout.LayoutParams)?.let {
+                if (it.height == h) return
+                it.height = h
+                bar.layoutParams = it
+            }
         }
+        bar.onHeight = { h -> seatBar(h) }
+        seatBar(PageBar.heightPx(this))
         door.addView(bar, FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT, PageBar.heightPx(this)
         ).apply {

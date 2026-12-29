@@ -59,6 +59,16 @@ class PageBar(
 
     private val words = LinkedHashMap<Slot, TextView>()
 
+    /** The system's strip at the bottom edge, as the window reports it. */
+    private var insetBottom = navInset(host)
+
+    /**
+     * Told when the inset the bar measures against changes, so the door can give the page the same
+     * number: the page's own bottom control is lifted by exactly this much, and two numbers here would
+     * leave one of them standing in the gesture area.
+     */
+    var onHeight: ((Int) -> Unit)? = null
+
     /** The page this bar stands on, for the press that is already here. */
     fun slot(): Slot? = current
 
@@ -66,7 +76,7 @@ class PageBar(
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = FloatingBack.panel(host, RADIUS_DP)
-        setPadding(dp(8), dp(4), dp(8), dp(4) + navInset(host))
+        setPadding(dp(8), dp(4), dp(8), dp(4) + insetBottom)
         addView(run, LayoutParams(dp(RUN_DP), dp(RUN_DP)).apply { marginEnd = dp(6) })
         for (slot in Slot.values()) {
             val word = TextView(host).apply {
@@ -86,6 +96,34 @@ class PageBar(
         }
         refresh()
     }
+
+    /**
+     * The strip the bar stands clear of, read from the window rather than from a resource.
+     *
+     * `navigation_bar_height` is not a promise: under gesture navigation, in landscape, or on a build
+     * whose strip is a different height, it answers 0 or the wrong number and the bar sits inside the
+     * gesture area with the run control as the lowest thing on it - the press he tries first. The
+     * window knows, so the window is asked.
+     */
+    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
+        val bottom = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            val bars = insets.getInsets(android.view.WindowInsets.Type.systemBars()).bottom
+            val ime = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom
+            maxOf(bars, ime)
+        } else {
+            @Suppress("DEPRECATION")
+            insets.systemWindowInsetBottom
+        }
+        if (bottom != insetBottom) {
+            insetBottom = bottom
+            setPadding(dp(8), dp(4), dp(8), dp(4) + bottom)
+            post { onHeight?.invoke(currentHeightPx()) }
+        }
+        return insets
+    }
+
+    /** The bar's height as it stands, insets and all - the number the page's box is shortened by. */
+    fun currentHeightPx(): Int = ((HEIGHT_DP + 8) * d).toInt() + insetBottom
 
     /**
      * The words and the run control, read again.
