@@ -509,7 +509,11 @@ object HubSweep {
         val line: String
             get() {
                 val parts = mutableListOf(Counts.rows(rows) + " هنا")
-                if (fresh > 0) parts.add(if (fresh == 1) "واحد جديد" else "$fresh جداد")
+                // One form for the adjectives, not four: in Egyptian colloquial the adjective stays
+                // singular after a number, so «2 جديد» and «11 جديد» are both right and the agreement
+                // problem disappears instead of being encoded in a table. صف keeps the full rule
+                // (Counts.rows) because it genuinely has a dual.
+                if (fresh > 0) parts.add(if (fresh == 1) "واحد جديد" else "$fresh جديد")
                 if (unclear > 0) parts.add(if (unclear == 1) "واحد مش واضح" else "$unclear مش واضح")
                 return parts.joinToString("، ")
             }

@@ -76,7 +76,7 @@ class HubSweepTest {
         assertEquals(3, result.rows)
         assertEquals(1, result.fresh)
         assertEquals(1, result.unclear)
-        assertEquals("3 صف هنا، 1 جداد، 1 مش واضح", result.line)
+        assertEquals("3 صفوف هنا، واحد جديد، واحد مش واضح", result.line)
     }
 
     @Test
@@ -89,7 +89,7 @@ class HubSweepTest {
             ),
             stopped = null
         )
-        assertEquals("2 صف هنا، 1 جداد", result.line)
+        assertEquals("صفين هنا، واحد جديد", result.line)
     }
 
     @Test
