@@ -635,7 +635,11 @@ class HomeActivity : Activity(), PageHost {
                 // The fifth gate, and the one the verdict did not read: safe mode refuses the press
                 // until a check that actually passes clears it.
                 safeMode = com.fishbot.safety.SafetyGuard.safeMode(this),
-                rows = rows.size
+                rows = rows.size,
+                // The gate's own one-press flags: once the screen has been opened the press starts
+                // the session, and the button has to say that instead of promising a screen.
+                overlayAsked = overlayAttempted(),
+                batteryAsked = batteryAttempted()
             )
         )
         return action(verdict.title, verdict.subtitle) {

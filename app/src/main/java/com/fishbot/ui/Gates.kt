@@ -91,7 +91,17 @@ object Gates {
          * a button that did not read it promised a start the press then refused.
          */
         val safeMode: Boolean,
-        val rows: Int
+        val rows: Int,
+        /**
+         * Whether each warning gate has already spent its one press.
+         *
+         * The gate lets the second press through (warnRoute), so a button that still said «الدوسة
+         * بتفتحه» after the screen had been opened promised something the press no longer does - the
+         * same drift the gate work exists to remove, one layer up. Defaults keep the older callers
+         * compiling, and false is the honest first state.
+         */
+        val overlayAsked: Boolean = false,
+        val batteryAsked: Boolean = false
     )
 
     /**
@@ -117,8 +127,12 @@ object Gates {
         // The overlay costs the bubble, not the run, and the gate still refuses one press so the
         // consent prompt cannot land on top of the system's own page. The line says both things: what
         // is missing, and that the press is the one that opens it.
-        !state.overlay ->
+        !state.overlay && !state.overlayAsked ->
             StartButton("ابدأ", "إذن الظهور فوق التطبيقات مقفول، من غيره مفيش فقاعة — الدوسة بتفتحه", Opens.OVERLAY)
+        // The screen has been opened once, so the press starts the session and the line says what he
+        // is left without - the same words the gate prints on that press.
+        !state.overlay ->
+            StartButton("ابدأ", "الفقاعة مش هتظهر، والإيقاف من الإشعار", Opens.START)
         !state.notifications -> StartButton("ابدأ", "ناقص: الإشعارات — الدوسة بتفتح مكانها", Opens.NOTIFICATIONS)
         // Durability, not capability: the run plays without it, and what is lost is the guarantee
         // that the phone will not end it half way.
@@ -130,8 +144,10 @@ object Gates {
         // to a system screen first and only then told him to record an event - two system trips for
         // one start, and the first one fixed nothing he could not run without.
         state.rows <= 0 -> StartButton("سجّل حدث الأول", "مفيش حدث متعلّم — الدوسة بتفتح التسجيل", Opens.TEACH)
-        !state.batteryFree ->
+        !state.batteryFree && !state.batteryAsked ->
             StartButton("ابدأ", "توفير الطاقة شغال، ممكن يقطع التشغيل في نصه — الدوسة بتفتحه", Opens.BATTERY)
+        !state.batteryFree ->
+            StartButton("ابدأ", "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه", Opens.START)
         else -> StartButton("ابدأ", "التشغيل والتسجيل يبدأوا على طول", Opens.START)
     }
 }

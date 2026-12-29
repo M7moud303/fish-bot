@@ -120,6 +120,26 @@ class StartButtonTest {
         )
     }
 
+    /**
+     * And the button follows the gate: a spent warning no longer promises to open a screen.
+     */
+    @Test
+    fun aSpentWarningTellsHimTheRunStartsInsteadOfPromisingAScreen() {
+        val unasked = ready().copy(overlay = false, overlayAsked = false)
+        assertEquals(Gates.Opens.OVERLAY, Gates.startButton(unasked).opens)
+        val spent = ready().copy(overlay = false, overlayAsked = true)
+        assertEquals(Gates.Opens.START, Gates.startButton(spent).opens)
+        assertEquals(true, Gates.startButton(spent).subtitle.contains("الإيقاف من الإشعار"))
+
+        val batteryUnasked = ready().copy(batteryFree = false, batteryAsked = false)
+        assertEquals(Gates.Opens.BATTERY, Gates.startButton(batteryUnasked).opens)
+        val batterySpent = ready().copy(batteryFree = false, batteryAsked = true)
+        assertEquals(Gates.Opens.START, Gates.startButton(batterySpent).opens)
+
+        // Permitted: neither line appears whatever the flags say.
+        assertEquals(Gates.Opens.START, Gates.startButton(ready().copy(overlayAsked = true)).opens)
+    }
+
     @Test
     fun aLiveSessionIsStoppedByTheSameButton() {
         val b = Gates.startButton(ready().copy(running = true))
