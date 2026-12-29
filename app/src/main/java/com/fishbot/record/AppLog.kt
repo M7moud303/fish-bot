@@ -107,15 +107,21 @@ object AppLog {
     private fun rotate(context: Context, file: File) {
         val previous = File(context.filesDir, PREVIOUS)
         runCatching { if (previous.exists()) previous.delete() }
-        if (!runCatching { file.renameTo(previous) }.getOrDefault(false)) {
+        // The count is taken from the file that holds the lines, which after the rename is `previous` and
+        // not `file`. It used to be read from `file` after the rename, so it counted the path the rename
+        // had just emptied: always 0, and every number below it was built on a log that was never empty.
+        // A rename that fails deletes the file instead, so there is nothing rotated and nothing to count.
+        val rotated = if (runCatching { file.renameTo(previous) }.getOrDefault(false)) {
+            runCatching { previous.readLines().size }.getOrDefault(0)
+        } else {
             runCatching { file.delete() }
+            0
         }
         // The count is over the two files the log keeps, so a rotation moves it into the file it just
         // rotated rather than throwing it away: what was pending stays pending, and what was sent stays
         // sent. It used to reset to zero, which dropped everything the old file still held from every later
         // export - and then, once the new file passed the old count, dropped the first lines after his last
         // export as well. Called inside the same lock as the append, so nothing interleaves with it.
-        val rotated = runCatching { file.readLines().size }.getOrDefault(0)
         val keep = keepAfterRotation(exportedLines(context), previousLines(context), rotated)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_EXPORTED, keep)
