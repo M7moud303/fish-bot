@@ -25,30 +25,65 @@ class BubblePanelTest {
         val svc = Robolectric.buildService(com.fishbot.capture.BubbleService::class.java).create().get()
         val build = com.fishbot.capture.BubbleService::class.java
             .getDeclaredMethod("buildPanel").apply { isAccessible = true }
-        val panel = build.invoke(svc) as View
+        val refresh = com.fishbot.capture.BubbleService::class.java
+            .getDeclaredMethod("refreshPanel").apply { isAccessible = true }
         val w = (320 * svc.resources.displayMetrics.density).toInt()
-        panel.measure(
-            View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+
+        // Three states, because the panel's whole job is to agree with itself: what it shows while
+        // nothing is running, while capture is paused, and while a recording is live. Drawn from the
+        // real panel and the real refresh, not from a copy of the rows.
+        fun panelFor(running: Boolean, paused: Boolean, recording: Boolean): View {
+            com.fishbot.capture.CaptureService.running = running
+            com.fishbot.capture.CaptureService.paused = paused
+            com.fishbot.capture.CaptureService.recording = recording
+            val v = build.invoke(svc) as View
+            refresh.invoke(svc)
+            v.measure(
+                View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            v.layout(0, 0, w, v.measuredHeight)
+            return v
+        }
+
+        val panels = listOf(
+            panelFor(running = false, paused = false, recording = false) to "nothing running",
+            panelFor(running = true, paused = true, recording = false) to "capture paused",
+            panelFor(running = true, paused = false, recording = true) to "recording live"
         )
-        panel.layout(0, 0, w, panel.measuredHeight)
-        val h = panel.measuredHeight
-        // The panel floats over whatever is on the phone; for the sample it is drawn on the app's own
-        // field - the same black with the two glows - so the glass is judged against our own surface.
+
         val pageW = svc.resources.displayMetrics.widthPixels
         val pageH = svc.resources.displayMetrics.heightPixels
         val page = Bitmap.createBitmap(pageW, pageH, Bitmap.Config.ARGB_8888)
-        val pageCanvas = Canvas(page)
         val field = com.fishbot.ui.AppBackdrop.field()
         field.setBounds(0, 0, pageW, pageH)
-        field.draw(pageCanvas)
-        val bmp = Bitmap.createBitmap(pageW, h + 80, Bitmap.Config.ARGB_8888)
+        field.draw(Canvas(page))
+
+        val gap = 40
+        val total = panels.sumOf { it.first.measuredHeight } + gap * (panels.size + 1)
+        val bmp = Bitmap.createBitmap(pageW, total, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
-        canvas.drawBitmap(page, 0f, -(pageH - h) / 2f + 40f, null)
-        canvas.translate(((pageW - w) / 2).toFloat(), 40f)
-        panel.draw(canvas)
+        canvas.drawBitmap(page, 0f, 0f, null)
+        val label = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xCCFFFFFF.toInt(); textSize = 26f; textAlign = android.graphics.Paint.Align.CENTER
+        }
+        var y = gap.toFloat()
+        for ((panel, name) in panels) {
+            // The field again behind each panel: the sample page is one screen tall, and the sheet is
+            // taller than one screen, so without this the lower panels sit on bare black.
+            canvas.drawBitmap(page, 0f, y - gap, null)
+            canvas.save()
+            canvas.translate(((pageW - w) / 2).toFloat(), y)
+            panel.draw(canvas)
+            canvas.restore()
+            canvas.drawText(name, pageW / 2f, y - 10f, label)
+            y += panel.measuredHeight + gap
+        }
         FileOutputStream(Render.file("v157-panel.png")).use {
             bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
+        com.fishbot.capture.CaptureService.running = false
+        com.fishbot.capture.CaptureService.paused = false
+        com.fishbot.capture.CaptureService.recording = false
     }
 }

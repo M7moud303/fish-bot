@@ -64,6 +64,7 @@ class BubbleService : Service() {
     private var rowResume: View? = null
     private var rowPause: View? = null
     private var rowRecord: View? = null
+    private var rowRemove: android.widget.LinearLayout? = null
     private var rowRecordState: TextView? = null
     /** The record row's own label, so the gold accent can move onto it while it is the next press. */
     private var rowRecordLabel: TextView? = null
@@ -675,6 +676,7 @@ class BubbleService : Service() {
         body.addView(hairline())
         rootColumn.addView(body)
 
+        // Two blocks, not seven equal rows: what changes the state, then what records, then the ending.
         rowResume = actionRow(body, R.drawable.ic_line_play, getString(R.string.bubble_resume), LABEL) {
             CaptureService.resume()
             refreshPanel()
@@ -683,6 +685,7 @@ class BubbleService : Service() {
             CaptureService.pause()
             refreshPanel()
         }
+        body.addView(hairline())
         rowRecord = actionRow(body, R.drawable.ic_line_record, getString(R.string.bubble_record), LABEL) {
             if (!CaptureService.running) {
                 toast(getString(R.string.msg_start_first))
@@ -724,7 +727,7 @@ class BubbleService : Service() {
         }
 
         body.addView(hairline())
-        actionRow(body, R.drawable.ic_line_remove, getString(R.string.bubble_remove), SECONDARY) {
+        rowRemove = actionRow(body, R.drawable.ic_line_remove, getString(R.string.bubble_remove), SECONDARY) {
             removeBubbleForGood()
         }
         return root
@@ -842,14 +845,13 @@ class BubbleService : Service() {
     private fun refreshPanel() {
         val runningNow = CaptureService.running
         val paused = CaptureService.paused
-        rowResume?.apply {
-            isEnabled = runningNow && paused
-            alpha = if (isEnabled) 1f else 0.35f
-        }
-        rowPause?.apply {
-            isEnabled = runningNow && !paused
-            alpha = if (isEnabled) 1f else 0.35f
-        }
+        // One control for the state the panel is in, not two opposing ones side by side: the header
+        // already says which state it is («متوقف» / «بيصور»), so offering «استئناف» and «إيقاف مؤقت»
+        // together made the panel disagree with itself. The one that does not apply is not drawn.
+        rowResume?.visibility = if (runningNow && paused) View.VISIBLE else View.GONE
+        rowPause?.visibility = if (runningNow && !paused) View.VISIBLE else View.GONE
+        rowResume?.isEnabled = runningNow && paused
+        rowPause?.isEnabled = runningNow && !paused
         rowRecord?.apply {
             isEnabled = runningNow
             alpha = if (runningNow) 1f else 0.35f
@@ -858,6 +860,10 @@ class BubbleService : Service() {
             isEnabled = runningNow
             alpha = if (runningNow) 1f else 0.35f
         }
+        // While a recording is live the bubble is the indicator he asked for, and the one thing that
+        // could take it off the screen is not offered: a recording with nothing on screen saying so is
+        // the state he complained about in the first place.
+        rowRemove?.visibility = if (CaptureService.recording) View.GONE else View.VISIBLE
         rowRecordState?.text = when {
             !runningNow -> getString(R.string.bubble_off)
             CaptureService.recording -> getString(R.string.bubble_on)
