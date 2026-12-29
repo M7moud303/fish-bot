@@ -500,12 +500,24 @@ object AutoRecord {
         recordTarget = null
     }
 
-    /** The system dialog came back no: record what can be recorded, and say so. */
+    /**
+     * The system dialog came back no.
+     *
+     * It used to start a session without images, and the session then ran to its end and reported the
+     * game as not in front - so a permission he refused reached him as a sentence blaming the game, over a
+     * recording that could never have worked. A refused projection is a refusal: nothing starts, the aim
+     * goes with it, and the sentence says what happened and what to do. The no-images path stays where it
+     * belongs - a device that cannot take screenshots at all (Android 8-10), which is not a refusal and
+     * cannot be fixed by pressing again.
+     */
     fun onConsentDenied(context: Context) {
         awaitingConsent = false
         awaitingChain = false
+        // Nothing was recorded, so nothing is a request in flight.
+        recordTarget = null
         TeachDiag.report(context, TeachDiag.Cause.CAPTURE_REFUSED)
-        startWithoutImages(context)
+        SafetyLog.write(context, "capture consent denied: recording not started")
+        Say.show(context, "التقاط الشاشة اترفض — مش هبدأ تسجيل من غير صور. اضغط تاني ووافق على الإذن.")
     }
 
     private fun waitForCapture(context: Context, attempt: Int) {
