@@ -146,10 +146,18 @@ class PageBar(
             return if (id > 0) runCatching { context.resources.getDimensionPixelSize(id) }.getOrDefault(0) else 0
         }
 
-        /** The last row he was inside, which is what «الحدث» opens. */
+        /**
+         * The last row he was inside, which is what «الحدث» opens, or null when it is gone.
+         *
+         * The id is remembered when he opens a row and nothing removes it when the row is deleted, so
+         * the word outlived the row it opened: a press on it landed on a page whose whole content is
+         * «الحدث مش موجود», and there was no press that took the word away. Asked here, where the
+         * word is drawn, rather than at every place a row can be deleted - the same rule, one home.
+         */
         fun lastRow(context: Context): String? =
             context.getSharedPreferences("fishbot", Context.MODE_PRIVATE)
-                .getString(KEY_LAST_ROW, null)?.takeIf { it.isNotBlank() }
+                .getString(KEY_LAST_ROW, null)
+                ?.takeIf { it.isNotBlank() && com.fishbot.store.EventRows.exists(context, it) }
 
         fun rememberRow(context: Context, rowId: String) {
             context.getSharedPreferences("fishbot", Context.MODE_PRIVATE).edit()

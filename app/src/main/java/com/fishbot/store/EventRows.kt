@@ -519,6 +519,17 @@ object EventRows {
         return if (write(context, rowId, json, accountId)) target.absolutePath else null
     }
 
+    /**
+     * Whether this row is still there, without reading it.
+     *
+     * The bar's «الحدث» opens the row he was last inside, and that id outlives the row: a row he
+     * deleted left the word standing over a page whose whole content is «الحدث مش موجود», with no
+     * press that removes it. A door is a door while there is something behind it, so the question is
+     * asked here - the same two places [rowFile] looks - and the answer costs one stat.
+     */
+    fun exists(context: Context, rowId: String, accountId: String = AccountStore.active(context)): Boolean =
+        rowId.isNotBlank() && rowFile(context, rowId, accountId).isFile
+
     private fun rowFile(context: Context, rowId: String, accountId: String): File {
         val shared = File(SharedStore.windowDir(context), "$rowId.json")
         return if (shared.isFile) shared else File(dir(context, accountId), "$rowId.json")
