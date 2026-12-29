@@ -2107,12 +2107,18 @@ object EventRows {
     private fun dir(context: Context, accountId: String) = File(AccountStore.dir(context, accountId), "window")
 
     /** One step out of a row file, with the point it was taught and pressed at. */
-    private fun readStep(o: JSONObject, i: Int, image: String?, ref: String?): FlowStep = FlowStep(
+    private fun readStep(o: JSONObject, i: Int, count: Int, image: String?, ref: String?): FlowStep = FlowStep(
         id = o.optString("id", "step-$i"),
         image = image,
         action = when (o.optString("action", "tap").lowercase()) {
             "wait" -> StepAction.WAIT
-            "finished" -> StepAction.FINISHED
+            // Every row taught before this writer stopped doing it carries "finished" on its last
+            // step, and this reader turned that into "seen it, end the event" with no tap - so the
+            // last thing he pressed in those rows was never pressed. On the last step the old value
+            // reads as the press it was; the same word on a step that is not the last still means the
+            // end marker it always meant. Accepted on purpose, so every row already on his phone
+            // behaves like a newly taught one and no file has to be rewritten.
+            "finished" -> if (i == count - 1) StepAction.TAP else StepAction.FINISHED
             else -> StepAction.TAP
         },
         // A timeout he set by hand is what the run uses, and the taught one stays in the file
@@ -2188,7 +2194,7 @@ object EventRows {
             if (shared != null) {
                 // The library's picture, the row's meaning: see withSharedPicture.
                 val own = o.optString("image").takeIf { it.isNotBlank() }?.let { image ->
-                    readStep(o, i, image, ref)
+                    readStep(o, i, array.length(), image, ref)
                 }
                 // The library's picture, the row's meaning - and the row's own word on whether the
                 // step is required, even for a step that borrows its picture: what he set on the
@@ -2207,7 +2213,7 @@ object EventRows {
             // no picture would turn a stop into a skip, and a skipped press does not remove one
             // press - it moves every press after it onto a screen it was not taught for, silently.
             val image = o.optString("image").takeIf { it.isNotBlank() }
-            out.add(readStep(o, i, image, ref))
+            out.add(readStep(o, i, array.length(), image, ref))
         }
         return out
     }

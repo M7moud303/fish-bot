@@ -2,6 +2,7 @@ package com.fishbot
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.fishbot.record.StepAction
 import com.fishbot.store.EventRows
 import org.json.JSONArray
 import org.json.JSONObject
@@ -52,6 +53,24 @@ class StepDropTest {
     private fun ids(): List<String> {
         val array = JSONObject(file.readText()).optJSONArray("path")!!
         return (0 until array.length()).map { array.getJSONObject(it).getString("id") }
+    }
+
+    @Test
+    fun aRowTaughtBeforeTheFixReadsItsLastStepAsThePressItWas() {
+        // Every row on his phone written before the row writer stopped doing it carries "finished" on
+        // its last step, and this reader turned that into "seen it, end the event" with no tap - so the
+        // last thing he pressed in those rows was never pressed by the bot. The old value is read as
+        // the press it was on the last step, and as the end marker it always meant anywhere else.
+        val json = JSONObject(file.readText())
+        val array = json.getJSONArray("path")
+        array.getJSONObject(array.length() - 1).put("action", "finished")
+        array.getJSONObject(0).put("action", "finished")
+        json.put("path", array)
+        file.writeText(json.toString())
+
+        val row = EventRows.get(context, "row-underwater")!!
+        assertEquals(StepAction.TAP, row.path.last().action)
+        assertEquals(StepAction.FINISHED, row.path[0].action)
     }
 
     @Test

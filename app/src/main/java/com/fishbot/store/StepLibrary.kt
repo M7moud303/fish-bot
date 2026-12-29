@@ -628,7 +628,13 @@ object StepLibrary {
                             count = array.length(),
                             id = step.optString("id", "$side-$i"),
                             hash = hash,
-                            action = step.optString("action", "tap"),
+                            // A row's last step carries the old word "finished" on every row taught
+                            // before the writer stopped writing it, and the library has no notion of a
+                            // last step: learned as it stands, that word ends the event in every row
+                            // that borrows the picture. It is learned as the press it was.
+                            action = if (i == array.length() - 1 &&
+                                step.optString("action").equals("finished", ignoreCase = true)
+                            ) "tap" else step.optString("action", "tap"),
                             repeat = step.optBoolean("repeat", false)
                         )
                     )
