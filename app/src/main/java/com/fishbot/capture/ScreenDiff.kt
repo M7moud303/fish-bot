@@ -482,14 +482,30 @@ enum class PressOutcome {
  */
 object RedDot {
 
-    /** The frame width every number here was measured at. */
-    const val REF_WIDTH = 1080
+    /**
+     * The frame width every number here was measured at: his own frames, 2400 by 1080.
+     *
+     * It said 1080 while this file's own doc says the measurements are at 2400 - and the capture is
+     * half the screen, so on his phone the frame is 1200 wide. With the wrong reference every number
+     * scaled the wrong way: the box grew to 38 where it should shrink to 17, and the count floor rose
+     * to 370 where it should fall to 75, so a dot on his own frame was never counted.
+     */
+    const val REF_WIDTH = 2400
 
     /** The box the count is taken in, at [REF_WIDTH]. */
     const val BOX = 35
 
     /** How far the dot's centre sits inside the column's left edge, at [REF_WIDTH]. */
     const val INSET = 15
+
+    /**
+     * How far the dot's centre sits below the row rect's top edge, at [REF_WIDTH].
+     *
+     * Not the rect's vertical centre: measured on his dragon frame, the dot's centre is 30 px below
+     * the row's top edge at 2400, about 17 capture pixels above the middle of the rect. A box at the
+     * centre misses it, and on the selected row it sits on the maroon banner's red field instead.
+     */
+    const val TOP = 30
 
     /** A dot's own pixels: saturated red, as measured. */
     const val RED_MIN = 170
@@ -533,7 +549,8 @@ object RedDot {
         // not the rect's text: in the 35 by 35 box taken at the column's edge the disc sits toward the
         // box's left, so a box centred on the text would have the dot behind it, not in it.
         val centreX = left + (INSET * scale).toInt()
-        val centreY = (top + bottom) / 2
+        // The dot hangs just under the row's top edge, not at its middle.
+        val centreY = top + (TOP * scale).toInt()
         val boxX = (centreX - side / 2).coerceIn(0, (width - side).coerceAtLeast(0))
         val boxY = (centreY - side / 2).coerceIn(0, (height - side).coerceAtLeast(0))
         val pixels = IntArray(side * side)
