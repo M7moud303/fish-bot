@@ -2764,7 +2764,8 @@ class FlowRunner(
                 AdaptiveThreshold.barFor(
                     step.threshold,
                     recordFor(event, step),
-                    isEntryStep = stepIndex == 0 && rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
+                    isEntryStep = stepIndex == EntryAbsence.entryIndex(event.entry, event.steps) &&
+                        rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
                 ),
                 StepClock.elapsed(nowMs, stepStartedAt), "absent", stepFrames, howOf(step))
             log("خطوة من غير صورة: ${step.id} — بعديها")
@@ -2842,7 +2843,8 @@ class FlowRunner(
         val threshold = AdaptiveThreshold.barFor(
             step.threshold,
             recordFor(event, step),
-            isEntryStep = stepIndex == 0 && rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
+            isEntryStep = stepIndex == EntryAbsence.entryIndex(event.entry, event.steps) &&
+                rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
         )
         val recordedScale = expectedScaleForLook
         val rawMatch = look(TemplateMatcher.Screen(screen), reference, mask, threshold)
@@ -3543,7 +3545,7 @@ class FlowRunner(
                 // Measured once, here, so the three step-0 stops cannot drift apart: the census says the
                 // screen still holds his other events, the probe says this event's own picture is nowhere.
                 entryNowhere = EntryAbsence.outOfSeason(
-                    stepIndex = stepIndex,
+                    isEntry = stepIndex == EntryAbsence.entryIndex(event.entry, event.steps),
                     censusHits = lastCensusHits,
                     probeFound = near != null,
                     probeRan = !probeFailed
@@ -3667,9 +3669,13 @@ class FlowRunner(
                     // Bounded per event as well: a path whose pictures all vanished must not slide through the whole
                     // event on skips. Past the bound it is a timeout, which is the honest reading of a row that no
                     // longer matches anywhere.
-                    if (stepIndex == 0 || stepIndex + 1 >= event.steps.size) {
+                    // The entry is the step whose picture the row is recognised by, which is not step 0
+                    // when a press came before the first frame: such a step is kept with no picture and
+                    // the entry sits at index 1, where a comparison against zero called it skippable.
+                    val entryAt = EntryAbsence.entryIndex(event.entry, event.steps)
+                    if (stepIndex == entryAt || stepIndex + 1 >= event.steps.size) {
                         log(
-                            "${step.id}: مش بعديها — " + if (stepIndex == 0) {
+                            "${step.id}: مش بعديها — " + if (stepIndex == entryAt) {
                                 "دي أول خطوة، ومنها بيتعرف الحدث"
                             } else {
                                 "دي آخر خطوة، وبيها بيعرف إن المرحلة خلصت"
@@ -3687,7 +3693,7 @@ class FlowRunner(
                         }
                         // The first step's picture is the one the event is recognised by, and the
                         // one repair the app will never make itself - so it is named.
-                        failEvent(if (stepIndex == 0) StopWhy.ENTRY_PICTURE else StopWhy.STEP_TIMEOUT)
+                        failEvent(if (stepIndex == entryAt) StopWhy.ENTRY_PICTURE else StopWhy.STEP_TIMEOUT)
                         return
                     }
                     if (skippedSteps >= MAX_SKIPS_PER_EVENT) {
@@ -3782,8 +3788,26 @@ class FlowRunner(
  */
 internal object EntryAbsence {
 
-    fun outOfSeason(stepIndex: Int, censusHits: Int, probeFound: Boolean, probeRan: Boolean): Boolean =
-        stepIndex == 0 && censusHits > 0 && !probeFound && probeRan
+    fun outOfSeason(isEntry: Boolean, censusHits: Int, probeFound: Boolean, probeRan: Boolean): Boolean =
+        isEntry && censusHits > 0 && !probeFound && probeRan
+
+    /**
+     * Which step of a path the row is recognised by.
+     *
+     * The entry is a picture, and [entry] is the one the row carries - so the answer is the step whose
+     * image is that picture, which is not always the first: a press that came before the first frame is
+     * kept with no picture at all, and EventRows sets the entry to the first step that has one. Asking
+     * "is this step 0" therefore called that picture skippable, and skipping the entry is the one skip
+     * that turns "not here" into a press inside whatever else is on the screen.
+     *
+     * Zero when the entry is blank or no step carries it, which is the old answer for a row with no
+     * draft and keeps every such row exactly as it was.
+     */
+    fun entryIndex(entry: String?, steps: List<FlowStep>): Int {
+        if (entry.isNullOrBlank()) return 0
+        val at = steps.indexOfFirst { it.image == entry }
+        return if (at >= 0) at else 0
+    }
 
     /** The stop for a step that did not appear: absence keeps the row, a picture that moved does not. */
     fun stopFor(outOfSeason: Boolean, otherwise: StopWhy): StopWhy =

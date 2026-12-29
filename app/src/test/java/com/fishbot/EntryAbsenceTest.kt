@@ -1,6 +1,7 @@
 package com.fishbot
 
 import com.fishbot.record.EntryAbsence
+import com.fishbot.record.FlowStep
 import com.fishbot.record.StopWhy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,43 +23,63 @@ import org.junit.Test
  */
 class EntryAbsenceTest {
 
+    /** A step whose picture is [image], which is all the entry rule reads. */
+    private fun step(image: String) = FlowStep(
+        id = "s$image",
+        image = image,
+        action = com.fishbot.record.StepAction.TAP,
+        timeoutMs = 1_000L,
+        fallback = com.fishbot.record.StepFallback.RETRY
+    )
+
     @Test
     fun theEntryPictureNowhereOnHisOwnScreenIsAbsence() {
         assertTrue(
             "his other events on the screen, this one's picture nowhere: that is out of season",
-            EntryAbsence.outOfSeason(stepIndex = 0, censusHits = 3, probeFound = false, probeRan = true)
+            EntryAbsence.outOfSeason(isEntry = true, censusHits = 3, probeFound = false, probeRan = true)
         )
     }
 
     @Test
-    fun anyStepButTheFirstIsStillItsOwnStep() {
-        for (step in 1..5) {
-            assertFalse(
-                "step $step is a step in the path, not the event's own recognition",
-                EntryAbsence.outOfSeason(stepIndex = step, censusHits = 3, probeFound = false, probeRan = true)
-            )
-        }
+    fun anyStepButTheEntryIsStillItsOwnStep() {
+        assertFalse(
+            "a step in the path is not the event's own recognition",
+            EntryAbsence.outOfSeason(isEntry = false, censusHits = 3, probeFound = false, probeRan = true)
+        )
+    }
+
+    @Test
+    fun theEntryIsTheStepWhosePictureTheRowCarries() {
+        // A press before the first frame is kept with no picture, so the entry sits at index 1 - and the
+        // guard, the stop reason, isEntryStep and this probe all have to ask about that picture, not
+        // about step 0.
+        val steps = listOf(step(""), step("p1"), step("p2"))
+        assertEquals(1, EntryAbsence.entryIndex("p1", steps))
+        assertEquals(0, EntryAbsence.entryIndex("p1", listOf(step("p1"), step("p2"))))
+        // A row with no draft at all keeps the old answer.
+        assertEquals(0, EntryAbsence.entryIndex("p1", listOf(step("other"), step("p2"))))
+        assertEquals(0, EntryAbsence.entryIndex("", steps))
     }
 
     @Test
     fun aScreenWithNoneOfHisPicturesIsNotAbsence() {
         // Zero hits is a screen the app does not know, and that already has its own stop before this is
         // asked. Reading it as absence would call a wrong screen an event that is out of season.
-        assertFalse(EntryAbsence.outOfSeason(stepIndex = 0, censusHits = 0, probeFound = false, probeRan = true))
+        assertFalse(EntryAbsence.outOfSeason(isEntry = true, censusHits = 0, probeFound = false, probeRan = true))
     }
 
     @Test
     fun aPictureFoundBelowTheBarIsTheArtMoving() {
         // The probe searched at the floor of zero and found it: the picture is there and no longer matches,
         // which is a repair he has to make and stays blamed.
-        assertFalse(EntryAbsence.outOfSeason(stepIndex = 0, censusHits = 3, probeFound = true, probeRan = true))
+        assertFalse(EntryAbsence.outOfSeason(isEntry = true, censusHits = 3, probeFound = true, probeRan = true))
     }
 
     @Test
     fun aProbeThatNeverRanCannotSayThePictureIsAbsent() {
         assertFalse(
             "a measurement that was never taken must not answer absence",
-            EntryAbsence.outOfSeason(stepIndex = 0, censusHits = 3, probeFound = false, probeRan = false)
+            EntryAbsence.outOfSeason(isEntry = true, censusHits = 3, probeFound = false, probeRan = false)
         )
     }
 
