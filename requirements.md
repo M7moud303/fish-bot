@@ -50,8 +50,8 @@ State: DONE / IN PROGRESS / NOT STARTED / BLOCKED
    red on failure. - DONE (Mark303 + the badge's state ring)
 3. One material for the whole app: the iOS 5-layer glass, transparent, with the specular highlight
    that follows the finger and returns to rest on release. Every control, every page, the overlay
-   bubble and its panel. - IN PROGRESS (ui/GlassBody.kt written and on the bubble; pages still on
-   bg_row/SoftCard)
+   bubble and its panel. - IN PROGRESS (ui/GlassBody.kt is what GlassCard, GlassView, PageHeader and
+   the bubble draw through; SoftCard is gone - deleted in 544dcd6d - so no page is left on it)
 4. Smoky feathered edges on icon holders - no hairline ring. - DONE (ui/SmokeDisc.kt + the two halo
    drawables)
 5. The field: calm colours like splatter - irregular blobs, uneven sizes and places, randomised per
@@ -80,8 +80,11 @@ State: DONE / IN PROGRESS / NOT STARTED / BLOCKED
 13. The bot records how he plays an event and replays it in all events: recognise the event from what
     is on screen (not fixed coordinates), recover when the screen is not what the recording expects,
     never tap into the wrong place. - NOT STARTED
-14. The app stays light on the phone: no per-frame allocation, no blur competing with capture. - DONE
-    so far for everything built (cached shaders, cached bitmaps, static field)
+14. The app stays light on the phone: no per-frame allocation, no blur competing with capture. - IN
+    PROGRESS: the frame work is done (the pulse leak is gone, screenshots are bounded, the listener is
+    one, the work is off the frame callback), GlassBody's shaders are built once per size and light
+    position, and the field is one Drawable built once per surface size. What is missing is the
+    measurement on his phone, not more code.
 
 ## Also asked for and not yet done
 15. Gallery and browse onto the row system with the 303 mark. - NOT STARTED
@@ -121,8 +124,10 @@ State: DONE / IN PROGRESS / NOT STARTED / BLOCKED
     to dodge the OEM flip - the motion is fixed, not deleted. - IN PROGRESS (300ms in / 260ms out;
     the single-activity container is the real fix)
 30. The app must not stutter: cache the splatter field into a bitmap per size, cache GlassBody's
-    static layers, never invalidate the page on touch move, never rebuild the blur per frame. -
-    NOT STARTED
+    static layers, never invalidate the page on touch move, never rebuild the blur per frame. - IN
+    PROGRESS: GlassBody's shaders are built once per size and light position (the static-layer half),
+    and the field is already one Drawable built once per surface size, so a bitmap of it would be a
+    second copy of something that costs two draws. What is missing is the measurement on his phone.
 31. A layout check in the render harness: every row's height contains its text and no two rows
     intersect, so this class of fault cannot ship again. - NOT STARTED
 
