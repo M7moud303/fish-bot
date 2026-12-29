@@ -164,30 +164,46 @@ class EventDetailPage(
             // is not ready from a press that did not land.
             isClickable = true
             alpha = if (runRefusal == null) 1f else 0.45f
+            // The tick, not a second run: the app has one run button now, and what it plays is the
+            // selection he makes in the list. A pill here that started this row on its own was the
+            // second kind of run - the one he read as the same action as «ابدأ» and could not tell
+            // apart. A row that cannot run says why instead of ticking, because a tick over an event
+            // with nothing to play is a promise the run then skips.
             setOnClickListener {
-                if (runRefusal == null) onRun() else com.fishbot.ui.Say.refuse(activity, runRefusal)
+                if (runRefusal != null) {
+                    com.fishbot.ui.Say.refuse(activity, runRefusal)
+                } else {
+                    com.fishbot.store.RunPick.toggle(activity, row.id)
+                    onChanged()
+                }
             }
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(PILL_DP)
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         }
         pill.addView(TextView(activity).apply {
-            // «ده بس» is the whole point of the label: he read this pill, home's «ابدأ» and the tree's
-            // «افتح اللعبة» as three buttons that all run the bot, and this one is the only one that is
-            // about a single row. The title in the band above already names which row.
-            text = "شغل الحدث ده بس"
+            // It says what the press does to the selection, because that is what it does: this event
+            // joins or leaves the set the one run button plays. The old label was «شغل الحدث ده بس»,
+            // which read as a third way to start the bot.
+            text = if (com.fishbot.store.RunPick.isOn(activity, row.id)) "متعلَّم للتشغيل" else "علّم عليه للتشغيل"
             IosTypography.apply(this, IosTypography.Style.BODY)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(10), 0, dp(10), 0)
         })
-        // The stop-in-a-circle his pill carries: the same mark the run's stop control wears, so the
-        // button says what it does before the words are read.
-        pill.addView(View(activity).apply {
-            background = StopMark()
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(6) }
-        })
+        // The mark says what the words say: a tick when this event is in the run's selection, and
+        // nothing when it is not. The stop-in-a-circle belonged to the press that ran this row on its
+        // own, and a stop mark on a tick is the app drawing one thing and saying another.
+        if (com.fishbot.store.RunPick.isOn(activity, row.id)) {
+            pill.addView(TextView(activity).apply {
+                text = "✓"
+                setTextColor(Color.WHITE)
+                typeface = Typeface.DEFAULT_BOLD
+                textSize = 15f
+                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(6) }
+            })
+        }
         wrap.addView(pill)
         // The fog the control stands in, the page's own: the door's band is off this page (foot =
         // false), because a band on the door draws over the page subtree and would cover the pill
