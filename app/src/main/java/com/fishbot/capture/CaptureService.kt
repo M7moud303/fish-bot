@@ -2432,8 +2432,12 @@ class CaptureService : Service() {
     private fun treeIsTheGames(maxAgeMs: Long = 2_000L): Boolean {
         if (TreeSnapshot.nodes.isEmpty() || TreeSnapshot.takenAt <= 0L) return false
         if (System.currentTimeMillis() - TreeSnapshot.takenAt > maxAgeMs) return false
-        val game = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
-        return game.isEmpty() || TreeSnapshot.packageName == game
+        // Asked the way the runner asks it: the game is a family, not the one id the profile names
+        // first, and a package nothing can identify is allowed rather than refused - a wrong refusal
+        // costs the purchase sheet, and "cannot tell" must never block.
+        val pkg = TreeSnapshot.packageName
+        if (pkg.isEmpty()) return true
+        return runCatching { AutoRecord.isTheGamePackage(this, pkg) }.getOrDefault(true)
     }
 
     private fun buildModeRunner(event: FlowEvent?, done: () -> Unit): FlowRunner? {

@@ -43,16 +43,26 @@ object AccessReads {
      * about which app the bot plays. Anything that is not ours and not the game's is another app -
      * the phone's own dialogs, his messages, a browser - and neither reading is ever about one.
      *
+     * The family is passed in, not compared here: [AutoRecord.isTheGamePackage] answers with every id
+     * the game installs under, and comparing one id made this disagree with the capture on a phone
+     * with the second listing - the tree walk was refused, the names offered while teaching came out
+     * empty, and he typed a name by hand, which is a row that never matches.
+     *
      * A phone with no game package yet (a fresh install, nothing taught, a profile that names none)
      * calls a package that is not ours the game's page. That is the state the first account is taught
      * in, and refusing there would stop an account ever being learned; the guess costs one reading
      * and is still gated on a run or a teach.
      */
-    fun pageOf(pkg: String?, ownPackage: String, gamePackage: String): Page = when {
+    fun pageOf(
+        pkg: String?,
+        ownPackage: String,
+        gamePackage: String,
+        isTheGame: (String) -> Boolean = { it == gamePackage }
+    ): Page = when {
         pkg == null -> Page.GAME
         pkg == ownPackage -> Page.OURS_OTHER
         gamePackage.isBlank() -> Page.GAME
-        pkg == gamePackage -> Page.GAME
+        isTheGame(pkg) -> Page.GAME
         else -> Page.OTHER_APP
     }
 

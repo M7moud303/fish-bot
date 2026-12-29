@@ -71,6 +71,23 @@ class AccessReadsTest {
     }
 
     @Test
+    fun theSecondListingIsTheGamesPageToo() {
+        // The profile names one id; the phone has the game installed under another from the same family.
+        // Compared as one id, this page read as another app's: the tree walk was refused, the names
+        // offered while teaching came out empty, and the name he typed by hand is a row that never
+        // matches. The family is what decides, exactly as it does in the capture.
+        val own = "com.fishbot"
+        val named = "com.example.fishing"
+        val installed = "com.example.fishing.lite"
+        val family = { pkg: String -> pkg == named || pkg == installed }
+        assertEquals(Page.GAME, AccessReads.pageOf(installed, own, named, family))
+        assertEquals(Page.GAME, AccessReads.pageOf(named, own, named, family))
+        assertEquals(Page.OTHER_APP, AccessReads.pageOf("com.whatsapp", own, named, family))
+        // Without the family the old answer stands, so a caller that has no family is not silently wrong.
+        assertEquals(Page.OTHER_APP, AccessReads.pageOf(installed, own, named))
+    }
+
+    @Test
     fun theTwoAnswersAreNotTheSameQuestion() {
         // On the game's page with nothing running the tree may be walked and the account may not be
         // read: the walk is for the names he is about to be offered, the account is only read to file

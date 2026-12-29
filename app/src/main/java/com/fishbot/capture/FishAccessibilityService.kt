@@ -126,7 +126,7 @@ class FishAccessibilityService : AccessibilityService() {
         // popup gate's per-press read, and both are about that screen - and the teaching page opens
         // before the teach starts, so gating on "a run or a teach is active" left the names empty
         // exactly when he needed them. The cadence below is what keeps an idle phone cheap.
-        val page = AccessReads.pageOf(pkg, packageName, AutoRecord.gamePackage(this))
+        val page = AccessReads.pageOf(pkg, packageName, AutoRecord.gamePackage(this)) { AutoRecord.isTheGamePackage(this, it) }
         if (!AccessReads.mayWalkTree(page)) return
         val now = android.os.SystemClock.elapsedRealtime()
         // Two cadences. A run presses on the popup gate, which reads this tree per press, and a
@@ -447,7 +447,7 @@ class FishAccessibilityService : AccessibilityService() {
      * preference lookup and the answer can change the moment a session learns the package.
      */
     private fun pageOf(pkg: String?): AccessReads.Page =
-        AccessReads.pageOf(pkg, packageName, gamePackageReadOrNow())
+        AccessReads.pageOf(pkg, packageName, gamePackageReadOrNow()) { AutoRecord.isTheGamePackage(this, it) }
 
     private fun gamePackageReadOrNow(): String {
         val cached = gamePackageRead
