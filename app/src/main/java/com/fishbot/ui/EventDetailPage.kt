@@ -526,6 +526,21 @@ class EventDetailPage(
             isFocusable = true
             setOnClickListener { askFallback(step, kind, skippable(index, total)) }
         })
+        // «وقت الخطوة»: how long the step is given to appear, and which of the two numbers is in force -
+        // his own or the one the teach wrote. The runner honours a hand-set number already
+        // (EventRows.timeoutInForce, read where the step is built); what was missing was the press that
+        // writes one, so a step that needed a longer wait could only be fixed by teaching the whole event
+        // again and pausing for the right number of seconds. The line is the same sentence the dialog
+        // uses, so the row and the dialog cannot say different things.
+        body.addView(TextView(activity).apply {
+            text = StepTime.line(step.timeoutOverrideMs, step.timeoutMs)
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            setTextColor(0xFF9AA0A6.toInt())
+            setPadding(0, dp(4), 0, 0)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { askTimeout(step, kind) }
+        })
         // The picture, at his row thumbnail size: 50x39, r12.
         val thumb = FrameLayout(activity).apply {
             layoutParams = LinearLayout.LayoutParams(dp(50), dp(39)).apply { marginEnd = dp(10) }
@@ -672,6 +687,81 @@ class EventDetailPage(
 
     private fun afterFallback(saved: Boolean) {
         if (saved) onChanged() else say("مش قدرت أحفظ السلوك — جرّب تاني")
+    }
+
+    /**
+     * «وقت الخطوة»: the number the run waits by, written by hand.
+     *
+     * Two numbers live on the row and only one of them is in force: the taught one, which a re-teach
+     * rewrites, and his own, which is a key of its own and survives a re-teach (EventRows.setStepTimeout
+     * says why it is not written over the taught value). So the dialog says which of the two it is
+     * showing, and the reset is the key's removal rather than a second notion of time.
+     *
+     * An out-of-range number is refused here, with the bounds in the field's own error, because the
+     * store refuses it too - clamping silently would write a number he did not ask for and show it as if
+     * he had.
+     */
+    private fun askTimeout(step: FlowStep, kind: String) {
+        val field = android.widget.EditText(activity).apply {
+            // The number in force, not always the taught one. With his own number set, a field holding the
+            // taught value wrote that back over his on a plain save, while the title above it said «ده
+            // وقتك» about the other number - the one press that is meant to keep his number would lose it.
+            setText(
+                StepTime.seconds(
+                    if (step.timeoutOverrideMs > 0) step.timeoutOverrideMs else step.timeoutMs
+                )
+            )
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            setSelection(text.length)
+        }
+        val builder = android.app.AlertDialog.Builder(activity)
+            .setTitle(StepTime.line(step.timeoutOverrideMs, step.timeoutMs))
+            .setMessage(
+                "الوقت اللي البوت بيستنى بيه الخطوة دي تظهر، " + StepTime.boundsWords() + ".\n" +
+                    if (step.timeoutOverrideMs > 0) {
+                        "ده وقتك انت اللي كتبته — رجّعه للمتعلم لو عايز اللي اتسجل."
+                    } else {
+                        "ده الوقت المتعلم من التسجيل — تقدر تكتب واحد غيره."
+                    }
+            )
+            .setView(field)
+            .setPositiveButton("احفظ", null)
+            .setNegativeButton("إلغاء", null)
+        // Only when there is something to reset: a button that changes nothing is a control that lies
+        // about what it did, and a row with no override has nothing to remove.
+        if (step.timeoutOverrideMs > 0) builder.setNeutralButton("رجّعه للمتعلم", null)
+        val dialog = builder.create()
+        dialog.setOnShowListener {
+            dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val ms = StepTime.parseSeconds(field.text.toString())
+                if (ms == null || !StepTime.inBounds(ms)) {
+                    field.error = "الوقت " + StepTime.boundsWords()
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                Thread {
+                    val saved = com.fishbot.store.EventRows.setStepTimeout(
+                        activity, row.id, kind, step.id, ms
+                    )
+                    activity.runOnUiThread { afterTimeout(saved) }
+                }.start()
+            }
+            // Null when there is no override, which is the case the builder already decided above.
+            dialog.getButton(android.app.AlertDialog.BUTTON_NEUTRAL)?.setOnClickListener {
+                dialog.dismiss()
+                Thread {
+                    val saved = com.fishbot.store.EventRows.clearStepTimeout(
+                        activity, row.id, kind, step.id
+                    )
+                    activity.runOnUiThread { afterTimeout(saved) }
+                }.start()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun afterTimeout(saved: Boolean) {
+        if (saved) onChanged() else say("مش قدرت أحفظ وقت الخطوة — جرّب تاني")
     }
 
     /**

@@ -1,0 +1,66 @@
+package com.fishbot
+
+import com.fishbot.store.EventRows
+import com.fishbot.ui.StepTime
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A step's wait, said in the two numbers the row carries.
+ *
+ * The row keeps the taught timeout and, beside it, a number he set by hand; the runner honours the
+ * hand-set one when it is usable. So the line has exactly two cases - his number, and the taught one -
+ * and the bounds are the store's own, not a second copy that can drift from what the write accepts.
+ */
+class StepTimeTest {
+
+    @Test
+    fun aStepHeSetSaysSoAndShowsHisNumber() {
+        val line = StepTime.line(overrideMs = 20_000L, taughtMs = 15_000L)
+        assertTrue("the number in force is not on the line", line.contains("20"))
+        assertTrue("the line does not say the number is his", line.contains("وقتك"))
+        assertFalse("the line claims the taught number while his is in force", line.contains("المتعلم"))
+    }
+
+    @Test
+    fun aStepHeDidNotTouchShowsTheTaughtNumber() {
+        val line = StepTime.line(overrideMs = 0L, taughtMs = 15_000L)
+        assertTrue("the taught number is not on the line", line.contains("15"))
+        assertTrue("the line does not say the number was taught", line.contains("المتعلم"))
+        assertFalse("the line claims his number when he set none", line.contains("وقتك"))
+    }
+
+    @Test
+    fun aNumberHeTypedIsSecondsAndMillisecondsBoth() {
+        assertEquals("twenty seconds", 20_000L, StepTime.parseSeconds("20"))
+        assertEquals("and around a stray space", 20_000L, StepTime.parseSeconds(" 20 "))
+        assertNull("letters are not a wait", StepTime.parseSeconds("abc"))
+        assertNull("an empty field is not a wait", StepTime.parseSeconds(""))
+        assertNull("zero is not a wait", StepTime.parseSeconds("0"))
+        assertNull("a negative number is not a wait", StepTime.parseSeconds("-5"))
+    }
+
+    @Test
+    fun theBoundsAreTheStoresOwn() {
+        assertTrue(StepTime.inBounds(EventRows.MIN_TIMEOUT_MS))
+        assertTrue(StepTime.inBounds(EventRows.MAX_TIMEOUT_MS))
+        assertFalse("under the floor", StepTime.inBounds(EventRows.MIN_TIMEOUT_MS - 1L))
+        assertFalse("over the ceiling", StepTime.inBounds(EventRows.MAX_TIMEOUT_MS + 1L))
+        // A typed number just outside the bounds parses and is still refused: the dialog refuses it with
+        // the bounds rather than clamping it, which is what the store does too.
+        assertEquals(7_000L, StepTime.parseSeconds("7"))
+        assertFalse(StepTime.inBounds(StepTime.parseSeconds("7")!!))
+        assertEquals(61_000L, StepTime.parseSeconds("61"))
+        assertFalse(StepTime.inBounds(StepTime.parseSeconds("61")!!))
+    }
+
+    @Test
+    fun theBoundsSaidInWordsMatchTheNumbers() {
+        val words = StepTime.boundsWords()
+        assertTrue("the floor is not said", words.contains(StepTime.seconds(EventRows.MIN_TIMEOUT_MS)))
+        assertTrue("the ceiling is not said", words.contains(StepTime.seconds(EventRows.MAX_TIMEOUT_MS)))
+    }
+}
