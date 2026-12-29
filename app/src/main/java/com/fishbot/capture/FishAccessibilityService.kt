@@ -282,6 +282,20 @@ class FishAccessibilityService : AccessibilityService() {
                     RecordDiag.lastRefusal = "دوسة بره اللعبة — مش هتتسجل كخطوة"
                     LiveStatus.onRefusal(RecordDiag.lastRefusal)
                     SafetyLog.write(this, "click refused: not in the game")
+                } else if (!bounds.isEmpty && com.fishbot.safety.TapGate.overlayRefusal(
+                        bounds.exactCenterX(), bounds.exactCenterY()
+                    ) != null
+                ) {
+                    // A press on our own panel or bubble is not a step he taught. Our windows are
+                    // overlays over the game, so the game is still in front and the click passed the
+                    // rule above: the recorder then cut a step at the panel's own coordinates, and that
+                    // step's picture is our panel - it can never match, and on playback it benches a row
+                    // he taught correctly. TapGate.overlayRefusal is the same answer the press path
+                    // already uses for exactly this fact, and the refusal is recorded so a dropped
+                    // teach press is visible rather than silent.
+                    RecordDiag.lastRefusal = "دوسة على البانل — مش هتتسجل كخطوة"
+                    LiveStatus.onRefusal(RecordDiag.lastRefusal)
+                    SafetyLog.write(this, "click refused: our own overlay")
                 } else if (!bounds.isEmpty) {
                     EventRecorder.onTap(bounds.exactCenterX(), bounds.exactCenterY())
                     if (EventRecorder.isIdentityCapture) {
