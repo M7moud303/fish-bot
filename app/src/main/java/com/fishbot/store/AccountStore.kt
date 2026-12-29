@@ -272,10 +272,34 @@ object AccountStore {
                 val target = File(root, id(i - 1))
                 if (target.exists()) target.deleteRecursively()
                 if (!stage.renameTo(target)) return
+                // The documents inside the folder name their pictures and masks by absolute path, and
+                // the folder has just changed slot: without this every image and mask still says
+                // accounts/<old number> and the folder is gone, so every mode's steps come back with no
+                // picture - the mode will not play - and recorder-taught events lose theirs too. The
+                // prefix is rewritten across the folder's own .json files, and a file that does not
+                // contain it is left alone, so a second pass changes nothing.
+                rebasePaths(target, id(i), id(i - 1))
             }
             // 4. the numbers, as the journal wrote them down.
             applyJournal(context, journal)
             file.delete()
+        }
+    }
+
+    /**
+     * Rewrites the account prefix inside every document under a folder that just changed slot.
+     *
+     * Account ids are positional, so deleting one shifts every folder above it down a number - and the
+     * documents inside name their pictures by absolute path. Nothing rebases a stored path on load, so
+     * this is the only place that can put them right.
+     */
+    private fun rebasePaths(folder: File, from: String, to: String) {
+        val oldPrefix = "accounts/$from/"
+        val newPrefix = "accounts/$to/"
+        folder.walkTopDown().filter { it.isFile && it.name.endsWith(".json") }.forEach { doc ->
+            val text = runCatching { doc.readText() }.getOrNull() ?: return@forEach
+            if (!text.contains(oldPrefix)) return@forEach
+            runCatching { doc.writeJsonAtomic(text.replace(oldPrefix, newPrefix)) }
         }
     }
 
