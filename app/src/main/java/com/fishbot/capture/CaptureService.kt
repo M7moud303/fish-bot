@@ -1671,6 +1671,11 @@ class CaptureService : Service() {
                 if (falling) {
                     log("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
                     LiveStatus.onRefusal("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
+                } else {
+                    // The other edge, which the caller already reports and this one ignored: the line
+                    // stayed on the page after the phone caught up, so it went on saying saving had
+                    // stopped while saving had resumed.
+                    LiveStatus.clearRefusal("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
                 }
             }
             if (shot) {

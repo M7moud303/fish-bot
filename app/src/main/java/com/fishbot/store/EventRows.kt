@@ -2098,10 +2098,18 @@ object EventRows {
      * counts those notes, so an under-count puts a failing row back in the queue.
      */
     private fun write(context: Context, rowId: String, json: JSONObject, accountId: String): Boolean = try {
-        val file = rowFile(context, rowId, accountId)
+        val shared = File(SharedStore.windowDir(context), "$rowId.json")
+        val own = File(dir(context, accountId), "$rowId.json")
+        // rowFile() answers with the shared file whenever it exists, so the second write below went to
+        // the same file twice and the account's own copy stopped being updated after a row's first
+        // save. The fallback that reads the account copy when the shared one is missing then restored
+        // the row at the version of its first save - a silent revert in the one case the fallback
+        // exists for.
+        val file = if (shared.isFile) shared else own
         val ok = writeOne(file, json)
-        // And the one shared folder, so a row taught now is already where every account reads it.
-        runCatching { writeOne(File(SharedStore.windowDir(context), "$rowId.json"), json) }
+        // And the other folder, so a row taught now is where every account reads it and the fallback
+        // is never a version behind.
+        runCatching { writeOne(if (file == shared) own else shared, json) }
         ok
     } catch (e: Exception) {
         false

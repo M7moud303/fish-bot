@@ -237,13 +237,6 @@ object EventStore {
         }
     }
 
-    fun markOk(context: Context, eventId: String) {
-        update(context, eventId) { json ->
-            json.put("state", OK)
-            json.remove("reviewReason")
-        }
-    }
-
     /**
      * The last run with the build it ran on filled in, when the runner did not name one.
      *
