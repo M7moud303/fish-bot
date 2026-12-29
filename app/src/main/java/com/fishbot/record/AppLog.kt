@@ -165,9 +165,18 @@ object AppLog {
         return (all - exportedLines(context)).coerceAtLeast(0)
     }
 
-    fun report(context: Context, lines: Int = 400): String {
+    fun report(context: Context, lines: Int = 400): String =
+        reportOf(context, since(context).lines().takeLast(lines).joinToString("\n"))
+
+    /**
+     * The head and one already-sliced body.
+     *
+     * The export needs the body it is about to write and nothing else: [report] reads the buffer a second
+     * time, and a line appended between the two reads was written into neither the file nor the next export
+     * - marked exported by a count taken after it, and never handed over again.
+     */
+    private fun reportOf(context: Context, body: String): String {
         val all = pendingLines(context)
-        val body = since(context).lines().takeLast(lines).joinToString("\n")
         val shown = if (body.isBlank()) 0 else body.lines().size
         val head = StringBuilder()
         val build = runCatching { com.fishbot.record.RunLedger.buildTag(context) }.getOrDefault("")
@@ -206,6 +215,7 @@ object AppLog {
      * sends one.
      */
     fun exportFile(context: Context): File? {
+        val from = exportedLines(context)
         val body = since(context)
         if (body.isBlank()) return null
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
@@ -213,12 +223,14 @@ object AppLog {
             .ifBlank { "?" }
         val dir = File(context.filesDir, "runledger").apply { mkdirs() }
         val file = File(dir, "fishbot-log-$build-$stamp.txt")
-        val text = report(context, Int.MAX_VALUE)
+        // One snapshot, and the watermark moves by what this body carried - not by a count taken after the
+        // write, which would mark lines exported that the file never held.
+        val text = reportOf(context, body)
         return try {
             file.writeText(text)
             if (!file.isFile || file.length() == 0L) null
             else {
-                markExported(context, total(context))
+                markExported(context, from + body.lines().size)
                 file
             }
         } catch (t: Throwable) {
