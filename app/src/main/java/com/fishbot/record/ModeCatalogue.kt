@@ -252,7 +252,7 @@ data class ModeEntry(
 
     /** The path as the runner wants it: the first step's picture is what it looks for first. */
     val pathEvent: FlowEvent?
-        get() = path.firstOrNull()?.image?.let { entry ->
+        get() = firstPicture(path)?.let { entry ->
             FlowEvent(id = "path-${mode.id}", name = "المسار إلى $called", entry = entry, steps = path)
         }
 
@@ -269,9 +269,22 @@ data class ModeEntry(
      * path only delivers him.
      */
     val playEventWhenHandStarted: FlowEvent?
-        get() = play.firstOrNull()?.image?.let { entry ->
+        get() = firstPicture(play)?.let { entry ->
             FlowEvent(id = "play-${mode.id}", name = "جوه $called", entry = entry, steps = play)
         }
+
+    /**
+     * The picture this mode is recognised by: the first step that has one.
+     *
+     * Not the first step. A press that came before the first frame is kept with no picture at all - the
+     * recorder says so where it writes the step - so on such a path index 0 is the draft and the entry
+     * is the picture at index 1. Taking index 0 built the event around a picture that cannot be found,
+     * so the mode was never walked into, and a path of nothing but drafts produced an event with a
+     * blank entry instead of no event. EventRows.forcedPathEvent reads a row's path this way already;
+     * this is the same rule for a mode's.
+     */
+    private fun firstPicture(steps: List<FlowStep>): String? =
+        steps.firstOrNull { !it.image.isNullOrBlank() }?.image
 }
 
 /**

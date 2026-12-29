@@ -73,6 +73,22 @@ class ModeCatalogueTest {
     }
 
     @Test
+    fun aModeWhoseFirstPressHadNoFrameIsEnteredByTheFirstPictureItHas() {
+        // The recorder keeps a press that came before the first frame as a step with no picture, and
+        // pathEvent took index 0 whatever it held: the mode's entry was "", so the event was built
+        // around a picture nothing can find and the mode could never be walked into.
+        val draft = EventRecorder.Step("step-0", null, 1)
+        val picture = EventRecorder.Step("step-1", Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888), 1)
+        assertTrue(
+            ModeCatalogue.saveSteps(context, "arena", ModeCatalogue.KIND_PATH, listOf(draft, picture))
+        )
+        val taught = ModeCatalogue.entry(context, "arena")!!
+        assertEquals(2, taught.path.size)
+        assertTrue("the first step is the one with no picture", taught.path[0].image.isNullOrBlank())
+        assertEquals(taught.path[1].image, taught.pathEvent?.entry)
+    }
+
+    @Test
     fun playingInsideAModeNeedsItsOwnStepsAndItsOwnSwitch() {
         ModeCatalogue.saveSteps(context, "raid", ModeCatalogue.KIND_PATH, steps(2))
         ModeCatalogue.saveSteps(context, "raid", ModeCatalogue.KIND_PLAY, steps(4))
