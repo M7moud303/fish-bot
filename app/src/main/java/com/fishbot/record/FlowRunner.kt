@@ -2713,7 +2713,10 @@ class FlowRunner(
         if (interruptedLogged) {
             interruptedLogged = false
             val away = if (suspendStartedAt > 0L) nowMs - suspendStartedAt else 0L
-            RunLedger.resumed(context, nowMs, away, step()?.id.orEmpty())
+            // Stamped with the wall clock, the duration with the frame clock: a ledger line is a timestamp a
+            // person reads, and these three were dated 1970 - which put every resume, press-age and census line
+            // into "earlier" for the day he shares, and made a killed run's last activity read fifty years old.
+            RunLedger.resumed(context, nowMsForLedger(), away, step()?.id.orEmpty())
             log("رجعت اللعبة بعد ${away / 1000} ثانية — الخطوة بدأت من أولها")
         }
         if (phase == Phase.SUSPENDED) resume(nowMs)
@@ -3487,7 +3490,7 @@ class FlowRunner(
                         return
                     }
                     if (frameAtMs > 0L) {
-                        RunLedger.pressAge(context, nowMs, step.id, nowMs - frameAtMs)
+                        RunLedger.pressAge(context, nowMsForLedger(), step.id, nowMs - frameAtMs)
                     }
                     if (tap(x, y)) {
                         presses++
@@ -3709,7 +3712,7 @@ class FlowRunner(
                     probeFound = near != null,
                     probeRan = !probeFailed
                 )
-                RunLedger.census(context, nowMs, event.id, step.id, found.hits, found.best, found.seen)
+                RunLedger.census(context, nowMsForLedger(), event.id, step.id, found.hits, found.best, found.seen)
                 if (found.hits > 0 && found.seen.isNotBlank()) {
                     // The screen is one the app knows: say which, so the log answers "where was the bot" and not only
                     // "what was missing". This is the line a report reader needs to tell a reskin from a wrong screen.
