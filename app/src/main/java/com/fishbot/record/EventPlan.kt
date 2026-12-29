@@ -1,11 +1,18 @@
 package com.fishbot.record
 
 /**
- * A step whose outcome is decided when it runs, not when it was taught.
+ * The step types a session is built from, and the plan object that nothing runs.
  *
- * NOT WIRED: nothing in the app constructs or calls this. It is a model for the event plan and the
- * shared library, kept for the open work on the event catalogue - and the doc below describes what it
- * is meant to do, not what happens today. Read it as a design note, never as a description of a run.
+ * This file is half live and half not, and the difference matters to anyone taking inventory:
+ *
+ *  - [Step] and [StepKind] are LIVE. They are declarations, not wiring: SessionPlan holds
+ *    List<ResolvedStep>, ResolvedStep holds a Step, EventOverlay takes Steps, and Session.plan filters
+ *    on StepKind.TAKE_MISSING. Deleting this file does not compile - it was tried on 29 December and
+ *    the compiler named EventOverlay.kt:23. A declaration home for a type live code uses is live by
+ *    definition, whatever the file's own wiring looks like.
+ *  - [EventPlan] itself is NOT WIRED: nothing in the app constructs or calls the object, and the doc
+ *    below describes what it is meant to do, not what happens today. Read that part as a design note,
+ *    never as a description of a run.
  *
  * Most steps are fixed: tap this, wait, swipe. A few depend on what the screen says at that moment -
  * look at the collection and take what is missing, pick a choice that is not always the same, use a
