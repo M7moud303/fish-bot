@@ -140,6 +140,32 @@ class LearnHistoryTest {
     }
 
     @Test
+    fun theWordTheRunnerActuallyWritesIsARefusalToo() {
+        // The helper above writes the bare word, and no writer produces it: the runner passes
+        // "rejected:ambiguous", which the line carries as outcome=rejected route=ambiguous and the
+        // reader rebuilds. The reader knew only the bare word, so every refusal on his phone counted as
+        // an unscored look - and two of those earn a re-teach of a picture that is fine, on a screen
+        // where the control appears twice.
+        val line = RunLedger.line(
+            at = 3L,
+            event = "rowpath:event-1",
+            step = "s1",
+            attempt = 1,
+            match = Match(10, 20, 30, 40, 0.88, 0.87, templateScale = 1f),
+            threshold = 0.86,
+            waitedMs = 900,
+            outcome = "rejected:ambiguous"
+        )
+        assertTrue(AttemptHistory.parse(line)!!.refused)
+        val health = AttemptHistory.healthOf(
+            AttemptHistory.parseAll(listOf(line, line).joinToString("\n"))
+        )["s1"]!!
+        assertEquals(2, health.refusals)
+        assertEquals(0, health.unscored)
+        assertFalse(ThresholdPolicy.judge(health, 0.86).needsRecut)
+    }
+
+    @Test
     fun oneMissAndThreeRefusalsStillIsNotEnoughToBlameThePicture() {
         // One real miss is not a history; the refusals beside it are looks, not evidence about the
         // picture, so the sum that earns "get a new picture" must not reach two on their back.

@@ -46,8 +46,15 @@ object AttemptHistory {
      * a miss raises a line, and unscored attempts count toward "this step has never been found, the
      * picture is the problem" - and a refusal to guess at a control that appeared twice says nothing
      * about either. It is counted in [Health.refusals] so the day can say how often it happened.
+     *
+     * The runner writes the refusal as "rejected:ambiguous" and the line carries it as two fields, so
+     * the reader rebuilds that welded word - and this set held only the bare one, which no writer has
+     * ever produced. Every refusal therefore fell through to [Health.unscored], and two of them with no
+     * hits were enough for ThresholdPolicy to ask him to teach the picture again on a screen where the
+     * control appears twice: the one fix that cannot help it. Both words are here now, because a
+     * ledger written before the fields were split carries the welded one too.
      */
-    private val REFUSALS = setOf(RunLedger.AMBIGUOUS)
+    private val REFUSALS = setOf(RunLedger.AMBIGUOUS, "rejected:${RunLedger.AMBIGUOUS}")
 
     /**
      * One `key=value` field. The value runs to the next field, because a step id may hold a space:

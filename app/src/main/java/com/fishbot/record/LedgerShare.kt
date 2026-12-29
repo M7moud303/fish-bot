@@ -498,7 +498,12 @@ object LedgerShare {
      */
     fun effectHealth(lines: List<String>): String {
         val effects = lines.filter { field(it, "effect=") != null && field(it, "step=") != null }
-        val refused = lines.count { field(it, "outcome=") == "ambiguous" }
+        // The refusal is written as two fields - outcome=rejected route=ambiguous - so a counter that
+        // reads the outcome token alone reads "rejected" and counts nothing. Both shapes are read: the
+        // route for every line since the split, the word for a line from before it.
+        val refused = lines.count {
+            field(it, "outcome=") == RunLedger.AMBIGUOUS || field(it, "route=") == RunLedger.AMBIGUOUS
+        }
         val tail = if (refused > 0) " · ambiguous " + refused else ""
         if (effects.isEmpty()) return "effects —" + tail
         fun count(word: String) = effects.count { field(it, "effect=") == word }
