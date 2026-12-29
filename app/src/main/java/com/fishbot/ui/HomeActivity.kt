@@ -765,13 +765,21 @@ class HomeActivity : Activity(), PageHost {
         val bubble = com.fishbot.capture.BubbleControl.isOn(this) && overlayPerm
         val auto = AutoRecord.autoEnabled(this)
         val monitor = FlowPrefs.monitorOnly(this)
-        // The service's flag is only loaded from config when the service starts, so at launch this
-        // cell drew OFF while the config said ON, and a tap wrote the value it already held. When
-        // the service is not running the config is the truth.
-        val pilot = if (com.fishbot.capture.CaptureService.running) {
-            com.fishbot.capture.CaptureService.isAutopilotOn()
-        } else {
-            com.fishbot.store.BotConfigLoader.load(this).autopilot
+        // The switch reads the value the cell writes, and only that value: the stored choice.
+        //
+        // It used to read the service's runtime flag while a session was up, and that flag is turned
+        // off by the run itself - CaptureService clears it when a flow ends and when a session stops -
+        // while the stored choice stays on. Any rebuild after that (a resume, a tap on any other cell)
+        // then drew this switch OFF under a value he never touched, which is what «الزراير دي بتشتغل
+        // لوحدها و تقفل لوحدها» is. What the running session is actually doing goes in the line under
+        // the switch instead, because that is a fact about the run, not a setting he owns.
+        val pilot = com.fishbot.store.BotConfigLoader.load(this).autopilot
+        if (com.fishbot.capture.CaptureService.running &&
+            com.fishbot.capture.CaptureService.isAutopilotOn() != pilot
+        ) {
+            cellBlocked["أوتوبايليت"] =
+                if (pilot) "متسجل شغال — الجلسة دي مش ماشية بيه"
+                else "متسجل مقفول — الجلسة دي ماشية بيه"
         }
 
         fun cells(vararg specs: Pair<String, Pair<Boolean, () -> Unit>>): LinearLayout {
