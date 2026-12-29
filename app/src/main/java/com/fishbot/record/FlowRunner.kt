@@ -3333,7 +3333,12 @@ class FlowRunner(
                         // window and presses when there is room. Only if that wait would outlast the
                         // step's own deadline does it stop, and then it says pacing was the reason.
                         val freeAt = actionTimes.first() + 60_000L
-                        val deadline = if (stepStartedAt > 0L) stepStartedAt + step.timeoutMs else 0L
+                        // The step's own budget, not the taught number: the real timeout is judged
+                        // through budgetOf, which learns inside [taught, 1.5x taught]. Read from the
+                        // taught number, a step taught 15s and learned to 22.5s was told the bot gave
+                        // up on itself five seconds before it would have pressed - a run stopped
+                        // mid-event, blamed on the bot, for something it had budget for.
+                        val deadline = if (stepStartedAt > 0L) stepStartedAt + budgetOf(step) else 0L
                         if (deadline > 0L && freeAt > deadline) {
                             abort(StopWhy.PACED_OUT)
                             return
