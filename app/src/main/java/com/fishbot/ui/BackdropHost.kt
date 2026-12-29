@@ -157,6 +157,16 @@ class BackdropHost(context: Context) : FrameLayout(context) {
             lastRefusal = frameRefusal.ifBlank { "no-frame" }
             return false
         }
+        // A software canvas cannot execute a render node at all: it throws
+        // IllegalArgumentException("Software rendering doesn't support drawRenderNode") on every single
+        // draw. On a phone that falls back to software rendering that was a fault line per frame - 1462
+        // of them in one session on his Samsung - which buried every other line in the log and left the
+        // page redrawing into a path that could never work. The answer is known before the call, so the
+        // call is not made.
+        if (!canvas.isHardwareAccelerated) {
+            lastRefusal = "software"
+            return false
+        }
         val save = canvas.save()
         // A draw call is the one place a throw ends the process with no page to catch it: a node that
         // cannot execute on this canvas, a driver that refuses it, an allocation the device cannot
@@ -171,12 +181,34 @@ class BackdropHost(context: Context) : FrameLayout(context) {
             canvas.drawRenderNode(n)
         }.onFailure {
             lastRefusal = "draw:" + it.javaClass.simpleName
-            com.fishbot.safety.SafetyLog.write(context, "draw: BackdropHost: " + it.javaClass.simpleName + ": " + it.message)
+            // One line per kind of fault per minute, with a count of the ones it stood for. A draw that
+            // throws throws on every draw, and a fault that repeats at frame rate is one fault, not
+            // thousands of lines: the log he copies has to stay readable, and the flood is what made the
+            // two real faults in that session impossible to see.
+            val key = it.javaClass.simpleName + ": " + it.message
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (key != lastFaultKey || now - lastFaultAt > 60_000L) {
+                val repeats = if (key == lastFaultKey) faultRepeats else 0
+                lastFaultKey = key
+                lastFaultAt = now
+                faultRepeats = 0
+                com.fishbot.safety.SafetyLog.write(
+                    context,
+                    "draw: BackdropHost: $key" + if (repeats > 0) " (×${repeats + 1} في الدقيقة اللي فاتت)" else ""
+                )
+            } else {
+                faultRepeats++
+            }
         }.isSuccess
         if (ok) lastRefusal = ""
         canvas.restoreToCount(save)
         return ok
     }
+
+    /** The last fault written to the log, when, and how many of the same were collapsed since. */
+    private var lastFaultKey = ""
+    private var lastFaultAt = 0L
+    private var faultRepeats = 0
 
     companion object {
         /** The nearest [BackdropHost] above [v], or null when the page has none yet. */
