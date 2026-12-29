@@ -3006,6 +3006,12 @@ class CaptureService : Service() {
         // refused consent, a safety check that failed - must leave an open record to the next launch,
         // which is the only thing that can call that run what it was.
         if (projection != null) closeRunRecord(STOP_LINE)
+        // And the picked row goes with it. Every other door clears it; this one wrote the run as ended and
+        // left the pick standing, so a picked row whose run ended because the system stopped the service -
+        // the cleaner, a foreground-service stop, the permission revoked, swiped out of recents - handed
+        // the next start that one row again, and a row that fails at the same step grew its streak until
+        // three benched it.
+        BotConfigLoader.setRunEvent(this, "")
         SafetyGuard.onCleanStop(this)
         // No capture, no bubble: it is the control over a running session, nothing else.
         runCatching { lockWatch?.let { unregisterReceiver(it) } }
