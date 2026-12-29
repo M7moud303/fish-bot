@@ -2040,7 +2040,9 @@ class FlowRunner(
             // zero and got the full half hour. That is backwards: a blameless stop is the one the app most
             // wants retried at once. HoldPolicy was written for exactly this question and had no caller; this
             // is its one-line wire.
-            holdFor = { member -> HoldPolicy.holdMs(state.status(member.id)) }
+            holdFor = { member -> HoldPolicy.holdMs(state.status(member.id)) },
+            // The events he ticked in the list. Null when he ticked none, which is every event.
+            allow = com.fishbot.store.RunPick.filter(context)
         )
         if (!scan.complete) {
             // Not a decision. Said on the page so a sweep that is taking a while reads as work, not

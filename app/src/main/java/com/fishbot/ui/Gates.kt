@@ -143,7 +143,15 @@ object Gates {
          * compiling, and false is the honest first state.
          */
         val overlayAsked: Boolean = false,
-        val batteryAsked: Boolean = false
+        val batteryAsked: Boolean = false,
+        /**
+         * How many events he ticked in the list. Zero means he ticked none, which is every event.
+         *
+         * The button is one control over a selection he makes elsewhere, so its line has to say which
+         * selection it is about to play - otherwise «ابدأ» is a promise he cannot check before the
+         * bot starts pressing.
+         */
+        val selected: Int = 0
     )
 
     /**
@@ -198,6 +206,11 @@ object Gates {
             StartButton("ابدأ", "توفير الطاقة شغال، ممكن يقطع التشغيل في نصه — الدوسة بتفتحه", Opens.BATTERY)
         !state.batteryFree ->
             StartButton("ابدأ", "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه", Opens.START)
-        else -> StartButton("ابدأ", "التشغيل والتسجيل يبدأوا على طول", Opens.START)
+        // Nothing ticked plays everything, and the line says so: a run over all of them and a run
+        // over two of them are the same press, and the only thing that tells them apart is this line.
+        state.selected <= 0 ->
+            StartButton("ابدأ", "التشغيل والتسجيل يبدأوا على طول — كل الأحداث", Opens.START)
+        else ->
+            StartButton("ابدأ", "هيشغّل " + Counts.events(state.selected) + " علّمت عليهم", Opens.START)
     }
 }

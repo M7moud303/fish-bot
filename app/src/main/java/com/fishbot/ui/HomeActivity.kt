@@ -663,7 +663,10 @@ class HomeActivity : Activity(), PageHost {
                 // The warning's own flag, the same one the gate reads - not askForOverlayPermission's,
                 // which decides whether the next press shows the unlock dialog instead of the page.
                 overlayAsked = overlayWarned(),
-                batteryAsked = batteryAttempted()
+                batteryAsked = batteryAttempted(),
+                // Counted against the rows he still has, so a deleted event cannot stay in the count
+                // the button promises to play.
+                selected = com.fishbot.store.RunPick.live(this, rows.map { it.id }).size
             )
     )
 
@@ -4401,6 +4404,35 @@ class HomeActivity : Activity(), PageHost {
         line.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(if (runs) 68 else 60)
         ).apply { topMargin = dp(8) }
+        // The box that says which events the one run button plays.
+        //
+        // «و الاحداث عشان اشغلها يكون ف مربع مع كل حدث»: the choice lives beside the event, so what a
+        // run plays is something he can see and change without opening anything. Its own press, and
+        // the row keeps its own: the box is a child of the row and takes the touch before the row's
+        // own listener sees it.
+        val picked = com.fishbot.store.RunPick.isOn(this, row.id)
+        line.addView(TextView(this).apply {
+            text = if (picked) "✓" else ""
+            gravity = Gravity.CENTER
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF171008.toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(7).toFloat()
+                setColor(if (picked) Surface.GOLD else 0x00000000)
+                setStroke(dp(1).coerceAtLeast(1), if (picked) Surface.GOLD else 0x66FFFFFF)
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                com.fishbot.store.RunPick.toggle(this@HomeActivity, row.id)
+                // The whole page is rebuilt so the box and the button's own line move together: a box
+                // that is ticked under a button that still says «كل الأحداث» is the app disagreeing
+                // with itself, which is the one thing he has asked it not to do all night.
+                build()
+            }
+        })
 
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         // What happened to this event today, from the state the runner writes and no page ever showed:

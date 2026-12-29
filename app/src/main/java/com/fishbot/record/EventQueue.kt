@@ -109,7 +109,16 @@ class EventQueue(
          * lives with the caller - so the caller answers it, per member, and null keeps the old
          * behaviour for every call site that has no such answer to give.
          */
-        holdFor: ((QueueMember) -> Long)? = null
+        holdFor: ((QueueMember) -> Long)? = null,
+        /**
+         * The events a run may play, or null when every event is allowed.
+         *
+         * The selection he ticks in the list is a filter here and nowhere else: the queue already
+         * decides what is on the screen and what order to play it in, so "play the ticked ones" is the
+         * same machine with a narrower list rather than a second runner beside it. Null is the whole
+         * list - he ticked nothing, so the run is over everything he has.
+         */
+        allow: Set<String>? = null
     ): QueueScan {
         var complete = true
         val queue = ArrayList<QueueMember>()
@@ -118,6 +127,7 @@ class EventQueue(
         val broken = ArrayList<QueueMember>()
         val cooling = ArrayList<String>()
         for (member in live) {
+            if (allow != null && member.id !in allow) continue
             if (member.id in played) continue
             if (member.broken != null) {
                 broken.add(member)
