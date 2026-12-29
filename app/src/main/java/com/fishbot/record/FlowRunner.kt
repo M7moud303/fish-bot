@@ -1323,13 +1323,13 @@ class FlowRunner(
         if (step.effect != StepEffect.CHANGED) {
             // Nothing declared: unchecked, and said out loud. Never «passed» - the app has no way to know
             // what a bare button tap did, and a day of unchecked steps must not read as a day of good ones.
-            RunLedger.effect(context, nowMs, event.id, step.id, StepEffect.NONE.word, -1.0, 0L)
+            RunLedger.effect(context, nowMsForLedger(), event.id, step.id, StepEffect.NONE.word, -1.0, 0L)
             return
         }
         val before = EffectSample.of(screen, match.x, match.y, match.width, match.height)
         if (before == null) {
             // The box could not be read on this frame: nothing was measured, and that is written as such.
-            RunLedger.effect(context, nowMs, event.id, step.id, StepEffect.NONE.word, -1.0, 0L)
+            RunLedger.effect(context, nowMsForLedger(), event.id, step.id, StepEffect.NONE.word, -1.0, 0L)
             return
         }
         pendingEffect = PendingEffect(event.id, step.id, before, match.x, match.y, match.width, match.height, nowMs)
@@ -1351,17 +1351,17 @@ class FlowRunner(
         val toPrint = runCatching { com.fishbot.capture.FramePrint.of(screen) }.getOrDefault(0L)
         val now = EffectSample.of(screen, pending.x, pending.y, pending.width, pending.height)
         if (now == null) {
-            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, waited, fromPrint, toPrint)
+            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, waited, fromPrint, toPrint)
             pendingEffect = null
             return
         }
         val delta = pending.before.difference(now)
         if (!delta.isNaN() && delta >= MatchThreshold.EFFECT) {
-            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, StepEffect.CHANGED.word, delta, waited, fromPrint, toPrint)
+            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.CHANGED.word, delta, waited, fromPrint, toPrint)
             log("أثر الدوسة اتشاف: ${pending.stepId} (${String.format(java.util.Locale.US, "%.2f", delta)})")
             pendingEffect = null
         } else if (waited >= MatchThreshold.EFFECT_WINDOW_MS) {
-            RunLedger.effect(context, nowMs, pending.eventId, pending.stepId, "unchanged", delta, waited, fromPrint, toPrint)
+            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, "unchanged", delta, waited, fromPrint, toPrint)
             log(
                 "أثر الدوسة مش اتشاف: ${pending.stepId} " +
                     "(${String.format(java.util.Locale.US, "%.2f", delta)}) — كمّلت عادي"
@@ -2380,8 +2380,14 @@ class FlowRunner(
         finishEvent(event, credit = credit)
     }
 
-    /** The clock the ledger lines use, kept in one place so the line and the attempt lines agree. */
-    private fun nowMsForLedger(): Long = System.currentTimeMillis()
+    /**
+     * The clock the ledger lines use, kept in one place so the line and the attempt lines agree.
+     *
+     * It is [Clocks.wallMs]: a ledger line is a timestamp, and the frame clock it sits beside is a duration
+     * base. The two were both called "now", and the effect lines were written from one of them on one path
+     * and the other on the next - see [Clocks].
+     */
+    private fun nowMsForLedger(): Long = Clocks.wallMs()
 
     /**
      * Whether the events list is back: this event's own entry picture, found on this frame.
