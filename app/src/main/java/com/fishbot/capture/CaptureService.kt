@@ -638,6 +638,25 @@ class CaptureService : Service() {
     /** The one thing that decides whether a frame is still worth writing, for this session. */
     private val frameWrites = FrameWriteLatch()
 
+    /**
+     * Which part of the frame is being worked on, for the one catch that covers all of it.
+     *
+     * The catch used to report every Throwable as «حفظ الفريم فشل», so a bug in the matcher, the runner
+     * or a step file reached him as a disk problem and he went looking at his storage instead of the row.
+     */
+    private var framePhase = ""
+
+    /** Frames in a row that threw. A run whose every frame throws is a bug, not a slow phone. */
+    private var frameFailures = 0
+
+    /**
+     * How many frames in a row may throw before the run is stopped as a bug in the app.
+     *
+     * Five: one throw can be a frame that arrived while something was being rebuilt, and a run whose every
+     * frame throws cannot make progress at all. Nothing is benched for it - the row did nothing wrong.
+     */
+    private val FRAME_FAILURES_TO_STOP = 5
+
     private var projection: MediaProjection? = null
 
     /**
@@ -1708,6 +1727,9 @@ class CaptureService : Service() {
         // means this frame is going to be processed rather than dropped by the gap.
         recordProcessedFrame()
         val t0 = System.currentTimeMillis()
+        // Read in the finally: a frame that came through without throwing clears the streak, whichever
+        // of the early returns it took.
+        var failedThisFrame = false
         try {
             val plane = img.planes[0]
             val rowWidth = plane.rowStride / plane.pixelStride
@@ -1774,6 +1796,7 @@ class CaptureService : Service() {
                     lastSaveCostMs = 0L
                 } else {
                     lastRecordSave = nowUp
+                    framePhase = "حفظ الفريم"
                     val saveStart = SystemClock.elapsedRealtime()
                     if (frameWrites.allow() && saveFrame(bmp, now)) {
                         savedFrames++
@@ -1797,6 +1820,7 @@ class CaptureService : Service() {
                 // is where a slow phone is read afterwards.
             }
 
+            framePhase = "التعليم"
             EventRecorder.onFrame(
                 bmp, now,
                 if (bmp.width > 0) screenSizeCached().first.toFloat() / bmp.width else 1f,
@@ -1836,6 +1860,7 @@ class CaptureService : Service() {
                 (modeRunner ?: flowRunner)?.noteTeachAway(nowUp)
                 return
             }
+            framePhase = "التشغيل"
             if (ModeRun.pending() != null || ModeRun.running != null) {
                 runMode(bmp, now, frameAt, sample)
             } else {
@@ -1853,9 +1878,35 @@ class CaptureService : Service() {
                     runCatching { stopSelf() }
                 }
             } else {
-                noteError("حفظ الفريم فشل: ${e.message}")
+                // The phase, not the frame write. The catch covers the match, the press, the runner's own
+                // frame and the ledger writes, and naming all of it a failed save sent him to look at his
+                // storage for a bug in the app. The class and the first stack frame go with it, because
+                // the message alone has never said what threw.
+                failedThisFrame = true
+                frameFailures++
+                val where = framePhase.ifBlank { "الفريم" }
+                val top = e.stackTrace.firstOrNull()?.let {
+                    "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}"
+                }.orEmpty()
+                SafetyLog.write(
+                    this,
+                    "frame failed in $where: ${e.javaClass.simpleName}: ${e.message} @ $top"
+                )
+                noteError("$where وقع: ${e.javaClass.simpleName}" + if (top.isNotBlank()) " ($top)" else "")
+                // And it is not retried for ever. Every frame runs the same code and throws the same
+                // thing, so the run made no progress, pressed nothing, and ended ten minutes later on the
+                // ceiling with «التشغيل قعد أطول من اللازم» - advice for a mistake he did not make. The
+                // run is stopped, once, with a reason that blames the app and benches nothing.
+                if (frameFailures >= FRAME_FAILURES_TO_STOP) {
+                    frameFailures = 0
+                    val reason = "التطبيق وقع $FRAME_FAILURES_TO_STOP مرات ورا بعض في $where"
+                    log("$reason — بوقف التشغيل، ده عيب في التطبيق مش في الحدث")
+                    noteError("$reason — وقفت")
+                    (modeRunner ?: flowRunner)?.appBroke(reason)
+                }
             }
         } finally {
+            if (!failedThisFrame) frameFailures = 0
             // Everything the frame needed has happened by now, including the search and the press.
             FrameMeter.noteCost(System.currentTimeMillis() - t0)
         }

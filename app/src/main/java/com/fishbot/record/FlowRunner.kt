@@ -1679,6 +1679,17 @@ class FlowRunner(
         unconfirmed = unconfirmed
     )
 
+    /**
+     * The app itself threw on the frame path, more times in a row than a frame is allowed to.
+     *
+     * Said once and it blames nothing: the row did nothing wrong, and a streak from a crash in the app is
+     * a row benched for the app's own mistake.
+     */
+    fun appBroke(reason: String) {
+        if (aborted || finished) return
+        abort(reason, blamesTheEvent = false)
+    }
+
     private fun abort(why: StopWhy) {
         abort(why.line(), why.blamesTheEvent)
     }
