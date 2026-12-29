@@ -49,7 +49,10 @@ enum class StepEffect(val word: String) {
         /** An undeclared press whose region did not move. Seen, not promised - so it accuses nobody. */
         const val SAW_SAME_WORD = "saw-same"
 
-        /** Nothing was measured: no frame could be read where the control sat. */
+        /**
+         * Nothing was judged: no frame could be read where the control sat, or the press was cut short by
+         * the next one before its window ran out. The word for "we did not look", never for a pass.
+         */
         const val NONE_WORD = "unchecked"
     }
 }

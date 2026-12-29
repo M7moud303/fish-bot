@@ -1378,6 +1378,13 @@ class FlowRunner(
      * break. What the declaration still decides is the word the line is written with (see [effectWord]).
      */
     private fun watchEffect(event: FlowEvent, step: FlowStep, match: Match, screen: Bitmap, nowMs: Long) {
+        // The press before this one, if it is still being watched, is settled here before the slot is
+        // reused. It used to be overwritten in place: on a fast row - the dead-tap gap is 700ms and a
+        // repeat step presses again inside the 2500ms window - most presses left no effect line at all,
+        // so the reading covered only the last press of a cluster and the three-press sentence was built
+        // from whichever presses happened to be last. Unchecked is the honest word for it: the press was
+        // cut short by the next one, not by the screen, and nothing was judged.
+        settlePending()
         // A declaration the app filled in at teach time is not a promise about the game, so it is not
         // read as one: its press is reported as an observation, and a control that legitimately does not
         // repaint never reads as a row that has stopped working.
@@ -1391,6 +1398,19 @@ class FlowRunner(
         }
         pendingEffect =
             PendingEffect(event.id, step.id, before, match.x, match.y, match.width, match.height, nowMs, declared)
+    }
+
+    /**
+     * Writes down a press that will never be judged, as unchecked, and clears the slot.
+     *
+     * Called when another press lands on top of it. The alternative is what the single slot did before:
+     * drop the earlier press without a line, which loses the measurement and lets the three-press
+     * sentence read presses that are not the last three.
+     */
+    private fun settlePending() {
+        val pending = pendingEffect ?: return
+        pendingEffect = null
+        RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE_WORD, -1.0, 0L)
     }
 
     /**
