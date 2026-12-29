@@ -3048,7 +3048,11 @@ class FlowRunner(
             // the fish. The text route and the centre-crop fallback keep the centre: the stored fraction
             // describes the whole picture and does not transfer to a box that came from somewhere else.
             val aimed = aimedPoint(match, step)
-            val (x, y) = aimed ?: TouchPoint.inside(match, step, scaleX, scaleY)
+            val (x, y) = aimed ?: TouchPoint.inside(
+                match, step, scaleX, scaleY,
+                // The frame the box was found on, in its own pixels: the offset is built there.
+                frameWidth = screen.width.toFloat(), frameHeight = screen.height.toFloat()
+            )
             status = "${event.name} • ${stepLabel(event)}"
             when (step.action) {
                 StepAction.WAIT -> {

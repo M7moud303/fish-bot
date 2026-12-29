@@ -55,7 +55,22 @@ object TouchPoint {
          * is what every caller that has one factor means.
          */
         scaleY: Float = scale,
-        rnd: Random = Random()
+        rnd: Random = Random(),
+        /**
+         * The run frame's own capture size, in the same pixels as [match].
+         *
+         * The offset is built in the frame's pixels, so both terms of it need the width of the frame the
+         * box was found on. They used to be built from the teach capture's width instead - pressX is a
+         * screen pixel from teach time, so `pressX / s` lands in the run frame, while `matchX * frameWidth`
+         * stayed in the teach frame - and his phone has captured at 540, 720 and 640. Taught at 720 and
+         * run at 540, a press 30 capture px right of centre came out as -67.5, the box guard rejected it
+         * and the press went to the geometric centre; a smaller difference passed the guard and the aim
+         * was simply wrong, silently, because nothing here can tell a wrong offset from a genuine one.
+         *
+         * Zero means "not known", and then the centre is the honest answer.
+         */
+        frameWidth: Float = 0f,
+        frameHeight: Float = 0f
     ): Pair<Float, Float> {
         val s = if (scale > 0f) scale else 1f
         val sy = if (scaleY > 0f) scaleY else s
@@ -73,22 +88,26 @@ object TouchPoint {
             return ((centreX + jx) * s) to ((centreY + jy) * sy)
         }
 
-        // His own spot inside the box. pressX/pressY are capture pixels; matchX/matchY are fractions of the frame
-        // the picture was cut from, everywhere else in the app (EventRecorder writes proof centre over frame width,
-        // and the runner compares them against match.centerX / screen.width). Reading them here as pixels made every
-        // offset look like it did not fit the box, so every press went to the geometric centre - the exact behaviour
-        // this class exists to replace - except within one box width of the left and top edges, where the guard
-        // passed with a nonsense offset and shoved the aim up to a box width off centre.
+        // His own spot inside the box, built in one coordinate system: this frame's. pressX/pressY are the
+        // screen pixels he pressed at teach time, so dividing by the frame factor lands them in this frame's
+        // pixels; matchX/matchY are the matched box's centre as a fraction of the frame, everywhere else in
+        // the app (EventRecorder writes the proof centre over the frame width, and the runner compares them
+        // against match.centerX / screen.width), so multiplying by this frame's width lands them in the same
+        // pixels. Reading them as the same unit made every offset look like it did not fit the box, so every
+        // press went to the geometric centre - the exact behaviour this class exists to replace - except
+        // within one box width of the left and top edges, where the guard passed with a nonsense offset and
+        // shoved the aim up to a box width off centre.
         //
-        // frameWidth is 0 only for steps taught before it was written, and those keep today's centre.
+        // The teach frame's own width plays no part: it is not the frame this press is aimed on. matchX is
+        // zero when the step carries no box position at all, and that is the case that keeps the centre.
         var aimX = centreX
         var aimY = centreY
-        if (step.pressX != 0f || step.pressY != 0f) {
-            val fw = step.frameWidth.toFloat()
-            val fh = step.frameHeight.toFloat()
-            val ox = if (fw > 0f) step.pressX / s - step.matchX * fw else Float.NaN
-            val oy = if (fh > 0f) step.pressY / sy - step.matchY * fh else Float.NaN
-            if (!ox.isNaN() && !oy.isNaN() && kotlin.math.abs(ox) <= w && kotlin.math.abs(oy) <= h) {
+        if ((step.pressX != 0f || step.pressY != 0f) &&
+            step.matchX > 0f && step.matchY > 0f && frameWidth > 0f && frameHeight > 0f
+        ) {
+            val ox = step.pressX / s - step.matchX * frameWidth
+            val oy = step.pressY / sy - step.matchY * frameHeight
+            if (kotlin.math.abs(ox) <= w && kotlin.math.abs(oy) <= h) {
                 aimX = centreX + ox
                 aimY = centreY + oy
             }
