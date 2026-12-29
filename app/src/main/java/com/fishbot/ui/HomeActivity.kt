@@ -196,6 +196,11 @@ class HomeActivity : Activity(), PageHost {
         // A theme change recreates this activity. The page he was on is part of what he asked to
         // keep, and the deck came back on home every time.
         pendingDeckPage = savedInstanceState?.getInt(STATE_DECK_PAGE, 0) ?: 0
+        // The same for a start in flight: see STATE_PENDING_BADGE.
+        pendingBadgeStart = savedInstanceState?.getBoolean(STATE_PENDING_BADGE, false) ?: false
+        pendingRow = savedInstanceState?.getString(STATE_PENDING_ROW)
+        consentPending = savedInstanceState?.getBoolean(STATE_CONSENT_PENDING, false) ?: false
+        pendingAutopilot = savedInstanceState?.getBoolean(STATE_PENDING_AUTOPILOT, false) ?: false
         // What the last launch died of, in one line, read from the file the handler already writes:
         // he can read it back instead of us guessing at it again.
         com.fishbot.ui.Crash.unreportedLine(this)?.let { line ->
@@ -1455,6 +1460,21 @@ class HomeActivity : Activity(), PageHost {
     private val STATE_DECK_PAGE = "deck_page"
 
     /**
+     * A start that is still waiting for the system's consent prompt.
+     *
+     * That prompt is an activity of the system's, and this page is recreated behind it when the phone is turned
+     * or the theme changes - the manifest gives it no configChanges. Everything that makes up "a start is in
+     * flight" lived in instance fields, so the answer came back to an instance that had armed nothing: a granted
+     * consent fell into the row branch, which had no row, and the session he had just approved never started.
+     * The badge was worse off - it still believed a prompt was open, so every later press returned at the
+     * consentPending check and did nothing, with no sentence, until the page was recreated again.
+     */
+    private val STATE_PENDING_BADGE = "pending_badge_start"
+    private val STATE_PENDING_ROW = "pending_row"
+    private val STATE_CONSENT_PENDING = "consent_pending"
+    private val STATE_PENDING_AUTOPILOT = "pending_autopilot"
+
+    /**
      * The 303 card stays where it is while the page moves under it.
      *
      * A translation against the scroll was not enough: the card is rebuilt with the page, and the
@@ -2288,6 +2308,11 @@ class HomeActivity : Activity(), PageHost {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_DECK_PAGE, deck?.currentPage ?: 0)
+        // A consent prompt can be open while this happens; the answer must find the start it belongs to.
+        outState.putBoolean(STATE_PENDING_BADGE, pendingBadgeStart)
+        outState.putString(STATE_PENDING_ROW, pendingRow)
+        outState.putBoolean(STATE_CONSENT_PENDING, consentPending)
+        outState.putBoolean(STATE_PENDING_AUTOPILOT, pendingAutopilot)
     }
 
     /**

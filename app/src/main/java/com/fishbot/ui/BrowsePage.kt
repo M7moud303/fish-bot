@@ -109,10 +109,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * any scroll position. If the tree ever grows a sideways strip, this is where it says so.
      */
     override fun ownsHorizontalGesture(): Boolean = false
-    private var pendingIdentityAccount: String? = null
-    private var pendingIdentityTeach: String? = null
-    private var pendingMode: String? = null
-    private var pendingIsRow = false
+    // The four things that make up "a start is in flight" are not fields of this view: see the PENDING_*
+    // fields in the companion.
 
     /** Set while the page is on its way out, so one back press is one page move. */
     private var closing = false
@@ -2104,6 +2102,22 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     companion object {
+        /**
+         * A start that is still waiting for the system's consent prompt, or for the picture the identity
+         * picker returns.
+         *
+         * The prompt is an activity of the system's, and this page is rebuilt behind it whenever its window is
+         * recreated - a turn of the phone, a theme change. These four lived on the view instance, so the answer
+         * came back to a page that had armed nothing: the run branch read a null mode and took its "no consent"
+         * path over a consent he had just granted, and the identity branches lost the account they were for. A
+         * start outlives the view that asked for it, which is why AutoRecord's own awaitingConsent is a static
+         * too.
+         */
+        @Volatile private var pendingMode: String? = null
+        @Volatile private var pendingIsRow = false
+        @Volatile private var pendingIdentityAccount: String? = null
+        @Volatile private var pendingIdentityTeach: String? = null
+
         const val EXTRA_LEVEL = "level"
         const val EXTRA_ACCOUNT = "account"
         const val EXTRA_EVENT = "event"
@@ -2115,7 +2129,18 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         const val LEVEL_MODE = "mode"
         const val EXTRA_MODE = "mode"
         private const val REQUEST_IDENTITY = 41
-        private const val REQUEST_IDENTITY_CAPTURE = 42
+
+        /**
+         * The identity teach's own capture, on a code of its own.
+         *
+         * It shared 42 with REQUEST_PROJECTION, and onResult asks the projection branch first - so every
+         * identity capture landed there: it took the "no consent" path (pendingMode is null for a teach),
+         * cleared the row flag, cancelled the mode target and said «من غير إذن التقاط الشاشة مفيش مسار
+         * بيتشغل» about a consent he had just granted, and the teach never started. With a row still armed
+         * from an earlier cancelled prompt it was worse: that stale row started a run on the identity
+         * teach's consent.
+         */
+        private const val REQUEST_IDENTITY_CAPTURE = 43
         private const val REQUEST_PROJECTION = 42
     }
 }
