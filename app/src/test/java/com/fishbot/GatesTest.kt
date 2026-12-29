@@ -2,7 +2,9 @@ package com.fishbot
 
 import com.fishbot.ui.Gates
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -87,5 +89,19 @@ class GatesTest {
         assertEquals(Gates.WarnRoute.RUN, Gates.warnRoute(shut = true, asked = true))
         assertNull("nothing to warn about", Gates.warnRoute(shut = false, asked = false))
         assertNull("open and already asked", Gates.warnRoute(shut = false, asked = true))
+    }
+
+    /**
+     * A warning gate counts while it refuses, and stops counting once its press has been spent.
+     *
+     * The line in front of a refusal says how many gates are ahead and that they go one at a time. A
+     * spent warning is not one of them: the next press walks past it.
+     */
+    @Test
+    fun aSpentWarningIsNotCounted() {
+        assertTrue("shut and not yet opened", Gates.warnCounts(shut = true, asked = false))
+        assertFalse("the one press has been spent", Gates.warnCounts(shut = true, asked = true))
+        assertFalse("open", Gates.warnCounts(shut = false, asked = false))
+        assertFalse("open, and its press was spent before", Gates.warnCounts(shut = false, asked = true))
     }
 }

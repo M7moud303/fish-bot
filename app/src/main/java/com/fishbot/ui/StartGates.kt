@@ -41,9 +41,19 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     val ahead = Gates.summary(
         listOf(
             Gates.Gate("الخدمة", FishAccessibilityService.instance == null),
-            Gates.Gate("الظهور فوق التطبيقات", !android.provider.Settings.canDrawOverlays(this)),
+            // The two warnings count only while they still refuse. Their one press has already been
+            // spent in most of the states this line is read in - it is printed by the gate below them -
+            // and a count that kept them said «مقفول 3 ... واحدة واحدة» about gates the next press
+            // walks straight past. The button was taught the same lesson in 0859e50; this is the line.
+            Gates.Gate(
+                "الظهور فوق التطبيقات",
+                Gates.warnCounts(!android.provider.Settings.canDrawOverlays(this), overlayAttempted())
+            ),
             Gates.Gate("الإشعارات", !runNotificationOn()),
-            Gates.Gate("توفير الطاقة", !ignoresBatteryOptimizations())
+            Gates.Gate(
+                "توفير الطاقة",
+                Gates.warnCounts(!ignoresBatteryOptimizations(), batteryAttempted())
+            )
         )
     )
     if (FishAccessibilityService.instance == null) {

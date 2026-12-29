@@ -71,6 +71,16 @@ object Gates {
         else -> WarnRoute.RUN
     }
 
+    /**
+     * Whether a warning gate still belongs in the line that goes in front of a refusal.
+     *
+     * Only while it still refuses. Once its one press has been spent the gate lets the next press
+     * through (warnRoute RUN), so a count that kept it promised a stop that was not coming: the line
+     * read «مقفول 3 ... واحدة واحدة» about a gate the very next press would walk past, which is the
+     * opposite of what the count is for.
+     */
+    fun warnCounts(shut: Boolean, asked: Boolean): Boolean = warnRoute(shut, asked) == WarnRoute.OPEN
+
     fun notifyRoute(sdk: Int, granted: Boolean, enabled: Boolean, asked: Boolean): NotifyRoute? = when {
         enabled -> null
         sdk >= 33 && !granted && !asked -> NotifyRoute.ASK
