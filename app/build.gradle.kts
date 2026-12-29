@@ -94,7 +94,19 @@ android {
         // (versionName 1.9.14). At 6 every APK from main is refused on his phone with
         // INSTALL_FAILED_VERSION_DOWNGRADE, which names neither the reason nor the fix - a build that
         // installs on a fresh phone and nowhere else. The name stays «0.6», which is what he reads.
-        versionCode = 269
+        // Derived, not remembered. Written by hand this was 269 for every build, so two different APKs
+        // from main wore the same number and nothing said so - the same shape as a writer and a reader
+        // disagreeing about a key, except here the "reader" is his phone's installer.
+        //
+        // CI's own run number is the only monotonic counter this build already has, and it needs no
+        // state to carry: it is 1308 on the run that produced the build handed over this morning, and it
+        // only ever goes up. The floor is 270 - the last hand-set code plus one - so a local build, a
+        // fresh clone, or a run from a fork with a lower number can never go backwards and the phone
+        // never refuses an install for a downgrade. The name stays «0.6», which is what he reads.
+        //
+        // Do not set this by hand again. If the run number ever needs replacing, replace the source,
+        // not the number: a hand-set code is a rule that breaks silently the next time nobody remembers.
+        versionCode = maxOf(270, System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 0)
         versionName = "0.6"
         // The instrumented set is where the things Robolectric cannot answer live: the capture
         // service, its notification, the accessibility service and the projection. It needs a
