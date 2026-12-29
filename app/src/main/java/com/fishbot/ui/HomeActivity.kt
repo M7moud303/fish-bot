@@ -771,11 +771,16 @@ class HomeActivity : Activity(), PageHost {
         bar.addView(
             cells(
                 "الفقاعة العائمة" to (bubble to {
-                    val state = com.fishbot.capture.BubbleControl.set(this, !bubble)
-                    if (state == com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY ||
-                        state == com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY
-                    ) {
-                        com.fishbot.capture.BubbleControl.askFor(this, state)
+                    when (val state = com.fishbot.capture.BubbleControl.set(this, !bubble)) {
+                        com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY,
+                        com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY ->
+                            com.fishbot.capture.BubbleControl.askFor(this, state)
+                        // The press also turned «فوق التطبيقات» back on, and that has to be said: a
+                        // switch that came on beside the one he pressed, in silence, is the app
+                        // changing something he did not ask for.
+                        com.fishbot.capture.BubbleControl.State.ON_AND_OVERLAY ->
+                            Say.show(this, "الفقاعة اشتغلت، و«فوق التطبيقات» كان مقفول ففتحته معاها")
+                        else -> {}
                     }
                     build()
                 }),

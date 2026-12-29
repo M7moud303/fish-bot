@@ -65,8 +65,14 @@ object BubbleControl {
         }
     }
 
-    /** What a press did, or what it needs first. The caller decides how to say it. */
-    enum class State { ON, OFF, NEEDS_ACCESSIBILITY, NEEDS_OVERLAY }
+    /**
+     * What a press did, or what it needs first. The caller decides how to say it.
+     *
+     * [ON_AND_OVERLAY] is a press that came on and had to turn the app's own «فوق التطبيقات» switch on
+     * with it. It is a separate value because the page has to say it: a switch that comes on beside the
+     * one he pressed, in silence, is the app changing something he did not ask for.
+     */
+    enum class State { ON, ON_AND_OVERLAY, OFF, NEEDS_ACCESSIBILITY, NEEDS_OVERLAY }
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE)
@@ -150,9 +156,23 @@ object BubbleControl {
         accessibilityOn(context) && Settings.canDrawOverlays(context) && overlayOn(context)
 
     /**
-     * Turns the bubble on or off. Off is always honoured. On is honoured only when both gates are
-     * open; otherwise the switch stays off, the saved choice is cleared, and the caller is told
-     * which gate is shut so it can send him to the right system screen.
+     * What a press that wants the bubble on does, decided from the three gates alone.
+     *
+     * Pure, so the order is testable without a phone: the accessibility service first, then the
+     * system's overlay permission, then the app's own «فوق التطبيقات» switch. The last of the three is
+     * not a permission and has no system screen: it is this app's own switch, and the only page that
+     * can change it is the one he is pressing on.
+     */
+    fun wantedFor(accessibility: Boolean, overlayPermission: Boolean, overlayChoice: Boolean): State = when {
+        !accessibility -> State.NEEDS_ACCESSIBILITY
+        !overlayPermission -> State.NEEDS_OVERLAY
+        !overlayChoice -> State.ON_AND_OVERLAY
+        else -> State.ON
+    }
+
+    /**
+     * Turns the bubble on or off. Off is always honoured. On is honoured when the gates are open, and
+     * the one gate that is the app's own switch is turned on with it rather than refused.
      */
     fun set(context: Context, want: Boolean): State {
         if (!want) {
@@ -163,12 +183,22 @@ object BubbleControl {
         // A refused attempt does not erase his choice: it says which gate is shut and leaves the stored
         // value alone. Clearing it meant a switch that had to be turned on again after he fixed the
         // permission - and until he did, nothing on the page said why it went back off.
-        if (!accessibilityOn(context)) return State.NEEDS_ACCESSIBILITY
-        if (!Settings.canDrawOverlays(context)) return State.NEEDS_OVERLAY
-        if (!overlayOn(context)) return State.NEEDS_OVERLAY
+        val wanted = wantedFor(
+            accessibilityOn(context), Settings.canDrawOverlays(context), overlayOn(context)
+        )
+        if (wanted == State.NEEDS_ACCESSIBILITY || wanted == State.NEEDS_OVERLAY) return wanted
+        // «فوق التطبيقات» was the only thing left shut, and this press asked for the bubble - which is
+        // an overlay. It used to be refused like the other two, so the press opened the system's overlay
+        // page for a permission that was already granted, where nothing on the phone could change
+        // anything: the bubble could not be turned back on from its own cell at all, and no line said
+        // why. The switch is turned on here, with the bubble, and the returned state is what the page
+        // says out loud.
+        if (wanted == State.ON_AND_OVERLAY) {
+            prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, true).apply()
+        }
         prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, true).apply()
         runCatching { context.startService(Intent(context, BubbleService::class.java)) }
-        return State.ON
+        return wanted
     }
 
     /** The system screen for the gate that is shut. */

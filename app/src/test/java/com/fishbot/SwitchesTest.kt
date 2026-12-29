@@ -108,4 +108,20 @@ class SwitchesTest {
         val home = File("src/main/java/com/fishbot/ui/HomeActivity.kt").readText()
         assertEquals(1, Regex("setOverlay\\(").findAll(home).count())
     }
+
+    /**
+     * The bubble's three gates, in order, and the press that used to be a dead end.
+     *
+     * With the accessibility service on and the overlay permission granted, the app's own «فوق
+     * التطبيقات» switch was still a refusal: the press opened the system's overlay page for a
+     * permission that was already granted, and nothing on the phone could turn the bubble back on. The
+     * press now turns that switch on with the bubble, and the page says so.
+     */
+    @Test
+    fun theBubblePressTurnsTheAppsOwnOverlaySwitchBackOnInsteadOfAskingTheSystemAgain() {
+        assertEquals(BubbleControl.State.NEEDS_ACCESSIBILITY, BubbleControl.wantedFor(false, true, true))
+        assertEquals(BubbleControl.State.NEEDS_OVERLAY, BubbleControl.wantedFor(true, false, true))
+        assertEquals(BubbleControl.State.ON_AND_OVERLAY, BubbleControl.wantedFor(true, true, false))
+        assertEquals(BubbleControl.State.ON, BubbleControl.wantedFor(true, true, true))
+    }
 }
