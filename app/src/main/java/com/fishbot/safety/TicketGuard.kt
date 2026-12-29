@@ -524,9 +524,10 @@ object TicketGuard {
      *
      * Every picture in that folder is refused on sight, so the folder holds ticket buttons and
      * nothing else. The four element-slot pictures used to sit here too and would have been copied
-     * into the refuse list with them; they are in assets/elements now, which this never reads. A
-     * slot picture that ever matched would have refused a tap the bot is allowed to make, with the
-     * message for a ticket button.
+     * into the refuse list with them; a slot picture that ever matched would have refused a tap the
+     * bot is allowed to make, with the message for a ticket button. They were moved out to
+     * assets/elements when the slot reading was deleted, nothing has opened them since, and they are
+     * gone from the assets now - so this folder is ticket buttons only, which is what the guard says.
      */
     private fun seed(context: Context) {
         val assets = try {
