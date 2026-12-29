@@ -297,11 +297,17 @@ object FlowLoader {
                         // step - the one that says the stage finished - into a tap whenever the
                         // library's entry was a tap, and a stage that never finishes stops the
                         // next one from starting.
-                        val ownStep = own?.takeIf { exists(context, it) }?.let {
-                            stepOf(step, j, it, ref, maskOf(context, step))
-                        }
+                        // The row's side is built even when its own copy of the picture is gone: the
+                        // library supplies the picture, threshold and mask, and the row supplies what
+                        // the step does and where he pressed. Using the entry whole dropped the press
+                        // point and the row's action on exactly the path the library exists for - the
+                        // row whose own picture was lost. Unreachable today, because no profile in
+                        // assets carries a ref, and closed anyway: the day one does, this reader and
+                        // the row reader cannot disagree about the same step.
+                        val picture = own?.takeIf { exists(context, it) } ?: shared.image ?: ""
+                        val ownStep = stepOf(step, j, picture, ref, maskOf(context, step))
                         steps.add(
-                            (ownStep?.withSharedPicture(shared) ?: shared).copy(id = step.optString("id", shared.id))
+                            ownStep.withSharedPicture(shared).copy(id = step.optString("id", shared.id))
                         )
                         continue
                     }
