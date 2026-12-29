@@ -28,8 +28,8 @@ object Diagnosis {
     fun reading(context: Context): String {
         if (FishAccessibilityService.instance == null) {
             return if (BubbleControl.accessibilityOn(context))
-                "القراءة: الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من إعدادات Accessibility"
-            else "القراءة: خدمة Accessibility مش مفعّلة — فعّلها من إعدادات Accessibility"
+                "القراءة: الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من إعدادات إمكانية الوصول (Accessibility)"
+            else "القراءة: خدمة Accessibility مش مفعّلة — فعّلها من إعدادات إمكانية الوصول (Accessibility)"
         }
         if (!CaptureService.isCapturing) {
             return "القراءة: مفيش تصوير للشاشة — الصلاحية مقفولة أو الالتقاط وقف. شغّل التسجيل من صفحة الأحداث"
@@ -54,8 +54,8 @@ object Diagnosis {
     fun blocked(context: Context): String {
         if (FishAccessibilityService.instance == null) {
             return if (BubbleControl.accessibilityOn(context))
-                "الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من إعدادات Accessibility"
-            else "خدمة Accessibility مش مفعّلة — فعّلها من إعدادات Accessibility"
+                "الخدمة مفتوحة في الإعدادات بس التطبيق مش موصول بيها — اقفلها وافتحها من إعدادات إمكانية الوصول (Accessibility)"
+            else "خدمة Accessibility مش مفعّلة — فعّلها من إعدادات إمكانية الوصول (Accessibility)"
         }
         if (AutoRecord.gamePackage(context).isBlank()) {
             return "اللعبة مش متسجلة — التطبيق مش عارف يقرا أنهي لعبة"

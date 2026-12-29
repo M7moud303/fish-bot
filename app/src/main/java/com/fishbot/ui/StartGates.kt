@@ -352,7 +352,7 @@ internal fun Activity.askForAccessibility() {
         .setTitle("الخدمة مقفولة على النسخة دي")
         .setMessage(
             "أندرويد بيمنع خدمة Accessibility لتطبيق متحمّل من بره. الترتيب اللي بيفتحها:\n" +
-                "١. من إعدادات Accessibility دوس اسم الخدمة واقفل رسالة «Restricted setting».\n" +
+                "١. من إعدادات إمكانية الوصول (Accessibility) دوس اسم الخدمة واقفل رسالة «السماح بالإعدادات المقيدة».\n" +
                 "٢. إعدادات ← التطبيقات ← $label ← الثلاث نقط ← «السماح بالإعدادات المقيدة».\n" +
                 "٣. اكتب بصمة أو رمز الجهاز، وارجع شغّل الخدمة.\n" +
                 "ولو مفيش ثلاث نقط عندك، الجهاز مش مفعّل الحماية دي — شغّلها على طول."
@@ -363,7 +363,7 @@ internal fun Activity.askForAccessibility() {
         // the first. The first press opens the Accessibility screen and says what to do there; the
         // app page is offered once he has been sent to that screen.
         .setPositiveButton(
-            if (accessibilityUnlockSent()) "افتح صفحة التطبيق" else "افتح إعدادات Accessibility"
+            if (accessibilityUnlockSent()) "افتح صفحة التطبيق" else "افتح إعدادات إمكانية الوصول"
         ) { _, _ ->
             if (accessibilityUnlockSent()) {
                 openAppInfo()
