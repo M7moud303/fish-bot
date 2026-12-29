@@ -1444,6 +1444,9 @@ class HomeActivity : Activity(), PageHost {
     /** Tag on the gallery page over home. */
     private val GALLERY_TAG = "gallery-page"
 
+    /** Tag on «نسخة احتياطية», the page that saves his taught work to a file and loads it back. */
+    private val BACKUP_TAG = "backup-page"
+
     /**
      * Every page that can stand over home, in the order back closes them.
      *
@@ -1452,7 +1455,8 @@ class HomeActivity : Activity(), PageHost {
      * system back fell through to the exit prompt with the page still up. One list, both readers, and
      * a page added here is a page back knows about.
      */
-    private val OVER_HOME_TAGS = listOf(GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG, TREE_TAG)
+    private val OVER_HOME_TAGS =
+        listOf(BACKUP_TAG, GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG, TREE_TAG)
 
     private var browsePage: BrowsePage? = null
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
@@ -2186,6 +2190,183 @@ class HomeActivity : Activity(), PageHost {
      * It is built here rather than started as its own window: a page standing on home is what every
      * other page in the app is, and only a page inside this window can blur the home underneath it.
      */
+    // ------------------------------------------------------------ نسخة احتياطية
+
+    /** The file he picked, waiting for the second tap that confirms the restore. */
+    private var pendingBackupUri: android.net.Uri? = null
+    /** The page's own status line, so both directions report where they landed. */
+    private var backupStatus: android.widget.TextView? = null
+    /** The confirm row: hidden until a backup has been read and says what it holds. */
+    private var backupConfirm: android.view.View? = null
+
+    private fun openBackupPage() {
+        if (isFinishing) return
+        pendingBackupUri = null
+        openOverHome(BACKUP_TAG, title = "نسخة احتياطية", glassLayer = true, band = true, foot = false) {
+            buildBackupPage()
+        }
+    }
+
+    private fun buildBackupPage(): android.view.View {
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+        }
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(
+                dp(16),
+                dp(com.fishbot.ui.PageBands.CONTENT_TOP_DP),
+                dp(16),
+                dp(32)
+            )
+        }
+        scroll.addView(
+            column,
+            android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassCard()
+            setPadding(dp(8), dp(2), dp(8), dp(8))
+        }
+        card.addView(
+            android.widget.TextView(this).apply {
+                text = "كل اللي علّمته البوت: الأحداث وخطواتها وصورها، الأوضاع، الحسابات، والإعدادات."
+                setTextColor(getColor(dev.glasskit.R.color.muted))
+                IosTypography.apply(this, Style.CAPTION)
+                setPadding(dp(8), dp(12), dp(8), dp(4))
+            }
+        )
+        card.addView(
+            android.widget.TextView(this).apply {
+                // The one thing he might expect to find and will not, said before he looks for it.
+                text = "صور اللي البوت شايفه يوم بيوم مش جواها — دي تسجيل للشاشة مش حاجة علّمتها."
+                setTextColor(getColor(dev.glasskit.R.color.muted))
+                IosTypography.apply(this, Style.CAPTION)
+                setPadding(dp(8), dp(0), dp(8), dp(8))
+            }
+        )
+        card.addView(
+            action("احفظ نسخة", "بتتحفظ في التنزيلات") { saveBackup() }
+        )
+        card.addView(
+            action("رجّع من نسخة", "اختار ملف النسخة اللي حفظته") { pickBackup() }
+        )
+        val confirm = action("رجّع النسخة دي", "هيتمسح اللي على الموبايل ويتحط مكانه اللي في الملف") {
+            restoreBackup()
+        }
+        confirm.visibility = android.view.View.GONE
+        backupConfirm = confirm
+        card.addView(confirm)
+        val status = android.widget.TextView(this).apply {
+            setTextColor(getColor(dev.glasskit.R.color.muted))
+            IosTypography.apply(this, Style.CAPTION)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+            text = ""
+        }
+        backupStatus = status
+        card.addView(status)
+        column.addView(card)
+        return scroll
+    }
+
+    /**
+     * Writes one backup to Downloads, on the worker: it walks every taught row and every picture, and
+     * on the UI thread that is a frozen page for as long as the phone takes to write them.
+     */
+    private fun saveBackup() {
+        val status = backupStatus ?: return
+        status.text = "بكتب النسخة…"
+        io.execute {
+            val name = com.fishbot.store.Backup.PREFIX + com.fishbot.store.Backup.stamp() + ".zip"
+            val where = runCatching { com.fishbot.store.Backup.exportToDownloads(this, name) }.getOrNull()
+            runOnUiThread {
+                // The page is gone if he left while it wrote: the file still landed, and there is
+                // nothing left to say it on.
+                val line = backupStatus ?: return@runOnUiThread
+                line.text = if (where != null) "اتحفظت في $where" else "مقدرتش أحفظ النسخة — جرّب تاني"
+            }
+        }
+    }
+
+    private fun pickBackup() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            // Not "application/zip": a zip that came off a phone or a chat app is offered as
+            // application/octet-stream as often as not, and a filter would hide the very file he
+            // saved from this page.
+            type = "*/*"
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQUEST_BACKUP_LOAD)
+    }
+
+    /** Reads what he picked and says what is in it. Nothing is written until the confirm tap. */
+    private fun readBackup(uri: android.net.Uri) {
+        val status = backupStatus ?: return
+        status.text = "بقرا النسخة…"
+        io.execute {
+            val summary = runCatching { com.fishbot.store.Backup.readManifest(this, uri) }.getOrNull()
+            runOnUiThread {
+                val line = backupStatus ?: return@runOnUiThread
+                if (summary == null) {
+                    pendingBackupUri = null
+                    backupConfirm?.visibility = android.view.View.GONE
+                    line.text = "الملف ده مش نسخة من التطبيق"
+                    return@runOnUiThread
+                }
+                pendingBackupUri = uri
+                backupConfirm?.visibility = android.view.View.VISIBLE
+                line.text = "النسخة دي فيها ${summary.rows} حدث و ${summary.images} صورة (${summary.sizeText()}) " +
+                    "— اتحفظت ${summary.created}"
+            }
+        }
+    }
+
+    /**
+     * Puts the backup on this phone, after the copy of what is here now.
+     *
+     * Refused while the bot is working: a session writing frames and rows into the folders a restore
+     * is replacing is the one way to end up with neither the old work nor the new.
+     */
+    private fun restoreBackup() {
+        val uri = pendingBackupUri ?: return
+        val status = backupStatus ?: return
+        if (com.fishbot.safety.TapGate.runActive || com.fishbot.capture.CaptureService.running ||
+            com.fishbot.record.EventRecorder.active
+        ) {
+            Say.refuse(this, "البوت شغال — اقفله الأول وبعدين ارجع النسخة")
+            return
+        }
+        backupConfirm?.visibility = android.view.View.GONE
+        status.text = "برجع النسخة…"
+        io.execute {
+            val result = runCatching { com.fishbot.store.Backup.restore(this, uri) }
+            runOnUiThread {
+                val line = backupStatus ?: return@runOnUiThread
+                val ok = result.getOrNull()
+                if (ok == null) {
+                    line.text = result.exceptionOrNull()?.message ?: "مقدرتش أرجع النسخة"
+                    return@runOnUiThread
+                }
+                pendingBackupUri = null
+                line.text = "اترجعت ${ok.files} ملف. اللي كان على الموبايل اتحفظ في ${ok.safety}"
+                // The settings are read from memory until the process goes, so the restored ones
+                // would not show until the next start anyway - and a page drawing the old values
+                // over a file that now holds different ones is a page that lies. The app closes
+                // itself, with the line above left for the moment before it does.
+                Say.show(this, "خلصت — هقفل التطبيق، افتحه تاني")
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }, 1800L)
+            }
+        }
+    }
+
     fun openGalleryPage() {
         if (isFinishing) return
         // The same system as the events and detail pages: the frosted home behind it, the band with
@@ -2631,6 +2812,16 @@ class HomeActivity : Activity(), PageHost {
                     }
                     build()
                 }
+            )
+        )
+        // «نسخة احتياطية»: the one action that survives an uninstall, in the same row of things he
+        // opens. It has its own page because it has two directions and each one says where it put
+        // the file - a single tap that either saved or restored with no way to read which is not a
+        // control he can trust with the work he taught.
+        grid.addView(
+            gridRow(
+                tile("نسخة احتياطية", "احفظ ورجّع") { openBackupPage() },
+                null
             )
         )
         // «الأحداث والأوضاع» is gone from home: he asked for the tile to go. The events page it
@@ -4480,6 +4671,13 @@ class HomeActivity : Activity(), PageHost {
 
     private fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        // The backup picker's answer, before any page's own: it is home's, not a page's, and it is
+        // not the projection consent below.
+        if (requestCode == REQUEST_BACKUP_LOAD) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) readBackup(uri)
+            return
+        }
         val top = deck?.pageOnTop()
         when (top) {
             is BrowsePage -> top.onResult(requestCode, resultCode, data)
@@ -4695,6 +4893,9 @@ class HomeActivity : Activity(), PageHost {
 
         /** POST_NOTIFICATIONS, asked once on Android 13+. */
         internal const val REQUEST_NOTIFICATIONS = 52
+
+        /** The backup file he picks to restore from. */
+        private const val REQUEST_BACKUP_LOAD = 53
 
         /** Set when he was sent to the app page for «السماح بالإعدادات المقيدة». */
         internal const val KEY_UNLOCK_SENT = "a11y_unlock_sent"

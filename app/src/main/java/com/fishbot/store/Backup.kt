@@ -1,0 +1,392 @@
+package com.fishbot.store
+
+import android.content.ContentValues
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/**
+ * Everything he taught, as one file he can save before an uninstall and load after it.
+ *
+ * He lost taught events twice today: once to a signing key that changed under him, once to an
+ * uninstall so a build would install at all. A bot whose work lives only in the app's own storage
+ * makes every reinstall a loss, and the loss is silent - the events are simply not there when it
+ * opens again.
+ *
+ * What goes in: the taught rows, their pictures, the modes, the accounts and the settings - the whole
+ * of [Context.getFilesDir] except the things that are not work, and the app's own preferences.
+ *
+ * What stays out, on purpose:
+ *  - `frames/` - the day-by-day capture gallery, up to a gigabyte of pictures of his screen. It is
+ *    a recording of what the bot saw, not something he taught, and it is what made the file
+ *    unmanageable. A backup that cannot be written because the phone is full backs up nothing.
+ *  - the running logs (`log.txt`, `boot.txt`, `last-crash.txt`, `runledger/`), rewritten every
+ *    minute: a copy of them says nothing about what he taught, and a restore of them would put a
+ *    stale crash in front of the next one.
+ *
+ * A restore never writes over the phone without a copy of what is there: [restore] exports the
+ * current state to Downloads first and refuses to go on if that file did not land.
+ */
+object Backup {
+
+    /** Bumped only when an older build could not read a newer file. A restore refuses what it cannot read. */
+    const val FORMAT = 1
+
+    const val PREFIX = "fishbot-backup-"
+    const val BEFORE_IMPORT_PREFIX = "fishbot-before-import-"
+
+    private const val MANIFEST = "manifest.json"
+    private const val FILES = "files/"
+    private const val PREFS = "prefs/"
+
+    /** Folders under filesDir that are captures and logs, never his work. */
+    private val SKIP_ROOTS = setOf("frames", "backups", "runledger", "drained", "unknown", "tickets")
+
+    /** Top-level files that are a running log rather than a record of anything he taught. */
+    private val SKIP_FILES = setOf("log.txt", "log.txt.1", "boot.txt", "last-crash.txt")
+
+    /** The most a restore will take out of one file. Beyond this it is not one of ours. */
+    const val MAX_BYTES = 400L * 1024L * 1024L
+
+    /** What one backup holds, as the manifest records it and the page reads it back. */
+    data class Summary(
+        val format: Int,
+        val rows: Int,
+        val images: Int,
+        val files: Int,
+        val bytes: Long,
+        val versionCode: Long,
+        val versionName: String,
+        val created: String
+    ) {
+        fun sizeText(): String = when {
+            bytes >= 1024L * 1024L -> String.format(Locale.US, "%.1f", bytes / (1024.0 * 1024.0)) + " ميجا"
+            bytes >= 1024L -> (bytes / 1024L).toString() + " كيلو"
+            else -> bytes.toString() + " بايت"
+        }
+    }
+
+    /** What a restore wrote, and where the copy of the state before it went. */
+    data class Restored(val files: Int, val safety: String)
+
+    // ------------------------------------------------------------------ what goes in
+
+    /**
+     * True for a path (relative to filesDir, forward slashes) that is a capture or a log.
+     *
+     * Pure and separate, because this is the rule that decides what he keeps: a skip that is too
+     * wide loses taught work, and one that is too narrow fills the phone with a backup of the
+     * gallery.
+     */
+    fun shouldSkip(relative: String): Boolean {
+        if (relative.isEmpty()) return false
+        val first = relative.substringBefore('/')
+        if (first in SKIP_ROOTS) return true
+        if (relative.contains('/')) return false
+        return relative in SKIP_FILES || relative.endsWith(".txt")
+    }
+
+    /** Every file of his work under [root], in a stable order, so two backups of one state match. */
+    fun workFiles(root: File): List<File> {
+        val out = ArrayList<File>()
+        val stack = java.util.ArrayDeque<File>()
+        stack.add(root)
+        while (stack.isNotEmpty()) {
+            val dir = stack.removeLast()
+            val children = dir.listFiles() ?: continue
+            for (child in children) {
+                val rel = child.relativeTo(root).path.replace('\\', '/')
+                if (shouldSkip(rel)) continue
+                if (child.isDirectory) stack.add(child) else if (child.isFile) out.add(child)
+            }
+        }
+        return out.sortedBy { it.relativeTo(root).path.replace('\\', '/') }
+    }
+
+    /** The rows and pictures a list of relative paths holds. Pure, so the counts can be checked by hand. */
+    fun counts(paths: List<String>): Pair<Int, Int> {
+        var rows = 0
+        var images = 0
+        for (p in paths) {
+            if (p.startsWith("window/") && p.endsWith(".json")) rows++
+            if (p.startsWith("images/")) images++
+        }
+        return rows to images
+    }
+
+    /** The app's own preference files: the settings, the account number, what he turned off. */
+    private fun prefFiles(context: Context): List<File> =
+        File(context.dataDir, "shared_prefs").listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".xml") }
+            ?.sortedBy { it.name }
+            .orEmpty()
+
+    // ------------------------------------------------------------------ writing one
+
+    fun stamp(date: Date = Date()): String =
+        SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(date)
+
+    private fun versionCode(context: Context): Long = runCatching {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+    }.getOrDefault(0L)
+
+    private fun versionName(context: Context): String = runCatching {
+        context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
+    }.getOrDefault("")
+
+    /**
+     * Writes one backup to [out] and says what it holds.
+     *
+     * The manifest is written first with the numbers already known from the file listing - nothing
+     * has to be written twice, and a reader can stop at the first entry instead of inflating the
+     * whole file to find out whether it is a backup at all.
+     */
+    fun write(context: Context, out: OutputStream, created: Date = Date()): Summary {
+        val root = context.filesDir
+        val files = workFiles(root)
+        val prefs = prefFiles(context)
+        val paths = files.map { it.relativeTo(root).path.replace('\\', '/') }
+        var bytes = 0L
+        for (f in files) bytes += f.length()
+        for (f in prefs) bytes += f.length()
+        val (rows, images) = counts(paths)
+        val summary = Summary(
+            format = FORMAT,
+            rows = rows,
+            images = images,
+            files = files.size + prefs.size,
+            bytes = bytes,
+            versionCode = versionCode(context),
+            versionName = versionName(context),
+            created = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(created)
+        )
+        val manifest = JSONObject().apply {
+            put("format", summary.format)
+            put("app", "com.fishbot")
+            put("versionCode", summary.versionCode)
+            put("versionName", summary.versionName)
+            put("created", summary.created)
+            put("rows", summary.rows)
+            put("images", summary.images)
+            put("files", summary.files)
+            put("bytes", summary.bytes)
+            // Said out loud in the file, so a restore never has to guess why the gallery is not in it.
+            put("leftOut", "frames/, logs, runledger/")
+        }
+        ZipOutputStream(out.buffered()).use { zip ->
+            zip.putNextEntry(ZipEntry(MANIFEST))
+            zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            for (f in files) {
+                val rel = f.relativeTo(root).path.replace('\\', '/')
+                zip.putNextEntry(ZipEntry(FILES + rel))
+                f.inputStream().use { it.copyTo(zip, 8192) }
+                zip.closeEntry()
+            }
+            for (f in prefs) {
+                zip.putNextEntry(ZipEntry(PREFS + f.name))
+                f.inputStream().use { it.copyTo(zip, 8192) }
+                zip.closeEntry()
+            }
+        }
+        return summary
+    }
+
+    /**
+     * Writes one backup into Downloads and returns where it landed, or null when nothing landed.
+     *
+     * Null is the whole point: the page names a place to him, and a place is only true when the bytes
+     * are behind it. The pending row is cleared only after the stream closed cleanly, and a row that
+     * did not clear is deleted rather than left in Downloads as a name with nothing in it. The same
+     * contract [com.fishbot.ui.NavTrace] already keeps for its own export.
+     */
+    fun exportToDownloads(context: Context, name: String): String? {
+        if (Build.VERSION.SDK_INT >= 29) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "application/zip")
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = runCatching {
+                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            }.getOrNull() ?: return null
+            val written = runCatching {
+                val stream = resolver.openOutputStream(uri) ?: return@runCatching false
+                stream.use { write(context, it) }
+                values.clear()
+                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                resolver.update(uri, values, null, null) > 0
+            }.getOrDefault(false)
+            if (written) return "Download/$name"
+            runCatching { resolver.delete(uri, null, null) }
+            return null
+        }
+        // Below Android 10 there is no Downloads table to write into without a permission, and the
+        // app asks for none: the file goes in the app's own external folder, which a file manager
+        // still shows him, and the page names that folder rather than a Downloads path that is not
+        // there.
+        val dir = context.getExternalFilesDir(null) ?: context.filesDir
+        val file = File(dir, name)
+        return runCatching {
+            FileOutputStream(file).use { write(context, it) }
+            file.absolutePath
+        }.getOrNull()
+    }
+
+    // ------------------------------------------------------------------ reading one back
+
+    /** The manifest of the backup at [uri], or null when it is not one of ours. */
+    fun readManifest(context: Context, uri: Uri): Summary? {
+        val input = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull() ?: return null
+        var found: Summary? = null
+        runCatching {
+            input.buffered().use { raw ->
+                val zip = ZipInputStream(raw)
+                try {
+                    var entry = zip.nextEntry
+                    var guard = 0
+                    while (entry != null && guard < 400) {
+                        if (!entry.isDirectory && entry.name == MANIFEST) {
+                            found = parseManifest(readSmall(zip))
+                            entry = null
+                        } else {
+                            guard++
+                            entry = zip.nextEntry
+                        }
+                    }
+                } finally {
+                    runCatching { zip.close() }
+                }
+            }
+        }
+        return found
+    }
+
+    /**
+     * At most [limit] bytes of one entry, which is all a manifest is.
+     *
+     * Hand-rolled rather than readNBytes: that one is Java 9 and is not on this app's oldest phones.
+     */
+    private fun readSmall(input: java.io.InputStream, limit: Int = 64 * 1024): String {
+        val buffer = java.io.ByteArrayOutputStream()
+        val chunk = ByteArray(4096)
+        while (buffer.size() < limit) {
+            val n = input.read(chunk)
+            if (n <= 0) break
+            buffer.write(chunk, 0, n)
+        }
+        return buffer.toString("UTF-8")
+    }
+
+    /** The manifest text as a summary, or null when a field it needs is missing or a version we cannot read. */
+    fun parseManifest(text: String): Summary? = try {
+        val o = JSONObject(text)
+        val format = o.optInt("format", 0)
+        if (format <= 0 || format > FORMAT) null
+        else Summary(
+            format = format,
+            rows = o.optInt("rows", 0),
+            images = o.optInt("images", 0),
+            files = o.optInt("files", 0),
+            bytes = o.optLong("bytes", 0L),
+            versionCode = o.optLong("versionCode", 0L),
+            versionName = o.optString("versionName", ""),
+            created = o.optString("created", "")
+        )
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * Where one entry of a backup belongs, or null for an entry that is not ours to write.
+     *
+     * An entry name is data from a file he picked, and a name with `..` in it is how a restore writes
+     * outside the app: nothing is written unless it resolves inside the folder it is meant for.
+     */
+    fun targetFor(context: Context, entry: String): File? {
+        val name = entry.replace('\\', '/')
+        if (name.startsWith("/") || name.contains("../") || name.endsWith("/..")) return null
+        if (name.startsWith(FILES)) {
+            val rel = name.removePrefix(FILES)
+            if (rel.isEmpty()) return null
+            val file = File(context.filesDir, rel)
+            return file.takeIf { it.path.startsWith(context.filesDir.path + "/") }
+        }
+        if (name.startsWith(PREFS)) {
+            val leaf = name.removePrefix(PREFS)
+            if (leaf.isEmpty() || leaf.contains('/')) return null
+            return File(File(context.dataDir, "shared_prefs"), leaf)
+        }
+        return null
+    }
+
+    /**
+     * Puts the backup at [uri] on this phone, over what is there.
+     *
+     * A copy of the current state goes to Downloads first, and a restore that cannot write that copy
+     * does not touch anything: the one thing worse than losing his events to an uninstall is losing
+     * them to a restore.
+     *
+     * Throws with the sentence to show him when it cannot go on. The caller says it.
+     */
+    fun restore(context: Context, uri: Uri): Restored {
+        val manifest = readManifest(context, uri) ?: throw IllegalStateException("الملف ده مش نسخة من التطبيق")
+        if (manifest.format > FORMAT) throw IllegalStateException("النسخة دي من إصدار أحدث من التطبيق")
+        val safety = exportToDownloads(context, BEFORE_IMPORT_PREFIX + stamp() + ".zip")
+            ?: throw IllegalStateException("مقدرتش أحفظ نسخة من اللي على الموبايل، فمش هلمس حاجة")
+        var files = 0
+        var bytes = 0L
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IllegalStateException("مش قادر أفتح الملف")
+        input.buffered().use { raw ->
+            ZipInputStream(raw).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (entry.isDirectory) {
+                        entry = zip.nextEntry
+                        continue
+                    }
+                    val target = targetFor(context, entry.name)
+                    if (target != null) {
+                        target.parentFile?.mkdirs()
+                        // Written beside the real file and moved onto it, the same contract
+                        // [writeBytesAtomic] keeps: a phone that dies mid-restore leaves the old file.
+                        val part = File(target.absolutePath + ".restore")
+                        FileOutputStream(part).use { out -> zip.copyTo(out, 8192) }
+                        bytes += part.length()
+                        if (bytes > MAX_BYTES) {
+                            part.delete()
+                            throw IllegalStateException("النسخة دي أكبر من إنها تترجع")
+                        }
+                        if (!part.renameTo(target)) {
+                            target.delete()
+                            if (!part.renameTo(target)) {
+                                part.delete()
+                                throw IllegalStateException("مقدرتش أكتب ${target.name}")
+                            }
+                        }
+                        files++
+                    }
+                    entry = zip.nextEntry
+                }
+            }
+        }
+        if (files == 0) throw IllegalStateException("النسخة دي مفيهاش حاجة تترجع")
+        return Restored(files, safety)
+    }
+}
