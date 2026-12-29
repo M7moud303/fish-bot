@@ -47,7 +47,7 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
             // walks straight past. The button was taught the same lesson in 0859e50; this is the line.
             Gates.Gate(
                 "الظهور فوق التطبيقات",
-                Gates.warnCounts(!android.provider.Settings.canDrawOverlays(this), overlayAttempted())
+                Gates.warnCounts(!android.provider.Settings.canDrawOverlays(this), overlayWarned())
             ),
             Gates.Gate("الإشعارات", !runNotificationOn()),
             Gates.Gate(
