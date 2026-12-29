@@ -23,6 +23,18 @@
     are the signal that a finger touched the glass, which is what turns a frame difference into a
     step on a game that draws its own buttons and exposes no nodes. Asking for fewer types than
     the code consumes is how a session records nothing at all.
+
+    NOT NARROWED WHILE IDLE, AND THIS IS THE ONE PLACE THAT DECISION IS WRITTEN DOWN. Five of the
+    six feed a run or a teach, so the obvious saving is to drop to window changes alone while
+    nothing is recording and put the rest back on the way into a session (setServiceInfo). It was
+    considered and refused: the restore is asynchronous, so on a slow phone the first press of a
+    teach can arrive before the types are back, and a teach that loses its first touch records a
+    step that starts in the wrong place. A taught step that is silently wrong is worse than any
+    amount of battery, and nothing in the app would notice - the step looks taught. What it costs
+    to keep as it is: while he is in any other app this service is woken by that app's content
+    changes, up to one every notificationTimeout (100ms), and its handler answers with two throttled
+    checks and returns - no walk, no read, nothing kept. If it is ever narrowed, the hook has to be
+    one that provably lands before a press can: not a timer, and not the window change alone.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewSelected|typeTouchInteractionStart|typeTouchInteractionEnd"
