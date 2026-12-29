@@ -61,6 +61,25 @@ class RunLedgerRunTest {
     }
 
     @Test
+    fun theLastLineTimeIsTheNewestLineNotTheOldest() {
+        // read() hands the file back in the order it was written, so the newest line is the last one.
+        // The scan took the first - a line older than the run itself - and LastRun's floor check threw
+        // that away, so every run the phone killed was dated by the launch that noticed it rather than
+        // by the last moment it wrote anything.
+        RunLedger.begin(context, 1_700_000_000_000, "الصيد", 1)
+        RunLedger.append(
+            context,
+            RunLedger.line(
+                1_700_000_500_000, "rowpath:e1", "step-1", 1,
+                Match(1, 2, 3, 4, 0.93, 0.4, templateScale = 0.5f), 0.86, 420L, "found"
+            )
+        )
+        settle(2)
+
+        assertEquals(1_700_000_500_000L, RunLedger.lastLineTime(context))
+    }
+
+    @Test
     fun theRunLinesAreNotAttempts() {
         RunLedger.begin(context, 1_700_000_000_000, "الصيد", 1)
         RunLedger.append(context, attempt("step-1", "found"))

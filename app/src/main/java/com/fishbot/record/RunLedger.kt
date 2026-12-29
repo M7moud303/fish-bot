@@ -646,7 +646,12 @@ object RunLedger {
             // is written first on the next launch, so without this filter the newest line is the
             // launch itself: a run killed at 22:40 and reopened at 09:00 was dated 09:00, and the gap
             // the sentence exists to say was the one thing it could not say.
-            .firstOrNull { !isMarker(it, "killed") }
+            //
+            // The newest, not the first: read() hands back the file in the order it was written, so
+            // firstOrNull took the oldest line still in the ledger - and that one is older than the
+            // run, so LastRun's floor check threw it away and every killed run was dated by the launch
+            // it was noticed on.
+            .lastOrNull { !isMarker(it, "killed") }
             ?.let { field(it, "t")?.toLongOrNull() }
 
     /**
@@ -722,9 +727,14 @@ object RunLedger {
 
     /** One field of a ledger line. The value runs to the next `key=` or the end of the line. */
     private fun field(line: String, key: String): String? {
-        val start = line.indexOf(" $key=")
-        if (start < 0) return null
-        val from = start + key.length + 2
+        // Every line this build writes opens with t=, and the search below wants a space before the
+        // key - so t=, the one field every line has, was the one field this could never read.
+        val start = if (line.startsWith("$key=")) {
+            0
+        } else {
+            line.indexOf(" $key=").let { if (it < 0) return null else it + 1 }
+        }
+        val from = start + key.length + 1
         val rest = line.substring(from)
         val end = Regex(" [a-z]+=").find(rest)?.range?.first ?: return rest
         return rest.substring(0, end)
