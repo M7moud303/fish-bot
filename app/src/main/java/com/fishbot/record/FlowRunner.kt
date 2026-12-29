@@ -633,9 +633,7 @@ class FlowRunner(
      * the picture, and a wrong one must never aim a press outside the control the matcher actually found.
      */
     private fun aimedPoint(match: Match, step: FlowStep): Pair<Float, Float>? {
-        if (step.pressFx < 0f || step.pressFy < 0f) return null
-        if (lastRoute == "text" || lastRoute.isEmpty()) return null
-        if (match.width <= 0 || match.height <= 0) return null
+        if (!canAimAtHisPoint(match, step, lastRoute)) return null
         val cx = (match.x + step.pressFx * match.width).coerceIn(match.x.toFloat(), (match.x + match.width).toFloat())
         val cy = (match.y + step.pressFy * match.height).coerceIn(match.y.toFloat(), (match.y + match.height).toFloat())
         return (cx * scaleX) to (cy * scaleY)
@@ -3860,4 +3858,19 @@ internal object PressLadder {
 
     /** The gap before the next press, given how many presses have already changed nothing. */
     fun gapMs(deadTaps: Int): Long = gapsMs[deadTaps.coerceIn(0, gapsMs.size - 1)]
+}
+
+/**
+ * Whether this match can be aimed at his own press point, or must be pressed at its centre.
+ *
+ * Pure, and top level so it can be tested without a screen or a runner: three things can make the
+ * fraction meaningless for the box that was found. No fraction was ever measured; the find came from
+ * the picture's middle 60% rather than the picture; or the control was found by its words, and a text
+ * find describes a text box, not the picture. Each of those aims a press somewhere he did not press.
+ */
+internal fun canAimAtHisPoint(match: Match, step: FlowStep, route: String): Boolean {
+    if (step.pressFx < 0f || step.pressFy < 0f) return false
+    if (match.fromCentreCrop) return false
+    if (route == "text" || route.isEmpty()) return false
+    return match.width > 0 && match.height > 0
 }

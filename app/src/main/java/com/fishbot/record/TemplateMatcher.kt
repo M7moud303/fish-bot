@@ -37,7 +37,17 @@ data class Match(
      * too low lets a same-shape, same-brightness neighbour through. Neither can be argued from the
      * scores, because the score cannot see colour at all.
      */
-    val chroma: Double = -1.0
+    val chroma: Double = -1.0,
+    /**
+     * True when this placement came from the centre crop rather than the whole picture.
+     *
+     * The centre crop is the middle 60% of the picture, so the box this match describes is not the box
+     * the step's press fraction was measured against: applying the fraction to it aims a press up to
+     * ~46 screen pixels off near an edge, silently, on the route that exists for screens where the
+     * whole picture is not found. The runner asks this and presses the centre instead, which is what
+     * the comment above that call has always promised.
+     */
+    val fromCentreCrop: Boolean = false
 ) {
     val centerX: Float get() = x + width / 2f
     val centerY: Float get() = y + height / 2f
@@ -437,7 +447,7 @@ object TemplateMatcher {
         return findIn(
             screen, centre, threshold, null, colourMin = colourMin, fullSearch = fullSearch,
             anchorFx = anchorFx, anchorFy = anchorFy
-        )
+        )?.copy(fromCentreCrop = true)
     }
 
     /**
