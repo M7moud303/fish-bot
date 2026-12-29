@@ -550,8 +550,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             val i = Intent(context, CaptureService::class.java)
             i.putExtra("code", resultCode)
             i.putExtra("data", data)
-            // Started for this teach alone: it stops itself when the teach ends.
+            // Started for this teach alone: it stops itself when the teach ends. Its own extra, because
+            // nothing in a mode run consumes the aim for a teach: the teach ends on one press, in the
+            // accessibility service, and that is where the session has to end too.
             i.putExtra("forMode", true)
+            i.putExtra("forIdentity", true)
             if (runCatching { context.startForegroundService(i) }.isFailure) {
                 pendingIdentityTeach = null
                 toast("النظام رفض تشغيل التقاط الشاشة")

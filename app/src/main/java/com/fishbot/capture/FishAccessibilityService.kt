@@ -301,6 +301,10 @@ class FishAccessibilityService : AccessibilityService() {
                     if (EventRecorder.isIdentityCapture) {
                         val saved = EventRecorder.finishIdentity(this)
                         stopTapCapture()
+                        // And the capture that existed for this one press goes with it. A teach that
+                        // saved nothing ends here too: it is over either way, and a session left
+                        // reading the screen for it is a projection he never asked to keep.
+                        runCatching { CaptureService.endIdentityTeach() }
                         Log.i(TAG, if (saved) "account identity saved" else "account identity not saved")
                     }
                 }

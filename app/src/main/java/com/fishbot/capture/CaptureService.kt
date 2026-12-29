@@ -335,6 +335,30 @@ class CaptureService : Service() {
             service.abortRun(A11Y_GONE_LINE)
         }
 
+        /**
+         * A capture that was started only to teach an account ends with the teach.
+         *
+         * The identity teach starts a session for one press: he presses the account's name on the game's
+         * screen, and the crop around that press is the whole product of it. Nothing ended that session
+         * afterwards. The only door that closes a capture started for one job is the end of a mode run,
+         * and this path makes no ModeRun request - the note at the arming site says so - so the
+         * projection kept reading the screen, the bubble stayed over the game, the notification kept
+         * saying «بيلتقط الشاشة», and the session's minutes kept counting, for a teach that was over on
+         * one press.
+         *
+         * Only a session started for the teach is stopped. A capture he started himself is not touched,
+         * and neither is one where the consent had already been answered by something else: that start
+         * never set the flag.
+         */
+        @JvmStatic
+        fun endIdentityTeach() {
+            val service = activeService ?: return
+            if (!service.forIdentity) return
+            service.forIdentity = false
+            service.log("identity teach ended — the capture it started ends with it")
+            service.stopSelf()
+        }
+
         @Volatile var running: Boolean = false
 
         /** Recording mode: while true every captured frame (once per second) is also saved to the gallery. */
@@ -711,6 +735,15 @@ class CaptureService : Service() {
     }
     /** True when this capture was started only to take him into a mode, so it ends with the run. */
     private var forMode = false
+
+    /**
+     * True when this capture was started only to teach one account from the screen.
+     *
+     * A second flag and not a reuse of [forMode]: that one is spent at the end of a mode run, and the
+     * identity teach makes no ModeRun request at all - so a session marked only with it is a session
+     * nothing ever ends. See [endIdentityTeach].
+     */
+    private var forIdentity = false
     private var flowTapRefused = false
     private var flowScreenWidth = 0
     private var flowScreenHeight = 0
@@ -1063,6 +1096,7 @@ class CaptureService : Service() {
         }
 
         forMode = intent?.getBooleanExtra("forMode", false) ?: false
+        forIdentity = intent?.getBooleanExtra("forIdentity", false) ?: false
         val code = intent?.getIntExtra("code", 0) ?: 0
         val data = intent?.getParcelableExtra<Intent>("data")
         if (data == null) {
