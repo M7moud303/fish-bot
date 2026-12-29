@@ -1372,10 +1372,20 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         })
         if (row.pathTaught) {
             root.addView(button("شغّل المسار") { runRow(rowId) })
+            // Asked before it is done, like the row delete on this page and on home: one tap here wiped
+            // the path he taught by playing it, and the only way back is to play it again. The row and
+            // the steps inside the event are untouched, so the sentence says which of the two goes.
             root.addView(button("امسح المسار") {
-                EventRows.clear(context, rowId, EventRows.KIND_PATH, accountId)
-                toast("المسار اتشال")
-                render()
+                GlassDialog.confirm(
+                    context,
+                    "امسح مسار «${row.name}»؟",
+                    "هيتشال المسار اللي علّمته — الخطوات جوه الحدث مش هتتأثر. مفيش زرار رجوع دلوقتي.",
+                    "امسح"
+                ) {
+                    EventRows.clear(context, rowId, EventRows.KIND_PATH, accountId)
+                    toast("المسار اتشال")
+                    render()
+                }
             })
         }
 
@@ -1434,9 +1444,21 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         switchRow.addView(sw)
         root.addView(switchRow)
 
+        // Two presses, like the row's own delete on home. «امسح» there removed a taught event on the
+        // first touch and was fixed with an arm and a second press; this door to the same delete never
+        // got it, so one tap here took the path he taught by playing it, its play steps and its
+        // pictures, with nothing to bring them back - and the account delete on this same page already
+        // states its cost in a dialog before it does anything.
         root.addView(button("امسح الصف") {
-            EventRows.remove(context, rowId, accountId)
-            open(LEVEL_MODES, accountId, null)
+            GlassDialog.confirm(
+                context,
+                "امسح «${row.name}»؟",
+                "هيتشال معاه مساره وخطواته وصوره. مش هينفع ترجع بعد كده.",
+                "امسح"
+            ) {
+                EventRows.remove(context, rowId, accountId)
+                open(LEVEL_MODES, accountId, null)
+            }
         })
     }
 
@@ -1589,8 +1611,15 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         if (entry.pathTaught) {
             root.addView(button("شغّل المسار") { runMode(accountId, modeId) })
             root.addView(button("امسح المسار") {
-                ModeCatalogue.clear(context, modeId, ModeCatalogue.KIND_PATH, accountId)
-                render()
+                GlassDialog.confirm(
+                    context,
+                    "امسح مسار «${entry.mode.title}»؟",
+                    "هيتشال المسار اللي بيوصلك للوضع ده، وهتعلّمه تاني باللعب. مش هينفع ترجع بعد كده.",
+                    "امسح"
+                ) {
+                    ModeCatalogue.clear(context, modeId, ModeCatalogue.KIND_PATH, accountId)
+                    render()
+                }
             })
         }
 
@@ -1609,8 +1638,15 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         if (entry.playTaught) {
             root.addView(anchorNotes(entry.playNotes))
             root.addView(button("امسح خطوات جوه الوضع") {
-                ModeCatalogue.clear(context, modeId, ModeCatalogue.KIND_PLAY, accountId)
-                render()
+                GlassDialog.confirm(
+                    context,
+                    "امسح خطوات «${entry.mode.title}» جوه الوضع؟",
+                    "هتتشال الخطوات اللي علّمتها جوه الوضع. مش هينفع ترجع بعد كده.",
+                    "امسح"
+                ) {
+                    ModeCatalogue.clear(context, modeId, ModeCatalogue.KIND_PLAY, accountId)
+                    render()
+                }
             })
         }
 
