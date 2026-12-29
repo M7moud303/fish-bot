@@ -600,7 +600,12 @@ object ModeCatalogue {
                     .put("waitedMs", step.waitedMs)
                     .put("timeoutMs", com.fishbot.store.EventRows.timeoutFor(step.waitedMs))
                     .put("screen", step.screen)
-                    .put("fallback", if (i == steps.size - 1) "stop" else "retry")
+                    // The same rule the row writes: a step with a picture is retried, a step without
+                    // one is passed over. The last step used to be "stop", which was the other half of
+                    // the same split the action carried - a last step that is a press like any other
+                    // is retried like any other, and a run whose last control is genuinely gone meets
+                    // its own stop conditions.
+                    .put("fallback", if (crop == null) "skip" else "retry")
                     .put("stable", step.stable.toDouble())
                     .put("fragile", step.fragile)
                     .put("anchor", step.anchorNote)
@@ -813,7 +818,14 @@ object ModeCatalogue {
                     image = image,
                     action = when (o.optString("action", "tap").lowercase()) {
                         "wait" -> StepAction.WAIT
-                        "finished" -> StepAction.FINISHED
+                        // Every mode taught before the writer stopped doing it carries "finished" on
+                        // its last step, and this reader turned that into "seen it, end the event" with
+                        // no tap - so the last thing he pressed in those modes was never pressed. On
+                        // the last step it reads as the press it was; the same word on a step that is
+                        // not the last still means the end marker it always meant. The old value is
+                        // accepted on purpose, so every mode already on his phone behaves like a newly
+                        // taught one and no file has to be rewritten.
+                        "finished" -> if (i == array.length() - 1) StepAction.TAP else StepAction.FINISHED
                         else -> StepAction.TAP
                     },
                     // The same rule as the row's own reader: a timeout he set by hand is what runs,

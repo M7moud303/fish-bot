@@ -9,6 +9,8 @@ import com.fishbot.ui.*
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
+import org.json.JSONObject
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -89,6 +91,25 @@ class ModeCatalogueTest {
         assertEquals(2, taught.path.size)
         assertTrue("the first step is the one with no picture", taught.path[0].image.isNullOrBlank())
         assertEquals(taught.path[1].image, taught.pathEvent?.entry)
+    }
+
+    @Test
+    fun aModeTaughtBeforeTheFixReadsItsLastStepAsThePressItWas() {
+        // Every mode on his phone was written with "finished" on its last step, and the reader turned
+        // that into "seen it, end the event" with no tap. The old value is read as the press it was on
+        // the last step, so those modes behave like a newly taught one without any file being rewritten.
+        assertTrue(ModeCatalogue.saveSteps(context, "arena", ModeCatalogue.KIND_PATH, steps(3)))
+        val file = File(AccountStore.dir(context), "modes/arena.json")
+        val json = JSONObject(file.readText())
+        val path = json.getJSONArray("path")
+        path.getJSONObject(path.length() - 1).put("action", "finished")
+        path.getJSONObject(0).put("action", "finished")
+        file.writeText(json.toString())
+
+        val taught = ModeCatalogue.entry(context, "arena")!!
+        assertEquals("tap", taught.path.last().action.name.lowercase())
+        // The same word on a step that is not the last still means the end marker it always meant.
+        assertEquals("finished", taught.path[0].action.name.lowercase())
     }
 
     @Test
