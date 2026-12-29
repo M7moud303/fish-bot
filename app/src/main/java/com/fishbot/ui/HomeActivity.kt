@@ -2553,7 +2553,7 @@ class HomeActivity : Activity(), PageHost {
                         Say.show(
                             this,
                             if (on) getString(R.string.msg_rec_on)
-                            else getString(R.string.msg_rec_off, CaptureService.savedFrames)
+                            else getString(R.string.msg_rec_off, Pictures.of(CaptureService.savedFrames))
                         )
                     }
                     build()

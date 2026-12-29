@@ -27,20 +27,20 @@
     <string name="btn_gallery_count">الصور المسجلة (%1$d)</string>
 
     <string name="gallery_title">الصور المسجلة</string>
-    <string name="gallery_count">%1$d صورة</string>
+    <string name="gallery_count">%1$s</string>
     <string name="gallery_empty">مفيش صور محفوظة لسه</string>
     <string name="gallery_clear_all">مسح الكل</string>
     <string name="gallery_delete_selected">حذف المحدد</string>
     <string name="gallery_cancel">إلغاء</string>
     <string name="gallery_selected">الصورة محددة للحذف</string>
-    <string name="gallery_selected_count">محدد %1$d صورة</string>
+    <string name="gallery_selected_count">محدد %1$s</string>
     <string name="gallery_clear_title">مسح كل الصور؟</string>
-    <string name="gallery_clear_confirm">هيتم حذف كل الصور المسجلة (%1$d صورة). مش هتقدر ترجعها.</string>
+    <string name="gallery_clear_confirm">هيتم حذف كل الصور المسجلة (%1$s). مش هتقدر ترجعها.</string>
     <string name="gallery_delete_title">حذف الصور المحددة؟</string>
-    <string name="gallery_delete_confirm">هيتم حذف %1$d صورة. مش هتقدر ترجعها.</string>
+    <string name="gallery_delete_confirm">هيتم حذف %1$s. مش هتقدر ترجعها.</string>
     <string name="gallery_delete">حذف</string>
-    <string name="gallery_delete_done">اتحذفت %1$d صورة</string>
-    <string name="gallery_delete_partial">اتحذفت %1$d صورة، وتعذر حذف %2$d</string>
+    <string name="gallery_delete_done">اتحذفت %1$s</string>
+    <string name="gallery_delete_partial">اتحذفت %1$s، وتعذر حذف %2$s</string>
     <string name="gallery_delete_failed">تعذر بدء حذف الصور</string>
     <string name="gallery_open_folder">المعرض</string>
     <string name="back">رجوع</string>
@@ -55,7 +55,7 @@
     <string name="msg_start_first">شغّل التقاط الشاشة الأول</string>
     <string name="msg_stopping">بوقف الالتقاط…</string>
     <string name="msg_rec_on">بدأ التسجيل — الصور بتتحفظ جوّه التطبيق، وتشوفها من «الصور المسجلة». مش في الاستوديو</string>
-    <string name="msg_rec_off">وقف التسجيل — %1$d صورة</string>
+    <string name="msg_rec_off">وقف التسجيل — %1$s</string>
     <string name="msg_a11y_off">الخدمة مش مفعّلة — فعّلها من إعدادات إمكانية الوصول (Accessibility)</string>
     <string name="msg_swiping">بجرّب السحب…</string>
     <string name="msg_swipe_ok">السحب اشتغل</string>

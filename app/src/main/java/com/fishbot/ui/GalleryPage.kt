@@ -514,7 +514,7 @@ class GalleryPage(private val host: PageHost) :
         if (harnessFrames != null) {
             frames.clear()
             frames.addAll(harnessFrames)
-            tvCount.text = context.getString(R.string.gallery_count, frames.size)
+            tvCount.text = context.getString(R.string.gallery_count, Pictures.of(frames.size))
             // One empty state, the card - never the XML text line as well.
             tvEmpty.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
             renderSections()
@@ -529,7 +529,7 @@ class GalleryPage(private val host: PageHost) :
                 frames.clear()
                 frames.addAll(found)
                 selected.retainAll(frames.map { it.uri }.toSet())
-                tvCount.text = context.getString(R.string.gallery_count, frames.size)
+                tvCount.text = context.getString(R.string.gallery_count, Pictures.of(frames.size))
                 tvEmpty.visibility = if (frames.isEmpty()) View.VISIBLE else View.GONE
                         renderSections()
                 updateSelectionUi()
@@ -684,7 +684,7 @@ class GalleryPage(private val host: PageHost) :
 
     private fun updateSelectionUi() {
         val selecting = selected.isNotEmpty()
-        tvSelectionCount.text = context.getString(R.string.gallery_selected_count, selected.size)
+        tvSelectionCount.text = context.getString(R.string.gallery_selected_count, Pictures.of(selected.size))
         // The bar stays while there are pictures in the gallery: «مسح الكل» is the only way to
         // clear it, and making that require a selection first is a step he should not have to take.
         selectionBar?.visibility = if (frames.isNotEmpty()) View.VISIBLE else View.GONE
@@ -725,7 +725,7 @@ class GalleryPage(private val host: PageHost) :
         GlassDialog.confirm(
             context,
             context.getString(R.string.gallery_clear_title),
-            context.getString(R.string.gallery_clear_confirm, frames.size),
+            context.getString(R.string.gallery_clear_confirm, Pictures.of(frames.size)),
             context.getString(R.string.gallery_clear_all)
         ) { deleteFrames(frames.toList()) }
     }
@@ -736,7 +736,7 @@ class GalleryPage(private val host: PageHost) :
         GlassDialog.confirm(
             context,
             context.getString(R.string.gallery_delete_title),
-            context.getString(R.string.gallery_delete_confirm, chosen.size),
+            context.getString(R.string.gallery_delete_confirm, Pictures.of(chosen.size)),
             context.getString(R.string.gallery_delete)
         ) { deleteFrames(chosen) }
     }
@@ -753,10 +753,10 @@ class GalleryPage(private val host: PageHost) :
                         pendingDeleteFrames = emptyList()
                         leaveSelectionMode()
                         if (result.failed > 0) {
-                            Toast.makeText(context, context.getString(R.string.gallery_delete_partial, result.deleted, result.failed), Toast.LENGTH_LONG).show()
+                            Toast.makeText(context, context.getString(R.string.gallery_delete_partial, Pictures.of(result.deleted), Pictures.of(result.failed)), Toast.LENGTH_LONG).show()
                         } else {
                             val removed = (countBeforeDelete - FrameStore.count(context)).coerceAtLeast(0)
-                            Toast.makeText(context, context.getString(R.string.gallery_delete_done, removed), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, context.getString(R.string.gallery_delete_done, Pictures.of(removed)), Toast.LENGTH_SHORT).show()
                         }
                         load()
                     }
