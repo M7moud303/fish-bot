@@ -762,6 +762,11 @@ class CaptureService : Service() {
      */
     private fun armRunClock() {
         PlayBudget.armRun(SystemClock.elapsedRealtime())
+        // The floor is what "nothing happened" looks like on the screen the tap is judged on, and it
+        // only ever raises the threshold - so a floor measured on another screen, or on the menu he
+        // was in before the game, carries into this run and can make a real tap read as a dead one.
+        // Every run measures its own screen: it starts from the fixed value and fills in a second.
+        NoiseFloor.reset()
         markRunBegin()
     }
 
@@ -1484,6 +1489,9 @@ class CaptureService : Service() {
     /** The last frame seen while nothing was being tapped, sampled, for the noise floor. */
     private var lastIdleFrame: IntArray? = null
 
+    /** When that frame was taken, so the sample knows the spacing it was read across. */
+    private var lastIdleFrameAt = 0L
+
     /** Long enough after a touch that the screen is settled and a change would be the game's own. */
     private val IDLE_GAP_MS = 1500L
 
@@ -1705,8 +1713,14 @@ class CaptureService : Service() {
             if (!shot && sample != null &&
                 SystemClock.elapsedRealtime() - TapGate.lastDispatchAt > IDLE_GAP_MS
             ) {
-                lastIdleFrame?.let { before -> NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample)) }
+                lastIdleFrame?.let { before ->
+                    // The sample's own spacing and the run's, so the floor only learns from pairs read
+                    // as far apart as the pair a tap is judged on.
+                    val spacing = if (lastIdleFrameAt > 0L) nowUp - lastIdleFrameAt else 0L
+                    NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample), spacing, arrivalGapMs)
+                }
                 lastIdleFrame = sample
+                lastIdleFrameAt = nowUp
             }
             lastSave = nowUp
 

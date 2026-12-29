@@ -32,10 +32,29 @@ object NoiseFloor {
 
     private val recent = ArrayDeque<Int>()
 
-    /** One idle pair: the largest cell difference between two frames where nothing was tapped. */
+    /**
+     * One idle pair: the largest cell difference between two frames where nothing was tapped.
+     *
+     * [spacingMs] is how far apart the two frames were, and [runGapMs] is how far apart the frames of
+     * the run that will be judged are. A sample is only evidence about the screen when the two match:
+     * an animation read across two frames a second apart is not what the comparison sees between the
+     * frame before a tap and the frame after it, which is a few hundred milliseconds. A sample whose
+     * spacing does not match is dropped, and dropping one costs nothing - a floor with no samples is
+     * the fixed one, which is the direction that cannot let a dead tap through.
+     *
+     * Zero means "not known" on either side, and an unknown spacing is not a reason to throw a sample
+     * away: the caller only omits it where there is nothing to compare against.
+     */
     @Synchronized
-    fun observe(maxCellDiff: Int) {
+    fun observe(maxCellDiff: Int, spacingMs: Long = 0L, runGapMs: Long = 0L) {
         if (maxCellDiff < 0) return
+        if (spacingMs > 0L && runGapMs > 0L) {
+            // Half as slow to less than double: the frame the tap is judged against is the same
+            // screen a moment later, not the same screen a second later.
+            val low = runGapMs * 6 / 10
+            val high = runGapMs * 7 / 4
+            if (spacingMs < low || spacingMs > high) return
+        }
         recent.addLast(maxCellDiff)
         while (recent.size > SAMPLES) recent.removeFirst()
     }
