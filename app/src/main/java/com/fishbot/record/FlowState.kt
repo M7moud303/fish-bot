@@ -30,7 +30,12 @@ class FlowState(context: Context) {
     fun status(eventId: String): String = prefs.getString("${today()}/$eventId", PENDING) ?: PENDING
 
     fun mark(eventId: String, value: String) {
-        prefs.edit().putString("${today()}/$eventId", value).apply()
+        val edit = prefs.edit().putString("${today()}/$eventId", value)
+        // Any word that is not «in progress» means no stage is standing, so the pointer goes with it -
+        // one rule here rather than a clear at every place an event can finish, which is the kind of
+        // call site that gets forgotten.
+        if (!value.startsWith("$IN_PROGRESS:")) edit.remove("$PROGRESS_PREFIX$eventId")
+        edit.apply()
         pruneOtherDays()
     }
 
@@ -46,8 +51,14 @@ class FlowState(context: Context) {
      * whose path was fine.
      */
     fun markInProgress(eventId: String, step: Int) {
+        // The pointer is about the game's stage, not about the day: written under the day key it stopped
+        // existing at midnight, so a stage still standing on screen read as «مش موجود النهارده», the row
+        // lost the step it stopped at, and the next play started at 1 on a stage sitting at 3. The day's
+        // word is still written, because the pages and the hold policy read it.
+        prefs.edit().putInt("$PROGRESS_PREFIX$eventId", step).apply()
         mark(eventId, "$IN_PROGRESS:$step")
     }
+
 
     /**
      * Clears a pointer left by an interrupted run, without claiming the run stopped on its first step.
@@ -62,6 +73,7 @@ class FlowState(context: Context) {
      * day's answers, not a run's leftovers.
      */
     fun clearInProgress(eventId: String) {
+        prefs.edit().remove("$PROGRESS_PREFIX$eventId").apply()
         if (inProgressStep(eventId) != null) mark(eventId, PENDING)
     }
 
@@ -72,6 +84,10 @@ class FlowState(context: Context) {
      * starts at zero and nothing else changes.
      */
     fun inProgressStep(eventId: String): Int? {
+        // The day-independent pointer first, then the day's own word for anything written before it.
+        if (prefs.contains("$PROGRESS_PREFIX$eventId")) {
+            return prefs.getInt("$PROGRESS_PREFIX$eventId", 0)
+        }
         val value = status(eventId)
         if (!value.startsWith("$IN_PROGRESS:")) return null
         return value.removePrefix("$IN_PROGRESS:").toIntOrNull()
@@ -116,6 +132,9 @@ class FlowState(context: Context) {
     }
 
     companion object {
+        /** The prefix the stage pointer lives under, beside the day rather than inside it. */
+        private const val PROGRESS_PREFIX = "progress."
+
         const val PENDING = "pending"
 
         /** The word an unfinished event's day-value starts with: «in-progress:3». */
