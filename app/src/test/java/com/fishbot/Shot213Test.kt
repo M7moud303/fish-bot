@@ -70,7 +70,7 @@ class Shot213Test {
 
         val settings = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
         shot(settings.window.decorView, Render.path("v213-settings.png"))
-        val content = settings.findViewById<android.widget.ScrollView>(R.id.mainScrollView)
+        val content = settings.findViewById<android.widget.ScrollView>(R.id.homeScroll)
             ?.getChildAt(0) as? ViewGroup
         if (content != null) measure("settings", content)
 

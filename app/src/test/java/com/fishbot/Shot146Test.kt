@@ -72,7 +72,7 @@ class Shot146Test {
     fun midSlide() {
         com.fishbot.ui.PageTransition.enabled = false
         val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
-        val page = a.findViewById<View>(com.fishbot.R.id.mainScrollView)
+        val page = a.findViewById<View>(com.fishbot.R.id.homeScroll)
         page.translationX = -page.width * 0.55f
         shot(a.window.decorView, Render.path("v146-midslide.png"))
     }

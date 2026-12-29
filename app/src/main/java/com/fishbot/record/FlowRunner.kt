@@ -44,6 +44,18 @@ internal fun deadTapStop(repeatStep: Boolean, slowPhone: Boolean): StopWhy = whe
     else -> StopWhy.SCREEN_NEVER_ANSWERED
 }
 
+/**
+ * How long a visit waits for one step: the wait the step earned, inside the window the writer obeys.
+ *
+ * A learned wait used to outrank the timeout he set by hand - the learned number was checked first and
+ * never clamped - so a step whose timeout he set to eight seconds still waited the twenty-two the app had
+ * learned. WaitBudget learns inside [taught, 1.5 x taught], so the use site holds itself to the same window:
+ * a number the app would refuse to write is not a number it may act on.
+ *
+ * Top-level rather than a member so the clamp can be asserted on its own instead of through a run.
+ */
+internal fun budgetOf(step: FlowStep): Long = WaitBudget.effective(step)
+
 internal fun resumeIndex(pointer: Int?, pictureHere: Boolean): Int =
     if (pointer != null && pointer > 0 && pictureHere) pointer else 0
 
@@ -718,9 +730,6 @@ class FlowRunner(
      * holds itself to the same window: a number the app would refuse to write is not a number it may
      * act on.
      */
-    // internal, not private, so the clamp is asserted on its own rather than through a run.
-    internal fun budgetOf(step: FlowStep): Long = WaitBudget.effective(step)
-
     /** How long the run waits for the game to come back before it gives up on it. */
     private val suspendLimitMs = 180_000L
 

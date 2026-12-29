@@ -230,6 +230,10 @@ class HomeActivity : Activity(), PageHost {
         }
         val scroll = ScrollView(this)
         pageScroll = scroll
+        // Named so the render tests can find it: this page is built in code, so there is no layout id
+        // to look up, and five shots scrolled the page by id. Without it the whole test source set did
+        // not compile - which CI never saw, because CI builds an APK and runs no tests.
+        scroll.id = R.id.homeScroll
         // No scrollbar: it draws a line down the right edge, and on this page the rule is no lines.
         scroll.isVerticalScrollBarEnabled = false
         // This page's surfaces share one blurred capture of this scroll: the glass is installed here,

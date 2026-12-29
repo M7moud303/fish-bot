@@ -62,7 +62,7 @@ class StepEvidenceTest {
         atTaught: Boolean = false
     ) = EventRows.recordStepAttempt(
         context, rowId, EventRows.KIND_PATH, "path-0", score, hit, firstTry, atTaught,
-        AccountStore.active(context)
+        accountId = AccountStore.active(context)
     )
 
     private fun record(rowId: String) =

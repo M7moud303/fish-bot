@@ -47,8 +47,9 @@ class ShotGoldTest {
         a.window.decorView.layout(0, 0, a.resources.displayMetrics.widthPixels, a.resources.displayMetrics.heightPixels)
         // Content under the bands: the page is scrolled so cards sit under both strips, then the
         // bands take their capture. A fog over empty black proves nothing.
-        (a.findViewById<android.view.View>(com.fishbot.R.id.mainScrollView)
-            ?: a.findViewById<android.view.View>(com.fishbot.R.id.previewPanel))
+        // The page id this used to look up is gone with the layout it came from, and the pair's value was
+        // never used: the scroll below is found by walking the decor view. One fewer stale name to break
+        // the build with.
         (a.window.decorView.findViewWithTag<android.view.View>("never") ?: run {
             val sv = findScroll(a.window.decorView)
             sv?.scrollTo(0, 220)

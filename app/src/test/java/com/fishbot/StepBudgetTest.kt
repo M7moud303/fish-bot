@@ -1,7 +1,9 @@
 package com.fishbot
 
-import com.fishbot.record.FlowRunner
 import com.fishbot.record.FlowStep
+import com.fishbot.record.StepAction
+import com.fishbot.record.StepFallback
+import com.fishbot.record.budgetOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -15,10 +17,12 @@ import org.junit.Test
  */
 class StepBudgetTest {
 
-    private fun step(waitMs: Long, timeoutMs: Long) = FlowStep(
+    private fun step(waitMs: Int, timeoutMs: Long) = FlowStep(
         id = "s",
         image = null,
+        action = StepAction.TAP,
         timeoutMs = timeoutMs,
+        fallback = StepFallback.RETRY,
         waitedMs = waitMs
     )
 
@@ -27,12 +31,12 @@ class StepBudgetTest {
         assertEquals(
             "a learned 22s over a taught 8s waits the window's ceiling, not 22",
             12_000L,
-            FlowRunner.budgetOf(step(waitMs = 22_000L, timeoutMs = 8_000L))
+            budgetOf(step(waitMs = 22_000, timeoutMs = 8_000L))
         )
         assertEquals(
             "with no learned wait, his own timeout is what the visit waits",
             8_000L,
-            FlowRunner.budgetOf(step(waitMs = 0L, timeoutMs = 8_000L))
+            budgetOf(step(waitMs = 0, timeoutMs = 8_000L))
         )
     }
 }

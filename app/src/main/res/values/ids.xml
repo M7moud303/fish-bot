@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <item name="backRow" type="id" />
+    <!-- The home page's scroll: the render tests scroll it to a known offset before a shot, and the
+         layout is built in code, so the id is set there. -->
+    <item name="homeScroll" type="id" />
 </resources>
