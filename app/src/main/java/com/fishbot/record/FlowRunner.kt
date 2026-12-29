@@ -529,6 +529,15 @@ class FlowRunner(
      */
     private var beforeTouch: Bitmap? = null
 
+    /**
+     * The sampler that reads a press's box before and after, reusing one pixel buffer.
+     *
+     * One press is read eleven times - the frame that settles the effect and every frame of the window
+     * before it - and each read used to allocate the box's whole pixel array. One sampler per runner, and
+     * the runner runs on one thread, so the buffer needs no lock.
+     */
+    private val effectSampler = EffectSampler()
+
     /** The step whose press armed the stage-end wait, so its picture can be looked for again. */
     private var stageStep: FlowStep? = null
 
@@ -1468,7 +1477,7 @@ class FlowRunner(
         // read as one: its press is reported as an observation, and a control that legitimately does not
         // repaint never reads as a row that has stopped working.
         val declared = step.effect == StepEffect.CHANGED && !step.effectDefaulted
-        val before = EffectSample.of(screen, match.x, match.y, match.width, match.height)
+        val before = effectSampler.of(screen, match.x, match.y, match.width, match.height)
         if (before == null) {
             // The box could not be read on this frame: nothing was measured, and that is written as such -
             // never as a pass and never as a press that did nothing.
@@ -1496,7 +1505,7 @@ class FlowRunner(
         val pending = pendingEffect ?: return
         val waited = nowMs - pending.at
         if (waited < MatchThreshold.EFFECT_SETTLE_MS) return
-        val now = EffectSample.of(screen, pending.x, pending.y, pending.width, pending.height)
+        val now = effectSampler.of(screen, pending.x, pending.y, pending.width, pending.height)
         if (now == null) {
             val (fromPrint, toPrint) = effectPrints(screen)
             RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE_WORD, -1.0, waited, fromPrint, toPrint)

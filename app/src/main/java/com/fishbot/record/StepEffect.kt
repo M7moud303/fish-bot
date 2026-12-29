@@ -105,41 +105,89 @@ class EffectSample private constructor(private val cells: IntArray) {
          *
          * A null is not a verdict: it means the app could not look, and the caller records that as
          * unchecked rather than as unchanged.
+         *
+         * One reading, with a sampler of its own: the shape a caller that reads once - a test, a page -
+         * wants. A caller that reads the same box frame after frame holds an [EffectSampler] instead, so
+         * the pixels land in one buffer instead of a new array per frame.
          */
-        fun of(screen: Bitmap, x: Int, y: Int, width: Int, height: Int): EffectSample? {
-            if (screen.isRecycled || width <= 0 || height <= 0) return null
-            val left = x.coerceIn(0, screen.width - 1)
-            val top = y.coerceIn(0, screen.height - 1)
-            val right = (x + width).coerceIn(left + 1, screen.width)
-            val bottom = (y + height).coerceIn(top + 1, screen.height)
-            val w = right - left
-            val h = bottom - top
-            if (w < GRID || h < GRID) return null
-            val pixels = try {
-                IntArray(w * h)
-            } catch (e: Throwable) {
-                return null
-            }
-            return try {
-                screen.getPixels(pixels, 0, w, left, top, w, h)
-                val cells = IntArray(GRID * GRID)
-                val counts = IntArray(GRID * GRID)
-                for (row in 0 until h) {
-                    val cellRow = row * GRID / h
-                    val base = row * w
-                    for (col in 0 until w) {
-                        val cell = cellRow * GRID + col * GRID / w
-                        val p = pixels[base + col]
-                        val luma = ((p shr 16 and 0xFF) * 299 + (p shr 8 and 0xFF) * 587 + (p and 0xFF) * 114) / 1000
-                        cells[cell] += luma
-                        counts[cell]++
-                    }
+        fun of(screen: Bitmap, x: Int, y: Int, width: Int, height: Int): EffectSample? =
+            EffectSampler().of(screen, x, y, width, height)
+
+        /** The grid of a region already read into [pixels], which holds [w] x [h] of them. */
+        internal fun ofPixels(pixels: IntArray, w: Int, h: Int): EffectSample {
+            val cells = IntArray(GRID * GRID)
+            val counts = IntArray(GRID * GRID)
+            for (row in 0 until h) {
+                val cellRow = row * GRID / h
+                val base = row * w
+                for (col in 0 until w) {
+                    val cell = cellRow * GRID + col * GRID / w
+                    val p = pixels[base + col]
+                    val luma = ((p shr 16 and 0xFF) * 299 + (p shr 8 and 0xFF) * 587 + (p and 0xFF) * 114) / 1000
+                    cells[cell] += luma
+                    counts[cell]++
                 }
-                for (i in cells.indices) if (counts[i] > 0) cells[i] /= counts[i]
-                EffectSample(cells)
-            } catch (e: Throwable) {
-                null
             }
+            for (i in cells.indices) if (counts[i] > 0) cells[i] /= counts[i]
+            return EffectSample(cells)
+        }
+    }
+}
+
+/**
+ * Reads one region of a frame as an [EffectSample], reusing one pixel buffer between reads.
+ *
+ * One press is read eleven times: the frame that settles its effect, and every frame of the window before
+ * that one. Each read used to allocate the region's whole pixel array - a 150x100 button is 60,000 ints,
+ * 240KB, about 2.6MB of garbage per press - to answer with a 12x12 grid, on the capture thread that feeds
+ * the bot its pictures.
+ *
+ * The buffer belongs to the sampler, not to the process: a caller owns its sampler, so two callers can
+ * never read into each other's array and nothing needs a lock. It grows by doubling up to [CAP] cells; a
+ * box larger than the cap is read into a fresh array each time, so one huge region cannot pin the memory
+ * for the rest of the session. The arithmetic is untouched - the mean of every pixel in every cell.
+ */
+class EffectSampler {
+
+    private companion object {
+        /** A megabyte of ints. A control's box is thousands; this is far past any box a press has. */
+        const val CAP = 262_144
+
+        /** Where the buffer starts: one small screen region, grown by doubling when a box needs more. */
+        const val START = 4_096
+    }
+
+    private var buffer = IntArray(0)
+
+    fun of(screen: Bitmap, x: Int, y: Int, width: Int, height: Int): EffectSample? {
+        if (screen.isRecycled || width <= 0 || height <= 0) return null
+        val left = x.coerceIn(0, screen.width - 1)
+        val top = y.coerceIn(0, screen.height - 1)
+        val right = (x + width).coerceIn(left + 1, screen.width)
+        val bottom = (y + height).coerceIn(top + 1, screen.height)
+        val w = right - left
+        val h = bottom - top
+        if (w < EffectSample.GRID || h < EffectSample.GRID) return null
+        val needed = w * h
+        val pixels: IntArray = try {
+            if (needed > CAP) {
+                IntArray(needed)
+            } else {
+                if (buffer.size < needed) {
+                    var size = if (buffer.size == 0) START else buffer.size
+                    while (size < needed) size *= 2
+                    buffer = IntArray(size.coerceAtMost(CAP))
+                }
+                buffer
+            }
+        } catch (e: Throwable) {
+            return null
+        }
+        return try {
+            screen.getPixels(pixels, 0, w, left, top, w, h)
+            EffectSample.ofPixels(pixels, w, h)
+        } catch (e: Throwable) {
+            null
         }
     }
 }
