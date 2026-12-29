@@ -1287,7 +1287,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private fun askRowName(accountId: String) {
         val input = android.widget.EditText(context).apply {
-            hint = "اسم الصف زي ما هو مكتوب على الشاشة"
+            hint = "اسم الحدث زي ما هو مكتوب على الشاشة"
             setTextColor(context.getColor(dev.glasskit.R.color.label))
             setHintTextColor(context.getColor(dev.glasskit.R.color.secondary))
             background = Surface.row(context)
@@ -1296,7 +1296,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
         GlassDialog.custom(
             host.activity,
-            "اسم الصف",
+            "اسم الحدث",
             message = "اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.",
             content = input,
             positiveLabel = "تمام"

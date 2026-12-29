@@ -573,13 +573,11 @@ class HomeActivity : Activity(), PageHost {
         if (rows.isEmpty()) {
             // Nothing taught: the events list is empty, and the way to teach is the last row of
             // that list - so it is the one row here. Without it a fresh install has no way to start.
-            root.addView(
-                action(
-                    "سجّل حدث جديد",
-                    getString(R.string.home_action_teach_hint),
-                    topMarginDp = Rows.GAP_DP
-                ) { askRowName() }
-            )
+            // One card, not two. The start button above already names the missing thing and its press
+            // opens the teach, and this block used to add a second card that did the same thing - two
+            // cards, both opening the teach, both carrying a round mark that made them read as a choice
+            // between two options. He asked what the second one did, which is the answer: nothing the
+            // first does not.
             root.addView(toolsCard())
             root.addView(treeRow())
             // «متقدم» belongs here too. It used to be added only after the events list, so on a
@@ -4056,7 +4054,7 @@ class HomeActivity : Activity(), PageHost {
             val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val dialog = GlassDialog.custom(
                 this,
-                "اسم الصف",
+                "اسم الحدث",
                 message = getString(R.string.home_names_read, WindowNames.age(this)),
                 content = ScrollView(this).apply { addView(list) },
                 neutralLabel = "اكتب الاسم بنفسي",
@@ -4125,7 +4123,7 @@ class HomeActivity : Activity(), PageHost {
 
     private fun askRowNameTyped() {
         val input = android.widget.EditText(this).apply {
-            hint = "اسم الصف"
+            hint = "اسم الحدث"
             setTextColor(getColor(dev.glasskit.R.color.label))
             setHintTextColor(getColor(dev.glasskit.R.color.muted))
             // The app's own field inside the app's own dialog, not the platform underline.
@@ -4135,14 +4133,15 @@ class HomeActivity : Activity(), PageHost {
         }
         GlassDialog.custom(
             this,
-            "اسم الصف",
-            message = "اكتب اسم للصف. الاسم ليك وبيفرّق الصفوف عن بعض، البوت بيلاقي الصف من الصورة اللي هتعلّمها، مش من الاسم.",
+            "اسم الحدث",
+            message = "اكتب اسم الحدث. ده أول حدث، والاسم بيتكتب هنا مرة واحدة.\n" +
+                "الاسم ليك وبيفرّق الأحداث عن بعض، والبوت بيلاقي الحدث من الصورة اللي هتعلّمها، مش من الاسم.",
             content = input,
             positiveLabel = "تمام"
         ) {
             val name = input.text?.toString()?.trim().orEmpty()
             if (name.isBlank()) {
-                Say.refuse(this, "الاسم فاضي — مش هعمل صف من غير اسم")
+                Say.refuse(this, "الاسم فاضي — مش هعمل حدث من غير اسم")
                 false
             } else {
                 startRow(name)
