@@ -320,6 +320,23 @@ data class ModeWindow(
 object ModeCatalogue {
 
     const val KIND_PATH = "path"
+
+    /** The key that names the control a step presses, the same one the row file carries. */
+    private const val CONTROL = "control"
+
+    /**
+     * What a re-teach carries from the step that pressed the same control before it.
+     *
+     * The row writer carries [fallback], [seen], [record] and the timeout he set, and a mode needs the
+     * same four plus the numbers this writer used to recompute from nothing: the bar a step was taught
+     * at, whether he confirmed it repeats, the wait it earned from its own hits, and the effect it
+     * declares. A re-teach replaces the whole array, so without this a mode he configured forgot every
+     * one of them the moment he recorded it again - "I set it and it forgot".
+     */
+    private val CARRIED = listOf(
+        "fallback", "seen", "record", "timeoutOverrideMs",
+        "threshold", "repeatChosen", "waitMs", "effect"
+    )
     const val KIND_PLAY = "play"
 
     fun modes(context: Context): List<GameMode> {
@@ -556,6 +573,15 @@ object ModeCatalogue {
         val mode = modes(context).firstOrNull { it.id == modeId } ?: return false
         if (steps.isEmpty()) return false
         val images = AccountStore.imagesDir(context, accountId).apply { mkdirs() }
+        // What the mode already holds, by the control each step presses: a re-teach of the same picture
+        // must not wipe what he set on that step afterwards. The row writer's rule and its own key.
+        val before = read(context, modeId, accountId)?.optJSONArray(kind)
+        val carried = HashMap<String, JSONObject>()
+        for (j in 0 until (before?.length() ?: 0)) {
+            val o = before?.optJSONObject(j) ?: continue
+            val key = o.optString(CONTROL)
+            if (key.isNotBlank()) carried.putIfAbsent(key, o)
+        }
         val array = JSONArray()
         var written = 0
         for ((i, step) in steps.withIndex()) {
@@ -585,7 +611,7 @@ object ModeCatalogue {
                 }
             }
             written++
-            array.put(
+            val fresh =
                 JSONObject()
                     .put("id", "$kind-$i")
                     .put("image", image)
@@ -623,7 +649,13 @@ object ModeCatalogue {
                     .put("matchY", step.matchFy.toDouble())
                     .put("label", step.label)
                     .put("mask", maskPath)
-            )
+            // The control this step presses, in the row file's own key and computed by the row's own
+            // function: it is what the learning below travels with, so an inserted step brings nothing
+            // and a control taught on a new picture starts clean.
+            val control = com.fishbot.store.EventRows.controlKey(crop)
+            if (control.isNotBlank()) fresh.put(CONTROL, control)
+            carried[control]?.let { same -> for (key in CARRIED) if (same.has(key)) fresh.put(key, same.get(key)) }
+            array.put(fresh)
             // The same shape the row path writes: a block that repeats, from this step to the one
             // marked loopEnd.
             if (step.loopTimes > 1) {
@@ -731,6 +763,25 @@ object ModeCatalogue {
                 for (key in current.keys()) put(key, current.get(key))
             }
             for (key in json.keys()) put(key, json.get(key))
+        }
+        // Every writer here rebuilds the arrays it owns, and a step JSON built from a FlowStep carries
+        // no control key (a FlowStep has no such field) - so a switch flip would drop it and the next
+        // teach would have nothing to carry by. It is copied from the file this write replaces, by slot.
+        val previous = read(context, modeId, accountId)
+        for (kind in listOf(KIND_PATH, KIND_PLAY)) {
+            val fresh = merged.optJSONArray(kind) ?: continue
+            val old = previous?.optJSONArray(kind) ?: continue
+            val byId = HashMap<String, String>()
+            for (j in 0 until old.length()) {
+                val o = old.optJSONObject(j) ?: continue
+                val control = o.optString(CONTROL)
+                if (control.isNotBlank()) byId[o.optString("id")] = control
+            }
+            for (j in 0 until fresh.length()) {
+                val o = fresh.optJSONObject(j) ?: continue
+                if (o.optString(CONTROL).isNotBlank()) continue
+                byId[o.optString("id")]?.let { control -> o.put(CONTROL, control) }
+            }
         }
         file.writeJsonAtomic(merged.toString(2))
         true

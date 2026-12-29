@@ -1295,7 +1295,7 @@ object EventRows {
      * Empty when the picture has no detail to hash - a flat crop cannot tell one control from
      * another, and a key that matches everything is worse than no key at all.
      */
-    private fun controlKey(crop: android.graphics.Bitmap?): String {
+    internal fun controlKey(crop: android.graphics.Bitmap?): String {
         val hash = StepLibrary.hash(crop)
         return if (hash == 0L) "" else java.lang.Long.toHexString(hash) + ":tap"
     }

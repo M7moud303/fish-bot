@@ -94,6 +94,39 @@ class ModeCatalogueTest {
     }
 
     @Test
+    fun aModeReteachKeepsWhatHeSetOnTheSameControl() {
+        // A re-teach replaces the whole array, so before this a mode he configured forgot the bar, his
+        // repeat confirmation, the wait it earned, the timeout he set and its declared effect the
+        // moment he recorded it again. What travels is keyed by the control, as in a row: the same
+        // picture keeps its learning, a different one starts clean.
+        val first = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888)
+        val second = Bitmap.createBitmap(41, 41, Bitmap.Config.ARGB_8888)
+        assertTrue(
+            ModeCatalogue.saveSteps(
+                context, "arena", ModeCatalogue.KIND_PATH,
+                listOf(EventRecorder.Step("step-0", first, 1), EventRecorder.Step("step-1", second, 1))
+            )
+        )
+        val file = File(AccountStore.dir(context), "modes/arena.json")
+        val json = JSONObject(file.readText())
+        val taught = json.getJSONArray("path").getJSONObject(0)
+        assertTrue("the teach writes the control it presses", taught.optString("control").isNotBlank())
+        taught.put("repeatChosen", true).put("threshold", 0.9).put("effect", "changed")
+        file.writeText(json.toString())
+
+        assertTrue(
+            ModeCatalogue.saveSteps(
+                context, "arena", ModeCatalogue.KIND_PATH,
+                listOf(EventRecorder.Step("step-0", first, 1), EventRecorder.Step("step-1", second, 1))
+            )
+        )
+        val again = ModeCatalogue.entry(context, "arena")!!
+        assertTrue("the repeat he confirmed survives a re-teach", again.path[0].repeatChosen)
+        assertEquals(0.9, again.path[0].threshold, 1e-9)
+        assertEquals(StepEffect.CHANGED, again.path[0].effect)
+    }
+
+    @Test
     fun aModeTaughtBeforeTheFixReadsItsLastStepAsThePressItWas() {
         // Every mode on his phone was written with "finished" on its last step, and the reader turned
         // that into "seen it, end the event" with no tap. The old value is read as the press it was on
