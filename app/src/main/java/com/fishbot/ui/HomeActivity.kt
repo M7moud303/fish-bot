@@ -3479,7 +3479,9 @@ class HomeActivity : Activity(), PageHost {
         // are shown at, so that is what is decoded - and at that size the comparison he is looking at
         // loses nothing, because nothing is shown larger than this.
         val halfPage = resources.displayMetrics.widthPixels / 2
-        val taught = com.fishbot.capture.FrameStore.decodePath(step.image, halfPage)
+        // The image is nullable on the step: a step with none decodes to null and takes the broken
+        // branch below, which says so instead of the card vanishing.
+        val taught = com.fishbot.capture.FrameStore.decodePath(step.image.orEmpty(), halfPage)
         val found = com.fishbot.capture.FrameStore.decodePath(pending.file.absolutePath, halfPage)
         if (taught == null || found == null) {
             // A candidate that will not decode used to make the whole card vanish, which reads to
