@@ -2669,6 +2669,18 @@ class CaptureService : Service() {
         .setContentTitle("303")
         .setContentText(text)
         .setSmallIcon(android.R.drawable.ic_menu_camera)
+        // Tapping the notification opens the app, the way the bubble's own notification already does. It opened
+        // nothing before: the stop is the action beside it, and the page that explains the status this text
+        // prints was two steps away through the launcher - while the app is behind the game for the whole run.
+        .setContentIntent(
+            android.app.PendingIntent.getActivity(
+                this,
+                3,
+                Intent(this, com.fishbot.ui.HomeActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
+        )
         // The action aborts the run, not the capture: the service keeps reading the screen for the
         // pages until it is stopped from the app.
         .addAction(
