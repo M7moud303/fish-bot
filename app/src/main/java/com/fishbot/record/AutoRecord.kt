@@ -613,15 +613,7 @@ object AutoRecord {
                     }
                 })
             }
-            // Written beside the draft and renamed over it: a kill in the middle of a write leaves
-            // the previous draft intact instead of half a JSON document that recovers nothing.
-            val file = draftFile(context)
-            val temp = java.io.File(file.parentFile, file.name + ".tmp")
-            temp.writeText(json.toString())
-            if (!temp.renameTo(file)) {
-                file.writeText(json.toString())
-                temp.delete()
-            }
+            writeDraftFile(draftFile(context), json.toString())
         } catch (e: Throwable) {
             com.fishbot.safety.SafetyLog.write(context, "profile draft not written: ${e.message}")
         }
@@ -694,9 +686,30 @@ object AutoRecord {
                     }
                 })
             }
-            draftFile(context).writeText(json.toString())
+            writeDraftFile(draftFile(context), json.toString())
         } catch (e: Throwable) {
             com.fishbot.safety.SafetyLog.write(context, "teach draft not written: ${e.message}")
+        }
+    }
+
+    /**
+     * Writes a draft through a sibling file and a rename, never in place.
+     *
+     * A kill inside a truncate-and-write leaves half a JSON document, and recoverDraft parses the draft
+     * in a try - so the mechanism built to survive a kill is what lost the teach. It is not a rare
+     * window: the checkpoint writes every two seconds for the length of a teach, about a hundred and
+     * fifty of them.
+     *
+     * The profile draft already did this and the checkpoint did not. One helper now, called by both, so
+     * there is one way a draft reaches the disk. The fallback keeps the write from being lost on a file
+     * system where a rename over an existing file is refused.
+     */
+    internal fun writeDraftFile(file: java.io.File, text: String) {
+        val temp = java.io.File(file.parentFile, file.name + ".tmp")
+        temp.writeText(text)
+        if (!temp.renameTo(file)) {
+            file.writeText(text)
+            temp.delete()
         }
     }
 
