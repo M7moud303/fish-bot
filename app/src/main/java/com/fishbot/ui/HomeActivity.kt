@@ -4737,7 +4737,7 @@ class HomeActivity : Activity(), PageHost {
         // refusal used to happen when the name was saved, so he typed a name, pressed, and lost it to a
         // message behind the dialog. One press now, and it says what to end.
         if (com.fishbot.record.EventRecorder.active) {
-            Say.refuse(this, "فيه تعليم شغال دلوقتي — اقفله من الفقاعة الأول، وبعدين اعمل الحدث")
+            Say.refuse(this, "فيه تعليم شغال دلوقتي — اقفله بـ$stopPhrase الأول، وبعدين اعمل الحدث")
             return
         }
         // The gates before the name, not after it. A teach that could not start used to be discovered on
@@ -4798,7 +4798,7 @@ class HomeActivity : Activity(), PageHost {
         // second, so pressing «سجّل حدث جديد» during a live teach made an empty row with the name he typed and then
         // taught nothing: one session can only have one target, and the new one was never going to start.
         if (com.fishbot.record.EventRecorder.active) {
-            Say.refuse(this, "فيه تعليم شغال دلوقتي — اقفله الأول من الفقاعة، وبعدين اعمل الصف")
+            Say.refuse(this, "فيه تعليم شغال دلوقتي — اقفله الأول بـ$stopPhrase، وبعدين اعمل الصف")
             return
         }
         val existing = rows.firstOrNull { RowNames.same(it.name, name) }
@@ -5135,6 +5135,20 @@ class HomeActivity : Activity(), PageHost {
      * ones: it used to ask none, and a run could begin with no hands.
      */
     override fun startAllowed(): Boolean = startGates(::renderStatus)
+
+    /**
+     * The control that ends a running teach, and where it is: the bubble when it is on the screen, the
+     * notification when it is not.
+     *
+     * Both refusals below used to say «من الفقاعة» to a phone whose bubble was switched off - the state
+     * a fresh install is in - so he was sent to a control that was not there.
+     */
+    private val stopPhrase: String
+        get() = TeachWords.stopPhrase(
+            BubbleControl.isOn(this),
+            getString(R.string.bubble_stop),
+            getString(R.string.notice_stop_action)
+        )
 
     private fun unlockSent(): Boolean =
         getSharedPreferences("fishbot", MODE_PRIVATE).getBoolean(KEY_UNLOCK_SENT, false)

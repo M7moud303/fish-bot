@@ -447,6 +447,21 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     private val stopWord: String get() = context.getString(R.string.bubble_stop)
 
     /**
+     * The same answer as [stopWord], plus where it is: the bubble when it is actually on the screen,
+     * the notification when it is not.
+     *
+     * The word was fixed and the place was not. Five sentences kept saying «من الفقاعة» while the
+     * bubble's switch was off, which is the state a fresh install is in - so the sentence named a
+     * control he does not have, and the one he does have carries a different word.
+     */
+    private val stopPhrase: String
+        get() = TeachWords.stopPhrase(
+            com.fishbot.capture.BubbleControl.isOn(context),
+            stopWord,
+            context.getString(R.string.notice_stop_action)
+        )
+
+    /**
      * One teach press, and the four ways it can end, read from the facts rather than inferred.
      *
      * A start with no capture running arms the consent request and bounces home with
@@ -475,7 +490,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         ) {
             TeachStartVerdict.Verdict.STARTED -> toast(where)
             TeachStartVerdict.Verdict.RUNNING ->
-                Say.refuse(context, "فيه تعليم شغال بالفعل — «$stopWord» من الفقاعة الأول")
+                Say.refuse(context, "فيه تعليم شغال بالفعل — $stopPhrase الأول")
             // The bounce already carries the request, and the gate it meets has its own sentence. Opening
             // anything here is what put the settings screen over the consent dialog.
             TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
@@ -1476,7 +1491,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sub(playState(row)))
         if (row.playTaught) root.addView(anchorNotes(row.playNotes))
         root.addView(button(if (row.playTaught) "علّم خطوات جوه الحدث من جديد" else "علّم خطوات جوه الحدث") {
-            teach("افتح الحدث ودوس اللي بتحبه، وبعدين «$stopWord» من الفقاعة") {
+            teach("افتح الحدث ودوس اللي بتحبه، وبعدين $stopPhrase") {
                 AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PLAY)
             }
         })
@@ -1693,7 +1708,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
         root.addView(
             button(if (entry.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
-                teach("افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين «$stopWord» من الفقاعة") {
+                teach("افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين $stopPhrase") {
                     AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PATH)
                 }
             }
@@ -1721,7 +1736,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             )
         )
         root.addView(button(if (entry.playTaught) "علّم خطوات جوه الوضع من جديد" else "علّم خطوات جوه الوضع") {
-            teach("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين «$stopWord» من الفقاعة") {
+            teach("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين $stopPhrase") {
                 AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PLAY)
             }
         })

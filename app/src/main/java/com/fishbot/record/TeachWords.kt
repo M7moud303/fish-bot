@@ -23,6 +23,17 @@ object TeachWords {
         if (hasBubble) bubbleStop else noticeAction
 
     /**
+     * The one phrase every sentence about ending a teach uses: the control's own word and the place it
+     * is in, from the same two answers [controlWord] and [place] already take.
+     *
+     * Written once because five sentences were building it by hand and every one of them said
+     * «من الفقاعة» - on a fresh install, where the bubble's switch is off and the notification is the
+     * only control there is, he went looking for a row that was not on the screen.
+     */
+    fun stopPhrase(hasBubble: Boolean, bubbleStop: String, noticeAction: String): String =
+        "«" + controlWord(hasBubble, bubbleStop, noticeAction) + "» من " + place(hasBubble)
+
+    /**
      * The whole line.
      *
      * [opensGame] is false when the app opens the game itself on that same press, because telling him to

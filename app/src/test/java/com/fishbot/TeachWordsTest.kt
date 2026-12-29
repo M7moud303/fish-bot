@@ -39,4 +39,20 @@ class TeachWordsTest {
         assertFalse(TeachWords.hint(true, bubbleStop, noticeAction, opensGame = true).contains("افتح اللعبة"))
         assertTrue(TeachWords.hint(true, bubbleStop, noticeAction, opensGame = false).contains("افتح اللعبة"))
     }
+
+    @Test
+    fun theStopPhraseTakesItsWordAndItsPlaceFromTheSameAnswer() {
+        val onBubble = TeachWords.stopPhrase(hasBubble = true, bubbleStop = bubbleStop, noticeAction = noticeAction)
+        assertEquals("«" + bubbleStop + "» من الفقاعة", onBubble)
+        val onNotice = TeachWords.stopPhrase(hasBubble = false, bubbleStop = bubbleStop, noticeAction = noticeAction)
+        assertEquals("«" + noticeAction + "» من إشعار 303", onNotice)
+    }
+
+    @Test
+    fun noStopPhraseSendsHimToABubbleThatIsNotOnTheScreen() {
+        // A fresh install: the bubble's switch is off and the notification is the only control there is.
+        val line = TeachWords.stopPhrase(hasBubble = false, bubbleStop = bubbleStop, noticeAction = noticeAction)
+        assertFalse(line.contains("الفقاعة"))
+        assertFalse("the bubble's row is not on the screen either", line.contains(bubbleStop))
+    }
 }
