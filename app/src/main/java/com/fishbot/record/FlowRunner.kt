@@ -894,6 +894,13 @@ class FlowRunner(
         // it both want to write, and a step recorded twice for one visit would learn twice from one
         // round.
         if (visitWritten) return
+        // A visit that was passed over writes nothing at all: the step was not looked for, so the visit
+        // is not evidence about its picture. Returning before the guard below keeps the record exactly
+        // what the ledger left it as - a fresh row and a long-played one behave the same way.
+        if (visitSkipped) {
+            visitWritten = true
+            return
+        }
         if (stepRecords[step.id] == null && !visitHit) return
         val (rowId, kind) = rowAndKind(event.id) ?: return
         // The store wants this visit, not the lifetime: the best score this visit got, whether it hit,
@@ -924,6 +931,7 @@ class FlowRunner(
         visitNear = -1.0
         visitNearUp = -1.0
         visitHit = false
+        visitSkipped = false
         visitFirstTry = false
         visitWritten = false
         // Per visit, not per run: the step-versus-frame fraction is the number that settles ScreenDiff's 0.25
@@ -1230,6 +1238,19 @@ class FlowRunner(
 
     /** True once this visit has been written, so a step cannot be recorded twice for one round. */
     private var visitWritten = false
+
+    /**
+     * True when this visit ends by being passed over: the step's fallback is skip and it was absent.
+     *
+     * A skip is not a failure to match, and the store could not tell them apart: [saveRecord] wrote the
+     * visit with hit = false and no score, the store folded it as attempts+1 and fails+1, and an
+     * optional screen the app is designed to walk past was recorded as a picture that keeps failing -
+     * «نجحت 0 من 12 · بتفشل كتير» about a picture that was never looked for, and after ten
+     * «فشل 10 مرات — عيب في التعلم أو المطابقة» on the one step it was told not to match. The ledger
+     * already had the word for it ("absent"); the record did not. Carried here rather than inferred
+     * from the absence, because the absence is also what a real miss looks like.
+     */
+    private var visitSkipped = false
 
     /** How many events in a row have failed a step. Reset by every event that finishes. */
     private var eventFailures = 0
@@ -3048,6 +3069,9 @@ class FlowRunner(
                 return
             }
             skippedSteps++
+            // The same flag the ladder's skip sets: a step with no picture was not looked for either,
+            // and writing it as a failed visit is the same lie in a different branch.
+            visitSkipped = true
             // "absent", the ladder's own word: a word AttemptHistory does not know, so a step with no
             // picture stays unscored and can never raise a threshold.
             reportAttempt(
@@ -4010,6 +4034,9 @@ class FlowRunner(
                         return
                     }
                     skippedSteps++
+                    // Carried, so the record is not written as a failed visit: a skip is the app doing
+                    // what it was told, not a picture that stopped matching.
+                    visitSkipped = true
                     // "absent", not "skipped": a word AttemptHistory does not know, so an optional step's normal
                     // absence stays unscored and can never raise a threshold. "skipped" was in MISSES, which made a
                     // step that is supposed to be missing look like drift.
