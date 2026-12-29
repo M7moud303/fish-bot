@@ -794,6 +794,12 @@ object EventRows {
             maskFile.delete()
             return false
         }
+        // The repair is a write like any other, and it is the one the app pushes him towards - a failed
+        // step and the failed-frame card both land here - so it adds a picture and often a mask. It was
+        // the only writer of a row's pictures that never swept, which left the count he would use to
+        // decide when deletion can be turned on missing its largest term: the row keeps the pictures of
+        // the step it just replaced. A phone that is full is a capture that cannot write.
+        runCatching { RowPictures.sweep(context, rowId, kind, accountId) }
         return true
     }
 

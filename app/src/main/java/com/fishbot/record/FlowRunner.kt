@@ -2327,6 +2327,16 @@ class FlowRunner(
             // renews and gives more than one - and the day it lands in is the day of the run, because
             // PlayBudget keys it by day.
             PlayBudget.addEvent(context)
+            // The run is written to the row, and only the run: counts = false leaves every stat, the
+            // streak and the review state alone, because a run that walked past steps is neither a
+            // success nor a failure. Without it the card printed the run before this one, so a run that
+            // skipped a step read as the clean run that came before it - DONE_SKIPPED exists with its
+            // own sentence and could never be produced.
+            EventStore.noteFailure(
+                context, event.id, "",
+                stepIndex, event.steps.size,
+                lastRun = lastRun(event, ""), counts = false
+            )
             log("خلص ${event.name} — بس عدّى $skippedSteps خطوة")
             // Through the counting rule, not by hand: this line is not a log. It goes to the live
             // card through LiveStatus, so two skipped steps read «عدّى 2 خطوة» - and skippedSteps is

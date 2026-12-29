@@ -1791,7 +1791,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 val taught = if (ref.isNotBlank()) {
                     com.fishbot.store.StepLibrary.get(context, ref)?.threshold ?: 0.0
                 } else {
-                    o.optDouble("threshold", 0.0)
+                    // The same expression the runner and the row reader use. Read raw with a 0.0
+                    // default, a step with no threshold key was played at the taught bar and described
+                    // to the review as 0.0, so the review answered «الحد الحالي مش معروف» about a
+                    // number the run had - and for a step stored below the bar it argued from a number
+                    // the run never used.
+                    com.fishbot.record.MatchThreshold.taught(o.optDouble("threshold", com.fishbot.record.MatchThreshold.STEP))
                 }
                 current[id] = taught
             }
