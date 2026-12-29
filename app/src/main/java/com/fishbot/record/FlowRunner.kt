@@ -3540,16 +3540,24 @@ class FlowRunner(
                             stepFrames, howOf(step))
                         if (!repeats(step)) pressJudged = true
                         val outcome = pressOutcome(diff, atTap)
+                        // Read once, and cleared whatever the outcome. The flag was read and cleared
+                        // only inside the NOTHING branch, so a press the phone cancelled on a screen
+                        // that changed anyway left it standing - and the next press that changed
+                        // nothing was logged as cancelled and did not raise unchangedTaps. That
+                        // counter is the watchdog that stops a path whose presses have stopped
+                        // landing, so one stale cancellation swallowed one of its counts and a run
+                        // whose taps had all stopped kept walking.
+                        val wasCancelled = gesture.cancelled
+                        gesture.clear()
                         when {
                             outcome == PressOutcome.NOTHING -> {
                                 // A gesture the phone cancelled never happened: his finger during it, the
                                 // screen locking, another gesture starting. The accessibility callback is
                                 // the proof, and it is the one fact that separates "the press did nothing"
                                 // from "there was no press". Counted as dead it benched a row for a press
-                                // that never left, so it is counted as neither and cleared here - the next
-                                // cancellation is a second fact, not this one twice.
-                                if (gesture.cancelled) {
-                                    gesture.clear()
+                                // that never left, so it is counted as neither - and the flag is already
+                                // cleared above, for this press and for the next one alike.
+                                if (wasCancelled) {
                                     log("الدوسة اتلغت من الموبايل — مش هحسبها دوسة ولا دوسة ميتة")
                                 } else {
                                     unchangedTaps++
