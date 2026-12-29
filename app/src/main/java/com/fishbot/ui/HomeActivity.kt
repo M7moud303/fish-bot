@@ -3237,7 +3237,25 @@ class HomeActivity : Activity(), PageHost {
         )
         // The files he already has, newest first: the export writes into a folder no file manager shows him,
         // so without this list a share sheet that closed without a pick leaves him a name he cannot reach.
-        val saved = com.fishbot.record.AppLog.exportedFiles(this).take(5)
+        val allSaved = com.fishbot.record.AppLog.exportedFiles(this)
+        val saved = allSaved.take(5)
+        if (saved.isNotEmpty()) {
+            // The list is a window, not the folder: five of them on the page, twenty kept, and the sentence
+            // says which, so a file missing from the page is never read as a file that never existed.
+            content.addView(
+                android.widget.TextView(this).apply {
+                    text = if (allSaved.size > saved.size) {
+                        "آخر ${saved.size} ملف من ${allSaved.size} — الأقدم بيتشال لما يزيد عن " +
+                            "${com.fishbot.record.AppLog.KEEP_EXPORTS}"
+                    } else {
+                        "الملفات المحفوظة (${allSaved.size})"
+                    }
+                    setTextColor(getColor(dev.glasskit.R.color.muted))
+                    IosTypography.apply(this, Style.CAPTION)
+                    setPadding(dp(8), dp(4), dp(8), dp(2))
+                }
+            )
+        }
         for (file in saved) {
             content.addView(
                 com.fishbot.ui.Rows.action(

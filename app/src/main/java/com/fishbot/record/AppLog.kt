@@ -279,6 +279,12 @@ object AppLog {
                 // Parked, not moved: the watermark waits for the share. The file itself is on the phone
                 // either way, so nothing is lost if the sheet never opens.
                 parkExported(context, from + body.lines().size)
+                // Nothing pruned this folder, and the watermark moves past the lines in the file it just
+                // wrote - so a file that fell out of the list held lines that were neither pending nor
+                // reachable. Twenty is what he can send from, and the newest is always one of them.
+                for (old in exportedFiles(context).drop(KEEP_EXPORTS)) {
+                    runCatching { old.delete() }
+                }
                 file
             }
         } catch (t: Throwable) {
@@ -293,6 +299,9 @@ object AppLog {
      * no file manager shows him - so a share sheet that closed without a pick left him the name of a file
      * he could not reach. This is the door: the same folder, listed, each one shareable again.
      */
+    /** How many exported files are kept. The oldest go when a new one lands past this. */
+    const val KEEP_EXPORTS = 20
+
     fun exportedFiles(context: Context): List<File> =
         File(context.filesDir, "runledger").listFiles()
             ?.filter { it.isFile && it.name.startsWith("fishbot-log-") && it.name.endsWith(".txt") }
