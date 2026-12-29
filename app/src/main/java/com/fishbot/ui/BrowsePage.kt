@@ -521,17 +521,22 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             i.putExtra("data", data)
             // Started for this run alone: it stops itself when the run ends.
             i.putExtra("forMode", true)
-            // And armed for this run alone: the mode he started is the consent, and a session
-            // with the autopilot off matches the screen and presses nothing.
-            if (runCatching { context.startForegroundService(i) }.isFailure) {
-                toast("النظام رفض تشغيل التقاط الشاشة")
-                return
-            }
-            // Read once and cleared here: it was set when he started a row by hand and cleared
-            // nowhere, so the next start of any kind - a mode, not a row - was taken as a row start.
+            // Armed BEFORE the service starts, not after: the first frame can arrive before the arming,
+            // and a session that finds no request runs with the autopilot off and presses nothing - the
+            // silent press this path was fixed for. Read once and cleared here: the flag was set when he
+            // started a row by hand and cleared nowhere, so the next start of any kind - a mode, not a
+            // row - was taken as a row start.
             val forRow = pendingIsRow
             pendingIsRow = false
             if (forRow) ModeRun.requestRow(mode) else ModeRun.request(mode)
+            if (runCatching { context.startForegroundService(i) }.isFailure) {
+                // Nothing is running, so nothing may stay armed: a request left here was picked up by the
+                // next session of any kind - even one the game started by itself - which then played the
+                // row he had just given up on and did not stop when it finished.
+                ModeRun.cancel()
+                toast("النظام رفض تشغيل التقاط الشاشة")
+                return
+            }
             host.closePage()
             return
         }
@@ -1502,12 +1507,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // straight to the consent prompt, so a run could start with accessibility off - a session
         // with no hands that then died without pressing anything.
         if (!host.startAllowed()) return
-        // The row is armed before the consent, exactly as the warm branch above arms it: without this the
-        // cold press started a capture session that played nothing at all. Autopilot defaults to off and
-        // the only control that turns it on is the start button, so every frame returned with «الأوتوبايليت
-        // مقفول» and nothing reached him - the same press that refuses clearly when a session is already
-        // running said nothing at all when it was not.
-        ModeRun.requestRow(rowId)
         pendingMode = rowId
         pendingIsRow = true
         val mpm = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager

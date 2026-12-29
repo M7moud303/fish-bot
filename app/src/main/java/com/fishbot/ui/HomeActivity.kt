@@ -4392,11 +4392,16 @@ class HomeActivity : Activity(), PageHost {
         i.putExtra("code", resultCode)
         i.putExtra("data", data)
         i.putExtra("forMode", true)
+        // Armed before the service starts: the first frame can arrive before the arming, and a session
+        // that finds no request runs with the autopilot off and presses nothing - a press that produces
+        // neither a press nor a word. On a refusal nothing may stay armed, or the next session of any
+        // kind picks up the row he gave up on.
+        ModeRun.requestRow(row)
         if (runCatching { startForegroundService(i) }.isFailure) {
+            ModeRun.cancel()
             Say.refuse(this, "النظام رفض تشغيل التقاط الشاشة")
             return
         }
-        ModeRun.requestRow(row)
         finish()
     }
 
