@@ -1489,6 +1489,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         )
         IosTypography.apply(state, Style.CAPTION)
         column.addView(state)
+        // A mode the profile marks as his to start is one the autopilot never takes, however available
+        // it looks - and the state line above says «جوه الوضع شغال» about it, which is the one thing
+        // that is not true for that mode. The word lives in the catalogue (ModeGate.MANUAL) and until
+        // now had no reader on any page, so the mode simply never ran and nothing said why.
+        if (entry.mode.cadence == com.fishbot.record.ModeGate.MANUAL) {
+            val manual = TextView(context)
+            manual.text = "بيدك — البوت مش بيبدأه لوحده"
+            manual.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
+            IosTypography.apply(manual, Style.CAPTION)
+            column.addView(manual)
+        }
         if (entry.fragileCount > 0) {
             val fragile = TextView(context)
             fragile.text = "⚠ ${Steps.of(entry.fragileCount)} هشة — ممكن ما تتطابقش"
