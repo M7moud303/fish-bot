@@ -97,7 +97,7 @@ object BubbleControl {
         }
         if (!Settings.canDrawOverlays(context)) return false
         prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, true).apply()
-        if (prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false)) {
+        if (prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, BubbleService.BUBBLE_DEFAULT_ON)) {
             runCatching { context.startService(Intent(context, BubbleService::class.java)) }
         }
         return true
@@ -105,11 +105,11 @@ object BubbleControl {
 
     /** The saved choice, and only when the app can actually honour it. */
     fun isOn(context: Context): Boolean =
-        prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false) && canRun(context)
+        prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, BubbleService.BUBBLE_DEFAULT_ON) && canRun(context)
 
     /** Whether he has the bubble switched on, whatever the gates say about it right now. */
     fun isWanted(context: Context): Boolean =
-        prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, false)
+        prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, BubbleService.BUBBLE_DEFAULT_ON)
 
     /**
      * Which gate is shut for the bubble, in the words the cell shows, or null when none is.
