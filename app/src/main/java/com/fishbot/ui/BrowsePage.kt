@@ -777,7 +777,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 val picture = runCatching { android.graphics.BitmapFactory.decodeFile(file.absolutePath) }.getOrNull() ?: continue
                 card.addView(TextView(context).apply {
                     text = "تاب ${entry.optInt("tab", 0)}" +
-                        (if (entry.optString("verdict") == "unclear") " · مش واضح" else "")
+                        (if (entry.optString("verdict") == "unclear") " · مش واضح" else "") +
+                        // The dot the hub itself draws on a new or unclaimed row: the only fact about a
+                        // row the pictures cannot name. Said as a caption, beside «مش واضح» - it never
+                        // turns into a press or a stop.
+                        (if (entry.optBoolean("dotted", false)) " · جديد/غير مقروء" else "")
                     IosTypography.apply(this, Style.CAPTION)
                     setTextColor(context.getColor(dev.glasskit.R.color.secondary))
                     setPadding(0, dp(6), 0, 0)

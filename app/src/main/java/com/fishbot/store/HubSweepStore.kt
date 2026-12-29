@@ -72,6 +72,12 @@ object HubSweepStore {
                         .put("right", read.rect.right)
                         .put("bottom", read.rect.bottom)
                         .put("verdict", verdict)
+                        // The dot the hub draws on a new or unclaimed row. It is the one thing known about a
+                        // row nothing can name, and it is only ever a caption: nothing reads it back.
+                        .put(
+                            "dotted",
+                            (read.verdict as? HubSweep.Verdict.Unrecognised)?.dotted == true
+                        )
                     val picture = read.picture
                     if (picture != null && shown < SHOWN) {
                         val name = "row-$shown.png"

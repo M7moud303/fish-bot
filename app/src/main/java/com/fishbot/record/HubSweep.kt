@@ -1,6 +1,7 @@
 package com.fishbot.record
 
 import android.graphics.Bitmap
+import com.fishbot.capture.RedDot
 import com.fishbot.store.HubBlock
 import com.fishbot.store.HubRect
 
@@ -347,8 +348,14 @@ object HubSweep {
         /** This row is one of his, and clear of the next by [MARGIN]. It is not reported as new. */
         data class Recognised(val id: String, val score: Double) : Verdict()
 
-        /** Nothing here is his, or nothing here is his by enough. Kept as a picture, attached to nothing. */
-        data class Unrecognised(val best: Double) : Verdict()
+        /**
+         * Nothing here is his, or nothing here is his by enough. Kept as a picture, attached to nothing.
+         *
+         * [dotted] is the one extra fact the frame can give about a row nothing can name: the red dot the
+         * hub puts on a row that is new or unclaimed. It is a description, never a decision - it does not
+         * press, it does not stop, and it does not make the row his.
+         */
+        data class Unrecognised(val best: Double, val dotted: Boolean = false) : Verdict()
 
         /** Two of his own pictures answer to this row, or two answers are too close to choose between. */
         data class Refused(val first: String, val second: String, val gap: Double) : Verdict()
@@ -404,7 +411,15 @@ object HubSweep {
                 val found = TemplateMatcher.findTolerant(crop, picture, CENSUS)
                 if (found != null) scores.add(id to found.score)
             }
-            classifyScores(scores)
+            val verdict = classifyScores(scores)
+            // Read on the column's own rect, which is the only place a dot means anything: the same disc
+            // sits on a chest button in the treasure mini-game, and a dot found anywhere else says
+            // nothing about a row.
+            if (verdict is Verdict.Unrecognised) {
+                verdict.copy(dotted = RedDot.present(frame, rect.left, rect.top, rect.right, rect.bottom))
+            } else {
+                verdict
+            }
         } finally {
             crop.recycle()
         }
