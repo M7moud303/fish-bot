@@ -992,7 +992,12 @@ class BubbleService : Service() {
         val ours = ForegroundApp.current == packageName || ForegroundApp.current.startsWith("$packageName.")
         // The work: a run is live, or a teach is recording. Not the capture session, which is running whenever the
         // game is open and is not work by itself.
-        val busy = ModeRun.running != null || EventRecorder.active
+        //
+        // TapGate.runActive is the autopilot's own flag, set by both paths and released the moment a run ends,
+        // and it was the one missing: the hold covered a mode run and a teach, and not the autopilot run - the
+        // one he starts and then puts the phone down. On Android 15 the screen sleeping ends the projection and
+        // takes the run with it, so the case the hold exists for was the case it did not cover.
+        val busy = ModeRun.running != null || EventRecorder.active || TapGate.runActive
         val want = keepsScreenOn(busy, ours)
         val has = (params.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
         if (want == has) return
