@@ -1642,13 +1642,34 @@ class CaptureService : Service() {
     private var monitorPrefAtPathStart = false
     private var handStartAtPath = false
 
-    /** True when the app in front is the game, or when it cannot tell - which must never block a run. */
+    /** The learned package the cached family was built from, so a learn is noticed. */
+    private var gamePackagesFrom = ""
+
+    /**
+     * True when the app in front is the game, or when it cannot tell - which must never block a run.
+     *
+     * The family was read once and kept for ever, and that was true only while the game could not be
+     * learned during a session. It can be now: the first press of a teach writes it, and «اعتمدها كلعبة»
+     * writes it from the page. On the phone a learn exists for - the profile does not name his build - the
+     * cached family stayed the one from before the press, so the frame gate answered «not the game» over a
+     * game in front and no frame reached the runner at all. The teach is exempt from the gate, so nothing
+     * about the teach showed it; it appeared on the next run, parked on the ceiling with advice about a
+     * slow phone.
+     *
+     * The learned value is compared, not the profile: one prefs read per frame, no profile parse, and an
+     * adopt made mid-run is followed the same way as a learn.
+     */
     private fun gameInFront(): Boolean {
         if (gamePackage.isEmpty()) {
             gamePackage = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
         }
-        if (gamePackages.isEmpty()) {
+        val learned = runCatching { AutoRecord.learnedGamePackage(this) }.getOrDefault("")
+        if (gamePackages.isEmpty() || learned != gamePackagesFrom) {
+            gamePackagesFrom = learned
             gamePackages = runCatching { AutoRecord.gamePackages(this) }.getOrDefault(emptyList())
+            // The name the app runs as follows the same value: a cached one naming the old build would
+            // keep answering for a game that is no longer the one in front.
+            gamePackage = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
         }
         return isTheGame(ForegroundApp.current, gamePackages)
     }
