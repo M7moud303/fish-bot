@@ -364,6 +364,15 @@ class FlowRunner(
     private var awaitingSelection = false
 
     /**
+     * When the selection check was first asked, so it can settle before it judges.
+     *
+     * The check reads the row's picture one frame after the press, and a phone that needs more than one
+     * frame to redraw the list still has the row drawn: the same trap the effect check documents and guards
+     * with [MatchThreshold.EFFECT_SETTLE_MS]. Zero means "not armed on a frame yet".
+     */
+    private var selectionArmedAt = 0L
+
+    /**
      * The one queue of this run: every event the profile knows, narrowed to one when he asked for
      * one, and remembering what it has already handed out. It is built once, so an event that was
      * played in this run is never offered again by a later look at the screen.
@@ -2355,6 +2364,7 @@ class FlowRunner(
         extendedUntil = 0L
         stepRetries = 0
         awaitingSelection = event.confirmGoneAfter == stepIndex
+        selectionArmedAt = 0L
         if (stepIndex + 1 < event.steps.size) {
             stepIndex++
             stepStartedAt = 0L
@@ -2802,6 +2812,12 @@ class FlowRunner(
         val event = current ?: run { phase = Phase.DISCOVER; return }
         // Before the step that follows a tapped row: that row must be gone, or it never got selected.
         if (awaitingSelection) {
+            if (selectionArmedAt == 0L) selectionArmedAt = nowMs
+            // The row cannot be judged before the screen has had time to answer the press. Asked on the
+            // very first frame after the tap, a list that takes longer than one frame to redraw still shows
+            // the row, the run stops with WRONG_SELECTION, and that reason blames the event - so three of
+            // them bench a row that was never at fault. Same settle, same stamp, as the effect check.
+            if (nowMs - selectionArmedAt < MatchThreshold.EFFECT_SETTLE_MS) return
             // Read straight after the look that produced it: the matcher's refusal is one fact about
             // the last search, so asking it later would answer about some other look on this frame.
             var refusedToTell = false
@@ -2815,7 +2831,11 @@ class FlowRunner(
                 }
             }
             if (stillThere == true) {
-                abort(StopWhy.WRONG_SELECTION)
+                // Unless the phone is the suspect: frames slower than the slow-device line mean the list had
+                // no chance to redraw, and that reading blames nobody - the same guard the timeout path makes.
+                abort(
+                    if (medianGapMs() > slowGapMs) StopWhy.SLOW_DEVICE else StopWhy.WRONG_SELECTION
+                )
                 return
             }
             // Two twins and the gate refused to say which is his: "cannot tell" is not "gone". The
@@ -2823,6 +2843,7 @@ class FlowRunner(
             // a run that stops here would be the app blaming a selection it never saw.
             if (refusedToTell) return
             awaitingSelection = false
+            selectionArmedAt = 0L
         }
         // The dismissal itself runs before the phase dispatch now: see above, where a popup on the
         // screen during DISCOVER is the difference between closing it and waiting ten minutes. The
