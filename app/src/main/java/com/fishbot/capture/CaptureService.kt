@@ -2363,7 +2363,7 @@ class CaptureService : Service() {
             // The reason reaches the record through endMode, in the words the in-memory ceiling already
             // uses (RepeatRule.next returns StopWhy.SAFETY_CEILING for it), with both numbers and the
             // base: his ceiling, not the game's attempts.
-            val ceilingWhy = StopWhy.SAFETY_CEILING.line() + " (${book.runs}/${rule.ceiling})"
+            val ceilingWhy = StopWhy.SAFETY_CEILING.line() + " (${book.runs}/$ceiling)"
             val recorded = endMode(ceilingWhy)
             if (!recorded) {
                 // Nothing to close - the restart path, where the run that died was reconciled at start
@@ -2376,10 +2376,10 @@ class CaptureService : Service() {
         loop.runsDone = book.runs
         loop.startedAt = book.startedAt
         farm = loop
-        ModeRun.report("لفة ${book.runs + 1}/${rule.ceiling}")
+        ModeRun.report("لفة ${book.runs + 1}/$ceiling")
         modeRunner = buildModeRunner(play) { afterFarmRun() }
         log(
-            "farm: $title — حتى ${rule.ceiling} لفة أو ${rule.budgetMs / 60_000} دقيقة، " +
+            "farm: $title — حتى $ceiling لفة أو ${rule.budgetMs / 60_000} دقيقة، " +
                 "صورة الدخول=${if (entryPicture != null) "موجودة" else "مش موجودة"}، " +
                 "صورة الخلاص=${if (usedUp != null) "موجودة" else "مش موجودة"}"
         )
@@ -2458,7 +2458,7 @@ class CaptureService : Service() {
         when (verdict) {
             is Repeat.Again -> {
                 loop.settling = false
-                ModeRun.report("لفة ${verdict.run}/${loop.rule.ceiling}")
+                ModeRun.report("لفة ${verdict.run}/${loop.rule.ceilingUsed()}")
                 modeRunner = buildModeRunner(loop.play) { afterFarmRun() }
             }
             is Repeat.Stop -> {
