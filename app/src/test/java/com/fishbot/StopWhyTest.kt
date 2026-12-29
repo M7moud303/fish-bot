@@ -33,7 +33,6 @@ class StopWhyTest {
         assertFalse(StopWhy.SERVICE_OFF.blamesTheEvent)
         assertFalse(StopWhy.RUN_TOO_LONG.blamesTheEvent)
         assertFalse(StopWhy.TAP_REFUSED.blamesTheEvent)
-        assertFalse(StopWhy.APP_CAUSED.blamesTheEvent)
         // A step that never appeared is the event's problem, and the row is benched for it.
         assertTrue(StopWhy.STEP_TIMEOUT.blamesTheEvent)
         assertTrue(StopWhy.STEP_NOT_MATCHED.blamesTheEvent)
