@@ -89,6 +89,12 @@ object AppLog {
         if (!runCatching { file.renameTo(previous) }.getOrDefault(false)) {
             runCatching { file.delete() }
         }
+        // The watermark is a line count, and the file it counted no longer exists. Left alone it made the
+        // export disappear exactly when the log was long - his ordinary case, 256 KB is two to three
+        // thousand lines and his sessions have been 1800 - and then, once the new file passed it, the
+        // first lines after his last export were dropped from the file he sent. Called inside the same
+        // lock as the append, so nothing interleaves with it.
+        markExported(context, 0)
     }
 
     /**
@@ -223,5 +229,8 @@ object AppLog {
     fun clear(context: Context) {
         runCatching { File(context.filesDir, FILE).delete() }
         runCatching { File(context.filesDir, PREVIOUS).delete() }
+        // Same reason as the rotation: a watermark into a file that is gone points past the end of the next
+        // one and hides the lines written after it.
+        markExported(context, 0)
     }
 }
