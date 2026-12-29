@@ -990,6 +990,14 @@ object EventRecorder {
                     .put("proof", step.proofScore)
                     .put("mask", if (crop != null && step.mask != null) maskFile.absolutePath else "")
                     .put("timeoutMs", com.fishbot.store.EventRows.timeoutFor(step.waitedMs))
+                    // The pause he left before this press, which the loader has always read (Flow.kt:374)
+                    // and this writer never wrote - so every step saved by the recorder came back with
+                    // its taught pause at zero, and StepClock started the step's clock on the first
+                    // frame instead of after the measured pause. A step behind a slow load then spent
+                    // its whole budget during the load. The row writer has always written this key in
+                    // both places; this is the third writer, and the one whose own comment says its
+                    // output must be what the loader reads.
+                    .put("waitedMs", step.waitedMs)
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
             )
         }
