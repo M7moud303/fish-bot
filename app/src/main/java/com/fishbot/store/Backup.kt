@@ -419,6 +419,24 @@ object Backup {
             }
         }
         if (files == 0) throw IllegalStateException("النسخة دي مفيهاش حاجة تترجع")
+        // The manifest is the only record of how much the backup was meant to hold, and nothing compared
+        // it with what came out. A copy cut short - the phone filling up while it was written, a file that
+        // came back from a cloud service in pieces - still opens and still yields entries, and it was
+        // reported as a finished restore: rows back without their pictures, which is a row that can match
+        // nothing, and he would teach them again believing the backup was whole. Said as a refusal rather
+        // than a success, and the sentence names the copy of what is on the phone, because that copy is
+        // the way back.
+        val missing = manifest.files - files
+        val cut = manifest.bytes > 0L && bytes < manifest.bytes
+        if (missing > 0 || cut) {
+            throw IllegalStateException(
+                (if (missing > 0) {
+                    "النسخة ناقصة — اترجع $files من ${manifest.files} ملف."
+                } else {
+                    "النسخة ناقصة — ملف جواها مقصوص."
+                }) + " اللي كان على الموبايل اتحفظ في $safety"
+            )
+        }
         return Restored(files, safety)
     }
 }
