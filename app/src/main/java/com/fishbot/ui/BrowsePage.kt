@@ -567,7 +567,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val account = pendingIdentityAccount ?: return
         val uri = data?.data ?: return
         try {
-            val bitmap = context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            val bitmap = decodePicked(uri)
             if (bitmap == null) {
                 toast("الصورة مش مقروءة")
                 return
@@ -580,9 +580,15 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 side,
                 side
             )
+            // The square is a copy unless the picture was already square, and the picker's picture is
+            // tens of megabytes: both intermediates go as soon as the 256 the identity is stored at is
+            // made. The old code kept all three until the collector got to them.
+            if (square !== bitmap) bitmap.recycle()
             val scaled = android.graphics.Bitmap.createScaledBitmap(square, 256, 256, true)
+            if (scaled !== square) square.recycle()
             val out = java.io.ByteArrayOutputStream()
             scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            scaled.recycle()
             if (AccountStore.saveIdentity(context, account, out)) {
                 toast("الصورة اتحفظت للعرض بس — الحساب بيتعرف لما تعلّمه من الشاشة")
             } else {
@@ -595,6 +601,35 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     // ---------------------------------------------------------------- level 2: one account
+
+    /**
+     * The picture he picked, decoded small enough to work on.
+     *
+     * The picker decoded whatever he chose at full size: a phone photo is 4000x3000, which is 48 MB of
+     * ARGB in one allocation, and a newer one is several times that - on the thread that draws the page,
+     * and twice more for the square and the scaled copy. The app already reads its own frames this way
+     * (Frames.kt:176 asks for the bounds, then decodes at a sample); the picker did not, so the one
+     * decode of a picture the app did not write was the one that could not fit. What comes out is the
+     * smallest power-of-two sample that still leaves more than [IDENTITY_PICK_PX] on the short side,
+     * which is several times what the 256 the identity is stored at needs.
+     */
+    private fun decodePicked(uri: android.net.Uri): android.graphics.Bitmap? {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, bounds)
+            }
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= IDENTITY_PICK_PX) sample *= 2
+        val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, opts)
+            }
+        }.getOrNull()
+    }
 
     private fun renderAccount(accountId: String) {
         root.addView(title(AccountStore.label(context, accountId)))
@@ -2314,6 +2349,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
          * teach's consent.
          */
         private const val REQUEST_IDENTITY_CAPTURE = 43
+
+        /** The short side a picked identity picture is decoded to: the identity itself is stored at 256. */
+        private const val IDENTITY_PICK_PX = 512
         private const val REQUEST_PROJECTION = 42
     }
 }
