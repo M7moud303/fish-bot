@@ -155,6 +155,15 @@ class CaptureService : Service() {
         internal const val STOP_LINE = "الالتقاط وقف"
 
         /**
+         * Said when the accessibility service went away while a run was live.
+         *
+         * Not the step's fault and not his: nothing can be pressed or read without that service, so the step the run
+         * was on times out and takes the blame for a service that was switched off. The run ends here instead, and
+         * this is the name its record carries.
+         */
+        internal const val A11Y_GONE_LINE = "خدمة Accessibility اتقفلت — التشغيل وقف"
+
+        /**
          * Which of the two a projection stop is.
          *
          * The public callback carries no reason code, so the keyguard is the only honest witness: a stop that arrives
@@ -252,6 +261,23 @@ class CaptureService : Service() {
                 TapGate.close(reason)
                 autopilotEnabled = false
             }
+        }
+
+        /**
+         * The service that presses for the app is gone.
+         *
+         * Every press and every read of the screen goes through FishAccessibilityService: without it a live run
+         * presses nothing, the step it is on times out, and the record blames the step for a service that was
+         * switched off. A live run ends here with the sentence that says what happened. A capture with no run is
+         * left alone - he may switch the service back on and carry on without asking for the projection again.
+         */
+        @JvmStatic
+        fun onAccessibilityLost() {
+            val service = activeService ?: return
+            if (!running) return
+            if (service.flowRunner == null && service.modeRunner == null) return
+            service.log("accessibility: the service went away - the run cannot press")
+            service.abortRun(A11Y_GONE_LINE)
         }
 
         @Volatile var running: Boolean = false

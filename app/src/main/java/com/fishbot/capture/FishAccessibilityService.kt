@@ -650,6 +650,10 @@ class FishAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        // The app's hands are gone: every press and every read of the screen goes through this service, so a
+        // run that is still live presses nothing and its step times out - and the record blames the step for a
+        // service that was switched off.
+        runCatching { CaptureService.onAccessibilityLost() }
         // The overlay outlives nothing: the service dying used to leave its marker window attached.
         runCatching { hideMarkers() }
         stopFrameThread()
