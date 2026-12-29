@@ -657,6 +657,39 @@ object RunLedger {
             ?.let { field(it, "t")?.toLongOrNull() }
 
     /**
+     * How long the ledger says the run was paused for, between [from] and [to].
+     *
+     * The only record of a run that never closed: a process killed by the OEM cleaner or a force-stop
+     * never runs onDestroy, so the pause totals the runner holds in memory are gone with it, and the
+     * record that survives says the run took its whole wall span. The lines are already on disk - a
+     * pause when the wait began and a resume carrying its own length - so the answer is read rather
+     * than guessed. An unpaired pause counts to [to], which is where the run actually ended.
+     *
+     * The teach is not in here: [pauseLine] is written by the world-away door only, and a teach has no
+     * line of its own. A killed run that sat through a teach is still short by those minutes, and that
+     * is said rather than invented.
+     */
+    fun pausedMs(context: Context, from: Long, to: Long): Long {
+        if (from <= 0L || to <= from) return 0L
+        var open = 0L
+        var total = 0L
+        for (line in read(context, OPEN_SCAN)) {
+            val at = field(line, "t")?.toLongOrNull() ?: continue
+            if (at < from || at > to) continue
+            when {
+                isMarker(line, "pause") -> open = at
+                isMarker(line, "resume") -> {
+                    val after = field(line, "after")?.toLongOrNull() ?: 0L
+                    total += if (after > 0L) after else (at - open).coerceAtLeast(0L)
+                    open = 0L
+                }
+            }
+        }
+        if (open > 0L) total += (to - open).coerceAtLeast(0L)
+        return total
+    }
+
+    /**
      * The newest run that began and never ended, or null when the last thing in the ledger is an
      * end (or there is nothing to read).
      *

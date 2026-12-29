@@ -235,7 +235,19 @@ object LastRun {
         // something else between - and falls back to now rather than borrowing another run's clock.
         val lastActivity = com.fishbot.record.RunLedger.lastLineTime(app)
             ?.takeIf { it in current.startedAt..now } ?: now
-        val closed = current.copy(endedAt = lastActivity, detectedAt = now, reason = KILLED)
+        // The pauses come from the ledger, because the runner that held them did not survive: a
+        // force-stop or the OEM cleaner never runs onDestroy, so this is the only door a killed run
+        // closes through, and it used to leave the zeros start wrote. The exact case the record's own
+        // fields were added for - a ten-minute call, then the cleaner - was still counted as play.
+        val paused = runCatching {
+            com.fishbot.record.RunLedger.pausedMs(app, current.startedAt, lastActivity)
+        }.getOrDefault(0L)
+        val closed = current.copy(
+            endedAt = lastActivity,
+            detectedAt = now,
+            reason = KILLED,
+            away = paused.coerceAtLeast(0L)
+        )
         write(app, closed)
         return closed
     }
