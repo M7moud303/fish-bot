@@ -994,6 +994,19 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     "فروق شاشة: ${RecordDiag.diffsAccepted}"
             )
         )
+        // The identity teach, on the page the run's own refusal names: «علّم الحساب من «اللي البوت شايفه
+        // على الشاشة»». The control that does it was only ever built on the account level, and that
+        // level has had no door since c4c0986f - so on a fresh install the first frame refused with a
+        // sentence pointing at a page that had no way to act on it. Same button, same code path.
+        val account = AccountStore.active(context)
+        root.addView(sectionHeader("تعليم الحساب"))
+        root.addView(
+            sub(
+                if (AccountStore.identityFromScreen(context, account)) "الحساب بيتعرف من الشاشة"
+                else "الحساب مش بيتعرف من الشاشة لسه — علّمه من هنا: دوسة على اسم الحساب في اللعبة"
+            )
+        )
+        root.addView(identityTeachButton(account))
         root.addView(button("اقرأ تاني") {
             // Reading the tree again is the service's job; the page only shows what it last saw.
             toast("ارجع للعبة لحظة، وبعدين افتح الصفحة دي تاني")
