@@ -1306,6 +1306,11 @@ object EventRows {
     /**
      * Keeps the side that is about to be replaced, under its own previous slot.
      *
+     * The slot holds the copy an undo would restore. The app has no undo yet: nothing reads it back,
+     * and the row page where that button belongs is behind a door nothing reaches today. It is written
+     * now because the copy has to exist before it can be restored, and because a teach is the only
+     * moment the side it replaces is still in hand.
+     *
      * Pure, so the rule can be asked without a teach, a crop or a phone: the caller passes the
      * document it is about to write and the document that is on disk now. Returns whether a slot was
      * written - an empty side is not history worth keeping, and a row that was never taught has none.
@@ -1482,7 +1487,8 @@ object EventRows {
             .put("autoPlay", if (current?.autoPlayChosen == true) current.autoPlay else true)
             .put(if (kind == KIND_PATH) "path" else "play", array)
         // The side he just replaced is kept in the row's own previous slot before this document is
-        // written. Read from the file rather than from the parsed row: the parse is what the caller
+        // written - the copy an undo will restore once the row page has a door, not one the app can
+        // use today. Read from the file rather than from the parsed row: the parse is what the caller
         // asked for, and this needs the array the sweep is about to stop seeing.
         keepPrevious(json, rawDocument(context, rowId, accountId), kind)
         val saved = write(context, rowId, json, accountId)
@@ -1751,8 +1757,9 @@ object EventRows {
         val cleared = change(context, rowId, accountId, create = false) { json ->
             json.put("updatedAt", now)
             // Clearing a side is a rewrite like any other: what was there goes to the previous slot
-            // rather than nowhere, so a side cleared by mistake is still in the row he can read and
-            // its pictures are still named.
+            // rather than nowhere, and its pictures stay named. Nothing restores it yet - there is no
+            // undo until the row page has a door - so this is the copy that undo will read, not a
+            // restore he can use today.
             keepPrevious(json, json, side)
             if (side == KIND_PATH) json.put("path", JSONArray()) else json.put("play", JSONArray())
             // Nothing is written about the switch here any more: with no steps inside there is

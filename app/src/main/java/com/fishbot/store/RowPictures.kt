@@ -19,9 +19,10 @@ import java.io.File
  * that missed something cannot be brought back.
  *
  * When it does delete, a file only goes when nothing that can still open it names it: the row's own
- * document (either copy), the shared catalogue's copy of the same event, and every undo file for
- * that row. The undo folder is the only place a dropped step's picture is named, and it is what
- * keeps an undo whole.
+ * document (either copy, the previous slot included), the shared catalogue's copy of the same event,
+ * and every undo file for that row. The undo folder is the only place a dropped step's picture is
+ * named. Both are kept for an undo the app does not have yet - the copy has to exist before it can be
+ * restored - so the pictures they name are held on purpose rather than by an oversight.
  */
 object RowPictures {
 
@@ -149,8 +150,11 @@ object RowPictures {
             for (i in 0 until array.length()) stepPictures(array.optJSONObject(i), out)
         }
         // And the generation before it. A re-teach keeps the side it replaced in the row's previous
-        // slot, and the pictures those steps were taught on are still named by the row: a sweep that
-        // did not know this would delete exactly the history the slot exists to keep.
+        // slot, and the pictures those steps were taught on are still named by the row. They are kept
+        // on purpose: the slot is the copy the undo will restore, and that undo does not exist yet -
+        // the row page it belongs to is behind a door nothing reaches. So the sweep holds these
+        // pictures for a restore that is coming, not for one he can make today, and a sweep that did
+        // not know this would delete the copy before there is anything to restore it with.
         for (side in listOf(EventRows.PREVIOUS_PATH, EventRows.PREVIOUS_PLAY)) {
             val array = json.optJSONArray(side) ?: continue
             for (i in 0 until array.length()) stepPictures(array.optJSONObject(i), out)
