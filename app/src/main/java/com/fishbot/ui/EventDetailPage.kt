@@ -230,7 +230,7 @@ class EventDetailPage(
         // that kept its taps and no frames read as five working steps.
         cell(StepCount.of(row.path.size, seen(row.path)), "خطوات المسار")
         cell(StepCount.of(row.play.size, seen(row.play)), "خطوات اللعب")
-        cell("${row.fragileCount}", "خطوة هشة")
+        cell("${row.fragileCount}", "خطوات هشة")
         return card
     }
 
