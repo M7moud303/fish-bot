@@ -104,7 +104,10 @@ object SafetyCheck {
      * from the events page, an identity teach, the badge), and the gates in the UI are the ones that
      * open the right system screen; this is the refusal itself, in one place.
      */
-    fun stopButtonLine(notificationsEnabled: Boolean): String? =
-        if (notificationsEnabled) null
+    fun stopButtonLine(notificationsEnabled: Boolean, channelBlocked: Boolean = false): String? =
+        if (notificationsEnabled && !channelBlocked) null
+        // The app-level switch and the channel are two blocked states, and only the first was read: a
+        // "Capture" channel at IMPORTANCE_NONE leaves areNotificationsEnabled() true while every notify
+        // is dropped, so the run started with no stop button in the shade.
         else "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف، فعّلهم من إعدادات التطبيق"
 }

@@ -26,4 +26,14 @@ class StopButtonTest {
     fun aStartWithNotificationsOnSaysNothing() {
         assertNull(SafetyCheck.stopButtonLine(notificationsEnabled = true))
     }
+
+    @Test
+    fun aChannelSwitchedOffOnItsOwnIsTheSameRefusal() {
+        // The app-level switch can be on while this channel is at IMPORTANCE_NONE, and then every
+        // notify is dropped: the same run with no stop button.
+        assertEquals(
+            "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف، فعّلهم من إعدادات التطبيق",
+            SafetyCheck.stopButtonLine(notificationsEnabled = true, channelBlocked = true)
+        )
+    }
 }

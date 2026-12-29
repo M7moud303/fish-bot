@@ -921,21 +921,28 @@ class CaptureService : Service() {
             return START_NOT_STICKY
         }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        // The channel is created before the gate is asked, because the gate has two questions and the
+        // second one is about this channel: it can be switched off on its own while the app's
+        // notifications stay on, and then every notify below is dropped and the stop button the guide
+        // promises is not in the shade.
+        val chId = NOTIFY_CHANNEL
+        nm.createNotificationChannel(
+            NotificationChannel(chId, "Capture", NotificationManager.IMPORTANCE_LOW)
+        )
+        val channelBlocked = runCatching {
+            nm.getNotificationChannel(chId)?.importance == NotificationManager.IMPORTANCE_NONE
+        }.getOrDefault(false)
         // No notification, no stop control: the shade is the button he stops the run with once the game
         // is in front, and the bubble is a second control he may not have. The starts that come straight
         // here from the events page never ask the settings gates, so the refusal lives in the service,
         // once - the same reasoning as the ticket guard, which is also not a per-call-site check.
-        SafetyCheck.stopButtonLine(nm.areNotificationsEnabled())?.let { why ->
+        SafetyCheck.stopButtonLine(nm.areNotificationsEnabled(), channelBlocked)?.let { why ->
             log(why)
             LiveStatus.onRefusal(why)
             TapGate.close(why)
             stopSelf()
             return START_NOT_STICKY
         }
-        val chId = NOTIFY_CHANNEL
-        nm.createNotificationChannel(
-            NotificationChannel(chId, "Capture", NotificationManager.IMPORTANCE_LOW)
-        )
         val stopIntent = android.app.PendingIntent.getService(
             this,
             2,
