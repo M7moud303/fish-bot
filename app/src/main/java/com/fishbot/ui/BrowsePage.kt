@@ -348,7 +348,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
         val events = eventsOf(accountId)
         val info = TextView(context)
-        info.text = "${events.size} حدث"
+        info.text = Counts.events(events.size)
         info.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
         IosTypography.apply(info, Style.CAPTION)
         info.gravity = Gravity.CENTER
@@ -1728,7 +1728,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         if (review.attempts == 0) return null
         val change = review.changes.firstOrNull()
         if (change == null) {
-            "قراءة السجل: ${review.attempts} محاولة — مفيش حاجة تتغير"
+            "قراءة السجل: ${Counts.attempts(review.attempts)} — مفيش حاجة تتغير"
         } else {
             change.sentence + (if (change.evidence.isNotBlank()) " · ${change.evidence}" else "")
         }

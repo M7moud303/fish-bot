@@ -1,21 +1,13 @@
 package com.fishbot.ui
 
 /**
- * Steps counted in Arabic, said properly, in one place.
+ * Steps counted in Arabic, under the name every page already calls.
  *
- * The rule was written three times: BrowsePage and HomeActivity each carried a copy and between them
- * they decided what he reads on every page, while this object had one caller. Both copies are gone
- * and every count goes through here, so the four forms cannot drift apart.
- *
- * Arabic counts a dual and changes its plural at eleven: «خطوة واحدة», «خطوتين», «3 خطوات» up to ten,
- * and «11 خطوة» from eleven up.
+ * The rule used to live here, and it was the only count in the app that had one: the events list and
+ * the review line built their numbers by hand and said «2 حدث» and «3 محاولة». It is [Counts]' now,
+ * for every noun the app counts, and this is the name the pages keep calling.
  */
 object Steps {
 
-    fun of(n: Int): String = when {
-        n == 1 -> "خطوة واحدة"
-        n == 2 -> "خطوتين"
-        n in 3..10 -> "$n خطوات"
-        else -> "$n خطوة"
-    }
+    fun of(n: Int): String = Counts.steps(n)
 }
