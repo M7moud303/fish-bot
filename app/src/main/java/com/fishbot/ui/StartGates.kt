@@ -425,7 +425,16 @@ internal fun Activity.askForOverlayPermission() {
         askForOverlay()
         return
     }
-    if (!android.provider.Settings.canDrawOverlays(this)) noteOverlayAttempt()
+    // Both flags on the press that really opens the page. The first is this permission's own "sent and
+    // came back without it"; the second is what the start button and the gate read to agree about
+    // whether that page has already been opened. Stamping only the first left the two disagreeing: he
+    // turned the overlay on from the card, got the page and came back without granting, and the button
+    // still promised «الدوسة بتفتحه» while the press took its guarded-install branch and showed the
+    // restricted-settings dialog instead of opening anything.
+    if (!android.provider.Settings.canDrawOverlays(this)) {
+        noteOverlayAttempt()
+        noteOverlayWarned()
+    }
     val said = openSystemScreen(page, "فتحت صفحة الظهور فوق التطبيقات — فعّلها وارجع")
     android.widget.Toast.makeText(this, said, android.widget.Toast.LENGTH_LONG).show()
 }
