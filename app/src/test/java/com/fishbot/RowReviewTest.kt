@@ -41,7 +41,11 @@ class RowReviewTest {
         assertEquals(1, review.lines.size)
         val line = review.lines[0]
         assertEquals(RowReview.Kind.RAISE, line.kind)
-        assertEquals("ارفع الحد من 82% لـ86% — أعلى miss 83%، أقل hit 92%", line.sentence)
+        assertEquals(
+            "الحد محتاج يرفع من 82% لـ86% — أعلى miss 83%، أقل hit 92%. " +
+                "مفيش زرار بيرفعه دلوقتي، والتعليم من جديد بيرجّعه زي ما هو.",
+            line.sentence
+        )
         assertNotNull(line.proposal)
         assertEquals(0.86, line.proposal!!.to, 1e-9)
         assertEquals(0.82, line.proposal!!.from, 1e-9)
