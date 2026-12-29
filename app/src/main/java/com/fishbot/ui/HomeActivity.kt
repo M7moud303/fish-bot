@@ -2146,12 +2146,21 @@ class HomeActivity : Activity(), PageHost {
      *
      * «٥ صفحات تابعين لبغض»: any page from any page, one press, and never through home. The page he
      * is already standing on is a no-op rather than a close-and-reopen, which would throw away the
-     * scroll he was reading and detach a page for nothing.
+     * scroll he was reading and detach a page for nothing. The log is the one word that is not a page
+     * (see the body).
      */
     private fun onBarPick(slot: PageBar.Slot) {
         if (isFinishing) return
         val bar = pageBar ?: return
         if (bar.slot() == slot) return
+        // «السجل» opens a panel, not a page: showAppLog is a GlassDialog over whatever is on screen.
+        // Closing the page first threw away the place he was reading - and the bar with it - for a
+        // panel he dismisses and comes back from, so the word that promises never to go through home
+        // left him on home. The other four words are pages, and each of them carries this bar.
+        if (slot == PageBar.Slot.LOG) {
+            showAppLog()
+            return
+        }
         closeAnyPageOverHome()
         when (slot) {
             PageBar.Slot.HOME -> Unit
