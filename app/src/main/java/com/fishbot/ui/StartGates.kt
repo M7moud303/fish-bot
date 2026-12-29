@@ -60,7 +60,7 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         val listed = com.fishbot.capture.BubbleControl.accessibilityOn(this)
         Say.refuse(
             this,
-            ahead + (if (listed) "الخدمة مفتوحة بس لسه ما وصلتش — اقفلها وافتحها من إعدادات Accessibility"
+            ahead + (if (listed) Gates.SERVICE_LISTED_LINE
             else getString(R.string.msg_a11y_off))
             // Nothing is appended here any more. Diagnosis.reading's first branch is this very service,
             // and its other four branches sit behind it, so inside this `if` the call could only ever

@@ -52,6 +52,19 @@ object Gates {
      */
     enum class WarnRoute { OPEN, RUN }
 
+    /**
+     * The one sentence for a service the phone lists as on and the app cannot reach.
+     *
+     * Two surfaces say this state within one press of each other: the start button's own line, and
+     * the refusal that press gets. They said it in two sets of words - «مش واصلة» on the button,
+     * «لسه ما وصلتش» in the refusal - and named the screen to open two ways, «من إعداداتها» and «من
+     * إعدادات Accessibility». One constant, so the button cannot promise a sentence the press does
+     * not say. It names no page in Latin on purpose: the press opens that page itself, and the name
+     * on his phone's list is his phone's language, not the app's.
+     */
+    const val SERVICE_LISTED_LINE =
+        "الخدمة مفتوحة بس مش واصلة — اقفلها وافتحها من إعداداتها"
+
     fun warnRoute(shut: Boolean, asked: Boolean): WarnRoute? = when {
         !shut -> null
         !asked -> WarnRoute.OPEN
@@ -122,7 +135,7 @@ object Gates {
         // Two states wear the same gate and need two sentences: off is a switch he can turn on, and
         // listed-but-not-connected is a service the system says is on that the app cannot reach.
         !state.serviceUp && state.serviceListed ->
-            StartButton("ابدأ", "الخدمة مفتوحة بس مش واصلة — اقفلها وافتحها من إعداداتها", Opens.SERVICE)
+            StartButton("ابدأ", SERVICE_LISTED_LINE, Opens.SERVICE)
         !state.serviceUp -> StartButton("ابدأ", "ناقص: الخدمة — الدوسة بتفتح مكانها", Opens.SERVICE)
         // The overlay costs the bubble, not the run, and the gate still refuses one press so the
         // consent prompt cannot land on top of the system's own page. The line says both things: what
