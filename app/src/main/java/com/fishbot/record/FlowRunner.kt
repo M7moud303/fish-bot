@@ -2366,6 +2366,11 @@ class FlowRunner(
         rehearsal = false
         if (directEvent != null) {
             // A direct run ends here, cleanly: nothing else is queued and nothing else may run.
+            //
+            // The press still being watched is settled first, exactly as the queued end does: a run that
+            // finishes inside the 2500ms window left its last press without any effect line at all, so
+            // the verification ended one press short precisely when the run succeeded.
+            settlePendingEffect()
             finished = true
             status = "خلص ${event.name}"
             onDirectFinished?.invoke()
