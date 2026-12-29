@@ -133,16 +133,26 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         }
         Gates.NotifyRoute.SETTINGS -> {
             val opened = openNotificationSettings()
-            val line = if (opened) {
+            // What opened, not only that something did. ACTION_APP_NOTIFICATION_SETTINGS is not
+            // answered by every ROM, and the fallback lands on the settings list: a sentence that
+            // called that «صفحة إشعارات التطبيق» sent him looking for a page he was not on.
+            val where = when (opened) {
+                NotifyScreen.APP -> "فتحت صفحة إشعارات التطبيق"
+                NotifyScreen.ROOT -> "فتحت الإعدادات — إشعارات ← " + runCatching {
+                    packageManager.getApplicationLabel(applicationInfo).toString()
+                }.getOrDefault(packageName)
+                NotifyScreen.NONE -> ""
+            }
+            val line = if (opened != NotifyScreen.NONE) {
                 // Two different switches, and the sentence names the one that is actually shut: the
                 // app's notifications, or the capture channel on its own.
                 if (captureChannelBlocked()) {
                     // The channel's name from the resource the service creates it with, so the word in
                     // this sentence is the word in his settings list and the two cannot drift.
                     "قناة " + getString(R.string.notice_channel) +
-                        " مقفولة لوحدها — فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
+                        " مقفولة لوحدها — " + where + "، فعّلها وارجع دوس بدء"
                 } else {
-                    "فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
+                    where + "، فعّلها وارجع دوس بدء"
                 }
             } else {
                 // No page opened, so the sentence is the page: the name it is under is the one the
@@ -254,19 +264,24 @@ internal fun Activity.notificationsOn(): Boolean = try {
  * The app's own notification page: once the system's dialog is spent, the switch lives here and
  * nowhere else.
  *
- * Returns whether a screen opened, so the sentence that follows can name what he is looking at
- * instead of claiming a page that never came up. The fallback is the system settings list, which is
- * one step further from the switch but still a page he can use.
+ * Returns which screen opened - the app's own notification page, the settings list it fell back to,
+ * or nothing - so the sentence that follows names the page he is actually looking at instead of
+ * claiming one that never came up.
  */
-internal fun Activity.openNotificationSettings(): Boolean {
+internal enum class NotifyScreen { APP, ROOT, NONE }
+
+internal fun Activity.openNotificationSettings(): NotifyScreen {
     val direct = runCatching {
         startActivity(
             Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
         )
     }.isSuccess
-    if (direct) return true
-    return runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }.isSuccess
+    if (direct) return NotifyScreen.APP
+    // The fallback is the system settings list, which is one step further from the switch but still a
+    // page he can use - and a different page, which is why the caller is told which one opened.
+    return if (runCatching { startActivity(Intent(android.provider.Settings.ACTION_SETTINGS)) }.isSuccess)
+        NotifyScreen.ROOT else NotifyScreen.NONE
 }
 
 /**

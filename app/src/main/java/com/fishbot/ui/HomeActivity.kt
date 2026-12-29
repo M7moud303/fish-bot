@@ -820,10 +820,17 @@ class HomeActivity : Activity(), PageHost {
                     if (notif && !runNotificationOn()) {
                         Say.show(
                             this,
-                            if (openNotificationSettings()) {
-                                "فتحت صفحة إشعارات التطبيق — فعّلها وارجع"
-                            } else {
-                                "مقدرتش أفتح صفحة الإشعارات — إعدادات النظام ← الإشعارات"
+                            // What actually opened: the app's own page, or the settings list it fell
+                            // back to. Naming the first when the second came up is a sentence that
+                            // points at a page he is not looking at.
+                            when (openNotificationSettings()) {
+                                NotifyScreen.APP -> "فتحت صفحة إشعارات التطبيق — فعّلها وارجع"
+                                NotifyScreen.ROOT ->
+                                    "فتحت الإعدادات — إشعارات ← " + runCatching {
+                                        packageManager.getApplicationLabel(applicationInfo).toString()
+                                    }.getOrDefault(packageName)
+                                NotifyScreen.NONE ->
+                                    "مقدرتش أفتح صفحة الإشعارات — إعدادات النظام ← الإشعارات"
                             }
                         )
                     } else {
