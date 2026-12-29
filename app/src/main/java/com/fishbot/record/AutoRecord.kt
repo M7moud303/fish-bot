@@ -382,7 +382,9 @@ object AutoRecord {
     private fun startNow(context: Context, withImages: Boolean) {
         if (EventRecorder.active) {
             // A second press while a session is running used to return in silence, which reads as a
-            // button that does nothing.
+            // button that does nothing. The aim goes with it: this press did not start a session, so
+            // the row it named is not a request in flight.
+            recordTarget = null
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
         }
@@ -390,6 +392,11 @@ object AutoRecord {
         val service = FishAccessibilityService.instance
         if (service == null || !service.startTapCapture(requireFrames = withImages)) {
             SafetyLog.write(context, "recording not started: the service cannot see the screen")
+            // A session that never started is not a request in flight. Left armed, the target made
+            // autoStartRefusal answer "he asked for it" the next time he opened the game, so the app
+            // started a recording aimed at a row he had given up on an hour earlier and saved what he
+            // played into its path. The consent chain keeps its aim - that request really is going.
+            recordTarget = null
             TeachDiag.report(context, TeachDiag.Cause.SERVICE_OFF)
             return
         }
