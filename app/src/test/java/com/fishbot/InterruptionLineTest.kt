@@ -110,9 +110,11 @@ class InterruptionLineTest {
         assertTrue("the run is waiting, not failing", run.isSuspended)
         assertEquals("nothing was charged to the event", "", TapGate.stopReason)
 
-        val paused = ledgerLines().filter { it.startsWith("run=pause") }
+        val paused = ledgerLines().filter { it.contains("run=pause ") }
         assertEquals("one line for the wait, not one per frame", 1, paused.size)
         assertTrue("and it names the app that took the screen", paused[0].contains("app=$OTHER"))
+        assertTrue("the report can date it: t= opens the line", paused[0].startsWith("t="))
+        assertTrue("and place it on an account", paused[0].contains("acct="))
         assertTrue("and the step that was waiting", paused[0].contains("step=step-0"))
 
         // The game comes back.
@@ -120,7 +122,7 @@ class InterruptionLineTest {
         run.onFrame(screen, now + 1_500L, { _, _ -> true }, {})
         assertFalse("playing again", run.isSuspended)
 
-        val resumed = ledgerLines().filter { it.startsWith("run=resume") }
+        val resumed = ledgerLines().filter { it.contains("run=resume ") }
         assertEquals("one line for coming back", 1, resumed.size)
         assertTrue("with how long it was away", resumed[0].contains("after="))
         assertTrue(
@@ -142,7 +144,7 @@ class InterruptionLineTest {
         assertTrue("the run waits", run.isSuspended)
         assertTrue(
             "and nothing is written about an interruption",
-            ledgerLines().none { it.startsWith("run=pause") }
+            ledgerLines().none { it.contains("run=pause ") }
         )
     }
 }

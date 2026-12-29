@@ -298,20 +298,20 @@ object RunLedger {
      * minutes and a run whose steps were slow read the same, and the step gets the blame for a phone
      * call. A blank foreground reading writes nothing: "the app cannot tell" is not "he left".
      */
-    fun pauseLine(at: Long, app: String, step: String): String =
-        "run=pause at=$at app=${clean(app)} step=${clean(step)}"
+    fun pauseLine(at: Long, app: String, step: String, acct: String = ""): String =
+        "t=$at run=pause at=$at acct=${clean(acct)} app=${clean(app)} step=${clean(step)}"
 
     /** The game is back: how long it was away, and which step starts its clock again. */
-    fun resumeLine(at: Long, afterMs: Long, step: String): String =
-        "run=resume at=$at after=$afterMs step=${clean(step)}"
+    fun resumeLine(at: Long, afterMs: Long, step: String, acct: String = ""): String =
+        "t=$at run=resume at=$at acct=${clean(acct)} after=$afterMs step=${clean(step)}"
 
     /** Queues the start of a wait. Same queue and same file as every other line. */
     fun paused(context: Context, at: Long, app: String, step: String): Boolean =
-        append(context, pauseLine(at, app, step))
+        append(context, pauseLine(at, app, step, accountOf(context)))
 
     /** Queues the end of a wait. */
     fun resumed(context: Context, at: Long, afterMs: Long, step: String): Boolean =
-        append(context, resumeLine(at, afterMs, step))
+        append(context, resumeLine(at, afterMs, step, accountOf(context)))
 
     /**
      * The run deleted some of his pictures to make room.
@@ -319,12 +319,12 @@ object RunLedger {
      * A day whose frames are gone otherwise reads as a clean day: the capture writes the count to log.txt, which is
      * itself trimmed, and nothing else says it happened. This line is the one place a report can find it.
      */
-    fun spaceLine(at: Long, freed: Long, bytes: Long): String =
-        "run=space at=$at freed=$freed mb=${bytes / (1024 * 1024)}"
+    fun spaceLine(at: Long, freed: Long, bytes: Long, acct: String = ""): String =
+        "t=$at run=space at=$at acct=${clean(acct)} freed=$freed mb=${bytes / (1024 * 1024)}"
 
     /** Queues the deletion line. */
     fun space(context: Context, at: Long, freed: Long, bytes: Long): Boolean =
-        append(context, spaceLine(at, freed, bytes))
+        append(context, spaceLine(at, freed, bytes, accountOf(context)))
 
     /**
      * A press that landed somewhere other than the control it was aimed at.
@@ -598,12 +598,12 @@ object RunLedger {
      * frameAge is how old the picture was when it left. A bare "age" beside a timestamp read as the same
      * number twice.
      */
-    fun pressAgeLine(at: Long, step: String, frameAgeMs: Long): String =
-        "press=age at=$at step=${clean(step)} frameAge=$frameAgeMs"
+    fun pressAgeLine(at: Long, step: String, frameAgeMs: Long, acct: String = ""): String =
+        "t=$at press=age at=$at acct=${clean(acct)} step=${clean(step)} frameAge=$frameAgeMs"
 
     /** Queues the frame age of one press. */
     fun pressAge(context: Context, at: Long, step: String, frameAgeMs: Long): Boolean =
-        append(context, pressAgeLine(at, step, frameAgeMs))
+        append(context, pressAgeLine(at, step, frameAgeMs, accountOf(context)))
 
     /** Queues that line. Same queue and same file as every other. */
     fun pressElsewhere(
@@ -868,6 +868,18 @@ object RunLedger {
      * of the line look like a different field - an account he called «حساب =١» would swallow the fields
      * after it. A dash in the name is worth less than a line that still reads.
      */
+    /**
+     * The active account's label for a line that has no other way to know it.
+     *
+     * Four writers used to leave the two leading fields off - `t=` and `acct=` - and the report reads
+     * both: a line without `t=` is counted as older than today, and one without `acct=` lands in a
+     * nameless bucket in the per-account section. The press-age lines alone outnumber the real ones,
+     * since one is written per press. A label that cannot be read is written empty rather than thrown:
+     * a line is worth more than a crash in the ledger's own writer.
+     */
+    private fun accountOf(context: Context): String =
+        runCatching { com.fishbot.store.AccountStore.activeLabel(context) }.getOrDefault("")
+
     private fun clean(value: String): String =
         value.replace('\n', ' ').replace('\r', ' ').replace('=', '-').trim()
 }
