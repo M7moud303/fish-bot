@@ -283,11 +283,7 @@ object LedgerShare {
         if (crash.isFile) tail.append(crash.readText().take(20000)) else tail.appendLine("none")
 
         var body = head.toString() + events + tail
-        if (body.length > CAP) {
-            // Keep the header and the most recent part: the end of a day is what is being read.
-            val header = body.take(HEADER_KEEP)
-            body = header + "\n… " + (body.length - CAP) + " characters trimmed …\n" + body.takeLast(CAP - HEADER_KEEP)
-        }
+        body = trimmed(body)
         val out = File(dir, "share-" + day + ".txt")
         return try {
             out.writeText(body)
@@ -296,6 +292,43 @@ object LedgerShare {
         } catch (e: Throwable) {
             null
         }
+    }
+
+    /**
+     * The report cut to its ceiling, on line boundaries.
+     *
+     * Both cuts used to land on a character count. On a heavy day the header was cut mid-line - possibly
+     * through the capture/cost/age line itself, so the summary he reads was incomplete - and the first
+     * line after the marker was the tail of an attempt line, starting at something like `temp=31.5` with
+     * no `t=`. A reader that takes lines as records read a mangled record or dropped it, while the
+     * header's own counts had been computed from whole lines.
+     *
+     * The header now ends on a line boundary and the tail starts at the beginning of a line. Pure, so
+     * both edges are checked off a phone.
+     */
+    internal fun trimmed(body: String, cap: Int = CAP, headerKeep: Int = HEADER_KEEP): String {
+        if (body.length <= cap) return body
+        val headerEnd = lineStartAtOrBefore(body, headerKeep)
+        val marker = "\n… " + (body.length - cap) + " characters trimmed …\n"
+        // The marker costs room too: subtracting only the header from the ceiling let the file run over
+        // it by the marker's own length, which is what the old trim did as well.
+        val keep = (cap - headerEnd - marker.length).coerceAtLeast(1)
+        val tailFrom = lineStartAfter(body, body.length - keep).coerceIn(headerEnd, body.length)
+        return body.substring(0, headerEnd) + marker + body.substring(tailFrom)
+    }
+
+    /** Just after the last line end at or before [at]; 0 when the text has none that early. */
+    private fun lineStartAtOrBefore(text: String, at: Int): Int {
+        if (at <= 0 || text.isEmpty()) return 0
+        val nl = text.lastIndexOf('\n', (at - 1).coerceAtMost(text.length - 1))
+        return if (nl < 0) 0 else nl + 1
+    }
+
+    /** Just after the first line end at or after [at]; [at] itself when the text has none after it. */
+    private fun lineStartAfter(text: String, at: Int): Int {
+        val from = at.coerceIn(0, text.length)
+        val nl = text.indexOf('\n', from)
+        return if (nl < 0) from else nl + 1
     }
 
     /**
