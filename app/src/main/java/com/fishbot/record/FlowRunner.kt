@@ -21,6 +21,17 @@ import java.util.ArrayDeque
  * Path to the name he would recognise: an entry picture is the event's own name, a step picture is the event's
  * name and the step's id. First name wins, so an entry that is also a step's picture keeps the event's name.
  */
+/**
+ * Where a run picks an event up: the step the day says it stopped on, but only when that step is on the screen.
+ *
+ * A pointer is a memory of an interrupted run, and an interrupted run leaves the game on a stage. Two states
+ * look identical in the day's file and are not: the game still on that stage, where resuming is exactly right,
+ * and the game back at the hub, where the step is nowhere and resuming spends the budget looking for it and
+ * fails a row whose path was fine. The picture is what tells them apart.
+ */
+internal fun resumeIndex(pointer: Int?, pictureHere: Boolean): Int =
+    if (pointer != null && pointer > 0 && pictureHere) pointer else 0
+
 internal fun knownLabels(
     events: List<FlowEvent>,
     current: FlowEvent?,
@@ -1894,6 +1905,13 @@ class FlowRunner(
             return
         }
         log("لاقيت ${scan.queue.size} حدث: ${scan.queue.joinToString(", ") { it.name }}")
+        // The queue only offers events whose entry picture is on this frame, which means the game is at the
+        // hub and none of them has started. A pointer left over from an interrupted run names a step of a
+        // stage that is not on this screen: resuming there looks for that step on the hub, spends the whole
+        // budget, and writes a failure on a row whose path was fine - and two of those stop the run.
+        for (member in scan.queue) {
+            if (state.inProgressStep(member.id) != null) state.markInProgress(member.id, 0)
+        }
         pending.clear()
         pending.addAll(scan.queue)
         nextEvent()
@@ -2660,9 +2678,20 @@ class FlowRunner(
             current = directEvent
             phase = Phase.PLAY
             coverWanted = true
-            // The same resume rule as a queued event: the day says where this event stopped, and a fresh one
-            // reads null and starts at zero.
-            val resumeAt = state.inProgressStep(directEvent.id) ?: 0
+            // The one case where the game can really be sitting on the stage: he opened it himself, so the
+            // pointer is worth keeping - but it is earned on this frame, not read blind. Read blind, a pointer
+            // left over after he went back to the hub made the run look for a step of a screen that is not
+            // there, spend its budget, and fail a row that was fine.
+            val pointer = state.inProgressStep(directEvent.id)
+            val stepPictureHere = pointer?.let { at ->
+                directEvent.steps.getOrNull(at)?.image?.takeIf { it.isNotBlank() }?.let { path ->
+                    runCatching {
+                        val reference = template(path) ?: return@runCatching false
+                        find(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.CENSUS) != null
+                    }.getOrDefault(false)
+                }
+            } ?: false
+            val resumeAt = resumeIndex(pointer, stepPictureHere)
             stepIndex = resumeAt.coerceIn(0, directEvent.steps.lastIndex.coerceAtLeast(0))
             state.markInProgress(directEvent.id, stepIndex)
             stepStartedAt = 0L
