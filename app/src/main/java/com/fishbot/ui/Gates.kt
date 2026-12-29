@@ -81,6 +81,17 @@ object Gates {
      */
     fun warnCounts(shut: Boolean, asked: Boolean): Boolean = warnRoute(shut, asked) == WarnRoute.OPEN
 
+    /**
+     * The name the count uses for the service gate, in the state the refusal will name.
+     *
+     * The two states are one shut gate for the app: switched off, and listed as on with no connection
+     * to it. The count said «الخدمة» for both, so the listed state read «مقفول 3: الخدمة، ...» and then,
+     * in the same message, «الخدمة مفتوحة بس مش واصلة» - one sentence arguing with itself about the
+     * thing he has to go and look at.
+     */
+    fun serviceName(connected: Boolean, listed: Boolean): String =
+        if (!connected && listed) "الخدمة مش واصلة" else "الخدمة"
+
     fun notifyRoute(sdk: Int, granted: Boolean, enabled: Boolean, asked: Boolean): NotifyRoute? = when {
         enabled -> null
         sdk >= 33 && !granted && !asked -> NotifyRoute.ASK

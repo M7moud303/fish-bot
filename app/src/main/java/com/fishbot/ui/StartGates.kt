@@ -38,9 +38,13 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     // Counted once, in the order they run, so a refusal can say how many are still ahead instead
     // of him finding out one press and one trip out of the app at a time. Empty unless two or
     // more are shut, which leaves the ordinary single-gate press exactly as it was.
+    // The service gate's two states, read once: the count's name for it and the refusal below have to
+    // say the same thing, and a second read of the system's list is a second chance to disagree.
+    val serviceUp = FishAccessibilityService.instance != null
+    val serviceListed = !serviceUp && com.fishbot.capture.BubbleControl.accessibilityOn(this)
     val ahead = Gates.summary(
         listOf(
-            Gates.Gate("الخدمة", FishAccessibilityService.instance == null),
+            Gates.Gate(Gates.serviceName(serviceUp, serviceListed), !serviceUp),
             // The two warnings count only while they still refuse. Their one press has already been
             // spent in most of the states this line is read in - it is printed by the gate below them -
             // and a count that kept them said «مقفول 3 ... واحدة واحدة» about gates the next press
@@ -56,7 +60,7 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
             )
         )
     )
-    if (FishAccessibilityService.instance == null) {
+    if (!serviceUp) {
         // Two states wear the same refusal. «مقفولة» is the service switched off, and the row in
         // متقدم says so. The other is the service listed as on in the system settings while the
         // app has no connection to it - the process was killed and has not come back, which is
@@ -67,7 +71,7 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         // The line said where to go and left him to get there: the overlay gate already opens
         // its own system screen on the same press, so this one does too. One press, the screen
         // that fixes it, and a sentence that matches the state he is actually in.
-        val listed = com.fishbot.capture.BubbleControl.accessibilityOn(this)
+        val listed = serviceListed
         Say.refuse(
             this,
             ahead + (if (listed) Gates.SERVICE_LISTED_LINE

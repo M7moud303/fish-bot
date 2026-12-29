@@ -104,4 +104,16 @@ class GatesTest {
         assertFalse("open", Gates.warnCounts(shut = false, asked = false))
         assertFalse("open, and its press was spent before", Gates.warnCounts(shut = false, asked = true))
     }
+
+    /**
+     * The count names the service's own state, so it cannot call it shut in one breath and open in the
+     * next: «مقفول 3: الخدمة ...» followed by «الخدمة مفتوحة بس مش واصلة» is one message arguing with
+     * itself.
+     */
+    @Test
+    fun theCountNamesTheServicesOwnState() {
+        assertEquals("الخدمة", Gates.serviceName(connected = false, listed = false))
+        assertEquals("الخدمة مش واصلة", Gates.serviceName(connected = false, listed = true))
+        assertEquals("الخدمة", Gates.serviceName(connected = true, listed = false))
+    }
 }
