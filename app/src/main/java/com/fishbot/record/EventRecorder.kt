@@ -234,6 +234,9 @@ object EventRecorder {
      * His presses are the steps of a teach. The bot's are not, and nothing before this could tell
      * them apart: both end up in [onTap], and a session can be recording while a run is live.
      */
+    const val PANEL_PRESS_LINE =
+        "دوسة على البانل — مش هتتسجل كخطوة"
+
     const val RUN_PRESS_LINE =
         "فيه رن شغال — الدوسة دي مش هتتسجل كخطوة، اقفله الأول لو عايز تعلّم"
 
@@ -445,6 +448,16 @@ object EventRecorder {
                 RecordDiag.lastRefusal = RUN_PRESS_LINE
                 LiveStatus.onRefusal(RUN_PRESS_LINE)
             }
+            return
+        }
+        // A press on our own panel or bubble is not a step he taught, and the guard sits here rather
+        // than on one route in: the click path and the screen-diff path both end on this line, and the
+        // diff path - which accepts a compact change, exactly what opening the panel looks like - was
+        // cutting a step whose picture is our own panel. That step can never match, and on playback it
+        // benches a row he taught correctly. Here, a third caller added later cannot skip it either.
+        if (TapGate.overlayRefusal(x, y) != null) {
+            RecordDiag.lastRefusal = PANEL_PRESS_LINE
+            LiveStatus.onRefusal(PANEL_PRESS_LINE)
             return
         }
         val now = System.currentTimeMillis()
