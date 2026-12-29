@@ -390,7 +390,14 @@ class FishAccessibilityService : AccessibilityService() {
         val now = SystemClock.uptimeMillis()
         if (now - lastScreenReadAt < SCREEN_READ_MS) return
         lastScreenReadAt = now
-        val texts = screenTexts()
+        // A walk that can only come back empty is 300 nodes of binder traffic every 400ms, on the
+        // thread the events arrive on, for the whole of every run and every teach. TreeSnapshot has
+        // already walked this game's tree and recorded what it offered: a tree with no text and
+        // nothing clickable is a game that draws its whole screen into one surface, and on that game
+        // the account is read from the frame anyway - the crop path below is what answers there. The
+        // verdict is learned again by the snapshot walk, so a game that starts offering nodes puts
+        // this walk back by itself.
+        val texts = if (changed != null && TreeSnapshot.offersNothing(changed)) emptyList() else screenTexts()
         if (texts.isNotEmpty()) {
             // The tree said something, so the screen is its text and no frame is read for it.
             val signature = accountScreenSignature(texts, null) ?: return

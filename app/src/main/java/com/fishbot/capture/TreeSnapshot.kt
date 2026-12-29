@@ -172,6 +172,20 @@ object TreeSnapshot {
     /** What the tree of [pkg] offered the last time it was walked, or null when it never was. */
     fun verdictFor(pkg: String): Verdict? = verdicts[pkg]
 
+    /**
+     * True when this package's tree was walked and offered nothing at all: no text, nothing clickable.
+     *
+     * The one answer that makes another walk pointless. A game that draws its whole screen into a GL
+     * surface hands Android an empty tree, and the account read - which is about text - would walk up to
+     * 300 nodes every 400ms to be told that again, on the thread the accessibility events arrive on.
+     *
+     * Nothing is lost by trusting it: a walk with no text and nothing clickable has nothing a second
+     * walk could find, and the verdict is learned again by every snapshot walk the service takes, so a
+     * game that starts offering nodes stops being empty here by itself.
+     */
+    fun offersNothing(pkg: String): Boolean =
+        verdicts[pkg]?.let { it.text == 0 && it.clickable == 0 } ?: false
+
     fun clear() {
         packageName = ""
         takenAt = 0L
