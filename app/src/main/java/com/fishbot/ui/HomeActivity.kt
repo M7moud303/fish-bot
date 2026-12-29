@@ -3301,7 +3301,7 @@ class HomeActivity : Activity(), PageHost {
 
     private fun copyAppLog() {
         val text = com.fishbot.record.AppLog.report(this, 400)
-        if (com.fishbot.record.AppLog.total(this) == 0) {
+        if (com.fishbot.record.AppLog.pendingLines(this) == 0) {
             Say.refuse(this, com.fishbot.record.AppLog.emptyReason(this))
             return
         }
@@ -3314,7 +3314,7 @@ class HomeActivity : Activity(), PageHost {
         // The head travels with the body: what comes back to me has to say which build and which day
         // it is, and how much of the file it is.
         val text = com.fishbot.record.AppLog.report(this, 400)
-        if (com.fishbot.record.AppLog.total(this) == 0) {
+        if (com.fishbot.record.AppLog.pendingLines(this) == 0) {
             Say.refuse(this, com.fishbot.record.AppLog.emptyReason(this))
             return
         }

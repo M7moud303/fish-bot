@@ -206,7 +206,11 @@ object AppLog {
      * - marked exported by a count taken after it, and never handed over again.
      */
     private fun reportOf(context: Context, body: String): String {
-        val all = pendingLines(context)
+        // The file's own total, not the pending count: after a save the head read «lines: 0 من 0», and the
+        // blank-body branch then printed «مفيش سطور لسه» over a two-thousand-line log - the exact sentence
+        // this class exists to prevent, and the one he would have pasted into the chat.
+        val all = total(context)
+        val pending = pendingLines(context)
         val shown = if (body.isBlank()) 0 else body.lines().size
         val head = StringBuilder()
         val build = runCatching { com.fishbot.record.RunLedger.buildTag(context) }.getOrDefault("")
@@ -224,7 +228,13 @@ object AppLog {
             // The sentence has to name the reason. «مفيش سطور لسه» was printed for a file that was
             // never written because every lens is off, which is the one state that reads as health.
             val anyOn = Lens.values().any { enabled(context, it) }
-            head.append(if (!anyOn) "التلات عدسات مقفولة — مفيش سطر بيتكتب" else "مفيش سطور لسه")
+            head.append(
+                when {
+                    !anyOn -> "التلات عدسات مقفولة — مفيش سطر بيتكتب"
+                    all > 0 && pending == 0 -> "مفيش سطور جديدة من آخر مرة حفظت — السجل فيه $all سطر"
+                    else -> "مفيش سطور لسه"
+                }
+            )
             return head.toString()
         }
         head.append("\n").append(body)
@@ -232,9 +242,15 @@ object AppLog {
     }
 
     /** The sentence for a body that has nothing in it, and only that: the reason, in his words. */
-    fun emptyReason(context: Context): String =
-        if (Lens.values().any { enabled(context, it) }) "مفيش سطور لسه"
-        else "التلات عدسات مقفولة — مفيش سطر بيتكتب"
+    fun emptyReason(context: Context): String {
+        val all = total(context)
+        val pending = pendingLines(context)
+        return when {
+            !Lens.values().any { enabled(context, it) } -> "التلات عدسات مقفولة — مفيش سطر بيتكتب"
+            all > 0 && pending == 0 -> "مفيش سطور جديدة من آخر مرة حفظت — السجل فيه $all سطر"
+            else -> "مفيش سطور لسه"
+        }
+    }
 
     /**
      * The whole session as one file he can send, and the log rolls over after it.
