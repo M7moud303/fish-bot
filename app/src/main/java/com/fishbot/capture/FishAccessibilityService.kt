@@ -200,6 +200,10 @@ class FishAccessibilityService : AccessibilityService() {
      * for, and it lands when that walk finishes.
      */
     private fun walkTree(pkg: String) {
+        // The page rule, inside the walk itself and not only at the door that asks it: a walk is the
+        // game's tree and nothing else, and this is the one line every caller passes. [AccessReads]
+        // says it - "on the game's page, and nowhere else" - and one door below was opened without it.
+        if (!AccessReads.mayWalkTree(pageOf(pkg))) return
         if (!treeWalk.compareAndSet(false, true)) return
         try {
             TreeSnapshot.capture(this, pkg)
@@ -226,6 +230,15 @@ class FishAccessibilityService : AccessibilityService() {
     fun walkTreeNow() {
         val pkg = lastForegroundPackage ?: ForegroundApp.current
         if (pkg.isEmpty() || pkg == this.packageName) return
+        // The page rule, before the throttle is stamped: a run starting does not make whatever app is in
+        // front the game. This door skipped it, and the package it walks is the last one that came to the
+        // front - his messages, a browser, the phone's own dialogs, anything he looked at before pressing
+        // play. The walk it made was stored as the game's tree, and that one snapshot is what the popup
+        // gate, the label at a press and the names offered while teaching all read: another app's words
+        // arrived as the game's screen. A refused walk does not stamp [lastTreeAt] either, so the next
+        // content change still walks at its own cadence instead of waiting out a window this call spent
+        // on nothing.
+        if (!AccessReads.mayWalkTree(pageOf(pkg))) return
         lastTreeAt = android.os.SystemClock.elapsedRealtime()
         main.post { walkTree(pkg) }
     }
