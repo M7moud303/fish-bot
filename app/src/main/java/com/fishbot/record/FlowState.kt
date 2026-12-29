@@ -31,6 +31,7 @@ class FlowState(context: Context) {
 
     fun mark(eventId: String, value: String) {
         prefs.edit().putString("${today()}/$eventId", value).apply()
+        pruneOtherDays()
     }
 
     fun isDoneToday(eventId: String): Boolean = status(eventId) == DONE
@@ -87,6 +88,24 @@ class FlowState(context: Context) {
 
     fun notePlayed(eventId: String, at: Long) {
         prefs.edit().putLong("${today()}/at/$eventId", at).apply()
+        pruneOtherDays()
+    }
+
+    /**
+     * Drops every key from a day that is not today.
+     *
+     * A key per event per day, written on every mark and never removed, and the file is rewritten
+     * whole on each write: it grew for the life of the install, and only this day's keys are ever
+     * read. PlayBudget carries the same rule with its own prune; [resetToday] does the opposite job
+     * and had no caller.
+     */
+    private fun pruneOtherDays() {
+        val keep = "${today()}/"
+        val stale = prefs.all.keys.filter { !it.startsWith(keep) }
+        if (stale.isEmpty()) return
+        val edit = prefs.edit()
+        for (key in stale) edit.remove(key)
+        edit.apply()
     }
 
     fun resetToday() {
