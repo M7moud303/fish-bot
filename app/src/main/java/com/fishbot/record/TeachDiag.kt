@@ -29,6 +29,9 @@ object TeachDiag {
         GAME_NOT_IN_FRONT,
         STOPPED_EARLY,
         ALREADY_RECORDING,
+
+        /** A run is live: the projection is already reading the screen, so a teach would be a second one. */
+        RUN_LIVE,
         SAVE_FAILED,
 
         /** Something on the teach path threw. The record of it is in the app's own log. */
@@ -60,6 +63,7 @@ object TeachDiag {
         Cause.GAME_NOT_IN_FRONT -> com.fishbot.R.string.cause_game_not_front
         Cause.STOPPED_EARLY -> com.fishbot.R.string.cause_stopped_early
         Cause.ALREADY_RECORDING -> com.fishbot.R.string.cause_already_recording
+        Cause.RUN_LIVE -> com.fishbot.R.string.cause_run_live
         Cause.FAILED -> com.fishbot.R.string.cause_failed
         Cause.SAVE_FAILED -> com.fishbot.R.string.cause_save_failed
         }

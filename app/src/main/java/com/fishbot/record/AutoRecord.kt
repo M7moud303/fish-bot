@@ -358,6 +358,11 @@ object AutoRecord {
     }
 
     private fun startRowRecordChecked(context: Context, rowId: String, rowName: String, side: String) {
+        // The same refusal as a plain teach: a run is live and the frames are already being read.
+        if (TapGate.runActive) {
+            TeachDiag.report(context, TeachDiag.Cause.RUN_LIVE)
+            return
+        }
         if (EventRecorder.active) {
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
@@ -420,6 +425,13 @@ object AutoRecord {
     }
 
     private fun startChecked(context: Context) {
+        // A run is live: the projection is already reading the screen, and a teach started on top of it
+        // is a second capture path on the same frames - the same reason the automatic session refuses
+        // this, which was refused there and nowhere here.
+        if (TapGate.runActive) {
+            TeachDiag.report(context, TeachDiag.Cause.RUN_LIVE)
+            return
+        }
         if (EventRecorder.active) {
             // A session is already recording. Returning here in silence made a teach press on a page
             // look like a dead button: nothing recorded, nothing said.
