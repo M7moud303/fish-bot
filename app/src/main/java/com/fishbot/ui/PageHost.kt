@@ -61,6 +61,12 @@ interface PageHost {
             if (level == BrowsePage.LEVEL_EVENT) intent.putExtra(BrowseActivity.EXTRA_EVENT, id)
             else intent.putExtra(BrowseActivity.EXTRA_MODE, id)
         }
+        // The window is its own Activity, so it has nothing behind it to photograph. This is the one
+        // place all three callers pass through, and the door's own photograph of home is what lets the
+        // page stand on the screen he left instead of on a flat field. It is CardBlur's quarter-scale
+        // blurred view capture, not the media-projection frame - a frosted background, never anything
+        // sharper, so it cannot pick up the half-width capture's scale.
+        PageHandoff.capture(activity)
         activity.startActivity(intent)
     }
 }
