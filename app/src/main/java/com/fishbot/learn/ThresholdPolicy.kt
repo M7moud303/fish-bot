@@ -100,11 +100,13 @@ object ThresholdPolicy {
     fun judge(health: Health, current: Double): Verdict {
         if (health.total == 0) return Verdict(null, false, "مفيش قياسات لسه", Reason.NO_MEASUREMENTS)
         if (health.neverFound) {
-            // Refusals are subtracted, not assumed away. They are counted on their own today, so this
-            // reads the same as it did; it is here so that folding them into unscored later cannot make
-            // a screen with two identical buttons earn a new picture, which is the one fix that cannot
-            // help it. A refusal found the control twice and declined to choose between them.
-            val looked = health.misses + health.unscored - health.refusals
+            // A refusal is in neither term: REFUSALS is disjoint from MISSES, and the unscored count
+            // skips refused attempts on purpose. Subtracting it took away looks that were never added -
+            // two misses beside one refusal counted as one, and one miss beside three counted as minus
+            // two - so a step that really was looked for twice was told «لسه ما اتنفذتش» while the same
+            // two misses without a refusal beside them earned the re-teach. If unscored ever starts
+            // absorbing refusals, the subtraction belongs in that count, not here.
+            val looked = health.misses + health.unscored
             return if (looked >= MIN_MISSES) {
                 Verdict(
                     null,

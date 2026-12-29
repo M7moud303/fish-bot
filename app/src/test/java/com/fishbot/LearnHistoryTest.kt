@@ -166,6 +166,28 @@ class LearnHistoryTest {
     }
 
     @Test
+    fun twoMissesBesideARefusalStillEarnTheRetEach() {
+        // The refusal is a look the reader counts on its own, and subtracting it from the misses took
+        // away looks that were never added: two scored timeouts beside one ambiguous line counted as
+        // one, so a step looked for twice on the row he was on was told «لسه ما اتنفذتش على شاشة فيها
+        // الخطوة» and the review proposed nothing. A control that appears twice on one screen is
+        // exactly what this game produces, so the refusal is not rare.
+        val scoredTimeout = RunLedger.line(
+            5L, "rowpath:event-1", "s1", 2,
+            Match(1, 2, 3, 4, 0.71, 0.2, templateScale = 1f), 0.86, 12000, "timeout"
+        )
+        val health = AttemptHistory.healthOf(
+            AttemptHistory.parseAll(listOf(scoredTimeout, scoredTimeout, ambiguous()).joinToString("\n"))
+        )["s1"]!!
+        assertEquals(2, health.misses)
+        assertEquals(1, health.refusals)
+        val verdict = ThresholdPolicy.judge(health, 0.86)
+        assertTrue(verdict.needsRecut)
+        assertEquals(ThresholdPolicy.Reason.NEVER_FOUND, verdict.reason)
+        assertTrue(verdict.because!!.contains("2 محاولة"))
+    }
+
+    @Test
     fun oneMissAndThreeRefusalsStillIsNotEnoughToBlameThePicture() {
         // One real miss is not a history; the refusals beside it are looks, not evidence about the
         // picture, so the sum that earns "get a new picture" must not reach two on their back.
