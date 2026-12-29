@@ -200,10 +200,23 @@ class BubbleService : Service() {
         }
     }
 
-    /** Closing the app takes the bubble down with it, so nothing keeps running afterwards. */
+    /**
+     * The task going away is not the session going away.
+     *
+     * The capture is a service of its own and a run keeps playing in the game after the app's card is swiped
+     * away, so taking the bubble down here took the control off the screen while the run it controls went on -
+     * and nothing put it back for the rest of the session: the bubble's own visibility tick had stopped with
+     * the service, and the notification was the only control left. It goes when there is no session left to
+     * control; while there is one, the next window report or tick shows it again.
+     */
     override fun onTaskRemoved(rootIntent: Intent?) {
-        removeBubble()
-        stopSelf()
+        if (!CaptureService.running) {
+            removeBubble()
+            stopSelf()
+        } else {
+            // Our window went with the task, so this app is not the one in front any more.
+            appForeground = false
+        }
         super.onTaskRemoved(rootIntent)
     }
 
