@@ -372,7 +372,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
         val events = eventsOf(accountId)
         val info = TextView(context)
-        info.text = Counts.events(events.size)
+        // A tile that has not read its folder yet says nothing rather than «0 حدث».
+        info.text = if (events == null) "…" else Counts.events(events.size)
         info.setTextColor(context.getColor(dev.glasskit.R.color.secondary))
         IosTypography.apply(info, Style.CAPTION)
         info.gravity = Gravity.CENTER
@@ -688,6 +689,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(modeEntryRow(accountId, taught))
 
         val events = eventsOf(accountId)
+        // Nothing read yet is not nothing there: the header carries no count and the line says the
+        // read is happening, instead of telling him his events are gone.
+        if (events == null) {
+            root.addView(sectionHeader("الأحداث"))
+            root.addView(sub("بحمّل الأحداث…"))
+            return
+        }
         root.addView(sectionHeader("الأحداث (${events.size})"))
         if (events.isEmpty()) {
             root.addView(sub("مفيش أحداث متعلّمة في الحساب ده لسه — سجّل حدث من الصفحة الرئيسية"))
@@ -2012,7 +2020,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     private fun renderEvent(accountId: String, eventId: String) {
-        val event = eventsOf(accountId).firstOrNull { it.optString("id") == eventId }
+        val event = eventsOf(accountId)?.firstOrNull { it.optString("id") == eventId }
         if (event == null) {
             root.addView(title("الحدث مش موجود"))
             return
@@ -2154,7 +2162,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * folder's timestamp or its count. A missed invalidation would show a stale row, and that is the
      * one thing this must not do.
      */
-    private fun eventsOf(accountId: String): List<JSONObject> {
+    private fun eventsOf(accountId: String): List<JSONObject>? {
         val dir = AccountStore.eventsDir(context, accountId)
         val stamp = dir.lastModified() * 31L + (dir.list()?.size ?: 0)
         val cached = eventLists[accountId]
@@ -2167,7 +2175,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 post { if (isAttachedToWindow) render() }
             }.apply { name = "events-read"; isDaemon = true }.start()
         }
-        return cached?.events ?: emptyList()
+        // Null, not an empty list, when this folder has never been read: an empty list is a claim that
+        // the account has no events, and the first frame of the page made it before the read that
+        // would know had finished - «الأحداث (0)» and «مفيش أحداث متعلّمة في الحساب ده لسه» over his
+        // rows, a moment before they appeared. A stale list is still returned as it is: a change
+        // should not flash a loading line over a list he is reading.
+        return cached?.events
     }
 
     /** Runs the page's own build again, for a test that needs two of them. */
