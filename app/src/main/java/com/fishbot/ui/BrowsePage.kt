@@ -1042,19 +1042,26 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             )
         )
         root.addView(identityTeachButton(account))
-        // «اللعبة اللي قدامي»: the app already reads the front package for its own diagnostics, and the
-        // shipped profile can only name the builds it knew about. A game listed under a regional id, or
-        // a package learned wrongly once (learning never overwrites), leaves every press refused with a
-        // sentence that blames the phone. This says what is in front and adopts it, which covers a
-        // rename neither the profile nor I can predict.
-        val front = runCatching { com.fishbot.capture.ForegroundApp.current }.getOrDefault("")
-        if (front.isNotBlank() && front != context.packageName) {
-            root.addView(sectionHeader("اللعبة اللي قدامي"))
+        // «اللعبة اللي قدامي»: the shipped profile can only name the builds it knew about, and a package
+        // learned wrongly once stays forever - learning refuses to overwrite, so this row is the only
+        // way to correct one. It says what is in front, adopts it, and can take it back.
+        //
+        // The package is read from the service's own last foreground package, not from ForegroundApp:
+        // that one records our own package too - deliberately, so the bubble can hide over our pages -
+        // and while this page is open it is com.fishbot, which is exactly why the row never appeared.
+        // When the service is not bound there is nothing to read, and the row says so instead of hiding.
+        root.addView(sectionHeader("اللعبة اللي قدامي"))
+        val front = com.fishbot.capture.FishAccessibilityService.instance?.lastForegroundPackage.orEmpty()
+        val learned = runCatching { com.fishbot.record.AutoRecord.learnedGamePackage(context) }.getOrDefault("")
+        val games = runCatching { com.fishbot.record.AutoRecord.gamePackages(context) }.getOrDefault(emptyList())
+        if (front.isBlank() || front == context.packageName) {
+            root.addView(sub("لسه مفيش لعبة اتقرأت — افتح اللعبة مرة وارجع للصفحة دي"))
+        } else {
             root.addView(sub(front))
-            val known = runCatching {
-                com.fishbot.capture.isTheGame(front, com.fishbot.record.AutoRecord.gamePackages(context))
-            }.getOrDefault(true)
-            if (!known) {
+            val accepted = runCatching { com.fishbot.capture.isTheGame(front, games) }.getOrDefault(true)
+            if (accepted) {
+                root.addView(sub("معروفة كلعبة"))
+            } else {
                 root.addView(sub("دي مش معروفة كلعبة — البوت مش هيقبل يضغط جواها"))
                 root.addView(button("اعتمدها كلعبة") {
                     com.fishbot.record.AutoRecord.setGamePackage(context, front)
@@ -1062,6 +1069,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     render()
                 })
             }
+        }
+        // A package adopted by mistake is accepted for good otherwise: isTheGame answers true inside it,
+        // so a run he started keeps pressing into whatever is in front instead of stopping and saying
+        // the game is not there. The remove writes the same key the adopt does.
+        if (learned.isNotBlank()) {
+            root.addView(sub("المتعلم على الجهاز: $learned"))
+            root.addView(button("امسح اللي اتعلم") {
+                com.fishbot.record.AutoRecord.clearGamePackage(context)
+                toast("اتشال — البوت هيرجع للي البروفايل بيقوله")
+                render()
+            })
         }
         // «اقرأ تاني» was a button that read nothing. The tree is walked by the accessibility service
         // on the screen in front, and while this page is in front the screen in front is this app - so

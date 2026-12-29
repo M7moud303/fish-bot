@@ -129,6 +129,44 @@ object AutoRecord {
         return out.distinct()
     }
 
+    /**
+     * True when this package is the game, by the family the app accepts.
+     *
+     * One question with one answer, so the six readers that used to compare a single id cannot drift
+     * apart again: the automatic session, the run's world check, the tree's usability, the window names
+     * and the interrupt log all ask this. Unknown never blocks - an empty family answers true, which is
+     * what every one of those readers did before.
+     */
+    fun isTheGamePackage(context: Context, packageName: String?): Boolean =
+        startsSessionFor(packageName, gamePackages(context))
+
+    /**
+     * The session-start decision, as a plain function of the family.
+     *
+     * Separated from the Context so the comparison the automatic session actually makes can be tested
+     * without a phone: the family check had five tests that all called the predicate itself, and none
+     * of them covered the six callers - which is how the automatic session kept comparing one id after
+     * the gate learned to accept two.
+     */
+    fun startsSessionFor(front: String?, family: List<String>): Boolean =
+        !front.isNullOrBlank() && com.fishbot.capture.isTheGame(front, family)
+
+    /** What a session read off this phone, or empty when nothing has been learned yet. */
+    fun learnedGamePackage(context: Context): String =
+        prefs(context).getString(KEY_PACKAGE, "").orEmpty()
+
+    /**
+     * Forgets the learned package, so the profile's own list decides again.
+     *
+     * Without this a package adopted by mistake - or learned on the wrong screen - is accepted for good:
+     * isTheGame answers true inside it, so a live run keeps pressing into whatever is in front instead
+     * of stopping and saying the game is not there.
+     */
+    fun clearGamePackage(context: Context) {
+        prefs(context).edit().remove(KEY_PACKAGE).apply()
+        SafetyLog.write(context, "game package cleared — the profile decides again")
+    }
+
     fun setGamePackage(context: Context, packageName: String) {
         prefs(context).edit().putString(KEY_PACKAGE, packageName).apply()
     }
@@ -181,7 +219,7 @@ object AutoRecord {
         if (!autoEnabled(context)) return
         val game = gamePackage(context)
         if (game.isBlank() || packageName == null) return
-        if (packageName == game) {
+        if (isTheGamePackage(context, packageName)) {
             if (!EventRecorder.active) {
                 // Not while a run is live. An automatic session is started by the game coming to the
                 // front, never by him, and during a farm the projection is already reading the screen

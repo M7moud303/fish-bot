@@ -25,7 +25,7 @@ object WindowNames {
         if (TreeSnapshot.packageName.isEmpty()) return emptyList()
         if (System.currentTimeMillis() - TreeSnapshot.takenAt > FRESH_MS) return emptyList()
         val game = AutoRecord.gamePackage(context)
-        if (game.isNotEmpty() && TreeSnapshot.packageName != game) return emptyList()
+        if (!AutoRecord.isTheGamePackage(context, TreeSnapshot.packageName)) return emptyList()
         val seen = LinkedHashSet<String>()
         for (node in TreeSnapshot.nodes) {
             // A label can carry the text and its description joined with a dot; the text is the name.

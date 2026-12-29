@@ -194,7 +194,7 @@ class FlowRunner(
         if (tree.nodes.isEmpty() || tree.takenAt <= 0L) return false
         if (System.currentTimeMillis() - tree.takenAt > maxAgeMs) return false
         val game = runCatching { com.fishbot.record.AutoRecord.gamePackage(context) }.getOrDefault("")
-        return game.isEmpty() || tree.packageName == game
+        return AutoRecord.isTheGamePackage(context, tree.packageName)
     }
 
     private fun targetsFor(label: String): List<TemplateMatcher.Target> {
@@ -855,7 +855,7 @@ class FlowRunner(
         if (gapMs > frameGapMs) return false
         val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
         val front = com.fishbot.capture.ForegroundApp.current
-        if (game.isNotEmpty() && front.isNotEmpty() && front != game) return false
+        if (!AutoRecord.isTheGamePackage(context, front)) return false
         // One flat frame is a capture that came back empty and the next one is usually fine; a flat
         // screen that stays flat is the screen being off. Two in a row is what makes the difference,
         // and one is deliberately not enough: a single blank frame must never stop a run.
@@ -868,7 +868,7 @@ class FlowRunner(
                 // thing that was certainly not true. If the phone is awake, say what is actually wrong
                 // and stop; a screen that is genuinely off keeps the suspend, because that is a real
                 // screen-off and it comes back by itself.
-                if (game.isNotEmpty() && front == game && screenIsOn()) {
+                if (AutoRecord.isTheGamePackage(context, front) && screenIsOn()) {
                     log("الشاشة سودا واللعبة قدامي — الالتقاط مش شايف حاجة")
                     abort(StopWhy.BLIND_CAPTURE)
                     return false
@@ -966,7 +966,7 @@ class FlowRunner(
         if (aborted || finished) return
         val front = com.fishbot.capture.ForegroundApp.current
         val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
-        if (front.isNotEmpty() && game.isNotEmpty() && front != game && !interruptedLogged) {
+        if (front.isNotEmpty() && !AutoRecord.isTheGamePackage(context, front) && !interruptedLogged) {
             interruptedLogged = true
             // The line is stamped from the wall clock; [nowMs] is the monotonic one and would be
             // written as a time of day from another world.
@@ -1194,7 +1194,7 @@ class FlowRunner(
         if (front == context.packageName || front.startsWith(context.packageName + ".")) return false
         val game = gamePackage()
         if (game.isBlank()) return true
-        return front == game
+        return AutoRecord.isTheGamePackage(context, front)
     }
 
     /** The app's own pictures for this run, built once and capped: the census's whole input. */
@@ -2575,7 +2575,7 @@ class FlowRunner(
             // writes nothing at all.
             val front = com.fishbot.capture.ForegroundApp.current
             val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
-            if (front.isNotEmpty() && game.isNotEmpty() && front != game && !interruptedLogged) {
+            if (front.isNotEmpty() && !AutoRecord.isTheGamePackage(context, front) && !interruptedLogged) {
                 interruptedLogged = true
                 // The line is stamped from the wall clock; [nowMs] is the monotonic one and would be
             // written as a time of day from another world.
