@@ -7,7 +7,9 @@ import com.fishbot.ui.*
 
 import android.content.Context
 import android.content.SharedPreferences
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * How long this app has played today, per account. Measured and shown - never a gate.
@@ -32,6 +34,9 @@ object PlayBudget {
 
     /** Keys older than this are dropped on write. A fortnight is enough to see a trend. */
     internal const val KEEP_DAYS = 14
+
+    /** How many days one run may be split across. A run is minutes long; this is a bound, not a rule. */
+    private const val MAX_SPLIT_DAYS = 4
 
     /** The two things a day holds per account: time, and how many events were played. */
     internal const val UNIT_MS = "ms"
@@ -90,11 +95,114 @@ object PlayBudget {
      * abortRun leads to stopSelf and then onDestroy, and endMode can run in the same session - and each
      * of those calls this. Without it the same minutes are added two or three times.
      */
-    fun countRun(context: Context, nowMs: Long) {
+    fun countRun(context: Context, nowMs: Long, awayMs: Long = 0L) {
         val started = armedAt
         if (started == 0L) return
         armedAt = 0L
-        if (nowMs > started) addMs(context, nowMs - started)
+        // Played time, not wall time. This added `nowMs - started`, while the run's own card and both
+        // budget checks subtracted the time the world was away - so one run produced two numbers that
+        // differed by every pause, and the report he sends carried the larger one.
+        val played = RunClock.playedMs(nowMs, started, awayMs)
+        if (played <= 0L) return
+        val nowWall = System.currentTimeMillis()
+        addPlayed(context, nowWall - (nowMs - started), nowWall, played)
+    }
+
+    /**
+     * Adds a run the process did not outlive.
+     *
+     * The stamp [countRun] reads lives in memory, so a run killed by low memory, an OEM cleaner, a
+     * force-stop or a reboot never reaches it and counted as zero - and the runs it dropped are the
+     * long ones, so a day with three killed runs read as a quiet day in the file he sends. The run's
+     * record holds both ends of it, which is what this reads.
+     *
+     * [startedWallMs] and [endedWallMs] are wall-clock moments. The span is clamped to the same ceiling
+     * the runner enforces, so a clock changed by hand cannot add a week to one run.
+     */
+    fun addKilledRun(context: Context, startedWallMs: Long, endedWallMs: Long) {
+        if (startedWallMs <= 0L || endedWallMs <= startedWallMs) return
+        val span = (endedWallMs - startedWallMs).coerceAtMost(RunClock.RUN_CEILING_MS)
+        addPlayed(context, startedWallMs, endedWallMs, span)
+    }
+
+    /** Adds a run's played time to the days it actually fell in, for the account that is active now. */
+    private fun addPlayed(context: Context, startedWallMs: Long, endedWallMs: Long, playedMs: Long) {
+        if (playedMs <= 0L) return
+        val account = accountId(context)
+        for ((day, ms) in splitPlayed(startedWallMs, endedWallMs, playedMs, ::dayKeyAt)) {
+            addMsFor(context, day, account, ms)
+        }
+    }
+
+    /** The day key a wall-clock moment falls in, in the phone's own zone. */
+    internal fun dayKeyAt(millis: Long): String =
+        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate().toString()
+
+    /**
+     * The played time of one run, cut at midnight into the days it actually fell in.
+     *
+     * A run's minutes used to be added once, whole, against the day key read at the moment it ended, so
+     * a run from 23:50 to 00:10 put ten minutes of play on today and left yesterday with a run's lines
+     * and no minutes beside them. This app runs while he sleeps, so every morning's report starts in
+     * the middle of a run: the split is the ordinary case, not an edge.
+     *
+     * [startedWallMs] and [endedWallMs] are wall-clock moments of one run, [playedMs] is the time it
+     * actually played, and [dayKeyOf] turns a moment into its day key - a function rather than a zone,
+     * so the rule can be tested without a phone, a timezone or a clock.
+     *
+     * The two pieces add up to [playedMs] exactly: the last piece is whatever is left rather than a
+     * second prorated figure, which is the whole reason this is one function and not two writes.
+     *
+     * Where a run crosses midnight the share is prorated by wall clock, and that is an approximation,
+     * said out loud: the away time is one number for the whole run, not one per minute, so played time
+     * is not linear in wall clock. A run that played fifteen minutes and sat through a ten-minute call
+     * across midnight gives each day the minutes its share of the wall clock would hold. Nothing better
+     * is available from the two moments the app keeps. (Stored as milliseconds and read as whole
+     * minutes, so a day's figure can still round down by one minute of its own.)
+     */
+    internal fun splitPlayed(
+        startedWallMs: Long,
+        endedWallMs: Long,
+        playedMs: Long,
+        dayKeyOf: (Long) -> String
+    ): List<Pair<String, Long>> {
+        if (playedMs <= 0L) return emptyList()
+        val wall = endedWallMs - startedWallMs
+        if (wall <= 0L) return listOf(dayKeyOf(endedWallMs) to playedMs)
+        val out = ArrayList<Pair<String, Long>>(2)
+        var cursor = startedWallMs
+        var left = playedMs
+        var guard = 0
+        while (guard++ < MAX_SPLIT_DAYS) {
+            val day = dayKeyOf(cursor)
+            val boundary = nextDayStart(cursor, endedWallMs, day, dayKeyOf)
+            val piece = if (boundary >= endedWallMs) left
+            else (playedMs * (boundary - cursor)) / wall
+            if (piece > 0L) out.add(day to piece)
+            left -= piece
+            if (boundary >= endedWallMs) break
+            cursor = boundary
+        }
+        // Only reachable if the guard above ran out on a clock that jumped days; the remainder belongs
+        // to the day it ended in rather than nowhere, so the total is never short.
+        if (left > 0L) {
+            val lastDay = dayKeyOf(endedWallMs)
+            val at = out.indexOfLast { it.first == lastDay }
+            if (at >= 0) out[at] = lastDay to out[at].second + left else out.add(lastDay to left)
+        }
+        return out
+    }
+
+    /** The first moment after [from] whose day key differs, or [to] when the day holds all the way. */
+    private fun nextDayStart(from: Long, to: Long, day: String, dayKeyOf: (Long) -> String): Long {
+        if (dayKeyOf(to) == day) return to
+        var lo = from
+        var hi = to
+        while (hi - lo > 1L) {
+            val mid = lo + (hi - lo) / 2L
+            if (dayKeyOf(mid) == day) lo = mid else hi = mid
+        }
+        return hi
     }
 
     /** Adds a stretch of play to today, for the account that is active now. */

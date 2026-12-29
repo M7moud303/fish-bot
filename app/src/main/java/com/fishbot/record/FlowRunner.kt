@@ -490,6 +490,15 @@ class FlowRunner(
      */
     private var awayMs = 0L
 
+    /**
+     * How much of this run the world was away for, so far.
+     *
+     * The card reads it and both budget checks subtract it; the report's minutes did not, so the number
+     * he sends was wall time while the number he reads on the card was played time. Read where a run is
+     * counted, which happens before the runner is let go at every door.
+     */
+    fun awaySoFar(): Long = awayMs
+
     /** The phase the run was in before it started waiting, so it resumes into the same one. */
     private var phaseBeforeSuspend = Phase.DISCOVER
 
@@ -510,7 +519,7 @@ class FlowRunner(
     /** Consecutive frames that were one flat colour: one is a hiccup, two is the screen being off. */
     private var flatFrames = 0
 
-    private val maxRunMs = 10 * 60_000L
+    private val maxRunMs = RunClock.RUN_CEILING_MS
 
     /**
      * How long a run may go without the step index moving before it ends.

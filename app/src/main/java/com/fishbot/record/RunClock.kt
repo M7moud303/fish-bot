@@ -12,6 +12,15 @@ package com.fishbot.record
 object RunClock {
 
     /**
+     * The longest a run may play, as one number.
+     *
+     * It was private to the runner, where it is the watchdog's ceiling. The report's minutes needed the
+     * same ceiling for the runs the process did not outlive - a clock changed by hand must not add a
+     * week to one run - and two copies of it would drift.
+     */
+    const val RUN_CEILING_MS = 10 * 60_000L
+
+    /**
      * [now] and [startedAt] are on the run's own monotonic clock, and [awayMs] is the time the world
      * was away, already accumulated by the runner. A run that has not started, or a stamp from before
      * it, is zero rather than a negative age.

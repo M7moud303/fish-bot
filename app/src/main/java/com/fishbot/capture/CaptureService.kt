@@ -736,7 +736,11 @@ class CaptureService : Service() {
 
     /** Adds this run's time to today. Safe to call from every door a session can end through. */
     private fun countRunMinutes() {
-        PlayBudget.countRun(this, SystemClock.elapsedRealtime())
+        // Played time, not wall time: the same subtraction the run's card and both budget checks make.
+        // The away time is read here, before the door that ends the run lets the runner go, so the
+        // report adds the minutes the card showed instead of the clock's.
+        val away = (flowRunner ?: modeRunner)?.awaySoFar() ?: 0L
+        PlayBudget.countRun(this, SystemClock.elapsedRealtime(), away)
     }
 
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
@@ -882,6 +886,16 @@ class CaptureService : Service() {
         // rather than the service.
         val killed = LastRun.reconcile(this, System.currentTimeMillis())
         if (killed != null) {
+            // The minutes of a run the process did not outlive, added first, before anything else runs:
+            // the stamp countRun reads lives in memory and died with the process, so a run force-stopped
+            // at 23:40 and relaunched at 09:12 counted zero - and the runs it dropped are the long ones,
+            // so a day with three killed runs read as a quiet day in the file he sends. The record holds
+            // both ends. `endedAt == detectedAt` is the case where reconcile found no ledger line to
+            // name the last activity and fell back to this launch, so there is no span to count and the
+            // fallback must not invent one.
+            if (killed.endedAt > killed.startedAt && killed.endedAt < killed.detectedAt) {
+                runCatching { PlayBudget.addKilledRun(this, killed.startedAt, killed.endedAt) }
+            }
             // Two moments, and the line carries both now. `at=` is this launch - the death was
             // noticed here - and `last=` is the newest thing the run wrote before it died. Both used
             // to be killed.endedAt, so the line named the last activity twice and the launch was not
