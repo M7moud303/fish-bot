@@ -290,7 +290,6 @@ internal fun Activity.askForAccessibility() {
         )
         return
     }
-    noteUnlockSent()
     // The name the Apps list shows, read from the package manager. It is BOT_303, not Fish Bot, and a hardcoded name
     // here sent him looking for an entry that does not exist. Read, never written: the label is his phone's.
     val label = runCatching {
@@ -305,7 +304,25 @@ internal fun Activity.askForAccessibility() {
                 "٣. اكتب بصمة أو رمز الجهاز، وارجع شغّل الخدمة.\n" +
                 "ولو مفيش ثلاث نقط عندك، الجهاز مش مفعّل الحماية دي — شغّلها على طول."
         )
-        .setPositiveButton("افتح صفحة التطبيق") { _, _ -> openAppInfo() }
+        // Step 1 first. The app-info item this dialog's step 2 names does not exist until the
+        // restricted-setting message has been seen once, so a button that goes straight there lands
+        // him on a page without the item the dialog promised - and the second press was identical to
+        // the first. The first press opens the Accessibility screen and says what to do there; the
+        // app page is offered once he has been sent to that screen.
+        .setPositiveButton(
+            if (accessibilityUnlockSent()) "افتح صفحة التطبيق" else "افتح إعدادات Accessibility"
+        ) { _, _ ->
+            if (accessibilityUnlockSent()) {
+                openAppInfo()
+            } else {
+                noteUnlockSent()
+                runCatching {
+                    startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    )
+                }
+            }
+        }
         .setNegativeButton("تمام", null)
         .show()
 }
@@ -373,9 +390,12 @@ internal fun Activity.openAppInfo() {
 }
 
 /**
- * He was sent to the app page for the unlock. The system does not let an app read whether the
- * restricted setting was allowed, but «still off after an attempt» is its signature, and that is
- * what the row says on his return instead of repeating «مقفولة» as if nothing had happened.
+ * He has been sent to the Accessibility screen for the unlock.
+ *
+ * The system does not let an app read whether the restricted setting was allowed, but «still off
+ * after an attempt» is its signature, and that is what the row says on his return instead of
+ * repeating «مقفولة» as if nothing had happened. It is also what decides which screen the unlock
+ * dialog's button offers next: the app page only once this first step has been taken.
  */
 internal fun Activity.noteUnlockSent() {
     getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE).edit().putBoolean(HomeActivity.KEY_UNLOCK_SENT, true).apply()
@@ -385,6 +405,10 @@ internal fun Activity.noteUnlockSent() {
 internal fun Activity.noteOverlayAttempt() {
     getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE).edit().putBoolean(HomeActivity.KEY_OVERLAY_SENT, true).apply()
 }
+
+internal fun Activity.accessibilityUnlockSent(): Boolean =
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .getBoolean(HomeActivity.KEY_UNLOCK_SENT, false)
 
 internal fun Activity.overlayAttempted(): Boolean =
     getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE).getBoolean(HomeActivity.KEY_OVERLAY_SENT, false)
