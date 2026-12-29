@@ -347,7 +347,16 @@ object FlowLoader {
             if (steps.isEmpty() && broken == null) continue
             val id = event.optString("id", "event-$i")
             if (seen.contains(id)) continue
-            val entry = event.optString("entry").takeIf { it.isNotBlank() && exists(context, it) }
+            val named = event.optString("entry")
+            val entry = named.takeIf { it.isNotBlank() && exists(context, it) }
+            // A named entry whose picture is gone is not «nothing taught»: the row can never appear on
+            // screen, and the two cases collapsed into the same null, so the one row that can never
+            // play was the one the app never named - the status said «مفيش أحداث ظاهرة» and a resume
+            // pointer sent him to continue a row the game was not holding. The reason this file
+            // already writes for a missing step picture says it in the same words.
+            if (broken == null && named.isNotBlank() && entry == null) {
+                broken = "صورة الحدث مش موجودة"
+            }
             seen.add(id)
             events.add(
                 FlowEvent(
