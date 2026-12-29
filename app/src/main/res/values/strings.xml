@@ -13,9 +13,6 @@
     <string name="stop_capture">إيقاف التقاط الشاشة</string>
     <string name="state_running">شغال</string>
     <string name="state_stopped">متوقف</string>
-    <string name="save_rate_1">1 صورة/ث</string>
-    <string name="save_rate_2">2 صورة/ث</string>
-    <string name="save_rate_5">5 صور/ث</string>
     <string name="save_rate_saved">تم تغيير سرعة حفظ الصور</string>
     <string name="save_rate_failed">تعذر حفظ سرعة الصور في config.json</string>
     <string name="bubble_capture_rate">فريم/ثانية: %1$s</string>

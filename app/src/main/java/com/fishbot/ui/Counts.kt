@@ -23,6 +23,8 @@ object Counts {
 
     fun times(n: Int): String = of(n, "مرة واحدة", "مرتين", "مرات", "مرة")
 
+    fun seconds(n: Int): String = of(n, "ثانية واحدة", "ثانيتين", "ثواني", "ثانية")
+
     /**
      * Pictures, which had their own file for one release. The rule was written twice - once here for
      * steps, once in Pictures.kt for pictures - and two homes for one rule is how they drift: the next

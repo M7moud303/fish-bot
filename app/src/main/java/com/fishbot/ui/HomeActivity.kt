@@ -2529,7 +2529,9 @@ class HomeActivity : Activity(), PageHost {
         // same way every other page does, because home is alone in the deck.
         val rateMs = com.fishbot.store.BotConfigLoader.load(this).frameSaveEveryMs
         val rateText = saveRates.firstOrNull { it.first == rateMs }?.second
-            ?: "${rateMs / 1000} ثانية"
+            // The same shape as the list: a stored interval this tile never wrote - a config from an
+            // older build - still reads as «كل ثانيتين», not as a number with the wrong plural.
+            ?: "كل " + Counts.seconds((rateMs / 1000).toInt())
         grid.addView(
             gridRow(
                 tile(getString(R.string.row_gallery), com.fishbot.capture.FrameStore.count(this).toString()) {
@@ -2588,17 +2590,21 @@ class HomeActivity : Activity(), PageHost {
         return grid
     }
 
-    /** The save rate, the same five intervals the settings row offers. */
     /**
      * The save speeds, slowest first, exactly what the save path supports. The «سرعة الحفظ» tile
      * cycles through this list and wraps.
+     *
+     * One shape for all five, in seconds between saves. The list named the first by its interval
+     * («كل ثانية») and the other four by their rate («٢ صورة/ث»), and only those four carried
+     * Arabic-Indic digits while every count in the app is Latin - so a control he cycles changed its
+     * unit, and its numerals, under his thumb.
      */
     private val saveRates = listOf(
         1000L to "كل ثانية",
-        500L to "٢ صورة/ث",
-        333L to "٣ صورة/ث",
-        250L to "٤ صورة/ث",
-        200L to "٥ صورة/ث"
+        500L to "كل نص ثانية",
+        333L to "كل تلت ثانية",
+        250L to "كل ربع ثانية",
+        200L to "كل خُمس ثانية"
     )
 
     /**
