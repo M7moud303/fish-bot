@@ -17,18 +17,32 @@ import org.junit.Test
 class BackupTest {
 
     @Test
-    fun theCountsNameBothFoldersARowAndItsPicturesLiveIn() {
+    fun aRowCopiedIntoTheSharedFolderIsCountedOnce() {
+        // The migration copies an account's rows into filesDir/window and its pictures into
+        // filesDir/images under the same names, and keeps both. The same work in two folders is one
+        // row and one picture - counting paths said two of each on every phone that had migrated.
         val (rows, images) = Backup.counts(
             listOf(
                 "window/a.json",
-                "accounts/acc1/window/b.json",
+                "accounts/acc1/window/a.json",
                 "images/p1.png",
-                "accounts/acc1/images/p2.png",
+                "accounts/acc1/images/p1.png",
                 "shared_prefs/fishbot.xml"
             )
         )
-        assertEquals("rows", 2, rows)
-        assertEquals("pictures", 2, images)
+        assertEquals("one row, in both folders", 1, rows)
+        assertEquals("one picture, in both folders", 1, images)
+    }
+
+    @Test
+    fun aRowThatOnlyLivesInItsAccountFolderIsStillCounted() {
+        // A phone where the migration has not run yet: the work is only in the account's own folders,
+        // and a backup of it still has to say how much of it there is.
+        val (rows, images) = Backup.counts(
+            listOf("accounts/acc1/window/b.json", "accounts/acc1/images/p2.png")
+        )
+        assertEquals("rows", 1, rows)
+        assertEquals("pictures", 1, images)
     }
 
     @Test

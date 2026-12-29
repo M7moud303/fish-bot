@@ -121,19 +121,24 @@ object Backup {
 
     /** The rows and pictures a list of relative paths holds. Pure, so the counts can be checked by hand. */
     fun counts(paths: List<String>): Pair<Int, Int> {
-        var rows = 0
-        var images = 0
+        // By name, not by path: SharedStore.migrate copies every account's rows into filesDir/window
+        // and every account's pictures into filesDir/images under the same file names, and never
+        // deletes the account's own copy. So both folders hold the same work by design - the account
+        // folder is the source of that copy, not a second home - and counting paths doubled every row
+        // and every picture on a phone that had migrated. A name is the identity of the work here,
+        // which is exactly what the migration keeps.
+        val rows = HashSet<String>()
+        val images = HashSet<String>()
         for (p in paths) {
-            // A row lives in the shared folder or the account's own, and a picture does too: a teach
-            // writes each step's crop and mask into `accounts/<id>/images/` (EventRecorder), while
-            // RowPictures names both folders as places a row's pictures can be. Counting only the
-            // shared ones read «12 حدث و 0 صورة» on a normal install - and that number is what tells
-            // him whether the pictures came along, which is the difference between a backup that
-            // restores a working bot and one that restores rows that can match nothing.
-            if ((p.startsWith("window/") || p.contains("/window/")) && p.endsWith(".json")) rows++
-            if (p.startsWith("images/") || p.contains("/images/")) images++
+            val name = p.substringAfterLast('/')
+            if (name.isEmpty()) continue
+            val folder = p.substringBeforeLast('/', "")
+            val inWindow = folder == "window" || folder.endsWith("/window")
+            val inImages = folder == "images" || folder.endsWith("/images")
+            if (inWindow && name.endsWith(".json")) rows.add(name)
+            if (inImages) images.add(name)
         }
-        return rows to images
+        return rows.size to images.size
     }
 
     /** The app's own preference files: the settings, the account number, what he turned off. */
