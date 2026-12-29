@@ -27,6 +27,20 @@ class EntryStepTest {
     }
 
     @Test
+    fun theEntryOfADraftFirstRowIsNotOfferedASkipAndTheDraftIs() {
+        // The page and the runner answer the same question: a dialog that offers «يعدّيها ويكمّل» on a step
+        // the run refuses to skip is a control that cannot work.
+        val draftFirst = listOf("", "p1", "p2")
+        assertEquals("the entry at index 1 is never skipped", false, EventRows.skippableAt(draftFirst, 1))
+        assertEquals("the draft that never plays may be", true, EventRows.skippableAt(draftFirst, 0))
+        assertEquals("the last step is never skipped", false, EventRows.skippableAt(draftFirst, 2))
+        val noDraft = listOf("p1", "p2", "p3")
+        assertEquals(false, EventRows.skippableAt(noDraft, 0))
+        assertEquals(true, EventRows.skippableAt(noDraft, 1))
+        assertEquals(false, EventRows.skippableAt(noDraft, 2))
+    }
+
+    @Test
     fun aPathWithNoPictureAtAllFallsBackToTheFirstStep() {
         // Nothing to recognise the row by, and 0 is the answer every caller already had for that row.
         assertEquals(0, EventRows.entryIndexOf(listOf("", "", "")))

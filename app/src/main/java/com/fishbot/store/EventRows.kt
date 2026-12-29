@@ -1845,6 +1845,17 @@ object EventRows {
         com.fishbot.record.EntryAbsence.entryIndexOfImages(images)
 
     /**
+     * Whether the run will pass over the step at [index]: never the entry, never the last one.
+     *
+     * The page's answer and the runner's answer have to be the same one - a dialog that offers
+     * «يعدّيها ويكمّل» on a step the run refuses to skip is a control that cannot work. Read as "index
+     * above zero", it did exactly that on a row whose first press had no frame, and hid the option on the
+     * draft that never plays.
+     */
+    internal fun skippableAt(images: List<String>, index: Int): Boolean =
+        index >= 0 && index < images.size - 1 && index != entryIndexOf(images)
+
+    /**
      * One row file, read on its own.
      *
      * A row that will not read used to take the list with it: the parse was caught but everything

@@ -3676,7 +3676,7 @@ class FlowRunner(
                     if (stepIndex == entryAt || stepIndex + 1 >= event.steps.size) {
                         log(
                             "${step.id}: مش بعديها — " + if (stepIndex == entryAt) {
-                                "دي أول خطوة، ومنها بيتعرف الحدث"
+                                "منها بيتعرف الحدث، ومش بتتعدى"
                             } else {
                                 "دي آخر خطوة، وبيها بيعرف إن المرحلة خلصت"
                             }

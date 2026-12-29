@@ -447,7 +447,7 @@ class EventDetailPage(
             })
         }
         body.addView(TextView(activity).apply {
-            text = subtitle(step, note, index, total)
+            text = subtitle(step, note, index, total, kind)
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             setTextColor(0xFF9AA0A6.toInt())
             setPadding(0, dp(2), 0, 0)
@@ -524,7 +524,7 @@ class EventDetailPage(
             setPadding(0, dp(4), 0, 0)
             isClickable = true
             isFocusable = true
-            setOnClickListener { askFallback(step, kind, skippable(index, total)) }
+            setOnClickListener { askFallback(step, kind, skippable(kind, index, total)) }
         })
         // «وقت الخطوة»: how long the step is given to appear, and which of the two numbers is in force -
         // his own or the one the teach wrote. The runner honours a hand-set number already
@@ -632,8 +632,17 @@ class EventDetailPage(
     private val SKIP_WORD = "يعدّيها ويكمّل"
     private val STOP_WORD = "يوقف"
 
-    /** True when the run will pass over this step: never the first, never the last. */
-    private fun skippable(index: Int, total: Int): Boolean = index > 0 && index < total - 1
+    /**
+     * True when the run will pass over this step: never the entry, never the last.
+     *
+     * Not "index above zero": the entry is the first step with a picture, and a row whose first press had
+     * no frame carries a draft at index 0 and its entry at index 1 - so the old rule offered «يعدّيها
+     * ويكمّل» on the very step the runner refuses to skip, and hid it on a draft that never plays.
+     */
+    private fun skippable(kind: String, index: Int, total: Int): Boolean {
+        val steps = if (kind == "play") row.play else row.path
+        return com.fishbot.store.EventRows.skippableAt(steps.map { it.image.orEmpty() }, index)
+    }
 
     /**
      * The three answers, as a choice.
@@ -956,7 +965,9 @@ class EventDetailPage(
         step: FlowStep,
         note: com.fishbot.record.StepNote?,
         index: Int,
-        total: Int
+        total: Int,
+        /** Which list this step belongs to, so the entry rule is asked about the right one. */
+        kind: String = "path"
     ): String {
         val what = when (step.action) {
             StepAction.TAP -> "دوسة"
@@ -979,7 +990,7 @@ class EventDetailPage(
             // some days: there the step is either taught (and the run stops on the days it is absent)
             // or deleted (and the run misses it on the days it is there). The row says which of the
             // three it is, in his words, so the switch that changes it has something to sit next to.
-            bits.add(fallbackWord(step.fallback, skippable(index, total)))
+            bits.add(fallbackWord(step.fallback, skippable(kind, index, total)))
         }
         // The choice, not the note. `repeat` only says he pressed the control twice, which the recorder writes
         // for every such step; repeating the press twelve times because a finger bounced is the bug Flow.kt
