@@ -341,6 +341,16 @@ class CaptureService : Service() {
         @Volatile var recording: Boolean = false
 
         /**
+         * What is being recorded, for the bubble's panel to name.
+         *
+         * A recording is a teach, and a teach has a row: the name he typed or picked is known before the
+         * first frame. The bubble sat outside the app saying «بيصور» and nothing else, so the one thing he
+         * could not tell from it was which event he was recording. Empty when nothing is being taught, and
+         * the panel says nothing rather than inventing a name.
+         */
+        @Volatile var recordingLabel: String = ""
+
+        /**
          * True while capture is paused. The MediaProjection, the VirtualDisplay and the
          * ImageReader all stay alive, so resuming needs no consent dialog and no trip to the app.
          */

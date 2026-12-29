@@ -4152,6 +4152,8 @@ class HomeActivity : Activity(), PageHost {
     }
 
     private fun teachRow(row: EventRow) {
+        // The bubble's panel names what is being recorded: the row is known here, before the first frame.
+        com.fishbot.capture.CaptureService.recordingLabel = row.name
         // The teach path is where it threw for him: «بذات عشان تشغل البوت و يتعلم». The record of a
         // failure goes to the app's own file, and the screen gets one plain line, never the exit.
         try {

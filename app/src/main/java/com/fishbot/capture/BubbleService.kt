@@ -883,10 +883,14 @@ class BubbleService : Service() {
         // nothing about how far through a long run he was. The panel is 212dp, so it carries the
         // step alone; the tail of a miss stays on the app's own page, which has the room.
         val flow = com.fishbot.capture.CaptureService.flowStatus
+        val label = com.fishbot.capture.CaptureService.recordingLabel
         panelState?.text = when {
             !runningNow -> getString(R.string.state_stopped)
             paused -> getString(R.string.state_paused)
             flow.isNotBlank() -> com.fishbot.ui.RunLine.stepOnly(flow)
+            // What is being recorded, not only that something is: the panel is 212dp and the name is the
+            // one fact he needs while the app is behind the game.
+            CaptureService.recording && label.isNotBlank() -> label
             else -> getString(R.string.state_running)
         }
         panelState?.setTextColor(

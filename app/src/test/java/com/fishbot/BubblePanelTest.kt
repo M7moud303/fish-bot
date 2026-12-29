@@ -36,6 +36,7 @@ class BubblePanelTest {
             com.fishbot.capture.CaptureService.running = running
             com.fishbot.capture.CaptureService.paused = paused
             com.fishbot.capture.CaptureService.recording = recording
+            com.fishbot.capture.CaptureService.recordingLabel = if (recording) "صيد" else ""
             val v = build.invoke(svc) as View
             refresh.invoke(svc)
             v.measure(
