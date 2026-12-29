@@ -1089,11 +1089,30 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 root.addView(sub("معروفة كلعبة"))
             } else {
                 root.addView(sub("دي مش معروفة كلعبة — البوت مش هيقبل يضغط جواها"))
-                root.addView(button("اعتمدها كلعبة") {
-                    com.fishbot.record.AutoRecord.setGamePackage(context, front)
-                    toast("اعتمدت $front — البوت هيقبل الضغط جوه اللعبة دي")
-                    render()
-                })
+                // A launcher, a messenger, anything the system owns: never adopted, and the refusal is
+                // logged with the package so the page explains itself instead of silently ignoring him.
+                // A learned value is never replaced, so one tap here on the wrong app puts the whole app
+                // back to refusing every press inside the real game.
+                if (com.fishbot.record.AutoRecord.looksLikeNotTheGame(context, front)) {
+                    root.addView(sub("دي مش لعبة — مش هعتمدها. افتح اللعبة نفسها وارجع للصفحة دي"))
+                } else if (adoptConfirm != front) {
+                    // And the adopt is two taps that name the package: this button exists for the build the
+                    // profile does not name, so it must stay usable - but a tap by reflex must not make a
+                    // messenger the game for good.
+                    root.addView(button("اعتمدها كلعبة") {
+                        adoptConfirm = front
+                        toast("هتعتمد $front كلعبة — البوت هيدوس جواها بس. دوس تاني لو متأكد")
+                        render()
+                    })
+                } else {
+                    root.addView(button("متأكد — اعتمد $front") {
+                        adoptConfirm = ""
+                        com.fishbot.record.AutoRecord.setGamePackage(context, front)
+                        com.fishbot.safety.SafetyLog.write(context, "game package adopted from the page: $front")
+                        toast("اعتمدت $front — البوت هيقبل الضغط جوه اللعبة دي")
+                        render()
+                    })
+                }
             }
         }
         // A package adopted by mistake is accepted for good otherwise: isTheGame answers true inside it,
@@ -1763,6 +1782,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val mpm = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
         host.startForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
     }
+
+    /** The package a second tap would adopt, so the adopt is confirmed rather than a reflex. */
+    private var adoptConfirm = ""
 
     private fun eventRow(accountId: String, event: JSONObject): LinearLayout {
         val row = LinearLayout(context).apply {
