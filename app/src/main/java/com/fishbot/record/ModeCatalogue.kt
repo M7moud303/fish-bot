@@ -725,6 +725,28 @@ object ModeCatalogue {
             .put("fh", step.frameHeight)
             .put("waitedMs", step.waitedMs)
             .put("screen", step.screen)
+            // The fields the row file has always carried and this one did not. A mode step and a row
+            // step are the same step saved two ways, and this writer named eleven keys while the
+            // reader beside it asked for fourteen: the mask went, so the matcher pressed on the pixels
+            // the mask exists to ignore; the press fraction went, so every mode press landed on the
+            // centre of the match instead of where he pressed; repeatChosen went, so a repeat he
+            // confirmed never repeated; and stable went, which the reader's own comment says was fixed
+            // on the read side and stayed broken on the write side. Every save rewrites the whole file
+            // through here, so one flip of a mode's switch was enough to lose what he had taught.
+            .put("repeatChosen", step.repeatChosen)
+            .put("stable", step.stable.toDouble())
+            .put("ref", step.ref ?: "")
+            .put("matchX", step.matchX.toDouble())
+            .put("matchY", step.matchY.toDouble())
+            .put("x", step.pressX.toDouble())
+            .put("y", step.pressY.toDouble())
+            .put("pressFx", step.pressFx.toDouble())
+            .put("pressFy", step.pressFy.toDouble())
+            .put("waitMs", step.waitMs)
+            .put("timeoutOverrideMs", step.timeoutOverrideMs)
+            .put("label", step.label)
+            .put("effect", step.effect.word)
+            .put("mask", step.mask ?: "")
         // The same shape the recorder writes: one key on the step the block starts at, one on the
         // step it ends at.
         if (step.loopTimes > 1) {
@@ -767,7 +789,29 @@ object ModeCatalogue {
                         "finished" -> StepAction.FINISHED
                         else -> StepAction.TAP
                     },
-                    timeoutMs = o.optLong("timeoutMs", 15000L).coerceIn(1000L, 120000L),
+                    // The same rule as the row's own reader: a timeout he set by hand is what runs,
+                    // and the taught one stays underneath it.
+                    timeoutMs = EventRows.timeoutInForce(
+                        o.optLong("timeoutOverrideMs", 0L),
+                        o.optLong("timeoutMs", 15000L)
+                    ).coerceIn(1000L, 120000L),
+                    timeoutOverrideMs = o.optLong("timeoutOverrideMs", 0L),
+                    // Where the picture was found and where he pressed inside it, in the row file's own
+                    // keys: without these a mode's press went to the centre of the match.
+                    matchX = o.optDouble("matchX", 0.0).toFloat(),
+                    matchY = o.optDouble("matchY", 0.0).toFloat(),
+                    pressX = o.optDouble("x", 0.0).toFloat(),
+                    pressY = o.optDouble("y", 0.0).toFloat(),
+                    pressFx = o.optDouble("pressFx", -1.0).toFloat(),
+                    pressFy = o.optDouble("pressFy", -1.0).toFloat(),
+                    waitMs = o.optLong("waitMs", 0L).takeIf { it > 0L } ?: 0L,
+                    label = o.optString("label"),
+                    // A mask path that is not there reads as no mask, the way the row reader treats it:
+                    // a matcher handed a path it cannot open cannot say so, and the step then looks
+                    // like a screen that changed.
+                    mask = o.optString("mask").takeIf { it.isNotBlank() },
+                    effect = StepEffect.of(o.optString("effect")),
+                    ref = o.optString("ref").takeIf { it.isNotBlank() },
                     fallback = when (o.optString("fallback", "retry").lowercase()) {
                         "skip" -> StepFallback.SKIP
                         "stop" -> StepFallback.STOP
