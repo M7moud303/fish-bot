@@ -21,7 +21,7 @@ object EffectWatch {
     const val RUNS = 3
 
     /** What the row says, in his words. One sentence, and it names no step id and no file. */
-    const val SENTENCE = "آخر ٣ مرات الضغط مغيرش حاجة"
+    const val SENTENCE = "آخر 3 مرات الضغط مغيرش حاجة"
 
     /**
      * The sentence for an event, or null when its last [RUNS] watched presses did not all come to nothing.

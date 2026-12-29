@@ -245,14 +245,16 @@ object RowVerdict {
         )
     }
 
-    /** «اشتغل 3 مرات · آخرها 21:40», or empty when it never ran. */
+    /**
+     * «اشتغل 3 مرات · آخرها 21:40», or empty when it never ran.
+     *
+     * The count is [Counts.times]' now. This was the fourth copy of the counting rule, and the one
+     * that stopped short of its last form: the row said «11 مرات» where Arabic says «11 مرة», on the
+     * one line a row he has run for weeks keeps showing.
+     */
     private fun historyOf(runs: Int, lastAt: Long, stamp: (Long) -> String): String {
         if (runs <= 0) return ""
-        val times = when (runs) {
-            1 -> "مرة واحدة"
-            2 -> "مرتين"
-            else -> "$runs مرات"
-        }
+        val times = Counts.times(runs)
         return if (lastAt > 0L) "اشتغل $times · آخرها " + stamp(lastAt) else "اشتغل $times"
     }
 
