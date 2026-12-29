@@ -293,6 +293,10 @@ class FishAccessibilityService : AccessibilityService() {
             // with the accessibility service enabled for good. Nothing is recording most of the
             // time, and a screenshot per touch is real work for no answer.
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_START -> {
+                // Counted before the recording gate: a touch the service received while nothing was
+                // recording is not a touch the phone failed to deliver, and the summary has to be able to
+                // tell those apart.
+                RecordDiag.touchesSeen++
                 if (EventRecorder.active) {
                     RecordDiag.touchStarts++
                     LiveStatus.onTouch("لمسة")
