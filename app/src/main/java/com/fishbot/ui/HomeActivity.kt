@@ -2369,7 +2369,11 @@ class HomeActivity : Activity(), PageHost {
                 val line = backupStatus ?: return@runOnUiThread
                 val ok = result.getOrNull()
                 if (ok == null) {
-                    line.text = result.exceptionOrNull()?.message ?: "مقدرتش أرجع النسخة"
+                    // Only the app's own sentence is a sentence for him. A library's message is not,
+                    // and the page printed it verbatim - so a ZipException reached him in English, or
+                    // as the bare fallback with nothing said about the state of his phone.
+                    val said = result.exceptionOrNull()?.message.orEmpty()
+                    line.text = if (said.startsWith("ال")) said else "مقدرتش أرجع النسخة — اللي على الموبايل زي ما هو"
                     return@runOnUiThread
                 }
                 pendingBackupUri = null

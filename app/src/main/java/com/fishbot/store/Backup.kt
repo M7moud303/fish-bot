@@ -393,6 +393,11 @@ object Backup {
         input.buffered().use { raw ->
             ZipInputStream(raw).use { zip ->
                 var entry = zip.nextEntry
+                // The zip itself can fail under the loop - a bad CRC, a stream that ends in the middle of
+                // an entry - and that left as a raw ZipException whose message is Java, in English, on the
+                // page. It is said in his words instead, with the two facts already in hand: how much was
+                // written before it stopped, and where the copy of what he had went.
+                try {
                 while (entry != null) {
                     if (entry.isDirectory) {
                         entry = zip.nextEntry
@@ -428,6 +433,13 @@ object Backup {
                         files++
                     }
                     entry = zip.nextEntry
+                }
+                } catch (t: Throwable) {
+                    if (t is IllegalStateException && t.message?.startsWith("ال") == true) throw t
+                    throw IllegalStateException(
+                        "النسخة بايظة في النص — اترجع $files ملف قبل ما تقف. " +
+                            "اللي كان على الموبايل اتحفظ في $safety"
+                    )
                 }
             }
         }
