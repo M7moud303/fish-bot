@@ -65,6 +65,10 @@ class FishApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // The app log's one context, set in the process that always runs: the capture service is
+        // START_STICKY and comes back without any activity, and before this the experience lens wrote
+        // nothing for exactly those sessions - the ones he would want to send.
+        com.fishbot.record.AppLog.init(this)
         // A teaching session is a live recording, and a recording does not survive the process that was
         // making it. Left standing, the flag refuses every new event with a sentence about a session
         // that is not running - which is what «بكتب الاسم ومش بيتسجل» looks like from his side.
