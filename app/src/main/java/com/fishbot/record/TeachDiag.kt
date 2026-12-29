@@ -24,6 +24,15 @@ object TeachDiag {
         NO_TOUCHES,
         NO_CHANGE,
 
+        /**
+         * The presses arrived and the recorder took none of them.
+         *
+         * The recorder arms a moment after the session is aimed, so a teach whose first presses land
+         * before that used to be told the phone was not delivering - he went and checked accessibility
+         * over a phone that was working. Said as what it is: the touches came and the app missed them.
+         */
+        TOUCHES_LOST,
+
         /** Taps arrived and the screen changed, but no picture was cut from the frames: nothing to save. */
         NO_PICTURES,
         GAME_NOT_IN_FRONT,
@@ -58,6 +67,7 @@ object TeachDiag {
         Cause.CAPTURE_REFUSED -> com.fishbot.R.string.cause_capture_refused
         Cause.NO_FRAMES -> com.fishbot.R.string.cause_no_frames
         Cause.NO_TOUCHES -> com.fishbot.R.string.cause_no_touches
+        Cause.TOUCHES_LOST -> com.fishbot.R.string.cause_touches_lost
         Cause.NO_CHANGE -> com.fishbot.R.string.cause_no_change
         Cause.NO_PICTURES -> com.fishbot.R.string.cause_no_pictures
         Cause.GAME_NOT_IN_FRONT -> com.fishbot.R.string.cause_game_not_front
@@ -77,6 +87,16 @@ object TeachDiag {
         serviceOn: Boolean,
         gameInFront: Boolean,
         touches: Int,
+        /**
+         * Presses the phone delivered while the session was aimed - the phone's own count.
+         *
+         * Separate from [touches], which is what the recorder took. They were one number until now:
+         * the diagnosis read the recorder's count and answered «مفيش لمسات بتوصل من اللعبة» about a
+         * phone that had delivered every press, because the recorder arms a moment after the session
+         * and his first presses land before it. Defaults to [touches] so a caller that knows one number
+         * keeps the reading it had.
+         */
+        seen: Int = touches,
         frames: Int,
         diffs: Int,
         steps: Int = -1,
@@ -92,7 +112,11 @@ object TeachDiag {
         !serviceOn -> Cause.SERVICE_OFF
         noImages -> Cause.CAPTURE_REFUSED
         frames == 0 -> Cause.NO_FRAMES
-        touches == 0 -> Cause.NO_TOUCHES
+        // The phone's count decides whether the presses arrived. The recorder's decides whether it took
+        // them, and that is a different fault with a different sentence: nothing to fix on the phone,
+        // something to fix in the app.
+        seen == 0 -> Cause.NO_TOUCHES
+        touches == 0 -> Cause.TOUCHES_LOST
         !gameInFront -> Cause.GAME_NOT_IN_FRONT
         diffs == 0 -> Cause.NO_CHANGE
         // The taps were accepted and the screen did change - there was simply no frame in hand to cut

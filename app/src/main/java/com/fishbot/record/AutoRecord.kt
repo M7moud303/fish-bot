@@ -1101,6 +1101,8 @@ object AutoRecord {
                         // The touches the recorder was live for. Clicks were added here, and a click from
                         // any screen made «مفيش لمسة» unreachable - 2 clicks and 0 touches read as 2.
                         touches = RecordDiag.touchStarts,
+                    // The phone's own count, which is the one that says whether the presses arrived.
+                    seen = RecordDiag.touchesSeen,
                         frames = RecordDiag.frames,
                         diffs = RecordDiag.diffsAccepted,
                         steps = steps.size,
@@ -1135,6 +1137,8 @@ object AutoRecord {
                         FishAccessibilityService.instance?.lastForegroundPackage
                     ),
                     touches = RecordDiag.touchStarts,
+                    // The phone's own count, which is the one that says whether the presses arrived.
+                    seen = RecordDiag.touchesSeen,
                     frames = RecordDiag.frames,
                     diffs = RecordDiag.diffsAccepted,
                     noImages = !sessionWithImages

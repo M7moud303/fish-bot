@@ -36,6 +36,14 @@ class TeachDiagTest {
             TeachDiag.Cause.NO_TOUCHES,
             TeachDiag.diagnose(serviceOn = true, gameInFront = true, touches = 0, frames = 12, diffs = 0)
         )
+        // The presses arrived and the recorder took none of them. The phone is not the fault here, and
+        // the sentence that sent him to accessibility was the wrong one to act on.
+        assertEquals(
+            TeachDiag.Cause.TOUCHES_LOST,
+            TeachDiag.diagnose(
+                serviceOn = true, gameInFront = true, touches = 0, seen = 5, frames = 12, diffs = 0
+            )
+        )
         assertEquals(
             TeachDiag.Cause.GAME_NOT_IN_FRONT,
             TeachDiag.diagnose(serviceOn = true, gameInFront = false, touches = 3, frames = 8, diffs = 0)
