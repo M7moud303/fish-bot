@@ -400,6 +400,14 @@ object Backup {
                     }
                     val target = targetFor(context, entry.name)
                     if (target != null) {
+                        // The header's own size, before a byte of it reaches the disk. The cap used to
+                        // be checked after the entry was written, so one oversized entry could fill the
+                        // phone and only then be removed - and a phone that is full is the state the
+                        // backup exists to survive. -1 means the zip did not say, and the write below
+                        // still counts.
+                        if (entry.size > 0 && (entry.size > MAX_BYTES || bytes + entry.size > MAX_BYTES)) {
+                            throw IllegalStateException("النسخة دي أكبر من إنها تترجع")
+                        }
                         target.parentFile?.mkdirs()
                         // Written beside the real file and moved onto it, the same contract
                         // [writeBytesAtomic] keeps: a phone that dies mid-restore leaves the old file.
