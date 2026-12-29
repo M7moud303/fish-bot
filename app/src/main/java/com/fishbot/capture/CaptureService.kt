@@ -906,8 +906,12 @@ class CaptureService : Service() {
             // On the event's own slot, and not as a failure: a run the process did not outlive is not the
             // event failing, and counting it would put a good row under review after three phone calls.
             runCatching {
+                // + 1, because the record's step is an index and this field is read as a step number:
+                // RowVerdict's card and the report both print it, and both guard on > 0 - so a run cut
+                // off while waiting for the first step stored 0 and said nothing at all, which is the
+                // one case the record exists for.
                 EventStore.noteInterrupted(
-                    this, killed.eventId, killed.stepId, killed.step, killed.endedAt, LastRun.KILLED
+                    this, killed.eventId, killed.stepId, killed.step + 1, killed.endedAt, LastRun.KILLED
                 )
             }
             LiveStatus.onLastRun(LastRun.line(killed))

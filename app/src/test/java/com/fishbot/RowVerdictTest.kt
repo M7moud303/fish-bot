@@ -83,11 +83,26 @@ class RowVerdictTest {
         val why = StopWhy.STEP_NOT_MATCHED.line()
         val v = verdict(lastRun = run(done = 4, of = 9, why = why), runs = 1, lastRunAt = 1_000L)
         assertEquals(RowVerdict.State.STOPPED, v.state)
-        assertEquals("آخر تشغيل T1000 · وقفت عند الخطوة 4 من 9", v.line)
-        assertEquals("وقف عند 4 من 9", v.short)
+        // done = 4 is the index the run was waiting on, so the sentence names step 5.
+        assertEquals("آخر تشغيل T1000 · وقفت عند الخطوة 5 من 9", v.line)
+        assertEquals("وقف عند 5 من 9", v.short)
         assertEquals(why, v.note)
         assertEquals(4f / 9f, v.bar!!, 0.0001f)
         assertTrue(v.warn)
+    }
+
+    @Test
+    fun aStopAtTheFirstStepIsStepOneAndNotStepZero() {
+        // The index is 0 for a run that stopped while waiting for the very first step, and a card that
+        // printed it as a step number said «الخطوة 0», which is not a step of any event.
+        val v = verdict(
+            lastRun = run(done = 0, of = 9, why = StopWhy.STEP_TIMEOUT.line()),
+            runs = 1, lastRunAt = 1_000L
+        )
+        assertEquals(RowVerdict.State.STOPPED, v.state)
+        assertEquals("آخر تشغيل T1000 · وقفت عند الخطوة 1 من 9", v.line)
+        assertEquals("وقف عند 1 من 9", v.short)
+        assertEquals("and the bar still measures how far it got", 0f, v.bar!!, 0.0001f)
     }
 
     @Test

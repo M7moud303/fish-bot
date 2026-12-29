@@ -215,11 +215,16 @@ object RowVerdict {
             )
         }
         if (lastRun.why.isNotBlank()) {
+            // The step the run was waiting on, not the number of steps it got through. lastRun.done is
+            // FlowRunner.lastRun's stepIndex - a 0-based index - so the sentence said «الخطوة 0» for a run
+            // that stopped at the first step, and one less than the truth everywhere else. The bar keeps
+            // the count, because there the number really does mean how far it got.
+            val atStep = minOf(StopWhy.stepNumber(lastRun.done), lastRun.of)
             return Verdict(
                 state = State.STOPPED,
                 line = "آخر تشغيل " + stamp(lastRun.at) + " · وقفت عند الخطوة " +
-                    lastRun.done + " من " + lastRun.of,
-                short = "وقف عند " + lastRun.done + " من " + lastRun.of,
+                    atStep + " من " + lastRun.of,
+                short = "وقف عند " + atStep + " من " + lastRun.of,
                 // The runner composed this line already, in StopWhy's own words. The card prints it
                 // rather than writing a second version of the same stop.
                 note = lastRun.why,
