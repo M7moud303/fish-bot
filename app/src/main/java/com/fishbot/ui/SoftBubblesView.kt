@@ -46,6 +46,13 @@ class SoftBubblesView(context: Context) : View(context) {
             tint = Color.argb(0x26, 212, 175, 55), speed = 0.00014f, drift = 0.007f, phase = 2.1f)
     )
 
+    /**
+     * How often the panel redraws: eight times a second, not twenty-five.
+     *
+     * The blobs drift at a fraction of a pixel a frame, so the eye reads the slow slide the same at
+     * either rate - while the cost is a radial gradient per blob, drawn over the game for the whole
+     * run on the phone whose heat ends runs early.
+     */
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     /** A faint edge, so an orb in the open field is a bubble and not a smear. */
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -61,7 +68,7 @@ class SoftBubblesView(context: Context) : View(context) {
     private val tick = object : Runnable {
         override fun run() {
             invalidate()
-            postDelayed(this, 40L)
+            postDelayed(this, FRAME_MS)
         }
     }
 
@@ -75,12 +82,29 @@ class SoftBubblesView(context: Context) : View(context) {
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         removeCallbacks(tick)
-        postDelayed(tick, 40L)
+        postDelayed(tick, FRAME_MS)
+    }
+
+    /**
+     * The panel is drawn over the game for the whole run, and it used to redraw twenty-five times a
+     * second whether or not anyone could see it - a radial gradient per blob, on the phone whose heat
+     * is the reason the run stops. Nothing to draw while the window is hidden, so the tick stops with
+     * it and starts again when the panel comes back.
+     */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        removeCallbacks(tick)
+        if (visibility == VISIBLE) postDelayed(tick, FRAME_MS)
     }
 
     override fun onDetachedFromWindow() {
         removeCallbacks(tick)
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        /** One tick per this many milliseconds. */
+        const val FRAME_MS = 120L
     }
 
     private fun build(w: Float, h: Float) {
