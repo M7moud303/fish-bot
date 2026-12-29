@@ -2817,12 +2817,21 @@ class HomeActivity : Activity(), PageHost {
         // One row, and it carries the state: «مقفولة» is the thing he needs to see, not a second
         // row saying the same thing somewhere else. Pressing it goes where both rows used to go.
         val a11yOn = com.fishbot.capture.BubbleControl.accessibilityOn(this)
+        // The system's switch being on is not the same thing as the app being connected to the
+        // service: an OEM battery saver leaves the service in the system's list and kills the
+        // process, and at that moment this row said «مفتوحة — البوت بيقرأ الشاشة» while the start
+        // button one line away said «الخدمة مفتوحة بس مش واصلة». Two sentences on one page, both
+        // about the same service, and the row's was the false one. The same test the button uses.
+        val a11yConnected = com.fishbot.capture.FishAccessibilityService.instance != null
         if (a11yOn) clearUnlockSent()
         card.addView(
             action(
                 "خدمة Accessibility",
                 when {
-                    a11yOn -> "مفتوحة — البوت بيقرأ الشاشة"
+                    a11yOn && a11yConnected -> "مفتوحة — البوت بيقرأ الشاشة"
+                    // The one sentence the button also wears, from Gates, so the two surfaces cannot
+                    // disagree about the same service in the same moment.
+                    a11yOn -> Gates.SERVICE_LISTED_LINE
                     // Still off after he was sent for the unlock is the one signature the system gives
                     // us, and it names the step instead of saying «مقفولة» a second time.
                     unlockSent() -> "مقفولة — لسه محتاج «السماح بالإعدادات المقيدة» من صفحة التطبيق"
