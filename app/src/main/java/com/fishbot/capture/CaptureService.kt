@@ -2345,15 +2345,19 @@ class CaptureService : Service() {
         // which is how a mode stopped running for the rest of the day with «لفة النهارده خلصت».
         // Everything in-memory in this loop (settleUntil, the deadline) stays on elapsedRealtime.
         val now = System.currentTimeMillis()
-        val book = FarmBook.resume(FarmBook.read(this, play.id, now), now, rule.ceiling, rule.budgetMs)
-        if (book.runs >= rule.ceiling) {
+        // One value for the ceiling, the one the loop and the writer use: read as rule.ceiling, a stored
+        // 0 refused with «0/0» because 0 >= 0, and a stored 5000 never refused while the loop stopped at
+        // 100 and every line printed /5000.
+        val ceiling = rule.ceilingUsed()
+        val book = FarmBook.resume(FarmBook.read(this, play.id, now), now, ceiling, rule.budgetMs)
+        if (book.runs >= ceiling) {
             // The app's own ceiling and its own count, and nothing about the game's day. «لفة النهارده
             // خلصت» claimed the game had nothing left today, which the app never read, and the number
             // in the brackets was his safety ceiling presented as the game's cap - the one thing
             // RepeatRule's own KDoc says this field must never be. StopWhy made the same correction for
             // «المحاولات خلصت» and it never reached this line. The same words in the log and the report,
             // so the two cannot disagree.
-            val ceilingLine = "خلصت السقف بتاع التطبيق: ${book.runs}/${rule.ceiling} لفة — زوّد السقف لو عايز أكمل"
+            val ceilingLine = "خلصت السقف بتاع التطبيق: ${book.runs}/$ceiling لفة — زوّد السقف لو عايز أكمل"
             log("farm: $title — $ceilingLine")
             ModeRun.report(ceilingLine)
             // The reason reaches the record through endMode, in the words the in-memory ceiling already

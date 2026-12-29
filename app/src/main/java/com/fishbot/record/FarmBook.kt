@@ -26,16 +26,19 @@ object FarmBook {
     /**
      * What a restart inherits, as arithmetic rather than as a decision.
      *
-     * Both directions point at stopping, which is the safe side for a loop that spends his attempts: a
-     * stored run count is carried forward, and an hour that has already run out comes back as spent
-     * rather than as a new one.
+     * A stored run count is carried forward, so a kill does not hand him a fresh ceiling. An hour that
+     * has already run out is a new hour: it used to come back as spent, which meant a farm that stopped
+     * early could not be started again the same day - he started it at 16:00 after four rounds at 14:00
+     * and read «خلصت السقف بتاع التطبيق: 30/30 لفة» about four rounds of thirty, and because the count
+     * was set to the ceiling the line read ceiling/ceiling whatever he set it to, so its own advice
+     * could not work. The day's count is the bound that actually protects him, and it is kept.
      */
     fun resume(stored: Stored, now: Long, ceiling: Int, budgetMs: Long): Stored {
         if (ceiling <= 0) return Stored(0, now)
         if (stored.startedAt <= 0L) return Stored(0, now)
         val runs = stored.runs.coerceIn(0, ceiling)
         val inside = now >= stored.startedAt && now - stored.startedAt < budgetMs
-        return if (inside) Stored(runs, stored.startedAt) else Stored(ceiling, stored.startedAt)
+        return if (inside) Stored(runs, stored.startedAt) else Stored(runs, now)
     }
 
     private const val PREFS = "farm_book"
