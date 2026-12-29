@@ -194,7 +194,9 @@ class FlowRunner(
         if (tree.nodes.isEmpty() || tree.takenAt <= 0L) return false
         if (System.currentTimeMillis() - tree.takenAt > maxAgeMs) return false
         val game = runCatching { com.fishbot.record.AutoRecord.gamePackage(context) }.getOrDefault("")
-        return AutoRecord.isTheGamePackage(context, tree.packageName)
+        // An unknown package is not a refusal: a snapshot taken before the first window-state change
+        // carries no package at all, and the rule this line replaced allowed it.
+        return tree.packageName.isEmpty() || AutoRecord.isTheGamePackage(context, tree.packageName)
     }
 
     private fun targetsFor(label: String): List<TemplateMatcher.Target> {
@@ -853,7 +855,11 @@ class FlowRunner(
         if (gapMs > frameGapMs) return false
         val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
         val front = com.fishbot.capture.ForegroundApp.current
-        if (!AutoRecord.isTheGamePackage(context, front)) return false
+        // A blank front is a real state - the service records the package on a window-state change, and a
+        // session that starts just after the service was re-enabled has none until the game changes
+        // screen again. Refusing there suspended a hand-started run on the frame it started, and wrote
+        // nothing to the ledger to say why.
+        if (front.isNotEmpty() && !AutoRecord.isTheGamePackage(context, front)) return false
         // One flat frame is a capture that came back empty and the next one is usually fine; a flat
         // screen that stays flat is the screen being off. Two in a row is what makes the difference,
         // and one is deliberately not enough: a single blank frame must never stop a run.
