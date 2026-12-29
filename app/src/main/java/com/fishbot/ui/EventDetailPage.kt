@@ -164,7 +164,10 @@ class EventDetailPage(
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         }
         pill.addView(TextView(activity).apply {
-            text = "شغل الحدث"
+            // «ده بس» is the whole point of the label: he read this pill, home's «ابدأ» and the tree's
+            // «افتح اللعبة» as three buttons that all run the bot, and this one is the only one that is
+            // about a single row. The title in the band above already names which row.
+            text = "شغل الحدث ده بس"
             IosTypography.apply(this, IosTypography.Style.BODY)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD

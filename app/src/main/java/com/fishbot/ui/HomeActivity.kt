@@ -132,6 +132,9 @@ class HomeActivity : Activity(), PageHost {
      * the answer comes back to a page that is already behind him: this is how resume finds it.
      */
     private var detailRowId: String? = null
+
+    /** The bar every page over home wears, so home's own status pass can turn its word over. */
+    private var pageBar: PageBar? = null
     /** The row whose «امسح» has been pressed once and is waiting for the second press. */
     private var deleteArmedFor: String? = null
     /** The one field behind the page. */
@@ -630,8 +633,14 @@ class HomeActivity : Activity(), PageHost {
      * render from what is true now, so a condition that was fixed after a refusal is one press away
      * from a start - a button that stayed in its refusal was the thing he complained about.
      */
-    private fun startButton(): LinearLayout {
-        val verdict = Gates.startButton(
+    /**
+     * The judgement the one button carries right now, read from the gates themselves.
+     *
+     * Its own function because two controls now wear it: home's card, and the small control in the
+     * page bar ([PageBar]). A verdict built twice is a verdict that can disagree with itself, and the
+     * one thing he was promised is that the button says what the press will do.
+     */
+    private fun startVerdict(): Gates.StartButton = Gates.startButton(
             Gates.StartState(
                 running = com.fishbot.capture.CaptureService.running,
                 // The gates' own reads, so the button names the state the press will actually meet:
@@ -656,32 +665,45 @@ class HomeActivity : Activity(), PageHost {
                 overlayAsked = overlayWarned(),
                 batteryAsked = batteryAttempted()
             )
-        )
+    )
+
+    private fun startButton(): LinearLayout {
+        val verdict = startVerdict()
         return action(verdict.title, verdict.subtitle) {
-            when (verdict.opens) {
-                // A row that exists with nothing taught is taught from its own page, not by naming a
-                // new one: that page carries the two teach buttons, and naming a second row left the
-                // first one exactly as empty as it was. The tree page was the wrong door - it has
-                // three buttons and none of them teaches a row - so the press opens the row itself.
-                Gates.Opens.TEACH -> {
-                    val untaught = rows.firstOrNull { !it.pathTaught && !it.playTaught }
-                    if (untaught != null) openRowPage(untaught.id) else askRowName()
-                }
-                Gates.Opens.START -> {
-                    // One button that starts the run means the session AND the autopilot that plays
-                    // it: starting a session with the autopilot off left the app's most prominent
-                    // control doing half its job, silently.
-                    if (!com.fishbot.store.BotConfigLoader.load(this).autopilot) {
-                        com.fishbot.store.BotConfigLoader.setAutopilot(this, true)
-                    }
-                    onBadgeTap()
-                }
-                // Stop, and every shut gate: the badge path asks them in the gates' own order and
-                // opens the screen that fixes the first one that is shut, which is the one this
-                // button just named.
-                else -> onBadgeTap()
-            }
+            startPress(verdict)
             renderStatus()
+        }
+    }
+
+    /**
+     * What a press on that judgement does, whichever control carried it.
+     *
+     * One body for both, so the small control in the bar cannot open a screen the big one would have
+     * started, or start a run the big one would have refused.
+     */
+    private fun startPress(verdict: Gates.StartButton) {
+        when (verdict.opens) {
+            // A row that exists with nothing taught is taught from its own page, not by naming a
+            // new one: that page carries the two teach buttons, and naming a second row left the
+            // first one exactly as empty as it was. The tree page was the wrong door - it has
+            // three buttons and none of them teaches a row - so the press opens the row itself.
+            Gates.Opens.TEACH -> {
+                val untaught = rows.firstOrNull { !it.pathTaught && !it.playTaught }
+                if (untaught != null) openRowPage(untaught.id) else askRowName()
+            }
+            Gates.Opens.START -> {
+                // One button that starts the run means the session AND the autopilot that plays
+                // it: starting a session with the autopilot off left the app's most prominent
+                // control doing half its job, silently.
+                if (!com.fishbot.store.BotConfigLoader.load(this).autopilot) {
+                    com.fishbot.store.BotConfigLoader.setAutopilot(this, true)
+                }
+                onBadgeTap()
+            }
+            // Stop, and every shut gate: the badge path asks them in the gates' own order and
+            // opens the screen that fixes the first one that is shut, which is the one this
+            // button just named.
+            else -> onBadgeTap()
         }
     }
 
@@ -1755,6 +1777,12 @@ class HomeActivity : Activity(), PageHost {
          * under an 88dp blur and darkened the page's foot twice.
          */
         foot: Boolean = true,
+        /**
+         * Which of the five pages this is, for the bar's own lit word. Null for a page that is not
+         * one of the five: the bar is still there, because every page has to reach the others, and
+         * none of its words is the page he is standing on.
+         */
+        slot: PageBar.Slot? = null,
         build: (android.view.ViewGroup) -> android.view.View
     ) {
         val host = findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
@@ -1974,6 +2002,32 @@ class HomeActivity : Activity(), PageHost {
         }
         seatBack.run()
         door.post(seatBack)
+        // The way between the pages, in the door's own layer and last, so no page's content can draw
+        // over it. The page is handed a shorter box by the backdrop's bottom margin: its own bottom
+        // control - the gallery's bar, the event's gold pill - then stands above this one, and nothing
+        // inside the page had to change for that.
+        val bar = PageBar(this, slot, ::startVerdict, {
+            // A press on the bar's run control is the same press home's card makes. The one thing it
+            // has to do first is step off the page when the verdict opens a page of its own - a teach
+            // opens the row, and the door it is standing on would swallow that press.
+            val now = startVerdict()
+            if (now.opens == Gates.Opens.TEACH) closeAnyPageOverHome()
+            startPress(now)
+            pageBar?.refresh()
+            renderStatus()
+        }, ::onBarPick)
+        pageBar = bar
+        (backdrop.layoutParams as? FrameLayout.LayoutParams)?.let {
+            it.bottomMargin = PageBar.heightPx(this)
+            backdrop.layoutParams = it
+        }
+        door.addView(bar, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, PageBar.heightPx(this)
+        ).apply {
+            gravity = android.view.Gravity.BOTTOM
+            marginStart = (10 * d0).toInt()
+            marginEnd = (10 * d0).toInt()
+        })
         // The window's own view, not the content area: content sits below the status bar, so a page
         // added there left the bar's strip showing black above the glass. The page's own chrome
         // clears the bar through FloatingBack.statusBarInset().
@@ -2067,7 +2121,37 @@ class HomeActivity : Activity(), PageHost {
         // Same reason as the gallery: a page that is only removed leaves its back callback on the
         // dispatcher, and the most recently registered one shadows home's own.
         findBrowsePage(door)?.detach()
+        pageBar = null
         host.removeView(door)
+    }
+
+    /** Shuts whichever page is standing on the door, if any. At most one is open. */
+    private fun closeAnyPageOverHome() {
+        val window = window?.decorView as? android.view.ViewGroup ?: return
+        for (tag in listOf(TREE_TAG, GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG, BACKUP_TAG)) {
+            if (window.findViewWithTag<android.view.View>(tag) != null) closeOverHome(tag)
+        }
+    }
+
+    /**
+     * A word in the page bar: leave the page he is on and open the one he asked for.
+     *
+     * «٥ صفحات تابعين لبغض»: any page from any page, one press, and never through home. The page he
+     * is already standing on is a no-op rather than a close-and-reopen, which would throw away the
+     * scroll he was reading and detach a page for nothing.
+     */
+    private fun onBarPick(slot: PageBar.Slot) {
+        if (isFinishing) return
+        val bar = pageBar ?: return
+        if (bar.slot() == slot) return
+        closeAnyPageOverHome()
+        when (slot) {
+            PageBar.Slot.HOME -> Unit
+            PageBar.Slot.TREE -> openTreePage()
+            PageBar.Slot.ROW -> PageBar.lastRow(this)?.let { openRowPage(it) }
+            PageBar.Slot.GALLERY -> openGalleryPage()
+            PageBar.Slot.LOG -> showAppLog()
+        }
     }
 
     /**
@@ -2080,9 +2164,11 @@ class HomeActivity : Activity(), PageHost {
     fun openEventDetailPage(row: com.fishbot.store.EventRow) {
         if (isFinishing) return
         detailRowId = row.id
+        PageBar.rememberRow(this, row.id)
         // The page's own column was already padded for a band (PageBands.TOP_DP + 16 at its top),
         // which is where its empty half-screen came from while the shell opened it with none.
-        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = true, foot = false) {
+        openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = true, foot = false,
+            slot = PageBar.Slot.ROW) {
             com.fishbot.ui.EventDetailPage(this, row, onRun = {
                 closeOverHome(EVENT_DETAIL_TAG)
                 openEventId = null
@@ -2394,7 +2480,8 @@ class HomeActivity : Activity(), PageHost {
         if (isFinishing) return
         // The same system as the events and detail pages: the frosted home behind it, the band with
         // the page's name in it, and the name climbing onto the bar as the grid moves.
-        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = true, foot = false) { host ->
+        openOverHome(GALLERY_TAG, title = "الصور المسجلة", glassLayer = true, band = true, foot = false,
+            slot = PageBar.Slot.GALLERY) { host ->
             com.fishbot.ui.GalleryPage(this).apply {
                 // The glass blurs the page underneath: home, which is what this page stands on.
                 blurSource = host.getChildAt(0)
@@ -2412,7 +2499,10 @@ class HomeActivity : Activity(), PageHost {
      */
     fun openRowPage(rowId: String) {
         if (isFinishing) return
-        openOverHome(TREE_TAG, title = "الحدث", glassLayer = true, band = true, foot = false) {
+        // «الحدث» in the page bar opens the row he was last inside, so the bar knows it from here.
+        PageBar.rememberRow(this, rowId)
+        openOverHome(TREE_TAG, title = "الحدث", glassLayer = true, band = true, foot = false,
+            slot = PageBar.Slot.ROW) {
             com.fishbot.ui.BrowsePage(
                 DoorPageHost(this, TREE_TAG),
                 android.content.Intent()
@@ -2432,7 +2522,8 @@ class HomeActivity : Activity(), PageHost {
         // The same door as the events list and the gallery: home stays behind it, the shell's glass is
         // the surface, and the way out is the shell's - not an activity finishing onto a photograph of
         // the screen it opened from. The page is the same BrowsePage; only its host changes.
-        openOverHome(TREE_TAG, title = "ما يراه البوت", glassLayer = true, band = true, foot = false) {
+        openOverHome(TREE_TAG, title = "ما يراه البوت", glassLayer = true, band = true, foot = false,
+            slot = PageBar.Slot.TREE) {
             com.fishbot.ui.BrowsePage(
                 DoorPageHost(this, TREE_TAG),
                 android.content.Intent().putExtra(BrowseActivity.EXTRA_LEVEL, BrowsePage.LEVEL_TREE)
@@ -4432,6 +4523,9 @@ class HomeActivity : Activity(), PageHost {
 
     /** The one place the state is written, called on every tick and after every change. */
     private fun renderStatus() {
+        // Before the early return: the bar's word is the same judgement, and a page standing over
+        // home has no wordmark of its own to wait for.
+        pageBar?.refresh()
         if (!::wordmark.isInitialized) return
         if (::countsRow.isInitialized) {
             // Three counters, one shape: a number, or the same placeholder on all three. The photos

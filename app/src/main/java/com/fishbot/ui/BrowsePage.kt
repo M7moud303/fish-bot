@@ -1117,6 +1117,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val games = runCatching { com.fishbot.record.AutoRecord.gamePackages(context) }.getOrDefault(emptyList())
         if (front.isBlank() || front == context.packageName) {
             root.addView(sub("لسه مفيش لعبة اتقرأت — افتح اللعبة مرة وارجع للصفحة دي"))
+            // The one press that takes him to where the read happens, folded into the line that asks
+            // for it. It used to stand on its own as «افتح اللعبة», a full button beside the row's
+            // «شغل الحدث» and home's «ابدأ» - three controls that all read as "run the bot", and this
+            // one ran nothing at all. The run opens the game by itself, so nothing is lost here.
+            root.addView(button("افتح اللعبة للقراءة") {
+                com.fishbot.record.AutoRecord.openGame(context)
+            })
         } else {
             root.addView(sub(front))
             val accepted = runCatching { com.fishbot.capture.isTheGame(front, games) }.getOrDefault(true)
@@ -1170,21 +1177,6 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(
             sub("القراءة بتحصل وهو على شاشة اللعبة — اللي تحت آخر قراءة، وعمرها مكتوب معاها")
         )
-        val lastPackage = snap.packageName
-        if (lastPackage.isNotBlank() && lastPackage != context.packageName) {
-            root.addView(button("افتح اللعبة") {
-                val launch = runCatching {
-                    context.packageManager.getLaunchIntentForPackage(lastPackage)
-                }.getOrNull()
-                if (launch == null) {
-                    toast("مش لاقي اللعبة على الجهاز")
-                } else {
-                    runCatching {
-                        context.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                    }.onFailure { toast("مقدرتش أفتح اللعبة") }
-                }
-            })
-        }
         root.addView(sectionHeader("النص (${snap.nodes.size})"))
         if (snap.nodes.isEmpty()) {
             root.addView(
