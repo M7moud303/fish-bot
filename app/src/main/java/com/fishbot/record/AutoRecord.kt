@@ -107,6 +107,28 @@ object AutoRecord {
     @Volatile
     private var packageMismatchLogged = false
 
+    /**
+     * Every package that counts as the game: what a session learned, and every id the profile lists.
+     *
+     * The learned value comes first because it is the one read off this phone, and the profile's list
+     * is what covers a build nobody has opened yet. A learned value that is wrong is why the row on
+     * «ما يراه البوت» can adopt the app in front: learning refuses to overwrite, so without that row a
+     * wrong package would be permanent.
+     */
+    fun gamePackages(context: Context): List<String> {
+        if (!profileLoaded) {
+            GameProfiles.load(context)
+            profileLoaded = true
+        }
+        val profile = GameProfiles.current()
+        val out = ArrayList<String>()
+        val learned = prefs(context).getString(KEY_PACKAGE, "") ?: ""
+        if (learned.isNotBlank()) out.add(learned)
+        out.addAll(profile.packages)
+        if (profile.packageName.isNotBlank()) out.add(profile.packageName)
+        return out.distinct()
+    }
+
     fun setGamePackage(context: Context, packageName: String) {
         prefs(context).edit().putString(KEY_PACKAGE, packageName).apply()
     }

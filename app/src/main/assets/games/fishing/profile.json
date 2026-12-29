@@ -6,6 +6,7 @@
   "catchLimits": "games/fishing/catch_limits.json",
   "fishTable": "games/fishing/fish.json",
   "package": "com.igg.castleclash",
+  "packages": ["com.igg.castleclash", "com.igg.android.castleclasharb"],
   "rules": {
     "decision": "catchLimit",
     "reader": "numbers",

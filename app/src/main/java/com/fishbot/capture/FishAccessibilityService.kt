@@ -509,8 +509,10 @@ class FishAccessibilityService : AccessibilityService() {
 
     /** True when a press may leave: the game is the app in front, or the app cannot tell. */
     private fun inTheGame(): Boolean {
-        val game = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
-        return isTheGame(ForegroundApp.current, game)
+        // The whole family, not one id: a game listed under a regional package is still the game, and
+        // this is the check that decides whether any press leaves at all.
+        val games = runCatching { AutoRecord.gamePackages(this) }.getOrDefault(emptyList())
+        return isTheGame(ForegroundApp.current, games)
     }
 
     private var lastFrameAt = 0L
@@ -1040,7 +1042,19 @@ internal const val NO_TEXT_LINE = "الشاشة من غير نص — البوت 
  *
  * Pure, so the rule can be tested without a service, a window or a screen.
  */
-internal fun isTheGame(front: String, game: String): Boolean {
-    if (game.isEmpty() || front.isEmpty()) return true
-    return front == game || front.startsWith("$game:")
+internal fun isTheGame(front: String, game: String): Boolean = isTheGame(front, listOf(game))
+
+/**
+ * True when the app in front is the game, or when it cannot tell - which must never block a run.
+ *
+ * One id was not enough. A game can be published under more than one package - IGG ships this one as
+ * com.igg.castleclash and, for the Arabic store listing, as com.igg.android.castleclasharb - and the
+ * comparison is exact, so on a phone that installed the other listing every press was refused and the
+ * run stopped with the world-gone reason while the game sat in front of him. The startsWith arm covers
+ * the colon suffix Android uses for a secondary user, not a different id, so the family is a list.
+ */
+internal fun isTheGame(front: String, games: List<String>): Boolean {
+    val known = games.filter { it.isNotBlank() }
+    if (known.isEmpty() || front.isEmpty()) return true
+    return known.any { front == it || front.startsWith("$it:") }
 }

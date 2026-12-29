@@ -1540,6 +1540,7 @@ class CaptureService : Service() {
 
     /** The game's package, read once when the session starts: it does not change while a run does. */
     private var gamePackage: String = ""
+    private var gamePackages: List<String> = emptyList()
 
     /** True once he has been told the game is not in front, so it is said once per absence. */
     private var awaySaid = false
@@ -1549,7 +1550,10 @@ class CaptureService : Service() {
         if (gamePackage.isEmpty()) {
             gamePackage = runCatching { AutoRecord.gamePackage(this) }.getOrDefault("")
         }
-        return isTheGame(ForegroundApp.current, gamePackage)
+        if (gamePackages.isEmpty()) {
+            gamePackages = runCatching { AutoRecord.gamePackages(this) }.getOrDefault(emptyList())
+        }
+        return isTheGame(ForegroundApp.current, gamePackages)
     }
 
     private fun noteAwayOnce() {

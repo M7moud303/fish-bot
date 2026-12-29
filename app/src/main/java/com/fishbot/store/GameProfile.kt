@@ -24,6 +24,14 @@ data class GameProfile(
     val fishTableAsset: String,
     /** The game's package, so the app knows when the game comes to the front. */
     val packageName: String = "",
+    /**
+     * Every package this game is published under, [packageName] included.
+     *
+     * A game can be listed more than once - the same title under a regional id - and the check for
+     * "is the game in front" is exact, so one id meant every press was refused on a phone that
+     * installed another listing while the game was visibly in front.
+     */
+    val packages: List<String> = emptyList(),
     val rules: Map<String, String> = emptyMap()
 ) {
     companion object {
@@ -50,6 +58,16 @@ data class GameProfile(
                 catchLimitsAsset = json.optString("catchLimits", "games/$id/catch_limits.json"),
                 fishTableAsset = json.optString("fishTable", "games/$id/fish.json"),
                 packageName = json.optString("package", ""),
+                packages = run {
+                    val listed = ArrayList<String>()
+                    json.optJSONArray("packages")?.let { array ->
+                        for (i in 0 until array.length()) {
+                            array.optString(i).takeIf { it.isNotBlank() }?.let { listed.add(it) }
+                        }
+                    }
+                    json.optString("package", "").takeIf { it.isNotBlank() }?.let { listed.add(it) }
+                    listed.distinct()
+                },
                 rules = rules
             )
         }

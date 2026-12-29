@@ -1042,6 +1042,27 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             )
         )
         root.addView(identityTeachButton(account))
+        // «اللعبة اللي قدامي»: the app already reads the front package for its own diagnostics, and the
+        // shipped profile can only name the builds it knew about. A game listed under a regional id, or
+        // a package learned wrongly once (learning never overwrites), leaves every press refused with a
+        // sentence that blames the phone. This says what is in front and adopts it, which covers a
+        // rename neither the profile nor I can predict.
+        val front = runCatching { com.fishbot.capture.ForegroundApp.current }.getOrDefault("")
+        if (front.isNotBlank() && front != context.packageName) {
+            root.addView(sectionHeader("اللعبة اللي قدامي"))
+            root.addView(sub(front))
+            val known = runCatching {
+                com.fishbot.capture.isTheGame(front, com.fishbot.record.AutoRecord.gamePackages(context))
+            }.getOrDefault(true)
+            if (!known) {
+                root.addView(sub("دي مش معروفة كلعبة — البوت مش هيقبل يضغط جواها"))
+                root.addView(button("اعتمدها كلعبة") {
+                    com.fishbot.record.AutoRecord.setGamePackage(context, front)
+                    toast("اعتمدت $front — البوت هيقبل الضغط جوه اللعبة دي")
+                    render()
+                })
+            }
+        }
         // «اقرأ تاني» was a button that read nothing. The tree is walked by the accessibility service
         // on the screen in front, and while this page is in front the screen in front is this app - so
         // a read asked for here would read the page itself, never the game. The press could only show
