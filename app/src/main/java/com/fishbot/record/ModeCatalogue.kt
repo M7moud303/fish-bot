@@ -329,13 +329,14 @@ object ModeCatalogue {
      *
      * The row writer carries [fallback], [seen], [record] and the timeout he set, and a mode needs the
      * same four plus the numbers this writer used to recompute from nothing: the bar a step was taught
-     * at, whether he confirmed it repeats, the wait it earned from its own hits, and the effect it
-     * declares. A re-teach replaces the whole array, so without this a mode he configured forgot every
-     * one of them the moment he recorded it again - "I set it and it forgot".
+     * at, whether he confirmed it repeats, the wait it earned from its own hits, the effect it
+     * declares, and whether that declaration is the app's own. A re-teach replaces the whole array, so
+     * without this a mode he configured forgot every one of them the moment he recorded it again -
+     * "I set it and it forgot".
      */
     private val CARRIED = listOf(
         "fallback", "seen", "record", "timeoutOverrideMs",
-        "threshold", "repeatChosen", "waitMs", "effect"
+        "threshold", "repeatChosen", "waitMs", "effect", "effectDefault"
     )
     const val KIND_PLAY = "play"
 
@@ -834,6 +835,12 @@ object ModeCatalogue {
             .put("timeoutOverrideMs", step.timeoutOverrideMs)
             .put("label", step.label)
             .put("effect", step.effect.word)
+            // The app's own declaration, kept apart from his. Without this key a mode step came back as a
+            // promise he never made: the recorder fills in effect=changed at teach time and marks it
+            // effectDefault, the row reader keeps the mark, and this writer - the second way a step is
+            // saved - dropped it. A press that changed nothing then reached the row's sentence as
+            // «آخر 3 مرات الضغط مغيرش حاجة», the promise-broken line, instead of the observation.
+            .put("effectDefault", step.effectDefaulted)
             .put("mask", step.mask ?: "")
         // The same shape the recorder writes: one key on the step the block starts at, one on the
         // step it ends at.
@@ -906,6 +913,9 @@ object ModeCatalogue {
                     // like a screen that changed.
                     mask = o.optString("mask").takeIf { it.isNotBlank() },
                     effect = StepEffect.of(o.optString("effect")),
+                    // A step saved before this key existed reads as his own declaration, the way it read
+                    // until the key was written: the mark only ever takes a promise away.
+                    effectDefaulted = o.optBoolean("effectDefault", false),
                     ref = o.optString("ref").takeIf { it.isNotBlank() },
                     fallback = when (o.optString("fallback", "retry").lowercase()) {
                         "skip" -> StepFallback.SKIP

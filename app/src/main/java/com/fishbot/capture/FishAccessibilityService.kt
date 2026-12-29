@@ -210,7 +210,13 @@ class FishAccessibilityService : AccessibilityService() {
                 if (pkg != null && !com.fishbot.record.AutoRecord.isSystemSurface(this, pkg)) {
                     ForegroundApp.set(pkg)
                 }
-                if (pkg != null && pkg != this.packageName) {
+                // The same test as the line above, for the same reason: the field is what the page
+                // offers «اعتمدها كلعبة» from, and adopting a keyboard writes it in as the game for good,
+                // because learning refuses to overwrite. A keyboard or the side pad is not what the
+                // service saw him in - it is what sat over it.
+                if (pkg != null && pkg != this.packageName &&
+                    !com.fishbot.record.AutoRecord.isSystemSurface(this, pkg)
+                ) {
                     lastForegroundPackage = pkg
                     AutoRecord.onForegroundPackage(this, pkg)
                     // A session can learn the game's package here, and the account read must not go on
