@@ -2194,6 +2194,8 @@ class HomeActivity : Activity(), PageHost {
 
     /** The file he picked, waiting for the second tap that confirms the restore. */
     private var pendingBackupUri: android.net.Uri? = null
+    /** The name the save dialog was offered, for the line that says what landed. */
+    private var pendingBackupName: String? = null
     /** The page's own status line, so both directions report where they landed. */
     private var backupStatus: android.widget.TextView? = null
     /** The confirm row: hidden until a backup has been read and says what it holds. */
@@ -2251,7 +2253,7 @@ class HomeActivity : Activity(), PageHost {
             }
         )
         card.addView(
-            action("احفظ نسخة", "بتتحفظ في التنزيلات") { saveBackup() }
+            action("احفظ نسخة", "بتختار مكانها — التنزيلات أو Drive أو فلاشة") { saveBackup() }
         )
         card.addView(
             action("رجّع من نسخة", "اختار ملف النسخة اللي حفظته") { pickBackup() }
@@ -2279,16 +2281,33 @@ class HomeActivity : Activity(), PageHost {
      * on the UI thread that is a frozen page for as long as the phone takes to write them.
      */
     private fun saveBackup() {
+        // The system's own save dialog, not a path this app picks for him: below Android 10 there is
+        // no Downloads table to insert into without a permission the app does not ask for, and the
+        // folder it used instead is deleted with the app - so the one file he saved to survive an
+        // uninstall went with it. Here the file lands wherever he chooses, Drive and a stick included.
+        pendingBackupName = com.fishbot.store.Backup.PREFIX + com.fishbot.store.Backup.stamp() + ".zip"
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, pendingBackupName)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(intent, REQUEST_BACKUP_SAVE)
+    }
+
+    /** Writes the backup into the file he chose, on the worker: it walks every row and every picture. */
+    private fun writeBackupTo(uri: android.net.Uri) {
         val status = backupStatus ?: return
         status.text = "بكتب النسخة…"
         io.execute {
-            val name = com.fishbot.store.Backup.PREFIX + com.fishbot.store.Backup.stamp() + ".zip"
-            val where = runCatching { com.fishbot.store.Backup.exportToDownloads(this, name) }.getOrNull()
+            val ok = runCatching { com.fishbot.store.Backup.exportTo(this, uri) }.getOrDefault(false)
+            val name = com.fishbot.store.Backup.displayName(this, uri)
+                .ifBlank { pendingBackupName.orEmpty() }
             runOnUiThread {
                 // The page is gone if he left while it wrote: the file still landed, and there is
                 // nothing left to say it on.
                 val line = backupStatus ?: return@runOnUiThread
-                line.text = if (where != null) "اتحفظت في $where" else "مقدرتش أحفظ النسخة — جرّب تاني"
+                line.text = if (ok) "اتحفظت: $name" else "مقدرتش أكتب الملف — جرّب تاني"
             }
         }
     }
@@ -4680,6 +4699,11 @@ class HomeActivity : Activity(), PageHost {
             if (resultCode == RESULT_OK && uri != null) readBackup(uri)
             return
         }
+        if (requestCode == REQUEST_BACKUP_SAVE) {
+            val uri = data?.data
+            if (resultCode == RESULT_OK && uri != null) writeBackupTo(uri)
+            return
+        }
         val top = deck?.pageOnTop()
         when (top) {
             is BrowsePage -> top.onResult(requestCode, resultCode, data)
@@ -4898,6 +4922,9 @@ class HomeActivity : Activity(), PageHost {
 
         /** The backup file he picks to restore from. */
         private const val REQUEST_BACKUP_LOAD = 53
+
+        /** The file the system's save dialog makes for a backup. */
+        private const val REQUEST_BACKUP_SAVE = 54
 
         /** Set when he was sent to the app page for «السماح بالإعدادات المقيدة». */
         internal const val KEY_UNLOCK_SENT = "a11y_unlock_sent"

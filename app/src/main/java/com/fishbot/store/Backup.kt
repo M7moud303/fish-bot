@@ -92,6 +92,10 @@ object Backup {
      */
     fun shouldSkip(relative: String): Boolean {
         if (relative.isEmpty()) return false
+        // A restore writes each file beside its target and moves it on, so a restore that died
+        // halfway leaves `<name>.restore` files. They are not his work: they are the wreck of one,
+        // and carrying them into the next backup would put them back on his phone on the next restore.
+        if (relative.endsWith(".restore")) return true
         val first = relative.substringBefore('/')
         if (first in SKIP_ROOTS) return true
         if (relative.contains('/')) return false
@@ -247,6 +251,28 @@ object Backup {
             file.absolutePath
         }.getOrNull()
     }
+
+    /**
+     * Writes one backup into the file he picked, wherever he picked it.
+     *
+     * This is the path a phone below Android 10 needs: [exportToDownloads] has no Downloads table to
+     * insert into there without a permission this app does not ask for, and its fallback is the
+     * app-scoped external folder - which the uninstall deletes. A backup that dies with the app is
+     * worse than no backup, because he believes it.
+     */
+    fun exportTo(context: Context, uri: Uri): Boolean = runCatching {
+        val stream = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
+        stream.use { write(context, it) }
+        true
+    }.getOrDefault(false)
+
+    /** The name the file he picked is stored under, for the line that says where it went. */
+    fun displayName(context: Context, uri: Uri): String = runCatching {
+        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getString(index).orEmpty() else ""
+        }.orEmpty()
+    }.getOrDefault("")
 
     // ------------------------------------------------------------------ reading one back
 
