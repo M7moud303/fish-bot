@@ -63,14 +63,18 @@ object Diagnosis {
         return ""
     }
 
-    /** The same question for the floating button, which has its own two permissions. */
+    /**
+     * The same question for the floating button, answered by the one reader the home cell uses.
+     *
+     * Two readers answered it two ways: this one read the system's overlay permission and the live
+     * service instance, while the cell read the app's own switches - so with the overlay switch off
+     * inside the app the cell named it and this page said nothing was wrong, and with the service
+     * registered but not connected the cell asked for a permission the page knew was not the problem.
+     * One source now, so the two surfaces cannot disagree about the same failure.
+     */
     fun bubble(context: Context): String {
-        if (!Settings.canDrawOverlays(context)) {
-            return "الفقاعة: صلاحية الظهور فوق التطبيقات مش مفتوحة — من غيرها الزر مش هيظهر"
-        }
-        if (FishAccessibilityService.instance == null) {
-            return "الفقاعة: خدمة Accessibility مش موصولة — الفقاعة مش هتشتغل من غيرها"
-        }
+        val why = runCatching { com.fishbot.capture.BubbleControl.missing(context) }.getOrNull()
+        return if (why.isNullOrBlank()) "" else "الفقاعة: $why"
         // Both gates can be open and the bubble still never appear: the system can refuse the
         // service's own foreground notification, and BubbleControl keeps that reason. Without this
         // the page answered «مفيش مشكلة» about a bubble that had already been refused - the same

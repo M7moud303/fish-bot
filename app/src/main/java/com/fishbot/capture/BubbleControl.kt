@@ -125,6 +125,11 @@ object BubbleControl {
         !accessibilityOn(context) -> "محتاج خدمة Accessibility"
         !Settings.canDrawOverlays(context) -> "محتاج إذن الظهور فوق التطبيقات"
         !overlayOn(context) -> "الظهور فوق التطبيقات مقفول"
+        // The switch and every permission in place and the service still not reachable: the system
+        // lists it as on and the app cannot talk to it. Gates has a sentence for this state and the
+        // diagnosis page said nothing was wrong with it.
+        FishAccessibilityService.instance == null ->
+            "الخدمة مفتوحة بس مش واصلة — اقفلها وافتحها من إعداداتها"
         // All three gates can be open and the bubble still never appears: the system can refuse the
         // service's own foreground notification, and that refusal used to be a line in a log file.
         // The service writes it here when it happens and clears it when a bubble really comes up.
@@ -176,6 +181,9 @@ object BubbleControl {
      */
     fun set(context: Context, want: Boolean): State {
         if (!want) {
+            // A refusal describes a bubble that was being started. Off is not that state, and a line
+            // left over under a switch that is off names a failure that is no longer happening.
+            clearRefusal()
             prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
             runCatching { context.stopService(Intent(context, BubbleService::class.java)) }
             return State.OFF

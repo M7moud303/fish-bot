@@ -724,6 +724,10 @@ class BubbleService : Service() {
      * on the app's main screen is the way to bring it back. Capture itself keeps running.
      */
     private fun removeBubbleForGood() {
+        // The switch goes off here without going through BubbleControl.set, so the refusal it keeps has
+        // to be cleared here too: a line about a bubble that failed to start must not sit under a switch
+        // that is off.
+        BubbleControl.clearRefusal()
         prefs().edit()
             .putBoolean(KEY_BUBBLE_ON, false)
             .putBoolean(KEY_EXPANDED, false)
