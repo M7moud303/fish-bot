@@ -99,9 +99,15 @@ object SafetyGuard {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                 ?: return DEATH_SYSTEM
             val since = prefs(context).getLong(KEY_STARTED_AT, 0L)
-            val info = am.getHistoricalProcessExitReasons(context.packageName, 0, 1).firstOrNull()
+            // The exit record is per package, and this app runs two processes: the launcher's own diagnostic one
+            // (`:diag`, so a dying app still has somewhere to say what happened) and this one. The newest record
+            // is therefore not necessarily this process's death - a diagnostic process reclaimed after a crash
+            // was the newest record, and reading it answered "the system closed it" for a crash, which is a bench
+            // that never engages. The main process's own exit, at or after this session's start, is the only one
+            // this question is about; sixteen is the platform's own limit on the list it keeps.
+            val info = am.getHistoricalProcessExitReasons(context.packageName, 0, 16)
+                .firstOrNull { it.processName == context.packageName && it.timestamp >= since }
                 ?: return DEATH_SYSTEM
-            if (info.timestamp < since) return DEATH_SYSTEM
             when (info.reason) {
                 android.app.ApplicationExitInfo.REASON_CRASH -> {
                     val description = try { info.description } catch (e: Throwable) { null }
