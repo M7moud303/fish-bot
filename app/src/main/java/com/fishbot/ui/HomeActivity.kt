@@ -67,20 +67,9 @@ class HomeActivity : Activity(), PageHost {
     /** The deck is the transition: no window starts or finishes on a page move. */
     override val inDeck: Boolean get() = true
 
-    /**
-     * A sub-page is its own window over home.
-     *
-     * The deck used to build every level as another page inside itself. He settled the other way:
-     * a sub-page is a window over home, so the deck keeps home and settings, and a level opens the
-     * way PageHost already opens one for a window - one window, no window animation, the page
-     * underneath still drawn.
-     */
-    private fun openTreeWindow() = openLevel(BrowsePage.LEVEL_TREE, null, null)
-
-    /** The gallery, as its own window over home. */
-    private fun openGalleryWindow() {
-
-    }
+    // Two helpers stood here with nothing calling them: openTreeWindow, whose only job was to reach
+    // the openLevel override below, and an empty openGalleryWindow. The tree and the gallery are
+    // pages over home now (openTreePage, openGalleryPage), which is the shape every sub-page has.
 
     private lateinit var root: LinearLayout
     /** The page's own scroller: the blur behind the card is refreshed when it stops. */
@@ -2156,27 +2145,8 @@ class HomeActivity : Activity(), PageHost {
         closeOverHome(tag)
     }
 
-        /**
-     * A level asked for from a browse page.
-     *
-     * Browse levels live in their own window now - the deck holds home and nothing else - so this
-     * opens that window at the level asked for rather than pushing a deck page.
-     */
-    override fun openLevel(level: String, accountId: String?, id: String?) {
-        if (isFinishing) return
-        // Browse is its own Activity, so it has nothing behind it to photograph. The door already
-        // photographs home for its own glass; that same bitmap is handed over here, so the page can
-        // stand on the screen he left instead of on a flat field.
-        com.fishbot.ui.PageHandoff.capture(this)
-        val intent = android.content.Intent(this, BrowseActivity::class.java)
-            .putExtra(BrowseActivity.EXTRA_LEVEL, level)
-        if (accountId != null) intent.putExtra(BrowseActivity.EXTRA_ACCOUNT, accountId)
-        if (id != null) {
-            if (level == BrowseActivity.LEVEL_EVENT) intent.putExtra(BrowseActivity.EXTRA_EVENT, id)
-            else intent.putExtra(BrowseActivity.EXTRA_MODE, id)
-        }
-        startActivity(intent)
-    }
+    // The openLevel override stood here with the same body as PageHost's, and the only caller was
+    // openTreeWindow above, which nothing called. PageHost's own answer is what the pages get.
     /**
      * Shuts a page down when the deck drops it.
      *
