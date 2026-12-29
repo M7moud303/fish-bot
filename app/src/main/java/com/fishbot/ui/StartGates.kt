@@ -72,12 +72,9 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
             this,
             ahead + (if (listed) Gates.SERVICE_LISTED_LINE
             else getString(R.string.msg_a11y_off))
-            // Nothing is appended here any more. Diagnosis.reading's first branch is this very service,
-            // and its other four branches sit behind it, so inside this `if` the call could only ever
-            // return the same fault in other words - and it did: a second line under this one, calling
-            // the service by an older name, under a line that had just called it Accessibility.
-            // The other faults are on the page (Diagnosis.blocked and Diagnosis.both), where a line of
-            // its own can be read without arguing with this one.
+            // Nothing is appended here. The diagnostic line for this state is this sentence itself, and
+            // the page's own line (Diagnosis.blocked) covers the faults a start cannot fix - so a second
+            // sentence under this one could only say the same thing in other words, which it did.
         )
         askForAccessibility()
         return false
