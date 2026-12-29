@@ -1306,6 +1306,11 @@ class CaptureService : Service() {
      * a hardware key and by his own finger. It never restarts: a new run has to be started by hand.
      */
     fun abortRun(reason: String) {
+        // A picked row is one run, and every ending clears the pick - not only the clean finish. The pick
+        // was cleared by onDirectFinished alone, so a row he picked to test that failed at a step stayed
+        // picked, and the next run he expected to be the whole flow played that one broken row alone and
+        // stopped, adding another failure to its streak until three benched it.
+        BotConfigLoader.setRunEvent(this, "")
         TapGate.close(reason)
         // The record ends with the reason the run ended for, before anything tears the service down: the
         // store keeps the first ending, so onDestroy's own sentence cannot overwrite this one.
@@ -2210,6 +2215,10 @@ class CaptureService : Service() {
             // The flow ended: the queue is empty or the run stopped itself. Either way this is the run's last line,
             // and no verdict goes with it - this door cannot tell the two apart, and a stop that did not finish its
             // events is not a success.
+            //
+            // And the pick is cleared here too: a row he picked is one run however that run ended, and the
+            // comment above the read promised exactly that. Writing "" twice is writing it once.
+            BotConfigLoader.setRunEvent(this, "")
             markRunEnd(runner.status.ifBlank { "خلص" })
             stopSelf()
         }, frameAt, sample)
