@@ -59,6 +59,17 @@ object AppLog {
      */
     private const val KEY_EXPORTING = "exporting_lines"
 
+    /**
+     * Lines the log threw away that he never sent.
+     *
+     * A rotation deletes the older file before it asks whether anything in it was still pending, so two
+     * rotations without an export between them lose the first file entirely: the survivor is exported
+     * with a head that counts only what is left, and every number on it says the file is whole. The
+     * count is kept so the head can say otherwise - a short log he knows is short beats a complete one
+     * that is not.
+     */
+    private const val KEY_LOST = "lost_lines"
+
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
     private val lock = Any()
 
@@ -106,6 +117,15 @@ object AppLog {
 
     private fun rotate(context: Context, file: File) {
         val previous = File(context.filesDir, PREVIOUS)
+        // Counted before the delete, from the file that is about to go: the lines in it that he never
+        // sent are lost here, and the head has to be able to say so.
+        val dropped = runCatching {
+            lostAtRotation(
+                exported = exportedLines(context),
+                base = previousLines(context),
+                previousLines = if (previous.isFile) previous.readLines().size else 0
+            )
+        }.getOrDefault(0)
         runCatching { if (previous.exists()) previous.delete() }
         // The count is taken from the file that holds the lines, which after the rename is `previous` and
         // not `file`. It used to be read from `file` after the rename, so it counted the path the rename
@@ -127,6 +147,7 @@ object AppLog {
             .putInt(KEY_EXPORTED, keep)
             .putInt(KEY_EXPORTING, 0)
             .putInt(KEY_BASE, rotated)
+            .putInt(KEY_LOST, lostLines(context) + dropped)
             .apply()
     }
 
@@ -179,6 +200,9 @@ object AppLog {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_EXPORTED, lines.coerceAtLeast(0))
             .putInt(KEY_EXPORTING, 0)
+            // An export is him taking what is left; what was lost before it is history he no longer
+            // needs to be told about on every file from here on.
+            .putInt(KEY_LOST, 0)
             .apply()
     }
 
@@ -242,6 +266,20 @@ object AppLog {
     internal fun keepAfterRotation(exported: Int, base: Int, rotated: Int): Int =
         (exported - base).coerceIn(0, rotated)
 
+    /**
+     * How many lines the older file still held that he had never sent, at the moment it is deleted.
+     *
+     * [base] is how many lines that file holds; [exported] counts into it first. Anything past
+     * [exported] was pending, and nothing can recover it once the file is gone - so it is counted, and
+     * the export's head says the log is short. Pure, so the arithmetic can be checked without a phone.
+     */
+    internal fun lostAtRotation(exported: Int, base: Int, previousLines: Int): Int =
+        (base - exported).coerceIn(0, previousLines)
+
+    /** Lines this log has thrown away unsent since the last export or clear. */
+    internal fun lostLines(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_LOST, 0).coerceAtLeast(0)
+
     /** How many lines the next export will carry, for the sentence on the page. */
     fun pendingLines(context: Context): Int {
         val all = total(context)
@@ -274,6 +312,10 @@ object AppLog {
         head.append("day: ")
             .append(SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date())).append('\n')
         head.append("lines: ").append(shown).append(" من ").append(all).append('\n')
+        // A file that is short has to say it is short: the count above is over the two files the log
+        // keeps, and a third rotation without an export between them takes one of those away.
+        val lost = lostLines(context)
+        if (lost > 0) head.append("اتشال ").append(lost).append(" سطر قبل كده — السجل لفّ مرتين قبل آخر حفظ\n")
         head.append("lenses: ")
         head.append(Lens.values().joinToString(" · ") { "${it.label} ${if (enabled(context, it)) "شغالة" else "مقفولة"}" })
         head.append('\n')
@@ -369,6 +411,7 @@ object AppLog {
         markExported(context, 0)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_BASE, 0)
+            .putInt(KEY_LOST, 0)
             .apply()
     }
 }

@@ -78,4 +78,18 @@ class AppLogRotationTest {
             AppLog.keepAfterRotation(40, 0, 10)
         )
     }
+
+    @Test
+    fun aRotationSaysHowMuchItThrewAwayUnsent() {
+        // The older file holds ten lines and he has sent three of them: seven go with the delete.
+        assertEquals(7, AppLog.lostAtRotation(exported = 3, base = 10, previousLines = 10))
+        // He sent everything in it: nothing is lost.
+        assertEquals(0, AppLog.lostAtRotation(exported = 10, base = 10, previousLines = 10))
+        // He sent more than it holds - the count runs over the pair and points past this file.
+        assertEquals(0, AppLog.lostAtRotation(exported = 14, base = 10, previousLines = 10))
+        // Nothing sent at all, and the whole file goes.
+        assertEquals(10, AppLog.lostAtRotation(exported = 0, base = 10, previousLines = 10))
+        // A file smaller than the count says it is: only what it really holds can be lost.
+        assertEquals(4, AppLog.lostAtRotation(exported = 0, base = 10, previousLines = 4))
+    }
 }
