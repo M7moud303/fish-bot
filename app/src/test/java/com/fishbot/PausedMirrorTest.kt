@@ -64,6 +64,8 @@ class PausedMirrorTest {
             )
         )
         assertFalse("not paused is not an expired pause", CaptureService.pauseExpired(false, since, since + 999_999L))
+        // The cap only ever closes a run: the dead-man passes `live &&`, so an idle capture and a teach in
+        // progress are not ended by a pause, and no sentence claims a run was stopped that never existed.
         assertFalse("a pause with no start is not one", CaptureService.pauseExpired(true, 0L, 999_999L))
     }
 

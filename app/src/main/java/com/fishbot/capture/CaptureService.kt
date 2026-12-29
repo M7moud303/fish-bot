@@ -1512,8 +1512,10 @@ class CaptureService : Service() {
                 liveSinceAt = now
             }
             // A pause is waited out, but not for ever: past the cap it is an abandoned run, and the sentence
-            // names the pause rather than the symptom.
-            if (pauseExpired(displayPaused, pausedSinceAt, now)) {
+            // names the pause rather than the symptom. Only a run: an idle capture or a teach in progress has
+            // nothing to abandon, and stopping the session there would cut a teach and say it stopped a run
+            // that never existed. The sibling guard above makes the same distinction.
+            if (live && pauseExpired(displayPaused, pausedSinceAt, now)) {
                 log("dead-man: the system paused the mirror for ${(now - pausedSinceAt) / 1000}s")
                 LiveStatus.onRefusal(PAUSED_TOO_LONG_LINE)
                 abortRun(PAUSED_TOO_LONG_LINE)
