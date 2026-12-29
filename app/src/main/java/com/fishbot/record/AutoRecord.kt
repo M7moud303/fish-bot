@@ -68,6 +68,10 @@ object AutoRecord {
     var startRefused = false
         private set
 
+    /** Whether the session running now has pictures. A session started without them says so at its end. */
+    @Volatile
+    private var sessionWithImages = true
+
     @Volatile
     private var awaitingChain = false
 
@@ -619,6 +623,7 @@ object AutoRecord {
         }
         awaitingChain = false
         startRefused = false
+        sessionWithImages = withImages
         val service = FishAccessibilityService.instance
         if (service == null || !service.startTapCapture(requireFrames = withImages)) {
             // The caller is told, not left to infer it from "not active": with the service up this is
@@ -1085,12 +1090,21 @@ object AutoRecord {
                 } else {
                     TeachDiag.diagnose(
                         serviceOn = FishAccessibilityService.instance != null,
-                        gameInFront = FishAccessibilityService.instance?.lastForegroundPackage ==
-                            gamePackage(context),
-                        touches = RecordDiag.touchStarts + RecordDiag.clicks,
+                        // The family, not the singular: `gamePackage` is the learned value or the profile's
+                        // default, and on his phone it said Samsung's launcher while the tree read the game.
+                        // A comparison against it answered "not in the game" over a game in front, and that
+                        // answer is the sentence he acted on.
+                        gameInFront = com.fishbot.record.AutoRecord.isTheGamePackage(
+                            context,
+                            FishAccessibilityService.instance?.lastForegroundPackage
+                        ),
+                        // The touches the recorder was live for. Clicks were added here, and a click from
+                        // any screen made «مفيش لمسة» unreachable - 2 clicks and 0 touches read as 2.
+                        touches = RecordDiag.touchStarts,
                         frames = RecordDiag.frames,
                         diffs = RecordDiag.diffsAccepted,
-                        steps = steps.size
+                        steps = steps.size,
+                        noImages = !sessionWithImages
                     )
                 }
                 SafetyLog.write(context, "teach ${target.id}/${target.side}: nothing saved — $cause ${RecordDiag.summary()}")
@@ -1116,11 +1130,14 @@ object AutoRecord {
             } else {
                 TeachDiag.diagnose(
                     serviceOn = FishAccessibilityService.instance != null,
-                    gameInFront = FishAccessibilityService.instance?.lastForegroundPackage ==
-                        gamePackage(context),
-                    touches = RecordDiag.touchStarts + RecordDiag.clicks,
+                    gameInFront = com.fishbot.record.AutoRecord.isTheGamePackage(
+                        context,
+                        FishAccessibilityService.instance?.lastForegroundPackage
+                    ),
+                    touches = RecordDiag.touchStarts,
                     frames = RecordDiag.frames,
-                    diffs = RecordDiag.diffsAccepted
+                    diffs = RecordDiag.diffsAccepted,
+                    noImages = !sessionWithImages
                 )
             }
             TeachDiag.report(context, cause)

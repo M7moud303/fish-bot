@@ -79,9 +79,18 @@ object TeachDiag {
         touches: Int,
         frames: Int,
         diffs: Int,
-        steps: Int = -1
+        steps: Int = -1,
+        /**
+         * True when this session had no pictures at all, because the projection was never granted.
+         *
+         * The session then ends with whatever the counters say, and «اللعبة مش قدام» was one of them - a
+         * sentence about the game, over a recording that could never have worked. He acted on it and went
+         * back to chasing the game package, which is what tonight was made of.
+         */
+        noImages: Boolean = false
     ): Cause = when {
         !serviceOn -> Cause.SERVICE_OFF
+        noImages -> Cause.CAPTURE_REFUSED
         frames == 0 -> Cause.NO_FRAMES
         touches == 0 -> Cause.NO_TOUCHES
         !gameInFront -> Cause.GAME_NOT_IN_FRONT
