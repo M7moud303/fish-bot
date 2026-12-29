@@ -816,10 +816,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 card.addView(TextView(context).apply {
                     text = "تاب ${entry.optInt("tab", 0)}" +
                         (if (entry.optString("verdict") == "unclear") " · مش واضح" else "") +
-                        // The dot the hub itself draws on a new or unclaimed row: the only fact about a
-                        // row the pictures cannot name. Said as a caption, beside «مش واضح» - it never
-                        // turns into a press or a stop.
-                        (if (entry.optBoolean("dotted", false)) " · جديد/غير مقروء" else "")
+                        // The dot the hub itself draws on a row nothing here can name, said as what was
+                        // seen and not as what it means: «النقطة عليه» is the wording HubLine already
+                        // carries for this dot. This line called it «جديد/غير مقروء» - two meanings
+                        // joined by a slash, on the one card whose own rule is that it names nothing,
+                        // from a read that is one bit (RedDot.present). He can look at the row and see
+                        // a dot; nobody can see «غير مقروء».
+                        (if (entry.optBoolean("dotted", false)) " · النقطة عليه" else "")
                     IosTypography.apply(this, Style.CAPTION)
                     setTextColor(context.getColor(dev.glasskit.R.color.secondary))
                     setPadding(0, dp(6), 0, 0)
