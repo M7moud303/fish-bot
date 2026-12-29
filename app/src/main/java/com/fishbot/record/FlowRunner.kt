@@ -3809,6 +3809,18 @@ internal object EntryAbsence {
         return if (at >= 0) at else 0
     }
 
+    /**
+     * The same rule from bare picture paths, for a caller holding a row's own JSON.
+     *
+     * The entry is the first step with a picture - [entryIndex]'s answer by another door, since the entry
+     * a built event carries is exactly that first picture. One implementation for the note that judges a
+     * step's bar, so the note and the runner cannot disagree about which step is recognised.
+     */
+    fun entryIndexOfImages(images: List<String>): Int {
+        val at = images.indexOfFirst { it.isNotBlank() }
+        return if (at >= 0) at else 0
+    }
+
     /** The stop for a step that did not appear: absence keeps the row, a picture that moved does not. */
     fun stopFor(outOfSeason: Boolean, otherwise: StopWhy): StopWhy =
         if (outOfSeason) StopWhy.OUT_OF_SEASON else otherwise

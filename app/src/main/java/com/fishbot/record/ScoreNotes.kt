@@ -42,6 +42,13 @@ object ScoreNotes {
         // has nothing to say, and rewriting the whole row to say it is the cost this avoids.
         target.file.updateJsonAtomicIfChanged { json ->
             val array = json.optJSONArray(target.side) ?: return@updateJsonAtomicIfChanged false
+            // The entry is the first step with a picture, not index 0 - the same rule the runner judges
+            // by (EntryAbsence.entryIndex). Read as index 0, this gave the exemption to a picture-less
+            // draft that never plays, and lowered the bar on the picture the whole row is recognised by,
+            // so a weakening entry could go unsaid.
+            val entryAt = EntryAbsence.entryIndexOfImages(
+                (0 until array.length()).map { array.optJSONObject(it)?.optString("image").orEmpty() }
+            )
             for (i in 0 until array.length()) {
                 val step = array.optJSONObject(i) ?: continue
                 if (step.optString("id") != stepId) continue
@@ -55,7 +62,7 @@ object ScoreNotes {
                     val sharedBar = StepLibrary.resolve(context, ref)?.threshold
                         ?: step.optDouble("threshold", MatchThreshold.STEP)
                     val configuredShared = MatchThreshold.taught(sharedBar)
-                    val bar = if (target.side == "path" && i == 0) configuredShared
+                    val bar = if (target.side == "path" && i == entryAt) configuredShared
                     else AdaptiveThreshold.effective(configuredShared, EventRows.recordFrom(step))
                     demoted = StepLibrary.noteScore(context, ref, score, bar)
                     return@updateJsonAtomicIfChanged false
@@ -72,7 +79,7 @@ object ScoreNotes {
                 val threshold = AdaptiveThreshold.barFor(
                     configured,
                     EventRows.recordFrom(step),
-                    isEntryStep = target.side == "path" && i == 0
+                    isEntryStep = target.side == "path" && i == entryAt
                 )
                 val fragileNow = step.optBoolean("fragile", false)
                 val after = Fragility.after(

@@ -62,6 +62,16 @@ class EntryAbsenceTest {
     }
 
     @Test
+    fun theSameRuleFromAPathsPicturesAlone() {
+        // ScoreNotes holds a row's JSON, not a built event, so it asks the rule in this shape: the note
+        // that judges a step's bar and the runner that judges the step have to name the same entry.
+        assertEquals(1, EntryAbsence.entryIndexOfImages(listOf("", "p1", "p2")))
+        assertEquals(0, EntryAbsence.entryIndexOfImages(listOf("p1", "p2")))
+        assertEquals(0, EntryAbsence.entryIndexOfImages(listOf("", "")))
+        assertEquals(0, EntryAbsence.entryIndexOfImages(emptyList()))
+    }
+
+    @Test
     fun aScreenWithNoneOfHisPicturesIsNotAbsence() {
         // Zero hits is a screen the app does not know, and that already has its own stop before this is
         // asked. Reading it as absence would call a wrong screen an event that is out of season.

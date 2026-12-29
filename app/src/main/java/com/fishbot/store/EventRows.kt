@@ -1841,10 +1841,8 @@ object EventRows {
      * here - the file's own JSON, or the parsed list. Kept as one function so the two readers that decide
      * what may be dropped and what is available cannot drift from what the run recognises.
      */
-    internal fun entryIndexOf(images: List<String>): Int {
-        val at = images.indexOfFirst { it.isNotBlank() }
-        return if (at >= 0) at else 0
-    }
+    internal fun entryIndexOf(images: List<String>): Int =
+        com.fishbot.record.EntryAbsence.entryIndexOfImages(images)
 
     /**
      * One row file, read on its own.
