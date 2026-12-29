@@ -760,6 +760,9 @@ object EventRows {
             o.put("mask", if (hasMask) maskFile.absolutePath else "")
             o.put("x", step.pressX.toDouble())
             o.put("y", step.pressY.toDouble())
+            // The repaired picture is cut around the new press, so the fraction is the new one.
+            o.put("pressFx", step.pressFx.toDouble())
+            o.put("pressFy", step.pressFy.toDouble())
             o.put("label", step.label)
             // A repaired step stands on a new screen, so its signature moves with its picture.
             o.put("screen", step.screen)
@@ -1409,6 +1412,10 @@ object EventRows {
                 // separates a bad teach from a screen that changed.
                 .put("x", step.pressX.toDouble())
                 .put("y", step.pressY.toDouble())
+                // Where inside the picture he pressed. Without it a run presses the centre of the
+                // match, which on a control that moved is not where his finger was.
+                .put("pressFx", step.pressFx.toDouble())
+                .put("pressFy", step.pressFy.toDouble())
                 .put("label", step.label)
                 // The screen the step was taught on, as a signature: what tells a failure on this
                 // step's own screen from a failure on a screen that is not this step's at all.
@@ -2174,6 +2181,13 @@ object EventRows {
         screen = o.optString("screen"),
         pressX = o.optDouble("x", 0.0).toFloat(),
         pressY = o.optDouble("y", 0.0).toFloat(),
+        // Where inside the picture he pressed, as fractions of it, or -1 when nothing measured it. The
+        // runner presses the centre of whatever it matched when these are missing, and the centre of
+        // the picture can be about 110 screen pixels from his finger - so a row that dropped this key
+        // pressed the water beside the fish. Flow.kt has read it since it was written; this reader,
+        // which is the one his rows go through, did not.
+        pressFx = o.optDouble("pressFx", -1.0).toFloat().coerceIn(-1f, 1f),
+        pressFy = o.optDouble("pressFy", -1.0).toFloat().coerceIn(-1f, 1f),
         label = o.optString("label"),
         // The mask is only handed on when it is still there: a matcher given a path it cannot open
         // has no way to say so, and a step that stops matching for that reason looks like a screen

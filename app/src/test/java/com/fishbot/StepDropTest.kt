@@ -56,6 +56,22 @@ class StepDropTest {
     }
 
     @Test
+    fun aTaughtRowKeepsWhereHePressedInsideThePicture() {
+        // The press fraction is the only number that says where inside the picture his finger was: the
+        // runner presses the centre of whatever it matched without it, and the centre of the picture
+        // can be about 110 screen pixels from his finger. The row writer and the row reader both
+        // dropped the key, so a taught row ran with "not measured" however carefully he taught it.
+        val bitmap = android.graphics.Bitmap.createBitmap(40, 40, android.graphics.Bitmap.Config.ARGB_8888)
+        val step = com.fishbot.record.EventRecorder.Step(
+            "step-0", bitmap, 1, pressFx = 0.25f, pressFy = 0.75f
+        )
+        assertTrue(EventRows.saveSteps(context, "row-frac", "اسم", "path", listOf(step)))
+        val row = EventRows.get(context, "row-frac")!!
+        assertEquals(0.25f, row.path[0].pressFx, 1e-6f)
+        assertEquals(0.75f, row.path[0].pressFy, 1e-6f)
+    }
+
+    @Test
     fun aRowTaughtBeforeTheFixReadsItsLastStepAsThePressItWas() {
         // Every row on his phone written before the row writer stopped doing it carries "finished" on
         // its last step, and this reader turned that into "seen it, end the event" with no tap - so the
