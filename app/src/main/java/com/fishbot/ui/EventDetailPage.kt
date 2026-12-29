@@ -99,13 +99,11 @@ class EventDetailPage(
             }
         }
         column.addView(sectionTitle("جوه الحدث (${row.play.size})"))
-        // Two kinds of row live in one list. A row taught before the last step was allowed to be
-        // pressed still ends on an end screen: the bot sees that screen and does not press it.
-        // Anything taught from now on presses its last step. Saying which one this row is here
-        // keeps him from finding out by watching one stop where another taps.
-        if (row.play.lastOrNull()?.action == StepAction.FINISHED) {
-            column.addView(emptyLine("آخر خطوة: شاشة النهاية — البوت بيشوفها ومش بيدوسها"))
-        }
+        // The branch that drew «آخر خطوة: شاشة النهاية — البوت بيشوفها ومش بيدوسها» is gone: no row
+        // reaches this page with a FINISHED last step any more. The writer stopped writing it, and the
+        // reader maps an old one to a press (EventRows, where the mapping and its reason live) - so the
+        // line could not draw, and the comment above it told the next reader that both kinds of row
+        // were still supported, which is how a removed behaviour gets put back.
         if (row.play.isEmpty()) {
             column.addView(emptyLine("مفيش خطوات لعب متعلمة للحدث ده"))
         } else {
