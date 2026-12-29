@@ -127,7 +127,12 @@ object LedgerShare {
                     // Counted where the run is counted, so the three words always add up to it.
                     runs++
                     if (unconfirmedRow) unconfirmed++
-                    else if (of > 0 && row.lastRunDone >= of) finished++
+                    // A run that walked past a step reached the end of the path and did not play it
+                    // in full, and the card calls that DONE_SKIPPED rather than a clean finish. It is
+                    // not counted here: this file is the evidence he sends about what the bot did, and
+                    // a generous reading of a run the app itself knows was not played in full is the
+                    // one thing it must not contain.
+                    else if (of > 0 && row.lastRunDone >= of && row.lastRunSkipped == 0) finished++
                 }
                 RunLine.of(
                     at = row.lastRunAt, now = now, done = row.lastRunDone, of = of,
