@@ -3473,8 +3473,14 @@ class HomeActivity : Activity(), PageHost {
         val pending = com.fishbot.record.FailedFrame.pending(this, row.id) ?: return null
         val side = if (pending.stepId.startsWith(EventRows.KIND_PLAY)) row.play else row.path
         val step = side.firstOrNull { it.id == pending.stepId } ?: return null
-        val taught = android.graphics.BitmapFactory.decodeFile(step.image)
-        val found = android.graphics.BitmapFactory.decodeFile(pending.file.absolutePath)
+        // The two pictures are drawn side by side, each half the page wide, and both files are whole
+        // screen captures: decoding them at their own 1080px put 10.4MB on the main thread while the
+        // list was built, to fill two columns about 540px across. Half the screen is the width they
+        // are shown at, so that is what is decoded - and at that size the comparison he is looking at
+        // loses nothing, because nothing is shown larger than this.
+        val halfPage = resources.displayMetrics.widthPixels / 2
+        val taught = com.fishbot.capture.FrameStore.decodePath(step.image, halfPage)
+        val found = com.fishbot.capture.FrameStore.decodePath(pending.file.absolutePath, halfPage)
         if (taught == null || found == null) {
             // A candidate that will not decode used to make the whole card vanish, which reads to
             // him as the row quietly doing nothing. One line says what happened instead, and the
