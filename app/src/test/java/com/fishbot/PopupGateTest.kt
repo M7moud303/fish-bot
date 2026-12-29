@@ -81,6 +81,7 @@ class PopupGateTest {
         val alone = listOf(node("تم"))
         assertNull("a tree with only that button is not a dialog the app can read", PopupGate.find(alone, w, h))
         assertEquals("the refusal says which word it would not take", "تم", PopupGate.blockedConfirm)
+        assertTrue("and that it was alone, which is what the run stops on", PopupGate.blockedConfirmAlone)
 
         val sheet = listOf(node("شراء 5 دخولات بـ100 جوهرة", top = 800), node("تم", top = 1000))
         assertTrue("the screen is a purchase sheet", PopupGate.purchaseOffered(sheet))
@@ -118,6 +119,18 @@ class PopupGateTest {
         val confirm = node("تم")
         assertTrue(PopupGate.find(listOf(confirm, node("مكافأتك جاهزة", clickable = false)), w, h) === confirm)
         assertNull(PopupGate.find(listOf(confirm), w, h))
+    }
+
+    @Test
+    fun aConfirmBesideOtherButtonsIsALogLineAndAConfirmAloneIsAStop() {
+        // The same field, two opposite meanings: a confirm with other buttons is a choice the app declines
+        // to make and only says so; a confirm alone is a screen nobody can read, and the run stops with its
+        // own reason instead of timing out on a step behind the dialog and blaming the row.
+        PopupGate.find(listOf(node("تم"), node("إلغاء")), w, h)
+        assertEquals("تم", PopupGate.blockedConfirm)
+        assertFalse("other buttons were on the screen", PopupGate.blockedConfirmAlone)
+        PopupGate.find(listOf(node("تم")), w, h)
+        assertTrue("nothing else on the screen", PopupGate.blockedConfirmAlone)
     }
 
     @Test

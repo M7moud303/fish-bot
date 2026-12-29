@@ -287,6 +287,16 @@ enum class StopWhy(
      */
     NOTICE("اللعبة طلبت حاجة", "مش هدوس، شوف الشاشة", false),
     /**
+     * A dialog whose only button is a confirm, on a screen whose question the app cannot read.
+     *
+     * This game draws its screens, so a sheet's question can be pixels: the tree then holds the button
+     * and nothing else. The gate refuses to press it - the same sheet with readable words is the purchase
+     * stop, and «تم» alone is what both look like - and the run stops here rather than carrying on to look
+     * for a step on a screen a dialog is covering, where the step would time out and the row would be
+     * blamed for a screen the app never read. It blames nobody: the app declined to guess.
+     */
+    UNREAD_DIALOG("فيه دايلوج مقدرتش أقراه", "بص على الشاشة — زرار واحد ومفيش كلام يتقري", false),
+    /**
      * The step's picture is on the screen more than once, and nothing tells the two apart.
      *
      * A screen that looks like the step but is not it, and a screen holding two copies of it, are

@@ -147,6 +147,15 @@ object PopupGate {
      */
     @Volatile
     var blockedConfirm: String = ""
+
+    /**
+     * Whether the refusal was a tree holding nothing but that button.
+     *
+     * The two refusals look the same to a reader of [blockedConfirm] alone and mean opposite things: one
+     * is a dialog with other buttons beside the confirm, the other is a screen whose question the app
+     * cannot read at all. The runner stops on the second and only logs the first.
+     */
+    var blockedConfirmAlone: Boolean = false
         private set
 
     /**
@@ -186,6 +195,7 @@ object PopupGate {
      */
     fun find(nodes: List<TreeSnapshot.Node>, screenWidth: Int, screenHeight: Int): TreeSnapshot.Node? {
         blockedConfirm = ""
+        blockedConfirmAlone = false
         lastClickables = nodes.count { it.clickable }
         if (screenWidth <= 0 || screenHeight <= 0) return null
         if (purchaseOffered(nodes)) return null
@@ -214,12 +224,14 @@ object PopupGate {
         // nobody can read is a guess. A stop he can see and re-run costs a run; a spend is gone.
         if (nodes.size <= 1) {
             blockedConfirm = confirms[0].text.trim()
+            blockedConfirmAlone = true
             return null
         }
         val clickables = nodes.count { it.clickable }
         if (clickables != 1) {
             // Said out loud for the log: a stopped run should say it saw a confirm it would not take.
             blockedConfirm = confirms[0].text.trim()
+            blockedConfirmAlone = false
             return null
         }
         return confirms[0]

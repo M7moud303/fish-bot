@@ -1698,6 +1698,26 @@ class FlowRunner(
         // A confirm word that was on screen beside other clickables: the gate refused it on purpose,
         // and the log says so rather than letting a stopped run look like a mystery.
         if (popup == null) {
+            if (PopupGate.blockedConfirm.isNotEmpty() && PopupGate.blockedConfirmAlone) {
+                // A tree holding nothing but a confirm: the screen's question is pixels, and the app cannot
+                // read it. Carrying on to look for a step behind this dialog is what made the step time out
+                // and the row take the blame for a screen nothing had read. The frame is kept, so the card
+                // that asks him to mark the button has the picture it needs.
+                runCatching {
+                    UnknownScreen.note(
+                        context,
+                        current?.id.orEmpty(),
+                        step()?.id.orEmpty(),
+                        screen,
+                        emptyList(),
+                        nowMs,
+                        current?.name.orEmpty()
+                    )
+                }
+                log("فيه دايلوج بزرار واحد «${PopupGate.blockedConfirm}» ومفيش كلام يتقري — مش هدوس")
+                abort(StopWhy.UNREAD_DIALOG)
+                return true
+            }
             if (PopupGate.blockedConfirm.isNotEmpty()) {
                 log("شفت «${PopupGate.blockedConfirm}» ومعاها زراير تانية — مش هدوس عليها")
             }
