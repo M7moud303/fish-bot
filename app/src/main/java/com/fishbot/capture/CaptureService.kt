@@ -1884,7 +1884,7 @@ class CaptureService : Service() {
             // Covers belong to the rows that exist: a deleted event does not leave its picture
             // behind. The list is in hand already, so this is a folder scan and nothing more.
             EventCover.prune(this, runAccount, rows.mapTo(HashSet()) { it.id })
-            // A benched row has failed three runs in a row and waits for a fresh teach; the rest of
+            // A benched row has failed EventStore.FAILS_TO_BENCH runs in a row and waits for a fresh teach; the rest of
             // the app already treats it that way, so the autopilot must not put it back in front of
             // the game on its own.
             val taught = rows

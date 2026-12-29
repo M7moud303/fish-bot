@@ -33,7 +33,7 @@ object HoldPolicy {
      * The hold after a run that did not finish, or that never started: none.
      *
      * A failed event is either worth another try on the next scan or is on its way to being benched by its
-     * own failure count - three in a row and the row is out until he re-teaches it. Waiting half an hour
+     * own failure count - EventStore.FAILS_TO_BENCH in a row and the row is out until he re-teaches it. Waiting half an hour
      * first changes neither: it only makes the retry the failure count is designed to make happen arrive
      * half an hour late, and it leaves him watching a bot that is not doing anything about the event that
      * just failed.

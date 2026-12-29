@@ -1789,7 +1789,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
         root.addView(title(event.optString("name", eventId)))
         val review = event.optString("state") == EventStore.REVIEW
-        root.addView(sub(if (review) "محل نظر — راجعه قبل ما تعتمد عليه" else "متعلّم وجاهز"))
+        // A benched row is out of automatic runs until its streak is cleared, and the bench is not the
+        // review flag: a row can be both, and the bench is the one that keeps it from playing. The page
+        // used to read only the flag, so a benched row said «متعلّم وجاهز» while the queue refused it.
+        val benched = EventStore.isBenched(context, eventId)
+        root.addView(sub(eventStatusLine(benched, review)))
         // What the row's own ledger says, in one sentence with its numbers. The app wrote the evidence
         // and never read it back, so «محل نظر» was a label with no explanation and the answer was
         // always a re-teach of a step the numbers already described.
@@ -1841,7 +1845,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             else "شغّل ${stats.optInt("runs")} مرة • نجح ${stats.optInt("ok")} • فشل ${stats.optInt("failed")}"
         ))
 
-        if (review) {
+        if (review || benched) {
             val done = Button(context)
             done.text = "تم — اعتمده"
             done.setTextColor(context.getColor(dev.glasskit.R.color.accent_light))
@@ -1850,7 +1854,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
             ).apply { topMargin = dp(12) }
             done.setOnClickListener {
-                EventStore.markOk(context, eventId)
+                // clearBench, not markOk: markOk cleared the flag and the reason but left the failure
+                // streak, and the streak is what isBenched reads - so the button said «جاهز» and the
+                // queue went on refusing the row. One call that clears the flag, the reason and the
+                // streak together, which is the whole of what accepting a row means.
+                EventStore.clearBench(context, eventId)
                 render()
             }
             root.addView(done)
@@ -2110,4 +2118,19 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         private const val REQUEST_IDENTITY_CAPTURE = 42
         private const val REQUEST_PROJECTION = 42
     }
+}
+
+/**
+ * The line the event page puts under the event's name.
+ *
+ * The page read only the review flag, so a row that was benched - out of every automatic run until
+ * its failure streak is cleared - still said «متعلّم وجاهز» while the queue refused it. The bench is
+ * its own state, and it is the one that stops the row from playing, so it is the one the line names.
+ * Pure on its two flags so the four cases can be run without a screen.
+ */
+internal fun eventStatusLine(benched: Boolean, review: Boolean): String = when {
+    benched && review -> "موقوف ومحل نظر — اعتمده تحت عشان يرجع يشتغل"
+    benched -> "موقوف — اعتمده تحت عشان يرجع يشتغل"
+    review -> "محل نظر — راجعه قبل ما تعتمد عليه"
+    else -> "متعلّم وجاهز"
 }

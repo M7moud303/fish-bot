@@ -95,7 +95,7 @@ data class EventRow(
     val updatedAt: Long = 0L,
     /** True once he has set the switch himself; until then the switch follows the default. */
     val autoPlayChosen: Boolean = false,
-    /** Failed the last three runs in a row: it needs a fresh teach before it runs again. */
+    /** Failed [EventStore.FAILS_TO_BENCH] runs in a row: it needs a fresh teach before it runs again. */
     val benched: Boolean = false,
     /**
      * What the last run did, as the event's own file recorded it: when it ended, how long it took,

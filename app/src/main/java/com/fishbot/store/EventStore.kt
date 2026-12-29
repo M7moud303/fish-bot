@@ -19,7 +19,6 @@ object EventStore {
     const val OK = "ok"
     const val REVIEW = "review"
 
-    /** Three failures in a row and the event stops being offered on its own. */
     /**
      * How many failed runs in a row take a row out of automatic runs.
      *
