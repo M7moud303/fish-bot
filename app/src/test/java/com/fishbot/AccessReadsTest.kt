@@ -16,6 +16,24 @@ import org.junit.Test
 class AccessReadsTest {
 
     @Test
+    fun anUnknownPackageIsNotTheGamesPage() {
+        // Unknown is not evidence. Read as the game's page, a null foreground let the account read and
+        // the tree walk through while a run or a teach was live - and our own settings page lists
+        // account names as ordinary text, which is how a teach lands in the wrong account's folder.
+        assertEquals(
+            Page.OTHER_APP,
+            AccessReads.pageOf(null, ownPackage = "com.fishbot", gamePackage = "com.game")
+        )
+        assertFalse(AccessReads.mayReadAccount(runActive = true, teachActive = false, page = Page.OTHER_APP))
+        // The fresh-install guess is a different case and stays: with no game package known yet, a
+        // package that is not ours is the game's page, or the first account could never be learned.
+        assertEquals(
+            Page.GAME,
+            AccessReads.pageOf("com.game", ownPackage = "com.fishbot", gamePackage = "")
+        )
+    }
+
+    @Test
     fun aTreeIsWalkedOnTheGamesPageWithNothingRunning() {
         // The teaching page opens before the teach starts, so a gate that asked "is a run or a teach
         // active" refused the walk exactly when he needed the event names - and a name typed by hand

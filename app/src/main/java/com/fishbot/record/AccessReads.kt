@@ -59,7 +59,13 @@ object AccessReads {
         gamePackage: String,
         isTheGame: (String) -> Boolean = { it == gamePackage }
     ): Page = when {
-        pkg == null -> Page.GAME
+        // An unknown package is not evidence that it is the game. It used to read as GAME here, ahead of
+        // the own-package branch, so with the foreground unknown the account read was allowed while a run
+        // or a teach was live - and our settings page lists account names as ordinary text, which is how a
+        // teach lands in the wrong account's folder. The fresh-install guess below is a different case and
+        // stays: there the game package is genuinely not known yet, and refusing would stop an account ever
+        // being learned.
+        pkg == null -> Page.OTHER_APP
         pkg == ownPackage -> Page.OURS_OTHER
         gamePackage.isBlank() -> Page.GAME
         isTheGame(pkg) -> Page.GAME
