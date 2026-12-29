@@ -4242,6 +4242,18 @@ class HomeActivity : Activity(), PageHost {
             // No session, so no run: the pick goes with it, or the next unattended run would start
             // narrowed to a row he never actually ran.
             com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
+            // And one line, because every other start in this app says one. The events page answers the
+            // same refusal with «من غير إذن التقاط الشاشة مفيش مسار بيتشغل»; here it was silent, so a row
+            // he pressed and then refused the consent for did nothing at all - the dead button these
+            // pages keep fixing. [row] is the press: a result this page never armed (the window was
+            // rebuilt, the answer is not ours) has nothing to say and stays quiet.
+            if (row != null) {
+                Say.refuse(
+                    this,
+                    if (resultCode == RESULT_OK) "النظام رجّع إذن التقاط من غير صور — دوس على الصف تاني"
+                    else "من غير إذن التقاط الشاشة مفيش مسار بيتشغل"
+                )
+            }
             return
         }
         val i = Intent(this, CaptureService::class.java)
