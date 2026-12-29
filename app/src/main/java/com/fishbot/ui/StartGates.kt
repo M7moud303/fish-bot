@@ -77,19 +77,27 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     // notifications (the gate below). So a missing overlay costs him the thumb control, not the run -
     // it is a warning now, and it says which control he is missing. Gating it put a wall in front of a
     // run that would have worked, which is the wall he keeps meeting.
-    if (!android.provider.Settings.canDrawOverlays(this)) {
-        Say.show(
-            this,
-            "الظهور فوق التطبيقات مش مفعّل، الفقاعة مش هتظهر، والإيقاف هيفضل من الإشعار. " +
-                "البداية اتأجلت دوسة واحدة: دوس بدء تاني لما ترجع، فعّلتها أو سبتها."
-        )
-        askForOverlayPermission()
-        // Still a refusal on this press, and the warning is why: the press opens the system's overlay
-        // page, and the caller starts the capture consent the moment this returns true. Two system
-        // screens fired back to back fight over the front, and if the settings page wins the consent
-        // prompt never appears - the start then dies with nothing said. The wall comes down one press
-        // later, which is the whole cost of the warning.
-        return false
+    when (Gates.warnRoute(!android.provider.Settings.canDrawOverlays(this), overlayAttempted())) {
+        // The press opens the system's overlay page, and the caller starts the capture consent the
+        // moment this returns true: two system screens fired back to back fight over the front, and if
+        // the settings page wins the consent prompt never appears. So the first press refuses and
+        // opens the page.
+        Gates.WarnRoute.OPEN -> {
+            Say.show(
+                this,
+                "الظهور فوق التطبيقات مش مفعّل، الفقاعة مش هتظهر، والإيقاف هيفضل من الإشعار. " +
+                    "البداية اتأجلت دوسة واحدة: دوس بدء تاني لما ترجع، فعّلتها أو سبتها."
+            )
+            noteOverlayAttempt()
+            askForOverlayPermission()
+            return false
+        }
+        // The second press is the one the sentence promised: the run starts, and the line names the
+        // control he is missing instead of opening the same page again. Notifications are a hard gate
+        // further down, so the stop control is still on this path.
+        Gates.WarnRoute.RUN ->
+            Say.show(this, "الفقاعة مش هتظهر، والإيقاف من الإشعار")
+        null -> Unit
     }
     // The session's own notification is the run's stop control, and the lines that say a save
     // did not land arrive through the shade. He asked for this to be gated at the start rather
@@ -156,11 +164,19 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     // sentence says what actually happens - a run the phone ended is recorded as a cut run with its
     // last activity, so it is no longer a mystery either. The row in متقدم carries the state, and the
     // press that fixes it is still one press away.
-    if (!ignoresBatteryOptimizations()) {
-        Say.show(this, "توفير الطاقة ممكن يقطع التشغيل في نصه. " + askIgnoreBattery())
-        // Same shape as the overlay: askIgnoreBattery opens a system screen, and returning true here
-        // would put the capture consent on top of it.
-        return false
+    when (Gates.warnRoute(!ignoresBatteryOptimizations(), batteryAttempted())) {
+        Gates.WarnRoute.OPEN -> {
+            Say.show(this, "توفير الطاقة ممكن يقطع التشغيل في نصه. " + askIgnoreBattery())
+            noteBatteryAttempt()
+            // Same shape as the overlay: askIgnoreBattery opens a system screen, and returning true here
+            // would put the capture consent on top of it.
+            return false
+        }
+        // Durability, not capability: the run plays, and what he loses is the guarantee that the phone
+        // will not end it half way.
+        Gates.WarnRoute.RUN ->
+            Say.show(this, "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه")
+        null -> Unit
     }
     return true
 }
@@ -405,6 +421,18 @@ internal fun Activity.noteUnlockSent() {
 internal fun Activity.noteOverlayAttempt() {
     getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE).edit().putBoolean(HomeActivity.KEY_OVERLAY_SENT, true).apply()
 }
+
+/** The battery warning's own one-press flag, the same shape as the overlay's. */
+internal fun Activity.noteBatteryAttempt() {
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .edit().putBoolean(KEY_BATTERY_SENT, true).apply()
+}
+
+internal fun Activity.batteryAttempted(): Boolean =
+    getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
+        .getBoolean(KEY_BATTERY_SENT, false)
+
+private const val KEY_BATTERY_SENT = "battery_warn_sent"
 
 internal fun Activity.accessibilityUnlockSent(): Boolean =
     getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)

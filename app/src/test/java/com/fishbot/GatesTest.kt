@@ -74,4 +74,18 @@ class GatesTest {
     fun anOpenNotificationGateHasNoDestination() {
         assertNull(Gates.notifyRoute(34, granted = true, enabled = true, asked = true))
     }
+
+    /**
+     * The warning gates: one press to open the screen, the next press is the run.
+     *
+     * Both said «البداية اتأجلت دوسة واحدة» and then refused every press, so the promised press never
+     * came unless he granted something the gate itself calls optional.
+     */
+    @Test
+    fun aWarningOpensItsScreenOnceAndThenLetsThePressThrough() {
+        assertEquals(Gates.WarnRoute.OPEN, Gates.warnRoute(shut = true, asked = false))
+        assertEquals(Gates.WarnRoute.RUN, Gates.warnRoute(shut = true, asked = true))
+        assertNull("nothing to warn about", Gates.warnRoute(shut = false, asked = false))
+        assertNull("open and already asked", Gates.warnRoute(shut = false, asked = true))
+    }
 }

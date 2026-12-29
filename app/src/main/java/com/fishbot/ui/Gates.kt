@@ -41,6 +41,23 @@ object Gates {
      */
     enum class NotifyRoute { ASK, SETTINGS }
 
+    /**
+     * What a warning gate does on a press: open its system screen once, then let the press through.
+     *
+     * Both warnings - the bubble's overlay and the battery - said «البداية اتأجلت دوسة واحدة» and then
+     * refused every press, so the one press they promised never came. The wall stayed up unless he
+     * granted something the gate itself calls optional, and on a ROM whose overlay page will not open
+     * the app could not start at all. The first press opens the screen; the second starts the run and
+     * says which control he is missing.
+     */
+    enum class WarnRoute { OPEN, RUN }
+
+    fun warnRoute(shut: Boolean, asked: Boolean): WarnRoute? = when {
+        !shut -> null
+        !asked -> WarnRoute.OPEN
+        else -> WarnRoute.RUN
+    }
+
     fun notifyRoute(sdk: Int, granted: Boolean, enabled: Boolean, asked: Boolean): NotifyRoute? = when {
         enabled -> null
         sdk >= 33 && !granted && !asked -> NotifyRoute.ASK
