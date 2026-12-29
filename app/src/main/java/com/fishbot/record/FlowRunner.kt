@@ -597,7 +597,19 @@ class FlowRunner(
     private var lastFrameMs = 0L
 
     /** Consecutive frames that were one flat colour: one is a hiccup, two is the screen being off. */
-    private var flatFrames = 0
+    /**
+     * When the flat screen started, in elapsed time, or 0 when the last judged frame was not flat.
+     *
+     * This was a count of two judged frames, which is not the fact the rule is about: a fade, an
+     * interruption behind a popup, then one black frame on the way back added up to two, and the run
+     * stopped with BLIND_CAPTURE - telling him the capture was broken while it was fine and the game was
+     * loading. The rule its own note states is "a flat screen that stays flat", so it is a duration, and a
+     * single blank frame still cannot stop anything.
+     */
+    private var flatSinceAt = 0L
+
+    /** How long a flat screen has to stay flat before it is the capture and not a fade. */
+    private val flatLimitMs = 1_500L
 
     private val maxRunMs = RunClock.RUN_CEILING_MS
 
@@ -928,7 +940,6 @@ class FlowRunner(
      */
     private fun worldReady(screen: Bitmap, gapMs: Long, sample: IntArray?): Boolean {
         if (gapMs > frameGapMs) return false
-        val game = runCatching { AutoRecord.gamePackage(context) }.getOrDefault("")
         val front = com.fishbot.capture.ForegroundApp.current
         // A blank front is a real state - the service records the package on a window-state change, and a
         // session that starts just after the service was re-enabled has none until the game changes
@@ -939,8 +950,10 @@ class FlowRunner(
         // screen that stays flat is the screen being off. Two in a row is what makes the difference,
         // and one is deliberately not enough: a single blank frame must never stop a run.
         if (front.isNotEmpty() && flat(screen, sample)) {
-            flatFrames++
-            if (flatFrames >= 2) {
+            val nowElapsed = Clocks.elapsedMs()
+            if (flatSinceAt == 0L) flatSinceAt = nowElapsed
+            val flatForMs = nowElapsed - flatSinceAt
+            if (flatForMs >= flatLimitMs) {
                 // Two flat frames with the game in front is not the game having gone: it is a capture
                 // that has stopped seeing the screen while he is looking straight at it. Suspending
                 // told him «مستني اللعبة ترجع» and, three minutes later, «اللعبة مش قدامي» - the one
@@ -948,14 +961,14 @@ class FlowRunner(
                 // and stop; a screen that is genuinely off keeps the suspend, because that is a real
                 // screen-off and it comes back by itself.
                 if (AutoRecord.isTheGamePackage(context, front) && screenIsOn()) {
-                    log("الشاشة سودا واللعبة قدامي — الالتقاط مش شايف حاجة")
+                    log("الشاشة سودا واللعبة قدامي من ${flatForMs} مللي — الالتقاط مش شايف حاجة")
                     abort(StopWhy.BLIND_CAPTURE)
                     return false
                 }
                 return false
             }
         } else {
-            flatFrames = 0
+            flatSinceAt = 0L
         }
         return true
     }
@@ -1012,6 +1025,10 @@ class FlowRunner(
             sweepSeen.clear()
             sweeping = false
             suspendStartedAt = nowMs
+            // A run that was away has not been watching a flat screen: the stamp belongs to the frames
+            // before the interruption, and carrying it over made a fade before the gap and a black frame
+            // after it one continuous flat screen.
+            flatSinceAt = 0L
             suspendCreditedAtMs = 0L
             status = "مستني اللعبة ترجع"
             log("مستني اللعبة ترجع")
@@ -1068,6 +1085,7 @@ class FlowRunner(
         suspendStartedAt = 0L
         suspendCreditedAtMs = 0L
         stepStartedAt = nowMs
+        flatSinceAt = 0L
         stepFrames = 0
         // The screen it came back to is not known yet: the next looks read it before any of them is
         // acted on.
