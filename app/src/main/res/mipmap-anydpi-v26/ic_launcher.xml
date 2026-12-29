@@ -2,11 +2,16 @@
 <!-- The icon is his own picture. The launcher art is cropped out of the image he sent - the glass
      square with its chrome 303, plus 4% of his own dark field around it - and scaled to fill the
      108dp canvas edge to edge. Nothing is redrawn. Because the picture is the whole icon, it sits in
-     the background layer and the foreground layer is empty; the launcher's mask (circle, squircle,
+     the background layer and the foreground carries nothing; the launcher's mask (circle, squircle,
      rounded square) is what shapes it, so no ring or second frame is ever drawn around the glass. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@drawable/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_303" />
+    <!-- Nothing, said in one line. This was five PNGs - one per density, 1,858 bytes together -
+         of an image that was transparent in every pixel of every one of them: max alpha 0,
+         and 0 of 186,624 pixels opaque at xxxhdpi. The layer stays declared because an
+         adaptive icon is read as three parts, and a transparent colour is the honest way to
+         say that a layer carries nothing. -->
+    <foreground android:drawable="@android:color/transparent" />
     <!-- Android 13 themed icons: the same picture in one colour, so the system tint can recolour it. -->
     <monochrome android:drawable="@drawable/ic_launcher_303_mono" />
 </adaptive-icon>
