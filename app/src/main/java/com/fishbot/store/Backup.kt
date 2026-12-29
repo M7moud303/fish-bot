@@ -194,6 +194,12 @@ object Backup {
             versionName = versionName(context),
             created = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(created)
         )
+        // The same bound the restore enforces, checked where the file is still being made. A backup over it
+        // saved, said «اتحفظت», showed its size on the page - and was refused at the moment he needed it,
+        // after earlier entries of it had already been renamed onto his files.
+        if (summary.bytes > MAX_BYTES) {
+            throw IllegalStateException("النسخة أكبر من الحد — مش هتترجع، فمش هحفظها")
+        }
         val manifest = JSONObject().apply {
             put("format", summary.format)
             put("app", "com.fishbot")
@@ -410,6 +416,10 @@ object Backup {
     fun restore(context: Context, uri: Uri): Restored {
         val manifest = readManifest(context, uri) ?: throw IllegalStateException("الملف ده مش نسخة من التطبيق")
         if (manifest.format > FORMAT) throw IllegalStateException("النسخة دي من إصدار أحدث من التطبيق")
+        // Said before the pre-restore copy is made and before a single entry is written: a manifest that
+        // already says it is over the limit is refused whole, and the running check below stays as the
+        // guard against a manifest that understates.
+        if (manifest.bytes > MAX_BYTES) throw IllegalStateException("النسخة دي أكبر من إنها تترجع")
         val safety = exportToDownloads(context, BEFORE_IMPORT_PREFIX + stamp() + ".zip")
             ?: throw IllegalStateException("مقدرتش أحفظ نسخة من اللي على الموبايل، فمش هلمس حاجة")
         var files = 0
