@@ -587,36 +587,53 @@ object NavTrace {
      * Writes everything recorded so far to a text file he can send back. On a phone that has a
      * Downloads folder it lands there through the media store, so no permission is asked for and it
      * shows up in Files and in any app's attach picker.
+     *
+     * The path it returns is a claim that bytes are there, so the write is checked before it is made.
+     * It was not: the copy into Downloads ran inside a runCatching whose result was thrown away, and
+     * the path was returned either way - a full disk, a closed stream or a refused provider left a
+     * name in the Downloads list that opens to nothing, and he goes looking for a log that was never
+     * written. A failed copy now removes its own pending row and falls through to the app's own folder.
      */
     fun export(context: Context): String {
         val text = report(context)
         val name = "fishbot-nav-" +
             SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
-        if (Build.VERSION.SDK_INT >= 29) {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val uri = runCatching {
-                resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-            }.getOrNull()
-            if (uri != null) {
-                runCatching {
-                    resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-                    values.clear()
-                    values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                    resolver.update(uri, values, null, null)
-                }
-                return "Download/$name"
-            }
-        }
+        download(context, name, text)?.let { return it }
         val dir = context.getExternalFilesDir(null) ?: context.filesDir
         val file = File(dir, name)
         file.writeText(text)
         return file.absolutePath
+    }
+
+    /**
+     * The Downloads copy, or null when it did not land.
+     *
+     * Null is the whole point: the caller names a path to him, and a path is only true when the bytes
+     * are behind it. The pending row is cleared only after the stream closed cleanly, and a row that
+     * did not clear is deleted rather than left in the picker as a name with nothing in it.
+     */
+    private fun download(context: Context, name: String, text: String): String? {
+        if (Build.VERSION.SDK_INT < 29) return null
+        val resolver = context.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val uri = runCatching {
+            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        }.getOrNull() ?: return null
+        val written = runCatching {
+            resolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
+                ?: return@runCatching false
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null) > 0
+        }.getOrDefault(false)
+        if (written) return "Download/$name"
+        runCatching { resolver.delete(uri, null, null) }
+        return null
     }
 
     // ------------------------------------------------------------------ what the report says

@@ -2804,7 +2804,7 @@ class HomeActivity : Activity(), PageHost {
         // and حد الصيد are fishing-only, so their rows are gone from this page. The keys and the
         // capture path that reads them are untouched - only the rows are removed.
 
-        card.addView(action( "سجل الحركة", "ملف في Download تنزله وتتبعتله") {
+        card.addView(action( "سجل الحركة", "بتصدّره ملف وتتبعتله") {
             val where = runCatching { NavTrace.export(this) }.getOrElse { "مقدرتش أكتب الملف" }
             android.widget.Toast.makeText(this, "السجل اتحفظ في $where", android.widget.Toast.LENGTH_LONG).show()
         })
