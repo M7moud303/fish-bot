@@ -1357,33 +1357,37 @@ class FlowRunner(
         val y: Int,
         val width: Int,
         val height: Int,
-        val at: Long
+        val at: Long,
+        /** Whether the step promised this press would change anything. It decides the word, not the watching. */
+        val declared: Boolean
     )
 
     private var pendingEffect: PendingEffect? = null
 
     /**
-     * Writes down what a press is declared to do, or that it declared nothing.
+     * Starts watching a press, whether or not its step declared anything.
      *
-     * Only a step that declares an effect is watched. The region is the picture's own box on the frame the
-     * press was aimed from, read the same way the next frames will be, so the comparison is between the same
-     * patch of screen before and after - not between the picture and the screen, which is what the matcher
-     * already did and what a change of art would break.
+     * Every press is watched. It used to be only a declared step, and no taught row declares anything - a
+     * teach records a picture and a tap - so every press he made on a row he taught was written as
+     * `unchecked`, [checkEffect] had nothing to settle, and the whole reading existed on the mode and
+     * profile paths alone. Watching everything is what makes the reading cover the rows he actually runs.
+     *
+     * The region is the picture's own box on the frame the press was aimed from, read the same way the next
+     * frames will be, so the comparison is between the same patch of screen before and after - not between
+     * the picture and the screen, which is what the matcher already did and what a change of art would
+     * break. What the declaration still decides is the word the line is written with (see [effectWord]).
      */
     private fun watchEffect(event: FlowEvent, step: FlowStep, match: Match, screen: Bitmap, nowMs: Long) {
-        if (step.effect != StepEffect.CHANGED) {
-            // Nothing declared: unchecked, and said out loud. Never «passed» - the app has no way to know
-            // what a bare button tap did, and a day of unchecked steps must not read as a day of good ones.
-            RunLedger.effect(context, nowMsForLedger(), event.id, step.id, StepEffect.NONE.word, -1.0, 0L)
-            return
-        }
+        val declared = step.effect == StepEffect.CHANGED
         val before = EffectSample.of(screen, match.x, match.y, match.width, match.height)
         if (before == null) {
-            // The box could not be read on this frame: nothing was measured, and that is written as such.
-            RunLedger.effect(context, nowMsForLedger(), event.id, step.id, StepEffect.NONE.word, -1.0, 0L)
+            // The box could not be read on this frame: nothing was measured, and that is written as such -
+            // never as a pass and never as a press that did nothing.
+            RunLedger.effect(context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, 0L)
             return
         }
-        pendingEffect = PendingEffect(event.id, step.id, before, match.x, match.y, match.width, match.height, nowMs)
+        pendingEffect =
+            PendingEffect(event.id, step.id, before, match.x, match.y, match.width, match.height, nowMs, declared)
     }
 
     /**
@@ -1399,19 +1403,25 @@ class FlowRunner(
         val now = EffectSample.of(screen, pending.x, pending.y, pending.width, pending.height)
         if (now == null) {
             val (fromPrint, toPrint) = effectPrints(screen)
-            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, waited, fromPrint, toPrint)
+            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE_WORD, -1.0, waited, fromPrint, toPrint)
             pendingEffect = null
             return
         }
         val delta = pending.before.difference(now)
         if (!delta.isNaN() && delta >= MatchThreshold.EFFECT) {
             val (fromPrint, toPrint) = effectPrints(screen)
-            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.CHANGED.word, delta, waited, fromPrint, toPrint)
+            RunLedger.effect(
+                context, nowMsForLedger(), pending.eventId, pending.stepId,
+                effectWord(pending.declared, changed = true), delta, waited, fromPrint, toPrint
+            )
             log("أثر الدوسة اتشاف: ${pending.stepId} (${String.format(java.util.Locale.US, "%.2f", delta)})")
             pendingEffect = null
         } else if (waited >= MatchThreshold.EFFECT_WINDOW_MS) {
             val (fromPrint, toPrint) = effectPrints(screen)
-            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, "unchanged", delta, waited, fromPrint, toPrint)
+            RunLedger.effect(
+                context, nowMsForLedger(), pending.eventId, pending.stepId,
+                effectWord(pending.declared, changed = false), delta, waited, fromPrint, toPrint
+            )
             log(
                 "أثر الدوسة مش اتشاف: ${pending.stepId} " +
                     "(${String.format(java.util.Locale.US, "%.2f", delta)}) — كمّلت عادي"

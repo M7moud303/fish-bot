@@ -541,10 +541,14 @@ object LedgerShare {
         val tail = if (refused > 0) " · ambiguous " + refused else ""
         if (effects.isEmpty()) return "effects —" + tail
         fun count(word: String) = effects.count { field(it, "effect=") == word }
+        // The undeclared kind is named only when it is there: every press is watched now, and a report
+        // that always carried two zeroes would read as a change in the app rather than in the rows.
+        val saw = (if (count(StepEffect.SAW_CHANGE_WORD) > 0) " · saw-change " + count(StepEffect.SAW_CHANGE_WORD) else "") +
+            (if (count(StepEffect.SAW_SAME_WORD) > 0) " · saw-same " + count(StepEffect.SAW_SAME_WORD) else "")
         return "effects " + effects.size +
             " · changed " + count("changed") +
             " · unchanged " + count("unchanged") +
-            " · unchecked " + count("unchecked") + tail
+            " · unchecked " + count("unchecked") + saw + tail
     }
 
     /** Which events' last three watched presses came to nothing: «flags —» when none, never a zero. */

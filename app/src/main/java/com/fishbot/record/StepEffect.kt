@@ -7,12 +7,20 @@ import android.graphics.Bitmap
  *
  * A step is a picture and an action; nothing in it says what the press was supposed to achieve. For a
  * button whose only sign of life is the next screen, nothing can say it - the app would be inventing a
- * claim about the game. So a step may declare one, and only a declared step is checked:
+ * claim about the game. So a step may declare one:
  *
  *  - [CHANGED]: the region the picture was found in must look different after the press;
- *  - [NONE]: nothing was declared, and the step is recorded as unchecked.
+ *  - [NONE]: nothing was declared.
  *
- * Unchecked is the honest word for a bare button tap. It is not a pass, and nothing may read it as one.
+ * Every press is watched now, declared or not - a taught row never declares anything, and a row nothing
+ * watches is a row whose presses cannot be judged at all. What the declaration decides is the word the
+ * ledger writes, so the record keeps saying which kind of press it was looking at:
+ *
+ *  - [CHANGED_WORD] / [UNCHANGED_WORD]: a declared press, and the promise kept or broken;
+ *  - [SAW_CHANGE_WORD] / [SAW_SAME_WORD]: an undeclared press, watched and reported as an observation;
+ *  - [NONE_WORD] (`unchecked`): nothing was measured - the box could not be read on the frame.
+ *
+ * Unchecked is not a pass, and nothing may read it as one.
  */
 enum class StepEffect(val word: String) {
     NONE("unchecked"),
@@ -31,7 +39,34 @@ enum class StepEffect(val word: String) {
         }
 
         const val CHANGED_WORD = "changed"
+
+        /** A declared press whose region did not move: the promise this step made, broken. */
+        const val UNCHANGED_WORD = "unchanged"
+
+        /** An undeclared press whose region moved. Seen, not promised - so it accuses nobody. */
+        const val SAW_CHANGE_WORD = "saw-change"
+
+        /** An undeclared press whose region did not move. Seen, not promised - so it accuses nobody. */
+        const val SAW_SAME_WORD = "saw-same"
+
+        /** Nothing was measured: no frame could be read where the control sat. */
+        const val NONE_WORD = "unchecked"
     }
+}
+
+/**
+ * The word a watched press is written with.
+ *
+ * [declared] says whether the step promised anything, [changed] what the region under the finger did. The
+ * two are kept apart on purpose: a taught step declares nothing, so its press is an observation, and a
+ * press that legitimately changes nothing must not read as a row that has stopped working. Pure, so the
+ * four words can be run without a screen or a Context.
+ */
+fun effectWord(declared: Boolean, changed: Boolean): String = when {
+    declared && changed -> StepEffect.CHANGED_WORD
+    declared -> StepEffect.UNCHANGED_WORD
+    changed -> StepEffect.SAW_CHANGE_WORD
+    else -> StepEffect.SAW_SAME_WORD
 }
 
 /**

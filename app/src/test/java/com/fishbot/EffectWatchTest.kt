@@ -1,6 +1,7 @@
 package com.fishbot
 
 import com.fishbot.record.EffectWatch
+import com.fishbot.record.StepEffect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -73,6 +74,36 @@ class EffectWatchTest {
                     line(2, "rowpath:row-1", "unchecked"),
                     line(3, "rowpath:row-1", "unchanged"),
                     line(4, "rowpath:row-1", "unchanged")
+                )
+            )
+        )
+    }
+
+    @Test
+    fun threeWatchedTaughtPressesGetTheObservationAndNotTheAccusation() {
+        // A taught row declares nothing, so three presses that changed nothing are an observation. The
+        // sentence must not read as a promise broken - there was no promise.
+        val lines = listOf(
+            line(1, "rowpath:row-1", StepEffect.SAW_SAME_WORD),
+            line(2, "rowpath:row-1", StepEffect.SAW_SAME_WORD),
+            line(3, "rowpath:row-1", StepEffect.SAW_SAME_WORD)
+        )
+        assertEquals(
+            EffectWatch.SENTENCE_SAW,
+            EffectWatch.flagFor(listOf("rowpath:row-1"), lines)
+        )
+        assertEquals(listOf("rowpath:row-1"), EffectWatch.flagged(lines))
+    }
+
+    @Test
+    fun aTaughtPressThatWasSeenToLandClearsTheObservation() {
+        assertNull(
+            EffectWatch.flagFor(
+                listOf("rowpath:row-1"),
+                listOf(
+                    line(1, "rowpath:row-1", StepEffect.SAW_SAME_WORD),
+                    line(2, "rowpath:row-1", StepEffect.SAW_SAME_WORD),
+                    line(3, "rowpath:row-1", StepEffect.SAW_CHANGE_WORD)
                 )
             )
         )
