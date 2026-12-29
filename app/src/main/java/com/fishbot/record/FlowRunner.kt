@@ -1601,6 +1601,32 @@ class FlowRunner(
      * The queue's members: what the run may consider at all. Whether an event is on the screen, and
      * whether the app played it minutes ago, are questions the queue asks as it looks, not here.
      */
+    /** Set once, so the sentence about a selection that shrank to nothing is said once. */
+    private var pickCleared = false
+
+    /**
+     * The ticked events this run can play, or null for "everything".
+     *
+     * The ids are matched against the events this run holds, because the stored set outlives the rows
+     * it names: a row he deleted leaves its id behind, and a filter built from dead ids alone would
+     * match nothing and play nothing.
+     */
+    private fun livePick(): Set<String>? {
+        val ticked = com.fishbot.store.RunPick.ids(context)
+        if (ticked.isEmpty()) return null
+        val here = flow.events.map { it.id }.toSet()
+        val live = ticked.filter { it in here }.toSet()
+        if (live.isEmpty()) {
+            if (!pickCleared) {
+                pickCleared = true
+                com.fishbot.store.RunPick.clear(context)
+                ModeRun.report("اللي علّمت عليهم مش موجودين — هيلعب كل الأحداث")
+            }
+            return null
+        }
+        return live
+    }
+
     private fun buildQueue(): EventQueue = EventQueue(
         flow.events.map { event ->
             QueueMember(
@@ -2043,8 +2069,12 @@ class FlowRunner(
             // The row's own finish, not the day's word: the word rolls at midnight and the hold was
             // read off it, so a run that crossed midnight walked back into what it had just finished.
             holdFor = { member -> HoldPolicy.holdFor(state.finishedAt(member.id), member.lastRunAt) },
-            // The events he ticked in the list. Null when he ticked none, which is every event.
-            allow = com.fishbot.store.RunPick.filter(context)
+            // The events he ticked in the list, counted against the events this run actually has. Null
+            // when he ticked none, which is every event - and also when the rows he ticked are gone, so
+            // a selection that shrank to nothing plays everything instead of playing nothing. A run
+            // that quietly does nothing looks exactly like the app being broken, and that is said once
+            // rather than every sweep.
+            allow = livePick()
         )
         if (!scan.complete) {
             // Not a decision. Said on the page so a sweep that is taking a while reads as work, not
