@@ -1841,7 +1841,10 @@ class CaptureService : Service() {
                     flowTapRefused = true
                     log("صلاحية Accessibility مش مفعّلة — الأوتوبايليت مش هيدوس")
                 }
-                false
+                // The run cannot press anything without the service, and a silent false made it keep
+                // matching until the step timed out and blamed its picture. Ends the run with the
+                // sentence that names the missing service.
+                runner.serviceGone()
             } else {
                 service.tap(x, y)
             }
@@ -1972,7 +1975,8 @@ class CaptureService : Service() {
             // The callback carries the phone's answer back to the runner: the Boolean above says the gate cleared
             // the press and the gesture was dispatched, and whether it completed is a later fact that only this
             // callback knows.
-            service != null && service.tap(x, y, null) { ok -> runner.onGestureOutcome(ok) }
+            if (service == null) runner.serviceGone()
+            else service.tap(x, y, null) { ok -> runner.onGestureOutcome(ok) }
         }
     }
 

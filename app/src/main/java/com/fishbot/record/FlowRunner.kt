@@ -1888,6 +1888,20 @@ class FlowRunner(
     fun onGestureOutcome(ok: Boolean) = gesture.onOutcome(ok)
 
     /**
+     * The accessibility service went away mid-run, so nothing this run presses can leave.
+     *
+     * The tap lambdas answered false for a missing service, and the runner read that as a press that
+     * did not find its step: it kept matching, every press died without a line, the step ran out its
+     * wait and the stop said STEP_TIMEOUT - which blames the step and sends him to re-teach a picture
+     * that was fine. No run can continue without the service, so it ends with the sentence that says
+     * what is actually wrong. Answers false so a tap lambda can return it unchanged.
+     */
+    fun serviceGone(): Boolean {
+        abort(StopWhy.SERVICE_OFF)
+        return false
+    }
+
+    /**
      * The entry pictures the discovery pass looks with: his own, one per event that has one and can play.
      *
      * Decoded per pass rather than taken from the run's own template cache: that cache holds the pictures the run
