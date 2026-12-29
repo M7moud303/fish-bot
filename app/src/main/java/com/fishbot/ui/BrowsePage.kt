@@ -1044,10 +1044,15 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     "قابلة للدوس: ${snap.clickableCount}"
             )
         )
+        // «لمسات» is every touch the service was handed, and «اتسجل منها» the ones a live recorder
+        // took. The first was added for exactly this: touchStarts alone made a session where the
+        // recorder came up after he started touching read like a phone that delivered no touch at
+        // all - and this line, the one he actually reads, was still built from touchStarts while the
+        // new count lived in RecordDiag.summary(), which nothing displays.
         root.addView(
             sub(
-                "لمسات: ${RecordDiag.touchStarts} • ضغطات: ${RecordDiag.clicks} • " +
-                    "فروق شاشة: ${RecordDiag.diffsAccepted}"
+                "لمسات: ${RecordDiag.touchesSeen} • اتسجل منها: ${RecordDiag.touchStarts} • " +
+                    "ضغطات: ${RecordDiag.clicks} • فروق شاشة: ${RecordDiag.diffsAccepted}"
             )
         )
         // The identity teach, on the page the run's own refusal names: «علّم الحساب من «اللي البوت شايفه
