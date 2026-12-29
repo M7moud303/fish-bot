@@ -81,6 +81,11 @@ class EventDetailPage(
         column.addView(PageHeader.section(activity, "الحالة"))
         column.addView(statusCard())
         column.addView(lastRunCard())
+        // The bench, and the one press off it. A benched row is out of every automatic run until its
+        // failure streak is cleared, and this page - the one he reaches by tapping the row - said
+        // nothing about it while its own pill offered to run the row. The press that clears the
+        // streak was written in HomeActivity.eventDetail, which nothing calls any more.
+        if (row.benched) column.addView(benchBlock())
         // Where this row sits in the game's own window, when the row knows: a row taught before the
         // block existed has none, and the page it already has stays exactly as it was.
         // The hub section is gone with its reader: EventRow.hub is written only by setHub and clearHub, and
@@ -134,7 +139,9 @@ class EventDetailPage(
         val wrap = FrameLayout(activity).apply { clipChildren = false }
         // One decision, two consumers: the same line decides whether the pill looks available and
         // whether it runs. Two copies of the rule would let a dim pill run or a bright one refuse.
-        val runRefusal = RunRefusal.of(row.path.size, row.pathTaught, row.play.size, row.playTaught)
+        val runRefusal = RunRefusal.of(
+            row.path.size, row.pathTaught, row.play.size, row.playTaught, row.benched
+        )
         val pill = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
@@ -187,6 +194,52 @@ class EventDetailPage(
             marginStart = dp(10)
             marginEnd = dp(10)
         })
+    }
+
+    /**
+     * The bench: why the row is out, and the one press off it.
+     *
+     * The same call the browse tree's «تم — اعتمده» makes: [com.fishbot.store.EventStore.clearBench]
+     * clears the flag, the reason and the streak together, so the row can be tried again without a
+     * re-teach - which is the whole of what accepting a row means, and what the run path reads.
+     */
+    private fun benchBlock(): LinearLayout {
+        val box = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Surface.card(activity)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+        }
+        box.addView(TextView(activity).apply {
+            text = "موقوف — فشل " + Counts.times(com.fishbot.store.EventStore.FAILS_TO_BENCH) +
+                " ورا بعض، ومش هيتشغل لوحده لحد ما تعتمده."
+            setTextColor(0xFFE8D48A.toInt())
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+        })
+        box.addView(TextView(activity).apply {
+            text = "اعتمده"
+            setTextColor(0xFFE8D48A.toInt())
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            typeface = Typeface.DEFAULT_BOLD
+            background = Surface.pill(activity)
+            gravity = Gravity.CENTER
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            isClickable = true
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(10) }
+            setOnClickListener {
+                com.fishbot.store.EventStore.clearBench(activity, row.id)
+                say("شيلت الوقفة — جرّبه تاني")
+                // Rebuilt from the row as it is now, so this block and the pill below it both stop
+                // saying «موقوف» instead of leaving a press he cannot tell landed.
+                onChanged()
+            }
+        })
+        return box
     }
 
     /** The three counts, split by hairlines, exactly as his frame has them. */

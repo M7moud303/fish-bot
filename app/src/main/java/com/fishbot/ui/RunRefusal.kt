@@ -17,8 +17,17 @@ object RunRefusal {
      * bot finds the event on screen. A row can also be taught and still carry no picture - a session
      * that saved its taps without frames - and that row cannot be run either, which is the state this
      * sentence exists for.
+     *
+     * [benched] is the queue's own decision about the row, and it is answered last: a row that is both
+     * benched and missing pictures is still told about the pictures, because that is the work.
      */
-    fun of(pathSteps: Int, pathTaught: Boolean, playSteps: Int, playTaught: Boolean): String? {
+    fun of(
+        pathSteps: Int,
+        pathTaught: Boolean,
+        playSteps: Int,
+        playTaught: Boolean,
+        benched: Boolean = false
+    ): String? {
         // The path first, because it is what fails first: without it the bot never reaches the event.
         if (pathSteps == 0 && playSteps == 0) return "الحدث ده لسه من غير خطوات — علّمه الأول"
         if (pathSteps == 0) return "مفيش خطوات مسار — البوت مش هيعرف يدخل الحدث. علّمه من الأول"
@@ -28,6 +37,12 @@ object RunRefusal {
         if (playSteps > 0 && !playTaught) {
             return "خطوات اللعب من غير صور — البوت هيوصل ومش هيشوف حاجة. علّمها تاني والشاشة قدامه"
         }
+        // The bench last, and it is the one case that is a decision about the row rather than a hole
+        // in what it holds: a benched row has its steps and its pictures and the runner refuses it
+        // anyway, so a row that is also missing pictures is still told about the pictures first -
+        // that is the work. Without this the pill was the brightest thing on the page for the one row
+        // the queue would not start, and the press closed the page and refused him in a bubble.
+        if (benched) return "الحدث موقوف — اعتمده قبل ما تشغّله"
         return null
     }
 }

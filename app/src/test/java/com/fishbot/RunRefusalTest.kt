@@ -45,6 +45,29 @@ class RunRefusalTest {
     }
 
     @Test
+    fun aBenchedRowIsRefusedEvenWhenItHoldsEveryPicture() {
+        // The bench is the queue's own decision about the row, and the runner refuses it whatever the
+        // row holds - so the pill has to say so instead of being the brightest thing on the page.
+        assertEquals(
+            "الحدث موقوف — اعتمده قبل ما تشغّله",
+            RunRefusal.of(
+                pathSteps = 6, pathTaught = true, playSteps = 3, playTaught = true, benched = true
+            )
+        )
+    }
+
+    @Test
+    fun aBenchedRowThatAlsoLostItsPicturesIsToldAboutThePicturesFirst() {
+        // Clearing the bench on a row with no pictures would put it back in the queue to fail again.
+        assertEquals(
+            "خطوات المسار من غير صور — البوت مش هيشوف حاجة. علّمها تاني والشاشة قدامه",
+            RunRefusal.of(
+                pathSteps = 5, pathTaught = false, playSteps = 0, playTaught = false, benched = true
+            )
+        )
+    }
+
+    @Test
     fun aRowTaughtWithoutPicturesIsToldTheBotCannotSeeIt() {
         // Steps without frames are a session that saved its taps and no pictures: the row is not
         // empty, so "teach it first" would be wrong.
