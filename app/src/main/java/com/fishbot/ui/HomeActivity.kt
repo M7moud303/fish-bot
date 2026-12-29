@@ -3231,10 +3231,31 @@ class HomeActivity : Activity(), PageHost {
                     // that did not open.
                     Say.show(this, "الملف اتحفظ: ${file.name} — مش لاقي برنامج يبعته")
                 } else {
+                    // The share opened, so the lines in that file are no longer pending. Called here and
+                    // not at the write: an export that could not leave the app keeps its lines for the next
+                    // one.
+                    com.fishbot.record.AppLog.confirmExported(this)
                     Say.show(this, "الملف جاهز — ابعته زي أي ملف")
                 }
             }
         )
+        // The files he already has, newest first: the export writes into a folder no file manager shows him,
+        // so without this list a share sheet that closed without a pick leaves him a name he cannot reach.
+        val saved = com.fishbot.record.AppLog.exportedFiles(this).take(5)
+        for (file in saved) {
+            content.addView(
+                com.fishbot.ui.Rows.action(
+                    this,
+                    file.name.removePrefix("fishbot-log-").removeSuffix(".txt"),
+                    "نسخة محفوظة — دوس تبعتها تاني",
+                    4
+                ) {
+                    if (!com.fishbot.record.LedgerShare.shareFile(this, file)) {
+                        Say.refuse(this, "مش لاقي برنامج يبعته")
+                    }
+                }
+            )
+        }
         for (lens in com.fishbot.record.AppLog.Lens.values()) {
             content.addView(
                 com.fishbot.ui.Rows.toggle(

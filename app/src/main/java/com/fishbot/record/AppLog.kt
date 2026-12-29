@@ -38,6 +38,16 @@ object AppLog {
     /** Where the last export stopped, as a line count. */
     private const val KEY_EXPORTED = "exported_lines"
 
+    /**
+     * The count a file that has just been written would cover, parked until the share leaves the app.
+     *
+     * The watermark used to move when the file was written, so a share that never opened still counted as
+     * an export and the lines were gone from every later file. Parked here instead, and moved by
+     * [confirmExported] only after the share sheet actually opened; a count left parked is dropped by a
+     * rotation or a clear, because it belonged to a file that no longer exists.
+     */
+    private const val KEY_EXPORTING = "exporting_lines"
+
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss.SSS", Locale.US)
     private val lock = Any()
 
@@ -95,6 +105,7 @@ object AppLog {
         // first lines after his last export were dropped from the file he sent. Called inside the same
         // lock as the append, so nothing interleaves with it.
         markExported(context, 0)
+        runCatching { parkExported(context, 0) }
     }
 
     /**
@@ -140,7 +151,26 @@ object AppLog {
 
     private fun markExported(context: Context, lines: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putInt(KEY_EXPORTED, lines.coerceAtLeast(0)).apply()
+            .putInt(KEY_EXPORTED, lines.coerceAtLeast(0))
+            .putInt(KEY_EXPORTING, 0)
+            .apply()
+    }
+
+    /** The lines the file just written covers, waiting for the share to open. */
+    private fun parkExported(context: Context, lines: Int) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_EXPORTING, lines.coerceAtLeast(0)).apply()
+    }
+
+    /**
+     * The file he was just given has left the app: the lines in it stop being pending.
+     *
+     * Called only after the share sheet opened. A share that could not start leaves the count parked, so
+     * the next export carries the same lines again rather than swallowing them.
+     */
+    fun confirmExported(context: Context) {
+        val parked = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_EXPORTING, -1)
+        if (parked >= 0) markExported(context, parked)
     }
 
     /**
@@ -230,13 +260,28 @@ object AppLog {
             file.writeText(text)
             if (!file.isFile || file.length() == 0L) null
             else {
-                markExported(context, from + body.lines().size)
+                // Parked, not moved: the watermark waits for the share. The file itself is on the phone
+                // either way, so nothing is lost if the sheet never opens.
+                parkExported(context, from + body.lines().size)
                 file
             }
         } catch (t: Throwable) {
             null
         }
     }
+
+    /**
+     * The files he has already exported, newest first.
+     *
+     * The export writes into the folder the run ledger is shared from, which nothing in the app lists and
+     * no file manager shows him - so a share sheet that closed without a pick left him the name of a file
+     * he could not reach. This is the door: the same folder, listed, each one shareable again.
+     */
+    fun exportedFiles(context: Context): List<File> =
+        File(context.filesDir, "runledger").listFiles()
+            ?.filter { it.isFile && it.name.startsWith("fishbot-log-") && it.name.endsWith(".txt") }
+            ?.sortedByDescending { it.lastModified() }
+            .orEmpty()
 
     fun clear(context: Context) {
         runCatching { File(context.filesDir, FILE).delete() }
