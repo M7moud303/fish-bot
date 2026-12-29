@@ -2,7 +2,9 @@ package com.fishbot
 
 import com.fishbot.safety.SafetyCheck
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -35,5 +37,19 @@ class StopButtonTest {
             "الإشعارات مقفولة — من غيرها مفيش زرار إيقاف، فعّلهم من إعدادات التطبيق",
             SafetyCheck.stopButtonLine(notificationsEnabled = true, channelBlocked = true)
         )
+    }
+
+    /**
+     * The gate asks the service's two questions, not one of them.
+     *
+     * A blocked capture channel used to pass every gate, so the button promised a start, the consent
+     * prompt was answered, and the service refused and stopped itself: the refusal arrived after the
+     * one system dialog the start costs.
+     */
+    @Test
+    fun theGatesNotificationQuestionIsTheServicesTwoQuestions() {
+        assertTrue(SafetyCheck.runNotificationOn(notificationsEnabled = true, channelBlocked = false))
+        assertFalse(SafetyCheck.runNotificationOn(notificationsEnabled = true, channelBlocked = true))
+        assertFalse(SafetyCheck.runNotificationOn(notificationsEnabled = false, channelBlocked = false))
     }
 }

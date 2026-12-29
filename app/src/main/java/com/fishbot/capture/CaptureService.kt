@@ -2547,7 +2547,9 @@ class CaptureService : Service() {
         )
 
     /** The channel the run's notification lives on. */
-    private val NOTIFY_CHANNEL = "cap"
+    // The channel's name lives in SafetyCheck, because the start gate reads it too: two spellings of
+    // one channel is how a gate ends up asking about a channel the service never posts to.
+    private val NOTIFY_CHANNEL = SafetyCheck.CAPTURE_CHANNEL
 
     /** The line a run stopped with, kept so the notification says it after the run is over. */
     private var stopLine: String = ""

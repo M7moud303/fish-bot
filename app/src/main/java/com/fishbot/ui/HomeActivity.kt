@@ -630,7 +630,7 @@ class HomeActivity : Activity(), PageHost {
                 serviceListed = com.fishbot.capture.FishAccessibilityService.instance == null &&
                     com.fishbot.capture.BubbleControl.accessibilityOn(this),
                 overlay = android.provider.Settings.canDrawOverlays(this),
-                notifications = notificationsOn(),
+                notifications = runNotificationOn(),
                 batteryFree = ignoresBatteryOptimizations(),
                 // The fifth gate, and the one the verdict did not read: safe mode refuses the press
                 // until a check that actually passes clears it.

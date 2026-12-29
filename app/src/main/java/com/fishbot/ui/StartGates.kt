@@ -42,7 +42,7 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         listOf(
             Gates.Gate("الخدمة", FishAccessibilityService.instance == null),
             Gates.Gate("الظهور فوق التطبيقات", !android.provider.Settings.canDrawOverlays(this)),
-            Gates.Gate("الإشعارات", !notificationsOn()),
+            Gates.Gate("الإشعارات", !runNotificationOn()),
             Gates.Gate("توفير الطاقة", !ignoresBatteryOptimizations())
         )
     )
@@ -111,7 +111,7 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
     // is the only place the switch lives, so that is where the press goes, and the sentence says
     // which screen opened instead of leaving him to find it.
     when (Gates.notifyRoute(
-        android.os.Build.VERSION.SDK_INT, notificationsGranted(), notificationsOn(), notificationsAsked()
+        android.os.Build.VERSION.SDK_INT, notificationsGranted(), runNotificationOn(), notificationsAsked()
     )) {
         Gates.NotifyRoute.ASK -> {
             markNotificationsAsked()
@@ -130,7 +130,13 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         Gates.NotifyRoute.SETTINGS -> {
             val opened = openNotificationSettings()
             val line = if (opened) {
-                "فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
+                // Two different switches, and the sentence names the one that is actually shut: the
+                // app's notifications, or the capture channel on its own.
+                if (captureChannelBlocked()) {
+                    "قناة Capture مقفولة لوحدها — فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
+                } else {
+                    "فتحت صفحة إشعارات التطبيق، فعّلها وارجع دوس بدء"
+                }
             } else {
                 // No page opened, so the sentence is the page: the name it is under is the one the
                 // Apps list shows, read from the package manager, never written here.
@@ -201,6 +207,33 @@ internal fun Activity.markNotificationsAsked() {
     getSharedPreferences("fishbot", android.content.Context.MODE_PRIVATE)
         .edit().putBoolean(HomeActivity.KEY_NOTIF_ASKED, true).apply()
 }
+
+/**
+ * Whether the capture channel itself is switched off.
+ *
+ * Android 8+ has two switches here: the app's notifications and this channel. A channel at
+ * IMPORTANCE_NONE leaves areNotificationsEnabled() true while every notify is dropped, which is the
+ * run with no stop button the service refuses - one system dialog too late. A channel that does not
+ * exist yet is not a blocked one: the service creates it on its first start, and a gate that refused
+ * on its absence would refuse the very first run.
+ */
+internal fun Activity.captureChannelBlocked(): Boolean = try {
+    getSystemService(android.app.NotificationManager::class.java)
+        ?.getNotificationChannel(SafetyCheck.CAPTURE_CHANNEL)
+        ?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+} catch (_: Throwable) {
+    false
+}
+
+/**
+ * The gate's question, and the same two the service asks before it posts the stop button.
+ *
+ * It asked only the app-level switch, so a blocked capture channel passed every gate, the capture
+ * consent was answered, and CaptureService then refused and stopped itself: a start that cost a system
+ * dialog and produced nothing, with the refusal in a place he was not looking at.
+ */
+internal fun Activity.runNotificationOn(): Boolean =
+    SafetyCheck.runNotificationOn(notificationsOn(), captureChannelBlocked())
 
 /** Whether the app may post notifications, the same rule the settings row reads. */
 internal fun Activity.notificationsOn(): Boolean = try {

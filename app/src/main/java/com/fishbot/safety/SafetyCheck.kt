@@ -96,6 +96,21 @@ object SafetyCheck {
     }
 
     /**
+     * The channel the capture notification is posted to. One spelling, because three readers decide
+     * from it: the service that posts the stop button, this file's own refusal, and the start gate,
+     * which has to refuse a start before the consent prompt is spent rather than after.
+     */
+    const val CAPTURE_CHANNEL = "cap"
+
+    /**
+     * Whether the run's stop button can actually be seen: the app's notifications, and this channel's
+     * own switch. The gate and the service have to ask the same two questions, or the button promises a
+     * start that the service refuses one system dialog later.
+     */
+    fun runNotificationOn(notificationsEnabled: Boolean, channelBlocked: Boolean): Boolean =
+        notificationsEnabled && !channelBlocked
+
+    /**
      * What a start has to say when the phone will not show the app's notifications, or null when it will.
      *
      * The notification is the stop control: the bubble is off on a fresh install, the overlay may be
@@ -105,7 +120,7 @@ object SafetyCheck {
      * open the right system screen; this is the refusal itself, in one place.
      */
     fun stopButtonLine(notificationsEnabled: Boolean, channelBlocked: Boolean = false): String? =
-        if (notificationsEnabled && !channelBlocked) null
+        if (runNotificationOn(notificationsEnabled, channelBlocked)) null
         // The app-level switch and the channel are two blocked states, and only the first was read: a
         // "Capture" channel at IMPORTANCE_NONE leaves areNotificationsEnabled() true while every notify
         // is dropped, so the run started with no stop button in the shade.
