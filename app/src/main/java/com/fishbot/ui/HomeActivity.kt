@@ -664,8 +664,10 @@ class HomeActivity : Activity(), PageHost {
                 // which decides whether the next press shows the unlock dialog instead of the page.
                 overlayAsked = overlayWarned(),
                 batteryAsked = batteryAttempted(),
-                // Counted against the rows he still has, so a deleted event cannot stay in the count
-                // the button promises to play.
+                // Counted against every row on disk, which is the same set the runner checks a tick
+                // against: a benched row is still a row he ticked and still counted, and a deleted one
+                // is in neither. Two different sets here would let the card promise a number the run
+                // does not act on.
                 selected = com.fishbot.store.RunPick.live(this, rows.map { it.id }).size
             )
     )

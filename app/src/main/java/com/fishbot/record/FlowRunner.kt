@@ -1617,7 +1617,14 @@ class FlowRunner(
         val here = flow.events.map { it.id }.toSet()
         val live = ticked.filter { it in here }.toSet()
         if (live.isEmpty()) {
-            if (!pickCleared) {
+            // A ticked row that is still on disk but not in this run is a row that is benched: the flow
+            // carries only the rows that may play, and the ticked set does not know that. Clearing the
+            // selection for one would wipe a choice he made for a temporary state - and the sentence
+            // would tell him the rows are gone while they are on his list, stopped, with the press that
+            // puts them back a page away. The selection is kept, and the run plays everything, which is
+            // what a run with no playable tick does either way.
+            val anyOnDisk = ticked.any { com.fishbot.store.EventRows.get(context, it) != null }
+            if (!anyOnDisk && !pickCleared) {
                 pickCleared = true
                 com.fishbot.store.RunPick.clear(context)
                 ModeRun.report("اللي علّمت عليهم مش موجودين — هيلعب كل الأحداث")
