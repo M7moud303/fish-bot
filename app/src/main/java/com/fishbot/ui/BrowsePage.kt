@@ -478,6 +478,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 // granted start - a mode - was taken as a row start and asked ModeRun for a row
                 // that is really a mode id. The mode never started and the session sat idle.
                 pendingIsRow = false
+                // And the target AutoRecord armed when the row was picked. It was left set here, and
+                // one stale target answers hasTarget() = true, so the next start the game triggers was
+                // not read as automatic, the bubble header and the recording toast named the row he
+                // had cancelled, and a tap in that session was attributed to the abandoned teach's
+                // step. The save path clears it; this path had nothing.
+                com.fishbot.record.AutoRecord.cancelModeRecord()
                 toast("من غير إذن التقاط الشاشة مفيش مسار بيتشغل")
                 return
             }

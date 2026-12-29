@@ -4239,6 +4239,9 @@ class HomeActivity : Activity(), PageHost {
         val row = pendingRow
         pendingRow = null
         if (resultCode != RESULT_OK || data == null || row == null) {
+            // The same stale target as the browse page's cancelled start: home arms a row too, and a
+            // refused consent has to disarm it or the next session carries the row he never ran.
+            com.fishbot.record.AutoRecord.cancelModeRecord()
             TeachDiag.report(this, TeachDiag.Cause.CAPTURE_REFUSED)
             // No session, so no run: the pick goes with it, or the next unattended run would start
             // narrowed to a row he never actually ran.
