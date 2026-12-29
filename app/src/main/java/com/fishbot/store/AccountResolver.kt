@@ -174,14 +174,28 @@ object AccountResolver {
         return Outcome(created, key, "", true)
     }
 
-    private fun uncertain(context: Context, why: String): Outcome {
+    /**
+     * The sentence for a screen that is on another account while this one was confirmed by hand.
+     *
+     * The generic «الحساب مش متأكد» pointed him at teaching the account from the screen, which is the
+     * one action that cannot fix this: the account is confirmed, and the game is simply on the other
+     * one. So the line names both - the account on the screen and the one in force - and says why it is
+     * not being changed. Pure, so the words can be checked without a frame and a Context.
+     */
+    internal fun mismatchNote(screenLabel: String, activeLabel: String): String =
+        "الشاشة على $screenLabel — مش هغيّر $activeLabel لأنه متأكد يدويًا"
+
+    private fun uncertain(context: Context, why: String, note: String? = null): Outcome {
         val active = AccountStore.active(context)
-        val note = "الحساب مش متأكد — الأحداث على ${AccountStore.label(context, active)}"
+        // The reason used to be thrown away for the reader and only reached the log: every stop wore
+        // the same generic sentence, so a stop whose cause was known read as a guess. A caller that
+        // knows what happened says it; the rest keep the generic line.
+        val line = note ?: "الحساب مش متأكد — الأحداث على ${AccountStore.label(context, active)}"
         LiveStatus.onAccount(context, false, why)
-        if (lastNote != note) SafetyLog.write(context, "account uncertain: $why")
-        lastNote = note
-        TapGate.stopReason = note
-        return Outcome(active, null, note, false)
+        if (lastNote != line) SafetyLog.write(context, "account uncertain: $why")
+        lastNote = line
+        TapGate.stopReason = line
+        return Outcome(active, null, line, false)
     }
 
     /** Ids look like this: letters, digits, underscore, dash, no spaces. */
@@ -252,7 +266,14 @@ object AccountResolver {
         }
         if (AccountStore.active(context) != best.first) {
             if (AccountStore.identityKnown(context)) {
-                return uncertain(context, "الحساب متأكد يدويًا — مش هغيّره")
+                return uncertain(
+                    context,
+                    "الحساب متأكد يدويًا — مش هغيّره",
+                    mismatchNote(
+                        AccountStore.label(context, best.first),
+                        AccountStore.label(context, AccountStore.active(context))
+                    )
+                )
             }
             AccountStore.setActive(context, best.first)
             SafetyLog.write(context, "account from identity crop: ${AccountStore.label(context, best.first)}")
