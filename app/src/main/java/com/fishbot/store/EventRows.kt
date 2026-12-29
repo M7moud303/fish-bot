@@ -1405,6 +1405,10 @@ object EventRows {
                 // A step that cannot be seen must not stop the run it is part of: the loader already
                 // understands "skip", so that is what an empty step is written as.
                 .put("fallback", if (crop == null) "skip" else "retry")
+                // What the press is expected to do: the same default the event writer fills in, marked
+                // the same way, because a teach cannot know whether a press repaints its own control.
+                .put("effect", com.fishbot.record.StepEffect.CHANGED_WORD)
+                .put("effectDefault", true)
                 .put("stable", step.stable.toDouble())
                 .put("fragile", crop == null || step.fragile)
                 .put(
@@ -2147,6 +2151,10 @@ object EventRows {
             "stop" -> StepFallback.STOP
             else -> StepFallback.RETRY
         },
+        // The declaration the writers have always filled in and this reader dropped, so a taught row
+        // reached the runner with no effect at all and every press it made was written unchecked.
+        effect = com.fishbot.record.StepEffect.of(o.optString("effect")),
+        effectDefaulted = o.optBoolean("effectDefault", false),
         repeat = o.optBoolean("repeat", false),
         // Whether repeating was his decision, or only what the recorder saw. The runner repeats a
         // step only when both are true, so a row that lost this on the way in would stop repeating

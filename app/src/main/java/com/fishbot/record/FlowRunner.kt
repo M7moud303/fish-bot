@@ -1378,7 +1378,10 @@ class FlowRunner(
      * break. What the declaration still decides is the word the line is written with (see [effectWord]).
      */
     private fun watchEffect(event: FlowEvent, step: FlowStep, match: Match, screen: Bitmap, nowMs: Long) {
-        val declared = step.effect == StepEffect.CHANGED
+        // A declaration the app filled in at teach time is not a promise about the game, so it is not
+        // read as one: its press is reported as an observation, and a control that legitimately does not
+        // repaint never reads as a row that has stopped working.
+        val declared = step.effect == StepEffect.CHANGED && !step.effectDefaulted
         val before = EffectSample.of(screen, match.x, match.y, match.width, match.height)
         if (before == null) {
             // The box could not be read on this frame: nothing was measured, and that is written as such -

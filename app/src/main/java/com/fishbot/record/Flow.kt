@@ -158,11 +158,21 @@ data class FlowStep(
     /**
      * What the press is declared to do to the screen, or [StepEffect.NONE] when nothing was declared.
      *
-     * Only a step that says something is checked after its press, and only against its own picture's
-     * region. A bare button tap has no visible result the app can claim, so a step that declares nothing
-     * is recorded as unchecked - never as passed.
+     * Every press is watched; the declaration decides the word the ledger writes. A step that says its
+     * press changes the screen is judged against its own picture's region, and comes out «changed» or
+     * «unchanged» - a promise kept or broken. A step that declares nothing comes out «saw-change» or
+     * «saw-same», which is the same reading said as an observation.
      */
-    val effect: StepEffect = StepEffect.NONE
+    val effect: StepEffect = StepEffect.NONE,
+    /**
+     * True when [effect] is this app's default for a taught tap, not something he said about the game.
+     *
+     * A teach records a picture and a tap; it cannot know whether the press repaints its own control, so
+     * the writer fills [StepEffect.CHANGED] in and marks it as filled. The distinction is kept because it
+     * decides the word: a defaulted declaration is reported as an observation, so a control that
+     * legitimately does not repaint under the finger never reads as a row that has stopped working.
+     */
+    val effectDefaulted: Boolean = false
 )
 
 /**
@@ -403,7 +413,9 @@ object FlowLoader {
             frameHeight = if (step.has("fh")) step.optInt("fh", 0) else step.optInt("frameHeight", 0),
             // A word this build does not know is no declared effect: nothing to check, which is recorded as
             // unchecked rather than assumed to have passed.
-            effect = StepEffect.of(step.optString("effect"))
+            effect = StepEffect.of(step.optString("effect")),
+            // A declaration the app filled in at teach time, not one the step was taught with.
+            effectDefaulted = step.optBoolean("effectDefault", false)
         )
     }
 

@@ -1113,6 +1113,13 @@ object EventRecorder {
                     .put("pressFx", step.pressFx.toDouble())
                     .put("pressFy", step.pressFy.toDouble())
                     .put("fallback", if (i == steps.size - 1) "stop" else "retry")
+                    // What the press is expected to do. A teach records a picture and a tap and cannot
+                    // know, so the writer fills in the one thing it can honestly expect of any press -
+                    // that it does something - and marks it as filled rather than taught, so the ledger
+                    // still reports a defaulted declaration as an observation and not as a broken
+                    // promise.
+                    .put("effect", StepEffect.CHANGED_WORD)
+                    .put("effectDefault", true)
             )
         }
         val entry = JSONObject()
