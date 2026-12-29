@@ -1730,6 +1730,15 @@ class CaptureService : Service() {
         // Read in the finally: a frame that came through without throwing clears the streak, whichever
         // of the early returns it took.
         var failedThisFrame = false
+        // Named from the first line of the body. The three later markers are set deeper in, so a throw in
+        // this first section - the planes, the bitmap, the sample - was reported with the previous frame's
+        // phase, and the fallback could only ever fire on the very first frame of the process: a decode
+        // failure read as a runner failure, which is exactly the sentence this exists to prevent.
+        framePhase = "قراءة الفريم"
+        // A streak belongs to one run. A frame that arrives with no run live cannot be part of one, so a
+        // run that threw four times and was stopped by something else does not hand its four to the next
+        // run's first throw.
+        if (!TapGate.runActive) frameFailures = 0
         try {
             val plane = img.planes[0]
             val rowWidth = plane.rowStride / plane.pixelStride
@@ -1906,6 +1915,7 @@ class CaptureService : Service() {
                 }
             }
         } finally {
+            framePhase = ""
             if (!failedThisFrame) frameFailures = 0
             // Everything the frame needed has happened by now, including the search and the press.
             FrameMeter.noteCost(System.currentTimeMillis() - t0)
