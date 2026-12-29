@@ -559,6 +559,9 @@ class HomeActivity : Activity(), PageHost {
         // its press opens the one screen that fixes it. The switches stay below it and are not the
         // judgement: they are how a thing is set, not whether the bot may start.
         root.addView(startButton())
+        // The frame a farm gave up on, with the one question that turns its ending from a shrug into a
+        // fact. Nothing is written to the row or the mode until he answers yes.
+        drainedCard()?.let { root.addView(it) }
         // The area above the list is for the switches and nothing else: the run row and the three
         // stat tiles came off the page. The run is the banner's own tap and the أوتوبايليت cell,
         // and the three numbers are the banner's line.
@@ -3470,6 +3473,83 @@ class HomeActivity : Activity(), PageHost {
         if (window.findViewWithTag<android.view.View>(EVENTS_LIST_TAG) == null) return
         closeOverHome(EVENTS_LIST_TAG)
         openEventsListPage()
+    }
+
+    /**
+     * «دي شاشة الخلاص؟»: the frame the farm stopped on, and the answer only he has.
+     *
+     * The reader and the two writers for a drained picture have been in the tree all along and no
+     * writer was ever called, so every farm ended with «اللعبة مش رجعت لشاشة الوضع» - the app never
+     * knew, because it never asked. A yes writes the picture the farm's own rule reads; a no clears the
+     * question and leaves the ending exactly as it is.
+     */
+    private fun drainedCard(): LinearLayout? {
+        val pending = com.fishbot.record.DrainedFrame.pending(this) ?: return null
+        val halfPage = resources.displayMetrics.widthPixels / 2
+        val shot = com.fishbot.capture.FrameStore.decodePath(pending.file.absolutePath, halfPage)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = glassCard()
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(Rows.GAP_DP) }
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        card.addView(TextView(this).apply {
+            text = "دي شاشة الخلاص؟"
+            setTextColor(getColor(dev.glasskit.R.color.label))
+            IosTypography.apply(this, IosTypography.Style.HEADLINE)
+        })
+        card.addView(TextView(this).apply {
+            text = "الفارم وقف على الشاشة دي ومش عارف إذا كانت دي شاشة «محاولاتك خلصت». " +
+                "لو هي، البوت هيقدر يقول «المحاولات خلصت» بدل «اللعبة مش رجعت لشاشة الوضع»."
+            setTextColor(getColor(dev.glasskit.R.color.secondary))
+            IosTypography.apply(this, IosTypography.Style.CAPTION)
+            setPadding(0, dp(4), 0, dp(8))
+        })
+        if (shot != null) {
+            card.addView(ImageView(this).apply {
+                setImageBitmap(shot)
+                adjustViewBounds = true
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            })
+        }
+        card.addView(action("أيوه، دي شاشة الخلاص", "هتتحفظ، والبوت هيعرف يقول «المحاولات خلصت»") {
+            answerDrained(pending, yes = true)
+        })
+        card.addView(action("لأ، دي مش شاشة الخلاص", "هتتشال، والفارم هيفضل زي ما هو") {
+            answerDrained(pending, yes = false)
+        })
+        return card
+    }
+
+    /** His answer to [drainedCard], written where the farm's own rule reads it. */
+    private fun answerDrained(pending: com.fishbot.record.DrainedFrame.Pending, yes: Boolean) {
+        if (yes) {
+            val rowId = pending.rowId
+            val modeId = pending.modeId
+            Thread {
+                val saved = if (rowId != null) {
+                    com.fishbot.store.EventRows.saveDrainedFrame(this, rowId, pending.file) != null
+                } else if (modeId != null) {
+                    com.fishbot.record.ModeCatalogue.saveDrainedFrame(this, modeId, pending.file) != null
+                } else {
+                    false
+                }
+                com.fishbot.record.DrainedFrame.clear(this)
+                handler.post {
+                    if (saved) Say.show(this, "اتحفظت — البوت هيقدر يقول «المحاولات خلصت»")
+                    else Say.refuse(this, "مقدرتش أحفظها — جرّب تاني")
+                    build()
+                }
+            }.start()
+        } else {
+            com.fishbot.record.DrainedFrame.clear(this)
+            build()
+        }
     }
 
     private fun candidateCard(row: EventRow): LinearLayout? {

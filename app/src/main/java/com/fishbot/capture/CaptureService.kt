@@ -2487,6 +2487,19 @@ class CaptureService : Service() {
                         return
                     }
                 }
+                // The frame it gave up on is kept, with the row or the mode, so the app can ask him
+                // «دي شاشة الخلاص؟» instead of ending every farm with «اللعبة مش رجعت لشاشة الوضع».
+                // Nothing is written to the row or the mode until he says yes: this is the question,
+                // not the answer, and a no leaves the farm's ending exactly as it is.
+                if (verdict.why == StopWhy.END_UNKNOWN) {
+                    val running = ModeRun.running
+                    val wasRow = ModeRun.isRow()
+                    val rowId = if (wasRow) running else null
+                    val modeId = if (wasRow) null else (running ?: modeId)
+                    com.fishbot.record.DrainedFrame.note(
+                        this, bmp, rowId, modeId, System.currentTimeMillis()
+                    )
+                }
                 // A clean stop: said, then ended. It never goes through abort(), which is what writes
                 // the event's failure streak - the game running out of entries is not a broken row.
                 log("farm: stop — ${verdict.why.line()}")
