@@ -229,7 +229,8 @@ object BubbleControl {
 
     /**
      * One rule for "is the service on": it is connected now, or the system's list names it - in
-     * either the flat or the short form, because Android writes both.
+     * either the flat or the short form, because Android writes both - compared as component names,
+     * not as two strings this builds itself.
      */
     fun accessibilityOn(context: Context): Boolean {
         if (FishAccessibilityService.isConnected || FishAccessibilityService.instance != null) return true
@@ -237,8 +238,24 @@ object BubbleControl {
             context.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
         ) ?: return false
-        val flat = "${context.packageName}/${FishAccessibilityService::class.java.name}"
-        val short = "${context.packageName}/.${FishAccessibilityService::class.java.simpleName}"
-        return enabled.split(':').any { it.equals(flat, true) || it.equals(short, true) }
+        return enabled.split(':').any { names(context, it) }
+    }
+
+    /**
+     * Whether one entry of the system's enabled-services list names this app's service.
+     *
+     * Compared as component names, because that is what the setting holds and what the system itself
+     * compares: most phones write `ComponentName.flattenToString()` («pkg/full.class») and some write
+     * the short form («pkg/.rest.of.class»). The short form keeps the sub-package, and the string this
+     * used to build was «pkg/.FishAccessibilityService» - the simple name, which no phone writes. So
+     * the second half of the check could never match, and on a phone that stores the short form the
+     * app called a service that was on «مقفولة» while the row that opens it read «مفتوحة»: the page
+     * contradicting itself, one layer down.
+     */
+    fun names(context: Context, entry: String): Boolean {
+        val name = entry.trim()
+        if (name.isEmpty()) return false
+        val mine = android.content.ComponentName(context, FishAccessibilityService::class.java)
+        return android.content.ComponentName.unflattenFromString(name) == mine
     }
 }

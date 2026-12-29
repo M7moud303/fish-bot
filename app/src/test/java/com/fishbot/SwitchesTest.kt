@@ -124,4 +124,24 @@ class SwitchesTest {
         assertEquals(BubbleControl.State.ON_AND_OVERLAY, BubbleControl.wantedFor(true, true, false))
         assertEquals(BubbleControl.State.ON, BubbleControl.wantedFor(true, true, true))
     }
+
+    /**
+     * The enabled-services list is read in both forms Android writes.
+     *
+     * flattenToString keeps the whole class, and the short form keeps the sub-package too
+     * («com.fishbot/.capture.FishAccessibilityService»). The check used to build the short form out of
+     * the simple name - a string no phone writes - so on a phone that stores the short form the app read
+     * an enabled service as off, and the bubble and the row that opens it disagreed about the same thing.
+     */
+    @Test
+    fun theEnabledServicesListIsReadInBothForms() {
+        assertTrue(BubbleControl.names(ctx, "com.fishbot/com.fishbot.capture.FishAccessibilityService"))
+        assertTrue(BubbleControl.names(ctx, "com.fishbot/.capture.FishAccessibilityService"))
+        assertFalse(
+            "the simple name is not the short form",
+            BubbleControl.names(ctx, "com.fishbot/.FishAccessibilityService")
+        )
+        assertFalse(BubbleControl.names(ctx, "com.other/.capture.FishAccessibilityService"))
+        assertFalse("an empty entry is not this service", BubbleControl.names(ctx, ""))
+    }
 }
