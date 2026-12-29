@@ -227,7 +227,6 @@ class CaptureService : Service() {
             return kept.joinToString("\n")
         }
 
-        @Volatile var status: String = "متوقف"
         /** Which event and step the profile flow is on, empty when no flow is running. */
         @Volatile var flowStatus: String = ""
         /** Set by the events list's run button; the flow starts on the next processed frame. */
@@ -534,7 +533,6 @@ class CaptureService : Service() {
                 return false
             }
             paused = true
-            status = "موقوف مؤقتًا ⏸"
             fps = 0.0
             appContext?.let { SessionStats.commit(it) }
             return true
@@ -545,7 +543,6 @@ class CaptureService : Service() {
         fun resume(): Boolean {
             if (!running) return false
             paused = false
-            status = "شغال ✅"
             return true
         }
 
@@ -1052,7 +1049,6 @@ class CaptureService : Service() {
                 if (contentIsTheDisplay(width, height, size.first, size.second)) return
                 log("capture scope: content ${width}x$height is not the display ${size.first}x${size.second}")
                 noteError(APP_SCOPE_LINE)
-                status = APP_SCOPE_LINE
                 LiveStatus.onRefusal(APP_SCOPE_LINE)
                 if (flowRunner != null || modeRunner != null) abortRun(APP_SCOPE_LINE) else stopSelf()
             }
@@ -1072,7 +1068,6 @@ class CaptureService : Service() {
                 val line = projectionStopLine(locked)
                 log("projection stopped by system (locked=$locked)")
                 noteError(line)
-                status = line
                 LiveStatus.onRefusal(line)
                 if (flowRunner != null || modeRunner != null) {
                     abortRun(line)
@@ -1134,7 +1129,6 @@ class CaptureService : Service() {
         try {
             buildDisplay(true)
         } catch (e: Exception) {
-            status = "خطأ في تشغيل الكابتشر: ${e.message}"
             log("display create failed: ${e.message}")
         }
 
@@ -1150,7 +1144,6 @@ class CaptureService : Service() {
                 try {
                     buildDisplay(false)
                 } catch (e: Exception) {
-                    status = "خطأ عند تغيير الدوران: ${e.message}"
                     log("rotation rebuild failed: ${e.message}")
                 }
             }
@@ -1167,7 +1160,6 @@ class CaptureService : Service() {
         // visibility rule is "capture is running": a start before that stops it again.
         BubbleControl.startForSession(this)
         AutoRecord.start(this)
-        status = "بدأ… استنى ثانية"
         // STICKY on the one path where the service is really running. When the system or an OEM cleaner kills the
         // process in the background, Android restarts the service with a null intent - which is the path at
         // :860-869 that already logs the cut run, tells him «التقاط الشاشة ما وصلش» and stops itself. Without this
@@ -1194,7 +1186,6 @@ class CaptureService : Service() {
         autopilotGeneration++
         flowRunner = null
         flowTried = true
-        status = "وقفت: $reason"
         log("abort: $reason")
         stopSelf()
     }
@@ -1388,7 +1379,6 @@ class CaptureService : Service() {
     private fun stopForLock() {
         log("projection: the screen locked")
         noteError(LOCK_LINE)
-        status = LOCK_LINE
         LiveStatus.onRefusal(LOCK_LINE)
         if (flowRunner != null || modeRunner != null) abortRun(LOCK_LINE) else stopSelf()
     }
@@ -1457,8 +1447,10 @@ class CaptureService : Service() {
         // Our own page is not "another app took the screen". He opened it himself, the run pauses and
         // resumes, and a log that called both a browser is a log that makes him ask what happened.
         val ours = isOurs(ForegroundApp.current)
-        status = if (ours) "وقفت على صفحتنا" else "اللعبة مش قدام"
-        LiveStatus.onRefusal(status)
+        // The text goes straight to the refusal line: it used to be written to a field and read back on
+        // the next line, which is a relay, not state anything else asked for.
+        val said = if (ours) "وقفت على صفحتنا" else "اللعبة مش قدام"
+        LiveStatus.onRefusal(said)
         log(if (ours) "البرنامج نفسه في المقدمة — وقفت مؤقتًا" else "اللعبة مش قدام — وقفت مؤقتًا")
     }
 
@@ -1593,14 +1585,17 @@ class CaptureService : Service() {
             }
 
             if (!paused) {
-                val fpsNow = fps
                 frameWidth = cw
                 frameHeight = chh
                 // The previous frame's whole-body cost: this frame's is not known until it is finished, and a
                 // partial number is the defect this replaces.
                 costMs = FrameMeter.lastCostMs
-                status = "شغال ✅\nفريم/ثانية: %.1f\nالحجم: %dx%d\nوقت المعالجة: %d ms"
-                    .format(fpsNow, cw, chh, costMs)
+                // The four-line «شغال ✅ فريم/ثانية … الحجم … وقت المعالجة» sentence used to be formatted
+                // here, once per processed frame. Nothing reads CaptureService.status: the page shows the
+                // run's own line and LiveStatus, the bubble its own two rates, the notification the run's
+                // step. So it was a String.format per frame for a string nobody would ever see. The three
+                // numbers it repeated are written above and go to the run ledger (fps=, cost=, cap=), which
+                // is where a slow phone is read afterwards.
             }
 
             EventRecorder.onFrame(
@@ -1639,7 +1634,6 @@ class CaptureService : Service() {
                 }
             } else {
                 noteError("حفظ الفريم فشل: ${e.message}")
-                status = "خطأ في الحفظ: ${e.message}"
             }
         } finally {
             // Everything the frame needed has happened by now, including the search and the press.
@@ -2226,7 +2220,6 @@ class CaptureService : Service() {
         val purchaseSeen = purchaseOnScreen()
         val deadlinePassed = SystemClock.elapsedRealtime() >= loop.settleUntil
         if (!stillOffered && !usedUpSeen && !purchaseSeen && !deadlinePassed) {
-            status = "${loop.title} • بستنى اللعبة ترجع لشاشة الحدث"
             ModeRun.report("بستنى اللعبة ترجع لشاشة الحدث")
             return
         }
@@ -2620,7 +2613,6 @@ class CaptureService : Service() {
         if (!frameWrites.noteFailure()) return
         lastError = FRAME_SPACE_LINE
         lastErrorAt = System.currentTimeMillis()
-        status = FRAME_SPACE_LINE
         log(FRAME_SPACE_LINE)
         // The same failure means two different things to the two things he can be doing. A teach is its pictures:
         // they are the entire product of it, so a teach that cannot save them is worthless and it stops rather than
@@ -2677,7 +2669,6 @@ class CaptureService : Service() {
         recording = false
         running = false
         AutoRecord.stopAndSave(this)
-        status = "متوقف"
         fps = 0.0
         savedFps = 0.0
         synchronized(captureTimes) { captureTimes.clear() }
