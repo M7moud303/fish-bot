@@ -607,15 +607,34 @@ object CardBlur {
         val w = src.width
         val h = src.height
         if (radius < 1 || w < 2 || h < 2) return
-        val pix = IntArray(w * h)
-        src.getPixels(pix, 0, w, 0, 0, w, h)
-        val tmp = IntArray(w * h)
-        repeat(2) {
-            blurPass(pix, tmp, w, h, radius, true)
-            blurPass(tmp, pix, w, h, radius, false)
+        // The two arrays the passes need, kept between captures. A card is blurred at the card's own
+        // size four times a second while the page moves, and the page glass at the page's size beside
+        // it - and every one of those allocated a fresh w*h pair: on a 1:1 card that is two megabytes
+        // each, so a page with three cards was handing the collector nearly fifty megabytes a second on
+        // the main thread, which is a collection pause in the middle of the scroll the glass exists to
+        // keep smooth. The pair grows and is never shrunk, and the passes only touch the first w*h
+        // entries - the row index is y*w and the column index is x - so a pair bigger than this capture
+        // is still the right pair, and a smaller one is replaced rather than read past its end.
+        //
+        // Under the same lock as every other capture and recycle: the card's blur runs on the main
+        // thread and the page's runs under captureLock already, so this is reentrant where it is already
+        // held and a no-op where it is not contended.
+        synchronized(captureLock) {
+            val need = w * h
+            val pix = blurPixels?.takeIf { it.size >= need } ?: IntArray(need).also { blurPixels = it }
+            val tmp = blurTmp?.takeIf { it.size >= need } ?: IntArray(need).also { blurTmp = it }
+            src.getPixels(pix, 0, w, 0, 0, w, h)
+            repeat(2) {
+                blurPass(pix, tmp, w, h, radius, true)
+                blurPass(tmp, pix, w, h, radius, false)
+            }
+            src.setPixels(pix, 0, w, 0, 0, w, h)
         }
-        src.setPixels(pix, 0, w, 0, 0, w, h)
     }
+
+    /** The blur's two working arrays, kept across captures. See [boxBlur]. */
+    private var blurPixels: IntArray? = null
+    private var blurTmp: IntArray? = null
 
     private fun blurPass(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
         val span = r * 2 + 1
