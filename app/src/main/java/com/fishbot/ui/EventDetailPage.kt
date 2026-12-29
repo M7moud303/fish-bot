@@ -594,22 +594,27 @@ class EventDetailPage(
      *
      * The first and the last step cannot be skipped whatever the row says: the run refuses to pass
      * over the step it recognises the event by, or the press that ends the stage, and stops instead.
-     * A row that still says «لو مش لقتها تعدّي» there is a promise the run does not keep, so the word
+     * A row that still says «يعدّيها ويكمّل» there is a promise the run does not keep, so the word
      * is the one that is true.
      */
     private fun fallbackWord(fallback: StepFallback, canSkip: Boolean): String = when (fallback) {
         StepFallback.STOP -> STOP_WORD
-        StepFallback.SKIP -> if (canSkip) "لو مش لقتها تعدّي" else STOP_WORD
-        StepFallback.RETRY -> "تحاول تاني"
+        StepFallback.SKIP -> if (canSkip) SKIP_WORD else STOP_WORD
+        StepFallback.RETRY -> RETRY_WORD
     }
 
     /**
-     * The word for "the run stops here", in one place.
+     * The three answers, one word each, used by the row and by the dialog.
      *
-     * The dialog's third answer said «يوقف» and the row it set said «لازم»: the same choice, named
-     * two ways, so he picked one word and read another. One constant now, used by both, and it is a
-     * verb like its two neighbours on the row («تحاول تاني», «لو مش لقتها تعدّي»).
+     * Only the third was one constant, and the other two were two sets of words: the dialog offered
+     * «البوت يحاول تاني» and «يعدّيها ويكمّل» while the row it set said «تحاول تاني» and «لو مش لقتها
+     * تعدّي». He picked one word and read another, which is the fault the third answer was already
+     * fixed for - and the row's two carried the wrong doer as well: they are written as if the step
+     * were the one that tries and the one that passes, and a step finds nothing and passes nothing.
+     * The row takes the dialog's two words, so one answer is one answer wherever he reads it.
      */
+    private val RETRY_WORD = "البوت يحاول تاني"
+    private val SKIP_WORD = "يعدّيها ويكمّل"
     private val STOP_WORD = "يوقف"
 
     /** True when the run will pass over this step: never the first, never the last. */
@@ -626,8 +631,8 @@ class EventDetailPage(
         // «يعدّيها ويكمّل» is not offered on the first or the last step. The run refuses to skip
         // those two and stops instead, so offering it would be a control that cannot work - the
         // same reason «امسح» is not on the first step.
-        val options = if (canSkip) arrayOf("البوت يحاول تاني", "يعدّيها ويكمّل", STOP_WORD)
-        else arrayOf("البوت يحاول تاني", STOP_WORD)
+        val options = if (canSkip) arrayOf(RETRY_WORD, SKIP_WORD, STOP_WORD)
+        else arrayOf(RETRY_WORD, STOP_WORD)
         val current = when (step.fallback) {
             StepFallback.RETRY -> 0
             // A row that already carries «تعدّي» on a step that cannot be skipped shows nothing
@@ -880,7 +885,7 @@ class EventDetailPage(
             bits.add("من غير صورة — مش هتتلاقى")
         } else {
             // What the run does when this step's picture is not on the screen. Every taught step is
-            // written with «تحاول تاني», which is the wrong answer for a dialog that only shows up on
+            // written with [RETRY_WORD], which is the wrong answer for a dialog that only shows up on
             // some days: there the step is either taught (and the run stops on the days it is absent)
             // or deleted (and the run misses it on the days it is there). The row says which of the
             // three it is, in his words, so the switch that changes it has something to sit next to.
