@@ -228,6 +228,15 @@ object EventRecorder {
     /** How long a recording may run before it stops itself. */
     const val MAX_MS = 6 * 60 * 1000L
 
+    /**
+     * Said once when a press arrives while a run is driving the screen.
+     *
+     * His presses are the steps of a teach. The bot's are not, and nothing before this could tell
+     * them apart: both end up in [onTap], and a session can be recording while a run is live.
+     */
+    const val RUN_PRESS_LINE =
+        "فيه رن شغال — الدوسة دي مش هتتسجل كخطوة، اقفله الأول لو عايز تعلّم"
+
     // Four frames is still enough to see what moved just before a press, and it halves the ring's
     // memory: at full resolution each stored frame is about 5 MB.
     private const val RING = 4
@@ -278,6 +287,10 @@ object EventRecorder {
     /** True when the session ended on its own at the time limit rather than by his stop. */
     @Volatile
     var autoStopped = false
+
+    /** True once he has been told that a press during a live run is not a step of his teach. */
+    @Volatile
+    private var runPressSaid = false
 
     @Volatile
     var active = false
@@ -330,6 +343,7 @@ object EventRecorder {
         clearFrames()
         startedAt = System.currentTimeMillis()
         autoStopped = false
+        runPressSaid = false
         active = true
         // A new session. A stop that is still working on the previous one sees this and stands down
         // instead of touching the new session's frames.
@@ -412,6 +426,27 @@ object EventRecorder {
     /** One press must never become two steps, whichever signal reported it first. */
     fun onTap(x: Float, y: Float) {
         if (!active || autoStopped) return
+        // A press the bot makes is not a step he taught.
+        //
+        // Nothing refuses a row's play mark while a session is recording: he teaches a row, comes back
+        // to the page, presses play on it to try it, and the session is still armed. From then on every
+        // press the run injects arrives here exactly like his finger did - the clicked node and the
+        // screen diff both end on this line - and each one was cut into a step with a picture of a
+        // screen the bot was driving. The path then looks taught, and the next real run plays the bot's
+        // own presses back at a screen that never showed them.
+        //
+        // The automatic session already refuses to start while a run is live, for the smaller half of
+        // this: a second capture path on the same screen. This is the half that costs him a teach, and
+        // it is answered where every press already passes, so no caller can skip it. The flag is the
+        // safety gate's own answer to "is the bot running" - the same one every press is judged by.
+        if (TapGate.runActive) {
+            if (!runPressSaid) {
+                runPressSaid = true
+                RecordDiag.lastRefusal = RUN_PRESS_LINE
+                LiveStatus.onRefusal(RUN_PRESS_LINE)
+            }
+            return
+        }
         val now = System.currentTimeMillis()
         synchronized(tapsLock) {
             val last = taps.lastOrNull()
