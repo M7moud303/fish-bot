@@ -591,9 +591,15 @@ object EventRows {
             }
         }
         if (index < 0) return StepDrop.MISSING
-        // The first step is the entry, the last one is the press that ends the stage. A row with
-        // either gone does not work, so both are refused here rather than in the page.
-        if (index == 0) return StepDrop.ENTRY
+        // The entry is the first step with a picture, the last one is the press that ends the stage. A row
+        // with either gone does not work, so both are refused here rather than in the page - but "the
+        // first step" is not index 0: a press that came before the first frame is kept with no picture,
+        // and on that row index 0 is the empty draft while the entry is the picture at index 1, which this
+        // used to let him drop. [entryIndexOf] is the one rule, read from the array in hand.
+        val entryAt = entryIndexOf((0 until array.length()).map {
+            array.optJSONObject(it)?.optString("image").orEmpty()
+        })
+        if (index == entryAt) return StepDrop.ENTRY
         if (index == array.length() - 1) return StepDrop.LAST
 
         runCatching {
@@ -1820,8 +1826,24 @@ object EventRows {
     /** A row that is not on the screen today is simply not there; the app says so and moves on. */
     fun available(context: Context, rowId: String, accountId: String = AccountStore.active(context)): Boolean {
         val row = get(context, rowId, accountId) ?: return false
-        val entry = row.path.firstOrNull()?.image ?: return false
+        // The entry is the first step with a picture, not the first step: taking index 0 including a blank
+        // one answered "not available" about a row whose entry picture is right there at index 1.
+        val at = entryIndexOf(row.path.map { it.image.orEmpty() })
+        val entry = row.path.getOrNull(at)?.image ?: return false
         return FlowLoader.exists(context, entry)
+    }
+
+    /**
+     * Which step of a path the row is recognised by: the first one with a picture, or 0 when none has.
+     *
+     * The same rule [forcedPathEvent] builds the entry from and the runner asks
+     * [com.fishbot.record.EntryAbsence.entryIndex] about, in the one shape a row's steps can be read in
+     * here - the file's own JSON, or the parsed list. Kept as one function so the two readers that decide
+     * what may be dropped and what is available cannot drift from what the run recognises.
+     */
+    internal fun entryIndexOf(images: List<String>): Int {
+        val at = images.indexOfFirst { it.isNotBlank() }
+        return if (at >= 0) at else 0
     }
 
     /**
