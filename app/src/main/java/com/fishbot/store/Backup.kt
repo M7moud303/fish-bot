@@ -124,8 +124,14 @@ object Backup {
         var rows = 0
         var images = 0
         for (p in paths) {
-            if (p.startsWith("window/") && p.endsWith(".json")) rows++
-            if (p.startsWith("images/")) images++
+            // A row lives in the shared folder or the account's own, and a picture does too: a teach
+            // writes each step's crop and mask into `accounts/<id>/images/` (EventRecorder), while
+            // RowPictures names both folders as places a row's pictures can be. Counting only the
+            // shared ones read «12 حدث و 0 صورة» on a normal install - and that number is what tells
+            // him whether the pictures came along, which is the difference between a backup that
+            // restores a working bot and one that restores rows that can match nothing.
+            if ((p.startsWith("window/") || p.contains("/window/")) && p.endsWith(".json")) rows++
+            if (p.startsWith("images/") || p.contains("/images/")) images++
         }
         return rows to images
     }
