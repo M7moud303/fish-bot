@@ -260,6 +260,8 @@ class EventDetailPage(
                 com.fishbot.store.EventStore.LastRun(
                     at = row.lastRunAt,
                     ms = row.lastRunMs,
+                    away = row.lastRunAway,
+                    teach = row.lastRunTeach,
                     done = row.lastRunDone,
                     of = row.lastRunOf,
                     tries = row.lastRunTries,
@@ -1123,9 +1125,17 @@ class EventDetailPage(
             " · والموبايل كان بعيد " +
                 String.format(Locale.US, "%d:%02d", awaySeconds / 60, awaySeconds % 60)
         } else ""
+        // The teach, in its own words and with its own number. It used to be added to the away time,
+        // so a teach with the game in front read as «والموبايل كان بعيد» - a sentence about a phone
+        // that never left his hand. Two facts, two counters, and each one prints only when measured.
+        val taught = if (row.lastRunTeach > 0L) {
+            val teachSeconds = row.lastRunTeach / 1000L
+            " · والتعليم قعد " +
+                String.format(Locale.US, "%d:%02d", teachSeconds / 60, teachSeconds % 60)
+        } else ""
         // The shared rule, not a copy: a run that never got that far has no first-try count, and a zero
         // printed there would say every step needed a second attempt about a run that attempted one.
-        return "$done/$of خطوة · اتلعب $took$away · ${RowVerdict.firstOf(first)} منهم من أول محاولة"
+        return "$done/$of خطوة · اتلعب $took$away$taught · ${RowVerdict.firstOf(first)} منهم من أول محاولة"
     }
 
     private fun stamp(at: Long): String {

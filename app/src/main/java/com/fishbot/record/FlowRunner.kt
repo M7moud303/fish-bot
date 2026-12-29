@@ -579,6 +579,22 @@ class FlowRunner(
      */
     fun awaySoFar(): Long = awayMs
 
+    /**
+     * How much of this run a teach held the screen for, so far.
+     *
+     * A second counter, because the teach and the world going away are different facts: a teach has
+     * the game in front the whole time. They shared [awayMs], so a teach read on the card as minutes
+     * the phone was away and the budget charged him for teaching. Both are subtracted from play, so
+     * the play clock is right either way; only the words and the two numbers change.
+     */
+    private var teachMs = 0L
+
+    /** True while the current wait was entered by [noteTeachAway] rather than by the world going away. */
+    private var suspendFromTeach = false
+
+    /** The teach part of the pause so far, for the same readers that take [awaySoFar]. */
+    fun teachSoFar(): Long = teachMs
+
     /** The phase the run was in before it started waiting, so it resumes into the same one. */
     private var phaseBeforeSuspend = Phase.DISCOVER
 
@@ -1081,6 +1097,8 @@ class FlowRunner(
             RunLedger.paused(context, System.currentTimeMillis(), front, step()?.id.orEmpty())
             log("اللعبة مش في المقدمة ($front) — وقفت مؤقتًا ومش بحسبها على الخطوة")
         }
+        // The world going away is not a teach, whichever one ran last: the flag is per wait.
+        suspendFromTeach = false
         enterSuspend(nowMs)
     }
 
@@ -1099,6 +1117,8 @@ class FlowRunner(
         // Entered once, and never asked whether it has gone on too long: the second call is the one that
         // asks, and a teach is minutes by design. The pause is still counted on resume, so the minutes he
         // spent teaching are not charged to the run's play.
+        // Flagged before the wait starts, so the length of it is known to be a teach's when it ends.
+        suspendFromTeach = true
         if (phase != Phase.SUSPENDED) enterSuspend(nowMs)
         // The status while a teach has the screen. The world-away branch's own line, «مستني اللعبة
         // ترجع», is not what is happening here: the game is in front the whole time, and it is a teach
@@ -1114,8 +1134,12 @@ class FlowRunner(
             // From the credit point when part of the wait was already counted on a frame, so the pause
             // is counted once in total and not twice.
             val from = if (suspendCreditedAtMs > 0L) suspendCreditedAtMs else suspendStartedAt
-            awayMs += (nowMs - from).coerceAtLeast(0L)
+            // To the counter that names it: the minutes he spent teaching are not minutes the world
+            // was away, and the card says which is which.
+            if (suspendFromTeach) teachMs += (nowMs - from).coerceAtLeast(0L)
+            else awayMs += (nowMs - from).coerceAtLeast(0L)
         }
+        suspendFromTeach = false
         suspendStartedAt = 0L
         suspendCreditedAtMs = 0L
         stepStartedAt = nowMs
@@ -1609,11 +1633,13 @@ class FlowRunner(
         at = System.currentTimeMillis(),
         // Played time, not wall time: the card is what he judges a run by, and the pause a call put
         // in the middle of it is not time the bot played.
-        ms = RunClock.playedMs(lastNowMs, runStartedAt, awayMs),
+        ms = RunClock.playedMs(lastNowMs, runStartedAt, awayMs + teachMs),
         // The total above includes the pause; this is the part of it the world was away for. It is
         // already subtracted from both budget checks and was never written anywhere, so a run stopped
         // by time after a three-minute call read exactly like one that spent ten minutes pressing.
         away = awayMs,
+        // Beside the away time, never inside it: the game was in front for every one of these minutes.
+        teach = teachMs,
         done = if (finished) event.steps.size else stepIndex.coerceAtMost(event.steps.size),
         of = event.steps.size,
         tries = presses,
@@ -2202,7 +2228,7 @@ class FlowRunner(
         // The budget is checked here, between two events, and never inside one: a run that stopped in the
         // middle of a step leaves a stage half-played, and the game holds that stage and refuses the next
         // entry. This is the checkpoint the whole rule is about.
-        if (RunClock.playedMs(lastNowMs, runStartedAt, awayMs) > runBudgetMs()) {
+        if (RunClock.playedMs(lastNowMs, runStartedAt, awayMs + teachMs) > runBudgetMs()) {
             endRun(StopWhy.RUN_BUDGET_DONE)
             return
         }
@@ -2711,7 +2737,8 @@ class FlowRunner(
         // awayMs += then adds zero, so the pause counts exactly once whether the run resumes or stops.
         if (phase == Phase.SUSPENDED && suspendStartedAt > 0L) {
             val from = if (suspendCreditedAtMs > 0L) suspendCreditedAtMs else suspendStartedAt
-            awayMs += (frameStampMs - from).coerceAtLeast(0L)
+            if (suspendFromTeach) teachMs += (frameStampMs - from).coerceAtLeast(0L)
+            else awayMs += (frameStampMs - from).coerceAtLeast(0L)
             // The credit point moves, not the wait's own clock: [suspendStartedAt] still measures the
             // absence for the suspend limit and for the ledger line.
             suspendCreditedAtMs = frameStampMs
@@ -2788,7 +2815,7 @@ class FlowRunner(
         // The same subtraction the budget makes at :1797. Without it the ceiling counted the minutes
         // the world was away as the app being slow, which is the one thing resume()'s own comment says
         // they are not.
-        if (RunClock.playedMs(nowMs, runStartedAt, awayMs) > maxRunMs) {
+        if (RunClock.playedMs(nowMs, runStartedAt, awayMs + teachMs) > maxRunMs) {
             abort(StopWhy.RUN_TOO_LONG)
             return
         }

@@ -822,7 +822,10 @@ class CaptureService : Service() {
         // Played time, not wall time: the same subtraction the run's card and both budget checks make.
         // The away time is read here, before the door that ends the run lets the runner go, so the
         // report adds the minutes the card showed instead of the clock's.
-        val away = (flowRunner ?: modeRunner)?.awaySoFar() ?: 0L
+        // Both pauses, each by its own name: the teach is subtracted from play exactly as the world
+        // going away is, and neither is charged to the run.
+        val runner = flowRunner ?: modeRunner
+        val away = (runner?.awaySoFar() ?: 0L) + (runner?.teachSoFar() ?: 0L)
         PlayBudget.countRun(this, SystemClock.elapsedRealtime(), away)
     }
 

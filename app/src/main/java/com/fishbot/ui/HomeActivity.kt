@@ -3420,6 +3420,8 @@ class HomeActivity : Activity(), PageHost {
                         com.fishbot.store.EventStore.LastRun(
                             at = row.lastRunAt,
                             ms = row.lastRunMs,
+                            away = row.lastRunAway,
+                            teach = row.lastRunTeach,
                             done = row.lastRunDone,
                             of = row.lastRunOf,
                             tries = row.lastRunTries,

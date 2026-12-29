@@ -103,6 +103,15 @@ object EventStore {
          * how long the run took, and this is how much of that was not the app working.
          */
         val away: Long = 0L,
+        /**
+         * How much of [ms] a teach held the screen for.
+         *
+         * A separate number from [away] because they are separate facts: the game was in front the
+         * whole time he was teaching, and the phone was never gone. The two used to be one, so a
+         * teach with the game in front read on the card as minutes the phone was away - and a run
+         * the ceiling stopped after a long teach read as a slow device. 0 means not measured.
+         */
+        val teach: Long = 0L,
         /** Steps it completed, out of the steps the event has. */
         val done: Int,
         val of: Int,
@@ -132,6 +141,7 @@ object EventStore {
             .put("at", at)
             .put("ms", ms)
             .put("away", away)
+            .put("teach", teach)
             .put("done", done)
             .put("of", of)
             .put("tries", tries)
@@ -150,6 +160,7 @@ object EventStore {
             at = o.optLong("at", 0L),
             ms = o.optLong("ms", 0L),
             away = o.optLong("away", 0L),
+            teach = o.optLong("teach", 0L),
             done = o.optInt("done", 0),
             of = o.optInt("of", 0),
             tries = o.optInt("tries", 0),

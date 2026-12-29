@@ -106,6 +106,13 @@ data class EventRow(
     val lastRunMs: Long = 0L,
     /** How much of [lastRunMs] the world was away for. 0 when it was never measured. */
     val lastRunAway: Long = 0L,
+    /**
+     * How much of [lastRunMs] a teach held the screen for.
+     *
+     * Beside [lastRunAway], not inside it: there was one counter for both, so a teach with
+     * the game in front printed on the card as minutes the phone was away. 0 when unmeasured.
+     */
+    val lastRunTeach: Long = 0L,
     val lastRunDone: Int = 0,
     val lastRunOf: Int = 0,
     val lastRunTries: Int = 0,
@@ -419,6 +426,7 @@ object EventRows {
                             .takeIf { it > 0L } ?: (last?.at ?: 0L),
                         lastRunMs = last?.ms ?: 0L,
                         lastRunAway = last?.away ?: 0L,
+                        lastRunTeach = last?.teach ?: 0L,
                         lastRunDone = last?.done ?: 0,
                         lastRunOf = last?.of ?: 0,
                         lastRunTries = last?.tries ?: 0,
@@ -2041,6 +2049,7 @@ object EventRows {
                 ?: (last?.at ?: 0L),
             lastRunMs = last?.ms ?: 0L,
             lastRunAway = last?.away ?: 0L,
+            lastRunTeach = last?.teach ?: 0L,
             lastRunDone = last?.done ?: 0,
             lastRunOf = last?.of ?: 0,
             lastRunTries = last?.tries ?: 0,
