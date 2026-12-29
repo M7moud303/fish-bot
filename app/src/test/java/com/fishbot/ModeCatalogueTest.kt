@@ -65,7 +65,10 @@ class ModeCatalogueTest {
         val after = ModeCatalogue.entry(context, "arena")!!
         assertTrue(after.pathTaught)
         assertEquals(3, after.path.size)
-        assertEquals("finished", after.path.last().action.name.lowercase())
+        // The last step is a press like every other one. This assertion used to demand "finished",
+        // which the reader turns into "end the event with no tap": the last thing he pressed in a mode
+        // was never pressed by the bot. The test was asserting the defect, not the intent.
+        assertEquals("tap", after.path.last().action.name.lowercase())
         assertNotNull(after.pathEvent)
         // A path is not a licence to play: with nothing taught inside, there is nothing to run.
         assertFalse(after.autoPlay)

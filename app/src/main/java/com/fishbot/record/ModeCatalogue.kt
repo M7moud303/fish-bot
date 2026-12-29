@@ -590,7 +590,12 @@ object ModeCatalogue {
                     .put("id", "$kind-$i")
                     .put("image", image)
                     .put("draft", crop == null)
-                    .put("action", if (i == steps.size - 1) "finished" else "tap")
+                    // Every step is the press he taught, the last one included. It used to be written
+                    // as "finished", which the reader turns into "seen it, end the event" with no tap -
+                    // so the last thing he pressed in a mode was never pressed by the bot. The row
+                    // writer was fixed for exactly this; a mode whose last press is a claim button has
+                    // the same problem, and the screen a mode ends on is what drainedFrame names.
+                    .put("action", "tap")
                     .put("repeat", step.taps > 1)
                     .put("waitedMs", step.waitedMs)
                     .put("timeoutMs", com.fishbot.store.EventRows.timeoutFor(step.waitedMs))
