@@ -41,6 +41,19 @@ private const val TREE_NEEDED_MS = 1_500L
  */
 private const val TREE_IDLE_MS = 20_000L
 
+/**
+ * How often a tree that has already been measured as offering nothing is walked again.
+ *
+ * No text and nothing clickable is a fact about a game that draws its whole screen into one surface, and
+ * on his game it is the normal answer. Every reader of the tree then reads an empty list - the popup gate,
+ * the recorder's label at a point, the page - so the walk was paying for a list nobody could use, at
+ * [TREE_NEEDED_MS] for the whole of every run and every teach: up to four hundred nodes, one binder call
+ * per child, on the thread the events arrive on. A minute is still often enough to notice a game that
+ * starts offering nodes, because the walk is what re-learns the verdict - one that finds anything puts the
+ * fast cadence back by itself.
+ */
+private const val TREE_EMPTY_MS = 60_000L
+
 class FishAccessibilityService : AccessibilityService() {
 
     /** One background thread for every frame this service decodes, diffed in order. */
@@ -129,11 +142,21 @@ class FishAccessibilityService : AccessibilityService() {
         val page = AccessReads.pageOf(pkg, packageName, AutoRecord.gamePackage(this)) { AutoRecord.isTheGamePackage(this, it) }
         if (!AccessReads.mayWalkTree(page)) return
         val now = android.os.SystemClock.elapsedRealtime()
-        // Two cadences. A run presses on the popup gate, which reads this tree per press, and a
-        // recording reads labels off it as he presses - both want it as fresh as the throttle allows.
-        // Nothing else does: the names he is offered while teaching accept a tree up to five minutes
-        // old, so an idle phone with a game animating does not need a walk every second and a half.
-        val gap = if (someoneNeedsTheTree()) TREE_NEEDED_MS else TREE_IDLE_MS
+        // Two cadences, and a third for a tree with nothing to say. A run presses on the popup gate,
+        // which reads this tree per press, and a recording reads labels off it as he presses - both want
+        // it as fresh as the throttle allows. Nothing else does: the names he is offered while teaching
+        // accept a tree up to five minutes old, so an idle phone with a game animating does not need a
+        // walk every second and a half.
+        //
+        // A package whose tree was measured as offering nothing gets the slowest cadence of the three:
+        // its list is empty, every reader of it gets nothing, and on this game that is the normal case.
+        // The verdict is learned by the walk itself, so a game that starts offering nodes is back on the
+        // fast cadence on the first walk that finds one.
+        val gap = when {
+            TreeSnapshot.offersNothing(pkg) -> TREE_EMPTY_MS
+            someoneNeedsTheTree() -> TREE_NEEDED_MS
+            else -> TREE_IDLE_MS
+        }
         if (now - lastTreeAt < gap) return
         lastTreeAt = now
         walkTree(pkg)
