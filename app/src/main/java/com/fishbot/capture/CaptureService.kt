@@ -2658,10 +2658,6 @@ class CaptureService : Service() {
         runCatching { lockWatch?.let { unregisterReceiver(it) } }
         lockWatch = null
         runCatching { stopService(Intent(this, BubbleService::class.java)) }
-        scratchFull?.recycle()
-        scratchFull = null
-        scratchCropped?.recycle()
-        scratchCropped = null
         countRunMinutes()
         SessionStats.endSession(this)
         paused = false
@@ -2706,6 +2702,16 @@ class CaptureService : Service() {
         runCatching { t?.join(500L) }
         thread = null
         handler = null
+        // The two scratch bitmaps go after the thread that draws into them, not before. They are the frame
+        // path's own buffers - frameBitmap copies the Image into scratchFull and crops into scratchCropped -
+        // and a frame already dispatched to that thread when the service is destroyed was drawing into a
+        // bitmap this teardown had just recycled: a dropped frame at best, a native write into freed memory
+        // at worst. The accessibility service's own teardown joins its frame thread before it recycles the
+        // bitmap that thread reads, for the same reason.
+        scratchFull?.recycle()
+        scratchFull = null
+        scratchCropped?.recycle()
+        scratchCropped = null
         super.onDestroy()
     }
 }
