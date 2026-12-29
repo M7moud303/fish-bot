@@ -1909,8 +1909,13 @@ class FlowRunner(
         // hub and none of them has started. A pointer left over from an interrupted run names a step of a
         // stage that is not on this screen: resuming there looks for that step on the hub, spends the whole
         // budget, and writes a failure on a row whose path was fine - and two of those stop the run.
+        //
+        // Cleared back to pending rather than to «in-progress:0»: zero is the day's word for a run that
+        // started and is on its first step, and the cut-off line reads any pointer as «mid-stage, open the
+        // game and continue». Written as zero, a row that never began would be described to him as one
+        // that stopped half way.
         for (member in scan.queue) {
-            if (state.inProgressStep(member.id) != null) state.markInProgress(member.id, 0)
+            state.clearInProgress(member.id)
         }
         pending.clear()
         pending.addAll(scan.queue)

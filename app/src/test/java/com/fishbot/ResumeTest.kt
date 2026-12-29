@@ -124,6 +124,42 @@ class ResumeTest {
     }
 
     @Test
+    fun clearingAPointerDoesNotClaimTheRunStoppedOnItsFirstStep() {
+        // The queue drops the pointer of every row it offers, because the entry picture being on screen is
+        // the evidence that nothing started. Written as «in-progress:0» that clear reuses the day's word for
+        // a run that began and is on its first step - and the cut-off line reads any pointer as «mid-stage,
+        // open the game and continue», so a row that never began was described as one that stopped half way.
+        val state = FlowState(context)
+        val event = threeSteps()
+        state.markInProgress(event.id, 3)
+        assertEquals(3, state.inProgressStep(event.id))
+
+        state.clearInProgress(event.id)
+
+        assertEquals(
+            "a cleared pointer still reads as a run that started",
+            FlowState.PENDING,
+            state.status(event.id)
+        )
+        assertNull("the cleared row still has a step to resume at", state.inProgressStep(event.id))
+    }
+
+    @Test
+    fun clearingAPointerLeavesTheDaysOwnAnswerAlone() {
+        val state = FlowState(context)
+        val event = threeSteps()
+        state.mark(event.id, FlowState.DONE)
+
+        state.clearInProgress(event.id)
+
+        assertEquals(
+            "clearing a pointer took the day's answer with it",
+            FlowState.DONE,
+            state.status(event.id)
+        )
+    }
+
+    @Test
     fun aFinishedEventIsDoneAndNotInProgress() {
         val state = FlowState(context)
         val event = threeSteps()

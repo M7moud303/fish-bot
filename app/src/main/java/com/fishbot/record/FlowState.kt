@@ -49,6 +49,22 @@ class FlowState(context: Context) {
     }
 
     /**
+     * Clears a pointer left by an interrupted run, without claiming the run stopped on its first step.
+     *
+     * The day's zero is not "no pointer": a run that started and is on its first step is written as
+     * «in-progress:0», and the runner reads any pointer as "this row is mid-stage, open the game and
+     * continue". So a row whose pointer is dropped has to go back to pending, not to zero - written as
+     * zero it reads as a run that began and stopped on step one, and the page would tell him to open the
+     * game and continue a row that never started.
+     *
+     * Only a pointer is cleared. A row that finished or was skipped today keeps its word: those are the
+     * day's answers, not a run's leftovers.
+     */
+    fun clearInProgress(eventId: String) {
+        if (inProgressStep(eventId) != null) mark(eventId, PENDING)
+    }
+
+    /**
      * The step an unfinished run stopped on, or null when the event is not in progress.
      *
      * Null for every event he has not started today, so the normal case reads exactly as it did: a fresh event
