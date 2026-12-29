@@ -298,7 +298,14 @@ class FishAccessibilityService : AccessibilityService() {
                 // tell those apart. It is a session's count, though, not the day's: a touch after the
                 // teach has ended is his finger on this app, and counting it made every teach read as if
                 // it had lost the presses he made afterwards.
-                RecordDiag.onTouch(com.fishbot.record.AutoRecord.hasTarget() || EventRecorder.active)
+                // And only while the game is in front, on the same rule the click counter below applies.
+                // The service has no package filter, so it is handed touches from every app: pulling the
+                // shade or taking a call during a teach reported his touches there as presses the teach
+                // had lost, and the gap between the two numbers grew with everything he did on the phone.
+                // inTheGame answers true when the app cannot tell, so an unknown package still counts.
+                RecordDiag.onTouch(
+                    (com.fishbot.record.AutoRecord.hasTarget() || EventRecorder.active) && inTheGame()
+                )
                 if (EventRecorder.active) {
                     RecordDiag.touchStarts++
                     LiveStatus.onTouch("لمسة")

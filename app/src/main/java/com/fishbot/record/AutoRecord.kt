@@ -420,7 +420,11 @@ object AutoRecord {
         // recorder arms after the consent chain and after the presses that take him into the game, so a
         // reset at arm threw away the touches this count was added to see - the ones that arrive while a
         // session is aimed and nothing is recording yet.
-        RecordDiag.reset()
+        // Only a request that can begin a session starts its counters. A press on the teach button while
+        // one is already recording is refused below with ALREADY_RECORDING, and it used to zero the
+        // counters of the session that is still running - so a second press made a live session answer
+        // «لمسات: 0» on the one line that exists to say whether his presses reached the app.
+        if (!EventRecorder.active) RecordDiag.reset()
         try {
             startChecked(context)
         } catch (e: Throwable) {

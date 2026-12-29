@@ -19,6 +19,9 @@ object RecordDiag {
      * after he started touching read exactly like a session where the phone never delivered a touch at
      * all - and those two have nothing in common. This is the one that says whether the events arrived.
      *
+     * One session's, and only while the game is in front: the service is handed touches from every app,
+     * and his finger on the shade is not a press the teach lost.
+     *
      * It is counted through [onTouch] and not by the service directly, because the count has to be a
      * session's and not the day's: the page shows it beside the ones a recorder took, and a number that
      * kept rising while he tapped around the app after the teach read as touches that teach had lost.
