@@ -75,8 +75,12 @@ class PopupGateTest {
     fun aScreenAskingForMoneyHasNoDismissableNode() {
         // «تم» is the confirm on a purchase sheet («شراء 5 دخولات بـ100 جوهرة؟ تم / إلغاء»), so a
         // run that treated it as a dismiss word bought the entries with his gems.
+        // «تم» alone is what the sheet looks like when the game draws its question: one node, no words
+        // to read. It used to be a candidate on the strength of being the only clickable thing, which is
+        // the rule a dialog with a readable question gets - and on this sheet that rule is a spend.
         val alone = listOf(node("تم"))
-        assertEquals("precondition: «تم» on its own is a candidate", alone.first(), PopupGate.find(alone, w, h))
+        assertNull("a tree with only that button is not a dialog the app can read", PopupGate.find(alone, w, h))
+        assertEquals("the refusal says which word it would not take", "تم", PopupGate.blockedConfirm)
 
         val sheet = listOf(node("شراء 5 دخولات بـ100 جوهرة", top = 800), node("تم", top = 1000))
         assertTrue("the screen is a purchase sheet", PopupGate.purchaseOffered(sheet))
@@ -104,6 +108,16 @@ class PopupGateTest {
         val confirm = node("تم")
         val found = PopupGate.find(listOf(confirm, node("مكافأتك جاهزة", clickable = false)), w, h)
         assertTrue(found === confirm)
+    }
+
+    @Test
+    fun aConfirmWithAReadableQuestionBesideItIsStillDismissed() {
+        // The two shapes side by side: a label node beside «تم» means the question is readable and the
+        // dialog is the ordinary reward alert, so it is still pressed. A tree with nothing but the
+        // button is the drawn sheet, and it is not.
+        val confirm = node("تم")
+        assertTrue(PopupGate.find(listOf(confirm, node("مكافأتك جاهزة", clickable = false)), w, h) === confirm)
+        assertNull(PopupGate.find(listOf(confirm), w, h))
     }
 
     @Test

@@ -206,6 +206,16 @@ object PopupGate {
         // beside anything else is a choice, and a choice is his to make.
         val confirms = small.filter { isConfirmWord(it.text) }
         if (confirms.size != 1) return null
+        // A tree holding nothing but that button is a screen whose question the app cannot read. This
+        // game draws its screens - TreeSnapshot.offersNothing exists for exactly that - and the purchase
+        // sheet is one node on an otherwise empty tree: «تم» alone is what a spend looks like, and the
+        // runner's own note beside the purchase stop says the tree may be empty there. The confirm rule
+        // was written for a dialog whose question is readable; pressing the only button on a screen
+        // nobody can read is a guess. A stop he can see and re-run costs a run; a spend is gone.
+        if (nodes.size <= 1) {
+            blockedConfirm = confirms[0].text.trim()
+            return null
+        }
         val clickables = nodes.count { it.clickable }
         if (clickables != 1) {
             // Said out loud for the log: a stopped run should say it saw a confirm it would not take.
