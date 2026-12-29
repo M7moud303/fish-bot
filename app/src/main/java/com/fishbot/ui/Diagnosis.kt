@@ -71,6 +71,12 @@ object Diagnosis {
         if (FishAccessibilityService.instance == null) {
             return "الفقاعة: خدمة Accessibility مش موصولة — الفقاعة مش هتشتغل من غيرها"
         }
+        // Both gates can be open and the bubble still never appear: the system can refuse the
+        // service's own foreground notification, and BubbleControl keeps that reason. Without this
+        // the page answered «مفيش مشكلة» about a bubble that had already been refused - the same
+        // silent failure the bubble cell stopped telling, on the page he opens to read the answer.
+        val refused = com.fishbot.capture.BubbleControl.lastRefusal
+        if (refused.isNotEmpty()) return "الفقاعة: " + refused
         return ""
     }
 
