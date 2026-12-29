@@ -19,6 +19,8 @@ object Counts {
 
     fun attempts(n: Int): String = of(n, "محاولة واحدة", "محاولتين", "محاولات", "محاولة")
 
+    fun rows(n: Int): String = of(n, "صف واحد", "صفين", "صفوف", "صف")
+
     /**
      * Pictures, which had their own file for one release. The rule was written twice - once here for
      * steps, once in Pictures.kt for pictures - and two homes for one rule is how they drift: the next

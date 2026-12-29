@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.fishbot.capture.RedDot
 import com.fishbot.store.HubBlock
 import com.fishbot.store.HubRect
+import com.fishbot.ui.Counts
 
 /**
  * One pass over the hub window: what rows are on it, and which of them the app has never played.
@@ -498,12 +499,20 @@ object HubSweep {
         val rows: Int get() = reads.size
 
         /**
-         * «N صف هنا، X جداد، Y مش واضح» - the one line the page shows.
+         * «صفوف هنا، جداد، مش واضح» - the one line the page shows.
          *
-         * The unclear clause is left out when it is zero: a zero he cannot act on is noise beside a count.
+         * Each clause counts rows, so each is said the way Arabic counts them: one row is «صف واحد هنا»
+         * and two are «صفين هنا» - the line said «1 صف هنا، 1 جداد» for a single row, which is how
+         * neither is counted. A zero clause is left out, the fresh one as well as the unclear one: a
+         * zero he cannot act on is noise beside a count, and «0 جداد» was the one that always showed.
          */
         val line: String
-            get() = "$rows صف هنا، $fresh جداد" + if (unclear > 0) "، $unclear مش واضح" else ""
+            get() {
+                val parts = mutableListOf(Counts.rows(rows) + " هنا")
+                if (fresh > 0) parts.add(if (fresh == 1) "واحد جديد" else "$fresh جداد")
+                if (unclear > 0) parts.add(if (unclear == 1) "واحد مش واضح" else "$unclear مش واضح")
+                return parts.joinToString("، ")
+            }
     }
 
     /**
