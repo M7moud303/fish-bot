@@ -102,8 +102,41 @@ object HubSweep {
         return if (max == 0) 0.0 else (max - min).toDouble() / max
     }
 
+    /**
+     * A frame's rows, read once each, so a rect is measured with one read per row and not one per sample.
+     *
+     * getPixel is a JNI call that locks the pixels to answer it, and both readers below asked it for every
+     * sample: profile() alone was 480 rows x 84 samples = 40,320 calls for one separators() pass, and
+     * hubSeen() was about 6,171 calls on every frame the runner handed it - it asks on each frame until a
+     * sweep is armed or the hub is seen (FlowRunner:2051), so an empty run paid that five times a second on
+     * the capture thread. ScreenDiff.sampleFrame reads three rows a band for exactly this reason; this is
+     * the same shape, and the samples it returns are the same pixels in the same order.
+     */
+    private class Rows(val bitmap: Bitmap) {
+        private var cachedY = -1
+        private var row = IntArray(0)
+
+        operator fun get(py: Int): IntArray {
+            val width = bitmap.width
+            if (row.size != width) {
+                row = IntArray(width)
+                cachedY = -1
+            }
+            if (py != cachedY) {
+                bitmap.getPixels(row, 0, width, 0, py, width, 1)
+                cachedY = py
+            }
+            return row
+        }
+    }
+
     /** The mean colour of a capture-pixel rect, as r, g, b. */
-    fun meanColour(frame: Bitmap, left: Int, top: Int, right: Int, bottom: Int): IntArray {
+    fun meanColour(frame: Bitmap, left: Int, top: Int, right: Int, bottom: Int): IntArray =
+        meanColourOf(Rows(frame), left, top, right, bottom)
+
+    /** The same reading, over rows a caller has already opened - the shape the per-frame readers use. */
+    private fun meanColourOf(rows: Rows, left: Int, top: Int, right: Int, bottom: Int): IntArray {
+        val frame = rows.bitmap
         val sx = frame.width.toFloat() / CAPTURE_WIDTH
         val sy = frame.height.toFloat() / CAPTURE_HEIGHT
         var r = 0L
@@ -113,10 +146,11 @@ object HubSweep {
         var y = top
         while (y < bottom) {
             val py = (y * sy).toInt().coerceIn(0, frame.height - 1)
+            val line = rows[py]
             var x = left
             while (x < right) {
                 val px = (x * sx).toInt().coerceIn(0, frame.width - 1)
-                val c = frame.getPixel(px, py)
+                val c = line[px]
                 r += (c shr 16) and 0xFF
                 g += (c shr 8) and 0xFF
                 b += c and 0xFF
@@ -132,8 +166,10 @@ object HubSweep {
     fun activeTab(frame: Bitmap): Int? {
         var found = -1
         var count = 0
+        // One row buffer for the three bands: the bands are read one after another from the same frame.
+        val rows = Rows(frame)
         for ((i, band) in TABS.withIndex()) {
-            val c = meanColour(frame, band.first, BAND_TOP, band.second, BAND_BOTTOM)
+            val c = meanColourOf(rows, band.first, BAND_TOP, band.second, BAND_BOTTOM)
             if (saturationOf(c) >= ACTIVE) {
                 found = i
                 count++
@@ -150,12 +186,15 @@ object HubSweep {
      * pass does not start on it.
      */
     fun hubSeen(frame: Bitmap): Boolean {
-        val button = meanColour(frame, 635, 437, 795, 482)
+        // This is the call the runner makes on every frame until the sweep is armed, so it reads the
+        // frame's rows once and asks the same buffer for every rect below.
+        val rows = Rows(frame)
+        val button = meanColourOf(rows, 635, 437, 795, 482)
         val blue = button[2] - button[0] > 25 && button[2] > 90
         if (!blue) return false
         var y = COL_TOP
         while (y + PITCH <= CLIP_BOTTOM) {
-            val c = meanColour(frame, COL_LEFT + 10, y + 8, COL_RIGHT - 10, y + PITCH - 8)
+            val c = meanColourOf(rows, COL_LEFT + 10, y + 8, COL_RIGHT - 10, y + PITCH - 8)
             if (c[0] - c[1] > SELECTED_RED) return true
             y += PITCH
         }
@@ -226,16 +265,18 @@ object HubSweep {
     private fun profile(frame: Bitmap): List<RowProfile> {
         val sx = frame.width.toFloat() / CAPTURE_WIDTH
         val sy = frame.height.toFloat() / CAPTURE_HEIGHT
+        val rows = Rows(frame)
         val out = ArrayList<RowProfile>(COL_PROFILE_BOTTOM - COL_PROFILE_TOP)
         for (y in COL_PROFILE_TOP until COL_PROFILE_BOTTOM) {
             val py = (y * sy).toInt().coerceIn(0, frame.height - 1)
+            val line = rows[py]
             var warm = 0
             var n = 0
             val lum = ArrayList<Int>(PROFILE_WIDTH / 2)
             var x = COL_LEFT + 10
             while (x < COL_RIGHT - 10) {
                 val px = (x * sx).toInt().coerceIn(0, frame.width - 1)
-                val c = frame.getPixel(px, py)
+                val c = line[px]
                 val r = (c shr 16) and 0xFF
                 val g = (c shr 8) and 0xFF
                 val b = c and 0xFF
