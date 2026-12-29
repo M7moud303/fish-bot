@@ -1042,10 +1042,30 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             )
         )
         root.addView(identityTeachButton(account))
-        root.addView(button("اقرأ تاني") {
-            // Reading the tree again is the service's job; the page only shows what it last saw.
-            toast("ارجع للعبة لحظة، وبعدين افتح الصفحة دي تاني")
-        })
+        // «اقرأ تاني» was a button that read nothing. The tree is walked by the accessibility service
+        // on the screen in front, and while this page is in front the screen in front is this app - so
+        // a read asked for here would read the page itself, never the game. The press could only show
+        // a toast telling him to go away and come back, which is a control promising what it cannot do.
+        // The line says when the read happens and the age below says how old the one he is looking at
+        // is; the button, when the game's package is in hand, takes him to where the read happens.
+        root.addView(
+            sub("القراءة بتحصل وهو على شاشة اللعبة — اللي تحت آخر قراءة، وعمرها مكتوب معاها")
+        )
+        val lastPackage = snap.packageName
+        if (lastPackage.isNotBlank() && lastPackage != context.packageName) {
+            root.addView(button("افتح اللعبة") {
+                val launch = runCatching {
+                    context.packageManager.getLaunchIntentForPackage(lastPackage)
+                }.getOrNull()
+                if (launch == null) {
+                    toast("مش لاقي اللعبة على الجهاز")
+                } else {
+                    runCatching {
+                        context.startActivity(launch.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }.onFailure { toast("مقدرتش أفتح اللعبة") }
+                }
+            })
+        }
         root.addView(sectionHeader("النص (${snap.nodes.size})"))
         if (snap.nodes.isEmpty()) {
             root.addView(
