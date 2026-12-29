@@ -72,6 +72,48 @@ class StepDropTest {
     }
 
     @Test
+    fun aBorrowedStepKeepsWhereHePressedEvenWhenItsOwnPictureIsGone() {
+        // A shared step is the library's picture with the row's meaning, and the library has no press
+        // point: a LibraryStep carries the picture, the action and the timing, not where his finger was.
+        // So a row that borrowed the entry whole - which is what happened whenever its own copy of the
+        // picture was not on disk - read back as "not measured", and the run pressed the centre of the
+        // match, up to about 110 screen pixels from his finger. Where he pressed is the row's fact and it
+        // is still in the row file, so it has to survive the borrow.
+        val picture = File(context.filesDir, "shared-press.png").apply {
+            java.io.FileOutputStream(this).use { out ->
+                android.graphics.Bitmap.createBitmap(20, 20, android.graphics.Bitmap.Config.ARGB_8888)
+                    .compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            }
+        }
+        val entry = com.fishbot.store.StepLibrary.put(context, "دوس", picture)!!
+        val dir = com.fishbot.store.SharedStore.windowDir(context).apply { mkdirs() }
+        File(dir, "row-borrowed.json").writeText(
+            JSONObject()
+                .put("id", "row-borrowed")
+                .put("name", "مستعار")
+                .put(
+                    "path",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("id", "path-0")
+                            // A path that is not on disk: the case the library's picture exists for.
+                            .put("image", "/tmp/row-borrowed-gone.png")
+                            .put("ref", entry.id)
+                            .put("action", "tap")
+                            .put("pressFx", 0.25)
+                            .put("pressFy", 0.75)
+                    )
+                )
+                .toString()
+        )
+
+        val step = EventRows.get(context, "row-borrowed")!!.path[0]
+        assertEquals("the borrowed step lost where he pressed", 0.25f, step.pressFx, 1e-6f)
+        assertEquals("the borrowed step lost where he pressed", 0.75f, step.pressFy, 1e-6f)
+        assertEquals("the library's picture was not the one used", entry.image, step.image)
+    }
+
+    @Test
     fun aRowTaughtBeforeTheFixReadsItsLastStepAsThePressItWas() {
         // Every row on his phone written before the row writer stopped doing it carries "finished" on
         // its last step, and this reader turned that into "seen it, end the event" with no tap - so the

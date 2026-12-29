@@ -2206,16 +2206,27 @@ object EventRows {
             // still there to fall back on if the entry is gone.
             val shared = ref?.let { StepLibrary.resolve(context, it) }
             if (shared != null) {
-                // The library's picture, the row's meaning: see withSharedPicture.
-                val own = o.optString("image").takeIf { it.isNotBlank() }?.let { image ->
-                    readStep(o, i, array.length(), image, ref)
-                }
-                // The library's picture, the row's meaning - and the row's own word on whether the
-                // step is required, even for a step that borrows its picture: what he set on the
-                // step is his, and the library entry is the same step in another row.
+                // The library's picture, the row's meaning: see withSharedPicture. Built from the row
+                // even when the row's own picture is gone, because the row is the only place that knows
+                // where inside the picture he pressed: a LibraryStep has no press point, so borrowing
+                // the entry whole fell back to "not measured" and the run pressed the centre of the
+                // match - up to about 110 screen pixels from his finger - on every borrowed step whose
+                // picture file had been lost. The library still owns the picture, the threshold and the
+                // mask; the row owns the press, as it does on a step that keeps its own picture.
+                val own = readStep(
+                    o, i, array.length(),
+                    o.optString("image").takeIf { it.isNotBlank() },
+                    ref
+                )
                 out.add(
-                    (own?.withSharedPicture(shared) ?: shared.copy(fallback = fallbackOf(o, shared.fallback)))
-                        .copy(id = o.optString("id", shared.id))
+                    own.withSharedPicture(shared)
+                        .copy(
+                            id = o.optString("id", shared.id),
+                            // The row's own word on whether the step is required, even for a step that
+                            // borrows its picture: what he set on the step is his, and the library entry
+                            // is the same step in another row.
+                            fallback = fallbackOf(o, shared.fallback)
+                        )
                 )
                 continue
             }
