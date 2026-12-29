@@ -2741,6 +2741,21 @@ class FlowRunner(
     private var lastScreenWidth: Int = 0
     private var lastScreenHeight: Int = 0
 
+    /**
+     * The one Screen this frame is read through, rebound rather than rebuilt.
+     *
+     * Every site in [onFrame] that needed the frame as a Screen built its own, and a Screen allocates
+     * the frame's brightness array, its working grid, its edge image and its lattice - megabytes each,
+     * on a frame that arrives five times a second. The step's own look and the effect window's look
+     * land in the same frame, so a press's settle window paid for two whole reads of the same picture.
+     *
+     * [TemplateMatcher.Screen.rebind] is what the arrays were kept for: it replaces the pixels, clears
+     * the read flag, the lattice and the edges, and keeps every array. Nothing may hold this past the
+     * frame it was bound to - the capture reuses one scratch bitmap, so the pixels underneath change
+     * without the object changing.
+     */
+    private var heldLook: TemplateMatcher.Screen? = null
+
     init {
         // The dismissal budget is this run's, not the process's. PopupGate.dismissals is an object
         // field and nothing ever reset it, so after twenty dismissals in the life of the app every
@@ -2766,6 +2781,9 @@ class FlowRunner(
     ) {
         if (flow.isEmpty && directEvent == null) return
         if (aborted || finished) return
+        // This frame is read through one Screen, rebound once and shared by every look below.
+        val frameScreen = heldLook?.also { it.rebind(screen) }
+            ?: TemplateMatcher.Screen(screen).also { heldLook = it }
         // The frame's own arrival time, on the clock the press exits on. Read once per frame, so every attempt reported
         // from this frame can say how old the picture was when it was acted on.
         frameStampMs = if (frameAtMs > 0L) frameAtMs else SystemClock.elapsedRealtime()
@@ -2955,7 +2973,7 @@ class FlowRunner(
                 directEvent.steps.getOrNull(at)?.image?.takeIf { it.isNotBlank() }?.let { path ->
                     runCatching {
                         val reference = template(path) ?: return@runCatching false
-                        find(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.CENSUS) != null
+                        find(frameScreen, reference, null, MatchThreshold.CENSUS) != null
                     }.getOrDefault(false)
                 }
             } ?: false
@@ -3027,7 +3045,7 @@ class FlowRunner(
             val stillThere = event.confirmGoneAfter?.let { index ->
                 event.steps.getOrNull(index)?.image?.let { path ->
                     template(path)?.let { reference ->
-                        val look = find(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.STEP)
+                        val look = find(frameScreen, reference, null, MatchThreshold.STEP)
                         refusedToTell = look == null && RunnerSearch.refusedAsAmbiguous()
                         look != null
                     }
@@ -3185,7 +3203,7 @@ class FlowRunner(
                 rowAndKind(event.id)?.second == ModeCatalogue.KIND_PATH
         )
         val recordedScale = expectedScaleForLook
-        val rawMatch = look(TemplateMatcher.Screen(screen), reference, mask, threshold)
+        val rawMatch = look(frameScreen, reference, mask, threshold)
         // The same test the timeout already makes, made here - where the press is decided.
         //
         // A placement somewhere else on the frame is the app looking at something that is not this
@@ -3617,7 +3635,7 @@ class FlowRunner(
                             val gone = runCatching {
                                 val ref = template(image) ?: return@runCatching false
                                 find(
-                                    TemplateMatcher.Screen(screen), ref,
+                                    frameScreen, ref,
                                     step.mask?.let { template(it) }, step.threshold
                                 ) == null
                             }.getOrDefault(false)
@@ -3816,7 +3834,7 @@ class FlowRunner(
             // that never reached the census must not be read as "the event is not there".
             var entryNowhere = false
             val near = try {
-                find(TemplateMatcher.Screen(screen), reference, mask, 0.0)
+                find(frameScreen, reference, mask, 0.0)
             } catch (e: Throwable) {
                 // A probe that throws measured nothing. Recording it as "timeout" would count as a
                 // miss in AttemptHistory and push a good step's threshold up, or bench it, on
@@ -3862,7 +3880,7 @@ class FlowRunner(
             // image, and a step that is merely slow must not pay for it sixty times.
             val shape = if (reference != null) {
                 TemplateMatcher.findEdges(
-                    TemplateMatcher.Screen(screen), reference, MatchThreshold.EDGE, expectedScaleForLook
+                    frameScreen, reference, MatchThreshold.EDGE, expectedScaleForLook
                 )
             } else {
                 null

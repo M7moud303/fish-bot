@@ -149,6 +149,18 @@ object TemplateMatcher {
         /** False until the lattice has been filled from this frame's grid. */
         private var latticeReady = false
 
+        /**
+         * The frame's raw pixels, kept for the next read of the same screen.
+         *
+         * getPixels needs somewhere to put a whole frame - 648,000 ints on a 1080-wide capture, 2.6 MB
+         * - and this used to be a fresh array on every read, so every frame of a run handed the
+         * collector 2.6 MB of nothing on the thread that also feeds the bot its next picture. It is
+         * scratch and never handed out: [brightness] copies out of it into [grey] and nothing else
+         * sees it. Kept across [rebind] deliberately - it is checked against the frame's size on every
+         * use, so a rotation replaces it and a same-size frame does not.
+         */
+        private var framePixels: IntArray? = null
+
         /** The grid as edges, read on first use and dropped on every rebind. */
         private var edge: IntArray? = null
 
@@ -205,13 +217,14 @@ object TemplateMatcher {
         fun brightness(): IntArray {
             val cached = grey
             if (cached != null && read) return cached
-            val pixels = IntArray(width * height)
-            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-            val out = if (cached != null && cached.size == pixels.size) {
-                for (i in pixels.indices) cached[i] = greyOf(pixels[i])
+            val need = width * height
+            val px = framePixels?.takeIf { it.size == need } ?: IntArray(need).also { framePixels = it }
+            bitmap.getPixels(px, 0, width, 0, 0, width, height)
+            val out = if (cached != null && cached.size == px.size) {
+                for (i in px.indices) cached[i] = greyOf(px[i])
                 cached
             } else {
-                TemplateMatcher.brightness(pixels)
+                TemplateMatcher.brightness(px)
             }
             grey = out
             read = true
