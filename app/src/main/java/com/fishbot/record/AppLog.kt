@@ -35,8 +35,19 @@ object AppLog {
     private const val MAX_BYTES = 256 * 1024L
     private const val PREFS = "app_log"
 
-    /** Where the last export stopped, as a line count. */
+    /** Where the last export stopped, as a line count over the two files the log keeps. */
     private const val KEY_EXPORTED = "exported_lines"
+
+    /**
+     * How many lines the rotated-out file holds, which is where the watermark counts from.
+     *
+     * The watermark used to be a count into one file, and a rotation reset it to zero - so every line still
+     * pending when the log rolled over stayed in `app.log.1`, which nothing reads: not the page, not the
+     * export. A session long enough to roll over - his ordinary case, 256 KB against 1800-line sessions -
+     * was then exported from its middle, with a head that said the total of the half it had. The count is
+     * over both files now, and the rotation moves it into the file it just rotated instead of losing it.
+     */
+    private const val KEY_BASE = "previous_lines"
 
     /**
      * The count a file that has just been written would cover, parked until the share leaves the app.
@@ -99,13 +110,18 @@ object AppLog {
         if (!runCatching { file.renameTo(previous) }.getOrDefault(false)) {
             runCatching { file.delete() }
         }
-        // The watermark is a line count, and the file it counted no longer exists. Left alone it made the
-        // export disappear exactly when the log was long - his ordinary case, 256 KB is two to three
-        // thousand lines and his sessions have been 1800 - and then, once the new file passed it, the
-        // first lines after his last export were dropped from the file he sent. Called inside the same
-        // lock as the append, so nothing interleaves with it.
-        markExported(context, 0)
-        runCatching { parkExported(context, 0) }
+        // The count is over the two files the log keeps, so a rotation moves it into the file it just
+        // rotated rather than throwing it away: what was pending stays pending, and what was sent stays
+        // sent. It used to reset to zero, which dropped everything the old file still held from every later
+        // export - and then, once the new file passed the old count, dropped the first lines after his last
+        // export as well. Called inside the same lock as the append, so nothing interleaves with it.
+        val rotated = runCatching { file.readLines().size }.getOrDefault(0)
+        val keep = keepAfterRotation(exportedLines(context), previousLines(context), rotated)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_EXPORTED, keep)
+            .putInt(KEY_EXPORTING, 0)
+            .putInt(KEY_BASE, rotated)
+            .apply()
     }
 
     /**
@@ -130,8 +146,8 @@ object AppLog {
      */
     fun total(context: Context): Int {
         val file = File(context.filesDir, FILE)
-        if (!file.isFile) return 0
-        return runCatching { file.readLines().size }.getOrDefault(0)
+        val current = if (file.isFile) runCatching { file.readLines().size }.getOrDefault(0) else 0
+        return previousLines(context) + current
     }
 
     /**
@@ -148,6 +164,10 @@ object AppLog {
     /** How many lines the last export took, so the next one starts where it stopped. */
     fun exportedLines(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_EXPORTED, 0)
+
+    /** How many lines the rotated-out file holds, or 0 when the log has not rolled over yet. */
+    private fun previousLines(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_BASE, 0).coerceAtLeast(0)
 
     private fun markExported(context: Context, lines: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -183,11 +203,38 @@ object AppLog {
      */
     fun since(context: Context): String {
         val file = File(context.filesDir, FILE)
-        if (!file.isFile) return ""
-        val all = runCatching { file.readLines() }.getOrDefault(emptyList())
-        val from = exportedLines(context).coerceIn(0, all.size)
-        return all.drop(from).joinToString("\n")
+        val previous = File(context.filesDir, PREVIOUS)
+        val older = if (previous.isFile) runCatching { previous.readLines() }.getOrDefault(emptyList()) else emptyList()
+        val all = if (file.isFile) runCatching { file.readLines() }.getOrDefault(emptyList()) else emptyList()
+        if (older.isEmpty() && all.isEmpty()) return ""
+        // The count runs over both files, the rotated-out one first: a rotation keeps what was pending
+        // instead of dropping it, so a session that rolled over is still exported whole.
+        return pendingOf(older, all, previousLines(context), exportedLines(context)).joinToString("\n")
     }
+
+    /**
+     * The lines neither sent nor dropped, from the rotated-out file and the current one.
+     *
+     * [base] is how many lines the rotated-out file holds, so [exported] counts into it first. Pure, so the
+     * arithmetic that decides what he sends can be checked without a phone: it is the half of this class
+     * that a rotation used to get wrong, and the half a reader cannot see from the file it produces.
+     */
+    internal fun pendingOf(older: List<String>, current: List<String>, base: Int, exported: Int): List<String> {
+        val skipOlder = exported.coerceIn(0, minOf(base, older.size))
+        val skipNewer = (exported - base).coerceIn(0, current.size)
+        return older.drop(skipOlder) + current.drop(skipNewer)
+    }
+
+    /**
+     * How much of the rotated-out file had already been sent, after the log rolls over.
+     *
+     * The count is over the two files, so what it means changes when one of them becomes the other: the
+     * lines already sent in the file being rotated are its own count minus everything that came before it,
+     * and clamped to what the file actually holds, because a count left over from an older build can point
+     * past the end of a file that no longer exists.
+     */
+    internal fun keepAfterRotation(exported: Int, base: Int, rotated: Int): Int =
+        (exported - base).coerceIn(0, rotated)
 
     /** How many lines the next export will carry, for the sentence on the page. */
     fun pendingLines(context: Context): Int {
@@ -312,7 +359,10 @@ object AppLog {
         runCatching { File(context.filesDir, FILE).delete() }
         runCatching { File(context.filesDir, PREVIOUS).delete() }
         // Same reason as the rotation: a watermark into a file that is gone points past the end of the next
-        // one and hides the lines written after it.
+        // one and hides the lines written after it. Both files are gone here, so both counts go.
         markExported(context, 0)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putInt(KEY_BASE, 0)
+            .apply()
     }
 }
