@@ -113,6 +113,18 @@ object LiveStatus {
     }
 
     /**
+     * Takes back one refusal, and only if it is still the one showing.
+     *
+     * A refusal is the last thing that went wrong, so clearing it blindly would wipe a different one that
+     * arrived in between. The paused line needed this: the system pausing the mirror is a state, not a
+     * fault, and when the pause lifted the page kept saying «بستنى ترجع» until the next step was saved -
+     * over a run that was already running again.
+     */
+    fun clearRefusal(reason: String) {
+        if (lastRefusal == reason) lastRefusal = ""
+    }
+
+    /**
      * What the last run was, for the home block when nothing is recording.
      *
      * Set from the run record rather than worked out here: the sentence is the store's, and two versions

@@ -53,6 +53,21 @@ class PausedMirrorTest {
     }
 
     @Test
+    fun aPausePastTheCapClosesTheRun() {
+        // The dead-man answers false for every paused tick, so the cap is the only thing that ends a run the
+        // system paused and never gave back - a screen in always-on all night with the notification up.
+        val since = 5_000L
+        assertFalse(CaptureService.pauseExpired(paused = true, pausedSinceAt = since, now = since + 30_000L))
+        assertTrue(
+            CaptureService.pauseExpired(
+                paused = true, pausedSinceAt = since, now = since + CaptureService.PAUSE_CAP_MS
+            )
+        )
+        assertFalse("not paused is not an expired pause", CaptureService.pauseExpired(false, since, since + 999_999L))
+        assertFalse("a pause with no start is not one", CaptureService.pauseExpired(true, 0L, 999_999L))
+    }
+
+    @Test
     fun aPauseWithNoRunLiveIsStillNothingToJudge() {
         assertFalse(
             CaptureService.framesAreStale(live = false, lastFrameAt = 1_000L, now = 99_000L, paused = true)

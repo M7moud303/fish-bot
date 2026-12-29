@@ -171,6 +171,28 @@ class CaptureService : Service() {
          */
         internal const val PAUSED_LINE = "الشاشة متوقفة مؤقتًا من النظام — بستنى ترجع"
 
+        /** The same pause, past the cap: the run ends and the sentence says which wait ended it. */
+        internal const val PAUSED_TOO_LONG_LINE = "الشاشة وقفت من النظام أكتر من دقيقة — وقفت التشغيل"
+
+        /**
+         * How long a system pause may last before the run is closed.
+         *
+         * A pause with no cap is a run that idles in nothing: the screen in always-on or locked all night,
+         * the notification up, no guard able to fire and no line saying the time passed. A minute is long
+         * enough for the share bar, a call and a screen waking up, and short enough that an abandoned run
+         * ends with a sentence instead of hanging.
+         */
+        internal const val PAUSE_CAP_MS = 60_000L
+
+        /**
+         * Whether a system pause has gone on past the cap.
+         *
+         * Pure, so the one rule that closes an abandoned run is checked without a phone: the dead-man's
+         * other check cannot answer it, because it returns false for every paused tick by design.
+         */
+        internal fun pauseExpired(paused: Boolean, pausedSinceAt: Long, now: Long, capMs: Long = PAUSE_CAP_MS): Boolean =
+            paused && pausedSinceAt > 0L && now - pausedSinceAt >= capMs
+
         /**
          * Which of the two a projection stop is.
          *
@@ -1322,6 +1344,12 @@ class CaptureService : Service() {
     @Volatile
     private var displayPaused = false
 
+    /** When the system's pause began, on the uptime clock; 0 when the mirror is not paused. */
+    @Volatile
+    private var pausedSinceAt = 0L
+
+
+
     /**
      * What the virtual display says when the system stops it or holds it paused.
      *
@@ -1348,13 +1376,26 @@ class CaptureService : Service() {
          */
         override fun onPaused() {
             displayPaused = true
+            pausedSinceAt = SystemClock.elapsedRealtime()
             log("virtual display paused by the system")
             LiveStatus.onRefusal(PAUSED_LINE)
         }
 
+        /**
+         * The pause lifted: the mirror is alive again as of now.
+         *
+         * [lastFrameAt] is stamped here because it is the only clock the dead-man reads, and it is written
+         * nowhere but on a real frame. Left alone, the first tick after a resume compared now against the
+         * last frame from before the pause and called the capture dead at once - so a pause that lifted onto
+         * a still screen killed the run with the same «مفيش صور من 5 ثواني» the pause was made to survive.
+         * The paused line goes too: it is a state, and the state is over.
+         */
         override fun onResumed() {
             displayPaused = false
+            pausedSinceAt = 0L
+            lastFrameAt = SystemClock.elapsedRealtime()
             log("virtual display resumed")
+            LiveStatus.clearRefusal(PAUSED_LINE)
         }
 
         override fun onStopped() {
@@ -1469,6 +1510,14 @@ class CaptureService : Service() {
             } else if (current !== liveRunner) {
                 liveRunner = current
                 liveSinceAt = now
+            }
+            // A pause is waited out, but not for ever: past the cap it is an abandoned run, and the sentence
+            // names the pause rather than the symptom.
+            if (pauseExpired(displayPaused, pausedSinceAt, now)) {
+                log("dead-man: the system paused the mirror for ${(now - pausedSinceAt) / 1000}s")
+                LiveStatus.onRefusal(PAUSED_TOO_LONG_LINE)
+                abortRun(PAUSED_TOO_LONG_LINE)
+                return
             }
             if (framesAreStale(live, lastFrameAt, now, liveSinceAt = liveSinceAt, paused = displayPaused)) {
                 log("dead-man: no frame for ${(now - maxOf(lastFrameAt, liveSinceAt)) / 1000}s")
