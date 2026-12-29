@@ -376,15 +376,18 @@ class CaptureService : Service() {
         /** Counts one ImageReader delivery: the mirror is alive. Never the app's frame rate. */
         @JvmStatic
         fun recordCaptureCallback(now: Long = SystemClock.elapsedRealtime()) {
+            // The rate comes from the property noteCallback just wrote, not from callbackRate(now): the
+            // function takes the meter's lock and trims the window again to produce the same number, and
+            // this runs sixty times a second on the thread that feeds the bot its frames.
             FrameMeter.noteCallback(now)
-            cbFps = FrameMeter.callbackRate(now)
+            cbFps = FrameMeter.callbackRate
         }
 
         /** Counts one frame that reached the runner: this is the rate the app works at. */
         @JvmStatic
         fun recordProcessedFrame(now: Long = SystemClock.elapsedRealtime()) {
             FrameMeter.noteProcessed(now)
-            fps = FrameMeter.processedRate(now)
+            fps = FrameMeter.processedRate
         }
 
         /** Processed frames a second, in the rolling one-second window. */

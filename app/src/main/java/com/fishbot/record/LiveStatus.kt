@@ -26,9 +26,24 @@ object LiveStatus {
     @Volatile var accountLine = ""
         private set
 
-    /** What the capture actually did: consent, and how many frames arrived. Never a guess. */
-    @Volatile var captureLine = ""
-        private set
+    /**
+     * What the capture actually did: consent, and how many frames arrived. Never a guess.
+     *
+     * Built when it is read, not when a frame arrives. It used to be a field written by onFrameSeen,
+     * and onFrameSeen runs for every ImageReader callback - sixty times a second, for a line the page
+     * reads once - so a session spent the whole run building a string and throwing fifty-nine of every
+     * sixty away, on the thread that feeds the bot its pictures. The two numbers it is made of are
+     * still written per callback, because they are the measurement; the sentence is not.
+     */
+    val captureLine: String
+        get() {
+            val refused = captureRefused
+            if (refused.isNotEmpty()) return refused
+            return "التصوير: " + if (consent) "اتوافق عليه، ووصل $framesSeen صورة" else "موافقة مش موجودة"
+        }
+
+    /** The refusal line, until the next frame or consent replaces it, exactly as the field did. */
+    @Volatile private var captureRefused = ""
     @Volatile private var consent = false
     @Volatile private var framesSeen = 0
 
@@ -49,12 +64,12 @@ object LiveStatus {
     fun onCaptureConsent(granted: Boolean) {
         consent = granted
         framesSeen = 0
-        captureLine = if (granted) "التصوير: اتوافق عليه، ووصل 0 صورة" else "التصوير: موافقة مش موجودة"
+        captureRefused = ""
     }
 
     /** The system refused a screenshot: its code and what it means, on the screen, not only a log. */
     fun onCaptureRefused(code: Int, meaning: String) {
-        captureLine = "التصوير: اترفض (كود $code) — $meaning"
+        captureRefused = "التصوير: اترفض (كود $code) — $meaning"
     }
 
     /** Frames that arrived in this session, for the figures row. */
@@ -62,7 +77,9 @@ object LiveStatus {
 
     fun onFrameSeen() {
         framesSeen++
-        captureLine = "التصوير: " + if (consent) "اتوافق عليه، ووصل $framesSeen صورة" else "موافقة مش موجودة"
+        // A refusal is a sentence about this session, and the next frame is what replaces it - which
+        // is what the old field did by being rewritten. Nothing is built here any more.
+        if (captureRefused.isNotEmpty()) captureRefused = ""
     }
 
     /** How long a session waits for its first touch before the line says nothing is arriving. */
