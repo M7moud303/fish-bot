@@ -275,6 +275,16 @@ class CaptureService : Service() {
         fun onAccessibilityLost() {
             val service = activeService ?: return
             if (!running) return
+            // A teach is a session too, and it loses its hands the same way: the taps it was waiting
+            // for never arrive, so it sits there saying "recording" while nothing is recorded. It ends
+            // here with its frames dropped, and the aim it was given goes with it - the row is not a
+            // request in flight any more.
+            if (EventRecorder.active) {
+                service.log("accessibility: the service went away - the teach cannot record")
+                runCatching { EventRecorder.cancel() }
+                runCatching { AutoRecord.cancelModeRecord() }
+                runCatching { LiveStatus.onRecordingStopped() }
+            }
             if (service.flowRunner == null && service.modeRunner == null) return
             service.log("accessibility: the service went away - the run cannot press")
             service.abortRun(A11Y_GONE_LINE)
