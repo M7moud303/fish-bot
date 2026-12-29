@@ -1613,25 +1613,31 @@ class FlowRunner(
      */
     private fun livePick(): Set<String>? {
         val ticked = com.fishbot.store.RunPick.ids(context)
-        if (ticked.isEmpty()) return null
-        val here = flow.events.map { it.id }.toSet()
-        val live = ticked.filter { it in here }.toSet()
-        if (live.isEmpty()) {
-            // A ticked row that is still on disk but not in this run is a row that is benched: the flow
-            // carries only the rows that may play, and the ticked set does not know that. Clearing the
-            // selection for one would wipe a choice he made for a temporary state - and the sentence
-            // would tell him the rows are gone while they are on his list, stopped, with the press that
-            // puts them back a page away. The selection is kept, and the run plays everything, which is
-            // what a run with no playable tick does either way.
-            val anyOnDisk = ticked.any { com.fishbot.store.EventRows.get(context, it) != null }
-            if (!anyOnDisk && !pickCleared) {
-                pickCleared = true
-                com.fishbot.store.RunPick.clear(context)
-                ModeRun.report("اللي علّمت عليهم مش موجودين — هيلعب كل الأحداث")
+        // A row still on disk but not in this run is a row that is benched: the flow carries only the
+        // rows that may play. Clearing his ticks for one would wipe a choice he made for a temporary
+        // state, and the sentence would call them gone while they sit on his list, one press from
+        // coming back.
+        val anyOnDisk = ticked.any { com.fishbot.store.EventRows.get(context, it) != null }
+        return when (val pick = pickFor(
+            ticked = ticked,
+            here = flow.events.map { it.id }.toSet(),
+            // Both shapes of a hand-picked row: the direct one, and the one the config carries
+            // (`onlyEventId`). Either way he picked that row, and a filter from the boxes would take it
+            // out of its own run.
+            singleRow = stopWhenQueueEmpty || onlyEventId != null,
+            anyOnDisk = anyOnDisk
+        )) {
+            is Pick.Only -> pick.ids
+            Pick.Dead -> {
+                if (!pickCleared) {
+                    pickCleared = true
+                    com.fishbot.store.RunPick.clear(context)
+                    ModeRun.report("اللي علّمت عليهم مش موجودين — هيلعب كل الأحداث")
+                }
+                null
             }
-            return null
+            Pick.All -> null
         }
-        return live
     }
 
     private fun buildQueue(): EventQueue = EventQueue(
@@ -4296,4 +4302,54 @@ internal fun canAimAtHisPoint(match: Match, step: FlowStep, route: String): Bool
     if (match.fromCentreCrop) return false
     if (route == "text" || route.isEmpty()) return false
     return match.width > 0 && match.height > 0
+}
+
+
+/** What a run does with the events he ticked. */
+internal sealed class Pick {
+    /** Everything: he ticked nothing, or this run is not the list's to filter. */
+    object All : Pick()
+
+    /** These events, and nothing else. */
+    class Only(val ids: Set<String>) : Pick()
+
+    /** Nothing he ticked is in this run and none of it is on disk: play everything, forget the ticks. */
+    object Dead : Pick()
+}
+
+/**
+ * Which events a run may play, from the set he ticked and the events the run holds.
+ *
+ * Pure, so the rule can be asked without a phone or a flow. The ids are matched against the events
+ * this run holds, because the stored set outlives the rows it names: a row he deleted leaves its id
+ * behind, and a filter built from dead ids alone would match nothing and play nothing.
+ *
+ * Three runs are not the list's to filter, and judging them against their own few events called his
+ * selection gone when it was not:
+ *  - a run that holds no events of its own - a mode round, a farm pass - is driven by its own event
+ *    and holds an empty flow, so every ticked id looked dead;
+ *  - a run of one row he picked by hand holds that row's events, and his ticks name other rows; a hand
+ *    pick is a stronger statement than a box, so it plays that row whatever the boxes say;
+ *  - a ticked row that is still on disk but not in this run is benched, which is temporary: the ticks
+ *    stay, and the run plays everything because nothing ticked is playable.
+ * Both of the first two cleared his ticks and said «اللي علّمت عليهم مش موجودين» about rows that were
+ * still on the page.
+ */
+internal fun pickFor(
+    ticked: Set<String>,
+    here: Set<String>,
+    singleRow: Boolean,
+    anyOnDisk: Boolean = true
+): Pick = when {
+    ticked.isEmpty() -> Pick.All
+    here.isEmpty() -> Pick.All
+    singleRow -> Pick.All
+    else -> {
+        val live = ticked.filter { it in here }.toSet()
+        when {
+            live.isNotEmpty() -> Pick.Only(live)
+            anyOnDisk -> Pick.All
+            else -> Pick.Dead
+        }
+    }
 }
