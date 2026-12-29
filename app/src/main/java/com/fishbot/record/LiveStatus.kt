@@ -41,8 +41,11 @@ object LiveStatus {
             if (refused.isNotEmpty()) return refused
             // The same rule: this is a line on the page, not a rate or a log, so a count that passes
             // through 2..10 in the first second of a run still has to be said properly.
+            // «لقطة», not «خطوة»: this counts screens the capture took, and the card above counts the
+            // steps he taught. One word for both is the app saying two different numbers with the same
+            // name, which is exactly what he circled.
             return "التصوير: " + if (consent)
-                "اتوافق عليه، ووصل " + com.fishbot.ui.Steps.of(framesSeen) else "موافقة مش موجودة"
+                "اتوافق عليه، ووصل " + com.fishbot.ui.Counts.shots(framesSeen) else "موافقة مش موجودة"
         }
 
     /** The refusal line, until the next frame or consent replaces it, exactly as the field did. */

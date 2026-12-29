@@ -15,6 +15,15 @@ object Counts {
 
     fun steps(n: Int): String = of(n, "خطوة واحدة", "خطوتين", "خطوات", "خطوة")
 
+    /**
+     * Screens the capture took, which is what the capture line counts.
+     *
+     * It was said with [steps], so a session that had taken 838 screens said «وصل 838 خطوة» while the
+     * card above it counted one taught step and called that «خطوات» too. Two quantities, one word,
+     * and he was right to read them as the same number disagreeing with itself.
+     */
+    fun shots(n: Int): String = of(n, "لقطة واحدة", "لقطتين", "لقطات", "لقطة")
+
     fun events(n: Int): String = of(n, "حدث واحد", "حدثين", "أحداث", "حدث")
 
     fun attempts(n: Int): String = of(n, "محاولة واحدة", "محاولتين", "محاولات", "محاولة")
