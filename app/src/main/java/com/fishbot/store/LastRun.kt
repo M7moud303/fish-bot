@@ -46,7 +46,16 @@ object LastRun {
         val endedAt: Long,
         val reason: String,
         /** When the death was noticed, which is the launch. 0 on records written before this existed. */
-        val detectedAt: Long = 0L
+        val detectedAt: Long = 0L,
+        /**
+         * How much of the span was not the app playing: the world away, and a teach.
+         *
+         * The record held only its two ends, so a run he sat through a ten-minute call with and then
+         * lost to the OEM cleaner added ten minutes of play to the day - the one door that counted wall
+         * time while every other door subtracted both pauses. 0 on records written before this existed.
+         */
+        val away: Long = 0L,
+        val teach: Long = 0L
     ) {
         val open: Boolean get() = endedAt == 0L
 
@@ -69,6 +78,8 @@ object LastRun {
             put("endedAt", endedAt)
             put("reason", reason)
             put("detectedAt", detectedAt)
+            put("away", away)
+            put("teach", teach)
         }.toString()
 
         companion object {
@@ -85,7 +96,9 @@ object LastRun {
                     stepId = o.optString("stepId"),
                     endedAt = o.optLong("endedAt"),
                     reason = o.optString("reason"),
-                    detectedAt = o.optLong("detectedAt")
+                    detectedAt = o.optLong("detectedAt"),
+                    away = o.optLong("away", 0L),
+                    teach = o.optLong("teach", 0L)
                 )
             } catch (e: Throwable) {
                 null
@@ -184,11 +197,24 @@ object LastRun {
      * First end wins: a run has one ending, and a second call - the service tearing down after the run
      * already stopped - must not overwrite the reason the run actually stopped for.
      */
-    fun end(context: Context, endedAt: Long, reason: String): Record? {
+    fun end(
+        context: Context,
+        endedAt: Long,
+        reason: String,
+        awayMs: Long = 0L,
+        teachMs: Long = 0L
+    ): Record? {
         val app = context.applicationContext
         val current = read(app) ?: return null
         if (!current.open) return current
-        val closed = current.copy(endedAt = endedAt, reason = reason)
+        // Written before the runner is let go: after that the pauses are not readable anywhere, and
+        // the killed-run door is the only one that reads this record instead of the runner.
+        val closed = current.copy(
+            endedAt = endedAt,
+            reason = reason,
+            away = awayMs.coerceAtLeast(0L),
+            teach = teachMs.coerceAtLeast(0L)
+        )
         write(app, closed)
         return closed
     }

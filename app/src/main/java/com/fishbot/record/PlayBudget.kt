@@ -119,9 +119,20 @@ object PlayBudget {
      * [startedWallMs] and [endedWallMs] are wall-clock moments. The span is clamped to the same ceiling
      * the runner enforces, so a clock changed by hand cannot add a week to one run.
      */
-    fun addKilledRun(context: Context, startedWallMs: Long, endedWallMs: Long) {
+    fun addKilledRun(
+        context: Context,
+        startedWallMs: Long,
+        endedWallMs: Long,
+        awayMs: Long = 0L,
+        teachMs: Long = 0L
+    ) {
         if (startedWallMs <= 0L || endedWallMs <= startedWallMs) return
-        val span = (endedWallMs - startedWallMs).coerceAtMost(RunClock.RUN_CEILING_MS)
+        // The same subtraction every other door makes: the time the phone was away and the time a teach
+        // held the screen are not the app playing, and a run he sat through a call with was added whole
+        // - landing exactly on the ceiling the clamp below enforces.
+        val span = (endedWallMs - startedWallMs - awayMs - teachMs)
+            .coerceAtLeast(0L)
+            .coerceAtMost(RunClock.RUN_CEILING_MS)
         addPlayed(context, startedWallMs, endedWallMs, span)
     }
 

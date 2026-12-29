@@ -982,7 +982,11 @@ class CaptureService : Service() {
             // name the last activity and fell back to this launch, so there is no span to count and the
             // fallback must not invent one.
             if (killed.endedAt > killed.startedAt && killed.endedAt < killed.detectedAt) {
-                runCatching { PlayBudget.addKilledRun(this, killed.startedAt, killed.endedAt) }
+                runCatching {
+                    PlayBudget.addKilledRun(
+                        this, killed.startedAt, killed.endedAt, killed.away, killed.teach
+                    )
+                }
             }
             // Two moments, and the line carries both now. `at=` is this launch - the death was
             // noticed here - and `last=` is the newest thing the run wrote before it died. Both used
@@ -2673,7 +2677,14 @@ class CaptureService : Service() {
      */
     private fun closeRunRecord(reason: String): Boolean {
         val now = System.currentTimeMillis()
-        val closed = LastRun.end(this, now, reason) ?: return false
+        // Both pauses travel with the close: the record is the only thing a killed run leaves, and the
+        // runner that holds the two numbers is let go right after this.
+        val runner = flowRunner ?: modeRunner
+        val closed = LastRun.end(
+            this, now, reason,
+            awayMs = runner?.awaySoFar() ?: 0L,
+            teachMs = runner?.teachSoFar() ?: 0L
+        ) ?: return false
         runRecordId = ""
         RunLedger.boundary(
             this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason
