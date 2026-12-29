@@ -1976,6 +1976,11 @@ class CaptureService : Service() {
         if (runner == null) {
             if (flowTried) return
             flowTried = true
+            // Taken here, at the top of the session, and not read later: every return between this line and
+            // the old read left the pick armed, and the account gate below is the app's most common stop.
+            // A picked row is one run however that run ends, and a pick that cannot outlive the session
+            // that read it cannot be played by the next one.
+            val pickedNow = runCatching { BotConfigLoader.takeRunEvent(this) }.getOrDefault("")
             // Try to settle the account from the screen before anything else. Unsure means stop.
             // This asks whether the account has ever been identified on screen, not whether one
             // exists: removing the manual confirm row must not remove the check that the account
@@ -2055,7 +2060,7 @@ class CaptureService : Service() {
             // its way in and its steps, and then the run stops instead of scanning for the next
             // thing on the screen. The choice is cleared as soon as that run ends, so an unattended
             // run after it is the ordinary one again.
-            val picked = config.runEvent.trim()
+            val picked = pickedNow.trim()
             // The same list, not a second read: a second read that threw here would escape into
             // the frame handler and be reported as a frame that failed to save.
             val pickedRow = if (picked.isBlank()) null else rows.firstOrNull { it.id == picked }

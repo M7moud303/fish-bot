@@ -198,6 +198,25 @@ object BotConfigLoader {
         writeConfigValue(context, "runEvent", rowId)
 
     /**
+     * The row he picked, read and cleared in one call.
+     *
+     * A picked row is one run however that run ends, and every ending used to clear it separately - eight
+     * doors, each added after a case where the pick outlived its run. The pick is read late in the
+     * once-per-run block, so every return above that read left it armed, and the account gate - the app's
+     * most common stop - is one of them: he presses play on «X», the account is not known, the run stops,
+     * the pick stays, and the next start plays «X» alone and stops with «خلصت الجولة المختارة».
+     *
+     * Taken at the top of the session instead, so the invariant is that a pick cannot outlive the session
+     * that read it. The trade is accepted: a run stopped at the account gate consumes its pick, and he
+     * presses the row again.
+     */
+    fun takeRunEvent(context: Context): String {
+        val taken = load(context).runEvent
+        if (taken.isNotBlank()) writeConfigValue(context, "runEvent", "")
+        return taken
+    }
+
+    /**
      * Autopilot as he left it: on or off, surviving the app being closed.
      *
      * The switch used to set only the runtime flag, which dies with the process, so autopilot came
