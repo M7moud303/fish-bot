@@ -1808,10 +1808,19 @@ class CaptureService : Service() {
                 SystemClock.elapsedRealtime() - TapGate.lastDispatchAt > IDLE_GAP_MS
             ) {
                 lastIdleFrame?.let { before ->
-                    // The sample's own spacing and the run's, so the floor only learns from pairs read
-                    // as far apart as the pair a tap is judged on.
-                    val spacing = if (lastIdleFrameAt > 0L) nowUp - lastIdleFrameAt else 0L
-                    NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample), spacing, arrivalGapMs)
+                    // Only a pair that is idle on both sides teaches the floor. The baseline is not
+                    // refreshed while a tap is in flight, so the first idle frame after one used to be
+                    // compared with the frame from before the press - the tap's own change recorded as
+                    // "what nothing happening looks like". A fast phone dropped that pair on its
+                    // spacing; a slow one kept it, and the floor climbed with every press until a live
+                    // press read as «الضغطة مغيرتش حاجة» and the retry spent an attempt. The baseline
+                    // still refreshes here, so the next pair is a true idle pair.
+                    if (lastIdleFrameAt > TapGate.lastDispatchAt) {
+                        // The sample's own spacing and the run's, so the floor only learns from pairs
+                        // read as far apart as the pair a tap is judged on.
+                        val spacing = if (lastIdleFrameAt > 0L) nowUp - lastIdleFrameAt else 0L
+                        NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample), spacing, arrivalGapMs)
+                    }
                 }
                 lastIdleFrame = sample
                 lastIdleFrameAt = nowUp
