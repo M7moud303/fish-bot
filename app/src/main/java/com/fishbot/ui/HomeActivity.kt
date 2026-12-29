@@ -4630,9 +4630,12 @@ class HomeActivity : Activity(), PageHost {
         // was an edge colour and a dot, and he was left looking for a stop button. Whether capture is
         // live is already the edge colour, the pulsing dot and the counts; the word is the control's.
         val live = when {
-            CaptureService.running -> "إيقاف"
+            CaptureService.running -> "وقّف"
             CaptureService.paused -> "متوقف مؤقت"
-            else -> ""
+            // At rest the card still says what a press on it does. It used to say nothing and leave the
+            // state to an edge colour and a dot, so the biggest control on the page read as a number
+            // and a row of counters - he asked what «الكارت دا» was, about the button he presses most.
+            else -> "شغّل"
         }
         setIsland(live)
 
