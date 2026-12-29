@@ -1682,9 +1682,18 @@ class CaptureService : Service() {
         val ours = isOurs(ForegroundApp.current)
         // The text goes straight to the refusal line: it used to be written to a field and read back on
         // the next line, which is a relay, not state anything else asked for.
-        val said = if (ours) "وقفت على صفحتنا" else "اللعبة مش قدام"
+        // The package in front goes with the sentence, and the family it was judged against. A refusal that
+        // names neither is a sentence he cannot act on and I cannot read: his log said «اللعبة مش قدام» in
+        // the same second the tree walk named the game's own package, and nothing in either line said what
+        // the gate had compared.
+        val front = ForegroundApp.current
+        val family = gamePackages.joinToString(",")
+        val said = if (ours) "وقفت على صفحتنا" else "اللعبة مش قدام ($front)"
         LiveStatus.onRefusal(said)
-        log(if (ours) "البرنامج نفسه في المقدمة — وقفت مؤقتًا" else "اللعبة مش قدام — وقفت مؤقتًا")
+        log(
+            if (ours) "البرنامج نفسه في المقدمة — وقفت مؤقتًا"
+            else "اللعبة مش قدام — وقفت مؤقتًا · قدام=$front · العائلة=$family"
+        )
     }
 
     /**
