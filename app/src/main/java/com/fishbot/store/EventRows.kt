@@ -862,6 +862,18 @@ object EventRows {
             for (i in 0 until side.length()) {
                 val o = side.optJSONObject(i) ?: continue
                 if (o.optString("id") != stepId) continue
+                // What the run waits is not this number on its own: WaitBudget.effective lets a learned
+                // wait grow above the timeout by half, so a number at or below what the step waits today
+                // is him asking for LESS, and the learned number would win and nothing would change -
+                // while the caption kept saying «(اتعلم)» over the bigger figure. His number is newer
+                // information than the app's own, so the learned wait goes with it; the learner grows it
+                // again from his number after its five hits, which is the feature working.
+                val waited = com.fishbot.learn.WaitBudget.effectiveFor(
+                    taughtMs = o.optLong("timeoutMs", 0L),
+                    learnedMs = o.optLong("waitMs", 0L),
+                    overrideMs = o.optLong("timeoutOverrideMs", 0L)
+                )
+                if (ms <= waited) o.remove("waitMs")
                 o.put("timeoutOverrideMs", ms)
                 doc.put("updatedAt", System.currentTimeMillis())
                 return@change

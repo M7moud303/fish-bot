@@ -97,7 +97,20 @@ object WaitBudget {
      * not use: «الوقت اللي اتعلمته بقى قصير» sent him to re-teach a step whose real problem was his own
      * timeout being too short.
      */
-    fun effective(step: FlowStep): Long =
-        if (step.waitMs > 0L) step.waitMs.coerceIn(step.timeoutMs, (step.timeoutMs * 3L) / 2L)
-        else step.timeoutMs
+    fun effective(step: FlowStep): Long = effectiveFor(step.timeoutMs, step.waitMs, 0L)
+
+    /**
+     * The same arithmetic, from the three numbers a row carries rather than a built step.
+     *
+     * [overrideMs] is a timeout he set by hand and zero when the taught one is in force, which is what
+     * [EventRows.timeoutInForce] already resolves on the way into a step. This exists so the page can ask
+     * the question before it writes - "is his new number lower than what the run waits now" - with the
+     * learner's own rule instead of a second copy of it. A learned wait sits above the timeout by design
+     * and wins whenever it is larger, so a lower number he sets would change nothing at all.
+     */
+    fun effectiveFor(taughtMs: Long, learnedMs: Long, overrideMs: Long): Long {
+        val timeout = if (overrideMs > 0L) overrideMs else taughtMs
+        if (timeout <= 0L) return 0L
+        return if (learnedMs > 0L) learnedMs.coerceIn(timeout, (timeout * 3L) / 2L) else timeout
+    }
 }
