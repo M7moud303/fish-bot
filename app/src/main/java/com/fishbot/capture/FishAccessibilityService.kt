@@ -204,7 +204,12 @@ class FishAccessibilityService : AccessibilityService() {
                 val pkg = event.packageName?.toString()
                 // Every app switch, ours included: the bubble gets out of the way over our own
                 // pages and comes back the moment he leaves them, whichever way he left.
-                if (pkg != null) ForegroundApp.set(pkg)
+                // A window-state change is reported for system surfaces too - the side-gesture pad, a
+                // keyboard, the system UI - and taking those as "the app in front" made the page say the
+                // game was not in front while the capture was reading it. Only an app he could open counts.
+                if (pkg != null && !com.fishbot.record.AutoRecord.isSystemSurface(this, pkg)) {
+                    ForegroundApp.set(pkg)
+                }
                 if (pkg != null && pkg != this.packageName) {
                     lastForegroundPackage = pkg
                     AutoRecord.onForegroundPackage(this, pkg)

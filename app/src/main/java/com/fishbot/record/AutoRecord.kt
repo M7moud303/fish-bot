@@ -183,12 +183,34 @@ object AutoRecord {
         "com.sec.android.app.launcher"
     )
 
+    /**
+     * Whether a package is a system surface rather than an app he opened.
+     *
+     * The side-gesture pad and the system UI sit in front of everything, and an input method is in front
+     * whenever a keyboard is up - his phone learned Samsung's keyboard as the game, and the page that
+     * says what the bot sees then said the game was not in front while the capture was reading it fine.
+     * A package with no launcher activity is one of those: nothing he taps opens it.
+     */
+    fun isSystemSurface(context: Context, packageName: String): Boolean {
+        if (SYSTEM_SURFACES.any { packageName.startsWith(it) }) return true
+        val ime = runCatching {
+            android.view.inputmethod.InputMethodManager::class.java
+            val imm = context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager
+            imm?.enabledInputMethodList?.any { it.packageName == packageName } ?: false
+        }.getOrDefault(false)
+        if (ime) return true
+        return runCatching {
+            context.packageManager.getLaunchIntentForPackage(packageName) == null
+        }.getOrDefault(false)
+    }
+
     fun learnGamePackage(context: Context, packageName: String?) {
         if (packageName.isNullOrBlank()) return
         if (packageName == context.packageName) return
         // Never learn a system surface as the game: the side-gesture pad and the system UI sit in
         // front of everything and would otherwise be stored as "the game".
-        if (SYSTEM_SURFACES.any { packageName.startsWith(it) }) return
+        if (isSystemSurface(context, packageName)) return
         // Learned once, and only when nothing has been learned yet. This used to ask the effective
         // package, which is the profile's default - so a profile that named any build at all meant
         // nothing was ever learned, and the phone's own build never took over.
