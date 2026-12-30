@@ -4399,6 +4399,19 @@ class HomeActivity : Activity(), PageHost {
         }.start()
     }
 
+    /**
+     * The selection box, in both of its states, built one way.
+     *
+     * One function so the tick and the empty box cannot drift apart: the press draws it, and so does
+     * the rebuild.
+     */
+    private fun pickBox(on: Boolean): android.graphics.drawable.Drawable =
+        android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(7).toFloat()
+            setColor(if (on) Surface.GOLD else 0x00000000)
+            setStroke(dp(1).coerceAtLeast(1), if (on) Surface.GOLD else 0x66FFFFFF)
+        }
+
     private fun eventOption(row: EventRow): LinearLayout {
         val runs = row.pathTaught && !row.benched
         val line = LinearLayout(this).apply {
@@ -4434,19 +4447,22 @@ class HomeActivity : Activity(), PageHost {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(0xFF171008.toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(7).toFloat()
-                setColor(if (picked) Surface.GOLD else 0x00000000)
-                setStroke(dp(1).coerceAtLeast(1), if (picked) Surface.GOLD else 0x66FFFFFF)
-            }
+            background = pickBox(picked)
             layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) }
             isClickable = true
             isFocusable = true
             setOnClickListener {
                 com.fishbot.store.RunPick.toggle(this@HomeActivity, row.id)
-                // The whole page is rebuilt so the box and the button's own line move together: a box
-                // that is ticked under a button that still says «كل الأحداث» is the app disagreeing
-                // with itself, which is the one thing he has asked it not to do all night.
+                // The box turns over here, in his own press, and not only in the rebuild behind it: on
+                // the events page this row is a view the page owns, and build() redraws home - so the
+                // tick he made appeared nowhere, he pressed again and unticked it, and the box was
+                // right only the next time he came back. One press, one visible answer.
+                val on = com.fishbot.store.RunPick.isOn(this@HomeActivity, row.id)
+                text = if (on) "✓" else ""
+                background = pickBox(on)
+                // And home's counter behind the page still follows: the button's own line says how many
+                // the run will play, and a box ticked under a button that still says «كل الأحداث» is the
+                // app disagreeing with itself.
                 build()
             }
         })
