@@ -692,7 +692,6 @@ class CaptureService : Service() {
             }
             paused = true
             fps = 0.0
-            appContext?.let { SessionStats.commit(it) }
             return true
         }
 
@@ -1340,7 +1339,6 @@ class CaptureService : Service() {
         modeId = null
         flowTapRefused = false
         appContext = applicationContext
-        SessionStats.beginSession(this)
 
         val t = HandlerThread("cap")
         t.start()
@@ -3374,7 +3372,6 @@ class CaptureService : Service() {
         lockWatch = null
         runCatching { stopService(Intent(this, BubbleService::class.java)) }
         countRunMinutes()
-        SessionStats.endSession(this)
         paused = false
         snapshotRequest = false
         recording = false

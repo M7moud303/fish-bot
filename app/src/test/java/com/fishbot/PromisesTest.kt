@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import com.fishbot.capture.CaptureService
 import com.fishbot.record.EventRecorder
-import com.fishbot.record.SessionStats
 import com.fishbot.store.AccountStore
 import com.fishbot.store.BotConfig
 import com.fishbot.store.EventRows
