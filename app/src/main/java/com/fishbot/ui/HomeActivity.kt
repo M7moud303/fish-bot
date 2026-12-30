@@ -2269,11 +2269,20 @@ class HomeActivity : Activity(), PageHost {
         refresh()
     }
 
-    /** The tag of the page standing on the door, if any, without closing it. */
+    /**
+     * The tag of the page standing on the door, if any, without closing it.
+     *
+     * The door on TOP, which means added last - not the first tag this file happens to list. Two doors
+     * stand at once when the event page is opened from a row on the events list, and the list order
+     * named the one underneath: the bar word then stopped the list's teach and closed both doors,
+     * leaving the teach of the page he was looking at running with no page - the state the four door
+     * fixes were written to end. Same walk as [closeTopOverHome], for the same reason.
+     */
     private fun openPageOverHome(): String? {
-        val window = window?.decorView as? android.view.ViewGroup ?: return null
-        for (tag in listOf(TREE_TAG, GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG, BACKUP_TAG)) {
-            if (window.findViewWithTag<android.view.View>(tag) != null) return tag
+        val decor = window?.decorView as? android.view.ViewGroup ?: return null
+        for (i in decor.childCount - 1 downTo 0) {
+            val tag = decor.getChildAt(i).tag as? String ?: continue
+            if (tag in OVER_HOME_TAGS) return tag
         }
         return null
     }
