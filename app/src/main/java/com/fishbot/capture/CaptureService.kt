@@ -950,7 +950,11 @@ class CaptureService : Service() {
         // report adds the minutes the card showed instead of the clock's.
         // Both pauses, each by its own name: the teach is subtracted from play exactly as the world
         // going away is, and neither is charged to the run.
-        val runner = flowRunner ?: modeRunner
+        // The runner that is driving the frame, which is the mode's when both are alive: a mode request
+        // takes the frame path ahead of the flow, so a mode picked while a flow run was live leaves the
+        // flow runner alive and frozen behind it - and reading the flow's pauses here charged the mode's
+        // minutes with another run's time.
+        val runner = modeRunner ?: flowRunner
         val away = (runner?.awaySoFar() ?: 0L) + (runner?.teachSoFar() ?: 0L)
         // The run's own account, kept from the moment the session started: the active one can have been
         // switched by the resolver while this run played.
@@ -3080,8 +3084,9 @@ class CaptureService : Service() {
         if (runRecordId.isEmpty()) return false
         val now = System.currentTimeMillis()
         // Both pauses travel with the close: the record is the only thing a killed run leaves, and the
-        // runner that holds the two numbers is let go right after this.
-        val runner = flowRunner ?: modeRunner
+        // runner that holds the two numbers is let go right after this. The mode's runner first, for the
+        // reason countRunMinutes gives: the mode is the run this close is about when both are alive.
+        val runner = modeRunner ?: flowRunner
         val closed = LastRun.end(
             this, now, reason,
             awayMs = runner?.awaySoFar() ?: 0L,
