@@ -457,10 +457,23 @@ object RunLedger {
         began: Long = 0L,
         last: Long = 0L,
         presses: Int? = null,
-        pass: String = ""
+        pass: String = "",
+        /**
+         * The build this seam is about, when the caller knows better than the process does.
+         *
+         * Empty fills it now, which is what every seam written by the process that ran wants. The killed
+         * seam is the exception: it is written at the next launch, so the build in hand is the one
+         * installed since - and a run that died on the old build would be filed under the new one, which
+         * is the case he actually asks about. That door passes the build the record carries.
+         */
+        build: String = ""
     ): Boolean = append(
         context,
-        boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), began, last, presses, pass)
+        boundaryLine(
+            at, runId, kind, event, step, note, acct,
+            if (build.isBlank()) buildTag(context) else build,
+            began, last, presses, pass
+        )
     )
 
     /**

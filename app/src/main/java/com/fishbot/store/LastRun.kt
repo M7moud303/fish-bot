@@ -65,7 +65,18 @@ object LastRun {
          * time while every other door subtracted both pauses. 0 on records written before this existed.
          */
         val away: Long = 0L,
-        val teach: Long = 0L
+        val teach: Long = 0L,
+        /**
+         * The build the run was played on, as the begin seam writes it.
+         *
+         * The record is closed by the process that comes after - the killed seam is written at the next
+         * launch - and that process knows only the build it is running. So a run that died on A and was
+         * closed after an install of B was filed under B: the begin seam said A, the killed seam said B,
+         * groupByBuild reads the seam, and the death of the run he asks about was attributed to a build
+         * that never ran it. The account, accountId, away and teach are here for the same reason. Empty
+         * on a record written before this existed, and then the seam falls back to the build in hand.
+         */
+        val build: String = ""
     ) {
         val open: Boolean get() = endedAt == 0L
 
@@ -91,6 +102,7 @@ object LastRun {
             put("detectedAt", detectedAt)
             put("away", away)
             put("teach", teach)
+            put("build", build)
         }.toString()
 
         companion object {
@@ -110,7 +122,8 @@ object LastRun {
                     reason = o.optString("reason"),
                     detectedAt = o.optLong("detectedAt"),
                     away = o.optLong("away", 0L),
-                    teach = o.optLong("teach", 0L)
+                    teach = o.optLong("teach", 0L),
+                    build = o.optString("build", "")
                 )
             } catch (e: Throwable) {
                 null
@@ -154,7 +167,10 @@ object LastRun {
             id = id, startedAt = startedAt, account = account, accountId = accountId,
             eventId = eventId, eventName = eventName,
             step = 0, steps = steps, stepId = stepId,
-            endedAt = 0L, reason = ""
+            endedAt = 0L, reason = "",
+            // The same tag the begin seam carries, from the same reader: the record and the seam cannot
+            // name different builds for the run they describe.
+            build = com.fishbot.record.RunLedger.buildTag(context.applicationContext)
         )
         write(context.applicationContext, record)
         return record

@@ -1211,6 +1211,10 @@ class CaptureService : Service() {
                 this, killed.detectedAt, killed.id, RunLedger.BOUNDARY_KILLED,
                 killed.eventName, killed.stepId, killed.where(),
                 began = killed.startedAt, last = killed.endedAt,
+                // The build the run was played on, from the record: this seam is written at the next
+                // launch, and the build in hand is whatever was installed since. Empty on a record
+                // written before the field existed, and then the seam falls back to the build in hand.
+                build = killed.build,
                 // The account the record carried, the same expression markRunEnd uses: a begin, an end
                 // and a killed seam of one run all name one account.
                 acct = if (killed.accountId.isBlank()) "" else AccountStore.label(this, killed.accountId)
