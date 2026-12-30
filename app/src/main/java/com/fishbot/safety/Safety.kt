@@ -131,8 +131,23 @@ object TapGate {
     /** How long a clearance is good for: one press, not a run. */
     private const val CLEARANCE_MS = 3000L
 
-    /** How far from the cleared point a press may be and still be the one that was cleared. */
-    private const val CLEARANCE_PX = 140f
+    /**
+     * How far from the cleared point a press may be and still be the one that was cleared.
+     *
+     * Two pixels, not a hundred and forty. At 140 the clearance was not "this press" but a circle 280px
+     * across on the real screen, good for three seconds - so a call site pressing BESIDE a cleared press
+     * did not stop, it passed. That is the one thing this mechanism exists to prevent: the comment above
+     * says a new call site does not silently skip the guard, and a 280px circle is a way to skip it
+     * without anyone noticing.
+     *
+     * Two rather than zero for float round-trip, not for distance: the guard writes the point it judged
+     * and the tap asks about the point it is about to press, and both callers pass the same two floats
+     * (CaptureService's two tap bridges, and TicketGuard's own guardCleared at :273). So the distance on
+     * the legitimate path is exactly zero - and it stays zero even though the press is aimed with noise:
+     * TouchPoint.inside picks the point, with its wobble, BEFORE the guard is asked, and the same pair
+     * goes to the tap. Nothing moves a press between the check and the gesture.
+     */
+    private const val CLEARANCE_PX = 2f
 
     /** Called by the guard when it allows a press. */
     fun guardCleared(x: Float, y: Float, now: Long = System.currentTimeMillis()) {
