@@ -2231,7 +2231,7 @@ class CaptureService : Service() {
             runner = FlowRunner(
                 context = this,
                 flow = flow,
-                state = FlowState(this),
+                state = FlowState(this, runAccount),
                 monitorOnly = monitor,
                 accountConfirmed = AccountStore.identityKnown(this),
                 onlyEventId = null,
@@ -2259,7 +2259,7 @@ class CaptureService : Service() {
                             // Which account this attempt was made on, and how well the placement agreed
                             // in colour. Both are read here because this is the only place the line is
                             // written; nothing downstream needs a new call.
-                            acct = AccountStore.activeLabel(this),
+                            acct = AccountStore.label(this, runAccount),
                             colour = colour,
                             // The frame's age when the runner reported this attempt, and the colour separation the look
                             // was accepted on. Two readings the runner hands over; this is their only reader.
@@ -2351,7 +2351,11 @@ class CaptureService : Service() {
                 // sentence that names the missing service.
                 runner.serviceGone()
             } else {
-                service.tap(x, y)
+                // With the callback, like the mode path: a gesture the phone cancels (his finger during
+                // it, the screen locking, another gesture starting) is only knowable from that callback,
+                // and without it the press read as a dead tap - two of them stopped the run with «الشاشة
+                // مش بتتغير بعد الدوس» and benched a row for a press that never left.
+                service.tap(x, y, null) { ok -> runner.onGestureOutcome(ok) }
             }
         }, {
             // The flow ended: the queue is empty or the run stopped itself. Either way this is the run's last line,
@@ -2832,6 +2836,10 @@ class CaptureService : Service() {
     }
 
     private fun buildModeRunner(event: FlowEvent?, done: () -> Unit): FlowRunner? {
+        // The account this mode is for, read once beside the rest of what the runner is given: the
+        // resolver may switch the active account mid-run, and everything this run writes - day state,
+        // ledger lines, covers - has to name the account it started on.
+        val runAccount = com.fishbot.store.AccountStore.active(this)
         if (event == null) {
             endMode()
             return null
@@ -2842,7 +2850,7 @@ class CaptureService : Service() {
         return FlowRunner(
             context = this,
             flow = Flow(emptyList()),
-            state = FlowState(this),
+            state = FlowState(this, runAccount),
             monitorOnly = TapGate.monitorOnly,
             accountConfirmed = AccountStore.identityKnown(this),
             onlyEventId = null,
@@ -2865,7 +2873,7 @@ class CaptureService : Service() {
                         capW = frameWidth,
                         capH = frameHeight,
                         costMs = costMs,
-                        acct = AccountStore.activeLabel(this),
+                        acct = AccountStore.label(this, runAccount),
                         colour = colour,
                         // The frame's age when the runner reported this attempt, and the colour separation the look was
                         // accepted on. Two readings the runner hands over; this is their only reader.

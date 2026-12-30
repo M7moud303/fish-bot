@@ -15,12 +15,25 @@ import android.content.Context
  * its own: what was done belongs to the day the game is having, which is not the same thing as the
  * day this process happened to start on.
  */
-class FlowState(context: Context) {
+class FlowState(
+    context: Context,
+    /**
+     * The account this state belongs to, handed in rather than asked for.
+     *
+     * The file was already one per account, but the account was read once, when this object was built -
+     * and a run builds it at its start, while the resolver can switch the active account on a later
+     * screen (AccountResolver -> AccountStore.setActive). A run that crossed a switch then wrote its day
+     * state into the account it began on while its ledger lines named the account it ended on: the marks
+     * landed on the account that did not play, and the one that did was offered the same events again.
+     * The run's own account is what the caller already holds for its rows and its covers; this takes it.
+     */
+    accountId: String = AccountStore.active(context)
+) {
 
     private val app = context.applicationContext
 
     private val prefs = app.getSharedPreferences(
-        "flow_state_${AccountStore.active(app)}",
+        "flow_state_$accountId",
         Context.MODE_PRIVATE
     )
 
