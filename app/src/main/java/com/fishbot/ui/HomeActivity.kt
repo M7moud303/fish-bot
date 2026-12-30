@@ -945,13 +945,20 @@ class HomeActivity : Activity(), PageHost {
                     build()
                 }),
                 "فوق التطبيقات" to (overlay to {
-                    if (overlayStored && !overlayPerm) {
+                    // Both read at the press, like the other five cells. This one was still reading
+                    // what the page was built with: the bubble's press turns this switch on beside
+                    // him, and a page drawn before that sent the opposite of a value that had already
+                    // changed - so the press turned it off again. The permission was as old as the
+                    // page too, and it is the half that decides whether the press is an ask.
+                    val nowStored = com.fishbot.capture.BubbleControl.overlayOn(this)
+                    val nowPerm = android.provider.Settings.canDrawOverlays(this)
+                    if (nowStored && !nowPerm) {
                         // It is on and the system is what is blocking it, so this press is the ask.
                         com.fishbot.capture.BubbleControl.askFor(
                             this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
                         )
                     } else {
-                        val stored = com.fishbot.capture.BubbleControl.setOverlay(this, !overlayStored)
+                        val stored = com.fishbot.capture.BubbleControl.setOverlay(this, !nowStored)
                         if (!stored) {
                             com.fishbot.capture.BubbleControl.askFor(
                                 this, com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY
