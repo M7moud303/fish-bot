@@ -3760,12 +3760,15 @@ class HomeActivity : Activity(), PageHost {
                 setTextColor(0xFFF7E3AE.toInt())
                 textSize = 13f
                 gravity = Gravity.CENTER
-                background = pickBox(pickedHere)
+                // The same control as the list's box, at the same size and with the same inset: two sizes
+                // for one control, and the smaller target sat on the card whose own press opens the
+                // event's page.
+                background = android.graphics.drawable.InsetDrawable(pickBox(pickedHere), 0, dp(10), 0, dp(10))
                 contentDescription =
                     if (pickedHere) "متحدد — ${row.name}" else "اختار ${row.name} للتشغيل"
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(dp(28), dp(34)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(24), dp(44)).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     marginEnd = dp(10)
                 }
@@ -4439,6 +4442,9 @@ class HomeActivity : Activity(), PageHost {
                     return@setOnClickListener
                 }
                 PickBox.toggle(this@HomeActivity, row.id)
+                // The other half of the same rule: a tick is a selection, and it replaces the picked row
+                // rather than sitting beside it while the run reads only one of the two.
+                com.fishbot.store.BotConfigLoader.setRunEvent(this@HomeActivity, "")
                 // The box turns over here, in his own press, and not only in the rebuild behind it: on
                 // the events page this row is a view the page owns, and build() redraws home - so the
                 // tick he made appeared nowhere, he pressed again and unticked it, and the box was
@@ -4957,19 +4963,23 @@ class HomeActivity : Activity(), PageHost {
      * بكيفه». One button starts a run in this app; every other press says what it is for.
      */
     private fun pickRow(row: EventRow) {
-        // A row that cannot run says which, and nothing is picked: a selection that cannot play is the
-        // dead end this path exists to avoid.
-        if (!row.pathTaught || row.benched) {
+        // A row that cannot run says which, and nothing is picked - asked of the object that owns the
+        // rule, so this press and the pill on the row's page cannot answer differently. This tested two
+        // of the three shapes and never read playTaught: a row whose play steps have no pictures was
+        // picked, the button named it, and the run stopped half way with a sentence about pictures.
+        val refusal = com.fishbot.ui.RunRefusal.of(
+            row.path.size, row.pathTaught, row.play.size, row.playTaught, row.benched
+        )
+        if (refusal != null) {
             com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
-            Say.show(
-                this,
-                if (row.benched) "«${row.name}» موقوف — علّمه من جديد الأول"
-                else "«${row.name}» لسه ماتعلمش مسار — مفيش حاجة تتشغل"
-            )
+            Say.show(this, refusal)
             return
         }
         chosenRowId = row.id
         com.fishbot.store.BotConfigLoader.setRunEvent(this, row.id)
+        // One selection at a time: the ticks are ignored while a row is picked (pickFor's singleRow), and
+        // a gold tick the run does not read is the app drawing a choice it has already dropped.
+        com.fishbot.store.RunPick.clear(this)
         build()
         if (CaptureService.running) {
             // A session that is already running is redirected, not restarted: that is a control of the
