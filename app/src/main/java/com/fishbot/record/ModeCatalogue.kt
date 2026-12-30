@@ -687,6 +687,7 @@ object ModeCatalogue {
                     // its own stop conditions.
                     .put("fallback", if (crop == null) "skip" else "retry")
                     .put("stable", step.stable.toDouble())
+                    .put("stableNear", step.stableNear.toDouble())
                     .put("fragile", step.fragile)
                     .put("anchor", step.anchorNote)
                     // The capture size the step was taught at; 0 is "not measured", which keeps
@@ -877,6 +878,7 @@ object ModeCatalogue {
             // through here, so one flip of a mode's switch was enough to lose what he had taught.
             .put("repeatChosen", step.repeatChosen)
             .put("stable", step.stable.toDouble())
+                    .put("stableNear", step.stableNear.toDouble())
             .put("ref", step.ref ?: "")
             .put("matchX", step.matchX.toDouble())
             .put("matchY", step.matchY.toDouble())

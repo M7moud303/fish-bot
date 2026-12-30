@@ -697,7 +697,10 @@ object TemplateMatcher {
     ): Match? {
         val found = findAt(
             screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
-            template, threshold, templateScale, mask, prior, screen.lattice(),
+            // The lattice is only ever read when there is no mask (latticeHit requires keep == null), so a
+            // masked search was building 293 KB of running sums per frame to answer a question it never asks.
+            template, threshold, templateScale, mask, prior,
+            if (mask == null) screen.lattice() else null,
             floorShrinks = floorShrinks
         ) ?: return null
         // Colour is read on the winner and only on the winner: one small resample of the placement
@@ -756,7 +759,8 @@ object TemplateMatcher {
             }
             val resolved = findAt(
                 screen.grid(), screen.gridWidth, screen.gridHeight, screen.gridScale,
-                template, threshold, templateScale, mask, near, screen.lattice()
+                template, threshold, templateScale, mask, near,
+                if (mask == null) screen.lattice() else null
             )
             if (resolved == null) {
                 lastRefusal = AMBIGUITY_REFUSAL

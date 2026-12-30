@@ -156,6 +156,17 @@ object EventRecorder {
          */
         val gapMs: Int = 0,
         /**
+         * The share of the picture that held still against the NEAREST frame, which is the pair the fragile
+         * rule and therefore the press are judged on.
+         *
+         * Two questions, two pairs. «Was this picture moving when he taught it» is about a slow sway and wants
+         * the wide pair - that is the sentence on the page. «May this step press on one clear look» is about a
+         * fast flinch and was tuned on a pair one frame apart, so it keeps that pair: a fragile step waits for
+         * an agreeing look before it presses, and a button in a fishing game is not on screen for two seconds.
+         * -1f when nothing was measured.
+         */
+        val stableNear: Float = -1f,
+        /**
          * Why [stable] is [AnchorReading.UNMEASURED], when the recorder knows:
          * [AnchorReading.NO_EARLIER_FRAME] or [AnchorReading.NOTHING_OF_HIS], or empty when the reading
          * was taken.
@@ -186,6 +197,11 @@ object EventRecorder {
         val stable: Float = 0f,
         /** True when too little of it stayed still: this step is likely to miss on a run. */
         val fragile: Boolean = false,
+        /**
+         * The share that held still against the nearest frame, which is what [fragile] and the press are
+         * judged on; [stable] stays the wide reading the page's sentence is about. -1f when not measured.
+         */
+        val stableNear: Float = -1f,
         /** Which part of what he pressed the anchor came from, in words he can read. */
         val anchorNote: String = "",
         /** Where he pressed, in screen pixels. The crop is centred on it. */
@@ -904,11 +920,17 @@ object EventRecorder {
                         // How far apart the two pictures behind `stable` were: the reading is only worth
                         // what its spacing allows, and the page says so when the gap is wide.
                         stableGapMs = anchor?.gapMs ?: 0,
+                        stableNear = anchor?.stableNear ?: -1f,
                         mask = anchor?.mask,
                         // Not measured is not fragile: the one press of a session with nothing to compare
                         // against is the normal first step, and calling it fragile would distrust a picture
                         // that was never in doubt. Unmeasured is said on its own line instead.
-                        fragile = anchor == null || AnchorReading.fragile(anchor.stable, STABLE_MIN),
+                        // The near pair, not the wide one: a fragile step waits for an agreeing look before
+                        // it presses, and that rule was tuned on a pair one frame apart. The wide share is the
+                        // sentence on the page and nothing else.
+                        fragile = anchor == null || AnchorReading.fragile(
+                            if (anchor.stableNear >= 0f) anchor.stableNear else anchor.stable, STABLE_MIN
+                        ),
                         anchorNote = when {
                             // Our own window was in the crop: the picture was refused, and the step
                             // says which window it was, because the two are moved away differently.
@@ -1146,6 +1168,11 @@ object EventRecorder {
         // -1 is the app's word for "nothing was measured", and a picture that is entirely the bubble
         // has nothing of his in it to measure.
         val fraction = if (countedCells > 0) stableCells.toFloat() / countedCells else -1f
+        // And the same reading against the nearest frame, which is the pair the press is judged on. Its own
+        // walk, because the wide one is also what decides where the anchor sits and that must not move.
+        val nearest = before.firstOrNull { it.bitmap.width == crop.width && it.bitmap.height == crop.height }
+        val nearShare = if (nearest == null || nearest === previousEarlier) fraction else
+            stillShare(crop, nearest.bitmap, bubble)
         if (maxX < minX || maxY < minY) {
             // fraction, not a hardcoded 0f: with no cell counted at all - a crop entirely under the
             // bubble - the reading is "not measured", and 0f said "measured, and it all moves", which
@@ -1156,6 +1183,7 @@ object EventRecorder {
                 crop, fraction, masked.bitmap,
                 inWhole(pressX, crop.width), inWhole(pressY, crop.height),
                 gapMs = (if (masked.bitmap == null) gapMs else AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs)),
+                stableNear = nearShare,
                 unmeasured = if (fraction < 0f) AnchorReading.NOTHING_OF_HIS else ""
             )
         }
@@ -1226,6 +1254,53 @@ object EventRecorder {
      * wrote 400, stayed under both of the page's bars, and said nothing about a mask cut across 2.4s.
      */
     private class Masked(val bitmap: Bitmap?, val oldestAt: Long)
+
+    /**
+     * The share of [crop] that held still against [other], by the same cells and the same bubble rule as the
+     * walk above - and with nothing else: the box the anchor keeps comes from the wide pair only.
+     */
+    private fun stillShare(crop: Bitmap, other: Bitmap, bubble: Rect?): Float {
+        val cells = 6
+        val cellW = (crop.width / cells).coerceAtLeast(1)
+        val cellH = (crop.height / cells).coerceAtLeast(1)
+        val now = IntArray(crop.width * crop.height)
+        crop.getPixels(now, 0, crop.width, 0, 0, crop.width, crop.height)
+        val was = IntArray(other.width * other.height)
+        other.getPixels(was, 0, other.width, 0, 0, other.width, other.height)
+        var stableCells = 0
+        var countedCells = 0
+        for (cy in 0 until cells) {
+            for (cx in 0 until cells) {
+                if (bubble != null && TeachMask.overlaps(
+                        cx * cellW, cy * cellH,
+                        ((cx + 1) * cellW).coerceAtMost(crop.width),
+                        ((cy + 1) * cellH).coerceAtMost(crop.height),
+                        bubble.left, bubble.top, bubble.right, bubble.bottom
+                    )
+                ) continue
+                countedCells++
+                var changed = 0
+                var samples = 0
+                var y = cy * cellH
+                while (y < (cy + 1) * cellH && y < crop.height) {
+                    var x = cx * cellW
+                    while (x < (cx + 1) * cellW && x < crop.width) {
+                        val a = now[y * crop.width + x]
+                        val b = was[y * other.width + x]
+                        val diff = kotlin.math.abs(((a shr 16) and 0xFF) - ((b shr 16) and 0xFF)) +
+                            kotlin.math.abs(((a shr 8) and 0xFF) - ((b shr 8) and 0xFF)) +
+                            kotlin.math.abs((a and 0xFF) - (b and 0xFF))
+                        if (diff > CELL_DIFF) changed++
+                        samples++
+                        x += 2
+                    }
+                    y += 2
+                }
+                if (samples > 0 && changed * 100 / samples < 8) stableCells++
+            }
+        }
+        return if (countedCells > 0) stableCells.toFloat() / countedCells else -1f
+    }
 
     private fun maskFor(crop: Bitmap, before: List<Earlier>, box: IntArray?, bubble: Rect? = null): Masked {
         val left = box?.get(0) ?: 0
@@ -1385,6 +1460,7 @@ object EventRecorder {
                     .put("action", "tap")
                     .put("repeat", step.taps > 1)
                     .put("stable", step.stable.toDouble())
+                    .put("stableNear", step.stableNear.toDouble())
                     .put("fragile", step.fragile)
                     .put("anchor", step.anchorNote)
                     // Where he pressed, and how well the crop found itself on its own frame.

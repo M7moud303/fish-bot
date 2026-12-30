@@ -3798,7 +3798,11 @@ class FlowRunner(
                 // runner never read it.
                 val verdict = pressVerdict(
                     seen, lastSeen, threshold, settle, marginalLooks,
-                    taughtFragile = MatchThreshold.taughtFragile(step.stable),
+                    // The near pair: this decides whether the press waits for an agreeing look, and that
+                    // rule was tuned on a pair one frame apart. The wide share is the page's sentence.
+                    taughtFragile = MatchThreshold.taughtFragile(
+                        if (step.stableNear > 0f) step.stableNear else step.stable
+                    ),
                     // The phone's own rate, the number the press budget and the resume settle already
                     // read: a window written for two frame gaps is false on a phone at one frame a second.
                     frameGapMs = medianGapMs()
