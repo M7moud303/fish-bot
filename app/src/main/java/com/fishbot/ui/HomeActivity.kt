@@ -774,13 +774,15 @@ class HomeActivity : Activity(), PageHost {
                 if (target != null) openRowPage(target.id) else askRowName()
             }
             Gates.Opens.START -> {
-                // One button that starts the run means the session AND the autopilot that plays
-                // it: starting a session with the autopilot off left the app's most prominent
-                // control doing half its job, silently.
+                // The autopilot is his switch and this button used to throw it on for him: one press of
+                // the most-pressed button wrote a key he had turned off, with no line and no question,
+                // once per run. That is how a switch he turned off ten times came back on. The button
+                // says what is shut now and starts nothing; opening it is his press on its own cell.
                 if (!com.fishbot.store.BotConfigLoader.load(this).autopilot) {
-                    com.fishbot.store.BotConfigLoader.setAutopilot(this, true)
+                    Say.refuse(this, "الأوتوبايليت مقفول — شغّله من مفتاحه تحت، وبعدها ابدأ")
+                } else {
+                    onBadgeTap()
                 }
-                onBadgeTap()
             }
             // Stop, and every shut gate: the badge path asks them in the gates' own order and
             // opens the screen that fixes the first one that is shut, which is the one this
