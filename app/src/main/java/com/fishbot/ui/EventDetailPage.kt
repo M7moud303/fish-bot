@@ -288,6 +288,48 @@ class EventDetailPage(
     }
 
     /**
+     * The one-step repair: the gates first, then the same five answers the two teach presses read.
+     *
+     * This press said «روح للعبة ودوس على الزرار» whatever had happened - over a recording that was
+     * already running, over a service that was off, and over a recorder that refused because the phone
+     * cannot take pictures. All three read to him as a repair that started, and the step kept the
+     * picture it was failing on, which is the state the repair exists to end.
+     */
+    private fun startStepRepair(step: FlowStep, kind: String) {
+        if (!activity.startAllowed()) return
+        val wasRunning = com.fishbot.record.EventRecorder.active
+        // No page, for the same reason as the teach: the repair runs with this page closed, and its
+        // tag would match the next event page he opens.
+        com.fishbot.record.AutoRecord.startStepRecord(
+            activity, row.id, row.name, kind, step.id
+        )
+        when (
+            com.fishbot.record.TeachStartVerdict.of(
+                wasRunning = wasRunning,
+                active = com.fishbot.record.EventRecorder.active,
+                awaitingConsent = com.fishbot.record.AutoRecord.awaitingConsent,
+                serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
+                startRefused = com.fishbot.record.AutoRecord.startRefused
+            )
+        ) {
+            // Said the way the teach is said, and it ignores the app's chatter switch: the press did
+            // nothing visible on this page, so a line he silenced would leave it looking dead.
+            com.fishbot.record.TeachStartVerdict.Verdict.STARTED ->
+                say("روح للعبة ودوس على الزرار مرة واحدة — أول مرة ممكن النظام يسأل عن إذن التصوير")
+            com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
+                Say.refuse(activity, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+            com.fishbot.record.TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
+                Say.show(activity, "وافق على إذن الالتقاط والتسجيل يبدأ")
+            com.fishbot.record.TeachStartVerdict.Verdict.NO_SERVICE -> {
+                Say.refuse(activity, "التعليم مبدأش — خدمة Accessibility مقفولة. شغّلها وارجع")
+                activity.askForAccessibility()
+            }
+            com.fishbot.record.TeachStartVerdict.Verdict.REFUSED ->
+                Say.refuse(activity, "مش هيتسجل — الصور محتاجة أندرويد ١١ أو أحدث")
+        }
+    }
+
+    /**
      * Starts the teach for this row's run steps.
      *
      * The gates first, the same ones a run asks: a teach that starts with the accessibility service off
@@ -832,16 +874,7 @@ class EventDetailPage(
             setPadding(dp(10), dp(6), dp(10), dp(6))
             isClickable = true
             isFocusable = true
-            setOnClickListener {
-                // No page, for the same reason as the teach above: the repair runs with this page
-                // closed, and its tag would match the next event page he opens.
-                com.fishbot.record.AutoRecord.startStepRecord(
-                    activity, row.id, row.name, kind, step.id
-                )
-                // Said the way the teach is said, and it ignores the app's chatter switch: the press
-                // did nothing visible on this page, so a line he silenced would leave it looking dead.
-                say("روح للعبة ودوس على الزرار مرة واحدة — أول مرة ممكن النظام يسأل عن إذن التصوير")
-            }
+            setOnClickListener { startStepRepair(step, kind) }
         })
         // «امسح»: dropping a step he got wrong. Secondary to the repair, and still not on the first
         // step (its picture is how the bot recognises the event) nor when it is the only one left -
