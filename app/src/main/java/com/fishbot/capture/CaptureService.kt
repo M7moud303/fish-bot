@@ -1317,9 +1317,10 @@ class CaptureService : Service() {
         // A run he stopped is one of the two ways a selection run usually ends, and it used to say
         // nothing about the events it never reached - the same summary the clean finish gives goes here.
         val summary = flowRunner?.sessionSummary().orEmpty()
-        closeRunRecord(if (summary.isNotEmpty()) summary else reason)
+        val line = if (summary.isEmpty()) reason else reason + " · " + summary
+        closeRunRecord(line)
         if (summary.isNotEmpty()) {
-            ModeRun.report(summary)
+            ModeRun.report(line)
             postStatus()
         }
         countRunMinutes()
@@ -2305,13 +2306,16 @@ class CaptureService : Service() {
             // Into the record, so the card's last-run line carries it after the service is gone. It goes
             // in as the reason of the one close this door makes: a second close would be answered with
             // the record it already closed, and the summary would be dropped on the floor.
-            closeRunRecord(
-                if (summary.isNotEmpty()) summary else runner.status.removePrefix("وقفت: ").ifBlank { "خلص" }
-            )
+            // The reason first, the summary after it: the two answer different questions - why it
+            // stopped, and what happened to the events - and the summary alone took the sentence that
+            // tells him what to do off the notification, the record and home's own line.
+            val why = runner.status.removePrefix("وقفت: ").ifBlank { "خلص" }
+            val line = if (summary.isEmpty()) why else why + " · " + summary
+            closeRunRecord(line)
             if (summary.isNotEmpty()) {
                 // And out loud, for the moment before the service stops: the notification carries the
                 // status line, and this is the only frame it is ever shown on.
-                ModeRun.report(summary)
+                ModeRun.report(line)
                 postStatus()
             }
             stopSelf()
@@ -3116,8 +3120,9 @@ class CaptureService : Service() {
             // The third door a flow run can end at. Same summary as the other two, for the same reason:
             // what the run played and what it never reached is the answer he is owed either way.
             val summary = flowRunner?.sessionSummary().orEmpty()
-            closeRunRecord(if (summary.isNotEmpty()) summary else STOP_LINE)
-            if (summary.isNotEmpty()) ModeRun.report(summary)
+            val line = if (summary.isEmpty()) STOP_LINE else STOP_LINE + " · " + summary
+            closeRunRecord(line)
+            if (summary.isNotEmpty()) ModeRun.report(line)
         }
         // And the picked row goes with it. Every other door clears it; this one wrote the run as ended and
         // left the pick standing, so a picked row whose run ended because the system stopped the service -
