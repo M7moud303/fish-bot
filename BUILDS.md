@@ -94,11 +94,18 @@ files, all passed as environment variables:
     ANDROID_JAR=/path/android-all.jar JSON_JAR=/path/json.jar \
     R_FILES="/path/R_fishbot.kt /path/R_glasskit.kt" tools/pure-tests.sh
 
-Last run on `aa0544ba`: 135 classes, 672 methods, 655 pass, 17 fail. Of the 17, three are one `@Test`
-function declared outside its class (Kotlin compiles it into a `<File>Kt` class with no constructor, and
-JUnit never runs it either), two need `SystemClock`, three need the working directory at `app/` because
-they read `src/main/res/...`, and nine are real assertions. The script prints the failures; the report
-that came with the run names them.
+**Snapshot, not the tree's state.** The last full run was on `aa0544ba`, 30 Dec 2026: 135 classes, 672
+methods, 655 pass, 17 fail. Five commits after it changed test expectations (3105d428, fed462cf,
+e66d0161) and the reader/copy fixes, so **the current top is unmeasured** - nobody has run the script
+on it. Read the numbers below as what that sha produced, never as what the tree does now.
+
+Of those 17: three were one `@Test` function declared outside its class (Kotlin compiles it into a
+`<File>Kt` class with no constructor, and JUnit never runs it either), two needed `SystemClock`
+(fed462cf gave the latch a clock seam), three needed the working directory at `app/` because they read
+`src/main/res/...` (e66d0161 runs the JVM there), and nine were real assertions (3105d428 moved the
+three that had been overtaken by the app's own words). What the top measures after those commits is
+unknown until someone runs the script on it. The script prints the failures; the report that came with
+the run names them.
 
 What it does not cover: the other 200 test files in `app/src/test`, which need Robolectric, a `Context`, a
 `Bitmap`, a `View`, `SystemClock` or a `Uri`; tests that read files relative to the module; Gradle's

@@ -179,6 +179,10 @@ public class Run {
         }
         System.out.println();
         System.out.println("TOTAL classes=" + classes + " methods=" + methods + " passed=" + passed + " failed=" + failed + " skipped=" + skipped);
+        // Zero methods is not a green run: it is a run that found nothing to run, which is what a broken
+        // compile step, a renamed source set or an empty file list looks like from the outside. Exit
+        // non-zero so "0 failed" cannot be read as "all passed" by whoever reads this next.
+        if (methods == 0) { System.out.println("NOTHING RAN - methods=0, so this is not a pass"); System.exit(1); }
         if (failed != 0) System.exit(1);
     }
 
