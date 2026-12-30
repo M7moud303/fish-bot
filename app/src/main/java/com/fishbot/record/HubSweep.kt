@@ -391,7 +391,13 @@ object HubSweep {
          * hub puts on a row that is new or unclaimed. It is a description, never a decision - it does not
          * press, it does not stop, and it does not make the row his.
          */
-        data class Unrecognised(val best: Double, val dotted: Boolean = false) : Verdict()
+        /**
+         * A row the pass could not name. [near] is the half that matters to the page: the row answered at
+         * or above CENSUS and still was not decided, which is a row he has taught, not one he has never
+         * taught. Counting both as «جديد» sent him to re-teach rows he already had, the queue got a
+         * duplicate, and then isTwin refused the very press that would have fixed it.
+         */
+        data class Unrecognised(val best: Double, val dotted: Boolean = false, val near: Boolean = false) : Verdict()
 
         /** Two of his own pictures answer to this row, or two answers are too close to choose between. */
         data class Refused(val first: String, val second: String, val gap: Double) : Verdict()
@@ -420,7 +426,9 @@ object HubSweep {
         val gap = if (second == null) 1.0 else best.second - second.second
         if (second != null && gap < AMBIGUITY) return Verdict.Refused(best.first, second.first, gap)
         if (best.second >= STEP && gap >= MARGIN) return Verdict.Recognised(best.first, best.second)
-        return Verdict.Unrecognised(best.second)
+        // Above CENSUS and still not a winner: one of his pictures answered, so this is not a row he has
+        // never taught - it is a row the pass could not decide.
+        return Verdict.Unrecognised(best.second, near = best.second >= CENSUS)
     }
 
     /** The row's own picture, in the frame's pixels, or null when it cannot be cut. */
@@ -526,10 +534,13 @@ object HubSweep {
          * answered to it and the pass would not choose between two of them, so calling it new would send him to
          * re-teach a row he already has - the opposite of what this pass is for.
          */
-        val fresh: Int get() = reads.count { it.verdict is Verdict.Unrecognised }
+        val fresh: Int get() = reads.count { it.verdict is Verdict.Unrecognised && !it.verdict.near }
 
         /** Rows two of his pictures answered to, or two answers too close to choose between. */
-        val unclear: Int get() = reads.count { it.verdict is Verdict.Refused }
+        val unclear: Int get() = reads.count {
+            it.verdict is Verdict.Refused ||
+                (it.verdict is Verdict.Unrecognised && it.verdict.near)
+        }
 
         val rows: Int get() = reads.size
 
