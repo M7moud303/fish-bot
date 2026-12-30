@@ -723,7 +723,7 @@ class HomeActivity : Activity(), PageHost {
                         if (id.isBlank()) "" else rows.firstOrNull { it.id == id }?.name.orEmpty()
                     if (rowName.isNotBlank()) rowName
                     else if (config.runMode.isNotBlank()) {
-                        com.fishbot.ui.ModeCatalogue.entry(this, config.runMode)?.mode?.name.orEmpty()
+                        com.fishbot.record.ModeCatalogue.entry(this, config.runMode)?.mode?.name.orEmpty()
                     } else ""
                 }.getOrDefault("")
             )
