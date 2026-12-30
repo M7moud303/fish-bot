@@ -673,26 +673,32 @@ object LedgerShare {
      * Pure, so the reading is tested without a phone. The buckets are [com.fishbot.capture.PrintBuckets]'s.
      */
     fun printPairs(lines: List<String>): String {
-        var near = 0
-        var far = 0
+        var identical = 0
+        var tiny = 0
+        var mid = 0
+        var big = 0
         var none = 0
         for (line in lines) {
             val ham = field(line, "ham=")?.toIntOrNull()
             if (ham != null) {
                 when (com.fishbot.capture.PrintBuckets.of(ham)) {
-                    com.fishbot.capture.PrintBuckets.Bucket.NEAR -> near++
-                    com.fishbot.capture.PrintBuckets.Bucket.FAR -> far++
-                    com.fishbot.capture.PrintBuckets.Bucket.NONE -> {}
+                    com.fishbot.capture.PrintBuckets.Bucket.IDENTICAL -> identical++
+                    com.fishbot.capture.PrintBuckets.Bucket.TINY -> tiny++
+                    com.fishbot.capture.PrintBuckets.Bucket.MID -> mid++
+                    com.fishbot.capture.PrintBuckets.Bucket.BIG -> big++
                 }
                 continue
             }
             // A print line with no pair: the frame the press landed on was never kept.
             if (field(line, "from=") == "0") none++
         }
-        if (near + far + none == 0) return "prints —"
-        return "prints near " + near + " · far " + far + " · none " + none +
-            " (near = within " + com.fishbot.capture.PrintBuckets.NEAR_MAX +
-            " bits, a starting threshold and not the effect line's)"
+        if (identical + tiny + mid + big + none == 0) return "prints —"
+        // Counts and no verdict: this is a gradient difference over the whole screen, not the effect
+        // tolerance, and a number that carried a word like "near" would be read as agreeing with the
+        // effect line beside it. The clustering work sets its own threshold from these.
+        return "prints ham 0:" + identical + " · 1-" + com.fishbot.capture.PrintBuckets.TINY_MAX + ":" + tiny +
+            " · " + (com.fishbot.capture.PrintBuckets.TINY_MAX + 1) + "-" + com.fishbot.capture.PrintBuckets.MID_MAX + ":" + mid +
+            " · " + (com.fishbot.capture.PrintBuckets.MID_MAX + 1) + "+:" + big + " · none " + none
     }
 
     fun effectHealth(lines: List<String>): String {

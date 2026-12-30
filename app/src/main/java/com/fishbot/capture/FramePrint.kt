@@ -22,38 +22,36 @@ import android.graphics.Bitmap
  * the UI thread would pay for it there. The callers that matter are the capture thread and a worker.
  */
 /**
- * Where one pair of prints falls, and the line that counts them.
+ * Where one pair of prints falls, as plain counts.
  *
- * The numbers the learning layer will be built on, said before anything is built on them: how many pairs
- * of frames came out close, how many came out clearly apart, and how many presses had no touch frame at
- * all. Two of those three are evidence; the third is a hole, and it is counted separately so it cannot be
- * read as "identical" - which is exactly what a fabricated pair used to say.
+ * The print is a gradient difference over the WHOLE screen: sixty-four bits, each saying the pixel on the
+ * left is brighter than its neighbour on a 9x8 grid. The effect tolerance is a different measurement on a
+ * different thing - a fraction of the cells that changed inside the press box - so a number here is not a
+ * version of that one and nothing may read it as one. A change inside one button, which is what a working
+ * press does, usually leaves the whole print identical; a background redrawing anywhere moves bits. Both
+ * of those are true at once and neither line is wrong.
  *
- * The boundary is a STARTING threshold, not a conversion of anything. It is not the effect tolerance and
- * must not be described as one: the tolerance is measured on the press box and the print is taken over the
- * whole screen, and delta is the fraction of cells that changed while ham is the number of differing bits
- * between horizontal neighbours - different statistics, not two versions of one. A press on a small button
- * changes the whole box (effect=changed) and may move two or four bits of the print; a background redrawing
- * away from the box gives saw-same with a large ham. The two lines answer different questions and can
- * disagree on the same press, which is why they are reported apart.
+ * So the report says the distribution and no verdict: how many pairs were identical, how many moved a
+ * handful of bits, how many moved more, and how many presses had no touch frame to pair with at all. The
+ * clustering work reads these numbers and picks its own threshold from real pairs on his own phone.
  *
- * The number here is where the clustering work starts, and it is meant to be set from real pairs on his own
- * phone. The buckets live here because that work reads the same numbers.
+ * Cropping the print to the press box was considered and not done: the frame kept before a press is a
+ * 180-pixel-wide copy while the box is in the runner's own pixels, so the two crops would be cut at
+ * different scales and the number would be worse than the whole-screen one.
  */
 object PrintBuckets {
-    /**
-     * The most differing bits a pair may have and still be counted near.
-     *
-     * A starting value, taken from the effect tolerance only as a familiar scale - eight per cent of a
-     * print's bits - and to be tuned from the pairs his own phone produces. See the note above: it is not
-     * a conversion, and nothing downstream may treat it as one.
-     */
-    val NEAR_MAX: Int = Math.round(0.08f * FramePrint.BITS)
+    /** The buckets, by how many bits differ. No word here means "the same screen". */
+    const val TINY_MAX = 4
+    const val MID_MAX = 16
 
-    /** A pair of prints: near enough to be the same screen, clearly apart, or not measured at all. */
-    enum class Bucket { NEAR, FAR, NONE }
+    enum class Bucket { IDENTICAL, TINY, MID, BIG }
 
-    fun of(ham: Int): Bucket = if (ham <= NEAR_MAX) Bucket.NEAR else Bucket.FAR
+    fun of(ham: Int): Bucket = when {
+        ham <= 0 -> Bucket.IDENTICAL
+        ham <= TINY_MAX -> Bucket.TINY
+        ham <= MID_MAX -> Bucket.MID
+        else -> Bucket.BIG
+    }
 }
 
 object FramePrint {
