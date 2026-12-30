@@ -35,6 +35,15 @@ object AccountResolver {
     /** A crop match has to be this good, and this far ahead of the next account. */
     /** See [AccountMatch]: read only, on a full-resolution screenshot. */
     private const val MATCH_FLOOR = AccountMatch.SCREENSHOT
+
+    /**
+     * How far under the floor a crop may score and still be worth a line.
+     *
+     * A crop that drifted - a reskin, a dialog over the pill - scores just under the floor, and the app
+     * went silent in exactly the way it goes silent when there is no crop at all. This band is the
+     * distance that is still the account and no longer a match, and it only ever writes a log line.
+     */
+    private const val DRIFT_BAND = 0.10
     private const val MATCH_MARGIN = AccountMatch.SCREENSHOT_MARGIN
     private var lastSignature: String? = null
 
@@ -237,7 +246,11 @@ object AccountResolver {
             val at = AccountStore.identityAt(context, id)
             val screen = if (at == null) frame else windowAround(frame, at.first, at.second, crop)
             val match = try {
-                TemplateMatcher.find(screen, crop, MATCH_FLOOR)
+                // Measured, not decided: a search made at MATCH_FLOOR can only report scores at or above
+                // it, so a crop that drifted to 0.84 returned nothing and the log could not tell "this is
+                // not the account" from "there is no crop at all". AccountMatch says the same thing about
+                // AccountIdentity, which searches at MEASURE_FLOOR and records the real score.
+                TemplateMatcher.find(screen, crop, AccountMatch.MEASURE_FLOOR)
             } catch (t: Throwable) {
                 null
             } finally {
@@ -250,7 +263,24 @@ object AccountResolver {
         val best = scores[0]
         val second = scores.getOrNull(1)
         scores.forEach { it.third.recycle() }
-        if (best.second < MATCH_FLOOR || (second != null && best.second - second.second < MATCH_MARGIN)) {
+        // A crop that is close but under the floor is its own fact: the account is there and the picture
+        // drifted, which is what a reskin or a dialog over the pill does. Said once, with the number, and
+        // still a null - nothing acts on it and nothing he sees changes.
+        if (best.second < MATCH_FLOOR && best.second >= MATCH_FLOOR - DRIFT_BAND) {
+            runCatching {
+                SafetyLog.write(
+                    context,
+                    "account crop drifted: best=" + best.first +
+                        " score=" + String.format(java.util.Locale.US, "%.3f", best.second) +
+                        " gap=" + (second?.let { String.format(java.util.Locale.US, "%.3f", best.second - it.second) } ?: "-") +
+                        " floor=$MATCH_FLOOR band=$DRIFT_BAND path=screenshot"
+                )
+            }
+            return null
+        }
+        // The floor clause that stood first here could never be true: the search was made at the same
+        // floor, so nothing could come back below it. What is left is the one real question.
+        if (second != null && best.second - second.second < MATCH_MARGIN) {
             // The scores were in hand and the sentence carried none of them. Best account, its score, the gap and the
             // floor: that is what turns "not clear" into a number.
             runCatching {
