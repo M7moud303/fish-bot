@@ -251,6 +251,36 @@ object TapGate {
         dispatched = 0
     }
 
+    /**
+     * True when the app's own window moved out of the way for the press that is about to be read.
+     *
+     * The bubble is touchable - it is his stop button - so a press that lands on it never reaches the
+     * game, and the tap path moves it off the press before the gesture is dispatched. The move repaints
+     * the region the press is aimed at: the frame before the press and the frame after it then differ
+     * for a reason that has nothing to do with the game, and the effect reading would write that as a
+     * press that changed something - which is the reading that tells him his row's controls have stopped
+     * answering.
+     */
+    @Volatile
+    private var pressMovedOurWindow: Boolean = false
+
+    /** Called by the one gesture path, when it had to move the bubble before dispatching. */
+    fun notePressMovedOurWindow() {
+        pressMovedOurWindow = true
+    }
+
+    /**
+     * Read once, and cleared, by the reading that settles the press it belongs to.
+     *
+     * Assigned rather than latched, for the reason this codebase has had to fix twice: a flag that
+     * stays set marks every press after it.
+     */
+    fun takePressMovedOurWindow(): Boolean {
+        val moved = pressMovedOurWindow
+        pressMovedOurWindow = false
+        return moved
+    }
+
     /** Two touches never leave closer together than this, so no loop can hammer the screen. */
     const val MIN_GAP_MS = 700L
 

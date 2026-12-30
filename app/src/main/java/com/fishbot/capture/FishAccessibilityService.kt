@@ -949,6 +949,9 @@ class FishAccessibilityService : AccessibilityService() {
             maxOf(y1, y2).toInt()
         )
         val moveSettleMs = if (BubbleService.clearOfGesture(target)) MOVE_SETTLE_MS else 0L
+        // Said out loud for the effect reading: our own window moved under this press, so the frame
+        // before it and the frame after it differ for a reason that is not the game.
+        if (moveSettleMs > 0L) TapGate.notePressMovedOurWindow()
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         val dispatch = {

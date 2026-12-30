@@ -1492,6 +1492,16 @@ class FlowRunner(
         // from whichever presses happened to be last. Unchecked is the honest word for it: the press was
         // cut short by the next one, not by the screen, and nothing was judged.
         settlePendingEffect()
+        // Our own window moved off the press just now, so the screen this press is read against changed
+        // before the finger moved: the comparison would see the bubble and call it the press's effect.
+        // Written as unchecked, the one word the reading counts neither way, because nothing about the
+        // game was measured. Read and cleared for every press, so it cannot mark the next one.
+        if (TapGate.takePressMovedOurWindow()) {
+            RunLedger.effect(
+                context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, 0L
+            )
+            return
+        }
         // A declaration the app filled in at teach time is not a promise about the game, so it is not
         // read as one: its press is reported as an observation, and a control that legitimately does not
         // repaint never reads as a row that has stopped working.
