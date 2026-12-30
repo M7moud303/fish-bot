@@ -103,9 +103,16 @@ object AttemptHistory {
         /**
          * The account the line says this attempt ran on, or empty when it says nothing.
          *
-         * Nothing writes this field yet - the ledger's attempt line has no `account=` - so it is
-         * empty on every line the app has produced so far. It is read anyway, because a reader that
-         * needs it must not invent a filter that silently does nothing when the field arrives.
+         * The ledger's attempt line does write it: RunLedger:191 writes `acct=`, and the reader below asks
+         * for `acct` first with `account` as the fallback for lines already on his phone. This doc said the
+         * opposite - that nothing wrote the field and it was empty on every line - which is the conclusion
+         * that once hid the real bug: the reader asked for `account`, nothing wrote it, the filter narrowed
+         * nothing, and a row played on two accounts was reviewed as one row's history.
+         *
+         * The rule it was reaching for is worth keeping, and it is the reader's: a reader that needs this
+         * field must not invent a filter that silently does nothing. What it must not do is assert that the
+         * writer is absent without reading it - a key named in a KDoc has a writer somewhere, and that is
+         * where to look.
          */
         val account: String = ""
     ) {
