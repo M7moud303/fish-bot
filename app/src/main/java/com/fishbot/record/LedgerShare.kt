@@ -247,18 +247,33 @@ object LedgerShare {
         // «unaccounted 1» and a mode end read begun 1 ended 2, so the line alarmed on clean days and was
         // quiet on the day it exists to catch. The plain markers are still counted, and printed only when
         // they disagree with the seams, because that difference is the signal.
-        val began = todayLines.count { it.contains("run=start ") && it.contains("id=") }
-        val ended = todayLines.count { it.contains("run=end ") && it.contains("id=") }
+        // A run that was open at midnight begins in "before today" and ends today. Counted by its own
+        // begin line it read «runs begun 0 · ended 1» - a run that finished without starting, the shape
+        // that sends him looking for a fault - every night, which is when he plays. A run counts on the
+        // day it closed, the same rule the finished-event count follows, so its begin is carried in.
+        val endedSeams = todayLines.filter { it.contains("run=end ") && it.contains("id=") }
+        val killedSeams = todayLines.filter { it.contains("run=killed ") }
+        val closedIds = (endedSeams + killedSeams).mapNotNull { field(it, "id=") }.toSet()
+        val beganToday = todayLines.count { it.contains("run=start ") && it.contains("id=") }
+        val carriedIn = earlierLines.count { line ->
+            line.contains("run=start ") && line.contains("id=") && field(line, "id=") in closedIds
+        }
+        val began = beganToday + carriedIn
+        val ended = endedSeams.size
         val plainBegins = todayLines.count { it.contains("run=begin ") }
         val plainEnds = todayLines.count { it.contains("run=end ") && !it.contains("id=") }
-        val killed = todayLines.count { it.contains("run=killed ") }
+        val killed = killedSeams.size
         // And the gap stated rather than left to be noticed: a begin that is neither ended nor marked
         // is a run this file cannot account for, and a report that can say so cannot quietly certify a
         // clean day.
         val unaccounted = began - ended - killed
         head.appendLine(
             "runs begun " + began + " · ended " + ended + " · cut off " + killed +
-                (if (unaccounted > 0) " · unaccounted " + unaccounted else "")
+                (if (carriedIn > 0) " · " + carriedIn + " carried in from before today" else "") +
+                (if (unaccounted > 0) " · unaccounted " + unaccounted else "") +
+                // A negative count is a number the reader has to see: it means ends this block has no
+                // begin for, which the line above used to hide by printing only the positive.
+                (if (unaccounted < 0) " · " + (-unaccounted) + " ends with no begin" else "")
         )
         if (plainBegins != began) head.appendLine("begin markers " + plainBegins + " · seam begins " + began)
         if (plainEnds != ended) head.appendLine("end markers " + plainEnds + " · seam ends " + ended)
@@ -588,9 +603,15 @@ object LedgerShare {
      */
     fun runPresses(lines: List<String>): String {
         val seams = lines.filter { field(it, "run=") == "end" && field(it, "id=") != null }
+        // A run the phone killed writes a killed seam and no end seam, and its count died with the
+        // process. It is one of the day's runs and it has no number, so it is counted here as one the
+        // total does not cover - and the run that was cut off is the long one, which is the one he asks
+        // about. The «cut off N» line above still counts it as a run; this line stops reading as if the
+        // total covered every run of the day.
+        val killed = lines.count { field(it, "run=") == "killed" }
         val counted = seams.mapNotNull { field(it, "presses=")?.toIntOrNull() }
         if (counted.isEmpty()) return "run presses —"
-        val silent = seams.size - counted.size
+        val silent = seams.size - counted.size + killed
         return "run presses " + counted.sum() + " · runs counted " + counted.size +
             (if (silent > 0) " · " + silent + " with no count" else "")
     }
