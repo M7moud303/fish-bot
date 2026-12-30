@@ -893,7 +893,11 @@ class HomeActivity : Activity(), PageHost {
                     build()
                 }),
                 "تسجيل تلقائي" to (auto to {
-                    AutoRecord.setAutoEnabled(this, !auto)
+                    // Read at the press, not from the build. The switch writes the opposite of the
+                    // state it was drawn with, and a page built before the value changed wrote the
+                    // value that was already stored: the press did nothing, and the switch was on
+                    // again the moment the page was rebuilt.
+                    AutoRecord.setAutoEnabled(this, !AutoRecord.autoEnabled(this))
                     build()
                 }),
                 "مراقبة فقط" to (monitor to {

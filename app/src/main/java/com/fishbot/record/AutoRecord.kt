@@ -307,8 +307,16 @@ object AutoRecord {
     fun autoEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO, true)
 
     fun setAutoEnabled(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(KEY_AUTO, on).apply()
-        SafetyLog.write(context, if (on) "automatic recording on" else "automatic recording off")
+        // commit, not apply: this is the switch he has turned off ten times and found on again. apply
+        // writes to disk in the background, and a service this app keeps alive is exactly the kind of
+        // process the system kills - a kill between the press and the write lost his off, and the next
+        // launch read the default. A preference he set with his own finger is worth a blocking write.
+        val stored = prefs(context).edit().putBoolean(KEY_AUTO, on).commit()
+        SafetyLog.write(
+            context,
+            (if (on) "automatic recording on" else "automatic recording off") +
+                (if (stored) "" else " — write failed")
+        )
         // Turning it off while a session it started is still running saves that session and stops.
         if (!on && startedAutomatically) {
             startedAutomatically = false
