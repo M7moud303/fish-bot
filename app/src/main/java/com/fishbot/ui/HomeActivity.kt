@@ -117,6 +117,9 @@ class HomeActivity : Activity(), PageHost {
     private var rows: List<EventRow> = emptyList()
     private var rowsLoaded = false
 
+    /** The row read threw: the page says so instead of sitting on a loading line for ever. */
+    private var rowsFailed = false
+
     // The two selectors: which event the run action points at, and which account is chosen.
     private var chosenRowId: String? = null
     /**
@@ -489,7 +492,20 @@ class HomeActivity : Activity(), PageHost {
                 EventRows.list(this)
             } catch (e: Exception) {
                 null
-            } ?: return@execute
+            }
+            if (loaded == null) {
+                // The loading line is not an answer. A read that threw used to leave the page on it for
+                // ever, with no start button and nothing saying why - the button that would have been
+                // there is the one that starts everything. Said once, and the page becomes usable.
+                handler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    rowsFailed = true
+                    rows = emptyList()
+                    rowsLoaded = true
+                    build()
+                }
+                return@execute
+            }
             handler.post {
                 if (isFinishing || isDestroyed) return@post
                 rows = loaded
@@ -561,7 +577,7 @@ class HomeActivity : Activity(), PageHost {
         // button is the one that lies.
         if (!rowsLoaded) {
             root.addView(TextView(this).apply {
-                text = "بحمّل الأحداث…"
+                text = if (rowsFailed) "مقدرتش أقرا الأحداث — جرّب تفتح الصفحة تاني" else "بحمّل الأحداث…"
                 setTextColor(getColor(dev.glasskit.R.color.secondary))
                 IosTypography.apply(this, Style.CAPTION)
                 setPadding(dp(4), dp(10), dp(4), dp(2))

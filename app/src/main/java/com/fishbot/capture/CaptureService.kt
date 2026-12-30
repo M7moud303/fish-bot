@@ -1330,6 +1330,11 @@ class CaptureService : Service() {
         // nothing about the events it never reached - the same summary the clean finish gives goes here.
         val summary = flowRunner?.sessionSummary().orEmpty()
         val line = if (summary.isEmpty()) reason else reason + " · " + summary
+        // The plain end marker before the seam, the order every other door uses. Without it this door -
+        // the notification's stop, accessibility going away, the screen stopping, the phone locking, the
+        // projection dying - left a begin and a seam and no end, and the report printed «end markers 0 ·
+        // seam ends 1», which is the alarm the double-end fix set out to silence.
+        markRunEnd(line)
         closeRunRecord(line)
         if (summary.isNotEmpty()) {
             ModeRun.report(line)
