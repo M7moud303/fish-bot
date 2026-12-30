@@ -56,7 +56,19 @@ object RowPictures {
         if (rowId.isBlank() || kind.isBlank()) return 0
         val (named, readable) = named(context, rowId, accountId)
         if (!readable) return 0
-        return purge(context, dirs(context, accountId), "row-$rowId-$kind-", named)
+        val found = purge(context, dirs(context, accountId), "row-$rowId-$kind-", named)
+        // The count is the whole reason [DELETE] is still false - it says how much of his storage is
+        // pictures no document names, which is either the orphans this was written for or a named-set
+        // rule that missed something. Every caller discards the number, so it was computed three times
+        // per teach and read by nobody: the switch could never be turned on from his own phone. It
+        // goes into the mechanism log, once per sweep that found something.
+        if (found > 0) {
+            com.fishbot.record.AppLog.write(
+                context, com.fishbot.record.AppLog.Lens.MECHANISM,
+                "pictures: $found unnamed in $rowId/$kind"
+            )
+        }
+        return found
     }
 
     /**
