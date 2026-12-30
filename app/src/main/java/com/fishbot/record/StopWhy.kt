@@ -403,9 +403,19 @@ enum class StopWhy(
         "افتحه من قائمته وشغّله — البوت مش بيدخله لوحده",
         false
     ),
+    /**
+     * The outline was found where the fills were not, and nothing was pressed.
+     *
+     * The sentence used to offer «أحدّثها من الشاشة لو الشكل اللي لقيتُه هو الصح» - a one-tap accept of
+     * the shape that was found. Nothing could do that: the runner refuses to press on a shape precisely
+     * because a shape may be shared between two controls, so accepting it would teach him to accept a
+     * picture the bot then declines to press. The frame it was found on was in hand at that moment and
+     * is gone by the time he reads this, so his route is the one he already knows: teach the step again,
+     * from the screen it is on now.
+     */
     PICTURE_CHANGED(
         "الصورة دي شكلها اتغيرت",
-        "أحدّثها من الشاشة لو الشكل اللي لقيتُه هو الصح — مش هدوس على الشكل لوحده",
+        "علّم الخطوة دي تاني من الشاشة اللي عليها دلوقتي — مش هدوس على الشكل لوحده",
         false
     );
 

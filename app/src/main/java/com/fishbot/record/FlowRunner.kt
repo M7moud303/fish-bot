@@ -125,14 +125,12 @@ class FlowRunner(
      * back. Nothing in a run may act on a picture nobody has seen.
      */
     private val onFailedStep: ((eventId: String, stepId: String, screen: Bitmap, near: Match, threshold: Double, pressX: Float, pressY: Float) -> Unit)? = null,
-    /**
-     * The outline found the step where its fills could not: a reskin, and a question for him.
-     *
-     * Called instead of a press, with the frame the shape was found on and where it was found, so the
-     * page can offer «الصورة دي شكلها اتغيرت. أحدّثها من الشاشة؟» and, if he says yes, replace the
-     * step's picture with the crop from that frame. Null in every caller that does not offer it.
-     */
-    private val onPictureChanged: ((eventId: String, stepId: String, screen: Bitmap, shape: Match) -> Unit)? = null,
+    // There was a callback here - onPictureChanged - that every caller left null, so the shape branch
+    // below wrote its line, logged it, called nothing and stopped. A shape candidate store was
+    // considered and deliberately not built: the runner refuses to press on a shape because a shape may
+    // be shared between two controls, so a one-tap accept would teach him to accept a picture the bot
+    // then declines to press. The stop sentence tells him to re-teach the step from the screen it is on
+    // now, which is the route he already knows. Do not re-propose the store without answering that.
     /**
      * Told the frame an event's run started on, once per event: the picture on its row.
      *
@@ -4273,8 +4271,11 @@ class FlowRunner(
             }
             if (shape != null) {
                 status = "${event.name} • ${step.id} — الصورة دي شكلها اتغيرت"
-                log("${step.id}: المطابقة بالشكل بس (${"%.3f".format(shape.score)}) — مش هدوس، هستأذن")
-                onPictureChanged?.invoke(event.id, step.id, screen, shape)
+                // Not «هستأذن» any more: there is nothing to ask with, and a log that promises a
+                // question he never gets is the same false sentence as the one on the page.
+                log("${step.id}: المطابقة بالشكل بس (${"%.3f".format(shape.score)}) — مش هدوس، بوقف وأقول له يعلّمها تاني")
+                // No callback: see the note on the constructor. The frame is not kept, and the stop
+                // sentence names the thing he can do - teach the step again from the screen it is on.
                 abort(StopWhy.PICTURE_CHANGED)
             }
             // The colour floor refuses a placement instead of returning it, so a step whose picture was on
