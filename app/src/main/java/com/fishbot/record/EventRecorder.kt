@@ -244,6 +244,17 @@ object EventRecorder {
          */
         val cropAgeMs: Int = 0,
         /**
+         * How far apart the two frames behind [stable] were, in milliseconds; 0 when nothing was
+         * measured.
+         *
+         * [stable] is a comparison of two pictures and says nothing about the spacing between them. Two
+         * pictures a second apart on a phone capturing a frame a second can both show the same phase of
+         * an animation moving over the button, and then the step reads as perfectly still and takes the
+         * one-frame fast path. Recorded, not acted on, like [cropAgeMs] above: the page says it when the
+         * gap is wide, and the rule that would ask for a second look waits for the distribution.
+         */
+        val stableGapMs: Int = 0,
+        /**
          * Where inside the stored picture he pressed, as fractions of its width and height, or -1
          * when it was not measured.
          *
@@ -518,7 +529,7 @@ object EventRecorder {
         // frame the press belongs to. Both timestamps come from System.currentTimeMillis - onFrame
         // is called by the capture threads with that same clock - so the comparison means something.
         var crop: Bitmap? = null
-        var before: List<Bitmap> = emptyList()
+        var before: List<Earlier> = emptyList()
         var frameTs = 0L
         var frameW = 0
         var frameH = 0
