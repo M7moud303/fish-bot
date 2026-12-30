@@ -329,8 +329,8 @@ object LedgerShare {
         // front, so the reasons survive it and the oldest attempt lines are what go.
         // The cap is on today's lines, not on the file: what he sends is evidence about the phone now, and
         // yesterday's tail crowding it out was the same defect as the heading.
-        val logTail = logToday.first.joinToString("\n").takeLast(REASON_CHARS)
-        val safetyTail = safetyToday.first.joinToString("\n").takeLast(REASON_CHARS)
+        val logTail = tailFromLine(logToday.first.joinToString("\n"), REASON_CHARS)
+        val safetyTail = tailFromLine(safetyToday.first.joinToString("\n"), REASON_CHARS)
         tail.appendLine(
             "--- log (today, last " + logTail.length + " of " + logToday.first.joinToString("\n").length +
                 " · " + logToday.second.size + " earlier lines) ---"
@@ -958,6 +958,27 @@ object LedgerShare {
     // step= and frameAge= both read null on a line that plainly carries them. A wider key class can
     // only turn a non-match into a match, and a value with a space still reads whole.
     private val FIELD = Regex("([a-zA-Z]+)=([^=]*?)(?=\\s[a-zA-Z]+=|$)")
+
+    /**
+     * The last [cap] characters of [text], starting at a line boundary.
+     *
+     * The cap used to be applied with takeLast to a join of the day's lines, and a cut at a character cuts
+     * a line in half: on a day whose log passed the cap, the first thing printed under
+     * «--- log (today, last 40000 of N) ---» was the tail of a line whose stamp had gone - and a line
+     * without its stamp is a line with no date, which is the reading this whole section was rebuilt to
+     * give. A cut that lands inside a line now moves forward to the next one, so the section always opens
+     * on a whole line; the partial line it drops is the price, and it is cheaper than a section whose
+     * first line cannot be dated.
+     */
+    internal fun tailFromLine(text: String, cap: Int): String {
+        if (cap <= 0) return ""
+        if (text.length <= cap) return text
+        val start = text.length - cap
+        // The cut already falls on a line start: nothing to drop.
+        if (start > 0 && text[start - 1] == '\n') return text.substring(start)
+        val next = text.indexOf('\n', start)
+        return if (next < 0) "" else text.substring(next + 1)
+    }
 
     /** The two shapes the reason logs stamp a line with: log.txt is MM-dd, SafetyLog is yyyy-MM-dd. */
     private val STAMP = Regex("^(\\d{4}-\\d{2}-\\d{2}|\\d{2}-\\d{2})$")

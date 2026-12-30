@@ -172,6 +172,29 @@ class LedgerDayTest {
     }
 
     @Test
+    fun theTailOfADayStartsOnAWholeLine() {
+        // The cap is 40000 characters on a day whose log can be longer, and a cut at a character takes the
+        // stamp off the line it lands in: the first printed line of the section was the tail of a line, so
+        // the one thing the section promises - that what is below it is today's - could not be read at its
+        // top edge.
+        val lines = (1..600).map { "12-30 09:00:00 a log line number " + it }
+        val text = lines.joinToString("\n")
+        val tail = LedgerShare.tailFromLine(text, 4_000)
+        assertTrue("the tail is longer than the cap: " + tail.length, tail.length <= 4_000)
+        assertTrue("the tail is not the end of the text", text.endsWith(tail))
+        assertTrue(
+            "the first line printed has no stamp: [" + tail.lines().first() + "]",
+            Regex("^\\d{2}-\\d{2} ").containsMatchIn(tail.lines().first())
+        )
+        // A cut that already falls on a line start loses nothing.
+        val atLine = LedgerShare.tailFromLine("aaa\nbbb\nccc", 7)
+        assertEquals("bbb\nccc", atLine)
+        // Shorter than the cap is the whole text, and a cap of zero is nothing rather than everything.
+        assertEquals(text, LedgerShare.tailFromLine(text, text.length))
+        assertEquals("", LedgerShare.tailFromLine(text, 0))
+    }
+
+    @Test
     fun aLineWithNoStampBelongsToTheDayAboveIt() {
         // A stack trace has no date of its own, and cutting it into "earlier" would separate it from the
         // line that caused it.
