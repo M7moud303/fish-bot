@@ -2219,7 +2219,15 @@ class CaptureService : Service() {
             // process. A row pick wins when both are set: the row is what the button's line names.
             if (pickedNow.isBlank() && ModeRun.pending() == null && ModeRun.running == null) {
                 val pickedMode = runCatching { BotConfigLoader.takeRunMode(this) }.getOrDefault("")
-                if (pickedMode.isNotBlank()) ModeRun.request(pickedMode)
+                if (pickedMode.isNotBlank()) {
+                    ModeRun.request(pickedMode)
+                    // The mode owns this session. Carrying on built a flow runner as well, and nothing
+                    // cleared it when the mode ended: the first frame after endMode fed it, and the run he
+                    // asked to be one mode played the whole flow - every event - with nobody having asked.
+                    // flowTried is already true above, so a session with nothing left to play does nothing
+                    // instead of something he did not ask for.
+                    return
+                }
             }
             // Try to settle the account from the screen before anything else. Unsure means stop.
             // This asks whether the account has ever been identified on screen, not whether one
