@@ -42,7 +42,24 @@ class FlowState(
         Context.MODE_PRIVATE
     )
 
-    fun today(): String = TodaySource.dayKey(app)
+    /**
+     * The day this object reports, when the caller pinned one.
+     *
+     * A run reads and writes the day's marks for its whole life, and a run that crosses midnight used to
+     * move under itself: an event finished at 23:59 was marked done on the day it began, and a minute
+     * later that mark was a key of another day - so the same event read as pending and the next scan in
+     * the same run offered it again, an entry the game had already used, written as a failure on a good
+     * row. The runner pins the day it started on. Every other reader of this class - the pages, the
+     * report - leaves it unpinned and reads the clock, which is what they want.
+     */
+    private var pinnedDay: String? = null
+
+    /** The day this run is played on: the one it started on, not the one the clock says now. */
+    fun pinDay(day: String) {
+        if (day.isNotBlank()) pinnedDay = day
+    }
+
+    fun today(): String = pinnedDay ?: TodaySource.dayKey(app)
 
     /** pending, done or skipped for [eventId] today. */
     fun status(eventId: String): String = prefs.getString("${today()}/$eventId", PENDING) ?: PENDING

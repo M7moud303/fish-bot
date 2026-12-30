@@ -2955,6 +2955,12 @@ class FlowRunner(
     private var heldLook: TemplateMatcher.Screen? = null
 
     init {
+        // The day is the run's, not the clock's. The stage pointer is dayless, so it already survived
+        // midnight; the marks did not - an event finished at 23:59 was written on the day the run began,
+        // and one minute later that key belonged to another day, so the event was pending again and the
+        // next scan inside this same run offered it a second time. Replaying an entry the game has
+        // already used is a failure on a row that was fine.
+        state.pinDay(TodaySource.dayKey(context))
         // The dismissal budget is this run's, not the process's. PopupGate.dismissals is an object
         // field and nothing ever reset it, so after twenty dismissals in the life of the app every
         // later run met a popup it was no longer allowed to close, matched no step, timed out, and
