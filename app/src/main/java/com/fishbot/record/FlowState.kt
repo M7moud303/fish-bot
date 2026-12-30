@@ -116,10 +116,19 @@ class FlowState(context: Context) {
      * not about the event: the row's own record says how a run went, this says when the app last
      * walked into it, which is what a cooldown is for.
      */
-    fun playedAt(eventId: String): Long = prefs.getLong("${today()}/at/$eventId", 0L)
+    fun playedAt(eventId: String): Long = maxOf(
+        prefs.getLong("${today()}/at/$eventId", 0L),
+        // Dayless, like the finish it is compared against: the day key resets at local midnight, and
+        // the queue needs a stamp above zero to hold a member at all - so a run that crossed midnight
+        // read no stamp, skipped the hold, and played the event it had finished minutes before.
+        prefs.getLong("$PLAYED_PREFIX$eventId", 0L)
+    )
 
     fun notePlayed(eventId: String, at: Long) {
-        prefs.edit().putLong("${today()}/at/$eventId", at).apply()
+        prefs.edit()
+            .putLong("${today()}/at/$eventId", at)
+            .putLong("$PLAYED_PREFIX$eventId", at)
+            .apply()
         pruneOtherDays()
     }
 
@@ -136,7 +145,15 @@ class FlowState(context: Context) {
         // Today's keys, and the stage pointer, which belongs to the game and not to the day. Without the
         // second exemption this deleted the pointer in the same call that wrote it - markInProgress
         // writes it and then calls mark, which ends here - so the midnight fix was inert.
-        val stale = prefs.all.keys.filter { !it.startsWith(keep) && !it.startsWith(PROGRESS_PREFIX) }
+        // The two stamps the hold compares are exempt, for the reason they are dayless at all: the
+        // prune ran on every mark, and it deleted the finish stamp the mark beside it had just written.
+        // [HoldPolicy.holdFor] then read 0 and answered "no hold", so the half hour that keeps a run
+        // from walking back into the event it just finished applied to the last event finished and to
+        // nothing else - and not at all across midnight, which is when he plays.
+        val stale = prefs.all.keys.filter {
+            !it.startsWith(keep) && !it.startsWith(PROGRESS_PREFIX) &&
+                !it.startsWith(FINISHED_PREFIX) && !it.startsWith(PLAYED_PREFIX)
+        }
         if (stale.isEmpty()) return
         val edit = prefs.edit()
         for (key in stale) edit.remove(key)
@@ -153,6 +170,8 @@ class FlowState(context: Context) {
     companion object {
         /** Dayless on purpose: see [finishedAt]. */
         private const val FINISHED_PREFIX = "finished/"
+        /** Dayless on purpose, for the reason the finish stamp is: one per event, never pruned. */
+        private const val PLAYED_PREFIX = "played/"
         /** The prefix the stage pointer lives under, beside the day rather than inside it. */
         private const val PROGRESS_PREFIX = "progress."
 
