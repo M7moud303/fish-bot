@@ -3339,7 +3339,12 @@ class CaptureService : Service() {
             // Every refusal is a near-miss on a ticket, and until this line he could see the last one but
             // not whether it happened once tonight or fifty times - the same question presses answers,
             // answered in the same place.
-            refusals = TapGate.ticketRefusals
+            refusals = TapGate.ticketRefusals,
+            // The runner's own three numbers, on the line that outlives it: without these the report could
+            // say how many gestures left and not whether the bot asked for them, which is the question he
+            // opens it to answer. Null when there is no runner in hand - a seam that has no count.
+            asked = runner?.askedSoFar(),
+            cancelled = runner?.cancelledSoFar()
         )
         LiveStatus.onLastRun(LastRun.line(closed))
         return true

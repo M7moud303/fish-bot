@@ -445,13 +445,25 @@ object RunLedger {
          * once tonight or fifty times, which is the same question presses answers. Null is "this door has
          * no count"; written only when the caller has it, so a line keeps its shape otherwise.
          */
-        refusals: Int? = null
+        refusals: Int? = null,
+        /**
+         * What the run asked for, and how many of those presses the phone abandoned.
+         *
+         * The three numbers on the runner's own press line, on the line that outlives the run: the report
+         * could only say how many gestures left, and the question he opens it to answer - did the bot press
+         * or stand still - needs all three. A seam from an older build has none, and null says that rather
+         * than a zero it never measured.
+         */
+        asked: Int? = null,
+        cancelled: Int? = null
     ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
         (if (build.isBlank()) "" else " build=${clean(build)}") +
         (if (began <= 0L) "" else " began=$began") +
         (if (last <= 0L) "" else " last=$last") +
         (if (presses == null) "" else " presses=$presses") +
         (if (refusals == null) "" else " refusals=$refusals") +
+        (if (asked == null) "" else " asked=$asked") +
+        (if (cancelled == null) "" else " cancelled=$cancelled") +
         (if (pass.isBlank()) "" else " pass=" + clean(pass)) +
         " event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
@@ -495,13 +507,15 @@ object RunLedger {
          * once tonight or fifty times, which is the same question presses answers. Null is "this door has
          * no count"; written only when the caller has it, so a line keeps its shape otherwise.
          */
-        refusals: Int? = null
+        refusals: Int? = null,
+        asked: Int? = null,
+        cancelled: Int? = null
     ): Boolean = append(
         context,
         boundaryLine(
             at, runId, kind, event, step, note, acct,
             build ?: buildTag(context),
-            began, last, presses, pass, refusals
+            began, last, presses, pass, refusals, asked, cancelled
         )
     )
 

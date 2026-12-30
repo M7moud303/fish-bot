@@ -1259,6 +1259,10 @@ class FlowRunner(
      * is the runner's own door and a stop does not take it away. So the answer is given once and then
      * empty, and neither door has to know which of them came first.
      */
+    /** What this run asked for, and how many of those the phone abandoned, for the seam that closes it. */
+    fun askedSoFar(): Int = askedPresses
+    fun cancelledSoFar(): Int = cancelledOf(askedPresses, pressesTotal)
+
     fun pressLine(): String {
         if (pressLineSaid) return ""
         // Asked, taken, and the difference between the count that can fall and the one that cannot:

@@ -250,4 +250,27 @@ class LedgerDayTest {
             LedgerShare.runMarks(done = 3, of = 7, skipped = 0, tries = 4, unconfirmed = false, statusUnconfirmed = false)
         )
     }
+
+    @Test
+    fun theSeamCarriesWhatTheRunAskedForAndWhatWasCancelled() {
+        val seam = RunLedger.boundaryLine(
+            1L, "run-1", RunLedger.BOUNDARY_END, "row-1", "path-1", "done",
+            presses = 12, asked = 14, cancelled = 2
+        )
+        assertTrue(seam, seam.contains(" presses=12 "))
+        assertTrue(seam, seam.contains(" asked=14 "))
+        assertTrue(seam, seam.contains(" cancelled=2 "))
+        assertEquals(
+            "run presses 12 · runs counted 1 · asked 14 · cancelled 2",
+            LedgerShare.runPresses(listOf(seam))
+        )
+    }
+
+    @Test
+    fun aSeamFromAnOlderBuildSaysNoAskedRatherThanZero() {
+        val old = RunLedger.boundaryLine(1L, "run-1", RunLedger.BOUNDARY_END, "row-1", "path-1", "done", presses = 12)
+        val line = LedgerShare.runPresses(listOf(old))
+        assertEquals("run presses 12 · runs counted 1", line)
+        assertTrue("a zero here would be a number it never measured", !line.contains("asked"))
+    }
 }

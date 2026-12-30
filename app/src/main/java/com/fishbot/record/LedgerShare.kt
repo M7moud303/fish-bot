@@ -808,8 +808,19 @@ object LedgerShare {
         val counted = seams.mapNotNull { field(it, "presses=")?.toIntOrNull() }
         if (counted.isEmpty()) return "run presses —"
         val silent = seams.size - counted.size + killed
+        // The three numbers the press line carries, on the seams that carry them. A seam from an older
+        // build has no asked= or cancelled=, and that is said rather than counted as a zero: the whole
+        // point of the third number is that "asked and nothing left", "asked and all left" and "cancelled"
+        // are three different answers, and a zero invented for an old line would erase the difference.
+        val asked = seams.mapNotNull { field(it, "asked=")?.toIntOrNull() }
+        val cancelled = seams.mapNotNull { field(it, "cancelled=")?.toIntOrNull() }
+        val askedPart = if (asked.isEmpty()) "" else " · asked " + asked.sum()
+        val cancelledPart = if (cancelled.isEmpty()) "" else " · cancelled " + cancelled.sum()
+        val missingAsked = if (asked.isEmpty() || asked.size == counted.size) "" else
+            " · " + (counted.size - asked.size) + " with no asked"
         return "run presses " + counted.sum() + " · runs counted " + counted.size +
-            (if (silent > 0) " · " + silent + " with no count" else "")
+            askedPart + cancelledPart +
+            (if (silent > 0) " · " + silent + " with no count" else "") + missingAsked
     }
 
     /**
