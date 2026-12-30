@@ -448,13 +448,26 @@ class HomeActivity : Activity(), PageHost {
             // A teach that belongs to the page being closed stops with it - and only then. This used
             // to run before the search, so any back press closed and saved a recording even with no
             // page open, and the session he needs while he is out in the game died with it.
-            if (com.fishbot.record.EventRecorder.active && com.fishbot.record.AutoRecord.hasTarget()) {
-                com.fishbot.record.AutoRecord.stopAndSave(this)
-            }
+            stopTeachOfPage()
             closeOverHome(tag)
             return true
         }
         return false
+    }
+
+    /**
+     * Stops the teach that belongs to a page which is going away.
+     *
+     * One rule for every way out of a page, and it lives here because there are three doors now: the
+     * system back and the swipe reach it through [closeTopOverHome], and the chevron used to close its
+     * page and leave a live teach running - the same exit, two states. The plain [closeOverHome] stays
+     * for the code that closes a page on purpose while a teach runs: the teach's own STARTED branch
+     * sends him into the game and closes the page behind him.
+     */
+    private fun stopTeachOfPage() {
+        if (com.fishbot.record.EventRecorder.active && com.fishbot.record.AutoRecord.hasTarget()) {
+            com.fishbot.record.AutoRecord.stopAndSave(this)
+        }
     }
 
     /** The page standing over home, if there is one, for a test that needs to see it go. */
@@ -2048,7 +2061,11 @@ class HomeActivity : Activity(), PageHost {
             // It starts low in the band and climbs onto the bar as the list moves, where it stays.
             com.fishbot.ui.PageBands.pinTitle(bandTitle, scrollUnder, topBand, footBand)
         }
-        val back = com.fishbot.ui.FloatingBack.button(this) { closeOverHome(tag) }
+        // The arrow is the same exit as the back gesture, so it answers the same way: a live teach that
+        // belongs to this page is stopped and saved before the page goes, which the system back and the
+        // swipe already do (closeTopOverHome) and this door did not - so the same exit left two states,
+        // and this one kept recording after the page that started it was gone.
+        val back = com.fishbot.ui.FloatingBack.button(this) { stopTeachOfPage(); closeOverHome(tag) }
         if (band) (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             // A 48dp bar holds a 44dp circle with 2dp at each end, and that centring is deliberate:
             // the name ends on this line too, so the two share it.
