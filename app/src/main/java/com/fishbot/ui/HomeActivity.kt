@@ -5225,6 +5225,11 @@ class HomeActivity : Activity(), PageHost {
         // One selection at a time: the ticks are ignored while a row is picked (pickFor's singleRow), and
         // a gold tick the run does not read is the app drawing a choice it has already dropped.
         com.fishbot.store.RunPick.clear(this)
+        // And the mode he picked on the modes page, which is the same choice in its other shape. It was
+        // cleared when a mode was picked and not when a row was, so a mode armed before this press stayed
+        // armed behind the row: the row wins the session it was picked for, and the start after it played
+        // the mode nobody asked for then - two stored choices where one silently wins.
+        com.fishbot.store.BotConfigLoader.setRunMode(this, "")
         build()
         if (CaptureService.running) {
             // A session that is already running is redirected, not restarted: that is a control of the
