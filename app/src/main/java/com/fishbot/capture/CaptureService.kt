@@ -2104,6 +2104,12 @@ class CaptureService : Service() {
             // A picked row is one run however that run ends, and a pick that cannot outlive the session
             // that read it cannot be played by the next one.
             val pickedNow = runCatching { BotConfigLoader.takeRunEvent(this) }.getOrDefault("")
+            // A row wins over a stored mode, so the mode it wins over is not left standing: nothing else
+            // clears it, and the next session would find it and play a mode he picked before the row -
+            // the same double-play aa80f192 removed from the running-session branch, one session later.
+            if (pickedNow.isNotBlank()) {
+                runCatching { BotConfigLoader.setRunMode(this, "") }
+            }
             // The mode he picked on the modes page, taken at the same point and cleared the same way. It
             // used to be armed in memory alone, so a pick he never started stayed armed and the next
             // session played it instead of what he asked for - and a pick he did start was lost with the
