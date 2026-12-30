@@ -1900,7 +1900,11 @@ class HomeActivity : Activity(), PageHost {
         // back buttons, and closing removed only the top one.
         val windowNow = window.decorView as? android.view.ViewGroup
         if (windowNow?.findViewWithTag<android.view.View>(tag) != null) return
-        val door = com.fishbot.ui.DoorFrame(this) { closeOverHome(tag) }
+        // The swipe is a way out he uses with one thumb, not a page closing itself, so it answers
+        // like the back gesture and the chevron: a teach that belongs to this page is stopped and
+        // saved before the page goes. It used to be the one exit that left the recording running with
+        // the page that started it gone.
+        val door = com.fishbot.ui.DoorFrame(this) { stopTeachOfPage(); closeOverHome(tag) }
         door.tag = tag
         // The shared shell: every page over home is built here, so every page gets the same glass
         // standing on home, the same floating back button in the same place, and the same swipe
