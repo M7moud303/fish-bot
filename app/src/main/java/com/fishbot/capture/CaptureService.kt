@@ -2539,6 +2539,19 @@ class CaptureService : Service() {
         TapGate.monitorOnly =
             if (monitorNow != monitorPrefAtPathStart) monitorNow
             else (!handStartAtPath && monitorNow)
+        // A pick made while a mode or a farm is running is the same rule as the rest of the app: the
+        // last pick wins, at pick time. Without this the request sat in memory, the running mode ended
+        // by itself, ModeRun.finish cleared the request with it - and what he saw was «رايح <الوضع
+        // التاني>» over a mode that ran to its end and then everything stopped. The guard on the two
+        // runners is load-bearing: without it the first frame of a brand-new mode would close itself,
+        // because pending is set then and the runner is still null.
+        val next = ModeRun.pending()
+        if (next != null && (modeRunner != null || farm != null)) {
+            val nextIsRow = ModeRun.isRow()
+            endMode("وقفت — اخترت حاجة تانية")
+            if (nextIsRow) ModeRun.requestRow(next) else ModeRun.request(next)
+            return
+        }
         // A farm owns the loop from its first run to its stop: the mode's path is walked once, and
         // every round after that is the taught play sequence again, not a second trip through the
         // path. Handing the frame over here is what keeps runMode's single-pass body untouched.
