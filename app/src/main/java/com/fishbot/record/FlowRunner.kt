@@ -4214,7 +4214,10 @@ class FlowRunner(
                             // wait for something that never happens.
                             abort(StopWhy.PURCHASE)
                         } else if (refusedFor == TapGate.TICKET) {
-                            abort(StopWhy.TICKETS)
+                            // The count beside the sentence: the guard's own count is on the run's end
+                            // line, and this is the place he reads what it last said. One refusal keeps
+                            // the sentence it always had.
+                            abort(TapGate.refusalLine(StopWhy.TICKETS.line(), TapGate.ticketRefusals))
                         } else if (refusedFor == TapGate.AUTOPILOT) {
                             // The switch is off, not the button. This used to fall into the ticket
                             // sentence: the run ended saying «زرار ممنوع» while the log beside it said

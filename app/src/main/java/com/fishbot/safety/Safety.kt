@@ -216,6 +216,17 @@ object TapGate {
     fun refusedFor(): String = if (lastTapRefusal == FOREGROUND) "" else lastTapRefusal
 
     /**
+     * The guard's stop sentence, with how many times it stood in the way during this run.
+     *
+     * He could see the last refusal and not whether it happened once tonight or fifty times - the same
+     * question the press count answers, and the count now travels on the run's end line. One refusal reads
+     * exactly as it always did: a number that only ever appears beside «مرة» would turn a single refusal
+     * into a statistic. Pure, so the sentence is checked without a phone.
+     */
+    fun refusalLine(sentence: String, refusals: Int): String =
+        if (refusals > 1) sentence + " — امتنع " + refusals + " مرة" else sentence
+
+    /**
      * The press the guard cleared is not the press that will happen.
      *
      * The guard decides from the screen it read, and the bubble moves out of the press before the touch
