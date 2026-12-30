@@ -39,14 +39,34 @@ class AccessReadsTest {
         // active" refused the walk exactly when he needed the event names - and a name typed by hand
         // is a row that never matches. The page is the question now, and the cadence is what keeps an
         // idle phone cheap.
-        assertTrue(AccessReads.mayWalkTree(Page.GAME))
+        assertTrue(AccessReads.mayWalkTree(Page.GAME, gameKnown = true, aimed = false, phoneSaysGame = false))
     }
 
     @Test
     fun aTreeIsNotWalkedOnAnyOtherPage() {
         // Another app's screen is not the game's, and neither is our own list.
-        assertFalse(AccessReads.mayWalkTree(Page.OURS_OTHER))
-        assertFalse(AccessReads.mayWalkTree(Page.OTHER_APP))
+        assertFalse(AccessReads.mayWalkTree(Page.OURS_OTHER, gameKnown = true, aimed = true, phoneSaysGame = true))
+        assertFalse(AccessReads.mayWalkTree(Page.OTHER_APP, gameKnown = true, aimed = true, phoneSaysGame = true))
+    }
+
+    @Test
+    fun anUnknownGamesPageIsNotEveryAppsPage() {
+        // With no game package known, pageOf answers GAME for every package that is not ours - the guess
+        // that lets the first account be taught - and the walk then read whatever app he opened: his
+        // messages, his browser, four hundred nodes every second and a half after a window change. The
+        // guess counts only for a session, a known game, or an app the phone itself calls a game.
+        assertFalse(
+            AccessReads.mayWalkTree(Page.GAME, gameKnown = false, aimed = false, phoneSaysGame = false)
+        )
+        assertTrue(
+            AccessReads.mayWalkTree(Page.GAME, gameKnown = false, aimed = true, phoneSaysGame = false)
+        )
+        assertTrue(
+            AccessReads.mayWalkTree(Page.GAME, gameKnown = false, aimed = false, phoneSaysGame = true)
+        )
+        assertTrue(
+            AccessReads.mayWalkTree(Page.GAME, gameKnown = true, aimed = false, phoneSaysGame = false)
+        )
     }
 
     @Test
@@ -111,7 +131,7 @@ class AccessReadsTest {
         // read: the walk is for the names he is about to be offered, the account is only read to file
         // a teach in the right folder. If these ever become one function, this is the case that
         // catches it.
-        assertTrue(AccessReads.mayWalkTree(Page.GAME))
+        assertTrue(AccessReads.mayWalkTree(Page.GAME, gameKnown = true, aimed = false, phoneSaysGame = false))
         assertFalse(AccessReads.mayReadAccount(runActive = false, teachActive = false, Page.GAME))
     }
 }

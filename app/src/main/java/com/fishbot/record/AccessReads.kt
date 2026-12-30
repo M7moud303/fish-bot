@@ -83,8 +83,27 @@ object AccessReads {
      * teaching, and the popup gate's per-press read - is all about the game's own screen, so the page
      * is the whole question. The cadence below it is unchanged: the fast one during a run or a teach,
      * the slow one otherwise.
+     *
+     * The page alone was not the whole question while the game was still unknown. [pageOf] answers GAME
+     * for every package that is not ours when no game package is known - that guess is what lets the
+     * first account be taught - so on a phone that has not learned its game yet this rule walked the
+     * tree of whatever app he opened: his messages, his browser, the phone's own screens, four hundred
+     * nodes every second and a half after a window change and every twenty seconds while nothing
+     * happened. The walk is the game's screen and nothing else, and that text is what the names offered
+     * while teaching and the label at a press read, so another app's words arrived as the game's.
+     *
+     * [gameKnown], [aimed] and [phoneSaysGame] are the three facts that make the guess honest, and the
+     * guess counts only while one of them holds: the game is known (so [pageOf] compared and did not
+     * guess), a run or a teach is aimed (the session the guess was written for), or the phone itself
+     * lists the app as a game. The last one is what keeps the names on a fresh install, where the walk
+     * before the teach is the only thing that ever offers them.
      */
-    fun mayWalkTree(page: Page): Boolean = page == Page.GAME
+    fun mayWalkTree(
+        page: Page,
+        gameKnown: Boolean,
+        aimed: Boolean,
+        phoneSaysGame: Boolean
+    ): Boolean = page == Page.GAME && (gameKnown || aimed || phoneSaysGame)
 
     /**
      * Whether the account may be read from the screen.

@@ -173,18 +173,28 @@ class FishAccessibilityService : AccessibilityService() {
         // of those a second on the thread that dispatches presses, to answer a question the throttle
         // already answers sixty times less often. Nothing is stamped by returning here, so a refused
         // walk still leaves the next content change to walk at its own cadence.
+        val needed = someoneNeedsTheTree()
         val gap = treeGapMs(
             stateChanged = stateChanged,
             offersNothing = TreeSnapshot.offersNothing(pkg, now),
-            needed = someoneNeedsTheTree()
+            needed = needed
         )
         if (now - lastTreeAt < gap) return
         // Only the game's own page is read. The walk feeds the names offered while teaching and the
         // popup gate's per-press read, and both are about that screen - and the teaching page opens
         // before the teach starts, so gating on "a run or a teach is active" left the names empty
         // exactly when he needed them. The cadence above is what keeps an idle phone cheap.
-        val page = AccessReads.pageOf(pkg, packageName, AutoRecord.gamePackage(this)) { AutoRecord.isTheGamePackage(this, it) }
-        if (!AccessReads.mayWalkTree(page)) return
+        val gamePackage = AutoRecord.gamePackage(this)
+        val page = AccessReads.pageOf(pkg, packageName, gamePackage) { AutoRecord.isTheGamePackage(this, it) }
+        // The guess is not the page: see AccessReads.mayWalkTree. With no game package known, every app
+        // that is not ours is the game's page, so this walk read his messages and his browser too.
+        if (!AccessReads.mayWalkTree(
+                page,
+                gameKnown = gamePackage.isNotBlank(),
+                aimed = needed,
+                phoneSaysGame = phoneCallsItAGame(pkg)
+            )
+        ) return
         lastTreeAt = now
         walkTree(pkg)
     }
@@ -211,7 +221,15 @@ class FishAccessibilityService : AccessibilityService() {
         // The page rule, inside the walk itself and not only at the door that asks it: a walk is the
         // game's tree and nothing else, and this is the one line every caller passes. [AccessReads]
         // says it - "on the game's page, and nowhere else" - and one door below was opened without it.
-        if (!AccessReads.mayWalkTree(pageOf(pkg))) return
+        // The three facts that make an unknown game's page the game's own are asked here too, so a
+        // door added later cannot walk another app by skipping them: see AccessReads.mayWalkTree.
+        if (!AccessReads.mayWalkTree(
+                pageOf(pkg),
+                gameKnown = AutoRecord.gamePackage(this).isNotBlank(),
+                aimed = someoneNeedsTheTree(),
+                phoneSaysGame = phoneCallsItAGame(pkg)
+            )
+        ) return
         if (!treeWalk.compareAndSet(false, true)) return
         try {
             TreeSnapshot.capture(this, pkg)
@@ -246,9 +264,31 @@ class FishAccessibilityService : AccessibilityService() {
         // arrived as the game's screen. A refused walk does not stamp [lastTreeAt] either, so the next
         // content change still walks at its own cadence instead of waiting out a window this call spent
         // on nothing.
-        if (!AccessReads.mayWalkTree(pageOf(pkg))) return
+        if (!AccessReads.mayWalkTree(
+                pageOf(pkg),
+                gameKnown = AutoRecord.gamePackage(this).isNotBlank(),
+                aimed = someoneNeedsTheTree(),
+                phoneSaysGame = phoneCallsItAGame(pkg)
+            )
+        ) return
         lastTreeAt = android.os.SystemClock.elapsedRealtime()
         main.post { walkTree(pkg) }
+    }
+
+    /**
+     * Whether the phone itself lists this package as a game.
+     *
+     * The fact that keeps the names offered while teaching on a phone that has not learned its game yet.
+     * With no game package known, [AccessReads.pageOf] calls every app that is not ours the game's page -
+     * that guess is what lets the first account be taught - and this is an answer about the app rather
+     * than about the guess. Read from the package manager, and an app it will not describe is not called
+     * a game: a package that is gone or unreadable says nothing about being a game.
+     */
+    private fun phoneCallsItAGame(pkg: String?): Boolean = try {
+        pkg != null && packageManager.getApplicationInfo(pkg, 0).category ==
+            android.content.pm.ApplicationInfo.CATEGORY_GAME
+    } catch (t: Throwable) {
+        false
     }
 
     private fun handleEvent(event: AccessibilityEvent?) {
