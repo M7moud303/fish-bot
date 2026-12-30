@@ -435,6 +435,11 @@ object Backup {
         var staleBytes = 0L
         val input = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("مش قادر أفتح الملف")
+        // The accounts folder is in the backup, so the identity files under it are about to be replaced
+        // from the zip - not through AccountStore's own writes, which is where its cache is dropped. Read
+        // before the first entry lands and again after the last, so a restore that stops halfway leaves a
+        // cold cache rather than a mix of what it replaced and what it wrote.
+        AccountStore.forgetIdentities()
         input.buffered().use { raw ->
             ZipInputStream(raw).use { zip ->
                 var entry = zip.nextEntry
@@ -505,6 +510,8 @@ object Backup {
                 }
             }
         }
+        // Every entry is written, so the identities read from the zip are the ones on disk now.
+        AccountStore.forgetIdentities()
         if (files == 0) throw IllegalStateException("النسخة دي مفيهاش حاجة تترجع")
         // The manifest is the only record of how much the backup was meant to hold, and nothing compared
         // it with what came out. A copy cut short - the phone filling up while it was written, a file that

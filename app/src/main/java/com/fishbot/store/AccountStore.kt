@@ -450,8 +450,17 @@ object AccountStore {
 
     private val identities = java.util.concurrent.ConcurrentHashMap<String, Identity>()
 
-    /** Drops every cached identity file. Called wherever one is written, cleared or moved. */
-    private fun forgetIdentities() {
+    /**
+     * Drops every cached identity file.
+     *
+     * Called wherever one is written, cleared or moved - [saveIdentity], [saveIdentityAt],
+     * [clearIdentity], [finishPendingRemoval] - and by a backup restore, which writes the accounts
+     * folder back from a zip without going through any of them. Without that last one a restore brought
+     * a taught identity back to a running app whose cache already said there was none, and the account
+     * read is skipped entirely when no identity is taught: the run would stop with «الحساب مش معروف»
+     * over an identity that was sitting on disk, until he restarted the app.
+     */
+    internal fun forgetIdentities() {
         identities.clear()
     }
 
