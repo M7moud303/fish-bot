@@ -266,7 +266,12 @@ object LedgerShare {
         // And the gap stated rather than left to be noticed: a begin that is neither ended nor marked
         // is a run this file cannot account for, and a report that can say so cannot quietly certify a
         // clean day.
-        val unaccounted = began - ended - killed
+        // A run that is running right now has a begin and no end yet, and it is not a run the file
+        // cannot account for: the line said «unaccounted 1» on every report taken during a run, which
+        // is when he takes one - the same alarm on a clean day this block was rewritten to stop. Asked
+        // here rather than passed in, because every door that builds a report wants the same answer.
+        val liveRun = runCatching { com.fishbot.capture.CaptureService.running }.getOrDefault(false)
+        val unaccounted = began - ended - killed - (if (liveRun && began > 0) 1 else 0)
         head.appendLine(
             "runs begun " + began + " · ended " + ended + " · cut off " + killed +
                 (if (carriedIn > 0) " · " + carriedIn + " carried in from before today" else "") +
