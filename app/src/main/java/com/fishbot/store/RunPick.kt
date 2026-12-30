@@ -16,12 +16,31 @@ import android.content.Context
 object RunPick {
 
     private const val PREFS = "fishbot"
-    private const val KEY = "run_selection"
+
+    /**
+     * The key, per account.
+     *
+     * The rows are per account and this set was not, so a tick made in one account was invisible from
+     * the other: the run compared it against the active account's rows, found nothing, cleared the
+     * selection and said «اللي علّمت عليهم مش موجودين» about rows that existed a switch away. The set
+     * is kept where the rows are kept, and switching accounts keeps each one's ticks.
+     */
+    private fun key(context: Context): String = "run_selection_" + AccountStore.active(context)
+
+    /** The key before the set was per account, read once and moved to the account that had it. */
+    private const val LEGACY_KEY = "run_selection"
 
     /** Every id he has ticked, as stored. Ids of deleted rows are dropped on read. */
-    fun ids(context: Context): Set<String> =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getStringSet(KEY, emptySet())?.toSet() ?: emptySet()
+    fun ids(context: Context): Set<String> {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val own = prefs.getStringSet(key(context), null)
+        if (own != null) return own.toSet()
+        // The one-time move: an install that had ticks before this change keeps them on the account it
+        // was on, and the shared key goes so a second account cannot inherit them.
+        val legacy = prefs.getStringSet(LEGACY_KEY, null) ?: return emptySet()
+        prefs.edit().putStringSet(key(context), legacy.toSet()).remove(LEGACY_KEY).apply()
+        return legacy.toSet()
+    }
 
     fun isOn(context: Context, rowId: String): Boolean = rowId in ids(context)
 
@@ -63,6 +82,6 @@ object RunPick {
 
     private fun write(context: Context, ids: Set<String>) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putStringSet(KEY, ids).apply()
+            .putStringSet(key(context), ids).apply()
     }
 }
