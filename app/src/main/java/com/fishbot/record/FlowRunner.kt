@@ -1650,7 +1650,13 @@ class FlowRunner(
      * the touch landed on when there is one.
      */
     private fun effectPrints(screen: Bitmap): Pair<Long, Long> {
-        val fromPrint = runCatching { com.fishbot.capture.FramePrint.of(beforeTouch ?: screen) }.getOrDefault(0L)
+        // Zero when there is no touch frame, never the current screen standing in for one. beforeTouch is
+        // null on the first press of every event after the first (nextEvent clears it) and whenever its
+        // copy threw - and `beforeTouch ?: screen` made from= and to= the same bitmap, a Hamming distance
+        // of 0, which is the strongest possible claim that two frames were identical about a frame the app
+        // never kept. Those pairs are what calibrates the effect tolerance, and they biased it toward
+        // "identical" on exactly the presses where nothing was captured - the direction that loosens the line.
+        val fromPrint = beforeTouch?.let { runCatching { com.fishbot.capture.FramePrint.of(it) }.getOrDefault(0L) } ?: 0L
         val toPrint = runCatching { com.fishbot.capture.FramePrint.of(screen) }.getOrDefault(0L)
         return fromPrint to toPrint
     }
