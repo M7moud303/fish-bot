@@ -223,6 +223,15 @@ class CaptureService : Service() {
         internal const val FRAME_WRITE_LINE = "مش قادر أكتب الصور — بجرّب تاني"
 
         /**
+         * The line for a write that failed while a teach is recording.
+         *
+         * [FRAME_WRITE_LINE] is true for the run, because the latch reopens after thirty seconds - but the teach
+         * never reaches those thirty seconds: the failure cancels it a line later, so «بجرّب تاني» was a promise
+         * the teach could not keep, and five minutes of his work ended without him being told.
+         */
+        internal const val FRAME_TEACH_LINE = "التعليم وقف — مش قادر أكتب صوره"
+
+        /**
          * True when a live run has gone [DEAD_MAN_SILENCE_MS] without a frame.
          *
          * The decision on its own, so it can be tested without a service, a projection or a phone:
@@ -3411,7 +3420,13 @@ class CaptureService : Service() {
     private fun noteFrameWriteStopped(detail: String, space: Boolean = false) {
         log(detail)
         if (!frameWrites.noteFailure()) return
-        val line = if (space) FRAME_SPACE_LINE else FRAME_WRITE_LINE
+        val line = when {
+            space -> FRAME_SPACE_LINE
+            // Read before the cancel below, which is where the teach stops: the sentence has to name the thing
+            // that is about to happen, not the retry that only the run gets.
+            EventRecorder.active -> FRAME_TEACH_LINE
+            else -> FRAME_WRITE_LINE
+        }
         lastError = line
         log(line)
         LiveStatus.onRefusal(line)
