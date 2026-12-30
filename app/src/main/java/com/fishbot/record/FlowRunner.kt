@@ -2549,6 +2549,17 @@ class FlowRunner(
             // Reached, with its own word: it walked the event and pressed nothing, which is not the
             // same fact as never getting to it.
             noteEventPlayed("من غير دوسة")
+            // The row is written, and only the run. Without it this ending left no row-level trace at
+            // all: the card kept the previous run's date and result and the day's count said the row
+            // never ran, while the summary beside it had a word for exactly this. counts = false keeps
+            // the failure streak and the review state out of it - nothing was wrong with the row, the
+            // bot simply pressed nothing - and tries stays 0, which is what tells the ledger this run
+            // played nothing rather than calling it a clean finish.
+            EventStore.noteFailure(
+                context, event.id, "",
+                stepIndex, event.steps.size,
+                lastRun = lastRun(event, "", finished = true), counts = false
+            )
             log("خلص ${event.name} من غير أي دوسة — مش هتحسب نجاح")
             status = "خلص من غير أي دوسة"
         } else if (!credit) {

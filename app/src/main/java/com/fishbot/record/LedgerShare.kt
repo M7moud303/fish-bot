@@ -98,6 +98,11 @@ object LedgerShare {
         // counted as one or the other here: the header's own arithmetic said a day had finished every run
         // it ran.
         var unconfirmed = 0
+        // A run that walked the row from its first step to its last and pressed nothing: nothing
+        // stopped it and it played nothing, so it is neither finished nor stopped. It counted as
+        // finished while the run's own record was never written for it - and «rows stopped» is the
+        // number he reads as «the bot broke», which this ending is not.
+        var noPress = 0
         val state = FlowState(context)
         val events = StringBuilder()
         events.appendLine("rows for " + accountLabel)
@@ -136,7 +141,13 @@ object LedgerShare {
                     // not counted here: this file is the evidence he sends about what the bot did, and
                     // a generous reading of a run the app itself knows was not played in full is the
                     // one thing it must not contain.
-                    else if (of > 0 && row.lastRunDone >= of && row.lastRunSkipped == 0) finished++
+                    // A finished run is one that got through every step AND pressed: a walk with no
+                    // press reached the end without playing anything, and the card says so in its own
+                    // word rather than «تمام».
+                    else if (of > 0 && row.lastRunDone >= of && row.lastRunSkipped == 0 &&
+                        row.lastRunTries > 0
+                    ) finished++
+                    else if (of > 0 && row.lastRunDone >= of && row.lastRunSkipped == 0) noPress++
                     else if (of > 0 && row.lastRunDone >= of) skipped++
                 }
                 RunLine.of(
@@ -192,8 +203,8 @@ object LedgerShare {
         // them would be a run this file has no word for.
         head.appendLine(
             "rows run today " + runs + " · rows finished " + finished + " · rows stopped " +
-                (runs - finished - skipped - unconfirmed) + " · skipped " + skipped +
-                " · unconfirmed " + unconfirmed
+                (runs - finished - skipped - unconfirmed - noPress) + " · skipped " + skipped +
+                " · unconfirmed " + unconfirmed + " · no press " + noPress
         )
         // Which build the day's attempts ran on, and how many lines under each. A day with an install in
         // the middle of it used to read as one build - the header's own version, read when he taps share -
