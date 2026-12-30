@@ -20,6 +20,15 @@ package com.fishbot.record
  * could read "asked 9, left 10" on a run where one press was abandoned. Printed only when there is
  * one, so an ordinary run's line keeps its shape.
  */
+/**
+ * Presses the run asked for that the phone then cancelled.
+ *
+ * Both sides must be run-level: the asked count is never reset, and neither is [made] - the run's own
+ * count across every event, not the event's. The event's count is reset when an event ends, and subtracting
+ * that from a run-level asked printed the earlier events' presses as cancellations.
+ */
+internal fun cancelledOf(asked: Int, made: Int): Int = (asked - made).coerceAtLeast(0)
+
 internal fun pressAskedLine(asked: Int, left: Int, cancelled: Int = 0): String = when {
     asked <= 0 -> ""
     // The third number only when there is one: a run whose presses all landed reads exactly as it did

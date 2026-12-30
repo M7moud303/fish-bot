@@ -53,4 +53,14 @@ class PressAskedLineTest {
         assertTrue("never a negative count: $line", line.contains("0"))
         assertTrue("and never the minus sign: $line", !line.contains("-"))
     }
+
+    @Test
+    fun aRunOfTwoEventsWithNoCancellationSaysZero() {
+        // The defect this replaced: asked was run-level and the other side was the event's count, so a mode
+        // playing three events printed the two earlier events' presses as cancellations.
+        assertEquals(0, com.fishbot.record.cancelledOf(12, 12))
+        assertEquals("طلبت 12 دوسة · طلع منهم 12", com.fishbot.record.pressAskedLine(12, 12, 0))
+        // And one real cancellation still shows as one.
+        assertEquals(1, com.fishbot.record.cancelledOf(12, 11))
+    }
 }

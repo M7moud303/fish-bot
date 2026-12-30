@@ -1227,6 +1227,17 @@ class FlowRunner(
     private var askedPresses = 0
 
     /**
+     * How many presses the whole run made, across every event.
+     *
+     * [presses] is the event's own count - it is reset when an event ends, because it decides whether that
+     * event reads as played - so subtracting it from a run-level "asked" made the cancelled number the
+     * presses of the events before the last one: a mode playing three events printed «طلبت 12 · طلع منهم 12
+     * · اتلغت 8» on a run with no cancellation at all. The line is said once per run and both of its sides
+     * are run-level now; this one is never reset, for the same reason [askedPresses] is not.
+     */
+    private var pressesTotal = 0
+
+    /**
      * How many gestures had left the app when this run was built, so the run can say how many of its
      * own did.
      *
@@ -1253,7 +1264,7 @@ class FlowRunner(
         // Asked, taken, and the difference between the count that can fall and the one that cannot:
         // a cancelled press is one Android took and the phone then abandoned, so it shows up in both
         // totals and in neither of the two numbers that explain them.
-        val cancelled = (askedPresses - presses).coerceAtLeast(0)
+        val cancelled = cancelledOf(askedPresses, pressesTotal)
         val line = pressAskedLine(askedPresses, TapGate.dispatched - dispatchedAtStart, cancelled)
         if (line.isNotEmpty()) pressLineSaid = true
         return line
@@ -4202,6 +4213,7 @@ class FlowRunner(
                     }
                     if (tap(x, y)) {
                         presses++
+                        pressesTotal++
                         askedPresses++
                         lastTapAt = nowMs
                         deadGapLogged = -1
