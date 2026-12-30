@@ -1655,7 +1655,11 @@ class FlowRunner(
         val groups = linkedMapOf<String, MutableList<String>>()
         for ((id, word) in played) groups.getOrPut(word) { ArrayList() }.add(playedNames[id] ?: id)
         if (untouched.isNotEmpty()) groups.getOrPut("ملحقش") { ArrayList() }.addAll(untouched.values)
-        val order = listOf("تمام", "فشل", "وقف", "ملحقش")
+        // The endings that are neither a clean finish nor a failure, before the ones it never
+        // reached: a run that walked an event and pressed nothing, could not confirm the stage, or was
+        // a monitor pass got to it, and saying «ملحقش» about those was the summary contradicting the
+        // row's own card.
+        val order = listOf("تمام", "فشل", "وقف", "مش متأكد", "من غير دوسة", "مراقبة", "مراجعة", "ملحقش")
         val parts = order.mapNotNull { word ->
             groups[word]?.takeIf { it.isNotEmpty() }?.let { word + ": " + it.joinToString("، ") }
         } + groups.filterKeys { it !in order }.map { (word, names) -> word + ": " + names.joinToString("، ") }
@@ -2522,6 +2526,9 @@ class FlowRunner(
             // A monitor run touches nothing, so it records nothing: no done-today, no success and
             // no failure streak change. It used to do all three, so a dry run left the bot
             // believing the day was finished and every event healthy, having pressed nothing.
+            // Reached, though, and said so: the summary answers "what did this run get to", and an
+            // event it walked from its first step to its last is not one it never reached.
+            noteEventPlayed(if (rehearsal) "مراجعة" else "مراقبة")
             log(
                 if (rehearsal) "مراجعة: خلص ${event.name} — ولا حاجة اتسجلت"
                 else "مراقبة: خلص ${event.name} — ولا حاجة اتسجلت"
@@ -2530,6 +2537,9 @@ class FlowRunner(
             // A run that pressed nothing is not a success, whatever the reason. A recovered teach
             // whose steps have no pictures reaches here having tapped nothing, and calling that a
             // working event is the worst thing this log can say.
+            // Reached, with its own word: it walked the event and pressed nothing, which is not the
+            // same fact as never getting to it.
+            noteEventPlayed("من غير دوسة")
             log("خلص ${event.name} من غير أي دوسة — مش هتحسب نجاح")
             status = "خلص من غير أي دوسة"
         } else if (!credit) {
@@ -2541,6 +2551,9 @@ class FlowRunner(
             // empty, and this run has no stop to report - it reached the end. Without the record the
             // card printed the previous run's line and the day counted nothing at all. Nothing is
             // credited: no ok, no failed, no streak, and the row is not put under review.
+            // Reached, and its own word: nothing is credited, and the row's card says the ending is
+            // not confirmed - so a summary that listed it under «ملحقش» contradicted the card beside it.
+            noteEventPlayed("مش متأكد")
             EventStore.noteFailure(
                 context, event.id, "المرحلة مش متأكدة إنها قفلت",
                 stepIndex, event.steps.size,
