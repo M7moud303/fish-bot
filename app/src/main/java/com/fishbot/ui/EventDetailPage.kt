@@ -257,7 +257,7 @@ class EventDetailPage(
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = Surface.card(activity)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
@@ -407,7 +407,7 @@ class EventDetailPage(
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             background = Surface.card(activity)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
@@ -452,9 +452,9 @@ class EventDetailPage(
             // first and read as a light grey block on a dark page, which is not his card at all.
             background = Surface.card(activity)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(100)
-            ).apply { topMargin = dp(10) }
-            setPadding(dp(6), 0, dp(6), 0)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)
+            ).apply { topMargin = dp(Rows.GAP_DP) }
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         fun cell(number: String, label: String) {
             card.addView(LinearLayout(activity).apply {
@@ -497,7 +497,7 @@ class EventDetailPage(
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(12) }
-            setPadding(dp(18), dp(16), dp(18), dp(18))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         // «آخر تشغيل» is the run's own time, never the row's modified time. updatedAt moves when he
         // teaches or edits a row, so a row he fixed and never played read as a run at 01:20 with
@@ -666,8 +666,8 @@ class EventDetailPage(
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             gravity = Gravity.CENTER_VERTICAL
             background = Surface.row(activity)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            minimumHeight = dp(64)
+            setPadding(dp(16), dp(8), dp(16), dp(8))
+            minimumHeight = dp(Rows.HEIGHT_DP)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }

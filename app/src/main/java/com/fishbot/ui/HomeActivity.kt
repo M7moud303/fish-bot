@@ -970,7 +970,7 @@ class HomeActivity : Activity(), PageHost {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(66)
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(Rows.HEIGHT_DP)
                 )
             }
             specs.forEachIndexed { i, spec ->
@@ -1150,7 +1150,7 @@ class HomeActivity : Activity(), PageHost {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-                    setPadding(dp(16), dp(16), dp(16), dp(16))
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
                     isClickable = true
                     isFocusable = true
                     setOnClickListener {
@@ -1208,7 +1208,9 @@ class HomeActivity : Activity(), PageHost {
         }
         cell.addView(TextView(this).apply {
             text = label
-            textSize = 9f
+            // CAPTION, the app's own small size, not a 9sp written here: one type scale, and the
+            // cell is 56dp like every other card now.
+            com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
             gravity = android.view.Gravity.CENTER
             setTextColor(getColor(dev.glasskit.R.color.secondary))
         })
@@ -3126,13 +3128,13 @@ class HomeActivity : Activity(), PageHost {
                 background = surface()
                 isClickable = true
                 isFocusable = true
-                setPadding(dp(8), dp(12), dp(8), dp(12))
+                setPadding(dp(16), dp(8), dp(16), dp(8))
                 setOnClickListener { onTap() }
                 com.iosfeel.IosMotion.applyPressEffect(this)
             }
             t.addView(TextView(this).apply {
                 text = label
-                textSize = 12f
+                com.iosfeel.IosTypography.apply(this, com.iosfeel.IosTypography.Style.CAPTION)
                 gravity = android.view.Gravity.CENTER
                 setTextColor(getColor(dev.glasskit.R.color.secondary))
             })
@@ -3474,7 +3476,7 @@ class HomeActivity : Activity(), PageHost {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(Rows.GAP_DP) }
-            setPadding(dp(8), dp(2), dp(8), dp(8))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         // «متقدم» is not an expander any more: every row is on the page, always. He asked twice,
         // and a section that hides what it holds behind a tap is a section he has to remember.
