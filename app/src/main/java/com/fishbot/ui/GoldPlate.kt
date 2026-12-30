@@ -160,8 +160,18 @@ class GoldPlate(
     }
 
     private fun build() {
-        // Never trust a stale rect: if it is empty and the bounds are not, the bounds are the truth.
-        if (rect.isEmpty && !bounds.isEmpty) rect.set(bounds)
+        // The bounds are the truth at every call, not only when the rect is empty. rect is written by
+        // onBoundsChange, which fires on a change and never for a view laid out once at one size, and a
+        // size assigned without it left the shape at the old size - the plate drawn short, with the
+        // page's floor showing through where the card should be. Synced here, at the one moment the
+        // shape is built, so no caller has to remember to call refresh().
+        if (rect.left != bounds.left.toFloat() || rect.top != bounds.top.toFloat() ||
+            rect.right != bounds.right.toFloat() || rect.bottom != bounds.bottom.toFloat()
+        ) {
+            rect.set(bounds)
+            builtW = -1f
+            builtH = -1f
+        }
         val w = rect.width()
         val h = rect.height()
         if (w <= 0f || h <= 0f) return
