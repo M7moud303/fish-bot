@@ -629,7 +629,7 @@ object RunLedger {
      * a step that missed while frames were being skipped for want of memory is not a step that broke, and
      * the row must not be read as one.
      */
-    fun memoryLine(at: Long, why: String): String = "run=memory at=$at why=${clean(why)}"
+    fun memoryLine(at: Long, why: String): String = "t=$at run=memory at=$at why=${clean(why)}"
 
     /** Queues that line. Same queue and same file as every other. */
     fun memoryShort(context: Context, at: Long, why: String): Boolean =

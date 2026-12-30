@@ -989,7 +989,11 @@ class CaptureService : Service() {
             return true
         }
         releaseCaches("الذاكرة ضاقت — سبت الفريم وسيبت الكاشات")
-        RunLedger.memoryShort(this, now, "frame")
+        // The line is stamped with the wall clock, not with `now`: `now` is the monotonic reading the
+        // bookkeeping above needs, and written as the line's time it read as a moment in 1970 - the one
+        // line that explains a run that lost frames landed in the report's "before today" block and
+        // dragged that block's whole date range back with it.
+        RunLedger.memoryShort(this, System.currentTimeMillis(), "frame")
         return false
     }
 

@@ -386,11 +386,19 @@ object LedgerShare {
      * that says whether a stage closed or the app decided it had. The writer is fixed too; this is for
      * the lines already on his phone, written by the older build.
      */
+    /**
+     * Nothing before this can be a clock this app wrote: 2020-01-01, and a monotonic reading is not a date.
+     */
+    private const val EARLIEST_SANE_MS = 1_577_836_800_000L
+
     private fun lineTime(line: String): Long? {
         val first = line.substringBefore(' ')
         if (first.startsWith("t=")) return first.removePrefix("t=").toLongOrNull()
         val at = line.split(' ').firstOrNull { it.startsWith("at=") } ?: return null
-        return at.removePrefix("at=").toLongOrNull()
+        // A value no wall clock could be is not a date: the memory line was stamped with the monotonic
+        // clock, and read back as one it put the line in 1970 and moved the whole older block's range
+        // there. Undated is the honest reading of a number like that.
+        return at.removePrefix("at=").toLongOrNull()?.takeIf { it >= EARLIEST_SANE_MS }
     }
 
     /** Local midnight of today, the same clock the file's own day label is written in. */
@@ -405,11 +413,13 @@ object LedgerShare {
     private fun earlierSummary(earlier: List<String>): String {
         if (earlier.isEmpty()) return "none before today"
         val times = earlier.mapNotNull { lineTime(it) }
-        val oldest = times.minOrNull() ?: return earlier.size.toString() + " lines before today"
+        val undated = earlier.size - times.size
+        val said = if (undated > 0) " · " + undated + " with no date" else ""
+        val oldest = times.minOrNull() ?: return earlier.size.toString() + " lines before today" + said
         val newest = times.maxOrNull() ?: oldest
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
         return earlier.size.toString() + " lines before today, oldest " +
-            fmt.format(java.util.Date(oldest)) + ", newest " + fmt.format(java.util.Date(newest))
+            fmt.format(java.util.Date(oldest)) + ", newest " + fmt.format(java.util.Date(newest)) + said
     }
 
     /**
