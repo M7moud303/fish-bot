@@ -555,10 +555,32 @@ object TicketGuard {
                 SafetyLog.write(context, "ticket guard seed failed for $name: ${e.message}")
             }
         }
-        if (stored.isNotEmpty()) write(context, stored, "seed")
+        if (stored.isNotEmpty()) {
+            write(context, stored, "seed")
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_SEED_EMPTY, false).apply()
+        } else {
+            // A seed that stored nothing leaves no file behind, so read() answered NEVER_SEEDED on every
+            // press for the life of the install - and NEVER_SEEDED is the one state the rule allows a
+            // press on, so the guard was open every time with nothing on the screen saying so. Remembered
+            // once: an install that really is new still gets its one allowed press, and a guard that
+            // failed to feed itself refuses the way a guard whose pictures are gone does.
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_SEED_EMPTY, true).apply()
+            SafetyLog.write(
+                context,
+                "ticket guard seed stored no picture — the guard has nothing to judge by"
+            )
+        }
         cache.remove(key(context))
         bitmapsCache.remove(key(context))
     }
+
+    /** Where the seed's own outcome is remembered, beside nothing else the guard keeps. */
+    private const val PREFS = "fishbot"
+
+    /** True once a seed ran and stored no picture: the difference between a new install and a dead guard. */
+    private const val KEY_SEED_EMPTY = "ticket_seed_empty"
 
     /** What the guard's file says, and the pictures it names that are really on disk. */
     private data class Read(
@@ -577,7 +599,16 @@ object TicketGuard {
      */
     private fun read(context: Context): Read {
         val f = file(context)
-        if (!f.isFile) return Read(TicketRule.Store.NEVER_SEEDED, emptyList())
+        if (!f.isFile) {
+            // A seed that ran and stored nothing is not a first run: the pictures are not coming by
+            // waiting, so the guard refuses instead of opening every press for the life of the install.
+            val seedEmpty = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_SEED_EMPTY, false)
+            return Read(
+                if (seedEmpty) TicketRule.Store.GONE else TicketRule.Store.NEVER_SEEDED,
+                emptyList()
+            )
+        }
         // Parsed once, and both halves come out of that one parse. The file used to be read and parsed
         // twice - once for the pictures and once for the kinds - and this runs on every press: twice from
         // check and twice from look. The two reads are also two versions of the file if he marks a
