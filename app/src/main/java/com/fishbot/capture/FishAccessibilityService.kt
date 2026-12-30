@@ -908,7 +908,9 @@ class FishAccessibilityService : AccessibilityService() {
         // front all refuse here, and which of them refused is a name now, so a test can ask and the
         // log says why. A swipe has no ticket clearance to show, so it does not ask for one: null is
         // "nothing asked", not "asked and refused".
-        val press = TapRule.Press(
+        // The state a gesture is judged on, read fresh. Read twice: once now, and once when a press that
+        // had to wait for the bubble has its turn - see the queued dispatch below.
+        fun pressNow() = TapRule.Press(
             x1, y1,
             monitorOnly = TapGate.monitorOnly,
             runActive = TapGate.runActive,
@@ -920,6 +922,7 @@ class FishAccessibilityService : AccessibilityService() {
             foreground = ForegroundApp.current,
             theGame = inTheGame()
         )
+        val press = pressNow()
         val verdict = TapRule.judge(press)
         if (!verdict.allowed) return refuse(verdict, press)
         val duration = durationMs ?: BotConfigLoader.load(this).swipeDurationMs
@@ -988,7 +991,16 @@ class FishAccessibilityService : AccessibilityService() {
         // The bubble had to move, and the move lands on the next window traversal. The press waits for
         // that traversal rather than being dispatched at a bubble that is still where it was. The
         // return is true because the press is queued, not because a finger has already moved.
-        main.postDelayed({ dispatch() }, moveSettleMs)
+        main.postDelayed({
+            // Judged again, on the state the phone is in when the finger would actually move. The wait is
+            // short, but the bubble that just moved off the press is also his stop button, so those
+            // milliseconds are exactly when he may press it - and a gesture that leaves after the bot was
+            // stopped is the one thing every gate on this path exists to prevent. The first judgement
+            // cannot answer for the second: it was taken before the wait.
+            val again = pressNow()
+            val verdictNow = TapRule.judge(again)
+            if (verdictNow.allowed) dispatch() else refuse(verdictNow, again)
+        }, moveSettleMs)
         return true
     }
 
