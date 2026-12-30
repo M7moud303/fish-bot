@@ -73,7 +73,15 @@ data class LibraryStep(
      * countdown and pressed immediately are two different rhythms, and a shared entry that dropped
      * it would give every row that borrows the step the wrong one. Zero means nobody taught a wait.
      */
-    val waitedMs: Int = 0
+    val waitedMs: Int = 0,
+    /**
+     * How old the frame was that this picture was cut from, in milliseconds, as the step was taught.
+     *
+     * Zero on every step taught before this was written, and on a step whose frame was fresh. Read by the
+     * step's page, which says it when it is worth saying: a picture cut from an old frame is the cause
+     * behind a step that never matches, and nothing else on that page can name it.
+     */
+    val cropAgeMs: Int = 0
 ) {
     fun toFlowStep(): FlowStep = FlowStep(
         id = id,
@@ -256,7 +264,8 @@ object StepLibrary {
                     uses = o.optInt("uses", 0),
                     rev = o.optInt("rev", 0),
                     prevImage = o.optString("prevImage", ""),
-                    waitedMs = o.optInt("waitedMs", 0)
+                    waitedMs = o.optInt("waitedMs", 0),
+                    cropAgeMs = o.optInt("cropAgeMs", 0)
                 )
             )
         }
@@ -359,6 +368,7 @@ object StepLibrary {
                     .put("rev", step.rev)
                     .put("prevImage", step.prevImage)
                     .put("waitedMs", step.waitedMs)
+                    .put("cropAgeMs", step.cropAgeMs)
             )
         }
         file(context).writeJsonAtomic(JSONObject().put("version", VERSION).put("steps", array).toString(2))

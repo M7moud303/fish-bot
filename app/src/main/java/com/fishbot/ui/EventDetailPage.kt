@@ -35,6 +35,9 @@ import java.util.Locale
  * how many steps worked on the first try. Where the row has nothing, the page says so in one line
  * instead of drawing an empty card.
  */
+/** One processed frame gap during a run: above this, a crop's frame is older than the screen he pressed. */
+private const val CROP_AGE_SAID_MS = 200
+
 class EventDetailPage(
     private val activity: com.fishbot.ui.HomeActivity,
     private val row: EventRow,
@@ -677,6 +680,20 @@ class EventDetailPage(
                 text = pause
                 IosTypography.apply(this, IosTypography.Style.CAPTION)
                 setTextColor(0xFF9AA0A6.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
+        // A picture cut from a frame that was already old. Below one processed gap the crop is the screen
+        // he pressed on; above it the screen may have moved between the frame and the press, and that is
+        // the cause behind a step that never matches at run time - nothing else on this page can name it.
+        // Display only: the crop is kept, because a teach he cannot complete is worse than a picture he
+        // can re-take, and the gate waits for the distribution real teaches produce.
+        if (step.cropAgeMs > CROP_AGE_SAID_MS) {
+            body.addView(TextView(activity).apply {
+                text = "الصورة دي اتقطعت من فريم قديم بـ " + step.cropAgeMs +
+                    " ms — علّمها تاني وإنت واقف على الشاشة"
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFFD9A441.toInt())
                 setPadding(0, dp(2), 0, 0)
             })
         }

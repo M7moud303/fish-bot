@@ -357,7 +357,7 @@ object EventRows {
      * is measured again from the new picture, and the old answer would be a claim about a picture
      * that no longer exists.
      */
-    private val CARRIED_KEYS = listOf("fallback", "seen", "record", "timeoutOverrideMs")
+    private val CARRIED_KEYS = listOf("fallback", "seen", "record", "timeoutOverrideMs", "cropAgeMs")
 
     /**
      * The field that names the control a step presses, beside the id that names its position.

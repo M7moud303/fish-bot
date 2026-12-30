@@ -204,6 +204,15 @@ object EventRecorder {
          */
         val waitedMs: Int = 0,
         /**
+         * How old the frame was that this step's picture was cut from, in milliseconds.
+         *
+         * Recorded, not acted on: a picture cut from a frame a second old is a picture of a screen that
+         * may no longer exist, and that is the cause behind a row he calls "never matches". The number is
+         * said on the step's page; the gate that would refuse such a crop waits until the distribution of
+         * real teaches says where to put it.
+         */
+        val cropAgeMs: Int = 0,
+        /**
          * Where inside the stored picture he pressed, as fractions of its width and height, or -1
          * when it was not measured.
          *
@@ -490,8 +499,14 @@ object EventRecorder {
         // the anchor may later keep a box that sits anywhere in it.
         var pressCropX = -1f
         var pressCropY = -1f
+        // How old the frame this step's picture was cut from was, in milliseconds. The age is in the
+        // same expression the frame is chosen with and used to be thrown away: on a slow phone a crop
+        // can be a second old, and if the screen moved in that second the step never matches and the row
+        // blames the picture while nothing says the picture was cut from a screen that no longer exists.
+        var cropAgeMs = 0
         synchronized(frames) {
             val frame = frames.lastOrNull { it.first <= now }
+            if (frame != null) cropAgeMs = (now - frame.first).toInt().coerceAtLeast(0)
             if (frame != null && frame !== lastCropFrame) {
                 scale = frame.third
                 val box = screenTapBox(frame.second.width, frame.second.height, x, y, frame.third, frameScaleY)
@@ -748,6 +763,7 @@ object EventRecorder {
                         frameW = tap.frameW,
                         frameH = tap.frameH,
                         waitedMs = waited,
+                        cropAgeMs = cropAgeMs,
                         // Where the press fell inside the picture that was kept. Negative when it was
                         // not measured: no crop, or a press from before this was written - and the
                         // runner then presses the centre, exactly as it did.
@@ -1163,6 +1179,10 @@ object EventRecorder {
                     // both places; this is the third writer, and the one whose own comment says its
                     // output must be what the loader reads.
                     .put("waitedMs", step.waitedMs)
+                    // The age of the frame the picture was cut from: the number behind "this step never
+                    // matches" when the screen had moved. Written beside the wait because both are the
+                    // step's own clock at the moment he pressed.
+                    .put("cropAgeMs", step.cropAgeMs)
                     // Where inside the stored picture he pressed, as fractions of it. The runner
                     // presses the centre of whatever it matches when these are missing, and the
                     // picture is cut around the press but the anchor keeps a box that can sit
