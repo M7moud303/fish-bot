@@ -274,51 +274,10 @@ object LedgerShare {
         // · ended 3» and «run presses 40 · runs counted 3», his own presses divided across three runs, two
         // of which cannot press. The seams that carry pass= are counted on their own line instead, in the
         // same shape eventPresses uses for the event line.
-        val passSeams = todayLines.filter {
-            it.contains("run=end ") && it.contains("id=") && field(it, "pass=") != null
-        }
-        val endedSeams = todayLines.filter {
-            it.contains("run=end ") && it.contains("id=") && field(it, "pass=") == null
-        }
-        val killedSeams = todayLines.filter { it.contains("run=killed ") }
-        val closedIds = (endedSeams + killedSeams).mapNotNull { field(it, "id=") }.toSet()
-        val beganToday = todayLines.count {
-            it.contains("run=start ") && it.contains("id=") && field(it, "pass=") == null
-        }
-        val carriedIn = earlierLines.count { line ->
-            line.contains("run=start ") && line.contains("id=") && field(line, "pass=") == null &&
-                field(line, "id=") in closedIds
-        }
-        val began = beganToday + carriedIn
-        val ended = endedSeams.size
-        val plainBegins = todayLines.count { it.contains("run=begin ") }
-        val plainEnds = todayLines.count { it.contains("run=end ") && !it.contains("id=") }
-        val killed = killedSeams.size
-        // And the gap stated rather than left to be noticed: a begin that is neither ended nor marked
-        // is a run this file cannot account for, and a report that can say so cannot quietly certify a
-        // clean day.
-        // A run that is running right now has a begin and no end yet, and it is not a run the file
-        // cannot account for: the line said «unaccounted 1» on every report taken during a run, which
-        // is when he takes one - the same alarm on a clean day this block was rewritten to stop. Asked
-        // here rather than passed in, because every door that builds a report wants the same answer.
-        // A run that is open, not a session that is up. CaptureService.running is the session: it is
-        // true for a whole teach, between two rounds of a farm, and in the idle minute after a run ends -
-        // so the one unmatched begin this line exists to catch was subtracted away in exactly the state
-        // a report is usually built in, and the file said nothing. TapGate.runActive is set where a run
-        // is armed and cleared where it ends, which is the question this line asks.
-        val liveRun = runCatching { com.fishbot.safety.TapGate.runActive }.getOrDefault(false)
-        val unaccounted = began - ended - killed - (if (liveRun && began > 0) 1 else 0)
-        head.appendLine(
-            "runs begun " + began + " · ended " + ended + " · cut off " + killed +
-                (if (carriedIn > 0) " · " + carriedIn + " carried in from before today" else "") +
-                (if (unaccounted > 0) " · unaccounted " + unaccounted else "") +
-                // A negative count is a number the reader has to see: it means ends this block has no
-                // begin for, which the line above used to hide by printing only the positive.
-                (if (unaccounted < 0) " · " + (-unaccounted) + " ends with no begin" else "") +
-                (if (passSeams.isNotEmpty()) " · passes " + passSeams.size else "")
-        )
-        if (plainBegins != began) head.appendLine("begin markers " + plainBegins + " · seam begins " + began)
-        if (plainEnds != ended) head.appendLine("end markers " + plainEnds + " · seam ends " + ended)
+        runsLines(
+            todayLines, earlierLines,
+            liveRun = runCatching { com.fishbot.safety.TapGate.runActive }.getOrDefault(false)
+        ).forEach { head.appendLine(it) }
         // When the newest cut-off run actually died, and when it began.
         //
         // A killed seam carries three moments and they are not the same one: `began=` is the run's
@@ -546,6 +505,68 @@ object LedgerShare {
             }.add(line)
         }
         return order.map { it to (byBuild[it] ?: emptyList()) }
+    }
+
+
+    /**
+     * The day's run counts, as the lines the report prints: begun, ended, cut off, and the dry passes.
+     *
+     * Pure and Context-free so the arithmetic can be tested without a phone - which is what the run seam's
+     * own defect needed: reading the pass word after the gate closed made every ordinary run's end seam say
+     * «monitor», the two seams of one run disagreed, and this block then printed «runs begun 1 · ended 0 ·
+     * unaccounted 1 · passes 1» on a clean run.
+     */
+    internal fun runsLines(
+        todayLines: List<String>,
+        earlierLines: List<String>,
+        liveRun: Boolean
+    ): List<String> {
+        val out = ArrayList<String>(3)
+        val passSeams = todayLines.filter {
+        it.contains("run=end ") && it.contains("id=") && field(it, "pass=") != null
+        }
+        val endedSeams = todayLines.filter {
+        it.contains("run=end ") && it.contains("id=") && field(it, "pass=") == null
+        }
+        val killedSeams = todayLines.filter { it.contains("run=killed ") }
+        val closedIds = (endedSeams + killedSeams).mapNotNull { field(it, "id=") }.toSet()
+        val beganToday = todayLines.count {
+        it.contains("run=start ") && it.contains("id=") && field(it, "pass=") == null
+        }
+        val carriedIn = earlierLines.count { line ->
+        line.contains("run=start ") && line.contains("id=") && field(line, "pass=") == null &&
+            field(line, "id=") in closedIds
+        }
+        val began = beganToday + carriedIn
+        val ended = endedSeams.size
+        val plainBegins = todayLines.count { it.contains("run=begin ") }
+        val plainEnds = todayLines.count { it.contains("run=end ") && !it.contains("id=") }
+        val killed = killedSeams.size
+        // And the gap stated rather than left to be noticed: a begin that is neither ended nor marked
+        // is a run this file cannot account for, and a report that can say so cannot quietly certify a
+        // clean day.
+        // A run that is running right now has a begin and no end yet, and it is not a run the file
+        // cannot account for: the line said «unaccounted 1» on every report taken during a run, which
+        // is when he takes one - the same alarm on a clean day this block was rewritten to stop. Asked
+        // here rather than passed in, because every door that builds a report wants the same answer.
+        // A run that is open, not a session that is up. CaptureService.running is the session: it is
+        // true for a whole teach, between two rounds of a farm, and in the idle minute after a run ends -
+        // so the one unmatched begin this line exists to catch was subtracted away in exactly the state
+        // a report is usually built in, and the file said nothing. TapGate.runActive is set where a run
+        // is armed and cleared where it ends, which is the question this line asks.
+        val unaccounted = began - ended - killed - (if (liveRun && began > 0) 1 else 0)
+        out.add(
+        "runs begun " + began + " · ended " + ended + " · cut off " + killed +
+            (if (carriedIn > 0) " · " + carriedIn + " carried in from before today" else "") +
+            (if (unaccounted > 0) " · unaccounted " + unaccounted else "") +
+            // A negative count is a number the reader has to see: it means ends this block has no
+            // begin for, which the line above used to hide by printing only the positive.
+            (if (unaccounted < 0) " · " + (-unaccounted) + " ends with no begin" else "") +
+            (if (passSeams.isNotEmpty()) " · passes " + passSeams.size else "")
+        )
+        if (plainBegins != began) out.add("begin markers " + plainBegins + " · seam begins " + began)
+        if (plainEnds != ended) out.add("end markers " + plainEnds + " · seam ends " + ended)
+        return out
     }
 
     /** Which kind of seam this line is - start, end, killed, or the older begin - or "" when it is not one. */
