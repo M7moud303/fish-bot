@@ -262,7 +262,10 @@ object Gates {
         // whose press opens a switch on this page rather than a screen. The line says what the press
         // does, so turning the switch on is his press and not the app's.
         !state.autopilot ->
-            StartButton("ابدأ", "الأوتوبايليت مقفول — الدوسة بتفتح مفتاحه وتشغّل", Opens.AUTOPILOT)
+            // The press no longer opens the switch: a primary button that turns a switch on behind
+            // him is the one thing on the page he did not press. The line says what the press does
+            // now, which is to point at the switch he has to press himself.
+            StartButton("ابدأ", "الأوتوبايليت مقفول — شغّله من مفتاحه تحت، وبعدها ابدأ", Opens.AUTOPILOT)
         state.picked.isNotBlank() ->
             StartButton("ابدأ", "هيشغّل «" + state.picked + "» بس", Opens.START)
         state.selected <= 0 ->

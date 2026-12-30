@@ -877,12 +877,13 @@ class HomeActivity : Activity(), PageHost {
                 }
             }
             Gates.Opens.AUTOPILOT -> {
-                // The button's own line says the press opens the switch, so this is his press doing it -
-                // not the app turning a switch on behind him. Then the same press starts the run.
-                com.fishbot.store.BotConfigLoader.setAutopilot(this, true)
-                com.fishbot.capture.CaptureService.setAutopilot(true)
-                build()
-                onBadgeTap()
+                // The press does not move the switch any more. It wrote the autopilot on and started
+                // the run in the same press, so the primary button turned a switch on behind him -
+                // the one thing on this page he never pressed - and a run that films without pressing
+                // was one mis-tap away either way. Said in the same words the START safety net uses,
+                // so the two branches cannot disagree about what is shut and who opens it.
+                Say.refuse(this, "الأوتوبايليت مقفول — شغّله من مفتاحه تحت، وبعدها ابدأ")
+                renderStatus()
             }
             // Stop, and every shut gate: the badge path asks them in the gates' own order and
             // opens the screen that fixes the first one that is shut, which is the one this
