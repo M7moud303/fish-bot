@@ -30,6 +30,16 @@ object LastRun {
         val id: String,
         val startedAt: Long,
         val account: String,
+        /**
+         * The account's own id - the key its minutes are stored under - and not the label he reads.
+         *
+         * The label was the only account the record carried, and the play minutes are written under an
+         * account id: so a run the process did not outlive, whose minutes are counted at the next launch,
+         * landed them on whichever account the resolver had picked by then. The label cannot stand in for
+         * this one, it is a name. Empty on a record written before this existed, and then the active
+         * account is used exactly as it was.
+         */
+        val accountId: String = "",
         val eventId: String,
         val eventName: String,
         /** The step it is on, counted from 0, and how many the event has. */
@@ -70,6 +80,7 @@ object LastRun {
             put("id", id)
             put("startedAt", startedAt)
             put("account", account)
+            put("accountId", accountId)
             put("eventId", eventId)
             put("eventName", eventName)
             put("step", step)
@@ -89,6 +100,7 @@ object LastRun {
                     id = o.optString("id"),
                     startedAt = o.optLong("startedAt"),
                     account = o.optString("account"),
+                    accountId = o.optString("accountId", ""),
                     eventId = o.optString("eventId"),
                     eventName = o.optString("eventName"),
                     step = o.optInt("step"),
@@ -132,13 +144,14 @@ object LastRun {
         id: String,
         startedAt: Long,
         account: String,
+        accountId: String = "",
         eventId: String,
         eventName: String,
         steps: Int,
         stepId: String
     ): Record {
         val record = Record(
-            id = id, startedAt = startedAt, account = account,
+            id = id, startedAt = startedAt, account = account, accountId = accountId,
             eventId = eventId, eventName = eventName,
             step = 0, steps = steps, stepId = stepId,
             endedAt = 0L, reason = ""

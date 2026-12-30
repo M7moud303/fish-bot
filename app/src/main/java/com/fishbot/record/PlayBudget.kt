@@ -136,7 +136,15 @@ object PlayBudget {
         startedWallMs: Long,
         endedWallMs: Long,
         awayMs: Long = 0L,
-        teachMs: Long = 0L
+        teachMs: Long = 0L,
+        /**
+         * The account the run played for, from the record that survived it.
+         *
+         * This door runs at the next launch, where the active account is whatever the resolver picked by
+         * then - so without this the night's minutes landed on an account that did not play, while every
+         * live door already names the one that did. Empty falls back to the active account.
+         */
+        account: String = ""
     ) {
         if (startedWallMs <= 0L || endedWallMs <= startedWallMs) return
         // The same subtraction every other door makes: the time the phone was away and the time a teach
@@ -145,7 +153,7 @@ object PlayBudget {
         val span = (endedWallMs - startedWallMs - awayMs - teachMs)
             .coerceAtLeast(0L)
             .coerceAtMost(RunClock.RUN_CEILING_MS)
-        addPlayed(context, startedWallMs, endedWallMs, span)
+        addPlayed(context, startedWallMs, endedWallMs, span, account)
     }
 
     /** Adds a run's played time to the days it actually fell in, for the account that is active now. */

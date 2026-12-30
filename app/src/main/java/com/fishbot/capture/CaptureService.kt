@@ -1067,7 +1067,10 @@ class CaptureService : Service() {
             if (killed.endedAt > killed.startedAt && killed.endedAt < killed.detectedAt) {
                 runCatching {
                     PlayBudget.addKilledRun(
-                        this, killed.startedAt, killed.endedAt, killed.away, killed.teach
+                        this, killed.startedAt, killed.endedAt, killed.away, killed.teach,
+                        // The account that played, not the one active at this launch: the record has
+                        // carried its id since this patch, and an older record answers empty.
+                        account = killed.accountId
                     )
                 }
             }
@@ -2951,7 +2954,10 @@ class CaptureService : Service() {
         if (runRecordId.isEmpty()) {
             runRecordId = "run-$now"
             val account = runCatching { AccountStore.activeLabel(this) }.getOrDefault("")
-            LastRun.begin(this, runRecordId, now, account, eventId, name, steps, stepId)
+            // The id as well as the label: the label is what the sentence reads, and the id is the key
+            // the minutes are written under - see LastRun.Record.accountId.
+            val accountId = runCatching { AccountStore.active(this) }.getOrDefault("")
+            LastRun.begin(this, runRecordId, now, account, accountId, eventId, name, steps, stepId)
             RunLedger.boundary(
                 this, now, runRecordId, RunLedger.BOUNDARY_START, name, stepId, ""
             )
