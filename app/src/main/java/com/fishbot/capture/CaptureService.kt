@@ -858,6 +858,11 @@ class CaptureService : Service() {
     private fun markRunBegin() {
         if (runMarked) return
         runMarked = true
+        // One run, one account. The end line is written at a door the resolver may have switched the
+        // active account before, and it asked the active one again - so a run that crossed a switch had
+        // a begin naming the account that played and an end naming the one that did not, and the report
+        // groups by acct=. Taken once here, and both lines name it.
+        runAccountId = AccountStore.active(this)
         // What the disk had when the run started, so the first report he sends answers whether the
         // free-space check ever matters on his phone. Its own line rather than a field on the begin
         // line: the begin line's shape is read by the report's pairing, and this is a number about the
@@ -887,7 +892,12 @@ class CaptureService : Service() {
     private fun markRunEnd(why: String) {
         if (!runMarked) return
         runMarked = false
-        RunLedger.end(this, System.currentTimeMillis(), why, AccountStore.activeLabel(this))
+        RunLedger.end(
+            this, System.currentTimeMillis(), why,
+            // The account this run began on, not the one active at the door that ended it.
+            if (runAccountId.isBlank()) AccountStore.activeLabel(this)
+            else AccountStore.label(this, runAccountId)
+        )
     }
 
     /**
