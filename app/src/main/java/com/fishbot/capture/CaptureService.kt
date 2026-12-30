@@ -215,6 +215,14 @@ class CaptureService : Service() {
         internal const val FRAME_SPACE_LINE = "المساحة قليلة — امسح صور من المعرض"
 
         /**
+         * The line for a write that failed and is not the disk: a folder that would not be made, a write that threw.
+         *
+         * It used to be [FRAME_SPACE_LINE] for all three, so a transient error sent him to delete pictures that were
+         * not the problem - and deleting them freed nothing that helped, because space was never the reason.
+         */
+        internal const val FRAME_WRITE_LINE = "مش قادر أكتب الصور — بجرّب تاني"
+
+        /**
          * True when a live run has gone [DEAD_MAN_SILENCE_MS] without a frame.
          *
          * The decision on its own, so it can be tested without a service, a projection or a phone:
@@ -3303,7 +3311,7 @@ class CaptureService : Service() {
             if (filesDir.usableSpace >= MIN_FREE_BYTES) {
                 return true
             }
-            noteFrameWriteStopped("المساحة خلصت — مفيش مكان لصور أكتر")
+            noteFrameWriteStopped("المساحة خلصت — مفيش مكان لصور أكتر", space = true)
             false
         } catch (e: Throwable) {
             // A disk question that cannot be asked is not a reason to stop recording.
@@ -3387,24 +3395,29 @@ class CaptureService : Service() {
     }
 
     /**
-     * Stops the frame writes for the session, and says the one line a person can act on.
+     * Stops the frame writes for a while, and says the one line a person can act on.
      *
      * The detail - which call threw and with what - is a log line, written once. What he reads is the plain sentence,
      * because a full disk is his to fix and a message naming a Java exception is not.
+     *
+     * [space] says which sentence that is: only the storage path may tell him to delete pictures. A folder that
+     * would not be made and a write that threw get [FRAME_WRITE_LINE], because sending him to clear space for a
+     * transient error is advice that costs him his pictures and fixes nothing.
      */
-    private fun noteFrameWriteStopped(detail: String) {
+    private fun noteFrameWriteStopped(detail: String, space: Boolean = false) {
         log(detail)
         if (!frameWrites.noteFailure()) return
-        lastError = FRAME_SPACE_LINE
-        log(FRAME_SPACE_LINE)
-        LiveStatus.onRefusal(FRAME_SPACE_LINE)
+        val line = if (space) FRAME_SPACE_LINE else FRAME_WRITE_LINE
+        lastError = line
+        log(line)
+        LiveStatus.onRefusal(line)
         // The same failure means two different things to the two things he can be doing. A teach is its pictures:
         // they are the entire product of it, so a teach that cannot save them is worthless and it stops rather than
         // pretending to record. An autopilot run keeps its taps - those are what he asked for and they still work -
         // and the line on the page is the only thing that changes for it.
         if (EventRecorder.active) {
             EventRecorder.cancel()
-            abortRun(FRAME_SPACE_LINE)
+            abortRun(line)
         }
     }
 
@@ -3549,26 +3562,49 @@ internal fun usedUpPath(row: EventRow?, entry: ModeEntry?): String? =
  * Whether a frame may still be written, and whether [CaptureService.FRAME_SPACE_LINE] has been said.
  *
  * A write that fails on a full disk used to fail once per frame: the file was attempted, it threw, and an error line
- * was written sixty times a minute while the page went on saying the session was recording. The first failure stops
- * the writes and says one line; a snapshot he asks for is the one fresh try.
+ * was written sixty times a minute while the page went on saying the session was recording. One failure now stops the
+ * writes for half a minute and says one line; a snapshot he asks for is a fresh try at once.
+ *
+ * Half a minute, not for ever. `stopped` was permanent, and the only thing that lifted it was a snapshot he asked
+ * for by hand - so one failed write, for any reason at all, ended the pictures for the rest of the session. A phone
+ * whose storage hiccuped for a moment went on capturing frames and saving none of them: «838 لقطة» beside «0 صور»,
+ * with the page telling him to delete pictures.
  *
  * Top level rather than inside the service so the rule can be asserted without a service, a projection or a phone.
  */
 internal class FrameWriteLatch {
-    private var stopped = false
+
+    /** How long a failed write waits before the next try. */
+    private val retryAfterMs = 30_000L
+
+    /** When the next attempt may be made, on the uptime clock; 0 when there is nothing to wait for. */
+    private var retryAtMs = 0L
+
+    /** Whether the line for this stopped stint has been said. */
+    private var said = false
 
     /** Whether another frame may be attempted. */
-    @Synchronized fun allow(): Boolean = !stopped
-
-    /** After a failed write: true the first time, so the line is said exactly once. */
-    @Synchronized fun noteFailure(): Boolean {
-        if (stopped) return false
-        stopped = true
+    @Synchronized fun allow(now: Long = SystemClock.elapsedRealtime()): Boolean {
+        if (retryAtMs == 0L) return true
+        if (now < retryAtMs) return false
+        // The wait is over, and this is a new attempt: a failure now is a new stint and says its line
+        // again, once.
+        retryAtMs = 0L
+        said = false
         return true
     }
 
-    /** He asked for a picture: that is a fresh try, and it may fail and say the line again. */
+    /** After a failed write: true the first time in this stint, so the line is said exactly once. */
+    @Synchronized fun noteFailure(now: Long = SystemClock.elapsedRealtime()): Boolean {
+        retryAtMs = now + retryAfterMs
+        if (said) return false
+        said = true
+        return true
+    }
+
+    /** He asked for a picture: that is a fresh try now, and it may fail and say the line again. */
     @Synchronized fun retry() {
-        stopped = false
+        retryAtMs = 0L
+        said = false
     }
 }
