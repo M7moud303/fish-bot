@@ -79,3 +79,5 @@ repository and never will be - see the README.
 | 1590 | `1630b097` | 2af76453db8c1eeef9b95b1b149ad171edbdd2a9a08308910da8473a2b6bf202 | the unaccounted line asks whether a run is open, not whether a session is |
 | 1591 | `7007c9dd` | fa729b6fbf9075fc0ed5350767bb2a6fe68b93afcfd99e46f681c6ebfdc4f6cd | the overlay switch keeps his off across a kill too |
 | 1592 | `16b4a736` | eb64b7858fdb073a42b40d1d37df463c4c7e7ad177e50dc7ecfacf10c9381c44 | publish the builds and the tracks' patches |
+| 1599 | `05874dc7` | b7f918386fde7215fa0950ae178d23320760f8c71a7f0deb7005c2b9caeda851 | the switch that swallowed the touch, the values the cells read at press, the recording tile, the ceiling line |
+| 1603 | `db34a241` | 105bae584508d6eb51fc2688130175af51f492f7fc79c76dd7662dd9d96a4d02 | the effect reading judges only a pair close enough to be the press's answer, and an unlooked press says why |
