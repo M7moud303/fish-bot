@@ -751,6 +751,9 @@ class HomeActivity : Activity(), PageHost {
                 // The sixth gate: with the autopilot off a run cannot press at all, so the button has
                 // to name it instead of starting a session that does nothing.
                 autopilot = com.fishbot.store.BotConfigLoader.load(this).autopilot,
+                // And the monitor switch, so the autopilot gate stays out of the way of a session that
+                // films and never presses.
+                monitor = com.fishbot.record.FlowPrefs.monitorOnly(this),
                 rows = rows.size,
                 // Rows that can actually play. A row with nothing taught on it is a name and no
                 // path, and a start over one of those plays nothing at all.
@@ -870,7 +873,9 @@ class HomeActivity : Activity(), PageHost {
             Gates.Opens.START -> {
                 // A safety net only: the verdict names the autopilot before it reaches here, so a press
                 // that lands with the switch off starts nothing and says why.
-                if (!com.fishbot.store.BotConfigLoader.load(this).autopilot) {
+                if (!com.fishbot.store.BotConfigLoader.load(this).autopilot &&
+                    !com.fishbot.record.FlowPrefs.monitorOnly(this)
+                ) {
                     Say.refuse(this, "الأوتوبايليت مقفول — شغّله من مفتاحه تحت، وبعدها ابدأ")
                 } else {
                     onBadgeTap()

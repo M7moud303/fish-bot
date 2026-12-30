@@ -125,6 +125,16 @@ object Gates {
          * a button that did not read it promised a start the press then refused.
          */
         val safeMode: Boolean,
+        /**
+         * The «مراقبة فقط» switch: a session that films and never presses.
+         *
+         * It is here because the autopilot gate had no idea it existed. With monitor-only on and the
+         * autopilot off, the button named the autopilot and the press refused - so the session the monitor
+         * switch is asking for never started at all, while before that press turned the autopilot on by
+         * itself, which is the opposite of what the switch says. A run that cannot press does not need the
+         * switch that lets it press.
+         */
+        val monitor: Boolean = false,
         val rows: Int,
         /**
          * How many of those rows have anything taught on them.
@@ -261,7 +271,9 @@ object Gates {
         // Named like the other five, and last before the selection lines because it is the only one
         // whose press opens a switch on this page rather than a screen. The line says what the press
         // does, so turning the switch on is his press and not the app's.
-        !state.autopilot ->
+        // Only when the run would really press: with «مراقبة فقط» on, the session films and never presses,
+        // so the switch this gate is about has nothing to do with it.
+        !state.autopilot && !state.monitor ->
             // The press no longer opens the switch: a primary button that turns a switch on behind
             // him is the one thing on the page he did not press. The line says what the press does
             // now, which is to point at the switch he has to press himself.
