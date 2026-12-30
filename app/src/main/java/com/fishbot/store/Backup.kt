@@ -274,10 +274,33 @@ object Backup {
      * app-scoped external folder - which the uninstall deletes. A backup that dies with the app is
      * worse than no backup, because he believes it.
      */
-    fun exportTo(context: Context, uri: Uri): Boolean = runCatching {
-        val stream = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
-        stream.use { write(context, it) }
-        true
+    fun exportTo(context: Context, uri: Uri): Boolean {
+        val ok = runCatching {
+            val stream = context.contentResolver.openOutputStream(uri) ?: return@runCatching false
+            stream.use { write(context, it) }
+            true
+        }.getOrDefault(false)
+        // A write that threw halfway left the document the picker had already created, under the backup's
+        // own name, with a valid manifest inside it and half the entries behind it. The page said «مقدرتش
+        // أكتب الملف» and he believed there was no file - then found it later under «رجّع من نسخة», picked
+        // it, and got a restore that wrote half his work and stopped. exportToDownloads already deletes its
+        // row on failure; this is the door the page actually uses, and it did not.
+        //
+        // The document is the one this app created for this write, so it is ours to remove. A provider that
+        // refuses leaves the file where it was, which is today's behaviour and no worse.
+        if (!ok) {
+            runCatching {
+                android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
+            }
+        }
+        return ok
+    }
+
+    /** Whether the file he chose is still there, for the line that says what happened to a failed save. */
+    fun exists(context: Context, uri: Uri): Boolean = runCatching {
+        context.contentResolver.query(uri, arrayOf(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID), null, null, null)
+            ?.use { it.count > 0 }
+            ?: false
     }.getOrDefault(false)
 
     /** The name the file he picked is stored under, for the line that says where it went. */

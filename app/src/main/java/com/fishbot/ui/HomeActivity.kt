@@ -2628,7 +2628,13 @@ class HomeActivity : Activity(), PageHost {
                 // The page is gone if he left while it wrote: the file still landed, and there is
                 // nothing left to say it on.
                 val line = backupStatus ?: return@runOnUiThread
-                line.text = if (ok) "اتحفظت: $name" else "مقدرتش أكتب الملف — جرّب تاني"
+                // And whether the half-written file is still there: he was told the save failed, so the
+                // one thing he needs to know is whether there is anything to delete by hand. The export
+                // removes its own document; a provider that refuses leaves it, and that is worth saying.
+                val gone = !ok && !runCatching { com.fishbot.store.Backup.exists(this, uri) }.getOrDefault(true)
+                line.text = if (ok) "اتحفظت: $name"
+                else if (gone) "مقدرتش أكتب الملف — ومسحت اللي اتكتب، جرّب تاني"
+                else "مقدرتش أكتب الملف — والملف الناقص لسه موجود، امسحه بنفسك وجرّب تاني"
             }
         }
     }
