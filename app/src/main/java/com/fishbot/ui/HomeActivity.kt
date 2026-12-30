@@ -4897,24 +4897,21 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
-     * He picked this row to run.
+     * He picked this row: it is what the one run button will play, and nothing starts here.
      *
      * The pick is written to the config the moment it is made, not when a session happens to start:
      * it has to survive the app being closed between picking a row and opening the game, and the
      * run itself reads it there and clears it when the row's run ends. chosenRowId stays in memory
      * for the circle on the row.
+     *
+     * It does not start anything. This used to go straight on to asking the system for capture and
+     * starting the service, which made a tap on a row one of three places a run began - the card, a
+     * row here, and a row on the events page - and that is what he described as «كل واحد بيشتغل
+     * بكيفه». One button starts a run in this app; every other press says what it is for.
      */
     private fun pickRow(row: EventRow) {
-        chosenRowId = row.id
-        com.fishbot.store.BotConfigLoader.setRunEvent(this, row.id)
-        build()
-        runRow(row)
-    }
-
-    private fun runRow(row: EventRow) {
-        // A row that cannot run says which, and clears the pick: starting a session with a row
-        // selected that has nothing to play is a scan with nothing picked, which is the dead end
-        // this whole path was.
+        // A row that cannot run says which, and nothing is picked: a selection that cannot play is the
+        // dead end this path exists to avoid.
         if (!row.pathTaught || row.benched) {
             com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
             Say.show(
@@ -4924,14 +4921,14 @@ class HomeActivity : Activity(), PageHost {
             )
             return
         }
+        chosenRowId = row.id
+        com.fishbot.store.BotConfigLoader.setRunEvent(this, row.id)
+        build()
         if (CaptureService.running) {
-            // A hand-started run never arms the automatic path. The autopilot is the switch's alone,
-            // so with it off this says so instead of quietly turning it on to make the row work.
+            // A session that is already running is redirected, not restarted: that is a control of the
+            // run he started, not a second start. A hand-started run never arms the automatic path, so
+            // with the switch off this says so instead of quietly turning it on to make the row work.
             if (!CaptureService.isAutopilotOn()) {
-                // The pick goes with the refusal, like its two siblings above. Left in config.json, the
-                // advice in this sentence completed it: turning the switch on reaches takeRunEvent, which
-                // returns the row he was just told could not run - so the run he never asked for plays that
-                // one row and ends «خلصت الجولة المختارة», and another failure goes on its streak.
                 com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
                 Say.refuse(this, "الأوتوبايليت مقفول — شغّله من المفتاح")
                 return
@@ -4940,15 +4937,7 @@ class HomeActivity : Activity(), PageHost {
             Say.show(this, "رايح ${row.name}")
             return
         }
-        // The same gates the badge goes through. This path used to jump straight to the consent
-        // prompt, so a row could be started with accessibility off - a session with no hands.
-        if (!startAllowed()) {
-            com.fishbot.store.BotConfigLoader.setRunEvent(this, "")
-            return
-        }
-        pendingRow = row.id
-        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
+        Say.show(this, "«${row.name}» اتحدد — دوس شغّل")
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) = try {

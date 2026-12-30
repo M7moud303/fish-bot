@@ -1509,7 +1509,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             }
         })
         if (row.pathTaught) {
-            root.addView(button("شغّل المسار") { runRow(rowId) })
+            root.addView(button("اختار المسار ده") { runRow(rowId) })
             // Asked before it is done, like the row delete on this page and on home: one tap here wiped
             // the path he taught by playing it, and the only way back is to play it again. The row and
             // the steps inside the event are untouched, so the sentence says which of the two goes.
@@ -1614,21 +1614,24 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         else -> "${Steps.of(row.play.size)} متعلمة"
     }
 
+    /**
+     * Says which row the one run button plays, and starts nothing.
+     *
+     * This asked for capture consent and started the service itself, so this page was a second place a
+     * run began - the same words «شغّل المسار» on two pages and a card on home, which is what he read as
+     * «كل واحد بيشتغل بكيفه». The press selects; the button on home starts and stops.
+     */
     private fun runRow(rowId: String) {
         if (CaptureService.running) {
+            // A running session is redirected, not restarted: a control of the run he started.
             ModeRun.requestRow(rowId)
             toast("رايح ${EventRows.get(context, rowId)?.name ?: ""}")
             host.closePage()
             return
         }
-        // The gates every other start passes, asked of the host that owns them: this path used to go
-        // straight to the consent prompt, so a run could start with accessibility off - a session
-        // with no hands that then died without pressing anything.
-        if (!host.startAllowed()) return
-        pendingMode = rowId
-        pendingIsRow = true
-        val mpm = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-        host.startForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
+        com.fishbot.store.BotConfigLoader.setRunEvent(context, rowId)
+        toast("«${EventRows.get(context, rowId)?.name ?: ""}» اتحدد — دوس شغّل من الرئيسية")
+        host.closePage()
     }
 
     private fun modeRow(accountId: String, entry: ModeEntry): LinearLayout {
@@ -1754,7 +1757,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             }
         )
         if (entry.pathTaught) {
-            root.addView(button("شغّل المسار") { runMode(accountId, modeId) })
+            root.addView(button("اختار الوضع ده") { runMode(accountId, modeId) })
             root.addView(button("امسح المسار") {
                 GlassDialog.confirm(
                     context,
@@ -1845,7 +1848,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(switchRow)
     }
 
-    /** Starts the run: consent first if capture is not up, then the mode request to the service. */
+    /**
+     * Says which mode the one run button plays, and starts nothing.
+     *
+     * The mode request is armed for the next session, which is what the service reads when it starts -
+     * the same arming this path did a line before it started the service itself. The start is the
+     * button on home.
+     */
     private fun runMode(accountId: String, modeId: String) {
         if (CaptureService.running) {
             ModeRun.request(modeId)
@@ -1853,16 +1862,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             host.closePage()
             return
         }
-        // The same gates as the row button, at the same point: this page has two buttons both saying
-        // «شغّل المسار», and closing the hole in one of them left the other one starting a session
-        // with no hands - the same complaint, reached by the same words.
-        if (!host.startAllowed()) return
-        // Set here as the row path sets it: this start is a mode, and the flag is what tells the
-        // consent result which of the two it was for.
-        pendingIsRow = false
-        pendingMode = modeId
-        val mpm = context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as android.media.projection.MediaProjectionManager
-        host.startForResult(mpm.createScreenCaptureIntent(), REQUEST_PROJECTION)
+        ModeRun.request(modeId)
+        toast("«${ModeCatalogue.entry(context, modeId)?.mode?.name ?: ""}» اتحدد — دوس شغّل من الرئيسية")
+        host.closePage()
     }
 
     /** The package a second tap would adopt, so the adopt is confirmed rather than a reflex. */
