@@ -2934,7 +2934,16 @@ class HomeActivity : Activity(), PageHost {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(10) }
         }
-        fun tile(label: String, value: String?, switch: Boolean = false, onTap: () -> Unit): LinearLayout {
+        fun tile(
+            label: String,
+            value: String?,
+            switch: Boolean = false,
+            // The state the switch is drawn with. It used to be a constant false, so the one switch this
+            // builds - «تسجيل الصور» - read off while recording was running, and went back to off after
+            // every press. Every other switch in the app is drawn from a stored value.
+            switchOn: Boolean = false,
+            onTap: () -> Unit
+        ): LinearLayout {
             val t = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
@@ -2953,7 +2962,7 @@ class HomeActivity : Activity(), PageHost {
             })
             if (switch) {
                 t.addView(dev.glasskit.GlassSwitch(this).apply {
-                    isChecked = false
+                    isChecked = switchOn
                     layoutParams = LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                     ).apply { topMargin = dp(6) }
@@ -3010,7 +3019,7 @@ class HomeActivity : Activity(), PageHost {
         )
         grid.addView(
             gridRow(
-                tile("تسجيل الصور", null, switch = true) {
+                tile("تسجيل الصور", null, switch = true, switchOn = CaptureService.recording) {
                     if (!CaptureService.running) {
                         // Recording is a thing a running session does. With no session there is
                         // nothing to record into, so the press starts one and says so rather than
