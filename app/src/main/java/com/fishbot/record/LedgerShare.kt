@@ -217,7 +217,7 @@ object LedgerShare {
                 "row " + row.name + " · path " + row.path.size + " · play " + row.play.size +
                     " · today " + status + " · streak " + streak + benchState + interrupted +
                     " · " + lastRun + runMarks + whyLine +
-                    (if (reason.isNotBlank()) " · محل نظر: " + reason else "")
+                    reviewNote(reason, row.reviewedAt, now)
             )
         }
         // The file is named for today and the rows above it are today's, but the ledger block used to
@@ -714,6 +714,21 @@ object LedgerShare {
      * Pure, so it can be tested without a phone. The three keys are the ones the capture track writes
      * on each line: fps=, screen= (WxH) and cost= (ms per frame).
      */
+    /**
+     * «محل نظر» and its reason, dated the way every other stamp in this file is.
+     *
+     * The reason stays until a run succeeds, so an undated note from three days ago read as the last thing that
+     * happened - the row's own card was fixed for exactly this and the report was not. [reviewedAt] is NOT_KNOWN
+     * on a row written before the key existed, and then nothing is printed: no brackets, no 1970.
+     *
+     * Pure, so the three readings are asserted without a Context.
+     */
+    fun reviewNote(reason: String, reviewedAt: Long, now: Long): String {
+        if (reason.isBlank()) return ""
+        if (reviewedAt <= 0L) return " · محل نظر: " + reason
+        return " · محل نظر: " + reason + " · " + RunLine.clock(reviewedAt, now)
+    }
+
     fun captureHealth(lines: List<String>): String {
         val fps = ArrayList<Double>()
         val cost = ArrayList<Double>()
