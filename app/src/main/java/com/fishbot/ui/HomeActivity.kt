@@ -351,12 +351,11 @@ class HomeActivity : Activity(), PageHost {
         // thing that tells him the path was saved: the row read «مفيش مسار لسه» and the button still said
         // «علّم», so he taught the same path twice.
         browsePageOnDoor()?.refreshOnReturn()
-        // And the events list, which has no door of its own to ask: rebuilt only when what it was built
-        // from has changed, so a plain return keeps his place in the list.
-        if (openPageOverHome() == EVENTS_LIST_TAG && eventsListStamp != rowsStamp()) {
-            closeOverHome(EVENTS_LIST_TAG)
-            openEventsListPage()
-        }
+        // The events list has no door of its own to ask, and the comparison cannot be made here: the
+        // rows are read on a thread that refresh() has only just posted, so both sides of the stamp are
+        // computed from the list the page was already built with, they match, and nothing rebuilds. It
+        // is asked after the rows are in hand instead - see rebuildEventsListIfStale, called from every
+        // path of refresh() once its build has run.
         handler.post(ticker)
         UiFrames.attach()
     }
@@ -498,6 +497,26 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
+     * Rebuilds the events list when what it was built from has changed, and leaves his place alone when
+     * it has not.
+     *
+     * Asked after the rows are in memory, never on the way in: refresh() hands the read to a thread and
+     * returns, and the rows are only written inside handler.post, so a comparison made in onResume reads
+     * the same pre-teach list on both sides of the stamp, finds them equal, and rebuilds nothing. That is
+     * why the teach path failed - startPlayTeach closes the event page at STARTED, so the events list is
+     * what stands behind the game, and on the way back it still said «مفيش مسار لسه» on the row he had
+     * just taught.
+     *
+     * No loop: buildEventsListPage writes the stamp it was built from, so the second call matches.
+     */
+    private fun rebuildEventsListIfStale() {
+        if (openPageOverHome() != EVENTS_LIST_TAG) return
+        if (eventsListStamp == rowsStamp()) return
+        closeOverHome(EVENTS_LIST_TAG)
+        openEventsListPage()
+    }
+
+    /**
      * Loads the profiles and the rows off the main thread, then redraws once they are in. On a phone
      * with a dozen taught rows the old way read every one of them before the first frame.
      */
@@ -513,6 +532,7 @@ class HomeActivity : Activity(), PageHost {
                 val at = System.nanoTime()
                 build()
                 PageTrace.lastBuildMs = (System.nanoTime() - at) / 1_000_000L
+                rebuildEventsListIfStale()
             }
             return
         }
@@ -533,6 +553,7 @@ class HomeActivity : Activity(), PageHost {
                     rows = emptyList()
                     rowsLoaded = true
                     build()
+                    rebuildEventsListIfStale()
                 }
                 return@execute
             }
@@ -548,6 +569,9 @@ class HomeActivity : Activity(), PageHost {
                 val at = System.nanoTime()
                 build()
                 PageTrace.lastBuildMs = (System.nanoTime() - at) / 1_000_000L
+                // After the build, and only here: this is the first moment the rows in memory are the
+                // ones the read returned, so this is the first moment the two stamps mean anything.
+                rebuildEventsListIfStale()
             }
         }
     }
