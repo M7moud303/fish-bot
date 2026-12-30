@@ -2545,8 +2545,8 @@ class HomeActivity : Activity(), PageHost {
                 }
                 pendingBackupUri = uri
                 backupConfirm?.visibility = android.view.View.VISIBLE
-                line.text = "النسخة دي فيها ${summary.rows} حدث و ${summary.images} صورة (${summary.sizeText()}) " +
-                    "— اتحفظت ${summary.created}"
+                line.text = "النسخة دي فيها ${Counts.events(summary.rows)} و " +
+                    "${Counts.images(summary.images)} (${summary.sizeText()}) — اتحفظت ${summary.created}"
             }
         }
     }

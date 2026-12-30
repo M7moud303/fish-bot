@@ -54,8 +54,10 @@ object WindowNames {
         val seconds = ageMs() / 1000L
         return when {
             seconds < 60 -> "قبل ثواني"
-            seconds < 3600 -> "قبل ${seconds / 60} دقيقة"
-            else -> "قبل ${seconds / 3600} ساعة"
+            // The app's own rule for an Arabic count: a screen read two minutes ago is «قبل
+            // دقيقتين», not «قبل 2 دقيقة», and this line sits under a name he is told to press.
+            seconds < 3600 -> "قبل " + com.fishbot.ui.Counts.minutes((seconds / 60).toInt())
+            else -> "قبل " + com.fishbot.ui.Counts.hours((seconds / 3600).toInt())
         }
     }
 }

@@ -42,6 +42,12 @@ object Counts {
      */
     fun minutes(n: Int): String = of(n, "دقيقة واحدة", "دقيقتين", "دقائق", "دقيقة")
 
+    /** Hours, for the same reason: a screen read two hours ago is «ساعتين», not «2 ساعة». */
+    fun hours(n: Int): String = of(n, "ساعة واحدة", "ساعتين", "ساعات", "ساعة")
+
+    /** Pictures in a backup: «صورتين», not «2 صورة». */
+    fun images(n: Int): String = of(n, "صورة واحدة", "صورتين", "صور", "صورة")
+
     /**
      * Pictures, which had their own file for one release. The rule was written twice - once here for
      * steps, once in Pictures.kt for pictures - and two homes for one rule is how they drift: the next
