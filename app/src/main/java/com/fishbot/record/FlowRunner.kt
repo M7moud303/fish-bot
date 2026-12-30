@@ -2810,11 +2810,11 @@ class FlowRunner(
      * still has attempts, and a scan of every event here would cost more per frame than the whole step
      * search - the run is trying to decide whether it may stop, not to find its next job.
      */
-    private fun entryPictureOn(screen: Bitmap, event: FlowEvent): Boolean {
+    private fun entryPictureOn(frameScreen: TemplateMatcher.Screen, event: FlowEvent): Boolean {
         val entry = event.entry ?: return false
         val reference = template(entry) ?: return false
         return try {
-            look(TemplateMatcher.Screen(screen), reference, null, MatchThreshold.STEP) != null
+            look(frameScreen, reference, null, MatchThreshold.STEP) != null
         } catch (e: Throwable) {
             false
         }
@@ -2827,13 +2827,13 @@ class FlowRunner(
      * somewhere else on the screen, is a control that is no longer under the finger. A picture still
      * sitting where it was is a stage that has not moved on, whatever else on the screen is animating.
      */
-    private fun pressedControlGone(screen: Bitmap): Boolean {
+    private fun pressedControlGone(screen: Bitmap, frameScreen: TemplateMatcher.Screen): Boolean {
         val step = stageStep ?: return false
         val image = step.image ?: return false
         val reference = template(image) ?: return false
         val mask = step.mask?.let { template(it) }
         val found = try {
-            look(TemplateMatcher.Screen(screen), reference, mask, MatchThreshold.STEP)
+            look(frameScreen, reference, mask, MatchThreshold.STEP)
         } catch (e: Throwable) {
             return false
         } ?: return true
@@ -2842,7 +2842,13 @@ class FlowRunner(
         return kotlin.math.hypot(dx.toDouble(), dy.toDouble()) > MatchThreshold.settlePx(screen.width)
     }
 
-    private fun watchStageEnd(screen: Bitmap, nowMs: Long, sample: IntArray? = null) {
+    private fun watchStageEnd(
+        screen: Bitmap,
+        /** This frame, read once and shared with the two looks below: see [heldLook]. */
+        frameScreen: TemplateMatcher.Screen,
+        nowMs: Long,
+        sample: IntArray? = null
+    ) {
         val event = current ?: run { awaitingStageEnd = false; return }
         // The cadence, before anything is read: see stageWatchMs. A frame that arrives inside the window
         // is not looked at, and the deadline check it would have made is made on the next one.
@@ -2887,10 +2893,10 @@ class FlowRunner(
         when {
             // Positive recognition: the events list is back, because this event's own entry picture is
             // on screen again. That is the look DISCOVER already makes, not a second invention.
-            entryPictureOn(screen, event) -> closeStage(event, "list", credit = true)
+            entryPictureOn(frameScreen, event) -> closeStage(event, "list", credit = true)
             // A stage that auto-advances never returns to the list, so it needs its own two positives:
             // the screen changed AND the control it pressed is no longer where it pressed it.
-            changed && pressedControlGone(screen) -> closeStage(event, "moved", credit = true)
+            changed && pressedControlGone(screen, frameScreen) -> closeStage(event, "moved", credit = true)
             nowMs >= stageEndAt -> closeStage(event, "timeout", credit = false)
             else -> status = "${event.name} • بستنى المرحلة تقفل"
         }
@@ -3108,7 +3114,7 @@ class FlowRunner(
         if (awaitingStageEnd) {
             // Nothing else may look at this frame: the step is done, and the only question left is whether the
             // game left the stage.
-            watchStageEnd(screen, nowMs, frameSample)
+            watchStageEnd(screen, frameScreen, nowMs, frameSample)
             return
         }
         // The event that just started gets its picture from the first frame it is played on: the run
