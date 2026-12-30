@@ -2896,8 +2896,9 @@ class CaptureService : Service() {
      * without, repeated here because that one is private to it.
      */
     private fun treeIsTheGames(maxAgeMs: Long = 2_000L): Boolean {
-        if (TreeSnapshot.nodes.isEmpty() || TreeSnapshot.takenAt <= 0L) return false
-        if (System.currentTimeMillis() - TreeSnapshot.takenAt > maxAgeMs) return false
+        if (TreeSnapshot.nodes.isEmpty() || TreeSnapshot.takenAtUp <= 0L) return false
+        // The monotonic clock, like the tree's own label check and the runner's: a duration, not a date.
+        if (android.os.SystemClock.elapsedRealtime() - TreeSnapshot.takenAtUp > maxAgeMs) return false
         // Asked the way the runner asks it: the game is a family, not the one id the profile names
         // first, and a package nothing can identify is allowed rather than refused - a wrong refusal
         // costs the purchase sheet, and "cannot tell" must never block.

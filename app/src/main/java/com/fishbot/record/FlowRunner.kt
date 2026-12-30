@@ -260,8 +260,10 @@ class FlowRunner(
      */
     private fun treeUsable(maxAgeMs: Long = 2_000L): Boolean {
         val tree = com.fishbot.capture.TreeSnapshot
-        if (tree.nodes.isEmpty() || tree.takenAt <= 0L) return false
-        if (System.currentTimeMillis() - tree.takenAt > maxAgeMs) return false
+        if (tree.nodes.isEmpty() || tree.takenAtUp <= 0L) return false
+        // The monotonic clock: a duration between two reads is not the wall clock, and a correction made
+        // the age negative - a tree that never ages, so the press lands on the screen before the change.
+        if (android.os.SystemClock.elapsedRealtime() - tree.takenAtUp > maxAgeMs) return false
         val game = runCatching { com.fishbot.record.AutoRecord.gamePackage(context) }.getOrDefault("")
         // An unknown package is not a refusal: a snapshot taken before the first window-state change
         // carries no package at all, and the rule this line replaced allowed it.

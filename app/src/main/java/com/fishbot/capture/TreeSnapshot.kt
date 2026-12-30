@@ -5,6 +5,7 @@ import com.fishbot.safety.*
 import com.fishbot.store.*
 import com.fishbot.ui.*
 
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
@@ -45,7 +46,16 @@ object TreeSnapshot {
         val nodes: List<Node>,
         val visited: Int,
         val clickable: Int,
-        val at: Long
+        val at: Long,
+        /**
+         * The same moment on the monotonic clock, for the three readers that ask how old this tree is.
+         *
+         * [at] is wall clock - it is compared across launches and shown - and a duration is not wall
+         * clock: a correction moved `now - at` negative (a tree that never ages, so a press lands on the
+         * screen before the change) or made every tree stale (the bot stops pressing until the next walk).
+         * [treeUsable], [labelAt] and the account read all ask a duration, and all three read this.
+         */
+        val atUp: Long = 0L
     )
 
     @Volatile
@@ -53,13 +63,16 @@ object TreeSnapshot {
 
     val packageName: String get() = snap.pkg
     val takenAt: Long get() = snap.at
+
+    /** The same moment on the monotonic clock: what the age checks compare against. */
+    val takenAtUp: Long get() = snap.atUp
     val nodes: List<Node> get() = snap.nodes
     val visited: Int get() = snap.visited
     val clickableCount: Int get() = snap.clickable
 
     /** Publishes one whole tree in one store, so no reader can hold two screens at once. */
     private fun publish(pkg: String, nodes: List<Node>, visited: Int, clickable: Int, at: Long) {
-        snap = Snap(pkg, nodes, visited, clickable, at)
+        snap = Snap(pkg, nodes, visited, clickable, at, SystemClock.elapsedRealtime())
     }
 
     private const val MAX_NODES = 400
@@ -181,7 +194,7 @@ object TreeSnapshot {
      */
     fun labelAt(x: Float, y: Float, freshMs: Long = 3000L): String {
         if (nodes.isEmpty()) return ""
-        if (takenAt <= 0L || System.currentTimeMillis() - takenAt > freshMs) return ""
+        if (takenAtUp <= 0L || SystemClock.elapsedRealtime() - takenAtUp > freshMs) return ""
         var best: Node? = null
         for (n in nodes) {
             if (n.text.isBlank() || n.width <= 0 || n.height <= 0) continue
