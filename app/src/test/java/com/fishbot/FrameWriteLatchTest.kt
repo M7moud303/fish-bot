@@ -18,7 +18,8 @@ class FrameWriteLatchTest {
 
     @Test
     fun aFailedWriteStopsTheWritesAndIsSaidOnce() {
-        val latch = FrameWriteLatch()
+        val now = 1_000L
+        val latch = FrameWriteLatch { now }
         assertTrue("nothing has failed yet", latch.allow())
 
         assertTrue("the first failure is the one that gets said", latch.noteFailure())
@@ -58,7 +59,8 @@ class FrameWriteLatchTest {
 
     @Test
     fun aSnapshotHeAskedForIsAFreshTry() {
-        val latch = FrameWriteLatch()
+        val now = 5_000L
+        val latch = FrameWriteLatch { now }
         latch.noteFailure()
         assertFalse("stopped", latch.allow())
 

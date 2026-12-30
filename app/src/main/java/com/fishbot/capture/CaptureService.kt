@@ -3669,7 +3669,16 @@ internal fun usedUpPath(row: EventRow?, entry: ModeEntry?): String? =
  *
  * Top level rather than inside the service so the rule can be asserted without a service, a projection or a phone.
  */
-internal class FrameWriteLatch {
+internal class FrameWriteLatch(
+    /**
+     * The clock the wait is measured on: the uptime clock in the app, a plain counter in a test.
+     *
+     * The no-argument calls below defaulted to `SystemClock.elapsedRealtime()` themselves, so the two rules that
+     * read them could only run on a phone or under Robolectric - and the pure-test run is neither. The wait is the
+     * rule being asserted; the clock is not.
+     */
+    private val clock: () -> Long = { SystemClock.elapsedRealtime() },
+) {
 
     /** How long a failed write waits before the next try. */
     private val retryAfterMs = 30_000L
@@ -3681,7 +3690,7 @@ internal class FrameWriteLatch {
     private var said = false
 
     /** Whether another frame may be attempted. */
-    @Synchronized fun allow(now: Long = SystemClock.elapsedRealtime()): Boolean {
+    @Synchronized fun allow(now: Long = clock()): Boolean {
         if (retryAtMs == 0L) return true
         if (now < retryAtMs) return false
         // The wait is over, and this is a new attempt: a failure now is a new stint and says its line
@@ -3692,7 +3701,7 @@ internal class FrameWriteLatch {
     }
 
     /** After a failed write: true the first time in this stint, so the line is said exactly once. */
-    @Synchronized fun noteFailure(now: Long = SystemClock.elapsedRealtime()): Boolean {
+    @Synchronized fun noteFailure(now: Long = clock()): Boolean {
         retryAtMs = now + retryAfterMs
         if (said) return false
         said = true
