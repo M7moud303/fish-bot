@@ -52,7 +52,12 @@ class GestureOutcome {
         //
         // A completion with no cancellation held clears as before, and a cancellation always writes: only
         // the stale completion is refused.
-        if (ok && cancelled && at < cancelledAt) return
+        // The boundary is inclusive. Two answers can carry the same millisecond, and when they do there is
+        // no way to tell the completion from the cancellation it may predate - so the press is not counted
+        // as having left, because a press counted as leaving when it was cancelled makes the event read as
+        // played and the run walk on doing nothing, which is the failure he cannot see. A strictly newer
+        // answer still clears, which is the behaviour that worked.
+        if (ok && cancelled && at <= cancelledAt) return
         cancelled = !ok
         cancelledAt = at
     }
