@@ -284,6 +284,9 @@ class FishAccessibilityService : AccessibilityService() {
      * than about the guess. Read from the package manager, and an app it will not describe is not called
      * a game: a package that is gone or unreadable says nothing about being a game.
      */
+    /** The package this run or teach is playing on, while one is live. */
+    @Volatile private var sessionPackage = ""
+
     private fun phoneCallsItAGame(pkg: String?): Boolean = try {
         pkg != null && packageManager.getApplicationInfo(pkg, 0).category ==
             android.content.pm.ApplicationInfo.CATEGORY_GAME
@@ -574,7 +577,23 @@ class FishAccessibilityService : AccessibilityService() {
         // another app could reach AccountResolver and become an account, or switch the active one.
         val runActive = TapGate.runActive
         val teachActive = EventRecorder.active
-        if (!AccessReads.mayReadAccount(runActive, teachActive, pageOf(changed))) return
+        // The package this session is on, remembered from the moment it went live: the fact that keeps the
+        // first teach's account read working where no game is learned and the phone does not file the game
+        // under CATEGORY_GAME. Cleared when neither a run nor a teach is live.
+        if (runActive || teachActive) {
+            if (changed != null && changed != packageName) sessionPackage = changed
+        } else {
+            sessionPackage = ""
+        }
+        // The same three facts the walk asks, and one more: an unknown game is not every app's page.
+        if (!AccessReads.mayReadAccount(
+                runActive, teachActive, pageOf(changed),
+                gameKnown = AutoRecord.gamePackage(this).isNotBlank(),
+                phoneSaysGame = phoneCallsItAGame(changed),
+                pressPackage = sessionPackage,
+                pagePackage = changed ?: ""
+            )
+        ) return
         lastScreenReadAt = now
         // A walk that can only come back empty is 300 nodes of binder traffic every 400ms, on the
         // thread the events arrive on, for the whole of every run and every teach. TreeSnapshot has

@@ -116,6 +116,23 @@ object AccessReads {
      * This is the rule [com.fishbot.capture.FishAccessibilityService] asks before it walks the tree for
      * an account, and [pageOf] is how it names the page it is on.
      */
-    fun mayReadAccount(runActive: Boolean, teachActive: Boolean, page: Page): Boolean =
-        (runActive || teachActive) && page == Page.GAME
+    fun mayReadAccount(
+        runActive: Boolean,
+        teachActive: Boolean,
+        page: Page,
+        gameKnown: Boolean = true,
+        phoneSaysGame: Boolean = false,
+        /**
+         * The package this session is playing on, and the package of the page in front.
+         *
+         * The fact that keeps the first teach working on a fresh install: no game is learned yet, and a
+         * game the phone does not file under CATEGORY_GAME would be refused by the two facts beside this
+         * one - so the account read stops and the run stops on «الحساب مش معروف من الشاشة». When they are
+         * equal the page in front is the one he started the session on, which is a fact about his own act
+         * and not a guess about a category.
+         */
+        pressPackage: String = "",
+        pagePackage: String = ""
+    ): Boolean = (runActive || teachActive) && page == Page.GAME &&
+        (gameKnown || phoneSaysGame || (pressPackage.isNotBlank() && pressPackage == pagePackage))
 }

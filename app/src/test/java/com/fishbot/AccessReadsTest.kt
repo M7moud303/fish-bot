@@ -134,4 +134,33 @@ class AccessReadsTest {
         assertTrue(AccessReads.mayWalkTree(Page.GAME, gameKnown = true, aimed = false, phoneSaysGame = false))
         assertFalse(AccessReads.mayReadAccount(runActive = false, teachActive = false, Page.GAME))
     }
+
+    @Test
+    fun anUnknownGameIsNotEveryAppsPageForTheAccountReadEither() {
+        // A live run on a phone that has not learned its game: the page is a guess, and the guess alone
+        // must not let another app's tree be read for an account name.
+        assertFalse(
+            AccessReads.mayReadAccount(
+                true, false, AccessReads.Page.GAME,
+                gameKnown = false, phoneSaysGame = false, pressPackage = "", pagePackage = "com.whatsapp"
+            )
+        )
+        // The phone itself files the app as a game: allowed.
+        assertTrue(
+            AccessReads.mayReadAccount(
+                true, false, AccessReads.Page.GAME,
+                gameKnown = false, phoneSaysGame = true, pressPackage = "", pagePackage = "com.game"
+            )
+        )
+        // The first teach on a fresh install: the page in front is the one the session started on.
+        assertTrue(
+            AccessReads.mayReadAccount(
+                true, false, AccessReads.Page.GAME,
+                gameKnown = false, phoneSaysGame = false,
+                pressPackage = "com.game", pagePackage = "com.game"
+            )
+        )
+        // And a caller that gives none of the facts behaves as it did before this rule.
+        assertTrue(AccessReads.mayReadAccount(true, false, AccessReads.Page.GAME))
+    }
 }
