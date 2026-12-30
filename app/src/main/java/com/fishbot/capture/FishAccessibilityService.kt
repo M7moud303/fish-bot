@@ -148,12 +148,6 @@ class FishAccessibilityService : AccessibilityService() {
      */
     private fun snapshotTree(pkg: String?, stateChanged: Boolean = false) {
         if (pkg == null || pkg == this.packageName) return
-        // Only the game's own page is read. The walk feeds the names offered while teaching and the
-        // popup gate's per-press read, and both are about that screen - and the teaching page opens
-        // before the teach starts, so gating on "a run or a teach is active" left the names empty
-        // exactly when he needed them. The cadence below is what keeps an idle phone cheap.
-        val page = AccessReads.pageOf(pkg, packageName, AutoRecord.gamePackage(this)) { AutoRecord.isTheGamePackage(this, it) }
-        if (!AccessReads.mayWalkTree(page)) return
         val now = android.os.SystemClock.elapsedRealtime()
         // Two cadences, and a third for a tree with nothing to say. A run presses on the popup gate,
         // which reads this tree per press, and a recording reads labels off it as he presses - both want
@@ -171,12 +165,26 @@ class FishAccessibilityService : AccessibilityService() {
         // gate reads that tree per press and refuses anything over two seconds old, so it answered
         // "unknown" and a press that opened a sheet asking for money was written as landed. The order
         // is the fix: a state change first, then the empty verdict, then the run, then idle.
+        //
+        // The cadence is read before the page rule, not after it. This is called on every content change
+        // of whatever is in front, and on his game that is sixty a second - and the page rule below asks
+        // AutoRecord.gamePackage and then isTheGamePackage, which builds the game's whole package family
+        // on every call: a preference read, a list, a distinct() and another list. A hundred and twenty
+        // of those a second on the thread that dispatches presses, to answer a question the throttle
+        // already answers sixty times less often. Nothing is stamped by returning here, so a refused
+        // walk still leaves the next content change to walk at its own cadence.
         val gap = treeGapMs(
             stateChanged = stateChanged,
             offersNothing = TreeSnapshot.offersNothing(pkg, now),
             needed = someoneNeedsTheTree()
         )
         if (now - lastTreeAt < gap) return
+        // Only the game's own page is read. The walk feeds the names offered while teaching and the
+        // popup gate's per-press read, and both are about that screen - and the teaching page opens
+        // before the teach starts, so gating on "a run or a teach is active" left the names empty
+        // exactly when he needed them. The cadence above is what keeps an idle phone cheap.
+        val page = AccessReads.pageOf(pkg, packageName, AutoRecord.gamePackage(this)) { AutoRecord.isTheGamePackage(this, it) }
+        if (!AccessReads.mayWalkTree(page)) return
         lastTreeAt = now
         walkTree(pkg)
     }
@@ -502,19 +510,25 @@ class FishAccessibilityService : AccessibilityService() {
         if (changed != null && changed == packageName) return
         // The no-text line is said once per run, so a new run starts with it unsaid.
         if (!EventRecorder.active) noTextSaid = false
+        // The throttle first, the rule second. This is called on every content change of whatever is in
+        // front - sixty a second on his game - and the rule below reads the page, which asks
+        // AutoRecord.gamePackage and isTheGamePackage, and that one builds the game's whole package
+        // family per call: a preference read, a list, a distinct() and another list. All of it to answer
+        // a question that only matters when a read is due, two and a half times a second.
+        //
+        // The refusal still comes before the throttle is stamped: a refused read must not leave a
+        // timestamp that makes the first screen of the next run look already read. Returning here stamps
+        // nothing either, so the rule is asked again the moment the window opens.
+        val now = SystemClock.uptimeMillis()
+        if (now - lastScreenReadAt < SCREEN_READ_MS) return
         // Whether an account may be read at all, asked before anything is read. AccessReads is that
         // rule and it was written for this call; until now nothing called it, so every content change
         // of whatever app was in front walked up to 300 nodes (throttled to 400ms, for ever, run or
         // no run) for an answer that only decides which folder a teach lands in - and a text from
         // another app could reach AccountResolver and become an account, or switch the active one.
-        //
-        // The refusal comes before the throttle is stamped: a refused read must not leave a timestamp
-        // that makes the first screen of the next run look already read.
         val runActive = TapGate.runActive
         val teachActive = EventRecorder.active
         if (!AccessReads.mayReadAccount(runActive, teachActive, pageOf(changed))) return
-        val now = SystemClock.uptimeMillis()
-        if (now - lastScreenReadAt < SCREEN_READ_MS) return
         lastScreenReadAt = now
         // A walk that can only come back empty is 300 nodes of binder traffic every 400ms, on the
         // thread the events arrive on, for the whole of every run and every teach. TreeSnapshot has
