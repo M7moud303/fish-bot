@@ -497,20 +497,23 @@ class CaptureService : Service() {
         @JvmStatic
         fun noteRates(
             now: Long,
-            callbackFps: Double,
             processedFps: Double,
             askedFps: Double,
             onBehind: (Boolean) -> Unit
         ) {
             if (now - lastBehindCheckAt < BEHIND_CHECK_MS) return
             lastBehindCheckAt = now
-            // Measured against the rate the app asked for itself, not the rate it managed. The app
-            // throttles its own work - five frames a second in a run, one idle - so comparing the
-            // mirrors' delivery with that chokes the comparison down: a game delivering thirty frames a
-            // second against a five-a-second budget read as «behind» on every check, for the whole
-            // session, and no picture was saved while the phone was told it could not keep up.
-            val expected = maxOf(processedFps, askedFps)
-            val falling = expected > 0.0 && callbackFps > BEHIND_RATIO * expected
+            // The app against its own budget, and nothing else. The mirror's callback rate is not the
+            // question: the app throttles its own work - five frames a second in a run, one idle - while
+            // the screen delivers thirty to sixty, so a callback rate compared against that budget read
+            // as «behind» on every check from the fifth second of every session, and no picture was
+            // saved for the whole run while the phone was told it could not keep up. That is the card
+            // that said «0 صور» beside «838 لقطة». What is asked is whether the app is processing what
+            // it asked itself for: under two thirds of it is behind.
+            //
+            // [processedFps] is what the app processed, not what it saved - the save path is what this
+            // gate turns off, so measuring it here would keep the gate shut forever once it closed.
+            val falling = askedFps > 0.0 && processedFps < askedFps / BEHIND_RATIO
             if (falling == behind) return
             behind = falling
             onBehind(falling)
@@ -1875,7 +1878,7 @@ class CaptureService : Service() {
             // dropping frames says so once, and saving stops while it is behind: the run keeps going instead of
             // stopping with SLOW_DEVICE two minutes in.
             // The rate the app asked for: one frame per gap, whichever gap this session is on.
-            noteRates(now, cbFps, fps, 1000.0 / gapMs.toDouble()) { falling ->
+            noteRates(now, fps, 1000.0 / gapMs.toDouble()) { falling ->
                 if (falling) {
                     log("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
                     LiveStatus.onRefusal("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
