@@ -275,6 +275,8 @@ object LedgerShare {
         // log.txt: a line that ended with no press is not a success, and a day of them is a day of the
         // app walking through his events and touching nothing.
         head.appendLine(eventPresses(todayLines))
+        // And what the runs cost: one seam per run, carrying the presses that left the app while it ran.
+        head.appendLine(runPresses(todayLines))
         // What the presses were proven to have done. The runner writes one effect= line per press - changed,
         // unchanged or unchecked - and until now nothing read them, so a day of steps nobody could check and
         // a day of steps whose presses were all seen to work read the same in the file he sends.
@@ -558,6 +560,29 @@ object LedgerShare {
         val zero = real.count { field(it, "presses=")?.toIntOrNull() == 0 }
         val head = "events " + real.size + " · pressed " + (real.size - zero) + " · zero-press " + zero
         return if (passes > 0) head + " · passes " + passes else head
+    }
+
+    /**
+     * What the day's runs cost in presses, read off the seams that close them.
+     *
+     * The event=done lines above say what each event did; this says what the day did, and it is the only
+     * place a run that pressed and then stopped before finishing an event is counted at all - a run
+     * writes one seam when it ends, and the run's own count is on it.
+     *
+     * Only the seams that carry the field are summed, and how many runs that covers is printed with the
+     * total. A run the phone killed writes its seam on the next launch, when the count it held in memory
+     * is gone, so that seam has no presses= - summing the day as if it were zero would print a total
+     * that quietly leaves out the night's last run, which is the shape this file exists to avoid.
+     *
+     * Pure, so it is tested without a phone.
+     */
+    fun runPresses(lines: List<String>): String {
+        val seams = lines.filter { field(it, "run=") == "end" && field(it, "id=") != null }
+        val counted = seams.mapNotNull { field(it, "presses=")?.toIntOrNull() }
+        if (counted.isEmpty()) return "run presses —"
+        val silent = seams.size - counted.size
+        return "run presses " + counted.sum() + " · runs counted " + counted.size +
+            (if (silent > 0) " · " + silent + " with no count" else "")
     }
 
     /**

@@ -42,6 +42,24 @@ class LedgerDayTest {
     }
 
     @Test
+    fun theRunsCarryTheirOwnPressTotal() {
+        val dayStart = 1_800_000_000_000L
+        val lines = listOf(
+            "t=${dayStart + 1} run=start at=${dayStart + 1} id=run-1 acct=a event=row-1 step=path-1 note=",
+            "t=${dayStart + 2} run=end at=${dayStart + 2} id=run-1 acct=a presses=7 event=row-1 step=path-1 note=done",
+            "t=${dayStart + 3} event=done id=row-1 presses=2 done=true"
+        )
+        // The run's total and the event's own count are two numbers on purpose: the reader has to be able
+        // to tell the run that cost seven from the event that cost two.
+        assertEquals("run presses 7 · runs counted 1", LedgerShare.runPresses(lines))
+        assertEquals("events 1 · pressed 1 · zero-press 0", LedgerShare.eventPresses(lines))
+        // A run the phone killed leaves a seam with no count: said, not summed as zero.
+        val killed = lines + "t=${dayStart + 4} run=end at=${dayStart + 4} id=run-2 acct=a event=row-2 step=path-1 note=killed"
+        assertEquals("run presses 7 · runs counted 1 · 1 with no count", LedgerShare.runPresses(killed))
+        assertEquals("run presses —", LedgerShare.runPresses(emptyList()))
+    }
+
+    @Test
     fun aStageLineIsDatedByItsOwnTime() {
         val dayStart = 1_800_000_000_000L
         val now = com.fishbot.record.RunLedger.stageLine(dayStart + 60_000L, "row-1", "moved", 3)
