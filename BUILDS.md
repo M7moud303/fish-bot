@@ -94,36 +94,28 @@ files, all passed as environment variables:
     ANDROID_JAR=/path/android-all.jar JSON_JAR=/path/json.jar \
     R_FILES="/path/R_fishbot.kt /path/R_glasskit.kt" tools/pure-tests.sh
 
-**Snapshot, not the tree's state.** The last full run was on `cb51373d`, 30 Dec 2026, from the module
-directory: 140 classes, 689 methods, 687 pass, 2 fail. Of 341 test files, 140 are pure; the other 201
+**Snapshot, not the tree's state.** The last full run was on `69a44e8b`, 30 Dec 2026, from the module
+directory: 140 classes, 690 methods, 690 pass, 0 fail. Of 341 test files, 140 are pure; the other 201
 need Robolectric or an Android class.
 
-The six classes written on the night of 29-30 Dec, run on that sha:
+The six classes written on the night of 29-30 Dec, on that sha:
 
 | class | methods | result |
 | --- | --- | --- |
 | `StepKeySetsTest` | 3 | 3 pass |
 | `BackupManifestTest` | 4 | 4 pass |
-| `LedgerRunsTest` | 3 | 2 pass, 1 fail |
+| `LedgerRunsTest` | 3 | 3 pass |
 | `StepNumbersTest` | 4 | 4 pass |
 | `BuildSeamTest` | 2 | 2 pass |
 | `DispatchNotTakenTest` | - | not run: Robolectric, `ApplicationProvider`, `ShadowAccessibilityService` |
 
-Both failures below were fixed after that sha - the ledger line in `96016790`, the four classes in
-`76be1aab` - so the tree is ahead of this number and nobody has measured it since. Read it as what
-`cb51373d` produced, never as the state of the top.
+Two classes were added after that sha and are not in the number above: `PlayBudgetAccountTest` (2 methods,
+`f5496759`) and `GestureOutcomeTest`'s new reading. Until the script runs on the top, they are unmeasured.
 
-The two failures, as the run printed them:
-
-- `LedgerRunsTest.oneRunWithTwoSeamsAndNoPassReadsAsOneRun` - "the marker lines must not disagree with
-  the seams: [runs begun 1 · ended 1 · cut off 0, begin markers 0 · seam begins 1, end markers 0 · seam
-  ends 1]". `LedgerShare.runsLines` (LedgerShare.kt:567-568) prints that line whenever the legacy
-  `run=begin`/`run=end` marker count differs from the seam count, and the app writes only seams now, so
-  it prints on every day with a run.
-- `SuiteHygieneTest.onlyRenderNamesTheRenderFolder` - "A test that names /tmp/render works only if
-  something else created the folder first, so the suite's result depends on which class runs first:
-  [ShotWindowTest.kt, SoakTest.kt]". Both name the folder directly (ShotWindowTest.kt:169,271,364;
-  SoakTest.kt:147) instead of going through `Render`.
+The two failures that stood at `cb51373d` both pass here, and what they were is worth keeping: the marker
+lines in `LedgerShare.runsLines` printed whenever the legacy `run=begin`/`run=end` count differed from the
+seam count, which was every day that had a run (`96016790`), and `ShotWindowTest.kt` and `SoakTest.kt`
+named `/tmp/render` directly, so their green depended on which class ran first (`76be1aab`).
 
 Two classes only pass from the module directory, because they read files by a path relative to it:
 `NavDirectionTest` (`src/main/res/anim/*.xml`) and `StepKeySetsTest` (`src/test/java`, and its own
