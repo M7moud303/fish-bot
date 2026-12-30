@@ -564,8 +564,16 @@ object LedgerShare {
             (if (unaccounted < 0) " · " + (-unaccounted) + " ends with no begin" else "") +
             (if (passSeams.isNotEmpty()) " · passes " + passSeams.size else "")
         )
-        if (plainBegins != began) out.add("begin markers " + plainBegins + " · seam begins " + began)
-        if (plainEnds != ended) out.add("end markers " + plainEnds + " · seam ends " + ended)
+        // Printed only when a legacy marker is actually in the day's lines. The app writes seams only now,
+        // so a day with a run has plainBegins 0 and plainEnds 0, and the difference is not two readers
+        // disagreeing - it is one reader that no longer writes. The line is worth having exactly in the
+        // case it was built for: a day where both formats exist and their counts differ.
+        if (plainBegins > 0 && plainBegins != began) {
+            out.add("begin markers " + plainBegins + " · seam begins " + began)
+        }
+        if (plainEnds > 0 && plainEnds != ended) {
+            out.add("end markers " + plainEnds + " · seam ends " + ended)
+        }
         return out
     }
 
