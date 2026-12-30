@@ -9,18 +9,17 @@ android {
     namespace = "dev.glasskit"
     compileSdk = 34
 
-    // TEMPORARY, and to be reverted the moment the dependency is available: this machine's Gradle
-    // cache has no com.android.tools.lint:lint-gradle:31.5.2, so every :app:assembleRelease stops at
-    // :ui-kit:extractReleaseAnnotations or :app:lintVitalAnalyzeRelease before packaging. Only the
-    // release path is switched off here; abortOnError is deliberately NOT set, so a lint error in a
-    // build that does run lint is still fatal.
+    // On, and the comment that used to stand here said otherwise. It described a Gradle cache without
+    // com.android.tools.lint:lint-gradle, and the :app module reverted that setting while this one kept
+    // it - so the module the app is built on was the one still skipping the release checks, and the file
+    // said it was a temporary measure that had already been undone a module over. A lint error in the
+    // app's own module was reported while this module's were not.
     //
-    // What it costs while it is off: NewApi, and every other release-only check. On a minSdk 26 app
-    // that is a crash on an older phone rather than a build error, which is exactly the class of
-    // defect a phone test finds late. Revert this block as soon as lint-gradle is in the cache, or
-    // when the build moves to a machine that has it - 241 was assembled and signed on one tonight.
+    // abortOnError is not set, so a lint error here is reported and does not stop the artifact: NewApi on
+    // a minSdk 26 app is a crash on an older phone, which is exactly the defect a phone test finds late,
+    // and a report nobody has to fight is one that gets read.
     lint {
-        checkReleaseBuilds = false
+        checkReleaseBuilds = true
     }
 
     defaultConfig {

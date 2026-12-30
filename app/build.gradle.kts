@@ -60,16 +60,10 @@ android {
     namespace = "com.fishbot"
     compileSdk = 34
 
-    // TEMPORARY, and to be reverted the moment the dependency is available: this machine's Gradle
-    // cache has no com.android.tools.lint:lint-gradle:31.5.2, so every :app:assembleRelease stops at
-    // :ui-kit:extractReleaseAnnotations or :app:lintVitalAnalyzeRelease before packaging. Only the
-    // release path is switched off here; abortOnError is deliberately NOT set, so a lint error in a
-    // build that does run lint is still fatal.
-    //
-    // What it costs while it is off: NewApi, and every other release-only check. On a minSdk 26 app
-    // that is a crash on an older phone rather than a build error, which is exactly the class of
-    // defect a phone test finds late. Revert this block as soon as lint-gradle is in the cache, or
-    // when the build moves to a machine that has it - 241 was assembled and signed on one tonight.
+    // Lint is on. The block above used to say it was switched off as a temporary measure and that it
+    // cost every release-only check - and the setting under it had already been turned back on, so the
+    // file argued with itself and a reader took the comment for the truth. The other module was the one
+    // still skipping it; see ui-kit/build.gradle.kts.
     lint {
         // On again. It was switched off because this machine's Gradle cache had no
         // com.android.tools.lint:lint-gradle and every assembleRelease stopped before packaging; that is a cache
