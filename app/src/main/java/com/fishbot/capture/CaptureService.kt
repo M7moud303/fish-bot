@@ -2290,11 +2290,23 @@ class CaptureService : Service() {
             // not why the run ended. The prefix comes off because the runner builds «وقفت: <reason>» and
             // the line already says «وقف — ». Closing twice is safe: LastRun.end answers with the record
             // it already closed when it is no longer open.
-            closeRunRecord(runner.status.removePrefix("وقفت: ").ifBlank { "خلص" })
-            // What the run did with every event it touched. A run over a selection plays several, and
-            // the page only ever said the last one's sentence - so two of three could fail and it read
-            // like a clean finish. Empty for a run of one event: its own sentence is already there.
-            runner.sessionSummary().takeIf { it.isNotEmpty() }?.let { ModeRun.report(it) }
+            // What the run did with every event it touched, read once and used three times. A run over a
+            // selection plays several events and each can end differently; the page only ever said the
+            // last one's sentence, so two of three could fail and it read like a clean finish. Empty for
+            // a run of one event - its own sentence is already there.
+            val summary = runner.sessionSummary()
+            // Into the record, so the card's last-run line carries it after the service is gone. It goes
+            // in as the reason of the one close this door makes: a second close would be answered with
+            // the record it already closed, and the summary would be dropped on the floor.
+            closeRunRecord(
+                if (summary.isNotEmpty()) summary else runner.status.removePrefix("وقفت: ").ifBlank { "خلص" }
+            )
+            if (summary.isNotEmpty()) {
+                // And out loud, for the moment before the service stops: the notification carries the
+                // status line, and this is the only frame it is ever shown on.
+                ModeRun.report(summary)
+                postStatus()
+            }
             stopSelf()
         }, frameAt, sample)
         flowStatus = runner.status
