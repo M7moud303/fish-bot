@@ -302,28 +302,56 @@ object AppLog {
         reportOf(context, since(context).lines().takeLast(lines).joinToString("\n"))
 
     /**
-     * The oldest pending lines, with the watermark moved past exactly those.
+     * The copy door's snapshot: one text, written to the saved list and handed to the clipboard.
      *
-     * The copy door handed him the same lines every time: it read the report and moved nothing, so the
-     * tile kept saying they were waiting and the next copy repeated them - «كل مره اسنخ السجل السجل
-     * يتمسح» in his own words. The file door already consumed; this is the clipboard door's half.
+     * Consuming before the copy was the defect: this door moved the watermark and then returned, so a
+     * clipboard that threw - unavailable, or the activity dying at that moment - left the lines consumed
+     * with nothing copied and no file behind. And a copy is not a send: a paste he never made, or
+     * something else copied over it, took the lines out of the backlog all the same.
+     *
+     * So the text is written to a file in the export folder first, exactly like [exportFile], and the
+     * watermark only moves when the caller confirms the clipboard has it - the direction 3958b64a
+     * settled for the share door, where the safe failure is that he re-sends from the saved list rather
+     * than losing the session.
      *
      * Oldest first, not newest. [report] takes the newest lines of what is pending, and advancing by
-     * 400 after copying 400 of those would drop the oldest pending lines from every copy after it -
-     * the head of the backlog would be skipped rather than walked.
+     * [lines] after handing over that slice would drop the oldest pending lines from every copy after it
+     * - the head of the backlog would be skipped rather than walked.
      */
-    fun takePending(context: Context, lines: Int = 400): String {
+    fun copySnapshot(context: Context, lines: Int = 400): Pair<File, String>? {
         val file = File(context.filesDir, FILE)
         val previous = File(context.filesDir, PREVIOUS)
         val older = if (previous.isFile) runCatching { previous.readLines() }.getOrDefault(emptyList()) else emptyList()
         val all = if (file.isFile) runCatching { file.readLines() }.getOrDefault(emptyList()) else emptyList()
         val pending = pendingOf(older, all, previousLines(context), exportedLines(context))
-        if (pending.isEmpty()) return ""
+        if (pending.isEmpty()) return null
         val taken = pending.take(lines)
-        // Moved by what was handed over, not by the size asked for: the last copy of a backlog is
-        // shorter than the slice.
-        markExported(context, exportedLines(context) + taken.size)
-        return reportOf(context, taken.joinToString("\n"))
+        val text = reportOf(context, taken.joinToString("\n"))
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val build = runCatching { com.fishbot.record.RunLedger.buildTag(context) }.getOrDefault("")
+            .ifBlank { "?" }
+        val dir = File(context.filesDir, "runledger").apply { mkdirs() }
+        var out = File(dir, "fishbot-log-$build-$stamp-copy.txt")
+        var n = 1
+        while (out.isFile && n < 100) {
+            n++
+            out = File(dir, "fishbot-log-$build-$stamp-copy-$n.txt")
+        }
+        return try {
+            out.writeText(text)
+            if (!out.isFile || out.length() == 0L) null
+            else {
+                // Parked, not moved: the clipboard has not taken it yet. Parked by what the slice carried,
+                // not by the size asked for - the last copy of a backlog is shorter than the slice.
+                parkExported(context, exportedLines(context) + taken.size)
+                for (old in exportedFiles(context).drop(KEEP_EXPORTS)) {
+                    runCatching { old.delete() }
+                }
+                out to text
+            }
+        } catch (t: Throwable) {
+            null
+        }
     }
 
     /**

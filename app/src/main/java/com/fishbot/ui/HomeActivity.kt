@@ -3534,16 +3534,28 @@ class HomeActivity : Activity(), PageHost {
     }
 
     private fun copyAppLog() {
-        // The copy consumes what it copied: this door moved no watermark, so the same lines were handed
-        // over again on every press and the tile kept saying they were waiting.
-        val text = com.fishbot.record.AppLog.takePending(this, 400)
-        if (text.isEmpty()) {
+        // A copy is not a send, and it is not a file either: the same text goes to the saved list first,
+        // the clipboard gets it second, and the watermark moves only after the clipboard has it. Consuming
+        // before the copy lost the lines whenever the clipboard was unavailable, and a paste he never
+        // made counted as if the lines had left the phone.
+        val snapshot = com.fishbot.record.AppLog.copySnapshot(this, 400)
+        if (snapshot == null) {
             Say.refuse(this, com.fishbot.record.AppLog.emptyReason(this))
             return
         }
-        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("fishbot log", text))
-        Say.show(this, "اتنسخ — الصقه وابعته")
+        val text = snapshot.second
+        val copied = runCatching {
+            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("fishbot log", text))
+        }.isSuccess
+        if (copied) {
+            // Only now: the clipboard has the text, and the file it came from stays in the saved list.
+            com.fishbot.record.AppLog.confirmExported(this)
+            Say.show(this, "اتنسخ — الصقه وابعته")
+        } else {
+            // Nothing is gone: the file is in the saved list either way, so say what did work.
+            Say.show(this, "النسخ ما اشتغلش — السجل اتحفظ في القايمة، ابعت من هناك")
+        }
     }
 
     private fun shareAppLog() {
