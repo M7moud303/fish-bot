@@ -1706,24 +1706,26 @@ class FlowRunner(
      */
     private val allowThisRun: Set<String>? by lazy { livePick() }
 
-    private fun buildQueue(): EventQueue = EventQueue(
+    private fun buildQueue(): EventQueue {
+        val allow = allowThisRun
         // Filtered here, which is what makes the boxes mean something: the queue is the list the scan
         // walks, so an event outside the selection is not looked for, not counted in «بدور على الأحداث
         // (n/N)» and never played.
-        flow.events.filter { allowThisRun == null || it.id in allowThisRun }.map { event ->
-            QueueMember(
-                id = event.id,
-                name = event.name,
-                entry = event.entry,
-                broken = event.broken,
-                benched = EventStore.isBenched(context, event.id),
-                lastRunAt = state.playedAt(event.id)
-            )
-        },
-        onlyId = onlyEventId
-    ).also { queue ->
-        // What he was asked to play, for the summary at the end: the members the queue actually holds.
-        if (asked.isEmpty()) for (member in queue.members) asked[member.id] = member.name
+        val members = flow.events
+            .filter { allow == null || it.id in allow }
+            .map { event ->
+                QueueMember(
+                    id = event.id,
+                    name = event.name,
+                    entry = event.entry,
+                    broken = event.broken,
+                    benched = EventStore.isBenched(context, event.id),
+                    lastRunAt = state.playedAt(event.id)
+                )
+            }
+        // What he was asked to play, for the summary at the end: exactly what the queue holds.
+        if (asked.isEmpty()) for (member in members) asked[member.id] = member.name
+        return EventQueue(members, onlyId = onlyEventId)
     }
 
     /**
