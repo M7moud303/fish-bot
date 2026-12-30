@@ -215,12 +215,6 @@ class EventDetailPage(
                     com.fishbot.ui.Say.refuse(activity, runRefusal)
                 } else {
                     val nowOn = com.fishbot.ui.PickBox.toggle(activity, row.id)
-                    // A tick that is being added is a new selection, and it replaces the row picked on
-                    // home - the run reads only one of the two (FlowRunner's pickFor answers Pick.All
-                    // when onlyEventId is set), so without this the pill said «متعلَّم للتشغيل» and the
-                    // run played the other row. Removing a tick is not a new decision, so the pick is
-                    // cleared on the way on and left alone on the way off.
-                    if (nowOn) com.fishbot.store.BotConfigLoader.setRunEvent(activity, "")
                     // In place, the way the list's box answers: the words and the mark, no rebuild.
                     // Nothing else on this page is built from the tick, so the page itself is unchanged.
                     val bar = pressed as LinearLayout

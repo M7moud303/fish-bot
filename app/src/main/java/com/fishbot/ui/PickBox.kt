@@ -44,6 +44,10 @@ object PickBox {
         // made after he changed his mind about a mode left the mode armed and the ticks gold, and the
         // start played the mode he picked minutes ago. Unticking clears nothing: taking a tick off is
         // allowed and changes nothing else.
+        // The one writer of this rule. Both doors - the list's box and the row page's pill - call this
+        // and neither clears anything of its own: the two call sites that did were a second write of the
+        // same clear inside the same press, and a rule answered in three places is the shape that lets a
+        // fourth door answer differently.
         if (on) {
             com.fishbot.store.BotConfigLoader.setRunEvent(context, "")
             com.fishbot.store.BotConfigLoader.setRunMode(context, "")

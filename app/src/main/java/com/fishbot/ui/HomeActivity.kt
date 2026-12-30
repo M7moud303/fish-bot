@@ -4686,9 +4686,6 @@ class HomeActivity : Activity(), PageHost {
                     return@setOnClickListener
                 }
                 PickBox.toggle(this@HomeActivity, row.id)
-                // The other half of the same rule: a tick is a selection, and it replaces the picked row
-                // rather than sitting beside it while the run reads only one of the two.
-                com.fishbot.store.BotConfigLoader.setRunEvent(this@HomeActivity, "")
                 // The box turns over here, in his own press, and not only in the rebuild behind it: on
                 // the events page this row is a view the page owns, and build() redraws home - so the
                 // tick he made appeared nowhere, he pressed again and unticked it, and the box was
