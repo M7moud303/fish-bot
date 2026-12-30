@@ -493,22 +493,6 @@ object AccountStore {
     fun eventsDir(context: Context, accountId: String = active(context)): File =
         File(dir(context, accountId), "events").apply { mkdirs() }
 
-    /**
-     * Anything learned before accounts existed belongs to the first account, so nothing is lost when
-     * the app starts keeping them apart.
-     */
-    fun migrate(context: Context, profileId: String) {
-        try {
-            val legacy = File(context.filesDir, "profiles/$profileId")
-            if (!legacy.isDirectory) return
-            val target = dir(context, id(1))
-            if (File(target, "profile.json").exists()) return
-            legacy.copyRecursively(target, overwrite = false)
-        } catch (e: Exception) {
-            // A failed migration must never block the app; the worst case is an empty first account.
-        }
-    }
-
     private fun id(number: Int) = "acc$number"
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
