@@ -1447,7 +1447,16 @@ class FlowRunner(
         val height: Int,
         val at: Long,
         /** Whether the step promised this press would change anything. It decides the word, not the watching. */
-        val declared: Boolean
+        val declared: Boolean,
+        /**
+         * True once the phone's callback says this press was cancelled.
+         *
+         * The effect line is settled at the end of its own window - up to 2.5s after the press - and
+         * [GestureOutcome] is a single flag about the last gesture, cleared by the judgment that comes
+         * before that. So the fact is carried on the press itself, or it is gone by the time the line is
+         * written.
+         */
+        var cancelled: Boolean = false
     )
 
     private var pendingEffect: PendingEffect? = null
@@ -1505,6 +1514,20 @@ class FlowRunner(
         val pending = pendingEffect ?: return
         val waited = nowMs - pending.at
         if (waited < MatchThreshold.EFFECT_SETTLE_MS) return
+        if (pending.cancelled) {
+            // The phone cancelled the gesture, so nothing was pressed and there is nothing to measure.
+            // Written as unchecked, which is the one word the reading counts neither way: «unchanged»
+            // here would be a press the run never made counted towards the row's «its presses stopped
+            // changing anything» flag, and that flag is a sentence about his row.
+            val (fromPrint, toPrint) = effectPrints(screen)
+            RunLedger.effect(
+                context, nowMsForLedger(), pending.eventId, pending.stepId,
+                settledEffectWord(pending.declared, changed = false, cancelled = true), -1.0, waited, fromPrint, toPrint
+            )
+            log("الدوسة اتلغت من الموبايل — مفيش أثر يتقاس على ${pending.stepId}")
+            pendingEffect = null
+            return
+        }
         val now = effectSampler.of(screen, pending.x, pending.y, pending.width, pending.height)
         if (now == null) {
             val (fromPrint, toPrint) = effectPrints(screen)
@@ -3747,6 +3770,13 @@ class FlowRunner(
                         // whose taps had all stopped kept walking.
                         val wasCancelled = gesture.cancelled
                         gesture.clear()
+                        // Carried onto the press it belongs to, while it is still that press's own fact:
+                        // the effect line settles later, and by then this flag has been cleared. Matched
+                        // by the press's own stamp, so a cancellation cannot be charged to another press.
+                        if (wasCancelled) {
+                            val pending = pendingEffect
+                            if (pending != null && pending.at == lastTapAt) pending.cancelled = true
+                        }
                         when {
                             outcome == PressOutcome.NOTHING -> {
                                 // A gesture the phone cancelled never happened: his finger during it, the

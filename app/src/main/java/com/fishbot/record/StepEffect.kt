@@ -73,6 +73,19 @@ fun effectWord(declared: Boolean, changed: Boolean): String = when {
 }
 
 /**
+ * The word a settled press is written with, once the phone has had its say about the press itself.
+ *
+ * A gesture the phone cancelled never happened - his finger during it, the screen locking, another
+ * gesture starting - so nothing left and nothing was measured, and the one word that says that is
+ * «unchecked»: the reading counts it neither as a press that changed something nor as one that did not.
+ * Written as «unchanged» it counts towards the row's «its presses stopped changing anything» flag, which
+ * is a sentence about his row for a press the run never made. Cancelled wins over both other facts, and
+ * the rule is here rather than in the runner so it can be asserted without a screen or a phone.
+ */
+fun settledEffectWord(declared: Boolean, changed: Boolean, cancelled: Boolean): String =
+    if (cancelled) StepEffect.NONE_WORD else effectWord(declared, changed)
+
+/**
  * A region of one frame, reduced to a small grid of average brightness.
  *
  * The region a control sat in is what a press is judged against: the picture's own box, read the same way
