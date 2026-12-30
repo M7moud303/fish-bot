@@ -135,13 +135,13 @@ object Gates {
          */
         val taught: Int = rows,
         /**
-         * How many of the rows are taught but benched.
+         * True when the only row a teach press could open is a benched one.
          *
-         * They have a path and the queue drops them, so «الأحداث دي محتاجة مسار» is a sentence about
-         * rows that have one - and the press that follows it opens a row page, so the line has to name
-         * the thing that is actually wrong.
+         * A benched row has a path and the queue drops it, so «الأحداث دي محتاجة مسار» is a sentence
+         * about a row that has one. It is true only when there is no empty row and no row without a
+         * path left: those are taught or entered, and their page is the one that fixes them.
          */
-        val benchedTaught: Int = 0,
+        val teachBenched: Boolean = false,
         /**
          * Whether each warning gate has already spent its one press.
          *
@@ -169,6 +169,30 @@ object Gates {
          */
         val picked: String = ""
     )
+
+    /** One row, as the teach press sees it: what it has, and whether the queue drops it. */
+    data class TeachRow(
+        val id: String,
+        val pathTaught: Boolean,
+        val playTaught: Boolean,
+        val benched: Boolean
+    )
+
+    /**
+     * The row a teach press opens, decided in one place and by the same order the sentence uses.
+     *
+     * The sentence and the press were written apart: the button could say «الأحداث دي موقوفة — افتح
+     * الحدث واعتمده» and the press still looked for an empty row first, so it landed on a row with
+     * nothing on it and no «اعتمده» - and the benched row the sentence named was never opened, while the
+     * button went on saying the same thing. One function, both callers.
+     *
+     * The order: a row with nothing on it is what «علّم حدث» is about; then a row with steps but no path
+     * in; then a benched row, which is the only thing left when every other row can already be entered.
+     */
+    fun teachTarget(rows: List<TeachRow>): TeachRow? =
+        rows.firstOrNull { !it.pathTaught && !it.playTaught }
+            ?: rows.firstOrNull { !it.pathTaught }
+            ?: rows.firstOrNull { it.benched && (it.pathTaught || it.playTaught) }
 
     /**
      * The verdict of the one start button, in one place.
@@ -217,7 +241,7 @@ object Gates {
         // A row that exists with nothing taught is the same dead press as no row at all: the session
         // starts, plays nothing, and logs one line. He has two of those on his phone, and the button
         // told him both times that the run and the recording start straight away.
-        state.taught <= 0 && state.benchedTaught > 0 ->
+        state.taught <= 0 && state.teachBenched ->
             StartButton("افتح الحدث", "الأحداث دي موقوفة — افتح الحدث واعتمده", Opens.TEACH)
         state.taught <= 0 -> StartButton("علّم حدث", "الأحداث دي محتاجة مسار — علّم واحد منهم", Opens.TEACH)
         !state.batteryFree && !state.batteryAsked ->

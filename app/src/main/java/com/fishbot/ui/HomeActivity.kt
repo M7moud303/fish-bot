@@ -700,9 +700,9 @@ class HomeActivity : Activity(), PageHost {
                 // taught has no way in - the bot cannot reach the event, so the first picture it
                 // looks for can never appear - which is why the path is the half that counts.
                 taught = rows.count { it.pathTaught && !it.benched },
-                // Taught and benched: the row has a path and the queue drops it, so the teach press
-                // opens it rather than naming a new one, and the line says which of the two it is.
-                benchedTaught = rows.count { it.benched && (it.pathTaught || it.playTaught) },
+                // The same decision the press makes, so the sentence and the page cannot disagree:
+                // «موقوفة» is said only when the row the press would open is the benched one.
+                teachBenched = teachRow()?.benched == true,
                 // The gate's own one-press flags: once the screen has been opened the press starts
                 // the session, and the button has to say that instead of promising a screen.
                 // The warning's own flag, the same one the gate reads - not askForOverlayPermission's,
@@ -750,6 +750,11 @@ class HomeActivity : Activity(), PageHost {
      * One body for both, so the small control in the bar cannot open a screen the big one would have
      * started, or start a run the big one would have refused.
      */
+    /** The rows as the teach decision sees them, in the order the page draws them. */
+    private fun teachRow(): Gates.TeachRow? = Gates.teachTarget(
+        rows.map { Gates.TeachRow(it.id, it.pathTaught, it.playTaught, it.benched) }
+    )
+
     private fun startPress(verdict: Gates.StartButton) {
         when (verdict.opens) {
             // A row that exists with nothing taught is taught from its own page, not by naming a
@@ -763,10 +768,10 @@ class HomeActivity : Activity(), PageHost {
             // through to the dialog and he named a second event while the stuck one sat there. A
             // row that is taught but benched is the third: its page is the one with «اعتمده» on it.
             Gates.Opens.TEACH -> {
-                val stuck = rows.firstOrNull { !it.pathTaught && !it.playTaught }
-                    ?: rows.firstOrNull { !it.pathTaught }
-                    ?: rows.firstOrNull { it.benched }
-                if (stuck != null) openRowPage(stuck.id) else askRowName()
+                // One decision, shared with the sentence: Gates.teachTarget. A new name is only for the
+                // phone with no rows at all - every other shape has a row whose own page fixes it.
+                val target = teachRow()
+                if (target != null) openRowPage(target.id) else askRowName()
             }
             Gates.Opens.START -> {
                 // One button that starts the run means the session AND the autopilot that plays

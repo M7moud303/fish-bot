@@ -117,6 +117,28 @@ class StartButtonTest {
     }
 
     @Test
+    fun theTeachSentenceNamesTheRowThePressOpens() {
+        // The sentence and the press were written apart and disagreed: the button could say «الأحداث دي
+        // موقوفة — افتح الحدث واعتمده» while the press opened a row with nothing on it and no «اعتمده».
+        // Both read Gates.teachTarget now, and this walks the shapes that reach the press.
+        val shapes = listOf(
+            listOf(Gates.TeachRow("empty", false, false, false)),
+            listOf(Gates.TeachRow("play", false, true, false)),
+            listOf(Gates.TeachRow("benched", true, true, true)),
+            listOf(Gates.TeachRow("benched", true, true, true), Gates.TeachRow("empty", false, false, false)),
+            listOf(Gates.TeachRow("benched", true, true, true), Gates.TeachRow("play", false, true, false))
+        )
+        for (rows in shapes) {
+            val target = Gates.teachTarget(rows)
+            val b = Gates.startButton(
+                ready().copy(rows = rows.size, taught = 0, teachBenched = target?.benched == true)
+            )
+            assertEquals(Gates.Opens.TEACH, b.opens)
+            assertEquals("target=$target", if (target?.benched == true) "افتح الحدث" else "علّم حدث", b.title)
+        }
+    }
+
+    @Test
     fun withNothingTaughtTheBatteryWaitsItsTurn() {
         // A fresh install with power saving on and nothing taught: the press must open the recorder,
         // not the battery screen. Nothing taught stops the run from starting; the battery only
