@@ -3531,7 +3531,7 @@ class HomeActivity : Activity(), PageHost {
         // never makes. The key and the swipe path stay where they are, so a swipe step has somewhere to
         // land when one exists; only the row stops offering it.
         card.addView(
-            action(
+            com.fishbot.ui.Rows.plain(this, 
                 "مدة الضغط",
                 "ضغط ${trimNumber(cfg.tapDurationMs.toDouble())} مللي ثانية"
             ) {
@@ -3545,7 +3545,7 @@ class HomeActivity : Activity(), PageHost {
         // The file leaves through a sheet, not through a path. This row printed the folder it had
         // written, and on Android 11+ that fallback folder is one no file manager on his phone can open
         // - the row below it already carried the sentence saying why that is the one thing not to do.
-        card.addView(action( "سجل الحركة", "بتصدّره ملف وتتبعتله") {
+        card.addView(com.fishbot.ui.Rows.plain(this,  "سجل الحركة", "بتصدّره ملف وتتبعتله") {
             val file = runCatching { NavTrace.exportFile(this) }.getOrNull()
             if (file == null) {
                 android.widget.Toast.makeText(
@@ -3557,7 +3557,7 @@ class HomeActivity : Activity(), PageHost {
                 ).show()
             }
         })
-        card.addView(action( "شارك سجل التشغيل", playedTodayLine() ?: "ملف اليوم: الأحداث والنتايج والانهيارات") {
+        card.addView(com.fishbot.ui.Rows.plain(this,  "شارك سجل التشغيل", playedTodayLine() ?: "ملف اليوم: الأحداث والنتايج والانهيارات") {
             // The report reads the whole ledger and two files per row: on this thread that is a
             // visible freeze on a tap. It is built on a worker; only the share sheet comes back.
             android.widget.Toast.makeText(this, "بجهّز الملف…", android.widget.Toast.LENGTH_SHORT).show()
@@ -3591,7 +3591,7 @@ class HomeActivity : Activity(), PageHost {
         val a11yConnected = com.fishbot.capture.FishAccessibilityService.instance != null
         if (a11yOn) clearUnlockSent()
         card.addView(
-            action(
+            com.fishbot.ui.Rows.plain(this, 
                 "خدمة Accessibility",
                 when {
                     a11yOn && a11yConnected -> "مفتوحة — البوت بيقرأ الشاشة"
@@ -3619,7 +3619,7 @@ class HomeActivity : Activity(), PageHost {
         // «محتاج إذن النظام». A gate the app needs and cannot point at is a gate it does not have.
         val overlayGranted = android.provider.Settings.canDrawOverlays(this)
         card.addView(
-            action(
+            com.fishbot.ui.Rows.plain(this, 
                 "الظهور فوق التطبيقات",
                 if (overlayGranted) "مفتوح — الفقاعة تقدر تظهر فوق اللعبة" else "مقفول — دوس تفتحه"
             ) {
@@ -3632,7 +3632,7 @@ class HomeActivity : Activity(), PageHost {
         // start gate refuses on it, so the row that carries its state is next to the others.
         val batteryFree = ignoresBatteryOptimizations()
         card.addView(
-            action(
+            com.fishbot.ui.Rows.plain(this, 
                 "توفير الطاقة",
                 if (batteryFree) "مفتوح — النظام سايب البوت يشتغل" else "مقفول — دوس تفتحه"
             ) {
