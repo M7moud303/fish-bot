@@ -2533,6 +2533,11 @@ class FlowRunner(
 
     private fun finishEvent(event: FlowEvent, credit: Boolean = true) {
         stepWait.end()
+        // The last press's own answer, taken before anything below reads the count. The settle used to
+        // run only on the direct path, after the branch that credited the row - so a single-step row
+        // whose only press the phone cancelled was counted as played, credited, and reported, while the
+        // game saw nothing. Every line under this one reads a count that already carries the answer.
+        settlePendingEffect()
         // The event got through: whatever failed before it, the run is not on a failing screen.
         eventFailures = 0
         // Written before the success branch decides anything: a line that ended with no press is the one
