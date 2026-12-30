@@ -121,6 +121,33 @@ object SafetyCheck {
         "?"
     }
 
+    /**
+     * The line a refused press puts in front of him when the check did not pass.
+     *
+     * Three things have to be in it, and each one was missing from a refusal that reached him tonight:
+     * the assertion that failed, in the words the check wrote it in - not «مش عدّى» and nothing else,
+     * which reads as the app being broken; the fact that the run did not start, so the press that did
+     * nothing is answered rather than silent; and where the file is, because the one line on the screen
+     * is not the whole reading and the log is.
+     *
+     * [reason] is what safe mode has to say for itself, and it is empty when the check is the only
+     * thing refusing - the sentence then must not claim the bot was stopped twice, which is what the
+     * safe-mode wording says and what a plain failed check is not.
+     *
+     * The fallback for an empty failure list is its own sentence rather than an empty slot: a list can
+     * be empty, and «فحص الأمان مش عدّى — » with nothing after the dash is a sentence that accuses
+     * without saying of what.
+     */
+    fun refusalLine(reason: String, failures: List<String>): String {
+        val why = failures.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        val parts = ArrayList<String>(4)
+        if (reason.isNotBlank()) parts.add(reason.trim())
+        parts.add(if (why == null) "فحص الأمان مش عدّى" else "فحص الأمان مش عدّى — " + why)
+        parts.add("التشغيل ما بدأش")
+        parts.add("ابعتلي السجل من «متقدم» ← «شارك سجل التشغيل»")
+        return parts.joinToString(" · ")
+    }
+
     /** Runs the check only when this build has not passed it yet. */
     fun ensure(context: Context): Result {
         val tag = buildTag(context)

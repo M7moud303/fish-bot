@@ -177,26 +177,39 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         }
         null -> {}
     }
-    if (SafetyGuard.safeMode(this)) {
-        // Safe mode is cleared only by a check that actually passes, never by a tap alone.
-        val result = SafetyCheck.run(this, SafetyCheck.buildTag(this))
-        if (!result.passed) {
-            // Why safe mode is on, in front of him and not only in the log: a refusal with no reason
-            // reads as the app being broken.
-            // The run is refused, not the app: his pages open, the log can be shared, and the sentence names
-            // the check that failed and says what to send. A gate that closed the app on a failure would take
-            // away the one file that says what went wrong.
-            Say.refuse(
-                this,
-                SafetyGuard.safeSentence(this) + " · " +
-                    (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى") +
-                    " · ابعتلي السجل من «متقدم» ← «شارك سجل التشغيل»"
-            )
-            onFailed()
-            return false
-        }
-        SafetyGuard.exitSafeMode(this)
+    // The check runs on every press, not only while safe mode is on.
+    //
+    // It used to sit inside `if (SafetyGuard.safeMode(this))`, so with safe mode off nothing looked here at all
+    // and the service's own check (CaptureService.onStartCommand) was the first one to read the phone - after the
+    // session had already started, where a failure closes the tap gate and stops the service with nothing on the
+    // page. He pressed ابدأ and watched nothing happen: a refusal with no sentence, reached from the one press the
+    // service gate cannot refuse. The service keeps its check as the last line of defence; with this gate in
+    // front of it, it is never the thing he meets.
+    val inSafeMode = SafetyGuard.safeMode(this)
+    // In safe mode the live check runs: a stored pass for this build is not the reading that clears it, and the
+    // state that armed safe mode is exactly the state a stored pass was measured before. Everywhere else the
+    // stored pass is enough, which is the same rule the service applies with its own ensure.
+    val safety = if (inSafeMode) {
+        SafetyCheck.run(this, SafetyCheck.buildTag(this))
+    } else {
+        SafetyCheck.ensure(this)
     }
+    if (!safety.passed) {
+        // Why it was refused, in front of him and not only in the log: a refusal with no reason reads as the app
+        // being broken. The run is refused, not the app: his pages stay open, the log can be shared, and the
+        // sentence names the assertion that failed and says what to send. A gate that closed the app on a
+        // failure would take away the one file that says what went wrong.
+        Say.refuse(
+            this,
+            SafetyCheck.refusalLine(if (inSafeMode) SafetyGuard.safeSentence(this) else "", safety.failures)
+        )
+        onFailed()
+        return false
+    }
+    // Safe mode is cleared only by a check that actually passes, never by a tap alone - and only where it was on:
+    // exitSafeMode records that this stint was left by a passing check, so calling it on an ordinary press would
+    // write that fact for a stint that never happened and stop safe mode arming on this install.
+    if (inSafeMode) SafetyGuard.exitSafeMode(this)
     // Battery optimisation is durability, not capability: the run starts and plays, and what he
     // loses is the guarantee that the system will not stop it half way. It is a warning now, and the
     // sentence says what actually happens - a run the phone ended is recorded as a cut run with its
