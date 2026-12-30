@@ -2290,6 +2290,12 @@ class HomeActivity : Activity(), PageHost {
             showAppLog()
             return
         }
+        // The fourth way out of a page, and it answers like the other three: a teach that belongs to the
+        // page being left is stopped and saved before the page goes. The system back, the swipe and the
+        // chevron all do it (closeTopOverHome, and stopTeachOfPage on the arrow); this word closed the
+        // page and left the recording running, which is the same exit in two states - the thing the
+        // chevron fix was written to end.
+        stopTeachOfPage()
         closeAnyPageOverHome()
         when (slot) {
             PageBar.Slot.HOME -> Unit
