@@ -213,6 +213,19 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // The artifact he is handed: small and fast like release, and signed with the same key as debug
+        // so it installs over what is on his phone. R8 off in `debug` made the shipped APK 2MB against
+        // 559KB, which is a slower bot for no gain - the debuggable flag is for development, not for him.
+        create("fast") {
+            initWith(getByName("debug"))
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+        }
         getByName("release") {
             // Signed with the machine key when the build machine has one, and with the debug key the phone already
             // trusts when it does not. The second case is a decision, not a fallback by accident: the only installs
