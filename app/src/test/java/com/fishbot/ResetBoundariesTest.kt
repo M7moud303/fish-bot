@@ -2,7 +2,9 @@ package com.fishbot
 
 import com.fishbot.record.FlowState
 import com.fishbot.record.LedgerShare
+import com.fishbot.record.RunLedger
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -33,5 +35,15 @@ class ResetBoundariesTest {
         // Untouched by the partial count: it counts event=done lines, not rows.
         val lines = listOf("t=1 event=done id=row-1 presses=3 done=true")
         assertEquals("events 1 · finished 1 · pressed 1 · zero-press 0", LedgerShare.eventPresses(lines))
+    }
+
+    @Test
+    fun theEndSeamCarriesTheRefusalsAndAnOlderLineKeepsItsShape() {
+        val with = RunLedger.boundaryLine(1L, "run-1", RunLedger.BOUNDARY_END, "row-1", "path-1", "done", presses = 4, refusals = 3)
+        assertTrue(with, with.contains(" refusals=3"))
+        // Null is "this door has no count", not zero: a seam from a build that did not count must not read
+        // as a run that refused nothing.
+        val without = RunLedger.boundaryLine(1L, "run-1", RunLedger.BOUNDARY_END, "row-1", "path-1", "done", presses = 4)
+        assertFalse(without, without.contains("refusals="))
     }
 }

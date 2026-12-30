@@ -969,6 +969,10 @@ class CaptureService : Service() {
         // end line, and a number that carries every run since the app started answers nothing about
         // this one.
         TapGate.resetDispatched()
+        // The guard's count starts with the run too, for the same reason and from the same place: its
+        // reset existed and was called from nowhere, so the number on the seam would have been every
+        // refusal since the app started rather than this run's.
+        TapGate.resetTicketCount()
         // One run, one account. The end line is written at a door the resolver may have switched the
         // active account before, and it asked the active one again - so a run that crossed a switch had
         // a begin naming the account that played and an end naming the one that did not, and the report
@@ -3337,7 +3341,11 @@ class CaptureService : Service() {
             // monitorAtStart, not TapGate.monitorOnly: by this line the gate has been closed and its
             // monitor flag means "shut", not "monitor run". The rehearsal half is a runner field and does
             // not move when the gate closes.
-            pass = passWord
+            pass = passWord,
+            // Every refusal is a near-miss on a ticket, and until this line he could see the last one but
+            // not whether it happened once tonight or fifty times - the same question presses answers,
+            // answered in the same place.
+            refusals = TapGate.ticketRefusals
         )
         LiveStatus.onLastRun(LastRun.line(closed))
         return true

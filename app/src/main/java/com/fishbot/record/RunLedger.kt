@@ -435,12 +435,23 @@ object RunLedger {
          * the run seam catching up. Blank writes no field at all, so a real run's line keeps its shape and
          * every line already on his phone reads as what it was: a run.
          */
-        pass: String = ""
+        pass: String = "",
+        /**
+         * How many presses the ticket guard refused during that run.
+         *
+         * Its twin `presses` is wired: the count is reset where a run's clock is armed and written on the
+         * seam that closes it. The guard's count was incremented on every refusal, had a reset called from
+         * nowhere, and appeared in no line - so he could see the last refusal but not whether it happened
+         * once tonight or fifty times, which is the same question presses answers. Null is "this door has
+         * no count"; written only when the caller has it, so a line keeps its shape otherwise.
+         */
+        refusals: Int? = null
     ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
         (if (build.isBlank()) "" else " build=${clean(build)}") +
         (if (began <= 0L) "" else " began=$began") +
         (if (last <= 0L) "" else " last=$last") +
         (if (presses == null) "" else " presses=$presses") +
+        (if (refusals == null) "" else " refusals=$refusals") +
         (if (pass.isBlank()) "" else " pass=" + clean(pass)) +
         " event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
@@ -474,13 +485,23 @@ object RunLedger {
          * the install itself - the record stays open, the next launch closes it - is the first data
          * point after every update, and the one he reads to judge the update.
          */
-        build: String? = null
+        build: String? = null,
+        /**
+         * How many presses the ticket guard refused during that run.
+         *
+         * Its twin `presses` is wired: the count is reset where a run's clock is armed and written on the
+         * seam that closes it. The guard's count was incremented on every refusal, had a reset called from
+         * nowhere, and appeared in no line - so he could see the last refusal but not whether it happened
+         * once tonight or fifty times, which is the same question presses answers. Null is "this door has
+         * no count"; written only when the caller has it, so a line keeps its shape otherwise.
+         */
+        refusals: Int? = null
     ): Boolean = append(
         context,
         boundaryLine(
             at, runId, kind, event, step, note, acct,
             build ?: buildTag(context),
-            began, last, presses, pass
+            began, last, presses, pass, refusals
         )
     )
 
