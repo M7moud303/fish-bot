@@ -314,6 +314,9 @@ object LedgerShare {
         // unchanged or unchecked - and until now nothing read them, so a day of steps nobody could check and
         // a day of steps whose presses were all seen to work read the same in the file he sends.
         head.appendLine(effectHealth(todayLines))
+        // The pairs of prints behind those effect lines, counted: the number the learning layer is meant
+        // to be built on, said before anything is built on it.
+        head.appendLine(printPairs(todayLines))
         // The same reading as the row's sentence, said once for the whole day: which events' last three
         // watched presses did nothing. A flag for him to look at, never a decision.
         head.appendLine(effectFlags(todayLines, rows))
@@ -658,6 +661,38 @@ object LedgerShare {
      *
      * Pure, so it is tested without a phone.
      */
+    /**
+     * How the pairs of frame prints in the ledger fell, as counts.
+     *
+     * The measurement the learning layer needs before anything is built on it: near enough to be the same
+     * screen, clearly apart, and how many presses had no touch frame at all. The third is a hole, not a
+     * pair, and it is counted so it can never be read as a same-screen reading - which is what a fabricated
+     * pair said before [FlowRunner.effectPrints] stopped copying the current screen in for a missing one.
+     *
+     * Pure, so the reading is tested without a phone. The buckets are [com.fishbot.capture.PrintBuckets]'s.
+     */
+    fun printPairs(lines: List<String>): String {
+        var near = 0
+        var far = 0
+        var none = 0
+        for (line in lines) {
+            val ham = field(line, "ham=")?.toIntOrNull()
+            if (ham != null) {
+                when (com.fishbot.capture.PrintBuckets.of(ham)) {
+                    com.fishbot.capture.PrintBuckets.Bucket.NEAR -> near++
+                    com.fishbot.capture.PrintBuckets.Bucket.FAR -> far++
+                    com.fishbot.capture.PrintBuckets.Bucket.NONE -> {}
+                }
+                continue
+            }
+            // A print line with no pair: the frame the press landed on was never kept.
+            if (field(line, "from=") == "0") none++
+        }
+        if (near + far + none == 0) return "prints —"
+        return "prints near " + near + " · far " + far + " · none " + none +
+            " (near = within " + com.fishbot.capture.PrintBuckets.NEAR_MAX + " bits)"
+    }
+
     fun effectHealth(lines: List<String>): String {
         val effects = lines.filter { field(it, "effect=") != null && field(it, "step=") != null }
         // The refusal is written as two fields - outcome=rejected route=ambiguous - so a counter that

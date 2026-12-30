@@ -21,6 +21,30 @@ import android.graphics.Bitmap
  * Not for the main thread. [of] allocates a small bitmap and walks 72 pixels, and a caller that runs it per frame on
  * the UI thread would pay for it there. The callers that matter are the capture thread and a worker.
  */
+/**
+ * Where one pair of prints falls, and the line that counts them.
+ *
+ * The numbers the learning layer will be built on, said before anything is built on them: how many pairs
+ * of frames came out close, how many came out clearly apart, and how many presses had no touch frame at
+ * all. Two of those three are evidence; the third is a hole, and it is counted separately so it cannot be
+ * read as "identical" - which is exactly what a fabricated pair used to say.
+ *
+ * The boundary is the effect tolerance itself, converted: the tolerance is a fraction of the picture, and a
+ * print is [FramePrint.BITS] bits wide, so a pair within the tolerance and a pair within that many bits are
+ * the same statement. The clustering work reads these same numbers, so the buckets live here and nowhere else.
+ */
+object PrintBuckets {
+    /** The most differing bits a pair may have and still be within the effect tolerance. */
+    val NEAR_MAX: Int = Math.round(
+        com.fishbot.record.MatchThreshold.EFFECT.toFloat() * FramePrint.BITS
+    )
+
+    /** A pair of prints: near enough to be the same screen, clearly apart, or not measured at all. */
+    enum class Bucket { NEAR, FAR, NONE }
+
+    fun of(ham: Int): Bucket = if (ham <= NEAR_MAX) Bucket.NEAR else Bucket.FAR
+}
+
 object FramePrint {
 
     /** One more column than bits, because a comparison needs a neighbour: 9 x 8 pixels give 8 x 8 bits. */

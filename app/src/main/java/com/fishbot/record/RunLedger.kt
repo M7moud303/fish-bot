@@ -579,9 +579,15 @@ object RunLedger {
         why: String = ""
     ): String {
         val measured = if (delta.isNaN() || delta < 0.0) "-" else String.format(Locale.US, "%.2f", delta)
-        val prints = if (from == 0L && to == 0L) "" else
-            " from=${com.fishbot.capture.FramePrint.hex(from)} to=${com.fishbot.capture.FramePrint.hex(to)}" +
+        // No touch frame means no pair: the distance from 0 is the bit count of the other print, which
+        // reads as a measurement and is not one. from=0 with no ham= is the honest shape, and the report
+        // counts those lines as a hole rather than as a pair.
+        val prints = when {
+            from == 0L && to == 0L -> ""
+            from == 0L -> " from=0 to=${com.fishbot.capture.FramePrint.hex(to)}"
+            else -> " from=${com.fishbot.capture.FramePrint.hex(from)} to=${com.fishbot.capture.FramePrint.hex(to)}" +
                 " ham=${com.fishbot.capture.FramePrint.distance(from, to)}"
+        }
         return "t=$at effect=${clean(effect)} event=${clean(event)} step=${clean(step)} " +
             "delta=$measured waited=$waited" + (if (why.isBlank()) "" else " why=${clean(why)}") + prints
     }
