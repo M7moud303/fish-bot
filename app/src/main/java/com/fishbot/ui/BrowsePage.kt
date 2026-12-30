@@ -1419,7 +1419,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // line of this card.
         if (row.fragileCount > 0) {
             val fragile = TextView(context)
-            fragile.text = "⚠ ${Steps.of(row.fragileCount)} هشة — ممكن ما تتطابقش"
+            // What a fragile step actually costs him, not what it sounds like. The picture is found: the
+            // runner refuses it the fast path (MatchThreshold:297) and waits for a second agreement or a
+            // third look before it presses, which is a second or two per press for the life of the row.
+            // «ممكن ما تتطابقش» promised a picture that may not be found, which is a different fault.
+            fragile.text = "⚠ ${Steps.of(row.fragileCount)} هشة — البوت بيبص تاني قبل ما يدوس، ثانية زيادة كل دوسة"
             fragile.setTextColor(context.getColor(dev.glasskit.R.color.orange))
             IosTypography.apply(fragile, Style.CAPTION)
             card.addView(fragile)
@@ -1762,7 +1766,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         }
         if (entry.fragileCount > 0) {
             val fragile = TextView(context)
-            fragile.text = "⚠ ${Steps.of(entry.fragileCount)} هشة — ممكن ما تتطابقش"
+            fragile.text = "⚠ ${Steps.of(entry.fragileCount)} هشة — البوت بيبص تاني قبل ما يدوس، ثانية زيادة كل دوسة"
             fragile.setTextColor(context.getColor(dev.glasskit.R.color.orange))
             IosTypography.apply(fragile, Style.CAPTION)
             column.addView(fragile)
