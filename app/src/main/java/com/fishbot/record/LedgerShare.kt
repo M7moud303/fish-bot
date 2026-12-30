@@ -64,7 +64,13 @@ object LedgerShare {
         // written there once per sweep, and a number that never leaves the phone cannot decide anything.
         val appLogFile = File(context.filesDir, "app.log")
         val appLogText = if (appLogFile.isFile) runCatching { appLogFile.readText() }.getOrDefault("") else ""
-        if (ledgerLines.isEmpty() && !File(context.filesDir, "last-crash.txt").isFile) return null
+        // A session with no run - a teach, and nothing else - writes no ledger line and no crash file, and
+        // it used to get no report at all («مفيش سجل تشغيل لسه») while the mechanism lens held the one
+        // number that session produces: the orphan picture count. The file exists when any of the three
+        // has something in it.
+        if (ledgerLines.isEmpty() && !File(context.filesDir, "last-crash.txt").isFile && appLogText.isBlank()) {
+            return null
+        }
 
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
             .format(java.util.Date())
@@ -75,7 +81,14 @@ object LedgerShare {
         // yesterday's under a heading that said today.
         val logToday = splitLogByDay(logText, todayFull, todayShort)
         val safetyToday = splitLogByDay(safetyText, todayFull, todayShort)
-        val mechanismToday = splitLogByDay(appLogText, todayFull, todayShort)
+        // The lens word is a field of the line, and app.log carries the faults lens as well - SafetyLog
+        // writes every safety line into both files. Counting the whole file under a «mechanism» heading
+        // printed safety lines twice, once in each block, and made the number and the name disagree.
+        val mechanismToday = splitLogByDay(
+            appLogText.lines().filter { it.contains(" " + com.fishbot.record.AppLog.Lens.MECHANISM.word + " ") }
+                .joinToString("\n"),
+            todayFull, todayShort
+        )
         val head = StringBuilder()
         head.appendLine("fishbot 303 · " + versionName(context))
         head.appendLine(
