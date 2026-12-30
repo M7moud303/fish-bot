@@ -578,6 +578,10 @@ object HubSweep {
         /** Presses this pass has made. Never more than there are tabs. */
         private var presses = 0
 
+        /** The tab the pass first read, and whether the one press back onto it has been made. */
+        private var startTab: Int? = null
+        private var restoring = false
+
         /** Once per run, and only on the hub. */
         fun wanted(queueEmpty: Boolean, frame: Bitmap): Boolean =
             queueEmpty && !done && hubSeen(frame)
@@ -623,6 +627,13 @@ object HubSweep {
                 val picture = if (verdict is Verdict.Recognised) null else crop(row, frame)
                 reads.add(RowRead(row, tab, verdict, picture))
             }
+            // The tab this pass started on, remembered the first time a tab is read. The pass walks
+            // forward and never back, so without this it ends on the last category and leaves the hub
+            // there - and the queue is filled only from entry pictures found on the frame, so every run
+            // after it scans a category his events are not in, finds nothing, and the sweep is already
+            // spent for that run.
+            if (startTab == null) startTab = tab
+            if (restoring) return finish(null)
             if (tab < TABS.size - 1) {
                 // The only press this pass makes, and it is a tab band. Never more of them than there are tabs: that
                 // cap is the belt behind the two checks above, so a frame sequence nobody foresaw cannot turn into a
@@ -641,6 +652,24 @@ object HubSweep {
                 settleExtended = false
                 settle = SETTLE_FRAMES
                 return true
+            }
+            // The last band is read, so the walk is done and the screen goes back to where he left it.
+            // One press, charged to the same counter the forward presses are bounded by: four tabs allow
+            // three forward presses and this one. A pass that stopped - a refused press, an unread tab -
+            // never reaches here, so it presses nothing back, which is the rule stop() keeps.
+            val home = startTab
+            if (home != null && home != tab && presses < TABS.size) {
+                val band = TABS[home]
+                val sx = frame.width.toFloat() / CAPTURE_WIDTH
+                val sy = frame.height.toFloat() / CAPTURE_HEIGHT
+                if (tap(((band.first + band.second) / 2f) * sx, ((BAND_TOP + BAND_BOTTOM) / 2f) * sy)) {
+                    presses++
+                    pressedFrom = tab
+                    restoring = true
+                    settleExtended = false
+                    settle = SETTLE_FRAMES
+                    return true
+                }
             }
             return finish(null)
         }
