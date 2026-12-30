@@ -4758,7 +4758,20 @@ class HomeActivity : Activity(), PageHost {
         // bubble shows a shorter version of: the page used to read flowStatus only to decide
         // whether a run existed, so the one screen he is on while a run starts said nothing about
         // where the bot had got to.
-        val shown = if (flow.isNotBlank()) flow else lines
+        //
+        // During a run, and only then. flowStatus has two writers - the run-end callback and the
+        // frame feed - and neither writes an empty string, so from the first run of a process onward
+        // this slot held that run's last sentence for ever: the comment above says «while a run
+        // starts», and lines() has a whole idle branch built to be the at-rest content, and neither
+        // of them ever showed again. What it covered: the teach's «آخر لمسة», «التصوير: …», the
+        // day's reading he circled, the recording-switch line and the account line - all replaced,
+        // permanently, by a sentence about a run that had already finished.
+        //
+        // runActive is true only while a run is live (Safety.close clears it), and lines() already
+        // asks it for the recording line. At rest the page shows lines(), which carries the last run
+        // from LiveStatus.onLastRun set in closeRunRecord - so the fact survives, from one writer
+        // instead of two.
+        val shown = if (flow.isNotBlank() && TapGate.runActive) flow else lines
         setTextIfChanged(statusSub, shown)
         statusSub.visibility = if (shown.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         // The teach's own last refusal; when there is none, the one thing wrong that no press inside
