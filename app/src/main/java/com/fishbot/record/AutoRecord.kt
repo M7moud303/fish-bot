@@ -752,6 +752,10 @@ object AutoRecord {
             // on the main thread is what froze the screen at the moment he pressed stop.
             val main = android.os.Handler(android.os.Looper.getMainLooper())
             val aimed = target
+            // The account the save is written under, read once and handed to both the write and the
+            // stamps that go with it: the write defaults to the active account, and the stamps the run
+            // reads have to be cleared under the same one.
+            val saveAccount = AccountStore.active(app)
             Thread {
                 val saved = try {
                     when {
@@ -761,17 +765,22 @@ object AutoRecord {
                         // learned about it change.
                         aimed.stepId != null -> steps.firstOrNull()
                             ?.let { one ->
-                                val ok = EventRows.replaceStep(app, aimed.id, aimed.side, aimed.stepId, one)
+                                val ok = EventRows.replaceStep(
+                                    app, aimed.id, aimed.side, aimed.stepId, one, saveAccount
+                                )
                                 // The row is being written anyway, so this is the one moment a step's learned
                                 // wait can be stored without a write of its own. The repaired step is skipped:
                                 // its history went with the picture it was measured on.
                                 if (ok && aimed.isRow) refreshLearnedWaits(app, aimed.id, aimed.stepId)
+                                // A repaired step is a new path for that row: the run stamps of the old one
+                                // would hold it back for the half hour he reads as the fix not working.
+                                if (ok && aimed.isRow) forgetRunStamps(app, saveAccount, aimed.id)
                                 ok
                             }
                             ?: false
                         aimed.isRow -> EventRows.saveSteps(
-                            app, aimed.id, aimed.name, aimed.side, steps
-                        )
+                            app, aimed.id, aimed.name, aimed.side, steps, saveAccount
+                        ).also { ok -> if (ok) forgetRunStamps(app, saveAccount, aimed.id) }
                         else -> ModeCatalogue.saveSteps(app, aimed.id, aimed.side, steps)
                     }
                 } catch (e: Throwable) {
@@ -782,6 +791,24 @@ object AutoRecord {
                 }
                 main.post { saveSteps(app, target, steps, saved) }
             }.start()
+        }
+    }
+
+    /**
+     * Drops the row's run stamps when its steps are rewritten, so the next sweep offers it.
+     *
+     * The hold is the app's own pacing and it is right for a row whose path has not changed; a row he has
+     * just re-taught or repaired has a path that has never run, and the stamps of the old one are what
+     * made it wait half an hour while every other row played. Called with the account the write went to,
+     * because that is the state file the run reads.
+     */
+    private fun forgetRunStamps(app: Context, accountId: String, rowId: String) {
+        try {
+            FlowState(app, accountId).forget(rowId)
+        } catch (e: Throwable) {
+            com.fishbot.safety.SafetyLog.write(
+                app, "teach: run stamps not cleared for $rowId: ${e.javaClass.simpleName}: ${e.message}"
+            )
         }
     }
 

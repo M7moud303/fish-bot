@@ -90,6 +90,26 @@ class FlowState(
     }
 
     /**
+     * Drops the run stamps of a row whose steps were just rewritten, because it is not the row that ran.
+     *
+     * A re-teach - or a one-step repair - writes a new path, and the stamps beside it were written for
+     * the path it replaced: [finishedAt] still says this row finished cleanly and [playedAt] says the
+     * app walked into it, so [HoldPolicy.holdFor] answers the half hour and the queue skips the row for
+     * every sweep after the fix. The log then names the reason - «لسه متلعب من قريب» - which from where
+     * he sits is the fix not taking, and the row he just corrected is the one row the bot will not play.
+     * The new path has not run at all.
+     *
+     * The half hour itself is right and stays: it is what keeps a restart from walking back into the
+     * event it just finished, and that event's path has not changed. Rewriting the steps is the one act
+     * that says this path is a different one.
+     */
+    fun forget(eventId: String) {
+        val edit = prefs.edit()
+        for (key in forgetKeys(today(), eventId)) edit.remove(key)
+        edit.apply()
+    }
+
+    /**
      * The event was started and has not finished: the step it is on, from zero.
      *
      * Without this the day held one word per event - pending, done, skipped - and the step index lived only
@@ -206,6 +226,21 @@ class FlowState(
         private const val PLAYED_PREFIX = "played/"
         /** The prefix the stage pointer lives under, beside the day rather than inside it. */
         private const val PROGRESS_PREFIX = "progress."
+
+        /**
+         * Every key a row's run leaves behind, named for the day it was written on.
+         *
+         * The day's word and its «played at» stamp are keyed by day; the finish and the dayless play
+         * stamp are not, and both are what the hold reads. Spelled here rather than inside [forget] so a
+         * test can say which keys it means without a preferences file behind it.
+         */
+        fun forgetKeys(day: String, eventId: String): List<String> = listOf(
+            "$day/$eventId",
+            "$day/at/$eventId",
+            "$PROGRESS_PREFIX$eventId",
+            "$FINISHED_PREFIX$eventId",
+            "$PLAYED_PREFIX$eventId"
+        )
 
         const val PENDING = "pending"
 
