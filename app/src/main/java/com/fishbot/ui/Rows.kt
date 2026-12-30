@@ -77,6 +77,29 @@ object Rows {
             })
         }
 
+    /**
+     * A row inside a card: the same tap and the same words, with no card material of its own.
+     *
+     * A card inside a card reads as two objects where there is one, and the audit's nesting pass is that
+     * sentence in five places. The row keeps its height and its gap; what it gives up is the body, the rim
+     * and the side padding, because the card around it already has all three.
+     */
+    fun plain(context: Context, label: String, subtitle: String? = null, topMarginDp: Int = GAP_DP, onClick: () -> Unit): LinearLayout =
+        shell(context, topMarginDp).apply {
+            background = null
+            val d = context.resources.displayMetrics.density
+            setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt())
+            addView(Icon(context))
+            addView(labels(context, label, subtitle))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                onClick()
+            }
+            com.iosfeel.IosMotion.applyPressEffect(this)
+        }
+
     /** A row that does something: icon, label, and nothing else - the whole row is the control. */
     fun action(context: Context, label: String, subtitle: String? = null, topMarginDp: Int = GAP_DP, onClick: () -> Unit): LinearLayout =
         shell(context, topMarginDp).apply {

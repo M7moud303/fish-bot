@@ -4289,10 +4289,10 @@ class HomeActivity : Activity(), PageHost {
                 )
             })
         }
-        card.addView(action("أيوه، دي شاشة الخلاص", "هتتحفظ، والبوت هيعرف يقول «المحاولات خلصت»") {
+        card.addView(com.fishbot.ui.Rows.plain(this, "أيوه، دي شاشة الخلاص", "هتتحفظ، والبوت هيعرف يقول «المحاولات خلصت»") {
             answerDrained(pending, yes = true)
         })
-        card.addView(action("لأ، دي مش شاشة الخلاص", "هتتشال، والفارم هيفضل زي ما هو") {
+        card.addView(com.fishbot.ui.Rows.plain(this, "لأ، دي مش شاشة الخلاص", "هتتشال، والفارم هيفضل زي ما هو") {
             answerDrained(pending, yes = false)
         })
         return card
