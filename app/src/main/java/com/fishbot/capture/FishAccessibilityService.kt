@@ -930,20 +930,6 @@ class FishAccessibilityService : AccessibilityService() {
             moveTo(x1, y1)
             lineTo(x2, y2)
         }
-        // The mechanism lens, not safety.log. This line is written on every gesture, and safety.log is
-        // 64KB with one previous copy - about eight hundred lines - so the presses alone wrapped it in
-        // twenty to thirty minutes of play and pushed the refusals out of the file that exists to explain
-        // them. It is also the wrong file: the ledger already writes a line per attempt with its outcome,
-        // and the presses that failed have their own lines. A mechanism fact belongs where it can be
-        // folded away, and the fault budget stays for faults.
-        AppLog.write(
-            this,
-            AppLog.Lens.MECHANISM,
-            "gesture: ${if (x1 == x2 && y1 == y2) "tap" else "swipe"} " +
-                "(${x1.toInt()},${y1.toInt()})->(${x2.toInt()},${y2.toInt()}) " +
-                "${duration}ms account=${AccountStore.activeLabel(this)}"
-        )
-        TapGate.lastDispatchAt = SystemClock.elapsedRealtime()
         // The marker layer is attached for a recording session and nothing else, so a marker here is
         // the recording path asking: it draws the dot he never saw, at the point the gesture started
         // and at the point it ended when it moved. Posted, because add() invalidates a view.
@@ -966,6 +952,26 @@ class FishAccessibilityService : AccessibilityService() {
         val stroke = GestureDescription.StrokeDescription(path, 0L, duration)
         val gesture = GestureDescription.Builder().addStroke(stroke).build()
         val dispatch = {
+            // The two records of a press that left, and both of them here rather than beside the
+            // judgement: a press the bubble had to move off waits, and a press that is refused when its
+            // turn comes writes a refusal and no gesture. Written before the wait, the line said "gesture:
+            // tap" for a finger that never moved - the log read as the bot pressing after he had stopped
+            // it, which is the one thing it must never look like - and the stamp told the idle watchdog
+            // and the rate limit that a press had gone out.
+        // The mechanism lens, not safety.log. This line is written on every gesture, and safety.log is
+        // 64KB with one previous copy - about eight hundred lines - so the presses alone wrapped it in
+        // twenty to thirty minutes of play and pushed the refusals out of the file that exists to explain
+        // them. It is also the wrong file: the ledger already writes a line per attempt with its outcome,
+        // and the presses that failed have their own lines. A mechanism fact belongs where it can be
+        // folded away, and the fault budget stays for faults.
+            AppLog.write(
+                this,
+                AppLog.Lens.MECHANISM,
+                "gesture: ${if (x1 == x2 && y1 == y2) "tap" else "swipe"} " +
+                    "(${x1.toInt()},${y1.toInt()})->(${x2.toInt()},${y2.toInt()}) " +
+                    "${duration}ms account=${AccountStore.activeLabel(this)}"
+            )
+            TapGate.lastDispatchAt = SystemClock.elapsedRealtime()
             // The count that means a gesture actually left, moved here and not by a gate: this is
             // the line the wire test asks about, and the only place that can answer it.
             TapGate.gestureLeaving()
