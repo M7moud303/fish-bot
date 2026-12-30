@@ -89,7 +89,18 @@ object UnknownScreen {
             } else {
                 screen
             }
-            scaled.copy(Bitmap.Config.ARGB_8888, false)
+            try {
+                scaled.copy(Bitmap.Config.ARGB_8888, false)
+            } finally {
+                // The reduction is this call's own, and it is released here - the same line EventCover.save
+                // and EventRows.noteUnknownScreen keep around theirs. It is a full-frame scale of the screen,
+                // about a megabyte at this note's width, made on the capture thread inside the frame that
+                // has just stopped a run, and this file's own writer comment says the encode is the half
+                // that belongs off that thread. Leaving it to the collector is the one thing the frame path
+                // does not do: a note exists for the moment the phone is short of memory, and every other
+                // picture this app cuts from a frame is recycled at the call that made it.
+                if (scaled !== screen) scaled.recycle()
+            }
         } catch (e: Throwable) {
             null
         } ?: return
