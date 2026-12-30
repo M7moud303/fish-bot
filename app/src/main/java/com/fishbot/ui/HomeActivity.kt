@@ -2526,7 +2526,20 @@ class HomeActivity : Activity(), PageHost {
         card.addView(
             action("رجّع من نسخة", "اختار ملف النسخة اللي حفظته") { pickBackup() }
         )
-        val confirm = action("رجّع النسخة دي", "هيتمسح اللي على الموبايل ويتحط مكانه اللي في الملف") {
+        // The caption used to promise a wipe: «هيتمسح اللي على الموبايل ويتحط مكانه اللي في الملف». A restore
+        // does not wipe anything - Backup.restore walks the zip's entries and writes each one over whatever
+        // sits at its path, and every delete() in it is on a temporary .restore file or on a rename target
+        // that failed. Nothing removes a file that is on the phone and not in the zip.
+        //
+        // So a restore is a merge, and the promise mattered in the exact case this control is for: he backs
+        // up work he trusts, teaches rows that come out bad, restores to get back - and the bad rows are
+        // still there beside the good ones, with their bench, while the page told him they were erased. The
+        // first run after that plays a mixture he did not ask for. The caption now says what happens.
+        //
+        // Erasing what is not in the backup is the other half and it is NOT done here: deleting his work is
+        // his decision, not ours, and it is destructive. If it is ever built, the way back is the safety
+        // backup every restore already takes (ok.safety, named in the line below).
+        val confirm = action("رجّع النسخة دي", "اللي في الملف هيتحط فوق اللي على الموبايل — واللي مش في الملف هيفضل زي ما هو") {
             restoreBackup()
         }
         confirm.visibility = android.view.View.GONE
@@ -2645,7 +2658,10 @@ class HomeActivity : Activity(), PageHost {
                     return@runOnUiThread
                 }
                 pendingBackupUri = null
-                line.text = "اترجعت ${ok.files} ملف. اللي كان على الموبايل اتحفظ في ${ok.safety}"
+                // Said once here too, for the same reason the caption says it: a merge read as a wipe is a
+                // page that lies about the rows he is about to play.
+                line.text = "اترجعت ${ok.files} ملف — واللي كان على الموبايل ومش في النسخة فضل زي ما هو. " +
+                    "اللي كان على الموبايل اتحفظ في ${ok.safety}"
                 // The settings are read from memory until the process goes, so the restored ones
                 // would not show until the next start anyway - and a page drawing the old values
                 // over a file that now holds different ones is a page that lies. The app closes
