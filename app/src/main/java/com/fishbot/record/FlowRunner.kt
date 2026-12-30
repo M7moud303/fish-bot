@@ -1644,6 +1644,22 @@ class FlowRunner(
     private var pickCleared = false
 
     /**
+     * Members whose entry picture is on disk and cannot be read, by member id, with the path that failed.
+     *
+     * A null from [template] means the file is missing or will not decode, and the sweep's `present` lambda
+     * reads it as "not on this screen": the member goes into `scan.missing`, the report says «مش موجود
+     * النهارده», and the page says there is nothing on the screen. The row is on the list; the file is what
+     * is wrong. Kept here so the sentence he reads names the row's picture instead of the game.
+     */
+    private val unreadableEntry = HashMap<String, String>()
+
+    /** Pictures whose failure has been said. One line per file, not one per sweep. */
+    private val unreadableLogged = HashSet<String>()
+
+    /** Rows whose unreadable picture has been named in the report. Said once, like the line above. */
+    private val unreadableSaid = HashSet<String>()
+
+    /**
      * What this run did with each event it touched, in the order it touched them.
      *
      * A run over a selection plays several events and each can end differently, and the only thing he
@@ -2274,11 +2290,25 @@ class FlowRunner(
         val cutOff = flow.events.filter { ev ->
             ev.name in scan.missing && state.inProgressStep(ev.id) != null
         }
-        val plainMissing = scan.missing.filter { name -> cutOff.none { it.name == name } }
+        // A picture that cannot be read is not an event that is not on the screen. It gets its own words,
+        // its own line and its own sentence on the page, and it is kept out of «مش موجود النهارده» so one
+        // row is not described twice - the same rule [cutOff] already follows.
+        val unreadable = flow.events.filter { ev -> unreadableEntry.containsKey(ev.id) && ev.name in scan.missing }
+        val plainMissing = scan.missing.filter { name ->
+            cutOff.none { it.name == name } && unreadable.none { it.name == name }
+        }
         if (cutOff.isNotEmpty()) {
             log("مقطوع في نصه: ${cutOff.joinToString(", ") { it.name }} — افتح اللعبة وكمّل الخطوة")
         }
         if (plainMissing.isNotEmpty()) log("مش موجود النهارده: ${plainMissing.joinToString(", ")}")
+        // Said once, with the names: the one fault whose whole fix is his, and the one that otherwise reads
+        // as a game that does not have his event.
+        if (unreadable.isNotEmpty()) {
+            val fresh = unreadable.filter { unreadableSaid.add(it.id) }
+            if (fresh.isNotEmpty()) {
+                log("صور الأحداث مش بتتقرا: ${fresh.joinToString(", ") { it.name }} — بدّلها")
+            }
+        }
         // Said once, with the number: a picture that is recognised but under the line is stale art, and that is a
         // different fact from an event that is not on this screen today. Below the census floor there is nothing to
         // say and nothing is said.
@@ -2298,6 +2328,7 @@ class FlowRunner(
             // an event this bot played minutes ago: the old line called both an empty screen.
             status = when {
                 cutOff.isNotEmpty() -> "مقطوع في نصه — افتح اللعبة وكمّل"
+                unreadable.isNotEmpty() -> "صور الأحداث مش بتتقرا — بدّلها"
                 sweepNear.isNotEmpty() -> "صور الدخول بقت قديمة — بدّلها"
                 scan.missing.isEmpty() && scan.cooling.isNotEmpty() -> "لسه متلعب من قريب — هستنى"
                 else -> "مفيش أحداث ظاهرة — بستنى"
@@ -2411,7 +2442,10 @@ class FlowRunner(
         val entry = member.entry ?: return null
         val reference = template(entry)
         if (reference == null) {
-            log("صورة الحدث مش موجودة: $entry")
+            // Remembered, not just said: the sweep will read this as "not on the screen", and the report
+            // needs to tell the two apart. Said once per file - a sweep runs every few seconds.
+            unreadableEntry[member.id] = entry
+            if (unreadableLogged.add(entry)) log("صورة الحدث مش موجودة: $entry")
             return null
         }
         // Asked at the census floor, not at the step line: a picture that scores between the two is a control
