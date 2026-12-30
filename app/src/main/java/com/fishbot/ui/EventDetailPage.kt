@@ -766,11 +766,9 @@ class EventDetailPage(
         // press lands where he never taught. Saying the spacing is what lets him see, from his own rows, how
         // often that happened - it decides nothing on its own yet.
         if (step.stableGapMs >= STILLNESS_GAP_WIDE_MS) {
-            // The reading's own spacing, said plainly and without a promise. It is the nearest frame to
-            // the press, one capture interval away, and that is deliberate: the reading is what the press
-            // is aimed with, so it uses the picture closest to the press. The wide pair is what the mask is
-            // cut from, and the mask line below says its own gap. «واسع كفاية يمسك حركة بطيئة» was here for
-            // one commit and was not true of this number.
+            // The reading and the mask are cut from the same pair now, so this number and the mask's are
+            // the same number, and it is the wide one: about two seconds on a phone that captures a frame
+            // a second. Said as the measurement it is.
             val gapSeconds = String.format(java.util.Locale.US, "%.1f", step.stableGapMs / 1000f)
             body.addView(TextView(activity).apply {
                 text = "الجزء الثابت اتقاس على فريمين بينهم " + gapSeconds + " ثانية"

@@ -1039,8 +1039,19 @@ object EventRecorder {
         // little off without anything failing.
         fun inWhole(axis: Float, size: Int): Float = pressFraction(axis, 0, size)
         fun inKept(axis: Float, origin: Int, size: Int): Float = pressFraction(axis, origin, size)
+        // The oldest frame kept with the press, which is the same pair the mask is cut from (maskFor
+        // takes takeLast(2) of the same list). It used to be firstOrNull - the nearest frame - so the
+        // stillness judgement and the stable part were read across two different spans and the page
+        // printed two numbers that described different pairs. One pair now, and it is the wide one:
+        // about two seconds on a phone that captures a frame a second.
+        //
+        // The trade, stated where it is taken: a screen whose slow animation moves over two seconds now
+        // reads as unstable where the narrow pair read it as still, so more steps come out fragile at
+        // teach time. That is the point - his «النباتات» should be caught while he teaches, not
+        // discovered by a run - and if it makes too many steps fragile the answer is the number on the
+        // page, not the narrow pair again.
         val previousEarlier =
-            before.firstOrNull { it.bitmap.width == crop.width && it.bitmap.height == crop.height }
+            before.lastOrNull { it.bitmap.width == crop.width && it.bitmap.height == crop.height }
         val previous = previousEarlier?.bitmap
         // How far apart the two pictures are, which is what decides whether a "still" reading means
         // anything: a periodic animation sampled a second apart is at the same phase twice.
