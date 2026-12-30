@@ -170,10 +170,15 @@ class EventDetailPage(
             // apart. A row that cannot run says why instead of ticking, because a tick over an event
             // with nothing to play is a promise the run then skips.
             setOnClickListener {
-                if (runRefusal != null) {
+                // Taking a tick off is always allowed: a row that got benched or lost a picture keeps
+                // the tick it already has, and a tick he can see but cannot clear is worse than none.
+                // Adding one on a row that cannot play says why instead, and the run keeps its own
+                // refusal - that is where the row's state actually matters.
+                val on = com.fishbot.store.RunPick.isOn(activity, row.id)
+                if (!on && runRefusal != null) {
                     com.fishbot.ui.Say.refuse(activity, runRefusal)
                 } else {
-                    com.fishbot.store.RunPick.toggle(activity, row.id)
+                    com.fishbot.ui.PickBox.toggle(activity, row.id)
                     onChanged()
                 }
             }
@@ -185,7 +190,7 @@ class EventDetailPage(
             // It says what the press does to the selection, because that is what it does: this event
             // joins or leaves the set the one run button plays. The old label was «شغل الحدث ده بس»,
             // which read as a third way to start the bot.
-            text = if (com.fishbot.store.RunPick.isOn(activity, row.id)) "متعلَّم للتشغيل" else "علّم عليه للتشغيل"
+            text = com.fishbot.ui.PickBox.label(activity, row.id)
             IosTypography.apply(this, IosTypography.Style.BODY)
             setTextColor(Color.WHITE)
             typeface = Typeface.DEFAULT_BOLD

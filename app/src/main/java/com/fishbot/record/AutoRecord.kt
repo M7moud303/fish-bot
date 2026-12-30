@@ -289,7 +289,13 @@ object AutoRecord {
         // Learned once, and only when nothing has been learned yet. This used to ask the effective
         // package, which is the profile's default - so a profile that named any build at all meant
         // nothing was ever learned, and the phone's own build never took over.
-        if (!prefs(context).getString(KEY_PACKAGE, "").isNullOrBlank()) return
+        // A value that reading already refuses must not block learning: his phone stored the Samsung
+        // game launcher, `gamePackage()` ignores it and falls back to the profile, and this line then
+        // refused to ever write another one - so a phone whose profile named no package could never
+        // learn the game at all, and the bot would decide the game is never in front. Skipped only for a
+        // value that is real: the first time the game itself is in front, it overwrites the launcher.
+        val learned = prefs(context).getString(KEY_PACKAGE, "").orEmpty()
+        if (learned.isNotBlank() && !looksLikeNotTheGame(context, learned, deep = false)) return
         setGamePackage(context, packageName)
         SafetyLog.write(context, "game package learned: $packageName")
     }

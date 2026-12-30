@@ -4405,12 +4405,7 @@ class HomeActivity : Activity(), PageHost {
      * One function so the tick and the empty box cannot drift apart: the press draws it, and so does
      * the rebuild.
      */
-    private fun pickBox(on: Boolean): android.graphics.drawable.Drawable =
-        android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dp(7).toFloat()
-            setColor(if (on) Surface.GOLD else 0x00000000)
-            setStroke(dp(1).coerceAtLeast(1), if (on) Surface.GOLD else 0x66FFFFFF)
-        }
+    private fun pickBox(on: Boolean): android.graphics.drawable.Drawable = PickBox.drawable(this, on)
 
     private fun eventOption(row: EventRow): LinearLayout {
         val runs = row.pathTaught && !row.benched
@@ -4452,7 +4447,7 @@ class HomeActivity : Activity(), PageHost {
             isClickable = true
             isFocusable = true
             setOnClickListener {
-                com.fishbot.store.RunPick.toggle(this@HomeActivity, row.id)
+                PickBox.toggle(this@HomeActivity, row.id)
                 // The box turns over here, in his own press, and not only in the rebuild behind it: on
                 // the events page this row is a view the page owns, and build() redraws home - so the
                 // tick he made appeared nowhere, he pressed again and unticked it, and the box was

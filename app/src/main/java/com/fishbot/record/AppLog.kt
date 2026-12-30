@@ -60,6 +60,17 @@ object AppLog {
     private const val KEY_EXPORTING = "exporting_lines"
 
     /**
+     * The value of [KEY_EXPORTING] when no export is waiting for the share sheet.
+     *
+     * It cannot be 0: a park of 0 lines is a real park - an export with nothing pending - and
+     * [confirmExported] reads anything at or above 0 as a count to apply. Both the rotation and the
+     * confirm wrote 0 to mean "nothing parked", so a share that was still open when the log rolled over,
+     * or a confirm that arrived twice, was read as a park of 0 and moved the watermark to the top of a
+     * log it had already sent - the next export then carried every line again.
+     */
+    private const val NOTHING_PARKED = -1
+
+    /**
      * Lines the log threw away that he never sent.
      *
      * A rotation deletes the older file before it asks whether anything in it was still pending, so two
@@ -145,7 +156,7 @@ object AppLog {
         val keep = keepAfterRotation(exportedLines(context), previousLines(context), rotated)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_EXPORTED, keep)
-            .putInt(KEY_EXPORTING, 0)
+            .putInt(KEY_EXPORTING, NOTHING_PARKED)
             .putInt(KEY_BASE, rotated)
             .putInt(KEY_LOST, lostLines(context) + dropped)
             .apply()
@@ -199,7 +210,7 @@ object AppLog {
     private fun markExported(context: Context, lines: Int) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putInt(KEY_EXPORTED, lines.coerceAtLeast(0))
-            .putInt(KEY_EXPORTING, 0)
+            .putInt(KEY_EXPORTING, NOTHING_PARKED)
             // An export is him taking what is left; what was lost before it is history he no longer
             // needs to be told about on every file from here on.
             .putInt(KEY_LOST, 0)
@@ -219,7 +230,8 @@ object AppLog {
      * the next export carries the same lines again rather than swallowing them.
      */
     fun confirmExported(context: Context) {
-        val parked = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_EXPORTING, -1)
+        val parked = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(KEY_EXPORTING, NOTHING_PARKED)
         if (parked >= 0) markExported(context, parked)
     }
 
