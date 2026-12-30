@@ -194,13 +194,23 @@ class PageBar(
          */
         fun lastRow(context: Context): String? =
             context.getSharedPreferences("fishbot", Context.MODE_PRIVATE)
-                .getString(KEY_LAST_ROW, null)
+                .getString(key(context), null)
                 ?.takeIf { it.isNotBlank() && com.fishbot.store.EventRows.exists(context, it) }
 
         fun rememberRow(context: Context, rowId: String) {
             context.getSharedPreferences("fishbot", Context.MODE_PRIVATE).edit()
-                .putString(KEY_LAST_ROW, rowId).apply()
+                .putString(key(context), rowId).apply()
         }
+
+        /**
+         * The key, per account.
+         *
+         * The rows are per account and this id was not, so after a switch the word opened the other
+         * account's row and landed on the same «الحدث مش موجود» the delete left behind. Same shape and
+         * same answer as the ticks and the pick.
+         */
+        private fun key(context: Context): String =
+            KEY_LAST_ROW + "_" + com.fishbot.store.AccountStore.active(context)
 
         private const val KEY_LAST_ROW = "last_row_id"
     }

@@ -2030,7 +2030,16 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     }
 
     private fun renderEvent(accountId: String, eventId: String) {
-        val event = eventsOf(accountId)?.firstOrNull { it.optString("id") == eventId }
+        // A read that has not landed is not a missing event. This page is opened fresh from the bar's
+        // «الحدث» word every time, so its first frame is always before the read - and it said «الحدث مش
+        // موجود», the sentence for a row that is gone, until the name replaced it a moment later. The
+        // list made the same split for the same reason.
+        val events = eventsOf(accountId)
+        if (events == null) {
+            root.addView(title("بحمّل الحدث…"))
+            return
+        }
+        val event = events.firstOrNull { it.optString("id") == eventId }
         if (event == null) {
             root.addView(title("الحدث مش موجود"))
             return
