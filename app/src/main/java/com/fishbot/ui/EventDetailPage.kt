@@ -75,11 +75,11 @@ class EventDetailPage(
             // The bottom space is the frosted zone plus the pinned pill plus a gap: the last row
             // used to run under both, and the pill sat on top of it.
             setPadding(
-                dp(18),
+                dp(PageInset.DP),
                 // The same 8dp under the strip the events page uses: the rows run up under the
                 // fog, so the ramp has the page to darken and the name sits on them, inside it.
                 FloatingBack.statusBarInset(activity) + dp(PageBands.CONTENT_TOP_DP),
-                dp(18),
+                dp(PageInset.DP),
                 // The room the pill needs: its own height, its gap, and the band it stands in.
                 // This was BOTTOM_DP + pill + gap + 20 and was then overwritten two lines after
                 // the rows were built by a second setPadding that also wiped the 18dp sides and the
@@ -246,8 +246,9 @@ class EventDetailPage(
             gravity = Gravity.BOTTOM
             // The same 12dp of air the events page's control has, so its foot sits in the fog.
             bottomMargin = dp(12)
-            marginStart = dp(10)
-            marginEnd = dp(10)
+            // The page's inset, so the bar's own edges land on the cards' edges.
+            marginStart = dp(PageInset.DP)
+            marginEnd = dp(PageInset.DP)
         })
     }
 

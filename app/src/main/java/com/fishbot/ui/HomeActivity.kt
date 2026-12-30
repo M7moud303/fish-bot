@@ -251,7 +251,8 @@ class HomeActivity : Activity(), PageHost {
         PageGlass.install(scroll)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(10), dp(18), dp(96))
+            // One inset for every page and every bar on it: see PageInset.
+            setPadding(dp(PageInset.DP), dp(10), dp(PageInset.DP), dp(96))
         }
         scroll.addView(root)
         val newDeck = PageDeck(this)
@@ -2229,8 +2230,10 @@ class HomeActivity : Activity(), PageHost {
             FrameLayout.LayoutParams.MATCH_PARENT, PageBar.heightPx(this)
         ).apply {
             gravity = android.view.Gravity.BOTTOM
-            marginStart = (10 * d0).toInt()
-            marginEnd = (10 * d0).toInt()
+            // The page's inset, not its own: the bar is a child of a layer that spans the window, so
+            // nothing but this margin keeps it from being wider than the cards above it.
+            marginStart = (PageInset.DP * d0).toInt()
+            marginEnd = (PageInset.DP * d0).toInt()
         })
         // The window's own view, not the content area: content sits below the status bar, so a page
         // added there left the bar's strip showing black above the glass. The page's own chrome
@@ -3313,7 +3316,7 @@ class HomeActivity : Activity(), PageHost {
             // starts just under it, so the first row is clear of the chevron and the empty band
             // above it is not a hole in the page.
             setPadding(
-                dp(18),
+                dp(PageInset.DP),
                 // The rows run up under the fog: a band over nothing is a band over black, and that
                 // is the frame he circled. The list starts 8dp under the strip, so the ramp has the
                 // page to darken from the very top and the name sits on the rows, inside the fog.
@@ -3405,6 +3408,10 @@ class HomeActivity : Activity(), PageHost {
             // On the fog, not floating in the list: the fog is the last 88dp and the pill comes down
             // to its own 12dp of air, so it stands in the fog instead of above it.
             bottomMargin = dp(12)
+            // The page's own inset, which it had none of: this control was the one bar on a page that
+            // ran to both window edges, so a long label was cut at the edge he holds the phone by.
+            marginStart = dp(PageInset.DP)
+            marginEnd = dp(PageInset.DP)
         })
         return holder
     }
