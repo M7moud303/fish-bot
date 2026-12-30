@@ -2664,11 +2664,9 @@ class FlowRunner(
         eventFailures = 0
         // Written before the success branch decides anything: a line that ended with no press is the one
         // case a later reader has to be able to count, and the count is only in this run's memory.
-        // And the same line on this door, which is the one most of his runs leave through: a clean
-        // finish that asked for twelve presses and dispatched none read exactly like one that pressed
-        // and changed nothing, and this is where that log is written for the common case.
-        val left = pressAskedLine(presses, TapGate.dispatched - dispatchedAtStart)
-        if (left.isNotEmpty()) log(left)
+        // The press line is NOT written here: pressLine() answers once per runner and the done callback
+        // writes it for the run that finishes, so a write here would put it on the log twice for the
+        // ending it is most wanted on - and a farm round would say it once per round.
         RunLedger.eventDone(
             context, System.currentTimeMillis(), event.id, presses,
             done = !monitorOnly && !rehearsal && presses > 0,
