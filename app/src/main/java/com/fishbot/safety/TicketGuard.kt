@@ -578,17 +578,24 @@ object TicketGuard {
     private fun read(context: Context): Read {
         val f = file(context)
         if (!f.isFile) return Read(TicketRule.Store.NEVER_SEEDED, emptyList())
-        val array = try {
-            JSONObject(f.readText()).optJSONArray("pictures")
+        // Parsed once, and both halves come out of that one parse. The file used to be read and parsed
+        // twice - once for the pictures and once for the kinds - and this runs on every press: twice from
+        // check and twice from look. The two reads are also two versions of the file if he marks a
+        // picture while a press is being judged, and then the pictures and the kinds are a pair that never
+        // existed on disk - a path with no kind of its own, or a kind for a path the list no longer holds,
+        // which is a refusal that names the wrong button to close.
+        val json = try {
+            JSONObject(f.readText())
         } catch (e: Throwable) {
             null
         } ?: return Read(TicketRule.Store.UNREADABLE, emptyList())
+        val array = json.optJSONArray("pictures")
+            ?: return Read(TicketRule.Store.UNREADABLE, emptyList())
         // A file that lists nothing was written by something, so this is not a first run: it is a
         // guard with nothing to judge by.
         if (array.length() == 0) return Read(TicketRule.Store.UNREADABLE, emptyList())
         val kinds = LinkedHashMap<String, String>()
-        val kindsJson = try { JSONObject(f.readText()).optJSONObject("kinds") } catch (e: Throwable) { null }
-        kindsJson?.let { k ->
+        json.optJSONObject("kinds")?.let { k ->
             for (name in k.keys()) kinds[name] = k.optString(name, TapGate.TICKET)
         }
         val out = ArrayList<String>(array.length())
