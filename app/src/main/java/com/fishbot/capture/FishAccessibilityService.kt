@@ -958,7 +958,7 @@ class FishAccessibilityService : AccessibilityService() {
             // The count that means a gesture actually left, moved here and not by a gate: this is
             // the line the wire test asks about, and the only place that can answer it.
             TapGate.gestureLeaving()
-            dispatchGesture(gesture, object : GestureResultCallback() {
+            val taken = dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
                     callback?.invoke(true)
                 }
@@ -967,6 +967,14 @@ class FishAccessibilityService : AccessibilityService() {
                     callback?.invoke(false)
                 }
             }, null)
+            // The one press that left no record of its own. Android answers false when it will not take
+            // the gesture - the service is not connected, another gesture is still in flight - and no
+            // callback follows, so the press is neither completed nor cancelled: the "gesture:" line
+            // above reads as a press that left, and the run's own stop says only that the tap was
+            // refused. Said here, where the answer is known, so a log showing a press and no outcome can
+            // be told from a press that did nothing.
+            if (!taken) SafetyLog.write(this, dispatchRefusedLine(x1.toInt(), y1.toInt()))
+            taken
         }
         if (moveSettleMs <= 0L) return dispatch()
         // The bubble had to move, and the move lands on the next window traversal. The press waits for
@@ -1221,3 +1229,14 @@ internal fun isTheGame(front: String, games: List<String>): Boolean {
     if (known.isEmpty() || front.isEmpty()) return true
     return known.any { front == it || front.startsWith("$it:") }
 }
+
+/**
+ * The line for a gesture Android refused to take.
+ *
+ * The only press in the app that used to leave nothing behind: `dispatchGesture` answers false when it
+ * will not take the gesture, no callback follows, and the "gesture:" line written just before it reads
+ * as a press that left. Pure, so the shape of the line - the point, and the fact that no callback comes
+ * - can be asserted without a service or a phone.
+ */
+internal fun dispatchRefusedLine(x: Int, y: Int): String =
+    "gesture not taken by the system: tap ($x,$y) — no callback will come, so this press neither completed nor cancelled"
