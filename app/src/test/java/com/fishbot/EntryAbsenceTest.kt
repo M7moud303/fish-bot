@@ -65,11 +65,21 @@ class EntryAbsenceTest {
     fun theSameRuleFromAPathsPicturesAlone() {
         // ScoreNotes holds a row's JSON, not a built event, so it asks the rule in this shape: the note
         // that judges a step's bar and the runner that judges the step have to name the same entry.
-        assertEquals(1, EntryAbsence.entryIndexOfImages(listOf("", "p1", "p2")))
-        assertEquals(0, EntryAbsence.entryIndexOfImages(listOf("p1", "p2")))
+        //
+        // The rule is a name AND a file behind it, so these are real files: a name with nothing behind it is
+        // not an entry, which is the whole point of the change that made this and the row's own entry agree.
+        val p1 = picture("p1")
+        val p2 = picture("p2")
+        assertEquals(1, EntryAbsence.entryIndexOfImages(listOf("", p1, p2)))
+        assertEquals(0, EntryAbsence.entryIndexOfImages(listOf(p1, p2)))
         assertEquals(0, EntryAbsence.entryIndexOfImages(listOf("", "")))
         assertEquals(0, EntryAbsence.entryIndexOfImages(emptyList()))
+        // A name whose file is gone is not an entry: the second step is.
+        assertEquals(1, EntryAbsence.entryIndexOfImages(listOf("/nowhere/gone.png", p1)))
     }
+
+    private fun picture(name: String): String =
+        java.io.File.createTempFile("step-" + name, ".png").apply { deleteOnExit(); writeBytes(byteArrayOf(1)) }.absolutePath
 
     @Test
     fun aScreenWithNoneOfHisPicturesIsNotAbsence() {

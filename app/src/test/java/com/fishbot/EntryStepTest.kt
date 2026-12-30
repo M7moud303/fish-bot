@@ -18,23 +18,28 @@ class EntryStepTest {
 
     @Test
     fun aBlankDraftAtTheStartPutsTheEntryAtOne() {
-        assertEquals(1, EventRows.entryIndexOf(listOf("", "p1", "p2")))
+        assertEquals(1, EventRows.entryIndexOf(listOf("", picture("p1"), picture("p2"))))
     }
 
     @Test
     fun aRowWhoseFirstStepHasAPictureKeepsZero() {
-        assertEquals(0, EventRows.entryIndexOf(listOf("p1", "p2")))
+        val p1 = picture("p1")
+        assertEquals(0, EventRows.entryIndexOf(listOf(p1, picture("p2"))))
     }
+
+    /** A picture is a name and a file behind it now, so the fixtures are real files. */
+    private fun picture(name: String): String =
+        java.io.File.createTempFile("step-" + name, ".png").apply { deleteOnExit(); writeBytes(byteArrayOf(1)) }.absolutePath
 
     @Test
     fun theEntryOfADraftFirstRowIsNotOfferedASkipAndTheDraftIs() {
         // The page and the runner answer the same question: a dialog that offers «يعدّيها ويكمّل» on a step
         // the run refuses to skip is a control that cannot work.
-        val draftFirst = listOf("", "p1", "p2")
+        val draftFirst = listOf("", picture("p1"), picture("p2"))
         assertEquals("the entry at index 1 is never skipped", false, EventRows.skippableAt(draftFirst, 1))
         assertEquals("the draft that never plays may be", true, EventRows.skippableAt(draftFirst, 0))
         assertEquals("the last step is never skipped", false, EventRows.skippableAt(draftFirst, 2))
-        val noDraft = listOf("p1", "p2", "p3")
+        val noDraft = listOf(picture("p1"), picture("p2"), picture("p3"))
         assertEquals(false, EventRows.skippableAt(noDraft, 0))
         assertEquals(true, EventRows.skippableAt(noDraft, 1))
         assertEquals(false, EventRows.skippableAt(noDraft, 2))

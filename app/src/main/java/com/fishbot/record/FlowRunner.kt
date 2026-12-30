@@ -4761,7 +4761,15 @@ internal object EntryAbsence {
      * step's bar, so the note and the runner cannot disagree about which step is recognised.
      */
     fun entryIndexOfImages(images: List<String>): Int {
-        val at = images.indexOfFirst { it.isNotBlank() }
+        // A name AND a file behind it, which is the predicate the row's own entry now uses. With the name alone
+        // the two disagreed: delete the first step's picture, keep the second, and the runner takes step 2 as the
+        // entry while this still answers 0 - so the page offered «امسح» on step 2 and the repair sheet offered to
+        // skip it, on the one step whose absence stops the event, and «امسح» went through dropStep and dropped the
+        // picture the row is recognised by. Longer term this and EventRow.hasPicture should be one function; the
+        // store and this file do not share one yet.
+        val at = images.indexOfFirst { path ->
+            !path.isNullOrBlank() && runCatching { java.io.File(path).isFile }.getOrDefault(false)
+        }
         return if (at >= 0) at else 0
     }
 
