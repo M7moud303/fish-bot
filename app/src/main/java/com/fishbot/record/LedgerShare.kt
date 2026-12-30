@@ -375,9 +375,21 @@ object LedgerShare {
         return today to earlier
     }
 
-    /** The line's own time, from the first field [RunLedger.line] writes, or null when it has none. */
-    private fun lineTime(line: String): Long? =
-        line.substringBefore(' ').takeIf { it.startsWith("t=") }?.removePrefix("t=")?.toLongOrNull()
+    /**
+     * The line's own time, from the first field [RunLedger.line] writes, or null when it has none.
+     *
+     * Falls back to the `at=` field for a line whose first field is not the time. The stage-closed line
+     * was written "stage=closed at=..." and read as a line with no date: it was counted into "before
+     * today" and never printed, on every event that finished, and the file he shares has no other line
+     * that says whether a stage closed or the app decided it had. The writer is fixed too; this is for
+     * the lines already on his phone, written by the older build.
+     */
+    private fun lineTime(line: String): Long? {
+        val first = line.substringBefore(' ')
+        if (first.startsWith("t=")) return first.removePrefix("t=").toLongOrNull()
+        val at = line.split(' ').firstOrNull { it.startsWith("at=") } ?: return null
+        return at.removePrefix("at=").toLongOrNull()
+    }
 
     /** Local midnight of today, the same clock the file's own day label is written in. */
     private fun dayStartMs(): Long = java.util.Calendar.getInstance().apply {

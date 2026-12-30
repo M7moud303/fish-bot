@@ -16,18 +16,20 @@ import org.junit.Test
  */
 class StageVerdictTest {
 
+    // The line opens with its time, like every other line in the file: without it the report's day
+    // split read the line as undated and counted it into "before today", where nothing is printed.
     @Test
     fun theLineNamesTheVerdictAndTheHints() {
         assertEquals(
-            "stage=closed at=1700000000000 event=row-x by=list hints=3",
+            "t=1700000000000 stage=closed at=1700000000000 event=row-x by=list hints=3",
             RunLedger.stageLine(1_700_000_000_000L, "row-x", "list", 3)
         )
         assertEquals(
-            "stage=closed at=1700000000000 event=row-x by=moved hints=0",
+            "t=1700000000000 stage=closed at=1700000000000 event=row-x by=moved hints=0",
             RunLedger.stageLine(1_700_000_000_000L, "row-x", "moved", 0)
         )
         assertEquals(
-            "stage=closed at=1700000000000 event=row-x by=timeout hints=41",
+            "t=1700000000000 stage=closed at=1700000000000 event=row-x by=timeout hints=41",
             RunLedger.stageLine(1_700_000_000_000L, "row-x", "timeout", 41)
         )
     }

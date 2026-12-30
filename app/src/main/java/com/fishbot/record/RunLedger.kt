@@ -603,8 +603,17 @@ object RunLedger {
         pass: String = ""
     ): Boolean = append(context, eventDoneLine(at, event, presses, done, pass))
 
+    /**
+     * The line that says a stage closed, and why it closed.
+     *
+     * The only line in this file that did not open with `t=`: it read "stage=closed at=..." and every
+     * reader of the file takes the first field as the time - [com.fishbot.record.LedgerShare]'s day
+     * split, which then put it in "before today", where the older lines are only counted and never
+     * printed. So the one line that answers «did the stage close, or did the app decide it had» was
+     * written on every event and never shown. It opens with `t=` now, like the rest.
+     */
     fun stageLine(at: Long, event: String, by: String, hints: Int): String =
-        "stage=closed at=$at event=${clean(event)} by=${clean(by)} hints=$hints"
+        "t=$at stage=closed at=$at event=${clean(event)} by=${clean(by)} hints=$hints"
 
     /** Queues that line. Same queue and same file as every other. */
     fun stageClosed(context: Context, at: Long, event: String, by: String, hints: Int): Boolean =

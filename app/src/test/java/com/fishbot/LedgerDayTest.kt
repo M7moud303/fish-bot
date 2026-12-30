@@ -2,6 +2,7 @@ package com.fishbot
 
 import com.fishbot.record.LedgerShare
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -38,6 +39,23 @@ class LedgerDayTest {
         val (today, earlier) = LedgerShare.splitByDay(listOf(line(null), "t=nonsense event=x"), dayStart)
         assertEquals(0, today.size)
         assertEquals(2, earlier)
+    }
+
+    @Test
+    fun aStageLineIsDatedByItsOwnTime() {
+        val dayStart = 1_800_000_000_000L
+        val now = com.fishbot.record.RunLedger.stageLine(dayStart + 60_000L, "row-1", "moved", 3)
+        assertTrue("the stage line opens with its time, like every other line: $now", now.startsWith("t="))
+        val (today, earlier) = LedgerShare.splitByDay(listOf(now), dayStart)
+        assertEquals("a stage that closed today belongs to today's block", 1, today.size)
+        assertEquals(0, earlier)
+
+        // A line the older build already wrote on his phone: no t= in front, an at= behind.
+        val old = "stage=closed at=${dayStart - 60_000L} event=row-1 by=moved hints=3"
+        assertEquals(0, LedgerShare.splitByDay(listOf(old), dayStart).first.size)
+        assertEquals(1, LedgerShare.splitByDay(listOf(old), dayStart).second)
+        val older = "stage=closed at=${dayStart + 60_000L} event=row-1 by=moved hints=3"
+        assertEquals("an old-build line from today is still today's", 1, LedgerShare.splitByDay(listOf(older), dayStart).first.size)
     }
 
     @Test
