@@ -107,6 +107,11 @@ class HomeActivity : Activity(), PageHost {
      */
     private var pendingAutopilot = false
     private lateinit var statusSub: TextView
+
+    /** The start row's two lines and the verdict its press reads; see [refreshStartRow]. */
+    private var startRowTitle: TextView? = null
+    private var startRowSub: TextView? = null
+    private var startRowVerdict: Gates.StartButton? = null
     private lateinit var warnLine: TextView
     private lateinit var metricCapture: LinearLayout
     private val handler = Handler(Looper.getMainLooper())
@@ -763,12 +768,47 @@ class HomeActivity : Activity(), PageHost {
             )
     )
 
+    /**
+     * The primary control: built once, re-read on every pass.
+     *
+     * It used to capture startVerdict() when the row was built and hand that same verdict to the press.
+     * renderStatus - the pass that runs every second and again after every press - refreshes the page bar,
+     * the counters, the status line and the badge's stop mark, and never touched this row. So a session
+     * started without rebuilding home left the row reading «ابدأ» with «التشغيل والتسجيل يبدأوا على طول —
+     * كل الأحداث» while the badge a few dp above had already turned into a stop mark, and a press on the
+     * row ran startPress(Opens.START) → startCaptureChecked, which sees CaptureService.running and stops
+     * the session. The primary control said it would start the bot and its press ended the run, on the
+     * screen he is on constantly.
+     *
+     * The verdict is now read at press time from the field refreshStartRow writes, and both lines are
+     * refreshed with the rest of the page: one writer for the word, read every pass.
+     */
     private fun startButton(): LinearLayout {
         val verdict = startVerdict()
-        return action(verdict.title, verdict.subtitle) {
-            startPress(verdict)
+        startRowVerdict = verdict
+        val row = action(verdict.title, verdict.subtitle) {
+            // At press time, not captured when the row was built.
+            startRowVerdict?.let { startPress(it) }
             renderStatus()
         }
+        val labels = row.getChildAt(1) as? LinearLayout
+        startRowTitle = labels?.getChildAt(0) as? TextView
+        startRowSub = labels?.getChildAt(1) as? TextView
+        return row
+    }
+
+    /**
+     * The start row's two lines, and the verdict its press will read, re-read from the same judgement
+     * the badge above it is drawn from. Called from renderStatus.
+     *
+     * A row built with no subtitle keeps none: startVerdict's subtitle is never blank, so the second
+     * child is there, and adding one here would need the styling Rows.labels owns.
+     */
+    private fun refreshStartRow() {
+        val verdict = startVerdict()
+        startRowVerdict = verdict
+        startRowTitle?.let { setTextIfChanged(it, verdict.title) }
+        startRowSub?.let { setTextIfChanged(it, verdict.subtitle) }
     }
 
     /**
@@ -4722,6 +4762,9 @@ class HomeActivity : Activity(), PageHost {
         // home has no wordmark of its own to wait for.
         pageBar?.refresh()
         if (!::wordmark.isInitialized) return
+        // The row that starts a session, re-read like the bar above it: it names the state the press
+        // will meet, and that state changes without the row being rebuilt.
+        refreshStartRow()
         if (::countsRow.isInitialized) {
             // Three counters, one shape: a number, or the same placeholder on all three. The photos
             // counter used to sit on a dash while the other two said 0, which reads as a different
