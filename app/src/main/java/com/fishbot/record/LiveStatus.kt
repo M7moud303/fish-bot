@@ -71,6 +71,10 @@ object LiveStatus {
         consent = granted
         framesSeen = 0
         captureRefused = ""
+        // A refusal belongs to the session that produced it. Without this the sentence a new session
+        // meets first - the game not in front, the account unknown - would open the next one under the
+        // last one's words.
+        lastRefusal = ""
     }
 
     /** The system refused a screenshot: its code and what it means, on the screen, not only a log. */
@@ -210,6 +214,12 @@ object LiveStatus {
             // here it can only be the stop that ended the last session.
             val why = com.fishbot.safety.TapGate.stopReason
             if (why.isNotEmpty()) parts.add("وقفت: $why")
+            // And a refusal with no run behind it. The two states a new session meets first - the game
+            // is not in front, the account is not known - write their sentence through onRefusal and
+            // return, and this was the only place that showed a refusal: inside the recording branch,
+            // which a run never sets. So the press that started nothing looked like a press that did
+            // nothing, on the screen he was looking at.
+            if (lastRefusal.isNotEmpty()) parts.add("مش ماشي: $lastRefusal")
         }
         return parts.joinToString("\n")
     }
