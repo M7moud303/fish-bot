@@ -1510,7 +1510,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     opensGame = true
                 )
             ) {
-                AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PATH)
+                AutoRecord.startRowRecord(
+                    context, rowId, row.name, EventRows.KIND_PATH, page = HomeActivity.TREE_TAG
+                )
             }
         })
         if (row.pathTaught) {
@@ -1537,7 +1539,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         if (row.playTaught) root.addView(anchorNotes(row.playNotes))
         root.addView(button(if (row.playTaught) "علّم خطوات جوه الحدث من جديد" else "علّم خطوات جوه الحدث") {
             teach("افتح الحدث ودوس اللي بتحبه، وبعدين $stopPhrase") {
-                AutoRecord.startRowRecord(context, rowId, row.name, EventRows.KIND_PLAY)
+                AutoRecord.startRowRecord(
+                    context, rowId, row.name, EventRows.KIND_PLAY, page = HomeActivity.TREE_TAG
+                )
             }
         })
 
@@ -1762,7 +1766,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(
             button(if (entry.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
                 teach("افتح اللعبة ودوس لحد ما توصل ${entry.mode.title}، وبعدين $stopPhrase") {
-                    AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PATH)
+                    AutoRecord.startModeRecord(
+                        context, modeId, ModeCatalogue.KIND_PATH, page = HomeActivity.TREE_TAG
+                    )
                 }
             }
         )
@@ -1790,7 +1796,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         )
         root.addView(button(if (entry.playTaught) "علّم خطوات جوه الوضع من جديد" else "علّم خطوات جوه الوضع") {
             teach("افتح ${entry.mode.title} ودوس اللي بتحبه، وبعدين $stopPhrase") {
-                AutoRecord.startModeRecord(context, modeId, ModeCatalogue.KIND_PLAY)
+                AutoRecord.startModeRecord(
+                    context, modeId, ModeCatalogue.KIND_PLAY, page = HomeActivity.TREE_TAG
+                )
             }
         })
         if (entry.playTaught) {

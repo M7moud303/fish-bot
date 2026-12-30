@@ -291,7 +291,8 @@ class EventDetailPage(
         // and the page closed anyway, over a teach that never started.
         val wasRunning = com.fishbot.record.EventRecorder.active
         com.fishbot.record.AutoRecord.startRowRecord(
-            activity, row.id, row.name, com.fishbot.store.EventRows.KIND_PLAY
+            activity, row.id, row.name, com.fishbot.store.EventRows.KIND_PLAY,
+            page = HomeActivity.EVENT_DETAIL_TAG
         )
         when (
             com.fishbot.record.TeachStartVerdict.of(
@@ -779,7 +780,8 @@ class EventDetailPage(
             isFocusable = true
             setOnClickListener {
                 com.fishbot.record.AutoRecord.startStepRecord(
-                    activity, row.id, row.name, kind, step.id
+                    activity, row.id, row.name, kind, step.id,
+                    page = HomeActivity.EVENT_DETAIL_TAG
                 )
                 // Said the way the teach is said, and it ignores the app's chatter switch: the press
                 // did nothing visible on this page, so a line he silenced would leave it looking dead.

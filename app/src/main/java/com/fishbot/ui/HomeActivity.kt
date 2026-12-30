@@ -448,7 +448,7 @@ class HomeActivity : Activity(), PageHost {
             // A teach that belongs to the page being closed stops with it - and only then. This used
             // to run before the search, so any back press closed and saved a recording even with no
             // page open, and the session he needs while he is out in the game died with it.
-            stopTeachOfPage()
+            stopTeachOfPage(tag)
             closeOverHome(tag)
             return true
         }
@@ -464,7 +464,14 @@ class HomeActivity : Activity(), PageHost {
      * for the code that closes a page on purpose while a teach runs: the teach's own STARTED branch
      * sends him into the game and closes the page behind him.
      */
-    private fun stopTeachOfPage() {
+    private fun stopTeachOfPage(page: String?) {
+        // Whose teach is it. The condition used to be "a recording is running and it has a target",
+        // which is every teach: a teach started from the event's own page closes that page on STARTED,
+        // so it runs with no page at all, and any page he opened afterwards and closed - the gallery,
+        // the backup page - stopped and saved a half-finished path. The row was left with a broken one
+        // and three failed runs bench it.
+        if (page == null) return
+        if (com.fishbot.record.AutoRecord.teachPage != page) return
         if (com.fishbot.record.EventRecorder.active && com.fishbot.record.AutoRecord.hasTarget()) {
             com.fishbot.record.AutoRecord.stopAndSave(this)
         }
@@ -1904,7 +1911,7 @@ class HomeActivity : Activity(), PageHost {
         // like the back gesture and the chevron: a teach that belongs to this page is stopped and
         // saved before the page goes. It used to be the one exit that left the recording running with
         // the page that started it gone.
-        val door = com.fishbot.ui.DoorFrame(this) { stopTeachOfPage(); closeOverHome(tag) }
+        val door = com.fishbot.ui.DoorFrame(this) { stopTeachOfPage(tag); closeOverHome(tag) }
         door.tag = tag
         // The shared shell: every page over home is built here, so every page gets the same glass
         // standing on home, the same floating back button in the same place, and the same swipe
@@ -2069,7 +2076,7 @@ class HomeActivity : Activity(), PageHost {
         // belongs to this page is stopped and saved before the page goes, which the system back and the
         // swipe already do (closeTopOverHome) and this door did not - so the same exit left two states,
         // and this one kept recording after the page that started it was gone.
-        val back = com.fishbot.ui.FloatingBack.button(this) { stopTeachOfPage(); closeOverHome(tag) }
+        val back = com.fishbot.ui.FloatingBack.button(this) { stopTeachOfPage(tag); closeOverHome(tag) }
         if (band) (back.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
             // A 48dp bar holds a 44dp circle with 2dp at each end, and that centring is deliberate:
             // the name ends on this line too, so the two share it.
@@ -2262,6 +2269,15 @@ class HomeActivity : Activity(), PageHost {
         refresh()
     }
 
+    /** The tag of the page standing on the door, if any, without closing it. */
+    private fun openPageOverHome(): String? {
+        val window = window?.decorView as? android.view.ViewGroup ?: return null
+        for (tag in listOf(TREE_TAG, GALLERY_TAG, EVENTS_LIST_TAG, EVENT_DETAIL_TAG, BACKUP_TAG)) {
+            if (window.findViewWithTag<android.view.View>(tag) != null) return tag
+        }
+        return null
+    }
+
     /** Shuts whichever page is standing on the door, if any. At most one is open. */
     private fun closeAnyPageOverHome() {
         val window = window?.decorView as? android.view.ViewGroup ?: return
@@ -2295,7 +2311,9 @@ class HomeActivity : Activity(), PageHost {
         // chevron all do it (closeTopOverHome, and stopTeachOfPage on the arrow); this word closed the
         // page and left the recording running, which is the same exit in two states - the thing the
         // chevron fix was written to end.
-        stopTeachOfPage()
+        // The page standing on the door is the one whose teach this is, if any: the word closes it,
+        // so it leaves the way the other three doors leave.
+        stopTeachOfPage(openPageOverHome())
         closeAnyPageOverHome()
         when (slot) {
             PageBar.Slot.HOME -> Unit

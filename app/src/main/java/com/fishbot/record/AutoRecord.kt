@@ -41,7 +41,16 @@ object AutoRecord {
         val id: String,
         val side: String,
         val name: String,
-        val stepId: String? = null
+        val stepId: String? = null,
+        /**
+         * The page this teach was started from, or null when it was started from home or the bubble.
+         *
+         * A teach started from a page may keep that page open (the tree does) or close it on STARTED
+         * (the event's own page does). Without this, "the page that started it" was every page: any
+         * page he opened mid-teach and closed stopped and saved a half-finished path, and the row was
+         * left with a broken one.
+         */
+        val page: String? = null
     )
 
     @Volatile
@@ -393,18 +402,27 @@ object AutoRecord {
     }
 
     /** Records a session that will be saved as one mode's path, or as its steps inside. */
-    fun startModeRecord(context: Context, modeId: String, kind: String) {
+    fun startModeRecord(context: Context, modeId: String, kind: String, page: String? = null) {
         if (EventRecorder.active) {
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
         }
         TeachDiag.clear()
-        recordTarget = RecordTarget(isRow = false, id = modeId, side = kind, name = "")
+        recordTarget = RecordTarget(isRow = false, id = modeId, side = kind, name = "", page = page)
         start(context)
     }
 
     /** True while a recording is aimed at a row or a mode, rather than a free session. */
     fun hasTarget(): Boolean = recordTarget != null
+
+    /**
+     * The page that started this teach, or null when no page owns it.
+     *
+     * The difference between "a teach is running" and "this page's teach is running": a page closing
+     * stops only its own, which is what its comment always said and the code never asked.
+     */
+    val teachPage: String?
+        get() = recordTarget?.page
 
     /**
      * What the last one-step repair did, or null when there has not been one.
@@ -440,17 +458,29 @@ object AutoRecord {
     }
 
     /** Records a session that will be saved as one events-window row's path, or inside its steps. */
-    fun startRowRecord(context: Context, rowId: String, rowName: String, side: String) {
+    fun startRowRecord(
+        context: Context,
+        rowId: String,
+        rowName: String,
+        side: String,
+        page: String? = null
+    ) {
         // The teach path is wrapped the same way the start is: nothing on it may take the app down.
         try {
-            startRowRecordChecked(context, rowId, rowName, side)
+            startRowRecordChecked(context, rowId, rowName, side, page)
         } catch (e: Throwable) {
             com.fishbot.ui.Crash.note(context, e)
             TeachDiag.report(context, TeachDiag.Cause.FAILED)
         }
     }
 
-    private fun startRowRecordChecked(context: Context, rowId: String, rowName: String, side: String) {
+    private fun startRowRecordChecked(
+        context: Context,
+        rowId: String,
+        rowName: String,
+        side: String,
+        page: String? = null
+    ) {
         // The same refusal as a plain teach: a run is live and the frames are already being read.
         if (TapGate.runActive) {
             TeachDiag.report(context, TeachDiag.Cause.RUN_LIVE)
@@ -461,7 +491,7 @@ object AutoRecord {
             return
         }
         TeachDiag.clear()
-        recordTarget = RecordTarget(isRow = true, id = rowId, side = side, name = rowName)
+        recordTarget = RecordTarget(isRow = true, id = rowId, side = side, name = rowName, page = page)
         start(context)
     }
 
@@ -478,10 +508,11 @@ object AutoRecord {
         rowId: String,
         rowName: String,
         side: String,
-        stepId: String
+        stepId: String,
+        page: String? = null
     ) {
         try {
-            startStepRecordChecked(context, rowId, rowName, side, stepId)
+            startStepRecordChecked(context, rowId, rowName, side, stepId, page)
         } catch (e: Throwable) {
             com.fishbot.ui.Crash.note(context, e)
             TeachDiag.report(context, TeachDiag.Cause.FAILED)
@@ -493,14 +524,17 @@ object AutoRecord {
         rowId: String,
         rowName: String,
         side: String,
-        stepId: String
+        stepId: String,
+        page: String? = null
     ) {
         if (EventRecorder.active) {
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
         }
         TeachDiag.clear()
-        recordTarget = RecordTarget(isRow = true, id = rowId, side = side, name = rowName, stepId = stepId)
+        recordTarget = RecordTarget(
+            isRow = true, id = rowId, side = side, name = rowName, stepId = stepId, page = page
+        )
         start(context)
     }
 
