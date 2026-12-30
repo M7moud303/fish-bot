@@ -291,6 +291,16 @@ object Surface {
         const val RADIUS_DP = HEIGHT_DP / 2f
     }
 
+    /**
+     * The one chip: a small pill that carries a word beside something else - «هش», a guard mark - never a
+     * press that starts or changes a run. Two numbers, so a chip on one card cannot be a different size
+     * from a chip on the next.
+     */
+    object ChipSpec {
+        const val SIDE_DP = 8
+        const val VERTICAL_DP = 2
+    }
+
     fun button(context: Context): Drawable = button(context, selected = false)
 
     /**

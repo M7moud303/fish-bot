@@ -275,14 +275,14 @@ class EventDetailPage(
             setTextColor(0xFFE8D48A.toInt())
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
-            background = Surface.pill(activity)
+            background = Surface.button(activity)
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setPadding(dp(Surface.ButtonSpec.SIDE_DP), 0, dp(Surface.ButtonSpec.SIDE_DP), 0)
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(Surface.ButtonSpec.HEIGHT_DP)
+            ).apply { topMargin = dp(Rows.GAP_DP) }
             setOnClickListener { startPlayTeach() }
         })
         return box
@@ -423,14 +423,14 @@ class EventDetailPage(
             setTextColor(0xFFE8D48A.toInt())
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             typeface = Typeface.DEFAULT_BOLD
-            background = Surface.pill(activity)
+            background = Surface.button(activity)
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(8))
+            setPadding(dp(Surface.ButtonSpec.SIDE_DP), 0, dp(Surface.ButtonSpec.SIDE_DP), 0)
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(Surface.ButtonSpec.HEIGHT_DP)
+            ).apply { topMargin = dp(Rows.GAP_DP) }
             setOnClickListener {
                 com.fishbot.store.EventStore.clearBench(activity, row.id)
                 say("شيلت الوقفة — جرّبه تاني")
@@ -697,7 +697,8 @@ class EventDetailPage(
                 setTextColor(0xFFE8D48A.toInt())
                 background = Surface.pill(activity)
                 gravity = Gravity.CENTER
-                setPadding(dp(8), dp(2), dp(8), dp(2))
+                setPadding(dp(Surface.ChipSpec.SIDE_DP), dp(Surface.ChipSpec.VERTICAL_DP),
+                    dp(Surface.ChipSpec.SIDE_DP), dp(Surface.ChipSpec.VERTICAL_DP))
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = dp(4) }
@@ -1285,7 +1286,8 @@ class EventDetailPage(
             setTextColor(0xFFE8D48A.toInt())
             background = Surface.pill(activity)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(6), dp(12), dp(6))
+            setPadding(dp(Surface.ChipSpec.SIDE_DP), dp(Surface.ChipSpec.VERTICAL_DP),
+                dp(Surface.ChipSpec.SIDE_DP), dp(Surface.ChipSpec.VERTICAL_DP))
             isClickable = true
             isFocusable = true
             layoutParams = LinearLayout.LayoutParams(
