@@ -484,7 +484,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      */
     private val stopPhrase: String
         get() = TeachWords.stopPhrase(
-            com.fishbot.capture.BubbleControl.isOn(context),
+            // The switch being on is not the bubble being on the screen: the system can refuse its
+            // window or its own notification, and a sentence that names a control he cannot press is
+            // the one thing these sentences exist to avoid.
+            com.fishbot.capture.BubbleControl.isOn(context) &&
+                com.fishbot.capture.BubbleControl.missing(context) == null,
             stopWord,
             context.getString(R.string.notice_stop_action)
         )

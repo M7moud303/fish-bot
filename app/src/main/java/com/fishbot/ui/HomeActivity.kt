@@ -5197,7 +5197,11 @@ class HomeActivity : Activity(), PageHost {
      */
     private val stopPhrase: String
         get() = TeachWords.stopPhrase(
-            BubbleControl.isOn(this),
+            // The switch is not the bubble: all three gates can be open and the system still refuse the
+            // window or the bubble's own notification, and the sentence then names a control that is
+            // not on his screen. `missing` is the function that knows, and home's bubble cell already
+            // shows its line - the same read, asked once here.
+            BubbleControl.isOn(this) && BubbleControl.missing(this) == null,
             getString(R.string.bubble_stop),
             getString(R.string.notice_stop_action)
         )
