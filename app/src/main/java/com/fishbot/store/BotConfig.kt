@@ -164,7 +164,7 @@ object BotConfigLoader {
             frameSaveEveryMs = o.optLong("frameSaveEveryMs", d.frameSaveEveryMs),
             matchThreshold = o.optDouble("matchThreshold", d.matchThreshold),
             autopilot = o.optBoolean("autopilot", d.autopilot),
-            runEvent = o.optString("runEvent", d.runEvent),
+            runEvent = runEventOf(context, o),
             // Validated on the way in, like every other number here: a hand-edited config cannot
             // produce a cap of eleven hours or a negative one.
             dailyBudgetMinutes = o.optInt("dailyBudgetMinutes", d.dailyBudgetMinutes)
@@ -195,7 +195,37 @@ object BotConfigLoader {
      * run is the ordinary one again.
      */
     fun setRunEvent(context: Context, rowId: String): Boolean =
-        writeConfigValue(context, "runEvent", rowId)
+        writeConfigValue(context, runEventKey(context), rowId)
+
+    /**
+     * The key the pick lives under, per account.
+     *
+     * The rows are per account and this key was not: he picked a row in one account, switched, pressed
+     * start, and the run looked the id up in the other account's rows, found nothing, logged «الحدث
+     * المختار مش موجود», cleared the pick and played everything - and going back, his pick was gone.
+     * Same shape as the ticks ([RunPick]), and the same answer: the key carries the account.
+     */
+    private fun runEventKey(context: Context): String = "run_event_" + AccountStore.active(context)
+
+    /** The key before the pick was per account, read once and moved to the account he was on. */
+    private const val LEGACY_RUN_EVENT = "runEvent"
+
+    /**
+     * The pick for the account in front, moving a pick made before this key was per account.
+     *
+     * The move is a write, so it happens once: after it the account key holds the id and the shared key
+     * is empty. Written as the app's own move, not as his edit - [writeConfigValue]'s marker is what
+     * tells a placeholder from a decision, and this is neither.
+     */
+    private fun runEventOf(context: Context, o: org.json.JSONObject): String {
+        val own = o.optString(runEventKey(context), "")
+        if (own.isNotBlank()) return own
+        val legacy = o.optString(LEGACY_RUN_EVENT, "")
+        if (legacy.isBlank()) return ""
+        writeConfigValue(context, runEventKey(context), legacy, byUser = false)
+        writeConfigValue(context, LEGACY_RUN_EVENT, "", byUser = false)
+        return legacy
+    }
 
     /**
      * The row he picked, read and cleared in one call.
@@ -212,7 +242,7 @@ object BotConfigLoader {
      */
     fun takeRunEvent(context: Context): String {
         val taken = load(context).runEvent
-        if (taken.isNotBlank()) writeConfigValue(context, "runEvent", "")
+        if (taken.isNotBlank()) writeConfigValue(context, runEventKey(context), "")
         return taken
     }
 
