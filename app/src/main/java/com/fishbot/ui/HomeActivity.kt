@@ -5003,6 +5003,14 @@ class HomeActivity : Activity(), PageHost {
             Say.refuse(this, "فيه تعليم شغال دلوقتي — اقفله بـ$stopPhrase الأول، وبعدين اعمل الحدث")
             return
         }
+        // And a run that is live, here rather than at the teach press: the same shape as the teach guard
+        // above, and for the same reason. He typed a name, pressed, the row was created, and only then did
+        // AutoRecord refuse with RUN_LIVE - an empty row in his list under the name he wanted, which then
+        // blocked that name on the next try through «فيه صف بالاسم ده بالفعل».
+        if (TapGate.runActive) {
+            Say.refuse(this, "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين اعمل الحدث")
+            return
+        }
         // The gates before the name, not after it. A teach that could not start used to be discovered on
         // the bounce: the name had been typed, the row had been created, «افتح اللعبة…» had been said,
         // and only then did the gate refuse and open a settings screen - an empty row in the list with no
@@ -5071,6 +5079,13 @@ class HomeActivity : Activity(), PageHost {
         // taught nothing: one session can only have one target, and the new one was never going to start.
         if (com.fishbot.record.EventRecorder.active) {
             Say.refuse(this, "فيه تعليم شغال دلوقتي — اقفله الأول بـ$stopPhrase، وبعدين اعمل الصف")
+            return
+        }
+        // A run is live: refuse here, where nothing has been written yet. startRowRecord refuses it too,
+        // but by then the row exists, and a gate that refuses after the creation leaves him an empty row
+        // with the name he typed - which is the shape the comment above says this guard exists to prevent.
+        if (TapGate.runActive) {
+            Say.refuse(this, "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين اعمل الصف")
             return
         }
         val existing = rows.firstOrNull { RowNames.same(it.name, name) }
