@@ -1644,7 +1644,6 @@ class HomeActivity : Activity(), PageHost {
     // Built ahead of the tap and held off the deck: the page's own build is the slow part of going
     // forward, and on a tap it lands on the frame that has to move.
     private var preparedTree: android.widget.FrameLayout? = null
-    /**
     /** The page the deck was on before this window was built, restored once settings exists. */
     private var pendingDeckPage: Int = 0
     private val STATE_DECK_PAGE = "deck_page"
