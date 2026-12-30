@@ -1314,7 +1314,14 @@ class CaptureService : Service() {
         TapGate.close(reason)
         // The record ends with the reason the run ended for, before anything tears the service down: the
         // store keeps the first ending, so onDestroy's own sentence cannot overwrite this one.
-        closeRunRecord(reason)
+        // A run he stopped is one of the two ways a selection run usually ends, and it used to say
+        // nothing about the events it never reached - the same summary the clean finish gives goes here.
+        val summary = flowRunner?.sessionSummary().orEmpty()
+        closeRunRecord(if (summary.isNotEmpty()) summary else reason)
+        if (summary.isNotEmpty()) {
+            ModeRun.report(summary)
+            postStatus()
+        }
         countRunMinutes()
         autopilotEnabled = false
         autopilotGeneration++
@@ -3105,7 +3112,13 @@ class CaptureService : Service() {
         // Only a session that held the projection closes a run here. A start that never got one - a
         // refused consent, a safety check that failed - must leave an open record to the next launch,
         // which is the only thing that can call that run what it was.
-        if (projection != null) closeRunRecord(STOP_LINE)
+        if (projection != null) {
+            // The third door a flow run can end at. Same summary as the other two, for the same reason:
+            // what the run played and what it never reached is the answer he is owed either way.
+            val summary = flowRunner?.sessionSummary().orEmpty()
+            closeRunRecord(if (summary.isNotEmpty()) summary else STOP_LINE)
+            if (summary.isNotEmpty()) ModeRun.report(summary)
+        }
         // And the picked row goes with it. Every other door clears it; this one wrote the run as ended and
         // left the pick standing, so a picked row whose run ended because the system stopped the service -
         // the cleaner, a foreground-service stop, the permission revoked, swiped out of recents - handed

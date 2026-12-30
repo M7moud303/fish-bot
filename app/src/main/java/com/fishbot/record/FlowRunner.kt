@@ -1623,6 +1623,15 @@ class FlowRunner(
      */
     private val playedNames = HashMap<String, String>()
 
+    /**
+     * The events this run was asked to play, by id, in the order it was given them.
+     *
+     * The summary could only name what the run touched, so a selection run that stopped after two of
+     * five said nothing about the three that never ran - and the button had just promised five. The
+     * queue is built with the ids in hand, so they are kept here once.
+     */
+    private val asked = LinkedHashMap<String, String>()
+
     private fun noteEventPlayed(word: String) {
         current?.let {
             played[it.id] = word
@@ -1638,10 +1647,15 @@ class FlowRunner(
      * and this line names which events it was about.
      */
     fun sessionSummary(): String {
-        if (played.size <= 1) return ""
+        // What the run was asked to play and never reached is part of the answer: a selection run that
+        // stopped after two of five used to say nothing about the three, and the button had promised
+        // five a minute earlier.
+        val untouched = asked.filterKeys { it !in played }
+        if (played.size + untouched.size <= 1) return ""
         val groups = linkedMapOf<String, MutableList<String>>()
         for ((id, word) in played) groups.getOrPut(word) { ArrayList() }.add(playedNames[id] ?: id)
-        val order = listOf("تمام", "فشل", "وقف")
+        if (untouched.isNotEmpty()) groups.getOrPut("ملحقش") { ArrayList() }.addAll(untouched.values)
+        val order = listOf("تمام", "فشل", "وقف", "ملحقش")
         val parts = order.mapNotNull { word ->
             groups[word]?.takeIf { it.isNotEmpty() }?.let { word + ": " + it.joinToString("، ") }
         } + groups.filterKeys { it !in order }.map { (word, names) -> word + ": " + names.joinToString("، ") }
@@ -1684,7 +1698,17 @@ class FlowRunner(
         }
     }
 
-    private fun buildQueue(): EventQueue = EventQueue(
+    private fun buildQueue(): EventQueue {
+        val allow = livePick()
+        if (asked.isEmpty()) {
+            for (event in flow.events) {
+                if (allow == null || event.id in allow) asked[event.id] = event.name
+            }
+        }
+        return buildQueue(allow)
+    }
+
+    private fun buildQueue(allow: Set<String>?): EventQueue = EventQueue(
         flow.events.map { event ->
             QueueMember(
                 id = event.id,
@@ -2133,7 +2157,7 @@ class FlowRunner(
             // a selection that shrank to nothing plays everything instead of playing nothing. A run
             // that quietly does nothing looks exactly like the app being broken, and that is said once
             // rather than every sweep.
-            allow = livePick()
+            allow = allow
         )
         if (!scan.complete) {
             // Not a decision. Said on the page so a sweep that is taking a while reads as work, not
