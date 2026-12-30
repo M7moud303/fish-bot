@@ -306,8 +306,19 @@ object EventRecorder {
     // memory: at full resolution each stored frame is about 5 MB.
     private const val RING = 4
 
-    /** How many frames before the press are kept with it, for the still part and its mask. */
-    private const val BEFORE = 2
+    /**
+     * How many frames before the press are kept with it, for the still part and its mask.
+     *
+     * Three, not one. The pair that decides what stayed still is the press's own frame and the oldest
+     * frame kept with it, so this number is the width of the gap the stillness is judged across. At one
+     * earlier frame his phone measured 675 ms between the two - under a second, which is exactly the gap
+     * a periodic animation fools: a plant that sways over three seconds is in the same place twice 675 ms
+     * apart, reads as perfectly still, and the step keeps a picture of the moving thing. Three earlier
+     * frames of a phone capturing about a frame a second is a pair roughly two seconds apart, wide enough
+     * to catch a slow sway and still one screen (the runner's own frame-gap ceiling is 1500 ms, and the
+     * ring holds four frames, so this is the widest pair the ring can give).
+     */
+    private const val BEFORE = 4
     private const val FRAME_SCALE = 3
     private const val CROP_PX = 220f
     private const val SAME_POINT_PX = 60f

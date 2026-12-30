@@ -119,7 +119,11 @@ object AnchorReading {
             "الجزء الثابت: ماتقاسش — البوت كان مغطي الزرار، شيله من عليه وعلّم تاني"
         share < 0f -> "الجزء الثابت: ماتقاسش — أول ضغطة في التسجيل"
         weakProof -> "الصورة دي مش لاقية نفسها على الشاشة اللي اتعلّمت منها — علّم الخطوة تاني"
-        share < min -> "الجزء اللي دُس عليه بيتغير — خطوة هشة"
+        // The share and the bar, both on the line. «هشة» is a word he has to guess at, and a step kept
+        // at 66% of a picture is a step that misses on a run: saying how far under the bar it came is
+        // the difference between a sentence he can act on and one he scrolls past.
+        share < min -> "الجزء الثابت " + (share * 100).toInt() + "% من الصورة — أقل من " +
+            (min * 100).toInt() + "%، يعني الخطوة دي مش هتتعرف في التشغيل. علّمها تاني واللعبة واقفة"
         share >= 0.85f -> "الجزء الثابت: الصورة كلها تقريبًا"
         presses > 1 -> "الجزء الثابت: ${(share * 100).toInt()}% — اتدمجت ${presses - 1} ضغطة"
         else -> "الجزء الثابت: ${(share * 100).toInt()}% من الصورة"

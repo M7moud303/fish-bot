@@ -36,7 +36,13 @@ class AnchorReadingTest {
     fun aMovingPressIsFragile() {
         val share = AnchorReading.stable(0.30f)
         assertTrue(AnchorReading.fragile(share, min))
-        assertEquals("الجزء اللي دُس عليه بيتغير — خطوة هشة", AnchorReading.note(share, min, false, 1))
+        // The share and the bar it came in under, both on the line: «هشة» is a word he has to guess
+        // at, and a step kept at 30% of a picture is a step that misses on a run.
+        assertEquals(
+            "الجزء الثابت 30% من الصورة — أقل من 45%، يعني الخطوة دي مش هتتعرف في التشغيل. " +
+                "علّمها تاني واللعبة واقفة",
+            AnchorReading.note(share, min, false, 1)
+        )
     }
 
     @Test
