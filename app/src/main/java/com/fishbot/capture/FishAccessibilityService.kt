@@ -924,7 +924,13 @@ class FishAccessibilityService : AccessibilityService() {
         )
         val press = pressNow()
         val verdict = TapRule.judge(press)
-        if (!verdict.allowed) return refuse(verdict, press)
+        if (!verdict.allowed) {
+            // A press that set the moved-window flag and is refused before it leaves has no effect
+            // reading to consume it: left set, it would mark the next press unchecked. The tap path
+            // sets the flag and hands the gesture here, so this is where it is dropped.
+            TapGate.takePressMovedOurWindow()
+            return refuse(verdict, press)
+        }
         val duration = durationMs ?: BotConfigLoader.load(this).swipeDurationMs
         val path = Path().apply {
             moveTo(x1, y1)
