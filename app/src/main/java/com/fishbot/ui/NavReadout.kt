@@ -116,9 +116,16 @@ object NavReadout {
     }
 
     private fun onSave(activity: Activity, label: TextView) {
-        val where = runCatching { NavTrace.export(activity) }.getOrElse { "مقدرتش أكتب الملف" }
-        label.text = "اتحفظ في:\n$where"
-        Toast.makeText(activity, "السجل اتحفظ في $where", Toast.LENGTH_LONG).show()
+        // A file he can send, not a path he has to find: the fallback folder is app-private on Android
+        // 11+, so the sentence named a place no file manager on his phone can open.
+        val file = runCatching { NavTrace.exportFile(activity) }.getOrNull()
+        val shared = file != null && com.fishbot.record.LedgerShare.shareFile(activity, file)
+        label.text = when {
+            file == null -> "مقدرتش أكتب الملف"
+            shared -> "الملف جاهز — اختر مكان تبعته"
+            else -> "الملف اتحفظ، والمشاركة مافتحتش — جرّب تاني"
+        }
+        Toast.makeText(activity, label.text, Toast.LENGTH_LONG).show()
         activity.window?.decorView?.postDelayed({ label.text = text() }, 6000L)
     }
 
