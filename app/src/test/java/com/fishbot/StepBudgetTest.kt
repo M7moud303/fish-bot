@@ -17,13 +17,21 @@ import org.junit.Test
  */
 class StepBudgetTest {
 
+    /**
+     * A step whose LEARNED wait is [waitMs].
+     *
+     * It was written into `waitedMs`, which is the pause he left before the press at teach time - a
+     * different number in a different field - so the step had no learned wait at all, `effective` answered
+     * the taught timeout, and the test asserted a clamp it never exercised. Its own first case expected
+     * 12_000 and got 8_000: the code was right, the fixture was asking about another step.
+     */
     private fun step(waitMs: Int, timeoutMs: Long) = FlowStep(
         id = "s",
         image = null,
         action = StepAction.TAP,
         timeoutMs = timeoutMs,
         fallback = StepFallback.RETRY,
-        waitedMs = waitMs
+        waitMs = waitMs.toLong()
     )
 
     @Test
