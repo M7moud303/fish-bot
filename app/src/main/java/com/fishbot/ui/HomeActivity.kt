@@ -3746,20 +3746,26 @@ class HomeActivity : Activity(), PageHost {
             card.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
             ).apply { topMargin = dp(8) }
-            // The press that runs the row. It went missing when the row was rebuilt as a card that
-            // opens the log, and without it a taught event cannot be started from home at all -
-            // which is what «no play mark for … on home, so nothing to press» was saying. It carries
-            // the row's name as its description, which is how it is found and how it is read aloud.
+            // The press that picks the row. It went missing when the row was rebuilt as a card that
+            // opens the log, and without it a taught event cannot be chosen from home at all - which is
+            // what «no play mark for … on home, so nothing to press» was saying.
+            //
+            // It is drawn as the selection it is, not as a play mark: a «▶» that only selects is the
+            // control saying one thing and doing another - the press writes the pick and nothing starts,
+            // and the row looked exactly the same afterwards, so the list had no way to show which row
+            // the one button would play. A tick marks the pick, and only the picked row carries one.
+            val pickedHere = com.fishbot.store.BotConfigLoader.load(this@HomeActivity).runEvent == row.id
             val run = TextView(this).apply {
-                text = "▶"
+                text = if (pickedHere) "✓" else ""
                 setTextColor(0xFFF7E3AE.toInt())
                 textSize = 13f
                 gravity = Gravity.CENTER
-                background = Surface.disc(this@HomeActivity, false)
-                contentDescription = row.name
+                background = pickBox(pickedHere)
+                contentDescription =
+                    if (pickedHere) "متحدد — ${row.name}" else "اختار ${row.name} للتشغيل"
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(28), dp(34)).apply {
                     gravity = Gravity.CENTER_VERTICAL
                     marginEnd = dp(10)
                 }
