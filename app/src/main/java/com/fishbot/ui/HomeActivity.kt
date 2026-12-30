@@ -2661,8 +2661,19 @@ class HomeActivity : Activity(), PageHost {
                 }
                 pendingBackupUri = uri
                 backupConfirm?.visibility = android.view.View.VISIBLE
+                // Which build wrote it, when the file says. versionCode and versionName have been in the
+                // manifest since the format existed, parseManifest has read them into the summary, and no
+                // caller looked at either - so a backup written before an update could not say so at the
+                // one moment it matters: before he confirms a restore over the work he has now. The
+                // restore neither migrates nor refuses an older file, it merges it (see the caption on the
+                // control), and that is a decision he should make knowing which build made the file.
+                val wrote = if (summary.versionCode > 0L) {
+                    " — من إصدار " + summary.versionName.ifBlank { "?" } +
+                        "(" + summary.versionCode + ")"
+                } else ""
                 line.text = "النسخة دي فيها ${Counts.events(summary.rows)} و " +
-                    "${Counts.images(summary.images)} (${summary.sizeText()}) — اتحفظت ${summary.created}"
+                    "${Counts.images(summary.images)} (${summary.sizeText()}) — اتحفظت ${summary.created}" +
+                    wrote
             }
         }
     }
