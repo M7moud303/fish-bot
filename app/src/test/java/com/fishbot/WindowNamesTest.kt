@@ -69,7 +69,10 @@ class WindowNamesTest {
             // Relative to now, not a pinned instant: this test is about a read being too old, so
             // its age is the subject. Pinning it made the read land in the future and the test
             // failed for the right reason - it is not a picture, so it does not need a fixed clock.
-            at = System.currentTimeMillis() - 10 * 60_000L
+            at = System.currentTimeMillis() - 10 * 60_000L,
+            // Both clocks: WindowNames reads the age off the monotonic one, so a seed that set only the
+            // wall clock was a read that never aged and this test could not fail.
+            atUp = android.os.SystemClock.elapsedRealtime() - 10 * 60_000L
         )
         assertTrue(WindowNames.recent(context).isEmpty())
     }
