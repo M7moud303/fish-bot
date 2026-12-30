@@ -2845,10 +2845,15 @@ class CaptureService : Service() {
         val loop = farm ?: run { endMode(); return }
         loop.runsDone++
         // Written before the settle, so a kill during the settle cannot reopen the ceiling.
+        // And keyed by the day the window STARTED, not the day of this write. A farm that began at
+        // 23:50 and finished a round at 00:05 wrote that round under the new day, so the next morning's
+        // first start found its ceiling already spent and the line that says «بيرجع من الأول بكرة» was
+        // false. loop.startedAt is never zero - resume returns now when it is, and startFarm takes it
+        // from the book - so the key stays valid.
         FarmBook.write(
             this, loop.play.id, runAccountId,
             FarmBook.Stored(loop.runsDone, loop.startedAt),
-            System.currentTimeMillis()
+            loop.startedAt
         )
         // The loop owns the next runner; leaving this one in place would feed a finished runner for
         // ever and no round would ever start.

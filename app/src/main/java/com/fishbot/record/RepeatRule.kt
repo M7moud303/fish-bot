@@ -95,8 +95,11 @@ object RepeatRule {
         timedOut: Boolean
     ): Repeat {
         if (purchaseSeen) return Repeat.Stop(StopWhy.PURCHASE_OFFER)
-        if (elapsedMs >= rule.budgetMs) return Repeat.Stop(StopWhy.FARM_BUDGET)
+        // The ceiling before the budget, because both can close on the same round and only one of the
+        // two sentences is true of the next press: «وقت اللفة خلص — شغّل تاني» invites a press that the
+        // ceiling then refuses with «السقف بتاع النهارده». Said in the order the presses meet them.
         if (runsDone >= rule.ceilingUsed()) return Repeat.Stop(StopWhy.SAFETY_CEILING)
+        if (elapsedMs >= rule.budgetMs) return Repeat.Stop(StopWhy.FARM_BUDGET)
         if (usedUpSeen) return Repeat.Stop(StopWhy.ATTEMPTS_GONE)
         if (timedOut && !stillOffered) return Repeat.Stop(StopWhy.END_UNKNOWN)
         if (stillOffered) return Repeat.Again(runsDone + 1)
