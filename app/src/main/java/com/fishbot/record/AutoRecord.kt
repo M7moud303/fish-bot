@@ -1173,13 +1173,23 @@ object AutoRecord {
                 return 0
             }
             val existing = if (isRow) com.fishbot.store.EventRows.get(context, rowId, account) else null
-            val already = if (side == com.fishbot.store.EventRows.KIND_PATH) {
-                existing?.path?.isNotEmpty() == true
+            // The same guard for a mode, which had none: a mode's steps are in its own document, and the
+            // mode branch below writes the array it is given - so a draft left by a teach the phone killed
+            // half way replaced the mode's taught path with pictureless steps on the next launch. A step
+            // with no picture cannot be matched, so the mode it replaced could not run at all, and the
+            // draft is only ever written by the checkpoint of a teach that never reached its save.
+            val already = if (isRow) {
+                if (side == com.fishbot.store.EventRows.KIND_PATH) {
+                    existing?.path?.isNotEmpty() == true
+                } else {
+                    existing?.play?.isNotEmpty() == true
+                }
             } else {
-                existing?.play?.isNotEmpty() == true
+                com.fishbot.record.ModeCatalogue.hasSteps(context, rowId, side, account)
             }
             if (already) {
-                lastDraftNote = "row already has steps; draft left in place"
+                lastDraftNote = if (isRow) "row already has steps; draft left in place"
+                else "mode already has steps; draft left in place"
                 return 0
             }
             val steps = (0 until taps.length()).map { i ->

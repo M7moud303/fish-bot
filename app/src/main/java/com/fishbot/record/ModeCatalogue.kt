@@ -597,6 +597,25 @@ object ModeCatalogue {
         }
     }
 
+    /**
+     * Whether this mode already holds steps of [kind] on this account.
+     *
+     * The question a row's draft recovery asks of the row, asked of a mode: its steps live in its own
+     * document rather than in an [com.fishbot.store.EventRows] model, so the reader is here. A draft is
+     * the wreck of a teach that never finished and carries no pictures, and [saveSteps] writes the array
+     * it is given - so recovering one over a mode that already has a taught path replaces steps the bot
+     * can match with steps it cannot.
+     */
+    fun hasSteps(
+        context: Context,
+        modeId: String,
+        kind: String,
+        accountId: String = AccountStore.active(context)
+    ): Boolean {
+        val array = read(context, modeId, accountId)?.optJSONArray(kind) ?: return false
+        return array.length() > 0
+    }
+
     /** Saves a taught sequence for one mode, one picture per step, and returns true when written. */
     fun saveSteps(
         context: Context,
