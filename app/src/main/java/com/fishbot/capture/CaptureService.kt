@@ -3106,11 +3106,20 @@ class CaptureService : Service() {
      * simply not running, and the one thing he needed - why it stopped - was the thing the record did
      * not carry. A teach that never armed a run writes nothing: the flag is the guard.
      */
-    private fun endMode(why: String = "خلص المود"): Boolean {
-        stopLine = why
+    private fun endMode(why: String = ""): Boolean {
+        // The reason the door already said, not the default it was thrown away for. Every door in the
+        // mode path reports its own sentence through ModeRun.report and then calls endMode() with no
+        // argument, and the argument is what the record and the ledger keep: a farm that stopped
+        // because the round's time ran out said «وقت اللفة خلص» on the page and «خلص المود» in the
+        // record, and a mode that fell over on a step said which step on the page and the default in
+        // the record. The record and the ledger also disagreed inside one run, because one read
+        // ModeRun.status and the other read the default.
+        val said = ModeRun.status.removePrefix("وقفت: ").trim()
+        val reason = why.ifBlank { said.ifBlank { "خلص المود" } }
+        stopLine = reason
         postStatus()
-        markRunEnd(ModeRun.status.ifBlank { why })
-        val recorded = closeRunRecord(why)
+        markRunEnd(reason)
+        val recorded = closeRunRecord(reason)
         countRunMinutes()
         // The loop's pictures go with the loop, whatever ended it.
         endFarm()
