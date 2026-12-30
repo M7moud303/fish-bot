@@ -1,8 +1,12 @@
 # Builds
 
-Every debug APK cut from a green CI run, newest last. The versionCode is what an install
+Every debug APK that was handed over, newest last. The versionCode is what an install
 compares, the commit is the tip it was built from, and the sha256 is the file that was handed
 over - so a build on a phone can be traced to the commit it came from without trusting a name.
+
+This is the list of builds somebody received, not a list of every green run: a run that is not
+here is a run nobody was handed. The same commit built twice is two rows with two versionCodes
+and two different sha256s, because the version code and the file are both different.
 
 Signed with the project's debug key (`c4b8bf382b9e598f61b9aa6ab8c8b8dfa4931b9e18442fa55da4ce0633d63355`),
 so every build installs over the one before it. The release signing key is not in this
@@ -72,4 +76,6 @@ repository and never will be - see the README.
 | 1577 | `5318b68c` | c84973993b424899d0e01eaa2f26fa8031befe18e66e4518c9908dbdde0c2356 | the event page's tick turns over where it is, instead of rebuilding the page |
 | 1582 | `07d93c7d` | c80de962f131ed949df93e6a7bdd2efb4fa8dbdf223acc5b420790ad94933f20 | a switch he set is written when he sets it, and reading it writes nothing |
 | 1589 | `e2cd9de5` | 68921e569e3ae5150365b7e9f7cf63a5cfbecab8bd9c0ad7476091b4711835a5 | the page bar names the autopilot gate, and a lens he turned down stays down |
+| 1590 | `1630b097` | 2af76453db8c1eeef9b95b1b149ad171edbdd2a9a08308910da8473a2b6bf202 | the unaccounted line asks whether a run is open, not whether a session is |
 | 1591 | `7007c9dd` | fa729b6fbf9075fc0ed5350767bb2a6fe68b93afcfd99e46f681c6ebfdc4f6cd | the overlay switch keeps his off across a kill too |
+| 1592 | `16b4a736` | eb64b7858fdb073a42b40d1d37df463c4c7e7ad177e50dc7ecfacf10c9381c44 | publish the builds and the tracks' patches |
