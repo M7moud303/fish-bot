@@ -3789,6 +3789,13 @@ class FlowRunner(
                         // the effect line settles later, and by then this flag has been cleared. Matched
                         // by the press's own stamp, so a cancellation cannot be charged to another press.
                         if (wasCancelled) {
+                            // A press the phone cancelled is not a press this run made. `presses` decides
+                            // two things when the event ends - `done` on its ledger line, and whether the
+                            // event counted as a success at all - so a run whose every press was cancelled
+                            // reported the stage as played, and credited the row, while the game saw
+                            // nothing. The ladder already refuses to count a cancelled press as a dead
+                            // one; this is the same fact on the count that says whether anything played.
+                            presses = pressesAfter(true, presses)
                             val pending = pendingEffect
                             if (pending != null && pending.at == lastTapAt) pending.cancelled = true
                         }
@@ -4524,3 +4531,14 @@ internal fun pickFor(
         }
     }
 }
+
+/**
+ * The press count after the phone's own answer about the last gesture.
+ *
+ * A cancelled gesture never left, so it is not a press this run made: [presses] is written to the event's
+ * ledger line as `tries` and decides `done`, and it decides whether the event counted as a success at
+ * all. A run whose every press the phone cancelled must not report a stage it never played, and must not
+ * credit the row for it. Pure, so the rule can be asserted without a runner or a phone.
+ */
+internal fun pressesAfter(cancelled: Boolean, presses: Int): Int =
+    if (cancelled) (presses - 1).coerceAtLeast(0) else presses
