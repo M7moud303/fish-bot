@@ -1857,9 +1857,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      */
     private fun runMode(accountId: String, modeId: String) {
         if (CaptureService.running) {
-            // A running session takes it now, and it is stored too: the same pick, said the same way
-            // whether a session is up or not.
-            com.fishbot.store.BotConfigLoader.setRunMode(context, modeId)
+            // In memory only, because the session that is up is the one that consumes it. Stored as well,
+            // nothing ever cleared it - the session took the request and the stored copy stayed - so the
+            // next session found a pick still armed and played a mode he never asked for then. A pick
+            // made while nothing runs is the other case, and that one is stored.
             ModeRun.request(modeId)
             toast("رايح ${ModeCatalogue.entry(context, modeId)?.mode?.name ?: ""}")
             host.closePage()
