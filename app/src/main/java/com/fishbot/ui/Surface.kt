@@ -93,9 +93,6 @@ object Surface {
      */
     @JvmField
     var SPECULAR = 0x4FFFFFFF
-    /** The inner divider: 12% white, half a dp. */
-    const val DIVIDER = 0x1FFFFFFF
-    private const val HIGHLIGHT = 0x33FFFFFF
 
     /** One rounding language for every rounded surface: 0.24 of the shorter side, capped. */
     private const val ROUNDING_FRACTION = 0.24f
@@ -126,7 +123,6 @@ object Surface {
     const val ROW_RADIUS_DP = 28f
     private const val KPI_RADIUS_DP = 28f
     private const val ICON_RADIUS_DP = 14f
-    private const val BUTTON_RADIUS_DP = 20f
 
     /**
      * The row material: a normal rectangle, corners rounded a little, one fill and a two-tone edge.

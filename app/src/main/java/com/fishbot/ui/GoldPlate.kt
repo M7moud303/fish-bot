@@ -32,8 +32,6 @@ class GoldPlate(
 ) : Drawable() {
 
     companion object {
-        /** His curvature, as the superellipse exponent the squircle is drawn from. */
-        const val CURVATURE = 4.6f
 
         /**
          * The warm gold over the glass, as an alpha. His spec has it at 0x26, and at 0x26 it is what
@@ -372,7 +370,6 @@ class GoldPlate(
         // No black shade at the bottom: over gold it read as grime rather than as depth. The body
         // stays one clean gold; the depth is the rim and the inner shadow alone.
 
-
         // Glass thickness: a soft inner edge, darker than the body, just inside the rim.
         // A thin inner shadow that hugs the rim evenly on all four sides, in the gold's own hue
         // family at low opacity. Not a dark band that pools at the bottom - that read as grime.
@@ -406,8 +403,6 @@ class GoldPlate(
             intArrayOf(0x000F0B04, 0x050F0B04, 0x0C0F0B04),
             floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP
         )
-
-
 
         // The fog around the floating edge is the card's own elevation shadow: a drawable cannot
         // paint outside its bounds, so a ring drawn here would show only its inner half - which is

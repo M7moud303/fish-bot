@@ -27,31 +27,15 @@ class WindowFrame(context: Context) : FrameLayout(context) {
     /** Every number the window is built from, in dp. */
     object Metrics {
         const val INSET_START = 12
-        const val INSET_END = 12
         const val INSET_TOP = 24
-        const val INSET_BOTTOM = 34
         const val RADIUS = 34f
         const val CONTENT_PAD = 16
 
         /** The top band fades from the glass to nothing over this depth: 96dp, home's depth. */
         const val FOG_TOP = 96f
 
-        /** The bottom band is the top's mirror, at the same depth: both edges, one rule. */
-        const val FOG_BOTTOM = 96f
-
         /** How far down the day scrim reaches inside the window. */
         const val SCRIM_DEPTH = 64f
-
-        const val ROW_HEIGHT = 52
-        const val ROW_GAP = 8
-        const val CHEVRON_AT = 22
-        const val SWITCH_AT = 34
-        const val CARD_EXTRA_BOTTOM = 8
-        const val HEADER_ABOVE = 8
-        const val HEADER_BELOW = 12
-
-        /** How far inside the edge the fog samples the glass it fades to. */
-        const val FOG_SAMPLE = 3
 
         /** How deep the refraction ring bites in from the border. */
         const val REFRACTION_DP = 18

@@ -5665,25 +5665,6 @@ class TopScrim(context: android.content.Context) : View(context) {
         /** How far the fog reaches in from the edge, both edges. 96dp, the same at top and bottom. */
         const val HEIGHT_DP = 96
 
-        /**
-         * The same fog at half the depth, on the four sub-pages.
-         *
-         * «في الاربع صفحات فرعيه خلي الضباب ... طوله قصيير»: shorter on the pages opened from home,
-         * home itself unchanged. Same construction and the same two endpoints - the edge colour
-         * falling to the page's own field - so only the distance changes, 96dp to 48dp.
-         */
-        const val SUB_HEIGHT_DP = 48
-
-        /**
-         * The fog on a page that stands on the field rather than on black.
-         *
-         * Home's page is black, so its fog lifts the edge to 13 and lands back on black. A page over
-         * home stands on the field - #14171C, 20 - so the same fog at 13 would be darker than the
-         * page it fogs, and the measurement rose from 13 to 20 where it has to fall. This is the
-         * field lifted by the same 13 points, so the edge reads the same as home's edge does and the
-         * ramp still lands exactly on the page's own colour.
-         */
-        const val EDGE_ON_FIELD = 0xFF212429.toInt()
     }
 }
 

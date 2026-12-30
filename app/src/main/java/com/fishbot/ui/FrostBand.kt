@@ -286,12 +286,6 @@ class FrostBand(
 
     private companion object {
 
-        /**
-         * The band's body: one step off the page's black, so the band reads as a surface on a page
-         * that is pure black instead of as a word dropped on top of the list.
-         */
-        const val BODY_COLOR = 0xFF101012.toInt()
-
         const val BLUR = 14
         const val FRESH_MS = 120L
 
@@ -356,16 +350,6 @@ object PageBands {
     const val CONTENT_CLEAR_DP = 54
 
     /**
-     * The bottom fog's own darkness, which is not the top's.
-     *
-     * The top's 30% sits over a blur - light, detailed page content - and reads. The bottom sits
-     * over rows that are already near-black, so the same 30% was invisible: he has asked for the
-     * bottom fog twice and got nothing on screen either time. The shape stays the top's, mirrored;
-     * only the alpha is heavier, because black over black needs more than black over glass.
-     */
-    const val BOTTOM_SCRIM = 0x8C000000.toInt()
-
-    /**
      * The top fog's own darkness.
      *
      * 30% over a near-black page is a ramp nobody can see - «لا تدريج» - because the difference
@@ -388,17 +372,6 @@ object PageBands {
     const val BOTTOM_CORE_DP = 0
     const val BOTTOM_RAMP_DP = 2
     const val BOTTOM_DP = BOTTOM_CORE_DP + BOTTOM_RAMP_DP
-
-    /**
-     * The fog a page's own control stands in: the top fog's mirror, at the bottom of the page.
-     *
-     * Built by the page and added under the control, not by the door. The door adds its bands after
-     * the page, so a band there paints over the pill - the control would stand UNDER the fog instead
-     * of in it, which is the opposite of «و حواليه ضباب». Same shape as the top one and the same
-     * height, so the two edges are one object; heavier at the edge, for the reason the bottom band
-     * has always been: this darkness sits over rows that are already near-black.
-     */
-    const val FOOT_DP = 88
 
     /**
      * The foot fog's height as an edge rather than a slab: the navigation inset plus 24dp.
