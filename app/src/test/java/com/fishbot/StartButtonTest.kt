@@ -106,6 +106,17 @@ class StartButtonTest {
     }
 
     @Test
+    fun rowsThatExistButCannotBeEnteredAreTheTeachPress() {
+        // A row with nothing taught is a name and no path, and a benched row is one the queue drops:
+        // neither will play anything, so the button must not promise that the run starts. The press
+        // opens the teach instead.
+        val b = Gates.startButton(ready().copy(rows = 2, taught = 0))
+        assertEquals(Gates.Opens.TEACH, b.opens)
+        assertEquals("علّم حدث", b.title)
+        assertEquals(true, b.subtitle.contains("محتاجة مسار"))
+    }
+
+    @Test
     fun withNothingTaughtTheBatteryWaitsItsTurn() {
         // A fresh install with power saving on and nothing taught: the press must open the recorder,
         // not the battery screen. Nothing taught stops the run from starting; the battery only

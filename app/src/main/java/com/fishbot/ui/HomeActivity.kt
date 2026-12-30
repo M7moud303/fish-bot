@@ -695,7 +695,11 @@ class HomeActivity : Activity(), PageHost {
                 rows = rows.size,
                 // Rows that can actually play. A row with nothing taught on it is a name and no
                 // path, and a start over one of those plays nothing at all.
-                taught = rows.count { it.pathTaught || it.playTaught },
+                // A benched row is out for the reason the queue drops it: the run will not play it,
+                // so counting it promised a start over nothing. And a row with only its inside steps
+                // taught has no way in - the bot cannot reach the event, so the first picture it
+                // looks for can never appear - which is why the path is the half that counts.
+                taught = rows.count { it.pathTaught && !it.benched },
                 // The gate's own one-press flags: once the screen has been opened the press starts
                 // the session, and the button has to say that instead of promising a screen.
                 // The warning's own flag, the same one the gate reads - not askForOverlayPermission's,
