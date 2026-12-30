@@ -1614,8 +1614,20 @@ class FlowRunner(
      */
     private val played = LinkedHashMap<String, String>()
 
+    /**
+     * The names, kept beside the ids.
+     *
+     * Keyed by id, not by name: nothing upstream keeps names unique - a row can be renamed onto another
+     * row's name, and an unnamed row keys as "" - so two rows sharing a name collapsed into one entry
+     * and a run of two read «خلص حدث واحد». The name is only what the sentence shows.
+     */
+    private val playedNames = HashMap<String, String>()
+
     private fun noteEventPlayed(word: String) {
-        current?.let { played[it.name] = word }
+        current?.let {
+            played[it.id] = word
+            playedNames[it.id] = it.name
+        }
     }
 
     /**
@@ -1628,7 +1640,7 @@ class FlowRunner(
     fun sessionSummary(): String {
         if (played.size <= 1) return ""
         val groups = linkedMapOf<String, MutableList<String>>()
-        for ((name, word) in played) groups.getOrPut(word) { ArrayList() }.add(name)
+        for ((id, word) in played) groups.getOrPut(word) { ArrayList() }.add(playedNames[id] ?: id)
         val order = listOf("تمام", "فشل", "وقف")
         val parts = order.mapNotNull { word ->
             groups[word]?.takeIf { it.isNotEmpty() }?.let { word + ": " + it.joinToString("، ") }
