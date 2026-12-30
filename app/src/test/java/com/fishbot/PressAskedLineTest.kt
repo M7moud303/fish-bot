@@ -63,4 +63,28 @@ class PressAskedLineTest {
         // And one real cancellation still shows as one.
         assertEquals(1, com.fishbot.record.cancelledOf(12, 11))
     }
+
+    @Test
+    fun aPressThePhoneCancelledMakesTheThirdNumberMove() {
+        // The defect this exists for: asked and made were two ints incremented together and only one was
+        // ever decremented, so cancelled was zero on every run and the third number never printed. The
+        // tally owns both sides, so a press and a cancellation have to be able to disagree.
+        val tally = com.fishbot.record.PressTally()
+        tally.press()
+        tally.press()
+        tally.press()
+        assertEquals(0, tally.cancelledCount)
+        assertEquals("طلبت 3 دوسة · طلع منهم 3", com.fishbot.record.pressAskedLine(tally.asked, tally.made, tally.cancelledCount))
+        tally.cancelled()
+        assertEquals(1, tally.cancelledCount)
+        assertEquals(
+            "طلبت 3 دوسة · طلع منهم 2 · اتلغت 1",
+            com.fishbot.record.pressAskedLine(tally.asked, tally.made, tally.cancelledCount)
+        )
+        // And it is run-level: more presses after a cancellation keep both sides moving.
+        tally.press()
+        assertEquals(4, tally.asked)
+        assertEquals(3, tally.made)
+        assertEquals(1, tally.cancelledCount)
+    }
 }

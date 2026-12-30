@@ -1224,7 +1224,7 @@ class FlowRunner(
      * run with cancellations printed «طلبت 9 دوسة · طلع منهم 10» - a line that contradicts itself on
      * the one question it exists to answer. This one only ever goes up.
      */
-    private var askedPresses = 0
+    private val pressTally = PressTally()
 
     /**
      * How many presses the whole run made, across every event.
@@ -1235,7 +1235,7 @@ class FlowRunner(
      * · اتلغت 8» on a run with no cancellation at all. The line is said once per run and both of its sides
      * are run-level now; this one is never reset, for the same reason [askedPresses] is not.
      */
-    private var pressesTotal = 0
+    // Kept as one object: see PressTally for why two ints was the defect.
 
     /**
      * How many gestures had left the app when this run was built, so the run can say how many of its
@@ -1260,16 +1260,15 @@ class FlowRunner(
      * empty, and neither door has to know which of them came first.
      */
     /** What this run asked for, and how many of those the phone abandoned, for the seam that closes it. */
-    fun askedSoFar(): Int = askedPresses
-    fun cancelledSoFar(): Int = cancelledOf(askedPresses, pressesTotal)
+    fun askedSoFar(): Int = pressTally.asked
+    fun cancelledSoFar(): Int = pressTally.cancelledCount
 
     fun pressLine(): String {
         if (pressLineSaid) return ""
         // Asked, taken, and the difference between the count that can fall and the one that cannot:
         // a cancelled press is one Android took and the phone then abandoned, so it shows up in both
         // totals and in neither of the two numbers that explain them.
-        val cancelled = cancelledOf(askedPresses, pressesTotal)
-        val line = pressAskedLine(askedPresses, TapGate.dispatched - dispatchedAtStart, cancelled)
+        val line = pressAskedLine(pressTally.asked, TapGate.dispatched - dispatchedAtStart, pressTally.cancelledCount)
         if (line.isNotEmpty()) pressLineSaid = true
         return line
     }
@@ -2263,8 +2262,7 @@ class FlowRunner(
             // the asked side made the press line read «طلبت 3 · طلع منهم 4» with no third number, and the
             // end seam (which writes TapGate.dispatched) agreed with the taken side: the only side out of
             // step was «طلبت».
-            askedPresses++
-            pressesTotal++
+            pressTally.press()
         } else return false
         rememberTouch(screen)
         PopupGate.landed(nowMs)
@@ -4049,6 +4047,9 @@ class FlowRunner(
                             // nothing. The ladder already refuses to count a cancelled press as a dead
                             // one; this is the same fact on the count that says whether anything played.
                             presses = pressesAfter(true, presses)
+                            // The run-level count takes the same cancellation: without this the third
+                            // number on the press line was always zero, because only one side moved.
+                            pressTally.cancelled()
                             val pending = pendingEffect
                             if (pending != null && pending.at == lastTapAt) pending.cancelled = true
                         }
@@ -4226,8 +4227,7 @@ class FlowRunner(
                     }
                     if (tap(x, y)) {
                         presses++
-                        pressesTotal++
-                        askedPresses++
+                        pressTally.press()
                         lastTapAt = nowMs
                         deadGapLogged = -1
                         pressJudged = false

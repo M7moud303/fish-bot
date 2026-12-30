@@ -21,6 +21,37 @@ package com.fishbot.record
  * one, so an ordinary run's line keeps its shape.
  */
 /**
+ * The run's press counts, in one place, so the third number can actually move.
+ *
+ * askedPresses and pressesTotal were two ints incremented at the same two sites and only one of them was
+ * ever decremented, so cancelledOf(asked, made) was zero on every run and the third number never printed -
+ * and the seam that carries cancelled= said 0 even when the phone cancelled a press. The test could not see
+ * it either, because it fed pressAskedLine numbers it made up. A tally that owns both sides is the shape
+ * where a press and a cancellation have to be able to disagree.
+ *
+ * Run-level: never reset per event, because the press line is said once per run.
+ */
+internal class PressTally {
+    var asked: Int = 0
+        private set
+    var made: Int = 0
+        private set
+
+    /** A press the run asked for; [made] is the same press until the phone cancels it. */
+    fun press() {
+        asked++
+        made++
+    }
+
+    /** The phone abandoned a press it had already taken: it was asked for, and it was not made. */
+    fun cancelled() {
+        made = (made - 1).coerceAtLeast(0)
+    }
+
+    val cancelledCount: Int get() = (asked - made).coerceAtLeast(0)
+}
+
+/**
  * Presses the run asked for that the phone then cancelled.
  *
  * Both sides must be run-level: the asked count is never reset, and neither is [made] - the run's own
