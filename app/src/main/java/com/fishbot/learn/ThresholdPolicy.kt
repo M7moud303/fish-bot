@@ -111,7 +111,7 @@ object ThresholdPolicy {
                 Verdict(
                     null,
                     needsRecut = true,
-                    because = "الخطوة ما اتلاقتش ولا مرة في ${health.misses + health.unscored} محاولة — المشكلة في الصورة مش في الرقم",
+                    because = "الخطوة ما اتلاقتش ولا مرة في ${com.fishbot.ui.Counts.attempts(health.misses + health.unscored)} — المشكلة في الصورة مش في الرقم",
                     reason = Reason.NEVER_FOUND
                 )
             } else {
@@ -125,12 +125,12 @@ object ThresholdPolicy {
             return Verdict(
                 null,
                 false,
-                "الخطوة اتلاقت من كلام الشجرة بس (${health.textHits} مرة) — الصورة نفسها ما اتجربتش لسه",
+                "الخطوة اتلاقت من كلام الشجرة بس (${com.fishbot.ui.Counts.times(health.textHits)}) — الصورة نفسها ما اتجربتش لسه",
                 Reason.TEXT_ONLY
             )
         }
         if (health.hits < MIN_HITS) {
-            return Verdict(null, false, "محتاج ${MIN_HITS} مرة اتلاقت على الأقل، عندنا ${health.hits}", Reason.FEW_HITS)
+            return Verdict(null, false, "محتاج ${com.fishbot.ui.Counts.times(MIN_HITS)} اتلاقت على الأقل، عندنا ${health.hits}", Reason.FEW_HITS)
         }
         if (health.misses < MIN_MISSES) {
             // Timeouts without a score cannot say where the misses reach, and guessing they were far

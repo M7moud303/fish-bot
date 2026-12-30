@@ -2117,7 +2117,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(sectionHeader("النتايج"))
         root.addView(sub(
             if (stats == null) "لسه متشغّلش"
-            else "شغّل ${stats.optInt("runs")} مرة • نجح ${stats.optInt("ok")} • فشل ${stats.optInt("failed")}"
+            // Through the app's own rule for an Arabic count: «شغّل 2 مرة» is not Arabic, and this
+            // is the row's own page - the one he opens to decide whether to re-teach it.
+            else "شغّل ${Counts.times(stats.optInt("runs"))} • نجح ${stats.optInt("ok")} • " +
+                "فشل ${stats.optInt("failed")}"
         ))
 
         if (review || benched) {
