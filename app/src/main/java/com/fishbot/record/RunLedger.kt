@@ -984,8 +984,19 @@ object RunLedger {
         // future change to it cannot leave one of these three behind.
         val boundary = kept.indexOfFirst { isMarker(it, "end") }
         if (boundary >= 0 && boundary < kept.size - 1) kept = kept.drop(boundary + 1)
+        // The cut is said out loud, on the first line of what is left. Without it the report read the
+        // surviving window as the day: «ledger lines 750 today», runs begun · ended · cut off, events and
+        // run presses all computed over the last 750 lines, with the block below starting mid-day and
+        // nothing saying why. A day over KEEP is ordinary - one attempt writes an attempt line, an effect
+        // line and a census line, so a seven-step run at thirty loops passes 1500 by itself.
+        //
+        // run=trim is not one of the seam kinds (start, end, killed, begin), so it cannot disturb the run
+        // counts; the leading t= keeps the day split working on it, and dropped= carries how much went.
+        val dropped = lines.size - kept.size
+        val mark = "t=" + System.currentTimeMillis() + " run=trim kept=" + kept.size +
+            " dropped=" + dropped + "\n"
         try {
-            target.writeJsonAtomicRaw(kept.joinToString("\n", postfix = "\n"))
+            target.writeJsonAtomicRaw(mark + kept.joinToString("\n", postfix = "\n"))
         } catch (e: Exception) {
             // A ledger that cannot be trimmed is still a ledger; the next attempt tries again.
         }

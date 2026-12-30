@@ -555,6 +555,12 @@ object LedgerShare {
         // a report is usually built in, and the file said nothing. TapGate.runActive is set where a run
         // is armed and cleared where it ends, which is the question this line asks.
         val unaccounted = began - ended - killed - (if (liveRun && began > 0) 1 else 0)
+        // How much of the day the file no longer holds. RunLedger.trim keeps the newest 750 lines once the
+        // file passes 1500 and marks the cut with a run=trim line; without this the counts on this line read
+        // as the whole day when they are a window, and a reader of the file cannot tell.
+        val trimMarks = todayLines.mapNotNull { line ->
+            if (field(line, "run=") == "trim") field(line, "dropped=")?.toIntOrNull() ?: 0 else null
+        }
         out.add(
         "runs begun " + began + " · ended " + ended + " · cut off " + killed +
             (if (carriedIn > 0) " · " + carriedIn + " carried in from before today" else "") +
@@ -562,7 +568,10 @@ object LedgerShare {
             // A negative count is a number the reader has to see: it means ends this block has no
             // begin for, which the line above used to hide by printing only the positive.
             (if (unaccounted < 0) " · " + (-unaccounted) + " ends with no begin" else "") +
-            (if (passSeams.isNotEmpty()) " · passes " + passSeams.size else "")
+            (if (passSeams.isNotEmpty()) " · passes " + passSeams.size else "") +
+            (if (trimMarks.isNotEmpty()) {
+                " · trimmed " + trimMarks.size + "× (" + trimMarks.sum() + " lines dropped)"
+            } else "")
         )
         // Printed only when a legacy marker is actually in the day's lines. The app writes seams only now,
         // so a day with a run has plainBegins 0 and plainEnds 0, and the difference is not two readers
