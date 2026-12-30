@@ -185,6 +185,14 @@ object LiveStatus {
      */
     const val RUN_NO_PICTURES = "● تشغيل من غير تصوير — الصور مش بتتسجل"
 
+    /**
+     * The same state when nobody has chosen it: an invitation, not a report on a decision he made.
+     *
+     * «off because nobody asked» and «off because he said so» are two different facts - the app says so
+     * for a mode's play switch, and the card said the first one's sentence for both.
+     */
+    const val RUN_NO_PICTURES_UNCHOSEN = "● الصور مش بتتسجّل — دوس المفتاح لو عايزها"
+
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
         val parts = ArrayList<String>(4)
@@ -205,7 +213,11 @@ object LiveStatus {
         }
         // The switch is his; the page says which way it is set while a run is live, so a run that saves
         // nothing never reads as one that saved nothing by accident.
-        if (TapGate.runActive && !CaptureService.recording) parts.add(RUN_NO_PICTURES)
+        if (TapGate.runActive && !CaptureService.recording) {
+            parts.add(
+                if (CaptureService.recordingChosenByUser) RUN_NO_PICTURES else RUN_NO_PICTURES_UNCHOSEN
+            )
+        }
         if (captureLine.isNotEmpty()) parts.add(captureLine)
         if (dayLine.isNotEmpty()) parts.add(dayLine)
         if (accountLine.isNotEmpty()) parts.add(accountLine)

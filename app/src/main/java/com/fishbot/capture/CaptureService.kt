@@ -688,6 +688,16 @@ class CaptureService : Service() {
         fun recordingChosen(context: Context): Boolean =
             recordPrefs(context).getBoolean(KEY_RECORD_CHOSEN, false)
 
+        /**
+         * Whether the switch is off because he turned it off, rather than because nobody has touched it.
+         *
+         * The card has to tell those two apart - "off because nobody asked" and "off because he said so"
+         * are different facts, and the app already says so for a mode's play switch. The function above
+         * answers it from the store, and nothing read it: the card said «الصور مش بتتسجل» either way, so
+         * on a phone that had never chosen it read as though he had turned recording off.
+         */
+        @Volatile var recordingChosenByUser: Boolean = false
+
         /** The stored switch, for the start that has no memory of the last one. */
         fun storedRecording(context: Context): Boolean =
             recordPrefs(context).getBoolean(KEY_RECORD_ON, false)
@@ -698,6 +708,7 @@ class CaptureService : Service() {
             savedFrames = 0
             synchronized(saveTimes) { saveTimes.clear(); savedFps = 0.0 }
             recording = true
+            recordingChosenByUser = true
             recordPrefs(context).edit()
                 .putBoolean(KEY_RECORD_ON, true)
                 .putBoolean(KEY_RECORD_CHOSEN, true)
@@ -708,6 +719,7 @@ class CaptureService : Service() {
         @JvmStatic
         fun stopRecording(context: Context) {
             recording = false
+            recordingChosenByUser = true
             recordPrefs(context).edit()
                 .putBoolean(KEY_RECORD_ON, false)
                 .putBoolean(KEY_RECORD_CHOSEN, true)
@@ -1153,6 +1165,7 @@ class CaptureService : Service() {
         // began with it off, the only way on was the button, and a run that counted frames and saved
         // none looked like a run that saved none by accident.
         recording = storedRecording(this)
+        recordingChosenByUser = recordingChosen(this)
         // Nothing runs until the safety check passes for this build, and a service that keeps
         // coming back after an abnormal stop is not allowed to come back at all.
         val check = SafetyCheck.ensure(this)
