@@ -49,9 +49,13 @@ object HubSweep {
     const val COL_TOP = 113
     const val CLIP_BOTTOM = 505
 
-    /** The ornament strip the separator diamonds sit in: the row boundaries are read from here, not from lines. */
-    const val DIAMOND_LEFT = 328
-    const val DIAMOND_RIGHT = 342
+    /*
+     * No constants for the separator diamonds. Row boundaries are not read off the ornament strip: they
+     * come from separators(), which reads the column's own row profile, and the pitch between rows is
+     * PITCH - the strip runs where the row text is centred, so glyphs peak there as hard as a diamond
+     * does. The two constants that used to sit here named a mechanism the code does not use, which is the
+     * defect: a doc describing one is worse than no constant at all.
+     */
 
     const val PITCH = 66
     const val PITCH_SLACK = 6
