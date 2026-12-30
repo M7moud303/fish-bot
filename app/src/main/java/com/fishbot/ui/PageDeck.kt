@@ -181,17 +181,17 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
     /** True while a settle is running. */
     val settlingNow: Boolean get() = settling != null
 
-    /** What the last finished settle cost, for the harness and the trace. */
+    /**
+     * What the last finished settle took, for the trace line below.
+     *
+     * The four numbers beside it - frames, worst gap, restarts, the wait for the first frame - were kept
+     * here as copies and read by nothing: NavTrace.deckSettled takes each of them from the settle's own
+     * locals, so the fields only invited a reader to measure a value nothing kept current. Deleted rather
+     * than asserted on: a test that fails on a frame count or a worst gap is flaky on the pager, and a
+     * flaky test is worse than a missing one. If settle quality ever needs to be shown, it comes back as a
+     * sentence on the page with a test built on a fake clock.
+     */
     var lastSettleMs = 0L
-        private set
-    var lastSettleFrames = 0
-        private set
-    var lastSettleWorstGapMs = 0L
-        private set
-    var lastSettleRestarts = 0
-
-    /** How long the last move waited for its own first frame: the page build, not the animation. */
-    var lastSettleFirstFrameMs = 0L
         private set
 
     init {
@@ -600,10 +600,6 @@ class PageDeck(activity: Activity) : FrameLayout(activity) {
                     // The move's own time, from its first frame: the wait for that frame is its own
                     // number, recorded beside it, because it names the page build and not the move.
                     lastSettleMs = (clock() - begin) / 1_000_000L
-                    lastSettleFirstFrameMs = firstFrameMs
-                    lastSettleFrames = frames
-                    lastSettleWorstGapMs = worstGap
-                    lastSettleRestarts = restarts
                     // Every deck move is recorded, on the device, with what it cost: the window
                     // trace only ever saw moves that started an activity, and every move that
                     // happens inside this window - the whole navigation now - was invisible in it.

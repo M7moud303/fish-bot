@@ -137,3 +137,7 @@ flavours and generated sources. A green run here is a lower bound on the suite, 
 - `pressed` counts failed events too, because the bot did press. THE MEANING WIDENED: on a day with failures it reads higher than the same number would have read before 14abe3c4.
 - A failed event writes its own line now (`event=fail`, with `step=` and `of=`). Until it existed a failed event was in no count at all, and a day of twelve events where eight failed read as a day of four.
 - 14abe3c4's own commit message lost the words `pressed` and `finished`: it was written in double quotes and the backticks were run as commands. The code is what it says; the message is not, and this section is the declaration it lost.
+
+## One null carrying two meanings (fea7b483)
+
+The backup manifest check was not missing: parseManifest already refused another app's key. What it did was answer null for two different files - a stranger's zip, and his own backup written by a newer build - and the restore page then said «الملف ده مش نسخة من التطبيق» about a file he made himself. The fix was to split the answer (manifestHeader, no version gate, null only for a stranger), not to add a check. When a reader reports "X is not checked", check first whether the check exists and the *answer* is overloaded: that is the more precise statement, and it is the one that belongs here.
