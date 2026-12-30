@@ -85,18 +85,44 @@ object BubbleControl {
      * since the bubble is an overlay. The stop control stays in the capture notification, so a run
      * is never unstoppable.
      */
-    fun overlayOn(context: Context): Boolean =
-        prefs(context).getBoolean(BubbleService.KEY_OVERLAY_ON, true)
+    fun overlayOn(context: Context): Boolean {
+        val p = prefs(context)
+        return overlayFrom(
+            present = p.contains(BubbleService.KEY_OVERLAY_ON),
+            value = p.getBoolean(BubbleService.KEY_OVERLAY_ON, true),
+            chosen = p.getBoolean(KEY_OVERLAY_CHOSEN, false)
+        )
+    }
+
+    /**
+     * The overlay switch's read, as one pure decision.
+     *
+     * The same rule as the bubble's own switch, and for the same reason: the fallback is ON, so a value
+     * that went missing - a kill between his press and the background write, or a restore from a backup
+     * taken before he turned it off - put the app back over other apps with the switch reading ON and
+     * nobody having touched it. A device that has never stored either keeps today's behaviour.
+     */
+    fun overlayFrom(present: Boolean, value: Boolean, chosen: Boolean): Boolean = when {
+        present -> value
+        chosen -> false
+        else -> true
+    }
 
     /** Stores the choice. Returns false when it was asked to turn on and the permission is missing. */
     fun setOverlay(context: Context, want: Boolean): Boolean {
         if (!want) {
-            prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, false).apply()
+            prefs(context).edit()
+                .putBoolean(BubbleService.KEY_OVERLAY_ON, false)
+                .putBoolean(KEY_OVERLAY_CHOSEN, true)
+                .commit()
             runCatching { context.stopService(Intent(context, BubbleService::class.java)) }
             return true
         }
         if (!Settings.canDrawOverlays(context)) return false
-        prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, true).apply()
+        prefs(context).edit()
+            .putBoolean(BubbleService.KEY_OVERLAY_ON, true)
+            .putBoolean(KEY_OVERLAY_CHOSEN, true)
+            .commit()
         if (wantedStored(context)) {
             runCatching { context.startService(Intent(context, BubbleService::class.java)) }
         }
@@ -145,6 +171,9 @@ object BubbleControl {
 
     /** Written beside the value the first time he touches the switch. See [wantedStored]. */
     private const val KEY_BUBBLE_CHOSEN = "bubble_on.chosen"
+
+    /** Written beside the overlay value the first time he touches its switch. See [overlayFrom]. */
+    private const val KEY_OVERLAY_CHOSEN = "overlay_on.chosen"
 
     /**
      * Which gate is shut for the bubble, in the words the cell shows, or null when none is.
@@ -242,7 +271,10 @@ object BubbleControl {
         // why. The switch is turned on here, with the bubble, and the returned state is what the page
         // says out loud.
         if (wanted == State.ON_AND_OVERLAY) {
-            prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, true).apply()
+            prefs(context).edit()
+                .putBoolean(BubbleService.KEY_OVERLAY_ON, true)
+                .putBoolean(KEY_OVERLAY_CHOSEN, true)
+                .commit()
         }
         prefs(context).edit()
             .putBoolean(BubbleService.KEY_BUBBLE_ON, true)
