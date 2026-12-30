@@ -48,18 +48,7 @@ object TicketGuard {
         // Seed on a first run only. A file that will not parse is not quietly replaced here: writing
         // over it would hide the fault, and the guard would go on holding whatever the seed found
         // instead of the pictures he had.
-        var read = read(context)
-        if (read.store == TicketRule.Store.NEVER_SEEDED) {
-            seed(context)
-            read = read(context)
-        } else if (read.store == TicketRule.Store.GONE && !file(context).isFile) {
-            // The seed stored nothing once, and nothing ever seeds again: one bad first run - no space,
-            // an asset that would not read - closed the guard for the life of the install, and the only
-            // way back is marking the ticket button, which no page names. Retried once per process,
-            // beside the first-run seed; a seed that fails again leaves the flag where it was.
-            seed(context)
-            read = read(context)
-        }
+        val read = read(context)
         val stored = read.paths
         val out = ArrayList<IntArray>(stored.size)
         for (entry in stored) {
@@ -207,7 +196,18 @@ object TicketGuard {
         // list: empty meant both "nothing was ever seeded" and "the file will not parse", and empty
         // is the one case that allows a press - so deleting or corrupting ticketguard.json switched
         // the guard off. Those are separate facts now, and only a first run is allowed through.
-        val read = read(context)
+        var read = read(context)
+        // Seeded here, where the press arrives, and the store is read again afterwards. Two states reach
+        // this line: a first run, which used to be seeded inside pictures() and would now never be seeded
+        // at all; and a seed that stored nothing, which leaves no file and answers GONE for the life of
+        // the install. decide() refuses GONE before it looks at anything, so a retry that succeeded under
+        // the old value would leave every press refused over a guard that has its pictures again.
+        if (read.store == TicketRule.Store.NEVER_SEEDED ||
+            (read.store == TicketRule.Store.GONE && !file(context).isFile)
+        ) {
+            seed(context)
+            read = read(context)
+        }
         val held = when (read.store) {
             TicketRule.Store.READY, TicketRule.Store.NEVER_SEEDED -> pictures(context)
             else -> emptyList()
