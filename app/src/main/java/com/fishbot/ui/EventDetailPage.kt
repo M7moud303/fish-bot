@@ -755,7 +755,13 @@ class EventDetailPage(
         // And when the mask on this step was cut across a pair wide enough that its "stayed still" is not
         // worth much. The mask is still kept - taking it away costs recall on a slow phone, which is the
         // bot not pressing - so the number is said out loud instead of the decision being taken quietly.
-        if (step.stableGapMs >= com.fishbot.record.AnchorReading.MASK_WIDE_GAP_MS) {
+        //
+        // Only when there is a mask. maskFor refuses to build one in four places - a picture under 8px, a
+        // box outside the crop, no earlier frame big enough, and fewer than a fifth of the pixels having
+        // stayed still - and the gap is recorded whether or not a mask came out of it, because the anchor
+        // carries gapMs either way. Without this guard the page told him the app was ignoring pixels it
+        // was not, on the screen he opens to find out why a step misses.
+        if (!step.mask.isNullOrBlank() && step.stableGapMs >= com.fishbot.record.AnchorReading.MASK_WIDE_GAP_MS) {
             body.addView(TextView(activity).apply {
                 text = "الماسك اتحسب على فريمين بينهم " + step.stableGapMs +
                     " ms — بيتجاهل بكسلات مش مضمونة"
