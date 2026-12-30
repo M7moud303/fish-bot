@@ -302,6 +302,31 @@ object AppLog {
         reportOf(context, since(context).lines().takeLast(lines).joinToString("\n"))
 
     /**
+     * The oldest pending lines, with the watermark moved past exactly those.
+     *
+     * The copy door handed him the same lines every time: it read the report and moved nothing, so the
+     * tile kept saying they were waiting and the next copy repeated them - «كل مره اسنخ السجل السجل
+     * يتمسح» in his own words. The file door already consumed; this is the clipboard door's half.
+     *
+     * Oldest first, not newest. [report] takes the newest lines of what is pending, and advancing by
+     * 400 after copying 400 of those would drop the oldest pending lines from every copy after it -
+     * the head of the backlog would be skipped rather than walked.
+     */
+    fun takePending(context: Context, lines: Int = 400): String {
+        val file = File(context.filesDir, FILE)
+        val previous = File(context.filesDir, PREVIOUS)
+        val older = if (previous.isFile) runCatching { previous.readLines() }.getOrDefault(emptyList()) else emptyList()
+        val all = if (file.isFile) runCatching { file.readLines() }.getOrDefault(emptyList()) else emptyList()
+        val pending = pendingOf(older, all, previousLines(context), exportedLines(context))
+        if (pending.isEmpty()) return ""
+        val taken = pending.take(lines)
+        // Moved by what was handed over, not by the size asked for: the last copy of a backlog is
+        // shorter than the slice.
+        markExported(context, exportedLines(context) + taken.size)
+        return reportOf(context, taken.joinToString("\n"))
+    }
+
+    /**
      * The head and one already-sliced body.
      *
      * The export needs the body it is about to write and nothing else: [report] reads the buffer a second

@@ -3518,8 +3518,10 @@ class HomeActivity : Activity(), PageHost {
     }
 
     private fun copyAppLog() {
-        val text = com.fishbot.record.AppLog.report(this, 400)
-        if (com.fishbot.record.AppLog.pendingLines(this) == 0) {
+        // The copy consumes what it copied: this door moved no watermark, so the same lines were handed
+        // over again on every press and the tile kept saying they were waiting.
+        val text = com.fishbot.record.AppLog.takePending(this, 400)
+        if (text.isEmpty()) {
             Say.refuse(this, com.fishbot.record.AppLog.emptyReason(this))
             return
         }
