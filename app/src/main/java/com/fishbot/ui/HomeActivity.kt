@@ -3868,23 +3868,29 @@ class HomeActivity : Activity(), PageHost {
     private fun trimNumber(v: Double): String =
         if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString()
 
+    /** The pinned header of the events box, and the number its height is computed from. */
+    private val HEADER_DP = 44
+
     private fun eventsKey(): LinearLayout {
-        // MS42-MS46/MS57: one fixed 194dp glass rectangle holding the events, with a pinned 44dp
-        // header and the list scrolling inside it. The height never grows with the number of
-        // events, and each event is its own card inside the container.
+        // One glass rectangle holding the events, with a pinned 44dp header and the list scrolling
+        // inside it. Its height is the header plus the two rows it shows, computed from the card
+        // numbers rather than written as a 194dp that had to be re-measured by hand whenever a row
+        // changed height - the last time it was, the box was taller than the two rows it held and
+        // the third one peeked through the edge.
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = surface()
             clipToOutline = true
         }
         box.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(194)
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            dp(HEADER_DP + Rows.HEIGHT_DP * 2 + Rows.GAP_DP)
         ).apply { topMargin = dp(Rows.GAP_DP) + dp(18) }
 
         val header = FrameLayout(this).apply {
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(44)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(HEADER_DP)
             )
         }
         header.addView(TextView(this).apply {
@@ -4616,13 +4622,12 @@ class HomeActivity : Activity(), PageHost {
     private fun pickBox(on: Boolean): android.graphics.drawable.Drawable = PickBox.drawable(this, on)
 
     private fun eventOption(row: EventRow): LinearLayout {
-        val runs = row.pathTaught && !row.benched
         val line = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
             background = surface()
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             isClickable = true
             // Tapping a row opens the event's own page - the one he asked for and did not get:
             // before this, the press only expanded the row in place and the detail it drew was dead code.
@@ -4630,13 +4635,13 @@ class HomeActivity : Activity(), PageHost {
             // The kit's own press: a soft scale down and a spring back, with the kit's haptic.
             com.iosfeel.IosMotion.applyPressEffect(this)
         }
-        // The list runs longer with smaller rows: the row that is running keeps a little more height
-        // than the rest, because it is the one carrying the progress line, and every other row is
-        // 56dp. Fixed heights, not wrap-content, so a row cannot grow with its own text and push
-        // the list around.
+        // One height for every row, running or not: the row carrying the progress line used to be
+        // given 68dp and the rest 60, so the list changed shape as a run moved down it. The progress
+        // line fits inside the card's own 16/8, and the box above counts two of these. Fixed height,
+        // not wrap-content, so a row cannot grow with its own text and push the list around.
         line.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(if (runs) 68 else 60)
-        ).apply { topMargin = dp(8) }
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(Rows.HEIGHT_DP)
+        ).apply { topMargin = dp(Rows.GAP_DP) }
         // The box that says which events the one run button plays.
         //
         // «و الاحداث عشان اشغلها يكون ف مربع مع كل حدث»: the choice lives beside the event, so what a
