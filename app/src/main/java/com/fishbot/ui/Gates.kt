@@ -99,7 +99,7 @@ object Gates {
     }
 
     /** What the one start button does when it is pressed. */
-    enum class Opens { START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, SAFETY, TEACH }
+    enum class Opens { START, STOP, SERVICE, OVERLAY, NOTIFICATIONS, BATTERY, SAFETY, TEACH, AUTOPILOT }
 
     /** The one start button's own words: its title, its line, and what a press on it does. */
     data class StartButton(val title: String, val subtitle: String, val opens: Opens)
@@ -167,7 +167,15 @@ object Gates {
          * the press that starts it, has to say so. Without it the line said «كل الأحداث» over a run that
          * played one row, which is the button promising something the run does not do.
          */
-        val picked: String = ""
+        val picked: String = "",
+        /**
+         * Whether the autopilot is on - the switch that decides whether a run may press at all.
+         *
+         * With it off every press is refused, so «ابدأ» started a session that could not touch the
+         * screen and answered the press with a toast. It is the sixth gate, and the only one that lives
+         * on this same page rather than on a system screen.
+         */
+        val autopilot: Boolean = true
     )
 
     /** One row, as the teach press sees it: what it has, and whether the queue drops it. */
@@ -250,6 +258,11 @@ object Gates {
             StartButton("ابدأ", "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه", Opens.START)
         // Nothing ticked plays everything, and the line says so: a run over all of them and a run
         // over two of them are the same press, and the only thing that tells them apart is this line.
+        // Named like the other five, and last before the selection lines because it is the only one
+        // whose press opens a switch on this page rather than a screen. The line says what the press
+        // does, so turning the switch on is his press and not the app's.
+        !state.autopilot ->
+            StartButton("ابدأ", "الأوتوبايليت مقفول — الدوسة بتفتح مفتاحه وتشغّل", Opens.AUTOPILOT)
         state.picked.isNotBlank() ->
             StartButton("ابدأ", "هيشغّل «" + state.picked + "» بس", Opens.START)
         state.selected <= 0 ->

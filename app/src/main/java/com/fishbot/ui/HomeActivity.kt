@@ -692,6 +692,9 @@ class HomeActivity : Activity(), PageHost {
                 // The fifth gate, and the one the verdict did not read: safe mode refuses the press
                 // until a check that actually passes clears it.
                 safeMode = com.fishbot.safety.SafetyGuard.safeMode(this),
+                // The sixth gate: with the autopilot off a run cannot press at all, so the button has
+                // to name it instead of starting a session that does nothing.
+                autopilot = com.fishbot.store.BotConfigLoader.load(this).autopilot,
                 rows = rows.size,
                 // Rows that can actually play. A row with nothing taught on it is a name and no
                 // path, and a start over one of those plays nothing at all.
@@ -774,15 +777,21 @@ class HomeActivity : Activity(), PageHost {
                 if (target != null) openRowPage(target.id) else askRowName()
             }
             Gates.Opens.START -> {
-                // The autopilot is his switch and this button used to throw it on for him: one press of
-                // the most-pressed button wrote a key he had turned off, with no line and no question,
-                // once per run. That is how a switch he turned off ten times came back on. The button
-                // says what is shut now and starts nothing; opening it is his press on its own cell.
+                // A safety net only: the verdict names the autopilot before it reaches here, so a press
+                // that lands with the switch off starts nothing and says why.
                 if (!com.fishbot.store.BotConfigLoader.load(this).autopilot) {
                     Say.refuse(this, "الأوتوبايليت مقفول — شغّله من مفتاحه تحت، وبعدها ابدأ")
                 } else {
                     onBadgeTap()
                 }
+            }
+            Gates.Opens.AUTOPILOT -> {
+                // The button's own line says the press opens the switch, so this is his press doing it -
+                // not the app turning a switch on behind him. Then the same press starts the run.
+                com.fishbot.store.BotConfigLoader.setAutopilot(this, true)
+                com.fishbot.capture.CaptureService.setAutopilot(true)
+                build()
+                onBadgeTap()
             }
             // Stop, and every shut gate: the badge path asks them in the gates' own order and
             // opens the screen that fixes the first one that is shut, which is the one this
