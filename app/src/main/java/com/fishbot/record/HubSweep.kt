@@ -36,7 +36,14 @@ object HubSweep {
     /** The one band whose mean saturation reaches this is the open category. */
     const val ACTIVE = 0.40
 
-    /** The column's interior, and the row pitch the list is drawn at. */
+    /**
+     * The column's interior, and the row pitch the list is drawn at.
+     *
+     * Fixed numbers, measured on his own frames, and nothing moves them: there used to be a columnFor()
+     * here that scaled a taught block's column into this frame, and nothing called it - so the sweep read
+     * as adaptive while the geometry used these two numbers whatever the block said. A game update that
+     * moves the list needs a new measurement, not a parameter.
+     */
     const val COL_LEFT = 240
     const val COL_RIGHT = 428
     const val COL_TOP = 113
@@ -325,23 +332,6 @@ object HubSweep {
             out.add(HubRect(COL_LEFT, top, COL_RIGHT, bottom))
         }
         return out
-    }
-
-    /**
-     * The column for this frame, from the taught block when there is one.
-     *
-     * A block was measured at [HubBlock.width]; on a frame of another width its numbers are not this frame's, so
-     * they are scaled. Without a block the measured interior is used, which is what his own frames show.
-     */
-    fun columnFor(hub: HubBlock?, frame: Bitmap): Pair<Int, Int> {
-        if (hub == null || hub.width <= 0) return COL_LEFT to COL_RIGHT
-        val k = frame.width.toFloat() / hub.width
-        val left = (hub.column.left * k).toInt()
-        val right = (hub.column.right * k).toInt()
-        if (right - left < 40) return COL_LEFT to COL_RIGHT
-        // And back into capture pixels, which is what every other number here is in.
-        val back = CAPTURE_WIDTH.toFloat() / frame.width
-        return (left * back).toInt() to (right * back).toInt()
     }
 
     /**

@@ -47,15 +47,6 @@ object AccountStore {
         prefs(context).edit().putString(KEY_ACTIVE, id).putBoolean("confirmed.$id", false).apply()
     }
 
-    /** True once he has said "yes, this is the account I am on" for the active account. */
-    /**
-     * Whether a run has an account to run as. The active account is the account - he asked for the
-     * row that asked him to confirm it to go, and a bot that refuses to run for want of a
-     * confirmation that no longer exists is worse than one that runs.
-     */
-    fun isConfirmed(context: Context, id: String = active(context)): Boolean =
-        count(context) > 0
-
     /**
      * Whether this account's identity has actually been read off the screen. That is a different
      * question and it keeps its own record: the resolver will not move to another account it has

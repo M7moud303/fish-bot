@@ -27,16 +27,40 @@ object TreeSnapshot {
         val height: Int = 0
     )
 
-    @Volatile var packageName: String = ""
-        private set
-    @Volatile var takenAt: Long = 0L
-        private set
-    @Volatile var nodes: List<Node> = emptyList()
-        private set
-    @Volatile var visited: Int = 0
-        private set
-    @Volatile var clickableCount: Int = 0
-        private set
+    /**
+     * One published tree, whole.
+     *
+     * The five facts a reader needs - which package, what nodes, how many were visited, how many are
+     * clickable, and when it was taken - were five separate @Volatile fields written one after another,
+     * with the timestamp written before the nodes. A reader on the capture thread could therefore pass
+     * the freshness test and the "is it the game" gate while still holding the previous screen's nodes:
+     * WindowNames.of gates on `packageName` and then walks `nodes`, so on the frame it lands it could
+     * read another app's node texts and treat them as the game's. One store, one tree: a fresh [Snap.at]
+     * is now a statement about the nodes beside it.
+     *
+     * The five names stay as accessors so no reader changes.
+     */
+    data class Snap(
+        val pkg: String,
+        val nodes: List<Node>,
+        val visited: Int,
+        val clickable: Int,
+        val at: Long
+    )
+
+    @Volatile
+    private var snap: Snap = Snap("", emptyList(), 0, 0, 0L)
+
+    val packageName: String get() = snap.pkg
+    val takenAt: Long get() = snap.at
+    val nodes: List<Node> get() = snap.nodes
+    val visited: Int get() = snap.visited
+    val clickableCount: Int get() = snap.clickable
+
+    /** Publishes one whole tree in one store, so no reader can hold two screens at once. */
+    private fun publish(pkg: String, nodes: List<Node>, visited: Int, clickable: Int, at: Long) {
+        snap = Snap(pkg, nodes, visited, clickable, at)
+    }
 
     private const val MAX_NODES = 400
     private const val MAX_DEPTH = 30
@@ -119,15 +143,17 @@ object TreeSnapshot {
         } finally {
             runCatching { root.recycle() }
         }
-        packageName = pkg
-        takenAt = System.currentTimeMillis()
-        nodes = found
-        visited = seen
-        clickableCount = clickable
+        // One store: the package, the nodes, the counts and the time they were taken, published together.
+        // The order used to be packageName, then takenAt, then nodes - the timestamp before the payload,
+        // so a reader could see a fresh time over the previous screen. seedForTest below always published
+        // the payload first, which is the right order and the one thing that says the production order
+        // was never chosen.
+        val at = System.currentTimeMillis()
+        publish(pkg, found, seen, clickable, at)
         // The verdict, kept per package and said once: "0 nodes with text, 0 clickable" is the record
         // that this game cannot be read from the tree, which is the answer to a question the app would
         // otherwise keep asking.
-        val learned = Verdict(text = found.size, clickable = clickable, at = takenAt)
+        val learned = Verdict(text = found.size, clickable = clickable, at = at)
         val previous = verdicts[pkg]
         if (previous == null || previous.text != learned.text || previous.clickable != learned.clickable) {
             verdicts = verdicts + (pkg to learned)
@@ -137,11 +163,7 @@ object TreeSnapshot {
 
     /** Lets a test stand in for a screen the game would have shown. */
     internal fun seedForTest(pkg: String, found: List<Node>, at: Long = System.currentTimeMillis()) {
-        packageName = pkg
-        nodes = found
-        takenAt = at
-        visited = found.size
-        clickableCount = found.count { it.clickable }
+        publish(pkg, found, found.size, found.count { it.clickable }, at)
     }
 
     /**
@@ -204,11 +226,7 @@ object TreeSnapshot {
     }
 
     fun clear() {
-        packageName = ""
-        takenAt = 0L
-        nodes = emptyList()
-        visited = 0
-        clickableCount = 0
+        publish("", emptyList(), 0, 0, 0L)
     }
 }
 
