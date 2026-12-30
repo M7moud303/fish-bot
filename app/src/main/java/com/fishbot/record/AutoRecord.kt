@@ -393,9 +393,19 @@ object AutoRecord {
             // Only an automatic session ends when he leaves the game. A teach he started from a page
             // carries a target and is meant to run while he is out in the game - ending it here is
             // why «علّم» saved nothing.
+            //
+            // Whether the session is ending HERE or was already over decides whether the capture goes
+            // with it. Both flags are only ever cleared on this line, so an automatic teach that ended
+            // by another door - his stop in the bubble or the notification, the session's own ceiling,
+            // the capture going away - left them set, and the next time he left the game this branch
+            // stopped the capture. By then that capture was the one a live run was reading: the run
+            // ended with «الالتقاط وقف» because a teach that finished ten minutes earlier still
+            // claimed the session. A teach that is over leaves the capture to the app, which is where
+            // it belongs - the same rule endIdentityTeach follows for a session started for one press.
+            val ending = EventRecorder.active
             startedAutomatically = false
             stopAndSave(context)
-            stopCaptureIfOurs(context)
+            if (ending) stopCaptureIfOurs(context) else startedCapture = false
         }
     }
 
