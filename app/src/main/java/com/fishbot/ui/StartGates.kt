@@ -329,8 +329,13 @@ internal fun Activity.openSystemScreen(primary: Intent, said: String): String {
  * page exists to warn about was the one thing it then stayed quiet about.
  */
 internal fun Activity.ignoresBatteryOptimizations(): Boolean = try {
-    val pm = getSystemService(android.os.PowerManager::class.java)
-    pm == null || pm.isIgnoringBatteryOptimizations(packageName)
+    // A null PowerManager is the same answer as a throw: this function could not ask, so the app does
+    // not claim the system has been told to leave it alone. Only the catch was changed when this rule
+    // was written, and the null branch beside it kept the old answer - so a device whose PowerManager
+    // does not resolve still read as exempt, the row in متقدم said «النظام سايب البوت يشتغل» about a
+    // system nobody had asked, and the battery gate said nothing about a run the phone can end half way.
+    getSystemService(android.os.PowerManager::class.java)
+        ?.isIgnoringBatteryOptimizations(packageName) ?: false
 } catch (_: Throwable) {
     false
 }
