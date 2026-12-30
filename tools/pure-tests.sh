@@ -14,8 +14,9 @@
 #   - every test that needs Robolectric, a Context, a Bitmap, a View, SystemClock or a Uri. Those are
 #     the majority of app/src/test and they are listed by the run as skipped-by-name, so what this
 #     prints is a lower bound: a green run here says the pure half is green, nothing more.
-#   - tests that read files relative to the module (src/main/res/...): they need to run with the
-#     working directory at app/, which this script does not do.
+#   - nothing about the module working directory: stage 3 runs the JVM with its working directory at
+#     app/, which is what Gradle gives a unit test, so a test that reads src/main/res/... or
+#     src/test/... by relative path reads the same files it reads under Gradle.
 #   - anything Gradle's configuration adds: flavours, generated sources, the real R class. The R
 #     files passed in R_FILES stand in for that.
 #   - a class whose @Test methods are declared at file level (outside any class): Kotlin compiles them
@@ -205,4 +206,6 @@ mkdir -p "$TESTS"
 
 echo "== 3/3 running"
 (cd "$TESTS/com/fishbot" && ls *.class | grep -v '\$' | sed 's/\.class$//' | sed 's/^/com.fishbot./') > "$WORK/classes.txt"
-"$JAVA" -cp "$STUB/out:$MAIN:$TESTS:$JSON_JAR:$ANDROID_JAR:$KOTLIN_LIB" Run $(cat "$WORK/classes.txt")
+# The working directory is app/, as Gradle gives a unit test: NavDirectionTest and SuiteHygieneTest read
+# src/main/res/anim and src/test by relative path, and the class list and every jar above are absolute.
+(cd "$ROOT/app" && "$JAVA" -cp "$STUB/out:$MAIN:$TESTS:$JSON_JAR:$ANDROID_JAR:$KOTLIN_LIB" Run $(cat "$WORK/classes.txt"))
