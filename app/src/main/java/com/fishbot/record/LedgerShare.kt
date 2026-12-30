@@ -695,18 +695,47 @@ object LedgerShare {
         lines: List<String>,
         rows: List<com.fishbot.store.EventRow> = emptyList()
     ): String {
-        val flagged = EffectWatch.flagged(lines)
-        if (flagged.isEmpty()) return "flags —"
         // Named the way he sees them, not by storage id: this is the one line whose whole job is to
         // point him at the rows whose presses stopped landing, and it printed «rowpath:01J8XQ…».
-        // A row's path and play are two ids for one row, so the two sides are folded into one name.
-        val names = LinkedHashMap<String, String>()
+        // And read the way the card reads it: the two ids of one row are folded before the question is
+        // asked, so a row flagged on its card is flagged here. Grouped on the raw id, rowpath:X and
+        // rowplay:X were two buckets, and a row could be flagged in the file and not on its card.
+        // The sentence is the code's own, not a new wording: a declared press that kept coming to
+        // nothing is a promise broken and a re-teach, and an undeclared one is an observation. The
+        // file used to print names only, so the one distinction EffectWatch went out of its way to make
+        // was lost in the report he sends.
+        val broken = ArrayList<String>()
+        val saw = ArrayList<String>()
+        val covered = HashSet<String>()
         for (row in rows) {
-            names["rowpath:" + row.id] = row.name
-            names["rowplay:" + row.id] = row.name
+            val ids = listOf("rowpath:" + row.id, "rowplay:" + row.id)
+            covered.addAll(ids)
+            when (EffectWatch.flagFor(ids, lines)) {
+                EffectWatch.SENTENCE -> broken.add(row.name)
+                EffectWatch.SENTENCE_SAW -> saw.add(row.name)
+                else -> {}
+            }
         }
-        val named = flagged.map { names[it] ?: "صف اتشال" }.distinct()
-        return "flags " + named.size + " · " + named.joinToString(", ")
+        // Ids the row list does not know: a row deleted after the ledger wrote it. Still said, because
+        // the presses happened, and the name is the one this line has always used for them.
+        for (id in EffectWatch.flagged(lines)) {
+            if (id in covered) continue
+            when (EffectWatch.flagFor(listOf(id), lines)) {
+                EffectWatch.SENTENCE -> broken.add("صف اتشال")
+                EffectWatch.SENTENCE_SAW -> saw.add("صف اتشال")
+                else -> {}
+            }
+        }
+        val named = broken.distinct().size + saw.distinct().size
+        if (named == 0) return "flags —"
+        val parts = ArrayList<String>()
+        if (broken.isNotEmpty()) {
+            parts.add(EffectWatch.SENTENCE + ": " + broken.distinct().joinToString(", "))
+        }
+        if (saw.isNotEmpty()) {
+            parts.add(EffectWatch.SENTENCE_SAW + ": " + saw.distinct().joinToString(", "))
+        }
+        return "flags " + named + " · " + parts.joinToString(" · ")
     }
 
     /**
