@@ -259,12 +259,25 @@ object LedgerShare {
         // begin line it read «runs begun 0 · ended 1» - a run that finished without starting, the shape
         // that sends him looking for a fault - every night, which is when he plays. A run counts on the
         // day it closed, the same rule the finished-event count follows, so its begin is carried in.
-        val endedSeams = todayLines.filter { it.contains("run=end ") && it.contains("id=") }
+        // A dry pass is not a run here either. A row review walks the row and presses nothing, and its two
+        // seams were counted with the runs' - so a day with one real run and two reviews read «runs begun 3
+        // · ended 3» and «run presses 40 · runs counted 3», his own presses divided across three runs, two
+        // of which cannot press. The seams that carry pass= are counted on their own line instead, in the
+        // same shape eventPresses uses for the event line.
+        val passSeams = todayLines.filter {
+            it.contains("run=end ") && it.contains("id=") && field(it, "pass=") != null
+        }
+        val endedSeams = todayLines.filter {
+            it.contains("run=end ") && it.contains("id=") && field(it, "pass=") == null
+        }
         val killedSeams = todayLines.filter { it.contains("run=killed ") }
         val closedIds = (endedSeams + killedSeams).mapNotNull { field(it, "id=") }.toSet()
-        val beganToday = todayLines.count { it.contains("run=start ") && it.contains("id=") }
+        val beganToday = todayLines.count {
+            it.contains("run=start ") && it.contains("id=") && field(it, "pass=") == null
+        }
         val carriedIn = earlierLines.count { line ->
-            line.contains("run=start ") && line.contains("id=") && field(line, "id=") in closedIds
+            line.contains("run=start ") && line.contains("id=") && field(line, "pass=") == null &&
+                field(line, "id=") in closedIds
         }
         val began = beganToday + carriedIn
         val ended = endedSeams.size
@@ -291,7 +304,8 @@ object LedgerShare {
                 (if (unaccounted > 0) " · unaccounted " + unaccounted else "") +
                 // A negative count is a number the reader has to see: it means ends this block has no
                 // begin for, which the line above used to hide by printing only the positive.
-                (if (unaccounted < 0) " · " + (-unaccounted) + " ends with no begin" else "")
+                (if (unaccounted < 0) " · " + (-unaccounted) + " ends with no begin" else "") +
+                (if (passSeams.isNotEmpty()) " · passes " + passSeams.size else "")
         )
         if (plainBegins != began) head.appendLine("begin markers " + plainBegins + " · seam begins " + began)
         if (plainEnds != ended) head.appendLine("end markers " + plainEnds + " · seam ends " + ended)
@@ -633,7 +647,11 @@ object LedgerShare {
      * Pure, so it is tested without a phone.
      */
     fun runPresses(lines: List<String>): String {
-        val seams = lines.filter { field(it, "run=") == "end" && field(it, "id=") != null }
+        // A review's end seam carries pass= and its count is always 0: including it would say the day
+        // pressed nothing, which is the number this line exists to get right.
+        val seams = lines.filter {
+            field(it, "run=") == "end" && field(it, "id=") != null && field(it, "pass=") == null
+        }
         // A run the phone killed writes a killed seam and no end seam, and its count died with the
         // process. It is one of the day's runs and it has no number, so it is counted here as one the
         // total does not cover - and the run that was cut off is the long one, which is the one he asks

@@ -368,6 +368,14 @@ class FlowRunner(
      * it, with the numbers, so the next reader has something to judge rather than a word.
      */
     private var rehearsal = false
+
+    /**
+     * Whether this run is a rehearsal, for the run seam.
+     *
+     * The service holds the runners and writes the two seams, but the flag is read from the row here, so
+     * the seam asks this rather than keeping a second copy of the fact.
+     */
+    internal val isRehearsal: Boolean get() = rehearsal
     private var awaitingSelection = false
 
     /**

@@ -424,12 +424,24 @@ object RunLedger {
          * row and pressed nothing, which this ledger already has a word for. Written only when the caller
          * has it, so a line keeps its shape otherwise.
          */
-        presses: Int? = null
+        presses: Int? = null,
+        /**
+         * Which dry pass this seam belongs to: "monitor" or "rehearsal", or "" for a real run.
+         *
+         * A row review walks the row and presses nothing by construction, so its two seams were
+         * indistinguishable from a run's - a day with one real run and two reviews read «runs begun 3 ·
+         * ended 3» and «run presses 40 · runs counted 3», his real presses divided across three "runs",
+         * two of which cannot press. The event line has carried the same word since eventPresses; this is
+         * the run seam catching up. Blank writes no field at all, so a real run's line keeps its shape and
+         * every line already on his phone reads as what it was: a run.
+         */
+        pass: String = ""
     ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
         (if (build.isBlank()) "" else " build=${clean(build)}") +
         (if (began <= 0L) "" else " began=$began") +
         (if (last <= 0L) "" else " last=$last") +
         (if (presses == null) "" else " presses=$presses") +
+        (if (pass.isBlank()) "" else " pass=" + clean(pass)) +
         " event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
     /** Queues a seam. Same queue and same file as every other line. */
@@ -444,10 +456,11 @@ object RunLedger {
         acct: String = "",
         began: Long = 0L,
         last: Long = 0L,
-        presses: Int? = null
+        presses: Int? = null,
+        pass: String = ""
     ): Boolean = append(
         context,
-        boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), began, last, presses)
+        boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), began, last, presses, pass)
     )
 
     /**

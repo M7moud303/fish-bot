@@ -3208,6 +3208,23 @@ class CaptureService : Service() {
      * cheap: begin commits once, and the moves are posted to the store's own worker, so a slow frame never
      * becomes a disk write on the capture thread.
      */
+    /**
+     * The word a run seam carries when the run is a dry pass rather than a run: "monitor", "rehearsal", "".
+     *
+     * The event line has carried this since eventPresses and the run seam did not, so a row review wrote
+     * the same begin and end as a real run: «runs begun 3 · ended 3» for a day with one run and two
+     * reviews, and his real presses divided across three runs, two of which cannot press. Read from the
+     * same two facts the runner reads - the gate's monitor flag, and the row's own rehearsal flag, which
+     * the runner holds because it read it when the run started.
+     *
+     * The killed seam does not get it: an interrupted review is not a completed review.
+     */
+    private fun runPassWord(): String = when {
+        TapGate.monitorOnly -> "monitor"
+        (modeRunner ?: flowRunner)?.isRehearsal == true -> "rehearsal"
+        else -> ""
+    }
+
     private fun noteRunPosition(
         eventId: String,
         name: String,
@@ -3229,7 +3246,8 @@ class CaptureService : Service() {
             // count could not be divided by account at all.
             RunLedger.boundary(
                 this, now, runRecordId, RunLedger.BOUNDARY_START, name, stepId, "",
-                acct = if (runAccountId.isBlank()) account else AccountStore.label(this, runAccountId)
+                acct = if (runAccountId.isBlank()) account else AccountStore.label(this, runAccountId),
+                pass = runPassWord()
             )
             log("سجل التشغيل بدأ: $name خطوة ${index + 1} من $steps")
             return
@@ -3278,7 +3296,11 @@ class CaptureService : Service() {
             acct = if (closed.accountId.isBlank()) "" else AccountStore.label(this, closed.accountId),
             // What the run cost him, on the line that closes it: the presses that left the app while it
             // was running, which is the number he asks for and the one nothing wrote down.
-            presses = TapGate.dispatched
+            presses = TapGate.dispatched,
+            // The same word the begin carried, from the same two facts: a review's two seams must agree,
+            // or the run reads as half a review and half a run.
+            pass = if (TapGate.monitorOnly) "monitor"
+            else if (runner?.isRehearsal == true) "rehearsal" else ""
         )
         LiveStatus.onLastRun(LastRun.line(closed))
         return true
