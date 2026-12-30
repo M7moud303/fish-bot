@@ -713,9 +713,18 @@ class HomeActivity : Activity(), PageHost {
                 // The row a tap selected, by name. It is read from the config, not from chosenRowId:
                 // that field is memory, so it is gone after the app is closed while the pick is not -
                 // and the button has to name the row the run will actually play.
+                // And a mode, when no row is picked: a mode pick is stored in the config now and the
+                // next session plays it, so a button that named only rows said «كل الأحداث» over a run
+                // of one mode. The row wins, because that is the order the service reads them in.
                 picked = runCatching {
-                    val id = com.fishbot.store.BotConfigLoader.load(this).runEvent
-                    if (id.isBlank()) "" else rows.firstOrNull { it.id == id }?.name.orEmpty()
+                    val config = com.fishbot.store.BotConfigLoader.load(this)
+                    val id = config.runEvent
+                    val rowName =
+                        if (id.isBlank()) "" else rows.firstOrNull { it.id == id }?.name.orEmpty()
+                    if (rowName.isNotBlank()) rowName
+                    else if (config.runMode.isNotBlank()) {
+                        com.fishbot.ui.ModeCatalogue.entry(this, config.runMode)?.mode?.name.orEmpty()
+                    } else ""
                 }.getOrDefault("")
             )
     )
@@ -2168,6 +2177,11 @@ class HomeActivity : Activity(), PageHost {
         findBrowsePage(door)?.detach()
         pageBar = null
         host.removeView(door)
+        // The page under this one is what he comes back to, and a page changes things home draws: the
+        // pick the start button names, the ticks, a row's benched state. The deck's own close refreshes
+        // home and this door did not, so a row picked on the events page left the button saying «كل
+        // الأحداث» over a run that played that row.
+        refresh()
     }
 
     /** Shuts whichever page is standing on the door, if any. At most one is open. */
