@@ -82,7 +82,14 @@ enum class StopWhy(
      */
     STEP_IMAGE_GONE("صورة الخطوة مش موجودة", "افتح الحدث وبدّل الخطوة دي", false),
     STEP_REPEATED("الخطوة اتكررت أكتر من اللازم", "افتح الحدث وشوف الخطوة دي", true),
-    SCREEN_STILL("الشاشة مش بتتغير بعد الدوس", "افتح الحدث وشوف الخطوة دي", true),
+    // The wait is named because it is the number that decided this: PressLadder gives the screen 700ms
+    // and then four seconds before the second judgment, and on a phone whose capture is slow that is the
+    // difference between the row being wrong and the phone being slow.
+    SCREEN_STILL(
+        "الشاشة مش بتتغير بعد الدوس — استنيت 4 ثواني بعد التانية",
+        "افتح الحدث وشوف الخطوة دي",
+        true
+    ),
     WRONG_SELECTION("الحدث مش اتحدد", "اختار الحدث بإيدك وشغّله", true),
     // The hint names the row and the button by the words they carry on the screen, and it is one page now:
     // the home row is «اللي البوت شايفه على الشاشة», and the identity teach button sits on that page itself

@@ -4295,10 +4295,16 @@ internal object EntryAbsence {
 /**
  * How long the run waits before pressing again after a press that changed nothing.
  *
- * The gate underneath refuses two touches closer than 700ms, and that is a floor, not a rhythm: three
- * dead taps at the same interval gave a slow screen no more chance on the third than on the first, and
- * then stopped the run. So the wait climbs - 700ms, two seconds, four seconds - and the stop stays at
- * the third dead tap, which is about seven seconds of the game being given a chance to answer.
+ * The gate underneath refuses two touches closer than 700ms, and that is a floor, not a rhythm: two
+ * dead judgments at the same interval gave a slow screen no more chance on the second than on the
+ * first, and then stopped the run. So the wait climbs - 700ms, then four seconds - and the run stops
+ * after the second, which is about four and a half seconds of the game being given a chance to answer.
+ *
+ * Two, not three, and the second wait is the long one. The second judgment is not a second press: it is
+ * the same press, judged again after the wait, which is the time a second press would have bought it.
+ * The header used to promise three taps and seven seconds while the code stopped at two and 2.7s, and
+ * only one of the two was the code - on his phone, whose capture is slow enough that a control's answer
+ * can arrive at three seconds, that short ladder blamed the row for the phone.
  *
  * A repeat step does not climb. A sweep or a tap-again control has a short gap on purpose, and slowing
  * it would turn a sweep into a crawl.
@@ -4309,7 +4315,7 @@ internal object EntryAbsence {
 internal object PressLadder {
 
     /** The wait before the next press, by how many presses have already changed nothing. */
-    val gapsMs = longArrayOf(700L, 2_000L)
+    val gapsMs = longArrayOf(700L, 4_000L)
 
     /**
      * How many dead judgments of the same press stop the run: two.
