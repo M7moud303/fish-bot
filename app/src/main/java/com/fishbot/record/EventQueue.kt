@@ -64,6 +64,14 @@ data class QueueScan(
      */
     val cooling: List<String> = emptyList(),
     /**
+     * The same events, by id, filled at the place that fills [cooling].
+     *
+     * [cooling] is names because the line he reads is names. A reader that SELECTS with it matches every
+     * row of that name, and the name dialog lets him type one that already exists - so the run's own
+     * cooldown line was computed over the wrong rows whenever two shared a name. A name is not a key.
+     */
+    val coolingIds: List<String> = emptyList(),
+    /**
      * False when this sweep has not looked at every event yet.
      *
      * A sweep can span frames: looking for one event's picture is a full walk of the frame, so the
@@ -139,6 +147,7 @@ class EventQueue(
         val benched = ArrayList<String>()
         val broken = ArrayList<QueueMember>()
         val cooling = ArrayList<String>()
+        val coolingIds = ArrayList<String>()
         for (member in live) {
             if (allow != null && member.id !in allow) continue
             if (member.id in played) continue
@@ -165,6 +174,7 @@ class EventQueue(
                 // On the screen, fine, and too recent to play again: named on its own, because
                 // calling it missing would be the same kind of false line this change removed.
                 cooling.add(member.name)
+                coolingIds.add(member.id)
                 continue
             }
             // A member this sweep has not reached yet is left out of every list: not offered, and
@@ -188,7 +198,7 @@ class EventQueue(
         // fresh install, where every stamp is zero, nothing he taught first jumps the queue.
         // Only what will run is sorted: missing, benched and cooling are reports, not a run order.
         val ordered = queue.sortedBy { it.lastRunAt }
-        return QueueScan(ordered, missing, missingIds, benched, broken, cooling, complete)
+        return QueueScan(ordered, missing, missingIds, benched, broken, cooling, coolingIds, complete)
     }
 
     /** Records that this member was handed to the runner, so no later scan offers it again. */

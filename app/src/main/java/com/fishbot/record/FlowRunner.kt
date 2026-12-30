@@ -2361,7 +2361,7 @@ class FlowRunner(
             // leave him expecting half an hour for two minutes of waiting. The line now says when the
             // soonest of them frees up, which is the moment this run will offer it again.
             val left = flow.events
-                .filter { it.name in scan.cooling }
+                .filter { it.id in scan.coolingIds }
                 .mapNotNull { event -> state.playedAt(event.id).takeIf { it > 0L } }
                 .map { played -> (played + COOLDOWN_MS - now).coerceAtLeast(0L) }
                 .minOrNull()
@@ -2372,12 +2372,16 @@ class FlowRunner(
         // reason its entry picture is not on the screen is that the game is still sitting on its stage. Saying
         // «مش موجود النهارده» there leaves him with silence about a row that is fine.
         val cutOff = flow.events.filter { ev ->
-            ev.name in scan.missing && state.inProgressStep(ev.id) != null
+            // By id, like the line below it. Two rows can share a name, so a name selected both: a row on
+            // the screen whose step was left unfinished by an earlier run entered cutOff while it was fine,
+            // and he was told «مقطوع في نصه — افتح اللعبة وكمّل» about a row that needed nothing, while the
+            // row that really was missing got no line at all.
+            ev.id in scan.missingIds && state.inProgressStep(ev.id) != null
         }
         // A picture that cannot be read is not an event that is not on the screen. It gets its own words,
         // its own line and its own sentence on the page, and it is kept out of «مش موجود النهارده» so one
         // row is not described twice - the same rule [cutOff] already follows.
-        val unreadable = flow.events.filter { ev -> unreadableEntry.containsKey(ev.id) && ev.name in scan.missing }
+        val unreadable = flow.events.filter { ev -> unreadableEntry.containsKey(ev.id) && ev.id in scan.missingIds }
         // Excluded by the ROW, not by its name. Two rows can share a name - the name dialog lets him type
         // one that exists and the rename path does not refuse it - so excluding by name took out every row
         // called «صيد» because one of them was cut off: the other never appeared in «مش موجود النهارده»
