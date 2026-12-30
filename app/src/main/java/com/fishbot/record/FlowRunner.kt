@@ -1617,7 +1617,13 @@ class FlowRunner(
      */
     private fun waitWords(ms: Long): String {
         val minutes = (ms.coerceAtLeast(0L) + 59_999L) / 60_000L
-        return if (minutes <= 1L) "دقيقة" else "$minutes دقايق"
+        // The app's one rule for a count, not a copy of it. This said «2 دقايق» and «11 دقايق» - the
+        // line is read on the log page and in the file he sends, and it was the last place in the app
+        // counting minutes by hand. Counts.minutes answers «دقيقتين» and «11 دقيقة», and every other
+        // count in the app already goes through it. The floor of one is the promise above: a hold with
+        // half a minute left is still a wait, and «0 دقيقة» on a line that also says «لسه متلعب من
+        // قريب» would contradict itself.
+        return Counts.minutes(minutes.coerceAtLeast(1L).toInt())
     }
 
     private fun step(): FlowStep? = current?.steps?.getOrNull(stepIndex)
