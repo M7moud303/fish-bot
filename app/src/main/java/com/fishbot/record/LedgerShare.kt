@@ -278,7 +278,12 @@ object LedgerShare {
         // cannot account for: the line said «unaccounted 1» on every report taken during a run, which
         // is when he takes one - the same alarm on a clean day this block was rewritten to stop. Asked
         // here rather than passed in, because every door that builds a report wants the same answer.
-        val liveRun = runCatching { com.fishbot.capture.CaptureService.running }.getOrDefault(false)
+        // A run that is open, not a session that is up. CaptureService.running is the session: it is
+        // true for a whole teach, between two rounds of a farm, and in the idle minute after a run ends -
+        // so the one unmatched begin this line exists to catch was subtracted away in exactly the state
+        // a report is usually built in, and the file said nothing. TapGate.runActive is set where a run
+        // is armed and cleared where it ends, which is the question this line asks.
+        val liveRun = runCatching { com.fishbot.safety.TapGate.runActive }.getOrDefault(false)
         val unaccounted = began - ended - killed - (if (liveRun && began > 0) 1 else 0)
         head.appendLine(
             "runs begun " + began + " · ended " + ended + " · cut off " + killed +
