@@ -86,7 +86,11 @@ enum class StopWhy(
     // and then four seconds before the second judgment, and on a phone whose capture is slow that is the
     // difference between the row being wrong and the phone being slow.
     SCREEN_STILL(
-        "الشاشة مش بتتغير بعد الدوس — استنيت 4 ثواني بعد التانية",
+        // The sentence follows the ladder exactly: 700ms after the press, four seconds after the first
+        // judgment, and the second judgment is the one that stops. It named a wait that did not happen
+        // when the ladder was two seconds and three taps, and a stop line that reads as an answer it is
+        // not is the same defect as a log that counts zero of zero.
+        "الشاشة مش بتتغير بعد الدوس — استنيت 4 ثواني بعد أول دوسة، والتانية كمان مغيرتش حاجة",
         "افتح الحدث وشوف الخطوة دي",
         true
     ),
