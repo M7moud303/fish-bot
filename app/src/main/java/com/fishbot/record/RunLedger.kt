@@ -461,17 +461,25 @@ object RunLedger {
         /**
          * The build this seam is about, when the caller knows better than the process does.
          *
-         * Empty fills it now, which is what every seam written by the process that ran wants. The killed
+         * Null fills it now, which is what every seam written by the process that ran wants. The killed
          * seam is the exception: it is written at the next launch, so the build in hand is the one
          * installed since - and a run that died on the old build would be filed under the new one, which
          * is the case he actually asks about. That door passes the build the record carries.
+         *
+         * An empty string is the third answer, and it is not the same as null: the caller knows the
+         * record has no build - it was written before the field existed - so the seam names none, and
+         * [LedgerShare.groupByBuild] keeps it with the run it closes, whose begin seam does name one.
+         * Filling it with the build in hand instead files the death of a run that never ran this build
+         * under this build, and then every later line of the day inherits it: a run that was killed by
+         * the install itself - the record stays open, the next launch closes it - is the first data
+         * point after every update, and the one he reads to judge the update.
          */
-        build: String = ""
+        build: String? = null
     ): Boolean = append(
         context,
         boundaryLine(
             at, runId, kind, event, step, note, acct,
-            if (build.isBlank()) buildTag(context) else build,
+            build ?: buildTag(context),
             began, last, presses, pass
         )
     )

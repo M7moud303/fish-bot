@@ -1213,7 +1213,10 @@ class CaptureService : Service() {
                 began = killed.startedAt, last = killed.endedAt,
                 // The build the run was played on, from the record: this seam is written at the next
                 // launch, and the build in hand is whatever was installed since. Empty on a record
-                // written before the field existed, and then the seam falls back to the build in hand.
+                // written before the field existed, and then the seam names no build at all - the run's
+                // begin seam does, and the report keeps a seam with no build with the run it closes.
+                // Filling it with the build in hand would file the death under the build installed
+                // since, and the run killed by the install itself is the first one after every update.
                 build = killed.build,
                 // The account the record carried, the same expression markRunEnd uses: a begin, an end
                 // and a killed seam of one run all name one account.
