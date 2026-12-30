@@ -2365,6 +2365,7 @@ class CaptureService : Service() {
             val profile = GameProfiles.current()
             val monitor = FlowPrefs.monitorOnly(this)
             TapGate.monitorOnly = monitor
+            monitorAtStart = TapGate.monitorOnly
             TapGate.runActive = true
             // A run reads the screen from its first frame, and a stamp left from an idle session would
             // skip that frame.
@@ -2529,6 +2530,7 @@ class CaptureService : Service() {
         }
         // A toggle flipped while the run is live applies on the next frame, not the next run.
         TapGate.monitorOnly = FlowPrefs.monitorOnly(this)
+        monitorAtStart = TapGate.monitorOnly
         val live = flowRunner
         if (live != null && live.isAborted) {
             TapGate.close(live.status)
@@ -2655,6 +2657,7 @@ class CaptureService : Service() {
         TapGate.monitorOnly =
             if (monitorNow != monitorPrefAtPathStart) monitorNow
             else (!handStartAtPath && monitorNow)
+        monitorAtStart = TapGate.monitorOnly
         // A pick made while a mode or a farm is running is the same rule as the rest of the app: the
         // last pick wins, at pick time. Without this the request sat in memory, the running mode ended
         // by itself, ModeRun.finish cleared the request with it - and what he saw was «رايح <الوضع
@@ -2730,6 +2733,7 @@ class CaptureService : Service() {
             TapGate.monitorOnly =
                 if (ModeRun.handStarted) false
                 else FlowPrefs.monitorOnly(this)
+            monitorAtStart = TapGate.monitorOnly
             // Kept so the per-frame read below can tell a change he made from the decision this start
             // made: the switch was read once here and never again, so flipping it on during a mode or a
             // farm changed nothing and the bot kept pressing, and a hand start - which deliberately
@@ -3213,6 +3217,18 @@ class CaptureService : Service() {
      * becomes a disk write on the capture thread.
      */
     /**
+     * What kind of run this was, frozen where the run's own state is decided.
+     *
+     * The seam cannot ask TapGate.monitorOnly at its own end: TapGate.close sets monitorOnly = true
+     * (Safety.kt:370-374) because that flag means "the gate is shut", not "this was a monitor run" - and
+     * the gate is always shut before the record closes, so every ordinary run's end seam carried
+     * pass=monitor, the two seams of one run disagreed, and the header printed «runs begun 1 · ended 0 ·
+     * unaccounted 1 · passes 1» on a clean run: the alarm that block was rewritten to silence, inverted.
+     */
+    @Volatile
+    private var monitorAtStart = false
+
+    /**
      * The word a run seam carries when the run is a dry pass rather than a run: "monitor", "rehearsal", "".
      *
      * The event line has carried this since eventPresses and the run seam did not, so a row review wrote
@@ -3224,7 +3240,7 @@ class CaptureService : Service() {
      * The killed seam does not get it: an interrupted review is not a completed review.
      */
     private fun runPassWord(): String = when {
-        TapGate.monitorOnly -> "monitor"
+        monitorAtStart -> "monitor"
         (modeRunner ?: flowRunner)?.isRehearsal == true -> "rehearsal"
         else -> ""
     }
@@ -3289,7 +3305,12 @@ class CaptureService : Service() {
             awayMs = runner?.awaySoFar() ?: 0L,
             teachMs = runner?.teachSoFar() ?: 0L
         ) ?: return false
+        // Read before the reset below clears it: the seam further down needs the word, and the reset
+        // exists so the next session cannot inherit this one's.
+        val passWord = runPassWord()
         runRecordId = ""
+        // The word goes with the record it described, so a second session cannot inherit the first one's.
+        monitorAtStart = false
         // And the mark goes with it, so onDestroy's own markRunEnd returns at its first line instead of
         // overwriting the reason he stopped for with «وقف التسجيل».
         runMarked = false
@@ -3303,8 +3324,10 @@ class CaptureService : Service() {
             presses = TapGate.dispatched,
             // The same word the begin carried, from the same two facts: a review's two seams must agree,
             // or the run reads as half a review and half a run.
-            pass = if (TapGate.monitorOnly) "monitor"
-            else if (runner?.isRehearsal == true) "rehearsal" else ""
+            // monitorAtStart, not TapGate.monitorOnly: by this line the gate has been closed and its
+            // monitor flag means "shut", not "monitor run". The rehearsal half is a runner field and does
+            // not move when the gate closes.
+            pass = passWord
         )
         LiveStatus.onLastRun(LastRun.line(closed))
         return true
