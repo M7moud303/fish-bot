@@ -897,11 +897,15 @@ class EventDetailPage(
             isFocusable = true
             setOnClickListener { startStepRepair(step, kind) }
         })
-        // «امسح»: dropping a step he got wrong. Secondary to the repair, and still not on the first
-        // step (its picture is how the bot recognises the event) nor when it is the only one left -
-        // the store refuses those two as well, and this is only the reason he never sees a control
-        // that cannot work.
-        if (index > 0 && total > 1) {
+        // «امسح»: dropping a step he got wrong. Secondary to the repair, and offered on exactly the steps
+        // the store will drop - the one rule, [skippable], which is the same rule the fallback word reads.
+        //
+        // It used to be `index > 0 && total > 1`, which is not that rule: the entry is the first step with
+        // a picture, and a row whose first press came before the first frame carries a draft at index 0 and
+        // its entry at index 1. On that row the page offered «امسح» on step 2, asked him to confirm, and the
+        // store then refused with «الخطوة ٢ هي اللي البوت بيعرف بيها الحدث» - a control that asks a
+        // confirmation and cannot work, which is the one thing this control exists not to be.
+        if (skippable(kind, index, total)) {
             line.addView(TextView(activity).apply {
                 text = "امسح"
                 setTextColor(0xFF9AA0A6.toInt())
