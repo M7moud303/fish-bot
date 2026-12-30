@@ -135,6 +135,14 @@ object Gates {
          */
         val taught: Int = rows,
         /**
+         * How many of the rows are taught but benched.
+         *
+         * They have a path and the queue drops them, so «الأحداث دي محتاجة مسار» is a sentence about
+         * rows that have one - and the press that follows it opens a row page, so the line has to name
+         * the thing that is actually wrong.
+         */
+        val benchedTaught: Int = 0,
+        /**
          * Whether each warning gate has already spent its one press.
          *
          * The gate lets the second press through (warnRoute), so a button that still said «الدوسة
@@ -209,6 +217,8 @@ object Gates {
         // A row that exists with nothing taught is the same dead press as no row at all: the session
         // starts, plays nothing, and logs one line. He has two of those on his phone, and the button
         // told him both times that the run and the recording start straight away.
+        state.taught <= 0 && state.benchedTaught > 0 ->
+            StartButton("افتح الحدث", "الأحداث دي موقوفة — افتح الحدث واعتمده", Opens.TEACH)
         state.taught <= 0 -> StartButton("علّم حدث", "الأحداث دي محتاجة مسار — علّم واحد منهم", Opens.TEACH)
         !state.batteryFree && !state.batteryAsked ->
             StartButton("ابدأ", "توفير الطاقة شغال، ممكن يقطع التشغيل في نصه — الدوسة بتفتحه", Opens.BATTERY)
