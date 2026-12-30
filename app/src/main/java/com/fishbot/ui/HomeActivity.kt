@@ -3992,11 +3992,10 @@ class HomeActivity : Activity(), PageHost {
                 // column the mark sat above the labels and the label column had no width.
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                // The row is a card, so it wears the app's one card material - the slab body with
-                // the page's frost under it - instead of a flat 5% fill inside a hairline stroke.
-                // The stroke was a line on every row of the page, and the rule is no lines and
-                // every card glass; this is the same body the rows on every other page already use.
-                background = surface()
+                // No material of its own: the box around it is the card, and a card inside a card read
+                // as two objects where there is one (the audit's nesting pass, item 20). The padding
+                // stays, because the words still need air from the box's edge.
+                background = null
                 setPadding(dp(16), dp(8), dp(16), dp(8))
                 isClickable = true
                 setOnClickListener {
