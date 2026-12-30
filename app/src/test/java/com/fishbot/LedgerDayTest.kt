@@ -52,7 +52,10 @@ class LedgerDayTest {
         // The run's total and the event's own count are two numbers on purpose: the reader has to be able
         // to tell the run that cost seven from the event that cost two.
         assertEquals("run presses 7 · runs counted 1", LedgerShare.runPresses(lines))
-        assertEquals("events 1 · pressed 1 · zero-press 0", LedgerShare.eventPresses(lines))
+        // The shape gained `finished` when the fail line arrived: done=true on a real line means
+        // pressed, so what used to be printed as `pressed` is now the count of events that ended
+        // without failing, and `pressed` counts failures too.
+        assertEquals("events 1 · finished 1 · pressed 1 · zero-press 0", LedgerShare.eventPresses(lines))
         // A run the phone killed leaves a seam with no count: said, not summed as zero.
         val killed = lines + "t=${dayStart + 4} run=end at=${dayStart + 4} id=run-2 acct=a event=row-2 step=path-1 note=killed"
         assertEquals("run presses 7 · runs counted 1 · 1 with no count", LedgerShare.runPresses(killed))

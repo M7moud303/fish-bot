@@ -660,25 +660,48 @@ object LedgerShare {
     }
 
     /**
-     * How many events ended today, and how many of those pressed nothing.
+     * How many events ended today, how many of those finished, and how many failed.
      *
-     * Read from the `event=done` lines the runner writes, each carrying its own `presses=`. A day with
-     * no such lines is written as a dash, never as zeros: the field only exists on builds that write
-     * it, and «zero-press 0» on a ledger that cannot say would be a measurement that was never taken.
+     * Two lines make up the day: `event=done`, written for every event that reached its end and carrying
+     * its own `presses=` and `done=`, and `event=fail`, written when an event stopped before its end with
+     * the step it stopped on and how many steps there were. A day with neither is written as a dash,
+     * never as zeros: the fields only exist on builds that write them, and «events 0» on a ledger that
+     * cannot say would be a measurement that was never taken.
+     *
+     * `done=` is not a verdict on the event. It is true for a real run that pressed at least once, so it
+     * separates an event that pressed from one that pressed nothing; it never separated a run that
+     * finished from one that broke, and a broken run wrote no done line at all - which is why a day of
+     * twelve events where eight failed read as a day of four. That is what the fail line answers.
+     *
+     * `pressed` counts the events that pressed, finished or failed: the bot did press, and whether the
+     * event then finished is the count beside it. Before the fail line existed only finished events
+     * could be in it, so this number reads higher on a day with failures than the old line would have.
+     *
+     * A day from a build that wrote no fail line prints no failed count rather than «failed 0»: it
+     * cannot say, and this file does not answer a question it did not measure.
      *
      * Pure, so it is tested without a phone.
      */
     fun eventPresses(lines: List<String>): String {
         val done = lines.filter { field(it, "event=") == "done" }
-        if (done.isEmpty()) return "events —"
+        val fails = lines.filter { field(it, "event=") == "fail" }
+        if (done.isEmpty() && fails.isEmpty()) return "events —"
         // A dry pass is not a run. A monitor pass and a rehearsal both walk the row and press nothing by
         // construction, so counting them here turned a day of him inspecting rows into a day the bot
         // walked its events and touched nothing. Lines from older builds carry no pass= and are counted
         // as they were.
         val passes = done.count { field(it, "pass=") != null }
         val real = done.filter { field(it, "pass=") == null }
+        // done=true on a real line is "pressed at least once", so this is the count of events that ended
+        // without failing - the same number the line used to print as `pressed`, under the name that says
+        // what it is.
+        val finished = real.count { field(it, "done=") == "true" }
         val zero = real.count { field(it, "presses=")?.toIntOrNull() == 0 }
-        val head = "events " + real.size + " · pressed " + (real.size - zero) + " · zero-press " + zero
+        val pressedFails = fails.count { (field(it, "presses=")?.toIntOrNull() ?: 0) > 0 }
+        val failed = fails.size
+        val head = "events " + (real.size + failed) + " · finished " + finished +
+            (if (failed > 0) " · failed " + failed else "") +
+            " · pressed " + (finished + pressedFails) + " · zero-press " + zero
         return if (passes > 0) head + " · passes " + passes else head
     }
 

@@ -652,6 +652,35 @@ object RunLedger {
         "t=$at event=done id=${clean(event)} presses=$presses done=$done" +
             (if (pass.isBlank()) "" else " pass=" + clean(pass))
 
+    /**
+     * The event that stopped before its end.
+     *
+     * Without this line a failed event was not counted anywhere in the ledger: the day's event count read
+     * only the `event=done` lines, and a run that pressed twenty times and broke on the sixth step wrote
+     * none of those - so a day of twelve events where eight failed read as a day of four. The step it
+     * stopped on and how many there were are on the line because «failed» without «where» is a fact he
+     * cannot act on.
+     */
+    fun eventFailLine(
+        at: Long,
+        event: String,
+        presses: Int,
+        step: Int,
+        of: Int,
+        why: String
+    ): String = "t=$at event=fail id=${clean(event)} presses=$presses step=$step of=$of why=${clean(why)}"
+
+    /** Queues the fail line. Same queue and same file as every other. */
+    fun eventFailed(
+        context: Context,
+        at: Long,
+        event: String,
+        presses: Int,
+        step: Int,
+        of: Int,
+        why: String
+    ): Boolean = append(context, eventFailLine(at, event, presses, step, of, why))
+
     /** Queues that line. Same queue and same file as every other. */
     fun eventDone(
         context: Context,

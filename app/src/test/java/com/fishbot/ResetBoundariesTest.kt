@@ -32,6 +32,6 @@ class ResetBoundariesTest {
     fun theEventsLineStillCountsItsOwnThing() {
         // Untouched by the partial count: it counts event=done lines, not rows.
         val lines = listOf("t=1 event=done id=row-1 presses=3 done=true")
-        assertEquals("events 1 · pressed 1 · zero-press 0", LedgerShare.eventPresses(lines))
+        assertEquals("events 1 · finished 1 · pressed 1 · zero-press 0", LedgerShare.eventPresses(lines))
     }
 }

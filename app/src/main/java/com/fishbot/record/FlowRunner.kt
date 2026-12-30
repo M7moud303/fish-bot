@@ -1973,6 +1973,12 @@ class FlowRunner(
                 lastRun = lastRun(event, reason),
                 counts = blamesTheEvent
             )
+            // Same line as failEvent writes, on the path every single-event run takes. Written here
+            // rather than in both places at once: failEvent reaches abort for those runs, so this is
+            // the one write for them and there is no line written twice for one failure.
+            RunLedger.eventFailed(
+                context, nowMsForLedger(), event.id, presses, stepIndex + 1, event.steps.size, reason
+            )
             // A rehearsal that stops is information, not silence. The flag stays set - a verdict that was never
             // reached is not a verdict - but the row now says which of the two it is: waiting to be rehearsed, or
             // rehearsed and stopped at a step. Without this line he cannot tell "the repair was never watched" from
@@ -2046,6 +2052,12 @@ class FlowRunner(
             context, event.id, why.line(), stepIndex + 1, event.steps.size,
             lastRun = lastRun(event, why.line()),
             counts = why.blamesTheEvent
+        )
+        // The ledger's own count of the failure, beside the note that keeps it on the row. Until this
+        // line existed a failed event was invisible to the day's event count: it writes no event=done,
+        // so a day of twelve events where eight failed read as a day of four.
+        RunLedger.eventFailed(
+            context, nowMsForLedger(), event.id, presses, stepIndex + 1, event.steps.size, why.line()
         )
         noteEventPlayed("فشل")
         log("فشل ${event.name}: ${why.line()} — بكمل على غيره")
