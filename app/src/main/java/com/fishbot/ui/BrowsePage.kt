@@ -1879,6 +1879,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // Stored, not armed in memory: an arm nothing consumed outlived the pick and the next session
         // played the mode he never started.
         com.fishbot.store.BotConfigLoader.setRunMode(context, modeId)
+        // Last pick wins, and it is symmetric: a mode picked after a row clears the row, the way a row
+        // picked after a mode clears the mode. He has one selection in his head at a time, and two
+        // stored choices where one silently wins is the defect this round is about. The clearing at the
+        // session's start stays as the net.
+        com.fishbot.store.BotConfigLoader.setRunEvent(context, "")
         toast("«${ModeCatalogue.entry(context, modeId)?.mode?.name ?: ""}» اتحدد — دوس شغّل من الرئيسية")
         host.closePage()
     }
