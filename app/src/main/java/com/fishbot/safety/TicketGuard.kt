@@ -701,15 +701,24 @@ object TicketGuard {
         context: Context,
         pictures: List<String>,
         name: String,
-        kinds: Map<String, String> = emptyMap(),
+        /**
+         * What each picture is. Null keeps whatever the file already says.
+         *
+         * Defaulting to an empty map wrote every entry as `ticket`, so a write that was not about the
+         * kinds rewrote them all: a purchase button he marked read «معلّمة زرار ممنوع» after the next
+         * build seeded again, and removing one picture turned every other one into a ticket. The list
+         * was carried forward by every caller and the kinds were not.
+         */
+        kinds: Map<String, String>? = null,
         /** -1 keeps whatever the file already says: every write but the seed is about the list. */
         seededFor: Long = -1L
     ) {
         val seeded = if (seededFor >= 0L) seededFor else read(context).seededFor
+        val kept = kinds ?: read(context).kinds
         val array = JSONArray()
         pictures.forEach { array.put(it) }
         val kindJson = JSONObject()
-        pictures.forEach { kindJson.put(it, kinds[it] ?: TapGate.TICKET) }
+        pictures.forEach { kindJson.put(it, kept[it] ?: TapGate.TICKET) }
         file(context).writeJsonAtomic(
             JSONObject()
                 .put("version", 1)
