@@ -834,6 +834,14 @@ class CaptureService : Service() {
         var settling = false
         var settleUntil = 0L
         /**
+         * Frames looked at since this settle began, so the size ladder is not run on all of them.
+         *
+         * The settle check is a yes/no question about a picture taught on this phone, and the ladder
+         * under it is a guess for another phone's capture: six more full walks of the frame, per
+         * picture, per frame. See [runFarm].
+         */
+        var settleFrames = 0
+        /**
          * Whether the one walk back has been spent. The first "not back at the mode's screen" walks the
          * path again; the second ends the farm, so a game that keeps landing somewhere unreadable costs
          * one extra walk and not an endless one.
@@ -2809,6 +2817,7 @@ class CaptureService : Service() {
         // ever and no round would ever start.
         modeRunner = null
         loop.settling = true
+        loop.settleFrames = 0
         loop.settleUntil = SystemClock.elapsedRealtime() + loop.rule.settleMs
         ModeRun.report("خلصت لفة ${loop.runsDone} — بستنى اللعبة ترجع لشاشة الحدث")
         log("farm: run ${loop.runsDone} done, settling for ${loop.rule.settleMs}ms")
@@ -2850,11 +2859,29 @@ class CaptureService : Service() {
         // twice, on a farm that runs for hours. rebind keeps the arrays and replaces only what they hold;
         // it clears the read flag, the lattice and the edges, so nothing from the last frame survives.
         val screen = settleLook?.also { it.rebind(bmp) } ?: TemplateMatcher.Screen(bmp).also { settleLook = it }
+        // The ladder is off on most of these frames, and that is most of the cost of the settle.
+        //
+        // `findTolerant` with its default tries the picture's own size and then six guessed ones, and
+        // each of those is a full walk of the frame: a 44-pixel picture on the 180x400 grid is eleven
+        // thousand placements of a 22x22 patch at the largest guess, five million cell reads, and the
+        // smaller guesses are not much cheaper. The settle asked for that twice, entry picture and
+        // used-up picture, on every frame it got. It gets one frame a second (nothing is live while it
+        // settles, so the capture is on the idle cadence), which is still fourteen full searches a
+        // second - a hundred and ten of them for one eight-second settle - to answer "is the game back
+        // at its screen".
+        //
+        // The guesses exist for a picture taught on another phone's capture. A farm's pictures were
+        // taught on the phone running it, so the size in hand is the size to look for; the ladder runs
+        // on the first two frames of a settle and then every third one - three seconds at the settle's
+        // own cadence - so a picture that really is at another size is still seen well inside the
+        // settle's deadline, and the ordinary case is answered on the frame the picture appears.
+        val deep = loop.settleFrames < 2 || loop.settleFrames % 3 == 0
+        loop.settleFrames++
         val stillOffered = loop.entryPicture?.let {
-            TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP) != null
+            TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP, fullSearch = deep) != null
         } ?: false
         val usedUpSeen = loop.usedUpPicture?.let {
-            TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP) != null
+            TemplateMatcher.findTolerant(screen, it, MatchThreshold.STEP, fullSearch = deep) != null
         } ?: false
         val purchaseSeen = purchaseOnScreen()
         val deadlinePassed = SystemClock.elapsedRealtime() >= loop.settleUntil
@@ -2896,6 +2923,7 @@ class CaptureService : Service() {
                             // waiting for the entry screen exactly as it does between two runs.
                             modeRunner = null
                             loop.settling = true
+                            loop.settleFrames = 0
                             loop.settleUntil = SystemClock.elapsedRealtime() + loop.rule.settleMs
                             ModeRun.report("رجعت للمسار — بستنى الشاشة")
                         }
