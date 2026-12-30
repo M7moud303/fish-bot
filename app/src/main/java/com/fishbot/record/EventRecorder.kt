@@ -1206,7 +1206,12 @@ object EventRecorder {
         val h = box?.get(3) ?: crop.height
         if (w < 8 || h < 8) return Masked(null, 0L)
         if (left + w > crop.width || top + h > crop.height) return Masked(null, 0L)
-        val used = before.filter { it.bitmap.width >= left + w && it.bitmap.height >= top + h }.take(2)
+        // The oldest frames kept with the press, not the newest. `before` is newest first (the ring is
+        // oldest first and the list is reversed), so take(2) took the two nearest - the same pair the
+        // stillness reading already uses, one capture interval apart. takeLast(2) is the other end of the
+        // same list: the widest pair the ring holds, which is what a mask wants, because the further
+        // apart two pictures are the less a moving pixel can look still in both.
+        val used = before.filter { it.bitmap.width >= left + w && it.bitmap.height >= top + h }.takeLast(2)
         if (used.isEmpty()) return Masked(null, 0L)
         val earlier = used.map { it.bitmap }
         val frames = ArrayList<IntArray>(earlier.size + 1)
@@ -1224,12 +1229,10 @@ object EventRecorder {
                 bubble.right - left, bubble.bottom - top
             )
         }
-        // The oldest frame that went into the mask: the one whose `at` the step has to carry, because
-        // it is the one the mask's "still" is measured against. minOf, not maxOf: `before` is built
-        // from the ring's tail and reversed, and the ring is oldest first (onFrame appends, latestFrame
-        // reads lastOrNull), so the list runs oldest to newest - the largest stamp is the nearest frame
-        // and the number would never move. (This sentence used to say the opposite, which is why
-        // previousEarlier and the take(2) above pick the same frame: both want the oldest.)
+        // The oldest frame that went into the mask: the one whose `at` the step has to carry, because it
+        // is the one the mask's "still" is measured against. minOf, not maxOf, because `before` is newest
+        // first - the ring is oldest first (onFrame appends, latestFrame reads lastOrNull) and the list is
+        // reversed - so the largest stamp in it is the nearest frame and the number would never move.
         val oldestAt = AnchorReading.oldestStamp(used.map { it.at })
         if (TeachMask.keptShare(keep) < TeachMask.MIN_KEPT) return Masked(null, oldestAt)
         return Masked(TeachMask.bitmap(keep, w, h), oldestAt)
