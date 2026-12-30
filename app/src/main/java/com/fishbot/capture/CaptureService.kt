@@ -1322,10 +1322,12 @@ class CaptureService : Service() {
         if (summary.isNotEmpty()) {
             ModeRun.report(line)
             postStatus()
-            // Same reason as the clean finish: a run he stopped is the other way a selection run
-            // usually ends, and the notification does not outlive the service.
-            sayOverTheGame(line)
         }
+        // Same as the clean finish: a run he stopped says its line over the game too, because the
+        // notification goes with the service.
+        sayOverTheGame(
+            if (summary.isEmpty()) reason else reason + " · " + (flowRunner?.sessionSummary(short = true) ?: "")
+        )
         countRunMinutes()
         autopilotEnabled = false
         autopilotGeneration++
@@ -2332,13 +2334,13 @@ class CaptureService : Service() {
             if (summary.isNotEmpty()) {
                 ModeRun.report(line)
                 postStatus()
-                // And as a toast, because the notification does not outlive the service: a foreground
-                // notification is removed when the service is destroyed and nothing here calls
-                // stopForeground to keep it, so the line was written and vanished with it - leaving the
-                // card's last-run line as the only copy, which he has to open the app to read. The toast
-                // is the one thing that stands over the game after the run is gone.
-                sayOverTheGame(line)
             }
+            // Said over the game for every run, not only a selection. The notification does not outlive
+            // the service - a foreground notification is removed when the service is destroyed and
+            // nothing here calls stopForeground to keep it - so the card's last-run line was the only
+            // copy, and he had to open the app to read it. For one event the line is the reason alone,
+            // which is what his first run needs; for a selection it is the reason and the counts.
+            sayOverTheGame(if (summary.isEmpty()) why else why + " · " + runner.sessionSummary(short = true))
             stopSelf()
         }, frameAt, sample)
         flowStatus = runner.status

@@ -1646,7 +1646,7 @@ class FlowRunner(
      * repeats it is noise. The reasons stay where they are - the stop's own sentence carries the why,
      * and this line names which events it was about.
      */
-    fun sessionSummary(): String {
+    fun sessionSummary(short: Boolean = false): String {
         // What the run was asked to play and never reached is part of the answer: a selection run that
         // stopped after two of five used to say nothing about the three, and the button had promised
         // five a minute earlier.
@@ -1660,9 +1660,15 @@ class FlowRunner(
         // a monitor pass got to it, and saying «ملحقش» about those was the summary contradicting the
         // row's own card.
         val order = listOf("تمام", "فشل", "وقف", "مش متأكد", "من غير دوسة", "مراقبة", "مراجعة", "ملحقش")
+        // The names are what the card shows; the toast gets the counts, because Android trims a text
+        // toast to two lines and a long selection would arrive cut in the middle of a name.
         val parts = order.mapNotNull { word ->
-            groups[word]?.takeIf { it.isNotEmpty() }?.let { word + ": " + it.joinToString("، ") }
-        } + groups.filterKeys { it !in order }.map { (word, names) -> word + ": " + names.joinToString("، ") }
+            groups[word]?.takeIf { it.isNotEmpty() }?.let {
+                word + ": " + (if (short) it.size.toString() else it.joinToString("، "))
+            }
+        } + groups.filterKeys { it !in order }.map { (word, names) ->
+            word + ": " + (if (short) names.size.toString() else names.joinToString("، "))
+        }
         return "خلص " + com.fishbot.ui.Counts.events(played.size) + " — " + parts.joinToString(" · ")
     }
 
@@ -1727,8 +1733,6 @@ class FlowRunner(
                     lastRunAt = state.playedAt(event.id)
                 )
             }
-        // What he was asked to play, for the summary at the end: exactly what the queue holds.
-        if (asked.isEmpty()) for (member in members) asked[member.id] = member.name
         return EventQueue(members, onlyId = onlyEventId)
     }
 
@@ -2178,6 +2182,11 @@ class FlowRunner(
         }
         // The sweep is finished: this is the one frame that decides, exactly as it always did.
         sweeping = false
+        // What he was asked to play, taken from the queue's own answer to that question - the ordered
+        // members, not every member the queue holds. A benched row, or one resting inside its cooldown,
+        // is a report the queue makes and not a run order, and counting it here put it under «ملحقش» at
+        // the end: he read that as the run stopping short and went looking at the run instead of the row.
+        if (asked.isEmpty()) for (member in scan.queue) asked[member.id] = member.name
         // The rescan timer is anchored to the frame the sweep finished on, not the one it started on:
         // a sweep that took four frames would otherwise have its next one due one frame earlier.
         lastScanAt = now
