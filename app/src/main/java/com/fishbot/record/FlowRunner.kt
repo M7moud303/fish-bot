@@ -1698,18 +1698,19 @@ class FlowRunner(
         }
     }
 
-    private fun buildQueue(): EventQueue {
-        val allow = livePick()
-        if (asked.isEmpty()) {
-            for (event in flow.events) {
-                if (allow == null || event.id in allow) asked[event.id] = event.name
-            }
-        }
-        return buildQueue(allow)
-    }
+    /**
+     * The events this run may play, decided once.
+     *
+     * `livePick` clears the selection when nothing he ticked is left, so it must not run twice for one
+     * run - and both the queue and the scan read the same answer from here.
+     */
+    private val allowThisRun: Set<String>? by lazy { livePick() }
 
-    private fun buildQueue(allow: Set<String>?): EventQueue = EventQueue(
-        flow.events.map { event ->
+    private fun buildQueue(): EventQueue = EventQueue(
+        // Filtered here, which is what makes the boxes mean something: the queue is the list the scan
+        // walks, so an event outside the selection is not looked for, not counted in «بدور على الأحداث
+        // (n/N)» and never played.
+        flow.events.filter { allowThisRun == null || it.id in allowThisRun }.map { event ->
             QueueMember(
                 id = event.id,
                 name = event.name,
@@ -1720,7 +1721,10 @@ class FlowRunner(
             )
         },
         onlyId = onlyEventId
-    )
+    ).also { queue ->
+        // What he was asked to play, for the summary at the end: the members the queue actually holds.
+        if (asked.isEmpty()) for (member in queue.members) asked[member.id] = member.name
+    }
 
     /**
      * Ends the run and leaves the screen to him. The event is marked محل نظر with the reason, and
@@ -2157,7 +2161,7 @@ class FlowRunner(
             // a selection that shrank to nothing plays everything instead of playing nothing. A run
             // that quietly does nothing looks exactly like the app being broken, and that is said once
             // rather than every sweep.
-            allow = allow
+            allow = allowThisRun
         )
         if (!scan.complete) {
             // Not a decision. Said on the page so a sweep that is taking a while reads as work, not
