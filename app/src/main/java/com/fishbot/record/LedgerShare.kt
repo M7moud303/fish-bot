@@ -218,7 +218,17 @@ object LedgerShare {
         // the middle of it used to read as one build - the header's own version, read when he taps share -
         // so every finding of the form «did the new build make it worse» was attributed to whichever
         // build happened to be installed at export time.
-        val builds = groupByBuild(todayLines)
+        // Seeded with the build of the last seam before today. A run that spans midnight has its run=start -
+        // the seam that carries build= - in the before-today block, and its attempt lines after 00:00 in
+        // today's, so those lines had no seam before them and landed on UNKNOWN_BUILD: the largest block of
+        // an ordinary night was attributed to «؟», and because that made two builds the header printed
+        // «more than one build today: ? first, 1.9.20(275) last» - a warning about an install that did not
+        // happen, on the night run that is the longest of his day. The seed is only an inheritance from the
+        // run already open; a start with no build still starts a run nobody can name.
+        val seedBuild = earlierLines.lastOrNull {
+            seamKind(it).isNotBlank() && buildOf(it).isNotBlank()
+        }?.let { buildOf(it) }.orEmpty()
+        val builds = groupByBuild(todayLines, seedBuild)
         if (builds.size > 1) {
             head.appendLine(
                 "more than one build today: " + builds.first().first + " first, " +
@@ -510,10 +520,12 @@ object LedgerShare {
      * rather than inherited from the run before: that is what stops the first run after an install being
      * silently attributed to the build that ran before it.
      */
-    fun groupByBuild(lines: List<String>): List<Pair<String, List<String>>> {
+    fun groupByBuild(lines: List<String>, seed: String = ""): List<Pair<String, List<String>>> {
         val order = ArrayList<String>()
         val byBuild = LinkedHashMap<String, MutableList<String>>()
-        var current = ""
+        // The build of the run that was already open when this block began. Empty for a day that starts
+        // clean, which is every line already on his phone and every day that follows an install.
+        var current = seed
         for (line in lines) {
             val own = buildOf(line)
             // A start begins a run, so a start with no build starts a run nobody can name. An end or a
