@@ -992,7 +992,13 @@ class FishAccessibilityService : AccessibilityService() {
             // above reads as a press that left, and the run's own stop says only that the tap was
             // refused. Said here, where the answer is known, so a log showing a press and no outcome can
             // be told from a press that did nothing.
-            if (!taken) SafetyLog.write(this, dispatchRefusedLine(x1.toInt(), y1.toInt()))
+            if (!taken) {
+                SafetyLog.write(this, dispatchRefusedLine(x1.toInt(), y1.toInt()))
+                // And the caller is told, because no callback will ever come for a gesture Android did
+                // not take: the run would read the previous press's answer as this one's, and a press
+                // that never left would be settled as one that finished.
+                callback?.invoke(false)
+            }
             taken
         }
         if (moveSettleMs <= 0L) return dispatch()
@@ -1007,7 +1013,15 @@ class FishAccessibilityService : AccessibilityService() {
             // cannot answer for the second: it was taken before the wait.
             val again = pressNow()
             val verdictNow = TapRule.judge(again)
-            if (verdictNow.allowed) dispatch() else refuse(verdictNow, again)
+            if (verdictNow.allowed) {
+                dispatch()
+            } else {
+                // The press was answered true when it was queued, and this is its only outcome: the
+                // caller is told before the refusal returns, or the run settles the press on whatever
+                // the gesture before it answered.
+                callback?.invoke(false)
+                refuse(verdictNow, again)
+            }
         }, moveSettleMs)
         return true
     }
