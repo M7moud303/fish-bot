@@ -29,15 +29,26 @@ import android.graphics.Bitmap
  * all. Two of those three are evidence; the third is a hole, and it is counted separately so it cannot be
  * read as "identical" - which is exactly what a fabricated pair used to say.
  *
- * The boundary is the effect tolerance itself, converted: the tolerance is a fraction of the picture, and a
- * print is [FramePrint.BITS] bits wide, so a pair within the tolerance and a pair within that many bits are
- * the same statement. The clustering work reads these same numbers, so the buckets live here and nowhere else.
+ * The boundary is a STARTING threshold, not a conversion of anything. It is not the effect tolerance and
+ * must not be described as one: the tolerance is measured on the press box and the print is taken over the
+ * whole screen, and delta is the fraction of cells that changed while ham is the number of differing bits
+ * between horizontal neighbours - different statistics, not two versions of one. A press on a small button
+ * changes the whole box (effect=changed) and may move two or four bits of the print; a background redrawing
+ * away from the box gives saw-same with a large ham. The two lines answer different questions and can
+ * disagree on the same press, which is why they are reported apart.
+ *
+ * The number here is where the clustering work starts, and it is meant to be set from real pairs on his own
+ * phone. The buckets live here because that work reads the same numbers.
  */
 object PrintBuckets {
-    /** The most differing bits a pair may have and still be within the effect tolerance. */
-    val NEAR_MAX: Int = Math.round(
-        com.fishbot.record.MatchThreshold.EFFECT.toFloat() * FramePrint.BITS
-    )
+    /**
+     * The most differing bits a pair may have and still be counted near.
+     *
+     * A starting value, taken from the effect tolerance only as a familiar scale - eight per cent of a
+     * print's bits - and to be tuned from the pairs his own phone produces. See the note above: it is not
+     * a conversion, and nothing downstream may treat it as one.
+     */
+    val NEAR_MAX: Int = Math.round(0.08f * FramePrint.BITS)
 
     /** A pair of prints: near enough to be the same screen, clearly apart, or not measured at all. */
     enum class Bucket { NEAR, FAR, NONE }

@@ -314,13 +314,14 @@ object LedgerShare {
         // unchanged or unchecked - and until now nothing read them, so a day of steps nobody could check and
         // a day of steps whose presses were all seen to work read the same in the file he sends.
         head.appendLine(effectHealth(todayLines))
-        // The pairs of prints behind those effect lines, counted: the number the learning layer is meant
-        // to be built on, said before anything is built on it.
-        head.appendLine(printPairs(todayLines))
         // The same reading as the row's sentence, said once for the whole day: which events' last three
         // watched presses did nothing. A flag for him to look at, never a decision.
         head.appendLine(effectFlags(todayLines, rows))
         head.appendLine(captureHealth(todayLines))
+        // The pairs of prints, counted - a measurement of its own, kept away from the effect line above it
+        // because they answer different questions and a reader would take one as corroborating the other.
+        // The number the learning layer is meant to be built on, said before anything is built on it.
+        head.appendLine(printPairs(todayLines))
 
         val tail = StringBuilder()
         if (groups.isEmpty()) tail.appendLine("--- ledger (today) ---")
@@ -690,7 +691,8 @@ object LedgerShare {
         }
         if (near + far + none == 0) return "prints —"
         return "prints near " + near + " · far " + far + " · none " + none +
-            " (near = within " + com.fishbot.capture.PrintBuckets.NEAR_MAX + " bits)"
+            " (near = within " + com.fishbot.capture.PrintBuckets.NEAR_MAX +
+            " bits, a starting threshold and not the effect line's)"
     }
 
     fun effectHealth(lines: List<String>): String {
