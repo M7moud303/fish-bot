@@ -68,6 +68,27 @@ class LedgerDayTest {
     }
 
     @Test
+    fun theRunLineSaysHowManyTicketsItRefused() {
+        // The end seam has carried refusals= since it was written and no line of the report read it, so the
+        // count of near-misses on a ticket went into the ledger on every run and was printed by nothing.
+        val dayStart = 1_800_000_000_000L
+        val seam = "t=${dayStart + 2} run=end at=${dayStart + 2} id=run-1 acct=a presses=7 refusals=3 event=row-1 step=path-1 note=done"
+        assertEquals(
+            "run presses 7 · runs counted 1 · refusals 3",
+            LedgerShare.runPresses(listOf(seam))
+        )
+        // A seam from a build that wrote no refusals is not a run that refused nothing: it is a seam with no
+        // count, and the line says so instead of printing a zero it never measured.
+        val older = "t=${dayStart + 3} run=end at=${dayStart + 3} id=run-2 acct=a presses=2 event=row-2 step=path-1 note=done"
+        assertEquals(
+            "run presses 9 · runs counted 2 · refusals 3 · 1 with no refusals",
+            LedgerShare.runPresses(listOf(seam, older))
+        )
+        // And a day whose seams carry none keeps the line it had.
+        assertEquals("run presses 2 · runs counted 1", LedgerShare.runPresses(listOf(older)))
+    }
+
+    @Test
     fun aStageLineIsDatedByItsOwnTime() {
         val dayStart = 1_800_000_000_000L
         val now = com.fishbot.record.RunLedger.stageLine(dayStart + 60_000L, "row-1", "moved", 3)

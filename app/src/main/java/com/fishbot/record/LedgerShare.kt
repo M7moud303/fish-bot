@@ -727,6 +727,9 @@ object LedgerShare {
         // range of one thing when it was the first minute and the last minute of a run.
         val tempBegin = ArrayList<Double>()
         val tempEnd = ArrayList<Double>()
+        // How many seams said temp=unknown: a phone that never answers the battery must not read the same as
+        // a build that never wrote the field.
+        var tempUnknown = 0
         // Every size the day was captured at, with how many lines each, not the first one seen. A
         // rotation mid-day makes two sizes, and naming one of them mixed the numbers from both: a
         // `cost 40-300 ms` range reads as a phone slowing down when the 300 is a frame at the other
@@ -744,13 +747,20 @@ object LedgerShare {
             // still report healthy fps and a low cost - the reason was on every line and nobody summed
             // it. -1 means "nothing was measured", so it is filtered out rather than printed as a zero.
             field(line, "age=")?.toDoubleOrNull()?.let { if (it >= 0.0) age.add(it) }
-            field(line, "temp=")?.toDoubleOrNull()?.let { t ->
-                if (t > -100.0 && t < 150.0) {
-                    when (field(line, "run=")) {
-                        "begin" -> tempBegin.add(t)
-                        "end" -> tempEnd.add(t)
+            // A seam that carries temp=unknown is not a build without the field: batteryTemp writes that
+            // word when the phone does not answer, and dropping it silently made the two look identical.
+            val rawTemp = field(line, "temp=")
+            if (rawTemp != null && rawTemp != "unknown") {
+                rawTemp.toDoubleOrNull()?.let { t ->
+                    if (t > -100.0 && t < 150.0) {
+                        when (field(line, "run=")) {
+                            "begin" -> tempBegin.add(t)
+                            "end" -> tempEnd.add(t)
+                        }
                     }
                 }
+            } else if (rawTemp == "unknown") {
+                tempUnknown++
             }
             field(line, "screen=")?.let { size ->
                 if (size.isNotBlank() && size != "-") screens[size] = (screens[size] ?: 0) + 1
@@ -762,9 +772,10 @@ object LedgerShare {
         // No reading at all is a dash, never a zero: a temperature the phone did not report is not 0°.
         // And the two readings are named by where they come from, so a cool begin and a hot end read as
         // what they are instead of as one number that happens to be the lowest of the day.
-        val warmth = if (tempBegin.isEmpty() && tempEnd.isEmpty()) "—" else
+        val warmth = (if (tempBegin.isEmpty() && tempEnd.isEmpty()) "—" else
             "begin " + (if (tempBegin.isEmpty()) "—" else spread(tempBegin) + "°") +
-                " → end " + (if (tempEnd.isEmpty()) "—" else spread(tempEnd) + "°")
+                " → end " + (if (tempEnd.isEmpty()) "—" else spread(tempEnd) + "°")) +
+            (if (tempUnknown > 0) " · " + tempUnknown + " unknown" else "")
         // One size is named as it is; two are named with their counts, so the reader can see which
         // numbers belong to which screen instead of subtracting two sizes himself.
         val geometry = if (screens.isEmpty()) "—" else screens.entries.joinToString(" · ") { (size, n) ->
@@ -871,9 +882,18 @@ object LedgerShare {
         val cancelledPart = if (cancelled.isEmpty()) "" else " · cancelled " + cancelled.sum()
         val missingAsked = if (asked.isEmpty() || asked.size == counted.size) "" else
             " · " + (counted.size - asked.size) + " with no asked"
+        // The ticket refusals the end seam has carried since it was written, and that nothing read: the
+        // count of near-misses on a ticket went into the ledger on every run and no line of the report
+        // printed it, so the question it was added to answer - once tonight, or fifty times - was still
+        // answered by nothing. A seam without the field (an older build, a killed run) is said rather than
+        // summed as zero, the same rule the asked count above follows.
+        val refusals = seams.mapNotNull { field(it, "refusals=")?.toIntOrNull() }
+        val refusalsPart = if (refusals.isEmpty()) "" else " · refusals " + refusals.sum()
+        val missingRefusals = if (refusals.isEmpty() || refusals.size == counted.size) "" else
+            " · " + (counted.size - refusals.size) + " with no refusals"
         return "run presses " + counted.sum() + " · runs counted " + counted.size +
-            askedPart + cancelledPart +
-            (if (silent > 0) " · " + silent + " with no count" else "") + missingAsked
+            askedPart + cancelledPart + refusalsPart +
+            (if (silent > 0) " · " + silent + " with no count" else "") + missingAsked + missingRefusals
     }
 
     /**
