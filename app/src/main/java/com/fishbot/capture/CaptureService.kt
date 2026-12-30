@@ -391,7 +391,6 @@ class CaptureService : Service() {
         @JvmStatic
         val isPaused: Boolean get() = paused
 
-        /** Last failure of the recording path, so the app can show it instead of dying silently. */
         /**
          * The last fault of this session, as the page shows it.
          *

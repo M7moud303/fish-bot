@@ -26,11 +26,8 @@ class FlowState(
      * state into the account it began on while its ledger lines named the account it ended on: the marks
      * landed on the account that did not play, and the one that did was offered the same events again.
      * The run's own account is what the caller already holds for its rows and its covers; this takes it.
-     */
-    /**
-     * The run's own account, readable: the day's other counters are keyed by account too, and the
-     * runner is the only thing that knows which account it is playing for after the resolver has
-     * switched the active one.
+     * It is readable because the day's other counters are keyed by account too, and the runner is the only
+     * thing that knows which account it is playing for after the resolver has switched the active one.
      */
     val accountId: String = AccountStore.active(context)
 ) {
