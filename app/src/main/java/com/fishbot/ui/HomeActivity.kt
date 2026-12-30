@@ -980,8 +980,13 @@ class HomeActivity : Activity(), PageHost {
                     // turned the app's own voice off instead - the exact wrong press this branch was added
                     // to remove, still there for the channel. Both faults live on the same system page,
                     // which is where the press goes.
+                    // The system first, not the voice. Asked as `voice && blocked`, the one state left
+                    // out was voice off and the channel blocked: the branch was false, so the press
+                    // flipped the app's own voice on - a switch he did not press - while the line under
+                    // the cell kept naming the system and the start button kept saying «ناقص: الإشعارات».
+                    // A second press was needed to reach the page that holds the real switch.
                     val voice = Say.enabled(this)
-                    if (voice && !runNotificationOn()) {
+                    if (!runNotificationOn()) {
                         Say.show(
                             this,
                             // What actually opened: the app's own page, or the settings list it fell
