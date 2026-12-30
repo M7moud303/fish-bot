@@ -638,8 +638,12 @@ object LedgerShare {
      * What the day's presses were proven to have done.
      *
      * Three words, and the difference between them is the whole point: «changed» is a press the app saw land,
-     * «unchanged» is one it watched and did not see do anything, and «unchecked» is a step that declared no
-     * effect at all - which is not a pass, and must never be counted as one. A refusal to guess between two
+     * «unchanged» is one it watched and did not see do anything, and «unchecked» is a press it did not look at -
+     * which is not a pass, and must never be counted as one. It used to be described here as a step that
+     * declared no effect at all, and that never happens: a declared-less press that is seen is written
+     * saw-change or saw-same. The four ways a press goes unlooked are counted beside it now, because three of
+     * them are the capture and one is the run ending, and a report that called them all "no effect declared"
+     * sent him to re-teach rows while the camera was the fault. A refusal to guess between two
      * identical controls is counted too, and only when there was one: a zero there would claim a measurement
      * that an older build could not take.
      *
@@ -660,10 +664,21 @@ object LedgerShare {
         // that always carried two zeroes would read as a change in the app rather than in the rows.
         val saw = (if (count(StepEffect.SAW_CHANGE_WORD) > 0) " · saw-change " + count(StepEffect.SAW_CHANGE_WORD) else "") +
             (if (count(StepEffect.SAW_SAME_WORD) > 0) " · saw-same " + count(StepEffect.SAW_SAME_WORD) else "")
+        // Why each unlooked press went unlooked. Three of the four are capture, one is the run ending,
+        // and the distinction is the whole reason the capture line exists beside this one.
+        fun whyCount(word: String) = effects.count { field(it, "effect=") == "unchecked" && field(it, "why=") == word }
+        val blind = whyCount("blind")
+        val whys = (if (whyCount("ended") > 0) " · ended " + whyCount("ended") else "") +
+            (if (whyCount("moved") > 0) " · moved " + whyCount("moved") else "") +
+            // Printed at zero on purpose: it is the only one that says the capture was blind, and a
+            // capture fault that goes silent on the day it stops is the thing this line is for.
+            " · blind " + blind +
+            (if (whyCount("cancelled") > 0) " · cancelled " + whyCount("cancelled") else "") +
+            (if (whyCount("spread") > 0) " · spread " + whyCount("spread") else "")
         return "effects " + effects.size +
             " · changed " + count("changed") +
             " · unchanged " + count("unchanged") +
-            " · unchecked " + count("unchecked") + saw + tail
+            " · unchecked " + count("unchecked") + saw + whys + tail
     }
 
     /** Which events' last three watched presses came to nothing: «flags —» when none, never a zero. */

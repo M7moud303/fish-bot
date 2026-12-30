@@ -1313,7 +1313,10 @@ class FlowRunner(
      */
     private fun settlePendingEffect() {
         val pending = pendingEffect ?: return
-        RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, 0L)
+        RunLedger.effect(
+            context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE.word, -1.0, 0L,
+            why = "ended"
+        )
         pendingEffect = null
     }
 
@@ -1498,7 +1501,8 @@ class FlowRunner(
         // game was measured. Read and cleared for every press, so it cannot mark the next one.
         if (TapGate.takePressMovedOurWindow()) {
             RunLedger.effect(
-                context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, 0L
+                context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, 0L,
+                why = "moved"
             )
             return
         }
@@ -1510,7 +1514,10 @@ class FlowRunner(
         if (before == null) {
             // The box could not be read on this frame: nothing was measured, and that is written as such -
             // never as a pass and never as a press that did nothing.
-            RunLedger.effect(context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, 0L)
+            RunLedger.effect(
+                context, nowMsForLedger(), event.id, step.id, StepEffect.NONE_WORD, -1.0, 0L,
+                why = "blind"
+            )
             return
         }
         pendingEffect =
@@ -1542,7 +1549,8 @@ class FlowRunner(
             val (fromPrint, toPrint) = effectPrints(screen)
             RunLedger.effect(
                 context, nowMsForLedger(), pending.eventId, pending.stepId,
-                settledEffectWord(pending.declared, changed = false, cancelled = true), -1.0, waited, fromPrint, toPrint
+                settledEffectWord(pending.declared, changed = false, cancelled = true), -1.0, waited, fromPrint, toPrint,
+                why = "cancelled"
             )
             log("الدوسة اتلغت من الموبايل — مفيش أثر يتقاس على ${pending.stepId}")
             pendingEffect = null
@@ -1558,7 +1566,7 @@ class FlowRunner(
             val (fromPrint, toPrint) = effectPrints(screen)
             RunLedger.effect(
                 context, nowMsForLedger(), pending.eventId, pending.stepId,
-                StepEffect.NONE_WORD, -1.0, waited, fromPrint, toPrint
+                StepEffect.NONE_WORD, -1.0, waited, fromPrint, toPrint, why = "spread"
             )
             log("أثر الدوسة ماتقاسش: ${pending.stepId} — الفريمين بينهم ${waited}ms")
             pendingEffect = null

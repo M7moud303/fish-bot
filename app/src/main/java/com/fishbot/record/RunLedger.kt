@@ -567,14 +567,23 @@ object RunLedger {
          * asked a second way.
          */
         from: Long = 0L,
-        to: Long = 0L
+        to: Long = 0L,
+        /**
+         * Why a press was not measured, for the lines that say unchecked.
+         *
+         * `unchecked` means "we did not look", and the report counted them as one thing - which read as
+         * a row whose steps declare no effect, a row to re-teach, when the cause was the capture. The
+         * four kinds are named: the run ended before the window closed, our own window moved off the
+         * press, the frame at the control's place was blind, or the phone cancelled the gesture.
+         */
+        why: String = ""
     ): String {
         val measured = if (delta.isNaN() || delta < 0.0) "-" else String.format(Locale.US, "%.2f", delta)
         val prints = if (from == 0L && to == 0L) "" else
             " from=${com.fishbot.capture.FramePrint.hex(from)} to=${com.fishbot.capture.FramePrint.hex(to)}" +
                 " ham=${com.fishbot.capture.FramePrint.distance(from, to)}"
         return "t=$at effect=${clean(effect)} event=${clean(event)} step=${clean(step)} " +
-            "delta=$measured waited=$waited$prints"
+            "delta=$measured waited=$waited" + (if (why.isBlank()) "" else " why=${clean(why)}") + prints
     }
 
     /** Queues that line. */
@@ -587,8 +596,9 @@ object RunLedger {
         delta: Double,
         waited: Long,
         from: Long = 0L,
-        to: Long = 0L
-    ): Boolean = append(context, effectLine(at, event, step, effect, delta, waited, from, to))
+        to: Long = 0L,
+        why: String = ""
+    ): Boolean = append(context, effectLine(at, event, step, effect, delta, waited, from, to, why))
 
     /**
      * [pass] is the kind of dry pass that ended the event - a monitor pass or a rehearsal - or empty for
