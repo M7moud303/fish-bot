@@ -130,3 +130,10 @@ flavours and generated sources. A green run here is a lower bound on the suite, 
 
 - A test file whose `@Test` functions sit at the top level compiles to a class with no constructor; the runner reported every method in it as "no instance" instead of running them (3 methods, 5962c326).
 - A relative path to a jar drops off the classpath in the run step, which happens inside `app/`; eight tests then ran against android.jar's `org.json` stub and failed with `Stub!` (5962c326). Every path is made absolute now, and the json jar's sha256 is checked.
+
+## The day's `pressed` widened (14abe3c4)
+
+- `done=` was never a verdict on an event: it is true for a real run that pressed at least once, so the old `pressed` column was already the count of events that ended without failing. That number is printed as `finished` now.
+- `pressed` counts failed events too, because the bot did press. THE MEANING WIDENED: on a day with failures it reads higher than the same number would have read before 14abe3c4.
+- A failed event writes its own line now (`event=fail`, with `step=` and `of=`). Until it existed a failed event was in no count at all, and a day of twelve events where eight failed read as a day of four.
+- 14abe3c4's own commit message lost the words `pressed` and `finished`: it was written in double quotes and the backticks were run as commands. The code is what it says; the message is not, and this section is the declaration it lost.
