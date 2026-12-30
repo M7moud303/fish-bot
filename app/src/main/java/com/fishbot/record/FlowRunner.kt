@@ -2377,9 +2377,12 @@ class FlowRunner(
         // called «صيد» because one of them was cut off: the other never appeared in «مش موجود النهارده»
         // and he learned about a picture to replace instead of a row that was not on the screen. Same root
         // cause as the session summary's, fixed there by keying on the id; this site did not get it.
-        // The list stays names, so the log and the status lines read as they did.
+        // The list stays names, so the log and the status lines read as they did - but the SELECTION is by id.
+        // b8f3205e made the exclusion by id and left this side on names, so two rows called «صيد» with one of
+        // them off screen still matched both: the name was said twice and the row that was on the screen was
+        // reported missing. Both sides of the condition use the same key now.
         val plainMissing = flow.events.filter { ev ->
-            ev.name in scan.missing &&
+            ev.id in scan.missingIds &&
                 cutOff.none { it.id == ev.id } && unreadable.none { it.id == ev.id }
         }.map { it.name }
         if (cutOff.isNotEmpty()) {

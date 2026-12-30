@@ -42,6 +42,18 @@ data class QueueScan(
     val queue: List<QueueMember>,
     /** Events that are known and fine but were not on the screen this time. */
     val missing: List<String>,
+    /**
+     * The same events, by id, filled at the same two places that fill [missing].
+     *
+     * [missing] is names and stays names: the log line and the status line read as they did, and a
+     * reader that wants a sentence keeps getting one. But a name is not a key - the name dialog lets
+     * him type one that already exists - so a reader that SELECTS by name matches every row with that
+     * name. FlowRunner's «مش موجود النهارده» did exactly that: with two rows called «صيد» and one of
+     * them off screen, the filter matched both and named the name twice, and the row that was on the
+     * screen was reported missing. Same defect as excluding by name, on the other side of the same
+     * condition.
+     */
+    val missingIds: List<String>,
     /** Events held back because they failed too often. */
     val benched: List<String>,
     /** Events that cannot play as they stand, each with the reason. */
@@ -123,6 +135,7 @@ class EventQueue(
         var complete = true
         val queue = ArrayList<QueueMember>()
         val missing = ArrayList<String>()
+        val missingIds = ArrayList<String>()
         val benched = ArrayList<String>()
         val broken = ArrayList<QueueMember>()
         val cooling = ArrayList<String>()
@@ -142,6 +155,7 @@ class EventQueue(
                 // An event with no identifying picture can never be recognised, so it is never
                 // offered - said out loud, not silently skipped.
                 missing.add(member.name)
+                missingIds.add(member.id)
                 continue
             }
             val hold = holdFor?.invoke(member) ?: skipIfPlayedWithin
@@ -159,7 +173,10 @@ class EventQueue(
             when (present(member)) {
                 null -> complete = false
                 true -> queue.add(member)
-                false -> missing.add(member.name)
+                false -> {
+                    missing.add(member.name)
+                    missingIds.add(member.id)
+                }
             }
         }
         // The order he taught them in is fixed, and a loop only plays the first few of it: with more
@@ -171,7 +188,7 @@ class EventQueue(
         // fresh install, where every stamp is zero, nothing he taught first jumps the queue.
         // Only what will run is sorted: missing, benched and cooling are reports, not a run order.
         val ordered = queue.sortedBy { it.lastRunAt }
-        return QueueScan(ordered, missing, benched, broken, cooling, complete)
+        return QueueScan(ordered, missing, missingIds, benched, broken, cooling, complete)
     }
 
     /** Records that this member was handed to the runner, so no later scan offers it again. */
