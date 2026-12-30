@@ -290,9 +290,12 @@ class EventDetailPage(
         // running teach, before the consent was answered, or with the service off said nothing at all,
         // and the page closed anyway, over a teach that never started.
         val wasRunning = com.fishbot.record.EventRecorder.active
+        // No page: this page closes itself on STARTED (the branch below), so the teach runs with no
+        // page at all. Naming this tag made any later event page he opened and closed look like the
+        // owner - the tag is the same for every event page - and closing it ended a live teach with a
+        // half path. A teach with no page is nobody's to stop, which is what the rule says.
         com.fishbot.record.AutoRecord.startRowRecord(
-            activity, row.id, row.name, com.fishbot.store.EventRows.KIND_PLAY,
-            page = HomeActivity.EVENT_DETAIL_TAG
+            activity, row.id, row.name, com.fishbot.store.EventRows.KIND_PLAY
         )
         when (
             com.fishbot.record.TeachStartVerdict.of(
@@ -779,9 +782,10 @@ class EventDetailPage(
             isClickable = true
             isFocusable = true
             setOnClickListener {
+                // No page, for the same reason as the teach above: the repair runs with this page
+                // closed, and its tag would match the next event page he opens.
                 com.fishbot.record.AutoRecord.startStepRecord(
-                    activity, row.id, row.name, kind, step.id,
-                    page = HomeActivity.EVENT_DETAIL_TAG
+                    activity, row.id, row.name, kind, step.id
                 )
                 // Said the way the teach is said, and it ignores the app's chatter switch: the press
                 // did nothing visible on this page, so a line he silenced would leave it looking dead.
