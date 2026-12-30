@@ -4464,11 +4464,11 @@ class HomeActivity : Activity(), PageHost {
                 // The same rule the event page's pill follows: adding a tick to a row that cannot play
                 // says why at the press, and taking one off is always allowed. The box used to toggle
                 // whatever the row's state while the pill refused, so one action had two answers.
-                val on = com.fishbot.store.RunPick.isOn(this@HomeActivity, row.id)
+                val wasOn = com.fishbot.store.RunPick.isOn(this@HomeActivity, row.id)
                 val refusal = com.fishbot.ui.RunRefusal.of(
                     row.path.size, row.pathTaught, row.play.size, row.playTaught, row.benched
                 )
-                if (!on && refusal != null) {
+                if (!wasOn && refusal != null) {
                     Say.refuse(this@HomeActivity, refusal)
                     return@setOnClickListener
                 }
