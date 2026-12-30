@@ -32,6 +32,19 @@ class LedgerFailCountTest {
     }
 
     @Test
+    fun aDryPassThatStoppedIsNotAFailedEvent() {
+        // The proof the fail line owes, and the reason it carries pass= at all: a monitor pass and a
+        // rehearsal press nothing by construction, so their stops are not events the bot broke on.
+        val line = LedgerShare.eventPresses(
+            listOf(
+                RunLedger.eventFailLine(1000L, "real", 3, 2, 5, "الصورة مش موجودة"),
+                RunLedger.eventFailLine(1000L, "dry", 0, 3, 5, "شاشة مش معروفة", pass = "monitor")
+            )
+        )
+        assertEquals("events 1 · finished 0 · failed 1 · pressed 1 · zero-press 0 · passes 1", line)
+    }
+
+    @Test
     fun aDayOfFailuresIsNotADayOfNothing() {
         val line = LedgerShare.eventPresses(listOf(fail("a", 4), fail("b", 7), fail("c", 2)))
         assertEquals("events 3 · finished 0 · failed 3 · pressed 3 · zero-press 0", line)

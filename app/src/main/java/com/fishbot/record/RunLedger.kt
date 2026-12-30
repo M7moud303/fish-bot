@@ -660,6 +660,10 @@ object RunLedger {
      * none of those - so a day of twelve events where eight failed read as a day of four. The step it
      * stopped on and how many there were are on the line because «failed» without «where» is a fact he
      * cannot act on.
+     *
+     * [pass] is the kind of dry pass that stopped - a monitor pass or a rehearsal - or empty for a real
+     * run, the same field the done line carries. Both press nothing by construction, so a day of him
+     * inspecting rows would otherwise gain «failed» lines for rows that were never being played.
      */
     fun eventFailLine(
         at: Long,
@@ -667,8 +671,10 @@ object RunLedger {
         presses: Int,
         step: Int,
         of: Int,
-        why: String
-    ): String = "t=$at event=fail id=${clean(event)} presses=$presses step=$step of=$of why=${clean(why)}"
+        why: String,
+        pass: String = ""
+    ): String = "t=$at event=fail id=${clean(event)} presses=$presses step=$step of=$of why=${clean(why)}" +
+        (if (pass.isBlank()) "" else " pass=" + clean(pass))
 
     /** Queues the fail line. Same queue and same file as every other. */
     fun eventFailed(
@@ -678,8 +684,9 @@ object RunLedger {
         presses: Int,
         step: Int,
         of: Int,
-        why: String
-    ): Boolean = append(context, eventFailLine(at, event, presses, step, of, why))
+        why: String,
+        pass: String = ""
+    ): Boolean = append(context, eventFailLine(at, event, presses, step, of, why, pass))
 
     /** Queues that line. Same queue and same file as every other. */
     fun eventDone(

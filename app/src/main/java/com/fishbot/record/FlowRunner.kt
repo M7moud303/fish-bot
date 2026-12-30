@@ -1977,7 +1977,8 @@ class FlowRunner(
             // rather than in both places at once: failEvent reaches abort for those runs, so this is
             // the one write for them and there is no line written twice for one failure.
             RunLedger.eventFailed(
-                context, nowMsForLedger(), event.id, presses, stepIndex + 1, event.steps.size, reason
+                context, nowMsForLedger(), event.id, presses, stepIndex + 1, event.steps.size, reason,
+                pass = if (monitorOnly) "monitor" else if (rehearsal) "rehearsal" else ""
             )
             // A rehearsal that stops is information, not silence. The flag stays set - a verdict that was never
             // reached is not a verdict - but the row now says which of the two it is: waiting to be rehearsed, or
@@ -2057,7 +2058,8 @@ class FlowRunner(
         // line existed a failed event was invisible to the day's event count: it writes no event=done,
         // so a day of twelve events where eight failed read as a day of four.
         RunLedger.eventFailed(
-            context, nowMsForLedger(), event.id, presses, stepIndex + 1, event.steps.size, why.line()
+            context, nowMsForLedger(), event.id, presses, stepIndex + 1, event.steps.size, why.line(),
+            pass = if (monitorOnly) "monitor" else if (rehearsal) "rehearsal" else ""
         )
         noteEventPlayed("فشل")
         log("فشل ${event.name}: ${why.line()} — بكمل على غيره")

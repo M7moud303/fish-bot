@@ -686,19 +686,24 @@ object LedgerShare {
         val done = lines.filter { field(it, "event=") == "done" }
         val fails = lines.filter { field(it, "event=") == "fail" }
         if (done.isEmpty() && fails.isEmpty()) return "events —"
+        // A dry pass that stopped is not a failed event: a monitor pass and a rehearsal press nothing by
+        // construction, so counting their stops turned a day of him inspecting rows into a day the bot
+        // walked its events and broke on them - the same reason the done half excludes them.
+        val realFails = fails.filter { field(it, "pass=") == null }
         // A dry pass is not a run. A monitor pass and a rehearsal both walk the row and press nothing by
         // construction, so counting them here turned a day of him inspecting rows into a day the bot
         // walked its events and touched nothing. Lines from older builds carry no pass= and are counted
         // as they were.
-        val passes = done.count { field(it, "pass=") != null }
+        val passes = done.count { field(it, "pass=") != null } +
+            fails.count { field(it, "pass=") != null }
         val real = done.filter { field(it, "pass=") == null }
         // done=true on a real line is "pressed at least once", so this is the count of events that ended
         // without failing - the same number the line used to print as `pressed`, under the name that says
         // what it is.
         val finished = real.count { field(it, "done=") == "true" }
         val zero = real.count { field(it, "presses=")?.toIntOrNull() == 0 }
-        val pressedFails = fails.count { (field(it, "presses=")?.toIntOrNull() ?: 0) > 0 }
-        val failed = fails.size
+        val pressedFails = realFails.count { (field(it, "presses=")?.toIntOrNull() ?: 0) > 0 }
+        val failed = realFails.size
         val head = "events " + (real.size + failed) + " · finished " + finished +
             (if (failed > 0) " · failed " + failed else "") +
             " · pressed " + (finished + pressedFails) + " · zero-press " + zero
