@@ -82,6 +82,9 @@ object FlowPrefs {
      */
     private const val MONITOR_ONLY = "monitor_only_global"
 
+    /** Written beside the value the first time he touches the switch. See [monitorOnly]. */
+    private const val MONITOR_CHOSEN = "monitor_only_global.chosen"
+
     fun monitorOnly(context: Context): Boolean {
         val p = prefs(context)
         if (p.contains(MONITOR_ONLY)) return p.getBoolean(MONITOR_ONLY, true)
@@ -91,6 +94,8 @@ object FlowPrefs {
         // pressing, with nothing on the screen saying why. The migration is still read: before this key
         // existed the value lived per event profile, and the profile he set is the one he expects after
         // the update. Only a device with neither gets the safe default, and it gets it without writing.
+        // Chosen before, value gone: the bot does not go back to watching-only behind him.
+        if (p.getBoolean(MONITOR_CHOSEN, false)) return false
         val old = key(GameProfiles.current().id, "monitor")
         return if (p.contains(old)) p.getBoolean(old, true) else true
     }
@@ -98,6 +103,9 @@ object FlowPrefs {
     fun setMonitorOnly(context: Context, on: Boolean) {
         // commit: this is a switch he set, and the value it falls back to is the one that stops the bot
         // pressing. A write the system can lose is a switch that came back on by itself.
-        prefs(context).edit().putBoolean(MONITOR_ONLY, on).commit()
+        prefs(context).edit()
+            .putBoolean(MONITOR_ONLY, on)
+            .putBoolean(MONITOR_CHOSEN, true)
+            .commit()
     }
 }

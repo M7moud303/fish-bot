@@ -20,14 +20,25 @@ object Say {
     private fun prefs(context: Context) =
         context.getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE)
 
+    /** Written beside the value the first time he touches the switch. See [enabled]. */
+    private const val KEY_SAY_CHOSEN = "say_on.chosen"
+
     /** The saved choice. On unless he turned it off. */
-    fun enabled(context: Context): Boolean =
-        prefs(context).getBoolean(BubbleService.KEY_SAY_ON, true)
+    fun enabled(context: Context): Boolean {
+        val p = prefs(context)
+        if (p.contains(BubbleService.KEY_SAY_ON)) return p.getBoolean(BubbleService.KEY_SAY_ON, true)
+        // Chosen before and the value is gone: his silence does not come back as the default on.
+        if (p.getBoolean(KEY_SAY_CHOSEN, false)) return false
+        return true
+    }
 
     fun set(context: Context, on: Boolean) {
         // commit: a switch he set, and the value it falls back to is ON - a lost write would turn his
         // silence back into speech.
-        prefs(context).edit().putBoolean(BubbleService.KEY_SAY_ON, on).commit()
+        prefs(context).edit()
+            .putBoolean(BubbleService.KEY_SAY_ON, on)
+            .putBoolean(KEY_SAY_CHOSEN, true)
+            .commit()
     }
 
     fun show(context: Context, text: String) {

@@ -106,7 +106,9 @@ object AppLog {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(lens.word, true)
 
     fun setEnabled(context: Context, lens: Lens, on: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(lens.word, on).apply()
+        // commit: a lens he turned down must stay down across a kill, and the value it falls back to
+        // is on - the one that fills the file he sends with lines he asked not to have.
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(lens.word, on).commit()
     }
 
     /** One line, in the lens it belongs to. A lens that is off writes nothing at all. */

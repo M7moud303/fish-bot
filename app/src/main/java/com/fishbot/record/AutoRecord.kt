@@ -304,14 +304,26 @@ object AutoRecord {
      * On by default: opening the game starts a session by itself, which is what he asked for. The
      * switch is there so it can be turned off for good without uninstalling.
      */
-    fun autoEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO, true)
+    fun autoEnabled(context: Context): Boolean {
+        val p = prefs(context)
+        if (p.contains(KEY_AUTO)) return p.getBoolean(KEY_AUTO, true)
+        // He has chosen before and the value is not there: his off must not read as the default on. The
+        // marker is written in the same edit as the value, so this covers a value that went missing on
+        // its own - a foreign write to the file, a partial restore - and the default is only for a
+        // device that has never stored either.
+        if (p.getBoolean(KEY_AUTO_CHOSEN, false)) return false
+        return true
+    }
 
     fun setAutoEnabled(context: Context, on: Boolean) {
         // commit, not apply: this is the switch he has turned off ten times and found on again. apply
         // writes to disk in the background, and a service this app keeps alive is exactly the kind of
         // process the system kills - a kill between the press and the write lost his off, and the next
         // launch read the default. A preference he set with his own finger is worth a blocking write.
-        val stored = prefs(context).edit().putBoolean(KEY_AUTO, on).commit()
+        val stored = prefs(context).edit()
+            .putBoolean(KEY_AUTO, on)
+            .putBoolean(KEY_AUTO_CHOSEN, true)
+            .commit()
         SafetyLog.write(
             context,
             (if (on) "automatic recording on" else "automatic recording off") +
@@ -1217,4 +1229,7 @@ object AutoRecord {
 
     private const val KEY_PACKAGE = "game.package"
     private const val KEY_AUTO = "auto.enabled"
+
+    /** Written beside the value, once, the first time he touches the switch. See [autoEnabled]. */
+    private const val KEY_AUTO_CHOSEN = "auto.enabled.chosen"
 }
