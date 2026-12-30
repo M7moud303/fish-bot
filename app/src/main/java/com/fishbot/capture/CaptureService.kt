@@ -1902,6 +1902,20 @@ class CaptureService : Service() {
     @Volatile
     private var arrivalGapMs = 0L
 
+    /**
+     * The gap between the frames this app actually LOOKED at, not the ones the mirror delivered.
+     *
+     * [arrivalGapMs] is stamped before the throttle on purpose - a fast capture whose processing is
+     * slow must still report a small gap, because that gap is the capture's - and it is what the
+     * liveness gate needs. The runner was handed the same number, and every decision it makes about a
+     * slow phone is read from it: slowGapMs, pressBudgetMs, the slow-device blame and the two windows
+     * around a press. During a run the app processes one frame per RUN_FRAME_GAP_MS while the mirror
+     * delivers thirty to sixty a second, so that number sat at 16-33ms however slowly the app was
+     * working - the app could not see itself fall behind, and every stop took the row's name instead.
+     */
+    private var processedGapMs = 0L
+    private var lastProcessedAt = 0L
+
     private fun handleFrame(img: Image, cw: Int, chh: Int) {
         // The moment the frame arrived. Everything below - decoding, diffing, the search - happens after
         // it, and the runner needs the difference: a press on a frame that is a third of a second old lands
@@ -2018,6 +2032,8 @@ class CaptureService : Service() {
                 lastIdleFrameAt = nowUp
             }
             lastSave = nowUp
+            processedGapMs = if (lastProcessedAt == 0L) 0L else nowUp - lastProcessedAt
+            lastProcessedAt = nowUp
 
             // The two rates, compared every five seconds on the clock this frame already carries. A phone that is
             // dropping frames says so once, and saving stops while it is behind: the run keeps going instead of
@@ -2469,8 +2485,9 @@ class CaptureService : Service() {
         // The runner gets the monotonic clock: every duration it measures is an elapsed time, and
         // the gate it feeds stamps its last dispatch from the same clock. It used to get wall
         // clock here while the service stamped uptime millis, so the rate limit never fired.
-        // The capture's own gap, so a slow phone is not read as an absent game.
-        runner.captureGapMs = arrivalGapMs
+        // The gap between the frames this app looked at, which is the one every slow-phone decision is
+        // read from. arrivalGapMs stays on the liveness gate, which is asking about the capture.
+        runner.captureGapMs = processedGapMs
         runner.onFrame(bmp, SystemClock.elapsedRealtime(), { x, y ->
             val service = FishAccessibilityService.instance
             // The gold-ticket guard sits in front of the touch itself, not in the flow: a run is
@@ -2690,7 +2707,7 @@ class CaptureService : Service() {
         // multiple of 16 and its height is not. One factor for both pressed lower than the control the
         // lower down the screen it was.
         runner.screenScaleY = if (bmp.height > 0) flowScreenHeight.toFloat() / bmp.height else 0f
-        runner.captureGapMs = arrivalGapMs
+        runner.captureGapMs = processedGapMs
         runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp, frameAt), {}, frameAt, sample)
         flowStatus = runner.status
         ModeRun.report(runner.status)
