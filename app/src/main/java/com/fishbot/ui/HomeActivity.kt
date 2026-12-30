@@ -3098,7 +3098,7 @@ class HomeActivity : Activity(), PageHost {
                         onBadgeTap()
                     } else {
                         if (CaptureService.paused) CaptureService.resume()
-                        val on = CaptureService.toggleRecording()
+                        val on = CaptureService.toggleRecording(this)
                         Say.show(
                             this,
                             if (on) getString(R.string.msg_rec_on)

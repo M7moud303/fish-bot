@@ -176,6 +176,15 @@ object LiveStatus {
         }
     }
 
+    /**
+     * What the card says while a run is live and the recording switch is off.
+     *
+     * The switch is his and the page does not argue with it - but a run that counts frames and saves
+     * none is the «٨٣٨ لقطة / ٠ صور» card, and without this line it read as a run that saved nothing by
+     * accident. Said in its own words, once, while the run is live.
+     */
+    const val RUN_NO_PICTURES = "● تشغيل من غير تصوير — الصور مش بتتسجل"
+
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
         val parts = ArrayList<String>(4)
@@ -194,6 +203,9 @@ object LiveStatus {
             }
             parts.add(touch)
         }
+        // The switch is his; the page says which way it is set while a run is live, so a run that saves
+        // nothing never reads as one that saved nothing by accident.
+        if (TapGate.runActive && !CaptureService.recording) parts.add(RUN_NO_PICTURES)
         if (captureLine.isNotEmpty()) parts.add(captureLine)
         if (dayLine.isNotEmpty()) parts.add(dayLine)
         if (accountLine.isNotEmpty()) parts.add(accountLine)

@@ -771,7 +771,7 @@ class BubbleService : Service() {
                 toast(getString(R.string.msg_start_first))
             } else {
                 if (CaptureService.paused) CaptureService.resume()
-                CaptureService.toggleRecording()
+                CaptureService.toggleRecording(this@BubbleService)
                 refreshPanel()
             }
         }.also { row ->
