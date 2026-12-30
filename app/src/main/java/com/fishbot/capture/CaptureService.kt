@@ -489,9 +489,21 @@ class CaptureService : Service() {
         /** How often the two rates are compared. */
         const val BEHIND_CHECK_MS = 5_000L
 
+        /**
+         * How many clear checks in a row it takes to let saving back in.
+         *
+         * One is not enough: the reading that clears is taken on a window of frames that wrote nothing, so
+         * it is the cheapest window the session will ever produce, and a phone sitting on the line clears it
+         * on a good moment and fails it on the next. Three checks is fifteen seconds of evidence before the
+         * line on the page goes out - and the line blinking is its own defect, separate from the pictures.
+         */
+        const val BEHIND_CLEAR_CHECKS = 3
+
         /** True while the app is dropping frames: pictures stop being saved, the run keeps going. */
         @Volatile private var behind = false
         private var lastBehindCheckAt = 0L
+        /** Clear checks in a row since the last one that read behind, capped at [BEHIND_CLEAR_CHECKS]. */
+        private var clearChecks = 0
         @Volatile private var behindSaid = false
 
         /**
@@ -518,6 +530,13 @@ class CaptureService : Service() {
              * five seconds on a phone that was fine, and why nothing could be tested without a service.
              */
             costs: List<Long>,
+            /**
+             * What the last save this session wrote cost, or 0 if none has.
+             *
+             * Read only while the app is behind - see [behindOnCost] - because that is the one state in which
+             * the window holds frames that wrote nothing.
+             */
+            saveCostMs: Long = 0L,
             onBehind: (Boolean) -> Unit
         ) {
             if (now - lastBehindCheckAt < BEHIND_CHECK_MS) return
@@ -541,10 +560,18 @@ class CaptureService : Service() {
             //
             // [processedFps] stays in the signature for the page and for the next reader who wants the
             // rate; nothing here decides on it.
-            val falling = behindOnCost(costs, askedFps, BEHIND_RATIO)
-            if (falling == behind) return
-            behind = falling
-            onBehind(falling)
+            //
+            // And the answer has a memory, because the question is about a frame that saves: while it is
+            // behind, every frame in the window wrote nothing, so [saveCostMs] is added back to each sample
+            // and the comparison is against the frame saving would produce. One clear reading still does not
+            // open the save path - [BEHIND_CLEAR_CHECKS] clear readings in a row do.
+            val falling = behindOnCost(costs, askedFps, BEHIND_RATIO, if (behind) saveCostMs else 0L)
+            clearChecks = if (falling) 0 else minOf(clearChecks + 1, BEHIND_CLEAR_CHECKS)
+            val next = falling || (behind && clearChecks < BEHIND_CLEAR_CHECKS)
+            if (next == behind) return
+            behind = next
+            if (!next) clearChecks = 0
+            onBehind(next)
         }
 
         /**
@@ -560,6 +587,7 @@ class CaptureService : Service() {
             behind = false
             behindSaid = false
             lastBehindCheckAt = 0L
+            clearChecks = 0
         }
 
         /** Whether the app is behind: the save path reads this and skips. */
@@ -1970,7 +1998,9 @@ class CaptureService : Service() {
             // saving nothing, with no sentence on the page saying why and no reading that could lift it. Set
             // forward, the check ran once and then not again for ten minutes, which is the same latch in the
             // other direction: a slow phone kept saving.
-            noteRates(nowUp, fps, 1000.0 / gapMs.toDouble(), FrameMeter.recentCosts()) { falling ->
+            // lastSaveCostMs is the last save this session actually wrote: what a saved frame costs here,
+            // and the number the decision needs while saving is the thing it turned off.
+            noteRates(nowUp, fps, 1000.0 / gapMs.toDouble(), FrameMeter.recentCosts(), lastSaveCostMs) { falling ->
                 if (falling) {
                     log("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
                     LiveStatus.onRefusal("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")

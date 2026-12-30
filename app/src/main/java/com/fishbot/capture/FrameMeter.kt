@@ -20,12 +20,29 @@ package com.fishbot.capture
  * more than the app's own budget allows, and refuses to answer on fewer than three samples - a single
  * frame is not a measurement of a phone. Pure, so the arithmetic can be run without a device.
  */
-internal fun behindOnCost(costs: List<Long>, askedFps: Double, ratio: Double = 1.5): Boolean {
+internal fun behindOnCost(
+    costs: List<Long>,
+    askedFps: Double,
+    ratio: Double = 1.5,
+    /**
+     * What a save costs, added to every sample before the comparison - and zero for a window whose frames
+     * saved their own picture.
+     *
+     * The window a phone is judged on while it is behind holds frames that wrote nothing, because being
+     * behind is what stopped the write: their cost is the frame work alone, and comparing it with the
+     * budget that a saved frame has to fit answers a question nobody asked. On a phone whose encode is
+     * the difference, that reading is always clear, so the save path opened again, the next saved frame
+     * went back over the line, and the page blinked «وقفت حفظ الصور» every five seconds for as long as
+     * the phone stayed slow. Adding the last measured save back to the samples asks the real question:
+     * would a frame that saved fit now. Zero while saving is on, where the samples already carry it.
+     */
+    addPerFrame: Long = 0L
+): Boolean {
     if (askedFps <= 0.0) return false
     val usable = costs.filter { it > 0L }
     if (usable.size < 3) return false
     val budgetMs = 1000.0 / askedFps
-    return usable.count { it > budgetMs * ratio } > usable.size / 2
+    return usable.count { it + addPerFrame > budgetMs * ratio } > usable.size / 2
 }
 
 object FrameMeter {
