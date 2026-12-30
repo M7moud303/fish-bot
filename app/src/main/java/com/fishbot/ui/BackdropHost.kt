@@ -163,8 +163,8 @@ class BackdropHost(context: Context) : FrameLayout(context) {
         // of them in one session on his Samsung - which buried every other line in the log and left the
         // page redrawing into a path that could never work. The answer is known before the call, so the
         // call is not made.
-        if (!canvas.isHardwareAccelerated) {
-            lastRefusal = "software"
+        if (!canvas.isHardwareAccelerated || renderNodeRefused) {
+            lastRefusal = if (renderNodeRefused) "software-refused" else "software"
             return false
         }
         val save = canvas.save()
@@ -181,6 +181,14 @@ class BackdropHost(context: Context) : FrameLayout(context) {
             canvas.drawRenderNode(n)
         }.onFailure {
             lastRefusal = "draw:" + it.javaClass.simpleName
+            // A canvas that says it is accelerated and then throws the software-rendering refusal is a
+            // device that cannot execute a render node at all - his Samsung does exactly that, and it threw
+            // once per frame for a whole session before the dedupe, and three times today after it. The
+            // answer will not change for the life of the process, so it is remembered and the call is not
+            // made again: the page falls back to the software capture it was already using.
+            if (it is IllegalArgumentException && it.message?.contains("Software rendering") == true) {
+                renderNodeRefused = true
+            }
             // One line per kind of fault per minute, with a count of the ones it stood for. A draw that
             // throws throws on every draw, and a fault that repeats at frame rate is one fault, not
             // thousands of lines: the log he copies has to stay readable, and the flood is what made the
@@ -211,6 +219,15 @@ class BackdropHost(context: Context) : FrameLayout(context) {
     private var faultRepeats = 0
 
     companion object {
+        /**
+         * True once any canvas on this device has refused a render node for software rendering.
+         *
+         * Shared, not per host: the refusal is a property of the device's graphics path, and the next host
+         * would make the same call and get the same answer.
+         */
+        @Volatile
+        private var renderNodeRefused: Boolean = false
+
         /** The nearest [BackdropHost] above [v], or null when the page has none yet. */
         fun of(v: View?): BackdropHost? {
             var p: ViewGroup? = v?.parent as? ViewGroup
