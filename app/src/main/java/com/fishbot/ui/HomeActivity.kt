@@ -146,10 +146,6 @@ class HomeActivity : Activity(), PageHost {
     /** The one field behind the page. */
     private var field: AppBackdrop? = null
     private var liveShown = false
-    private var runOpen = false
-    private var accountsOpen = false
-    /** Set by a toggle so the rebuild can animate the section it just opened. */
-    private var openSection: String? = null
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -1603,14 +1599,18 @@ class HomeActivity : Activity(), PageHost {
      * has a path when there is one; its caption says which row, so its meaning is never a guess.
      */
     /**
-     * Closes whatever is open on the page and says whether it did. The way back always works, and
-     * with a panel open the way back is the panel closing rather than the page changing.
+     * Closes what is open on the page and says whether it did. The way back always works, and with the
+     * events list open the way back is that list closing rather than the page changing.
+     *
+     * One panel, and the code says one: this used to check and clear runOpen and accountsOpen as well,
+     * and neither can ever be true - there is no run panel and no accounts panel in this file. A close
+     * path that reads as covering three panels while covering one is what the next section added beside
+     * the events list would have found, under a sentence claiming it was covered. If a second panel
+     * comes back, it belongs in one field that both the open and the close path read.
      */
     private fun closeTopPanel(): Boolean {
-        if (!eventsOpen && !runOpen && !accountsOpen) return false
+        if (!eventsOpen) return false
         eventsOpen = false
-        runOpen = false
-        accountsOpen = false
         build()
         return true
     }
@@ -1897,9 +1897,10 @@ class HomeActivity : Activity(), PageHost {
         // The rounded cut belonged to the list's old top edge, which was the card's bottom. The list
         // starts at the page's top now and that edge is behind the card, so the cut is off: it would
         // only shave the corners of rows nobody can see.
-        (pageScroll as? com.fishbot.ui.RoundedTopScrollView)?.let {
-            if (it.topRadiusPx != 0f) it.topRadiusPx = 0f
-        }
+        // Nothing to switch off here: topRadiusPx is initialised to 0f and nothing in this app ever sets
+        // it above zero, so the guard that used to sit here (`if (it.topRadiusPx != 0f) it.topRadiusPx = 0f`)
+        // could not be true and read as «the cut is on and this turns it off». The class stays - deleting
+        // it invites someone re-adding it - and this is the place they would look for the reason.
     }
 
     /**
