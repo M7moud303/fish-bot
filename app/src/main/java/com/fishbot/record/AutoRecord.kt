@@ -1027,6 +1027,11 @@ object AutoRecord {
                 put("id", target.id)
                 put("side", target.side)
                 put("name", target.name)
+                // The account the teach was on. Without it the draft landed on whichever account was
+                // active at the next launch: a teach on account 2 killed before it saved came back into
+                // account 1 as a row with no pictures and press points measured on a screen account 1
+                // never showed him.
+                put("account", com.fishbot.store.AccountStore.active(context))
                 put("at", System.currentTimeMillis())
                 put("taps", org.json.JSONArray().apply {
                     taps.forEach { t ->
@@ -1077,6 +1082,20 @@ object AutoRecord {
     @JvmField
     var lastDraftNote: String = ""
 
+    /**
+     * Which account a recovered draft belongs to, or null when it has none left.
+     *
+     * A draft written before the account was on it carries nothing, and falls back to the account active
+     * now - exactly where it landed before this field existed, so an ordinary draft recovered on the
+     * same account lands where it always did. A draft that names an account still on the phone goes to
+     * that account, whatever is active at launch. A draft that names one that is gone answers null: there
+     * is nowhere to put it, and inventing an account would be the same defect in the other direction.
+     *
+     * Pure, and the reason it is separate: the file read and the store write need a Context, this does not.
+     */
+    internal fun draftAccount(saved: String, active: String, exists: (String) -> Boolean): String? =
+        if (saved.isBlank()) active else if (exists(saved)) saved else null
+
     /** The largest draft worth reading back at launch: a few hundred taps, with room to spare. */
     private const val MAX_DRAFT_BYTES = 4L * 1024 * 1024
 
@@ -1111,7 +1130,23 @@ object AutoRecord {
                 return 0
             }
 
-            val existing = if (isRow) com.fishbot.store.EventRows.get(context, rowId) else null
+            // Which account the draft belongs to, decided before anything is written: a draft from an
+            // older build carries no account and falls back to the active one, as it always did, and a
+            // draft whose account has been removed writes nothing at all - the taps stay on disk, which
+            // is what this draft's own rules already say for the case it cannot be sure about.
+            val savedAccount = json.optString("account")
+            val account = draftAccount(
+                savedAccount,
+                com.fishbot.store.AccountStore.active(context)
+            ) { com.fishbot.store.AccountStore.exists(context, it) }
+            if (account == null) {
+                lastDraftNote = "account gone"
+                com.fishbot.safety.SafetyLog.write(
+                    context, "teach draft not recovered: account gone (" + savedAccount + ")"
+                )
+                return 0
+            }
+            val existing = if (isRow) com.fishbot.store.EventRows.get(context, rowId, account) else null
             val already = if (side == com.fishbot.store.EventRows.KIND_PATH) {
                 existing?.path?.isNotEmpty() == true
             } else {
@@ -1134,12 +1169,12 @@ object AutoRecord {
             }
             val saved = if (isRow) {
                 com.fishbot.store.EventRows.saveDraftSteps(
-                    context, rowId, json.optString("name"), side, steps
+                    context, rowId, json.optString("name"), side, steps, account
                 )
             } else {
                 // A mode's path takes a step with no picture now, so a mode draft is recovered the
                 // same way a row's is.
-                com.fishbot.record.ModeCatalogue.saveSteps(context, rowId, side, steps)
+                com.fishbot.record.ModeCatalogue.saveSteps(context, rowId, side, steps, account)
             }
             if (saved) {
                 teachSaves++

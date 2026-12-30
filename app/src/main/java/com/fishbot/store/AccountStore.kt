@@ -27,6 +27,17 @@ object AccountStore {
         return prefs(context).getInt(KEY_COUNT, 1).coerceIn(1, 20)
     }
 
+    /**
+     * Whether this account still exists on the phone.
+     *
+     * The ids are the ones [count] answers for, so a removal is finished before the question is answered
+     * - the same guard every other read goes through. A draft written on an account that has since been
+     * removed has nowhere to land, and asking here is what keeps it from landing on whichever account is
+     * active now instead.
+     */
+    fun exists(context: Context, id: String): Boolean =
+        id.isNotBlank() && (1..count(context)).any { this.id(it) == id }
+
     fun active(context: Context): String {
         val saved = prefs(context).getString(KEY_ACTIVE, null)
         val valid = (1..count(context)).map { id(it) }
