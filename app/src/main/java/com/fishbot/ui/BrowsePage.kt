@@ -1635,6 +1635,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             return
         }
         com.fishbot.store.BotConfigLoader.setRunEvent(context, rowId)
+        // One selection at a time, the way home's own pick does it. A picked row wins over the ticks
+        // (pickFor's singleRow), so a tick left standing here is drawn gold and ignored by the run -
+        // and the events page's pick clears them while this one did not, so the same press left two
+        // different states behind depending on the page it was made on.
+        com.fishbot.store.RunPick.clear(context)
         toast("«${EventRows.get(context, rowId)?.name ?: ""}» اتحدد — دوس شغّل من الرئيسية")
         host.closePage()
     }
