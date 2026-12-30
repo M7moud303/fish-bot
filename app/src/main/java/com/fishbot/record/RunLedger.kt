@@ -1,8 +1,6 @@
 package com.fishbot.record
 
 import android.content.Context
-
-import com.fishbot.safety.TapGate
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -301,9 +299,17 @@ object RunLedger {
         "t=$at run=day at=$at acct=${clean(acct)} why=${clean(why)}"
 
     /** The last line of a run: which run ended, when, and why. */
-    fun endLine(at: Long, why: String, acct: String = "", presses: Int? = null): String =
-        "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}" +
-            (if (presses == null) "" else " presses=$presses")
+    /**
+     * The plain end marker, and it carries no press count on purpose.
+     *
+     * Every run that has a record also writes a seam - closeRunRecord writes one from every door that
+     * closes a run - and the seam is where the count is read ([com.fishbot.record.LedgerShare.runPresses]).
+     * A count here as well would be the same number written twice for the same run, and a reader that
+     * summed both would double it; a reader that summed only the seams left this one with no reader at
+     * all, which is the shape this file keeps having to fix. One writer, one reader.
+     */
+    fun endLine(at: Long, why: String, acct: String = ""): String =
+        "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}"
 
     /**
      * The game left the front and the run is waiting, not failing.
@@ -685,13 +691,8 @@ object RunLedger {
         append(context, dayLine(at, why, acct))
 
     /** Queues the end of a run. Every stop path that closes a run writes one. */
-    fun end(
-        context: Context,
-        at: Long,
-        why: String,
-        acct: String = "",
-        presses: Int? = TapGate.dispatched
-    ): Boolean = append(context, endLine(at, why, acct, presses))
+    fun end(context: Context, at: Long, why: String, acct: String = ""): Boolean =
+        append(context, endLine(at, why, acct))
 
     /**
      * When the newest line in the ledger was written, or null when there is nothing to read.
