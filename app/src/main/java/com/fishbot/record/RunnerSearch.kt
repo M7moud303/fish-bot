@@ -70,5 +70,7 @@ object RunnerSearch {
      * is this event on the screen, is the row I pressed still there - needs to tell them apart: two
      * twins mean "cannot tell", which is not the same answer as "gone".
      */
-    fun refusedAsAmbiguous(): Boolean = TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL
+    fun refusedAsAmbiguous(): Boolean =
+        TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL ||
+            TemplateMatcher.lastRefusal == TemplateMatcher.NO_ANCHOR_REFUSAL
 }

@@ -441,7 +441,7 @@ object TemplateMatcher {
         // Two of the same thing on the screen is not a picture problem, it is a decision problem, and
         // a smaller crop of the same picture is a weaker way to decide it - the twins are twins in
         // their middle too. So the refusal stands instead of being retried against the centre.
-        if (lastRefusal == AMBIGUITY_REFUSAL) return null
+        if (lastRefusal == AMBIGUITY_REFUSAL || lastRefusal == NO_ANCHOR_REFUSAL) return null
         val side = (minOf(template.width, template.height) * 0.6f).toInt()
         if (side < 16 || side >= template.width || side >= template.height) return null
         // And not when the centre would be a picture too small to mean anything. A taught crop is
@@ -733,7 +733,13 @@ object TemplateMatcher {
             // account - so it refuses.
             val near = anchor
             if (near == null) {
-                lastRefusal = AMBIGUITY_REFUSAL
+                // Its own word: the screen holds two of this picture and the step carries no press
+                // point, so there is nothing to decide by. That is a fact about the file - a step
+                // taught before press points were kept, or one borrowed from the shared library - and
+                // the fix is one press on the control, not a new picture. The refusal below is a
+                // measurement about the screen, where the taught point exists and nothing inside its
+                // window cleared the threshold. One word for both made the advice wrong for one of them.
+                lastRefusal = NO_ANCHOR_REFUSAL
                 return null
             }
             val resolved = findAt(
@@ -1214,6 +1220,15 @@ object TemplateMatcher {
      * apart, and a refusal never raises a threshold or benches a row.
      */
     const val AMBIGUITY_REFUSAL = "ambiguous"
+
+    /**
+     * The same refusal with a different cause: two placements on the screen and no taught press point.
+     *
+     * [AMBIGUITY_REFUSAL] is a measurement - the taught point exists and nothing inside its window
+     * cleared the threshold. This one is a fact about the file, and the repair it needs is a press,
+     * not a new picture. Kept out of the miss statistics for the same reason.
+     */
+    const val NO_ANCHOR_REFUSAL = "ambiguous-no-anchor"
 
     /**
      * Does the winning placement have the right colour, not only the right brightness?

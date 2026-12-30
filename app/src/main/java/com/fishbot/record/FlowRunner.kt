@@ -4267,6 +4267,7 @@ class FlowRunner(
                             // is his. A refusal, not a miss: it must never raise a threshold or
                             // bench a row, so the ledger can count it with the unscored.
                             TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL -> "rejected:ambiguous"
+                            TemplateMatcher.lastRefusal == TemplateMatcher.NO_ANCHOR_REFUSAL -> "rejected:no-anchor"
                             else -> "timeout"
                         },
                         stepFrames, howOf(step)
@@ -4301,14 +4302,24 @@ class FlowRunner(
                     // above is refused for the same reason - so "no score" here means "two of them",
                     // not "nothing". Said in the same sentence he already reads, not left for the
                     // ledger: a refusal that only exists in a field is a refusal he cannot act on.
-                    if (TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL) {
-                        log("${step.id}: فيه نسختين من الصورة على الشاشة — مش عارف أنهي واحدة هي — مش هدوس")
-                        status = "${event.name} • ${step.id} (الصورة مكررة · مش عارف أنهي واحدة)"
+                    if (TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL ||
+                        TemplateMatcher.lastRefusal == TemplateMatcher.NO_ANCHOR_REFUSAL
+                    ) {
+                        // Two placements either way, and the sentence differs by why the app could not
+                        // choose: a taught point that did not clear the threshold, or no taught point at
+                        // all - which is one press away from being fixed and is not a picture problem.
+                        val noAnchor = TemplateMatcher.lastRefusal == TemplateMatcher.NO_ANCHOR_REFUSAL
+                        log(
+                            if (noAnchor) "${step.id}: نسختين من الصورة ومفيش نقطة دُست عليها — مش هدوس"
+                            else "${step.id}: فيه نسختين من الصورة على الشاشة — مش عارف أنهي واحدة هي — مش هدوس"
+                        )
+                        status = if (noAnchor) "${event.name} • ${step.id} (الصورة مكررة · مفيش نقطة دوس)"
+                        else "${event.name} • ${step.id} (الصورة مكررة · مش عارف أنهي واحدة)"
                         stepRetries++
                         if (stepRetries > MAX_STEP_RETRIES) {
                             // Its own verdict, because it is its own fault: the picture is there twice
                             // and the app cannot tell which one is his. The line above says it too.
-                            failEvent(StopWhy.AMBIGUOUS)
+                            failEvent(if (noAnchor) StopWhy.AMBIGUOUS_NO_ANCHOR else StopWhy.AMBIGUOUS)
                             return
                         }
                         stepStartedAt = nowMs
@@ -4397,17 +4408,23 @@ class FlowRunner(
                     // So the refusal is read first, here, and answered with the verdict that already
                     // exists for it: AMBIGUOUS blames nothing, so three of these no longer bench a row
                     // whose pictures are all correct.
-                    if (TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL) {
-                        log("${step.id}: فيه نسختين من الصورة على الشاشة — مش عارف أنهي واحدة هي — مش هدوس")
+                    if (TemplateMatcher.lastRefusal == TemplateMatcher.AMBIGUITY_REFUSAL ||
+                        TemplateMatcher.lastRefusal == TemplateMatcher.NO_ANCHOR_REFUSAL
+                    ) {
+                        val noAnchor = TemplateMatcher.lastRefusal == TemplateMatcher.NO_ANCHOR_REFUSAL
+                        log(
+                            if (noAnchor) "${step.id}: نسختين من الصورة ومفيش نقطة دُست عليها — مش هدوس"
+                            else "${step.id}: فيه نسختين من الصورة على الشاشة — مش عارف أنهي واحدة هي — مش هدوس"
+                        )
                         // And on the row's own page: a stop that lives only in the file is the defect
                         // this page was built to end, and this branch wrote no attempt line at all.
                         reportAttempt(
                             event.id, step.id, stepRetries + 1, near, threshold,
                             StepClock.elapsed(nowMs, stepStartedAt),
-                            "rejected:ambiguous",
+                            if (noAnchor) "rejected:no-anchor" else "rejected:ambiguous",
                             stepFrames, howOf(step)
                         )
-                        failEvent(StopWhy.AMBIGUOUS)
+                        failEvent(if (noAnchor) StopWhy.AMBIGUOUS_NO_ANCHOR else StopWhy.AMBIGUOUS)
                         return
                     }
                     // Three faults, three words. A step that never appeared is the picture; a step whose

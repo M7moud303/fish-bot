@@ -317,6 +317,18 @@ enum class StopWhy(
      * app could not tell them apart.
      */
     AMBIGUOUS("الصورة دي موجودة مرتين على الشاشة", "افتح الحدث وعلّم الخطوة على حاجة مش مكررة", false),
+    /**
+     * The same two placements, and no taught press point to decide by.
+     *
+     * A different repair, so a different sentence: the picture is fine and the step is missing the
+     * point he presses, which one press on the control puts back. Telling him to re-cut the picture
+     * sends him to fix the one thing that is not wrong.
+     */
+    AMBIGUOUS_NO_ANCHOR(
+        "الصورة ليها نسخة تانية على الشاشة ومفيش نقطة دُست عليها في الخطوة",
+        "علّم الخطوة تاني وإنت بتدوس على الكنترول",
+        false
+    ),
     WORLD_GONE("اللعبة مش قدامي", "افتح اللعبة وشغّل تاني", false),
     /**
      * The capture stopped seeing a screen that is on.
