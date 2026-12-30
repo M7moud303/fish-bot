@@ -456,7 +456,8 @@ class FishAccessibilityService : AccessibilityService() {
                 RecordDiag.diffsAccepted++
                 LiveStatus.onStepSaved()
                 EventRecorder.onTap(result.x * scale, result.y * scaleY)
-                SafetyLog.write(this, "tap from screen change at ${result.x},${result.y}")
+                // A mechanism line as well: the teach press that landed, not a fault.
+                AppLog.write(this, AppLog.Lens.MECHANISM, "tap from screen change at ${result.x},${result.y}")
             } else {
                 RecordDiag.lastRefusal = result.note
                 LiveStatus.onRefusal(result.note)
@@ -926,8 +927,15 @@ class FishAccessibilityService : AccessibilityService() {
             moveTo(x1, y1)
             lineTo(x2, y2)
         }
-        SafetyLog.write(
+        // The mechanism lens, not safety.log. This line is written on every gesture, and safety.log is
+        // 64KB with one previous copy - about eight hundred lines - so the presses alone wrapped it in
+        // twenty to thirty minutes of play and pushed the refusals out of the file that exists to explain
+        // them. It is also the wrong file: the ledger already writes a line per attempt with its outcome,
+        // and the presses that failed have their own lines. A mechanism fact belongs where it can be
+        // folded away, and the fault budget stays for faults.
+        AppLog.write(
             this,
+            AppLog.Lens.MECHANISM,
             "gesture: ${if (x1 == x2 && y1 == y2) "tap" else "swipe"} " +
                 "(${x1.toInt()},${y1.toInt()})->(${x2.toInt()},${y2.toInt()}) " +
                 "${duration}ms account=${AccountStore.activeLabel(this)}"
