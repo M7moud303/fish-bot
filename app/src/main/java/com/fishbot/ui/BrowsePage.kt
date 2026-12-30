@@ -1884,6 +1884,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // stored choices where one silently wins is the defect this round is about. The clearing at the
         // session's start stays as the net.
         com.fishbot.store.BotConfigLoader.setRunEvent(context, "")
+        // And the ticks with it. A mode run walks the tree and never reads them, so a tick left
+        // standing is a gold box this run ignores and the start after it plays - the same two stored
+        // choices as the row pick, cleared the same way. Not in the branch above: that one arms a mode
+        // for the session that is up and stores nothing, so the next session's ticks are not its to touch.
+        com.fishbot.store.RunPick.clear(context)
         toast("«${ModeCatalogue.entry(context, modeId)?.mode?.name ?: ""}» اتحدد — دوس شغّل من الرئيسية")
         host.closePage()
     }
