@@ -6,6 +6,7 @@ import com.fishbot.store.*
 import com.fishbot.ui.*
 
 import android.content.Context
+import android.os.Build
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import org.json.JSONArray
@@ -219,10 +220,21 @@ object TicketGuard {
         // at all; and a seed that stored nothing, which leaves no file and answers GONE for the life of
         // the install. decide() refuses GONE before it looks at anything, so a retry that succeeded under
         // the old value would leave every press refused over a guard that has its pictures again.
+        // And once per installed build, not once per install. The store is READY after his first
+        // press and seed() is only reached from here, so the shipped pictures - the whole of the guard
+        // before he marks anything himself - were frozen at whatever shipped the day he first pressed.
+        val appVersion = runCatching {
+            val info = context.packageManager.getPackageInfo(context.packageName, 0)
+            if (Build.VERSION.SDK_INT >= 28) info.longVersionCode
+            else @Suppress("DEPRECATION") info.versionCode.toLong()
+        }.getOrDefault(0L)
         if (read.store == TicketRule.Store.NEVER_SEEDED ||
-            (read.store == TicketRule.Store.GONE && !file(context).isFile)
+            (read.store == TicketRule.Store.GONE && !file(context).isFile) ||
+            // READY only: an unreadable file has no paths to carry forward, and seeding over it would
+            // drop every picture he marked himself. A broken guard keeps refusing; it is not rebuilt.
+            (read.store == TicketRule.Store.READY && appVersion != 0L && read.seededFor != appVersion)
         ) {
-            seed(context)
+            seed(context, seededFor = appVersion)
             read = read(context)
         }
         val held = when (read.store) {
@@ -565,7 +577,7 @@ object TicketGuard {
      * assets/elements when the slot reading was deleted, nothing has opened them since, and they are
      * gone from the assets now - so this folder is ticket buttons only, which is what the guard says.
      */
-    private fun seed(context: Context) {
+    private fun seed(context: Context, seededFor: Long = 0L) {
         val assets = try {
             context.assets.list("ticketguard") ?: return
         } catch (e: Exception) {
@@ -592,7 +604,7 @@ object TicketGuard {
             }
         }
         if (stored.isNotEmpty()) {
-            write(context, stored, "seed")
+            write(context, stored, "seed", seededFor = seededFor)
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_SEED_EMPTY, false).apply()
         } else {
@@ -622,7 +634,17 @@ object TicketGuard {
     private data class Read(
         val store: TicketRule.Store,
         val paths: List<String>,
-        val kinds: Map<String, String> = emptyMap()
+        val kinds: Map<String, String> = emptyMap(),
+        /**
+         * Which installed build the shipped pictures were copied for.
+         *
+         * Zero on every file written before this existed, and on a first run. The pictures in assets
+         * reach a phone once and never again without it: seed() is only reached from the first-run
+         * branch, so a build that adds a picture, or ships a corrected one, changed nothing on a phone
+         * that had pressed once - and the only guard the app applies before he marks anything is that
+         * shipped picture.
+         */
+        val seededFor: Long = 0L
     )
 
     /**
@@ -665,21 +687,25 @@ object TicketGuard {
         json.optJSONObject("kinds")?.let { k ->
             for (name in k.keys()) kinds[name] = k.optString(name, TapGate.TICKET)
         }
+        val seededFor = json.optLong("seededFor", 0L)
         val out = ArrayList<String>(array.length())
         for (i in 0 until array.length()) {
             val path = array.optString(i)
             if (path.isNotBlank() && File(path).isFile) out.add(path)
         }
-        return if (out.isEmpty()) Read(TicketRule.Store.GONE, emptyList())
-        else Read(TicketRule.Store.READY, out, kinds)
+        return if (out.isEmpty()) Read(TicketRule.Store.GONE, emptyList(), emptyMap(), seededFor)
+        else Read(TicketRule.Store.READY, out, kinds, seededFor)
     }
 
     private fun write(
         context: Context,
         pictures: List<String>,
         name: String,
-        kinds: Map<String, String> = emptyMap()
+        kinds: Map<String, String> = emptyMap(),
+        /** -1 keeps whatever the file already says: every write but the seed is about the list. */
+        seededFor: Long = -1L
     ) {
+        val seeded = if (seededFor >= 0L) seededFor else read(context).seededFor
         val array = JSONArray()
         pictures.forEach { array.put(it) }
         val kindJson = JSONObject()
@@ -687,6 +713,7 @@ object TicketGuard {
         file(context).writeJsonAtomic(
             JSONObject()
                 .put("version", 1)
+                .put("seededFor", seeded)
                 .put("note", name)
                 .put("pictures", array)
                 .put("kinds", kindJson)
