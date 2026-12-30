@@ -346,7 +346,14 @@ class FlowRunner(
 
     private enum class Phase { DISCOVER, PLAY, RESCAN, SUSPENDED }
 
-    private val templates = HashMap<String, Bitmap?>()
+    /**
+     * The decoded step pictures, by path.
+     *
+     * [MemoCache] and not a plain map: a picture that cannot be decoded used to be stored as a null and
+     * read back as a miss, so every frame of the step reopened and decoded the same broken file on the
+     * thread that produces the frames.
+     */
+    private val templates = MemoCache { path -> loadTemplate(path) }
     private var directStarted = false
     private var finished = false
     private var stepRetries = 0
@@ -853,8 +860,7 @@ class FlowRunner(
      */
     private val MAX_SKIPS_PER_EVENT = 3
 
-    private fun template(path: String): Bitmap? =
-        synchronized(templates) { templates.getOrPut(path) { loadTemplate(path) } }
+    private fun template(path: String): Bitmap? = templates.get(path)
 
     /**
      * Lets go of the decoded step pictures, for a phone that is short of memory.
@@ -870,7 +876,9 @@ class FlowRunner(
      * long to produce.
      */
     fun releaseTemplates() {
-        synchronized(templates) { templates.clear() }
+        // The failures go with the pictures: a file that could not be decoded before a trim gets one
+        // more try after it, which is the same trade the decode itself is.
+        templates.clear()
     }
 
     /**
