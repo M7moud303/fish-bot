@@ -142,6 +142,17 @@ object AutoRecord {
         return learned
     }
 
+    /**
+     * The first member of the game's family that this phone can actually launch.
+     *
+     * The profile names one build of the game; he plays another, and the family is what the session gate
+     * already accepts. Launching used to ask for the single id the profile names, so on his phone every
+     * teach began with «no launch intent» and he had to open the game by hand. Pure, so the choice is
+     * checked without a PackageManager.
+     */
+    internal fun launchablePackage(family: List<String>, hasLaunch: (String) -> Boolean): String? =
+        family.firstOrNull { it.isNotBlank() && hasLaunch(it) }
+
     /** One line per process, so a profile that disagrees with the phone is visible and not noise. */
     @Volatile
     private var packageMismatchLogged = false
@@ -795,12 +806,24 @@ object AutoRecord {
      * and nothing says why the row came out with the wrong steps.
      */
     internal fun openGame(context: Context) {
-        val pkg = gamePackage(context)
+        // The family, not the one id the profile names: his phone has the Arabic build installed
+        // (com.igg.android.castleclasharb) while the profile names the base package, and the log said
+        // «no launch intent for the game package 'com.igg.castleclash'» at the start of every teach while the
+        // same session named both ids as one family. The first member that is actually installed wins.
+        val family = gamePackages(context)
+        val launchable = launchablePackage(family) { runCatching {
+            context.packageManager.getLaunchIntentForPackage(it)
+        }.getOrNull() != null }
+        val pkg = launchable ?: ""
         val intent = if (pkg.isBlank()) null else runCatching {
             context.packageManager.getLaunchIntentForPackage(pkg)
         }.getOrNull()
         if (intent == null) {
-            SafetyLog.write(context, "teach: no launch intent for the game package '$pkg'")
+            SafetyLog.write(
+                context,
+                "teach: no launch intent for the game package '$pkg' (family " +
+                    family.joinToString(",") + ")"
+            )
             Toast.makeText(
                 context,
                 "مش عارف أفتح اللعبة لوحدي — افتحها إنت والخطوات هتتسجل من جواها",
