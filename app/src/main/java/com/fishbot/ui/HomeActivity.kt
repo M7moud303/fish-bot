@@ -5472,7 +5472,17 @@ class HomeActivity : Activity(), PageHost {
         // clearing safe mode and starting a capture session with no row to play - the dead session the
         // rows gate exists to stop, reached by the one press that gate cannot refuse.
         val afterGates = startVerdict()
-        if (afterGates.opens == Gates.Opens.TEACH) {
+        // Any verdict that is still not START goes back to the same dispatcher. The gates change what
+        // the press means - safe mode is cleared by a check that passes, battery by asking - and only
+        // TEACH used to be handled here. AUTOPILOT fell through to the start below: a phone with safe
+        // mode on and the switch off cleared safe mode, answered AUTOPILOT on the second read, and
+        // started a capture session that filmed and never pressed - the one state the autopilot gate
+        // exists to prevent - while pendingAutopilot only ever reads the key. BATTERY fell through the
+        // same way and started a run instead of opening the screen its own sentence names.
+        //
+        // No loop: the AUTOPILOT branch calls back with the gates already passed, so the verdict it
+        // reads is START, and every other branch either opens a screen or refuses.
+        if (afterGates.opens != Gates.Opens.START) {
             pendingRow = null
             pendingBadgeStart = false
             pendingAutopilot = false
