@@ -268,7 +268,16 @@ internal fun mayPress(
     threshold: Double,
     settlePx: Int,
     marginalLooks: Int,
-    taughtFragile: Boolean = false
+    taughtFragile: Boolean = false,
+    /**
+     * How far apart this phone's frames actually arrive. Zero keeps the shipped window.
+     *
+     * [AGREEMENT_MS] is "about two frame gaps" at the rate it was written for. At one frame a second
+     * two looks are a thousand milliseconds apart, so the window was false every time: the agreement
+     * branch was unreachable on his phone and a step taught while moving - the one step where the
+     * confirmation is the whole point - waited out the escape hatch and then pressed unconfirmed.
+     */
+    frameGapMs: Long = 0L
 ): Boolean {
     // A clear match presses at once only when the control was still when he taught it. On a step he
     // taught while it was moving, a clear score is the thing to distrust: the picture matched a control
@@ -276,7 +285,10 @@ internal fun mayPress(
     if (!taughtFragile && now.score >= threshold + MatchThreshold.MARGIN) return true
     if (previous != null) {
         val gap = now.atMs - previous.atMs
-        if (gap in 0..MatchThreshold.AGREEMENT_MS &&
+        // The floor, not a replacement: a fast phone keeps the shipped window, and a slow one gets two
+        // of its own frame gaps, which is what the constant was always describing.
+        val agreement = maxOf(MatchThreshold.AGREEMENT_MS, 2L * frameGapMs)
+        if (gap in 0..agreement &&
             kotlin.math.abs(now.centreX - previous.centreX) <= settlePx &&
             kotlin.math.abs(now.centreY - previous.centreY) <= settlePx &&
             now.scale == previous.scale
@@ -312,9 +324,13 @@ internal fun pressVerdict(
     threshold: Double,
     settlePx: Int,
     marginalLooks: Int,
-    taughtFragile: Boolean
+    taughtFragile: Boolean,
+    /** See [mayPress]: the phone's own frame gap, zero for the shipped window. */
+    frameGapMs: Long = 0L
 ): PressVerdict {
-    if (mayPress(now, previous, threshold, settlePx, marginalLooks, taughtFragile)) return PressVerdict.PRESS
+    if (mayPress(now, previous, threshold, settlePx, marginalLooks, taughtFragile, frameGapMs)) {
+        return PressVerdict.PRESS
+    }
     val clear = now.score >= threshold + MatchThreshold.MARGIN
     return if (clear) PressVerdict.HOLD_MOVING else PressVerdict.HOLD_UNSETTLED
 }

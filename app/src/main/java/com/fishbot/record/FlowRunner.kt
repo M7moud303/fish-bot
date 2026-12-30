@@ -3676,7 +3676,10 @@ class FlowRunner(
                 // runner never read it.
                 val verdict = pressVerdict(
                     seen, lastSeen, threshold, settle, marginalLooks,
-                    taughtFragile = MatchThreshold.taughtFragile(step.stable)
+                    taughtFragile = MatchThreshold.taughtFragile(step.stable),
+                    // The phone's own rate, the number the press budget and the resume settle already
+                    // read: a window written for two frame gaps is false on a phone at one frame a second.
+                    frameGapMs = medianGapMs()
                 )
                 if (verdict != PressVerdict.PRESS) {
                     lastSeen = seen
