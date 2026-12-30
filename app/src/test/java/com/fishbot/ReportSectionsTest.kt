@@ -7,6 +7,7 @@ import com.fishbot.record.RunLedger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -134,13 +135,17 @@ class ReportSectionsTest {
                 began = now - 7000, last = now - 1500
             )
         )
-        assertEquals(
-            "cut off — newest began " + (now - 7000) + " · last activity " + (now - 1500) +
-                " · noticed " + (now - 1000),
-            LedgerShare.cutOffLine(lines)
+        // The three moments are printed as times, not as the epoch the seam stores. A 13-digit number
+        // in this line means the reader was left to subtract two of them himself.
+        val cutOff = LedgerShare.cutOffLine(lines, now) ?: ""
+        assertTrue("no raw epoch in «$cutOff»", !Regex("\\d{10,}").containsMatchIn(cutOff))
+        assertTrue(
+            "the three moments are named: «$cutOff»",
+            cutOff.startsWith("cut off — newest began ") &&
+                cutOff.contains(" · last activity ") && cutOff.contains(" · noticed ")
         )
         // A day the phone did not end a run prints no line at all, never a row of unknowns.
-        assertNull(LedgerShare.cutOffLine(listOf("t=1 event=rowpath:e1 step=s1 attempt=1 outcome=found")))
+        assertNull(LedgerShare.cutOffLine(listOf("t=1 event=rowpath:e1 step=s1 attempt=1 outcome=found"), now))
     }
 
     @Test
