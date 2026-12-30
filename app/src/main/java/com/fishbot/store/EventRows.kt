@@ -196,13 +196,15 @@ data class EventRow(
      * means a picture that is there and unstable, and its advice is a better crop, while a step with no
      * picture needs a teach and cannot be recut. The rest of the app already separates them («بدون
      * صورة», «من غير صور — علّمها تاني»); the card, which is where the row is summarised before a run,
-     * was the one place that merged them. A draft step is written with stable 0.0, which is what tells
-     * the two apart without a new field.
+     * was the one place that merged them. The split is [StepNote.draft], which is what the writers wrote -
+     * a draft carries no image and says `draft` - and not `stable <= 0`, because a crop that was measured
+     * and genuinely moved also answers 0: that step has its picture, and it was counted here as one with
+     * no picture, so the card sent him to re-teach a step whose repair is a tighter crop.
      */
     val fragileCount: Int get() =
-        pathNotes.count { it.fragile && it.stable > 0f } + playNotes.count { it.fragile && it.stable > 0f }
+        pathNotes.count { it.fragile && !it.draft } + playNotes.count { it.fragile && !it.draft }
     val draftCount: Int get() =
-        pathNotes.count { it.fragile && it.stable <= 0f } + playNotes.count { it.fragile && it.stable <= 0f }
+        pathNotes.count { it.draft } + playNotes.count { it.draft }
     /**
      * The way in to this row, or null when he has not switched the row on.
      *
@@ -2377,6 +2379,7 @@ object EventRows {
                     note = o.optString("anchor", ""),
                     fragile = o.optBoolean("fragile", false),
                     stable = o.optDouble("stable", 0.0).toFloat(),
+                    draft = StepNote.draftOf(o),
                     proof = o.optDouble("proof", -1.0),
                     runnerUp = o.optDouble("proofRunnerUp", -1.0),
                     // What the step has actually done on real screens, or null when it has not run.

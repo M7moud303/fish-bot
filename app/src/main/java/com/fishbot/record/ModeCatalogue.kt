@@ -201,8 +201,33 @@ data class StepNote(
      * Carried here rather than read from the constant at the card, because the number belongs to the step and the card
      * has no other way to know it.
      */
-    val threshold: Double = MatchThreshold.STEP
-)
+    val threshold: Double = MatchThreshold.STEP,
+    /**
+     * True for a step with no picture: a recovered draft, or one whose crop the capture refused.
+     *
+     * The writers have always said this themselves - `saveDraftSteps` and the row's own step writer both put a
+     * `draft` key, and a draft carries no image - and the two cards inferred it instead from `stable <= 0`,
+     * because a draft step is written with 0. That number is not the same claim: a crop that was measured and
+     * genuinely moved also answers 0 (`AnchorReading` says so in its own words), so a step whose whole picture
+     * changes was counted as a step with no picture - the card said «من غير صورة — علّمها تاني» about a picture
+     * that is there, while the step's own page said «خطوة هشة» and offered the crop. Read from what the writer
+     * wrote, and from the image when an older file carries no key.
+     */
+    val draft: Boolean = false
+) {
+    companion object {
+        /**
+         * Whether a step's file says it has no picture.
+         *
+         * One rule for both readers of a step: the writers put `draft` on a step with no image, and an
+         * older file carries no key at all - so an empty image path is the same claim in the older shape.
+         * It is deliberately not `stable <= 0`: a crop that was measured and genuinely moved answers 0 too,
+         * and that step has its picture. Pure, so the split the two cards draw is checked without a phone.
+         */
+        fun draftOf(o: org.json.JSONObject): Boolean =
+            o.optBoolean("draft", false) || o.optString("image").isBlank()
+    }
+}
 
 data class ModeEntry(
     val mode: GameMode,
@@ -246,11 +271,16 @@ data class ModeEntry(
 
     val pathTaught: Boolean get() = path.isNotEmpty()
     val playTaught: Boolean get() = play.isNotEmpty()
-    /** Steps whose picture is there and unstable, counted apart from steps with no picture at all. */
+    /**
+     * Steps whose picture is there and unstable, counted apart from steps with no picture at all.
+     *
+     * The split is [StepNote.draft] - the writers' own word - rather than `stable <= 0`, which also
+     * catches a crop that was measured and genuinely moved. See [StepNote.draft].
+     */
     val fragileCount: Int get() =
-        pathNotes.count { it.fragile && it.stable > 0f } + playNotes.count { it.fragile && it.stable > 0f }
+        pathNotes.count { it.fragile && !it.draft } + playNotes.count { it.fragile && !it.draft }
     val draftCount: Int get() =
-        pathNotes.count { it.fragile && it.stable <= 0f } + playNotes.count { it.fragile && it.stable <= 0f }
+        pathNotes.count { it.draft } + playNotes.count { it.draft }
 
     /** Said in words on the page: a mode has a path of its own or it has none. */
     val pathSource: String
@@ -865,7 +895,8 @@ object ModeCatalogue {
                     id = o.optString("id", "step-$i"),
                     note = o.optString("anchor", ""),
                     fragile = o.optBoolean("fragile", false),
-                    stable = o.optDouble("stable", 0.0).toFloat()
+                    stable = o.optDouble("stable", 0.0).toFloat(),
+                    draft = StepNote.draftOf(o)
                 )
             )
         }
