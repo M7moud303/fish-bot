@@ -1562,6 +1562,11 @@ object EventRows {
 
     /** Renames a row, and creates it when it does not exist yet: a new row starts with its name. */
     fun rename(context: Context, rowId: String, name: String, accountId: String = AccountStore.active(context)): Boolean {
+        // One name, one row: the run finds a row by matching its name on the screen, and the shared
+        // catalogue is keyed by it. Both callers today are the new-row path and both already refuse a
+        // name that exists, so this cannot fire on either - it is here so a caller that renames a row
+        // later cannot create the duplicate those two were written to avoid.
+        if (list(context, accountId).any { it.id != rowId && RowNames.same(it.name, name) }) return false
         val now = System.currentTimeMillis()
         val changed = change(context, rowId, accountId, create = true) { json ->
             json.put("id", rowId)

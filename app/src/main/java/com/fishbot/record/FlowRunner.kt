@@ -2372,9 +2372,16 @@ class FlowRunner(
         // its own line and its own sentence on the page, and it is kept out of «مش موجود النهارده» so one
         // row is not described twice - the same rule [cutOff] already follows.
         val unreadable = flow.events.filter { ev -> unreadableEntry.containsKey(ev.id) && ev.name in scan.missing }
-        val plainMissing = scan.missing.filter { name ->
-            cutOff.none { it.name == name } && unreadable.none { it.name == name }
-        }
+        // Excluded by the ROW, not by its name. Two rows can share a name - the name dialog lets him type
+        // one that exists and the rename path does not refuse it - so excluding by name took out every row
+        // called «صيد» because one of them was cut off: the other never appeared in «مش موجود النهارده»
+        // and he learned about a picture to replace instead of a row that was not on the screen. Same root
+        // cause as the session summary's, fixed there by keying on the id; this site did not get it.
+        // The list stays names, so the log and the status lines read as they did.
+        val plainMissing = flow.events.filter { ev ->
+            ev.name in scan.missing &&
+                cutOff.none { it.id == ev.id } && unreadable.none { it.id == ev.id }
+        }.map { it.name }
         if (cutOff.isNotEmpty()) {
             log("مقطوع في نصه: ${cutOff.joinToString(", ") { it.name }} — افتح اللعبة وكمّل الخطوة")
         }
