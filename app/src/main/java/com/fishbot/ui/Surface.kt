@@ -276,6 +276,21 @@ object Surface {
      * Cards are not buttons: the 303 card and the row cards keep their own material and corners.
      * The floating back circle is not a button either - it is a circle by his word.
      */
+    /**
+     * The one button's numbers, so a button cannot be built to a different size on another page.
+     *
+     * 48dp tall, a pill on its short side, 24dp of air on each side - the tree page's own slab was the
+     * shape this is taken from, and it was 28dp of air with a 28dp corner, which is neither a pill nor the
+     * same button as anywhere else.
+     */
+    object ButtonSpec {
+        const val HEIGHT_DP = 48
+        const val SIDE_DP = 24
+
+        /** A pill: the corner is half the height, which is what makes a 48dp control read as a pill. */
+        const val RADIUS_DP = HEIGHT_DP / 2f
+    }
+
     fun button(context: Context): Drawable = button(context, selected = false)
 
     /**
