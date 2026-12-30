@@ -38,7 +38,6 @@ import java.util.Locale
 class EventDetailPage(
     private val activity: com.fishbot.ui.HomeActivity,
     private val row: EventRow,
-    private val onRun: () -> Unit,
     /** Called after a step was dropped, so the page is rebuilt from the row as it is now. */
     private val onChanged: () -> Unit = {}
 ) {

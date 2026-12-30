@@ -2257,11 +2257,10 @@ class HomeActivity : Activity(), PageHost {
         // which is where its empty half-screen came from while the shell opened it with none.
         openOverHome(EVENT_DETAIL_TAG, title = row.name, glassLayer = true, band = true, foot = false,
             slot = PageBar.Slot.ROW) {
-            com.fishbot.ui.EventDetailPage(this, row, onRun = {
-                closeOverHome(EVENT_DETAIL_TAG)
-                openEventId = null
-                pickRow(row)
-            }, onChanged = {
+            // No run lambda any more: the page's pill is a tick now, so nothing in it could call one -
+            // and a page that still looks like it can start a one-row run is the control the tick change
+            // took away.
+            com.fishbot.ui.EventDetailPage(this, row, onChanged = {
                 // The row as it is now, not the copy this page was built from: a page rebuilt from
                 // the old copy would still show the step he just dropped.
                 //
