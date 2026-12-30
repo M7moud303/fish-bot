@@ -13,6 +13,21 @@ package com.fishbot.capture
  * A pure counter object so both can be tested without a service, an ImageReader or a frame: the window and the
  * cost are arithmetic on timestamps the caller already has.
  */
+/**
+ * Whether the app is behind, from the frame costs themselves.
+ *
+ * Behind is not one expensive frame: it is a run of them. The rule asks whether most of the window cost
+ * more than the app's own budget allows, and refuses to answer on fewer than three samples - a single
+ * frame is not a measurement of a phone. Pure, so the arithmetic can be run without a device.
+ */
+internal fun behindOnCost(costs: List<Long>, askedFps: Double, ratio: Double = 1.5): Boolean {
+    if (askedFps <= 0.0) return false
+    val usable = costs.filter { it > 0L }
+    if (usable.size < 3) return false
+    val budgetMs = 1000.0 / askedFps
+    return usable.count { it > budgetMs * ratio } > usable.size / 2
+}
+
 object FrameMeter {
 
     /** One second of history, which is what a rate means. */
@@ -65,10 +80,29 @@ object FrameMeter {
         callbackRate
     }
 
+    /** How many frame costs the behind check reads: about one check's worth at five frames a second. */
+    private const val COST_SAMPLES = 10
+
+    private val costs = ArrayDeque<Long>()
+
     /** Records what one frame body cost. Called once per frame, after everything the frame needed. */
     fun noteCost(ms: Long) {
-        lastCostMs = if (ms < 0L) 0L else ms
+        val one = if (ms < 0L) 0L else ms
+        lastCostMs = one
+        synchronized(costs) {
+            costs.addLast(one)
+            while (costs.size > COST_SAMPLES) costs.removeFirst()
+        }
     }
+
+    /**
+     * The last few frame costs, oldest first.
+     *
+     * The behind check read [lastCostMs] once every five seconds, so one expensive frame - a save, a
+     * decode, a collection - read as a phone that could not keep up, and the same phone read fine on the
+     * next frame. A window is what that check is about.
+     */
+    fun recentCosts(): List<Long> = synchronized(costs) { costs.toList() }
 
     fun reset() {
         synchronized(lock) {
@@ -78,6 +112,7 @@ object FrameMeter {
             callbackRate = 0.0
         }
         lastCostMs = -1L
+        synchronized(costs) { costs.clear() }
     }
 
     private fun trim(queue: ArrayDeque<Long>, now: Long) {

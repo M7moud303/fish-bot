@@ -506,6 +506,14 @@ class CaptureService : Service() {
             now: Long,
             processedFps: Double,
             askedFps: Double,
+            /**
+             * The recent frame costs, oldest first.
+             *
+             * A parameter, not a global read inside the decision: the rule was decided on one frame's
+             * cost, which is why a single expensive frame - a save, a decode - closed the save path for
+             * five seconds on a phone that was fine, and why nothing could be tested without a service.
+             */
+            costs: List<Long>,
             onBehind: (Boolean) -> Unit
         ) {
             if (now - lastBehindCheckAt < BEHIND_CHECK_MS) return
@@ -528,9 +536,7 @@ class CaptureService : Service() {
             //
             // [processedFps] stays in the signature for the page and for the next reader who wants the
             // rate; nothing here decides on it.
-            val askedMs = if (askedFps > 0.0) 1000.0 / askedFps else 0.0
-            val cost = FrameMeter.lastCostMs
-            val falling = askedMs > 0.0 && cost > 0L && cost > askedMs * BEHIND_RATIO
+            val falling = behindOnCost(costs, askedFps, BEHIND_RATIO)
             if (falling == behind) return
             behind = falling
             onBehind(falling)
@@ -1905,7 +1911,7 @@ class CaptureService : Service() {
             // dropping frames says so once, and saving stops while it is behind: the run keeps going instead of
             // stopping with SLOW_DEVICE two minutes in.
             // The rate the app asked for: one frame per gap, whichever gap this session is on.
-            noteRates(now, fps, 1000.0 / gapMs.toDouble()) { falling ->
+            noteRates(now, fps, 1000.0 / gapMs.toDouble(), FrameMeter.recentCosts()) { falling ->
                 if (falling) {
                     log("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
                     LiveStatus.onRefusal("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
