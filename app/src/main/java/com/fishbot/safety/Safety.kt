@@ -235,9 +235,20 @@ object TapGate {
     var dispatched: Int = 0
         private set
 
-    /** Called at the one dispatch site, immediately before the gesture is handed to Android. */
+    /** Called at the one dispatch site, once Android has taken the gesture. */
     fun gestureLeaving() {
         dispatched++
+    }
+
+    /**
+     * Starts the count again, for a line that describes one run rather than the whole process.
+     *
+     * The number is what a run cost him, and the ledger writes it on the run's end line: read without a
+     * reset it is the count since the app was started, which grows with every run and answers nothing.
+     * Same shape as [resetTicketCount], and called from the one place a run's clock is armed.
+     */
+    fun resetDispatched() {
+        dispatched = 0
     }
 
     /** Two touches never leave closer together than this, so no loop can hammer the screen. */

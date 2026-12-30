@@ -972,9 +972,6 @@ class FishAccessibilityService : AccessibilityService() {
                     "${duration}ms account=${AccountStore.activeLabel(this)}"
             )
             TapGate.lastDispatchAt = SystemClock.elapsedRealtime()
-            // The count that means a gesture actually left, moved here and not by a gate: this is
-            // the line the wire test asks about, and the only place that can answer it.
-            TapGate.gestureLeaving()
             val taken = dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
                     callback?.invoke(true)
@@ -984,6 +981,11 @@ class FishAccessibilityService : AccessibilityService() {
                     callback?.invoke(false)
                 }
             }, null)
+            // The count that means a gesture actually left, and the only place that can answer it:
+            // this is the line the wire test asks about. Counted after Android takes it - a gesture it
+            // refused never touched the game, costs him nothing, and has its own line below, so
+            // counting it would make the run's number an upper bound instead of a count.
+            if (taken) TapGate.gestureLeaving()
             // The one press that left no record of its own. Android answers false when it will not take
             // the gesture - the service is not connected, another gesture is still in flight - and no
             // callback follows, so the press is neither completed nor cancelled: the "gesture:" line

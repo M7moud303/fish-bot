@@ -1,6 +1,8 @@
 package com.fishbot.record
 
 import android.content.Context
+
+import com.fishbot.safety.TapGate
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -299,8 +301,9 @@ object RunLedger {
         "t=$at run=day at=$at acct=${clean(acct)} why=${clean(why)}"
 
     /** The last line of a run: which run ended, when, and why. */
-    fun endLine(at: Long, why: String, acct: String = ""): String =
-        "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}"
+    fun endLine(at: Long, why: String, acct: String = "", presses: Int = 0): String =
+        "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}" +
+            (if (presses <= 0) "" else " presses=$presses")
 
     /**
      * The game left the front and the run is waiting, not failing.
@@ -403,11 +406,21 @@ object RunLedger {
          * last activity, so the line and the card name the same moment instead of one of them naming
          * the morning after.
          */
-        last: Long = 0L
+        last: Long = 0L,
+        /**
+         * How many presses left the app during that run, for a seam that closes one.
+         *
+         * The presses are counted as they leave and nothing wrote the number anywhere that outlives the
+         * process, so "what did the run cost him" was answered only by minutes and attempts - and a step
+         * that presses three times a second costs three times as much as one that presses once, on the
+         * same clock. Written only when the caller has it, so a line keeps its shape otherwise.
+         */
+        presses: Int = 0
     ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
         (if (build.isBlank()) "" else " build=${clean(build)}") +
         (if (began <= 0L) "" else " began=$began") +
         (if (last <= 0L) "" else " last=$last") +
+        (if (presses <= 0) "" else " presses=$presses") +
         " event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
     /** Queues a seam. Same queue and same file as every other line. */
@@ -421,10 +434,11 @@ object RunLedger {
         note: String,
         acct: String = "",
         began: Long = 0L,
-        last: Long = 0L
+        last: Long = 0L,
+        presses: Int = 0
     ): Boolean = append(
         context,
-        boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), began, last)
+        boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), began, last, presses)
     )
 
     /**
@@ -659,8 +673,13 @@ object RunLedger {
         append(context, dayLine(at, why, acct))
 
     /** Queues the end of a run. Every stop path that closes a run writes one. */
-    fun end(context: Context, at: Long, why: String, acct: String = ""): Boolean =
-        append(context, endLine(at, why, acct))
+    fun end(
+        context: Context,
+        at: Long,
+        why: String,
+        acct: String = "",
+        presses: Int = TapGate.dispatched
+    ): Boolean = append(context, endLine(at, why, acct, presses))
 
     /**
      * When the newest line in the ledger was written, or null when there is nothing to read.

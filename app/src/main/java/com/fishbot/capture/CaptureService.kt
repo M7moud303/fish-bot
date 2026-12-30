@@ -862,6 +862,10 @@ class CaptureService : Service() {
     private fun markRunBegin() {
         if (runMarked) return
         runMarked = true
+        // The press count starts with the run, not with the process: the ledger writes it on the run's
+        // end line, and a number that carries every run since the app started answers nothing about
+        // this one.
+        TapGate.resetDispatched()
         // One run, one account. The end line is written at a door the resolver may have switched the
         // active account before, and it asked the active one again - so a run that crossed a switch had
         // a begin naming the account that played and an end naming the one that did not, and the report
@@ -3036,7 +3040,10 @@ class CaptureService : Service() {
         // overwriting the reason he stopped for with «وقف التسجيل».
         runMarked = false
         RunLedger.boundary(
-            this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason
+            this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason,
+            // What the run cost him, on the line that closes it: the presses that left the app while it
+            // was running, which is the number he asks for and the one nothing wrote down.
+            presses = TapGate.dispatched
         )
         LiveStatus.onLastRun(LastRun.line(closed))
         return true
