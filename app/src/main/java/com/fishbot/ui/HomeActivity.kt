@@ -4939,7 +4939,9 @@ class HomeActivity : Activity(), PageHost {
             Say.instruction(
                 this,
                 TeachWords.hint(
-                    hasBubble = com.fishbot.capture.BubbleControl.isOn(this),
+                    // On his screen, not merely switched on - the same answer the refusal beside it
+                    // gives, so one screen cannot say two things about where he stops the teach.
+                    hasBubble = com.fishbot.capture.BubbleControl.onScreen(this),
                     bubbleStop = getString(R.string.bubble_stop),
                     noticeAction = getString(R.string.notice_stop_action),
                     // The teach press opens the game itself, so «افتح اللعبة» would be a step he
@@ -5213,11 +5215,7 @@ class HomeActivity : Activity(), PageHost {
      */
     private val stopPhrase: String
         get() = TeachWords.stopPhrase(
-            // The switch is not the bubble: all three gates can be open and the system still refuse the
-            // window or the bubble's own notification, and the sentence then names a control that is
-            // not on his screen. `missing` is the function that knows, and home's bubble cell already
-            // shows its line - the same read, asked once here.
-            BubbleControl.isOn(this) && BubbleControl.missing(this) == null,
+            BubbleControl.onScreen(this),
             getString(R.string.bubble_stop),
             getString(R.string.notice_stop_action)
         )

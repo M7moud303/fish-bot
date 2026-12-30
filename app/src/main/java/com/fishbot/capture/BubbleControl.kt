@@ -107,6 +107,17 @@ object BubbleControl {
     fun isOn(context: Context): Boolean =
         prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, BubbleService.BUBBLE_DEFAULT_ON) && canRun(context)
 
+    /**
+     * Whether the bubble is actually on his screen: the switch is on and nothing is refusing it.
+     *
+     * `isOn` answers about the switch and the three gates, and the system can still refuse the bubble's
+     * own window or its notification after all of them - the state `missing` names. A sentence that told
+     * him to stop the teach from the bubble was then naming a control that was not there, which is the
+     * one thing these sentences exist to avoid. One question, asked here, so four call sites cannot
+     * answer it four ways.
+     */
+    fun onScreen(context: Context): Boolean = isOn(context) && missing(context) == null
+
     /** Whether he has the bubble switched on, whatever the gates say about it right now. */
     fun isWanted(context: Context): Boolean =
         prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, BubbleService.BUBBLE_DEFAULT_ON)

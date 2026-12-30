@@ -484,11 +484,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      */
     private val stopPhrase: String
         get() = TeachWords.stopPhrase(
-            // The switch being on is not the bubble being on the screen: the system can refuse its
-            // window or its own notification, and a sentence that names a control he cannot press is
-            // the one thing these sentences exist to avoid.
-            com.fishbot.capture.BubbleControl.isOn(context) &&
-                com.fishbot.capture.BubbleControl.missing(context) == null,
+            com.fishbot.capture.BubbleControl.onScreen(context),
             stopWord,
             context.getString(R.string.notice_stop_action)
         )
@@ -1500,7 +1496,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         root.addView(button(if (row.pathTaught) "علّم المسار من جديد" else "علّم المسار") {
             teach(
                 TeachWords.hint(
-                    hasBubble = com.fishbot.capture.BubbleControl.isOn(context),
+                    // The same answer the refusals on this page use: the bubble is on his screen, not
+                    // merely switched on. The hint is the only instruction he has while the game is in
+                    // front, so it is the one that must not name a control that is not there.
+                    hasBubble = com.fishbot.capture.BubbleControl.onScreen(context),
                     bubbleStop = stopWord,
                     noticeAction = context.getString(R.string.notice_stop_action),
                     opensGame = true
