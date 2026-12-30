@@ -258,7 +258,19 @@ object AccountStore {
             //    it no longer has, which is the mix this whole change is about.
             for (i in index + 1..total) {
                 val stage = File(root, "${id(i)}$MOVING")
-                if (!stage.exists()) continue
+                if (!stage.exists()) {
+                    // The stage is gone, so this folder was renamed by a run that died before its own
+                    // paths were rebased - the rename lands first and the walk over the documents is the
+                    // slowest step in this move. The next pass looks for the stage, does not find it, and
+                    // skips the folder for ever: every picture and mask inside still names the number it
+                    // no longer has, so that account's modes come back with nothing to look for. The
+                    // rebase leaves a document without the old prefix alone, so asking again costs one
+                    // walk and changes nothing when the first run finished.
+                    File(root, id(i - 1)).takeIf { it.isDirectory }?.let { moved ->
+                        rebasePaths(moved, id(i), id(i - 1))
+                    }
+                    continue
+                }
                 moveAccountState(context, id(i), id(i - 1))
                 val target = File(root, id(i - 1))
                 if (target.exists()) target.deleteRecursively()
