@@ -109,6 +109,10 @@ The six classes written on the night of 29-30 Dec, run on that sha:
 | `BuildSeamTest` | 2 | 2 pass |
 | `DispatchNotTakenTest` | - | not run: Robolectric, `ApplicationProvider`, `ShadowAccessibilityService` |
 
+Both failures below were fixed after that sha - the ledger line in `96016790`, the four classes in
+`76be1aab` - so the tree is ahead of this number and nobody has measured it since. Read it as what
+`cb51373d` produced, never as the state of the top.
+
 The two failures, as the run printed them:
 
 - `LedgerRunsTest.oneRunWithTwoSeamsAndNoPassReadsAsOneRun` - "the marker lines must not disagree with
