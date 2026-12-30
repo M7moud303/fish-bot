@@ -529,10 +529,11 @@ class CaptureService : Service() {
             // Neither a rate is the question, in the end. A rate says how many frames arrived, not
             // whether the app could afford the one it took: a still screen - a dialog, a loading screen,
             // a result - holds one frame and reads 1.0 a second, so comparing it with the budget latched
-            // «behind» on a phone that was fine and stopped saving for five seconds. The frame's own cost
-            // is what is measured around the whole body (FrameMeter.noteCost) and it does not depend on
-            // how many frames came: a frame that costs more than one and a half of the budget is a frame
-            // this phone cannot keep up with.
+            // «behind» on a phone that was fine and stopped saving for five seconds. And one frame's own
+            // cost is not the question either: one expensive frame - a save, a decode, a collection - read
+            // as a phone that could not keep up while the same phone read fine on the next frame. The
+            // window is what is asked: most of the last few frames over one and a half of the budget.
+            // [behindOnCost] is that rule, pure, and it refuses to answer on fewer than three samples.
             //
             // [processedFps] stays in the signature for the page and for the next reader who wants the
             // rate; nothing here decides on it.
@@ -540,6 +541,21 @@ class CaptureService : Service() {
             if (falling == behind) return
             behind = falling
             onBehind(falling)
+        }
+
+        /**
+         * Forgets the last session's verdict.
+         *
+         * The three fields outlive the session, and [FrameMeter.reset] runs at both ends of one - so a
+         * session that ended while behind handed the next one its judgement: saving stopped before any
+         * frame of the new session was measured, and the page carried «الموبايل مش لاحق» from a
+         * measurement it never took.
+         */
+        @JvmStatic
+        fun resetBehind() {
+            behind = false
+            behindSaid = false
+            lastBehindCheckAt = 0L
         }
 
         /** Whether the app is behind: the save path reads this and skips. */
@@ -1285,6 +1301,7 @@ class CaptureService : Service() {
         synchronized(captureTimes) { captureTimes.clear() }
         synchronized(saveTimes) { saveTimes.clear() }
         FrameMeter.reset()
+        resetBehind()
         cbFps = 0.0
         frameWidth = 0
         frameHeight = 0
@@ -3262,6 +3279,7 @@ class CaptureService : Service() {
         synchronized(captureTimes) { captureTimes.clear() }
         synchronized(saveTimes) { saveTimes.clear() }
         FrameMeter.reset()
+        resetBehind()
         cbFps = 0.0
         modeRunner = null
         modeId = null
