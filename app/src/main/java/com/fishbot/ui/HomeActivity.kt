@@ -554,6 +554,22 @@ class HomeActivity : Activity(), PageHost {
         if (::cardOverlay.isInitialized && ::badge.isInitialized) {
             hoistCard(badge, resources.displayMetrics.density)
         }
+        // The rows are read on a thread, and this build runs before the read is back: a button built
+        // from an empty list answers «علّم حدث» and its press opens the new-event dialog, so the first
+        // screen of a cold start told him his events had no path when they were on disk and one thread
+        // away. Home is the one screen that never got the loading line the events page has, and its
+        // button is the one that lies.
+        if (!rowsLoaded) {
+            root.addView(TextView(this).apply {
+                text = "بحمّل الأحداث…"
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
+                IosTypography.apply(this, Style.CAPTION)
+                setPadding(dp(4), dp(10), dp(4), dp(2))
+            })
+            renderStatus()
+            syncBackCallback()
+            return
+        }
         // Anything missing before the bot can work is said here, on the page where he looks, with
         // the press that fixes it - not in a toast on the path that fails later.
         //
@@ -572,13 +588,7 @@ class HomeActivity : Activity(), PageHost {
         // No standalone run row: an event is run from the events list like every other event, and
         // no event gets a row of its own. Navigation is the swipe, so there is no settings row
         // either - a row whose only job is to open another screen is a button we removed on purpose.
-        if (!rowsLoaded) {
-            renderStatus()
-            // The back callback is set on every path, not only the one that reaches the bottom of
-            // this method: the loading and empty screens are still pages you can swipe back from.
-            syncBackCallback()
-            return
-        }
+
         // Nothing taught yet: the primary button and its caption are the whole story, so the list
         // does not repeat them with an empty heading.
         if (rows.isEmpty()) {

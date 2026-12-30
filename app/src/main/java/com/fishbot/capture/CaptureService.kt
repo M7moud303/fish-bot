@@ -2878,6 +2878,12 @@ class CaptureService : Service() {
      * ceiling gate on a restart, where the run that died was already reconciled at start.
      */
     private fun closeRunRecord(reason: String): Boolean {
+        // The field is the flag: a run that has been closed once is not closed again. It used to be
+        // cleared only after the seam was written, so a second caller - onDestroy after abortRun -
+        // found the record already closed, got it back from LastRun.end rather than null, and wrote a
+        // second end seam with the same run id. The report counted two endings for one run, and the
+        // disagreement line that exists to flag a real fault fired on every ordinary stop.
+        if (runRecordId.isEmpty()) return false
         val now = System.currentTimeMillis()
         // Both pauses travel with the close: the record is the only thing a killed run leaves, and the
         // runner that holds the two numbers is let go right after this.
@@ -2888,6 +2894,9 @@ class CaptureService : Service() {
             teachMs = runner?.teachSoFar() ?: 0L
         ) ?: return false
         runRecordId = ""
+        // And the mark goes with it, so onDestroy's own markRunEnd returns at its first line instead of
+        // overwriting the reason he stopped for with «وقف التسجيل».
+        runMarked = false
         RunLedger.boundary(
             this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason
         )
