@@ -249,7 +249,7 @@ object StepLibrary {
         }
     }
 
-    private fun parse(root: JSONObject): List<LibraryStep> {
+    internal fun parse(root: JSONObject): List<LibraryStep> {
         val array = root.optJSONArray("steps") ?: return emptyList()
         val out = ArrayList<LibraryStep>(array.length())
         for (i in 0 until array.length()) {
@@ -364,13 +364,17 @@ object StepLibrary {
             write(context, steps)
         }
 
-    private fun write(context: Context, steps: List<LibraryStep>): Boolean = try {
-        val array = JSONArray()
-        for (step in steps) {
-            array.put(
-                JSONObject()
-                    .put("id", step.id)
-                    .put("name", step.name)
+
+    /**
+     * One entry as the file holds it, and the one place its keys are written.
+     *
+     * Its own function so a test can round-trip an entry through [parse] without a file or a Context - which is
+     * the check StepKeySetsTest cannot make, because a key missing from BOTH the writer and the reader passes it.
+     */
+    internal fun stepJson(step: LibraryStep): JSONObject =
+        JSONObject()
+            .put("id", step.id)
+            .put("name", step.name)
                     .put("image", step.image)
                     .put("action", step.action)
                     .put("repeat", step.repeat)
@@ -390,7 +394,12 @@ object StepLibrary {
                     .put("waitedMs", step.waitedMs)
                     .put("cropAgeMs", step.cropAgeMs)
                     .put("stableGapMs", step.stableGapMs)
-            )
+            .put("stableNear", step.stableNear)
+
+    private fun write(context: Context, steps: List<LibraryStep>): Boolean = try {
+        val array = JSONArray()
+        for (step in steps) {
+            array.put(stepJson(step))
         }
         file(context).writeJsonAtomic(JSONObject().put("version", VERSION).put("steps", array).toString(2))
         invalidate(context)
