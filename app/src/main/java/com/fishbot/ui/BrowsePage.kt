@@ -1439,7 +1439,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
 
     private fun askRowName(accountId: String) {
         val input = android.widget.EditText(context).apply {
-            hint = "اسم الحدث زي ما هو مكتوب على الشاشة"
+            hint = "اسم الحدث"
             setTextColor(context.getColor(dev.glasskit.R.color.label))
             setHintTextColor(context.getColor(dev.glasskit.R.color.secondary))
             background = Surface.row(context)
@@ -1449,7 +1449,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         GlassDialog.custom(
             host.activity,
             "اسم الحدث",
-            message = "اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش تخمين.",
+            // The same answer home's dialog gives, because it is the same dialog and one of the two was
+            // stale: this one said «اكتب الاسم اللي شايفه في نافذة الأحداث بالحرف. مفيش ترجمة ومفيش
+            // تخمين» - the name is matched against the game's text - while the bot finds an event by the
+            // picture he teaches (nothing in the app matches a row by name; RowNames only refuses a
+            // duplicate). So a man who typed it by hand believed the recognition hung on his spelling.
+            message = "اكتب اسم الحدث. الاسم ليك وبيفرّق الأحداث عن بعض، " +
+                "والبوت بيلاقي الحدث من الصورة اللي هتعلّمها، مش من الاسم.",
             content = input,
             positiveLabel = "تمام"
         ) {
@@ -1459,9 +1465,8 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 toast("الاسم فاضي — مش هعمل حدث من غير اسم")
                 false
             } else {
-                // A name that already belongs to a row opens that row: two rows with one name are
-                // two rows the run cannot tell apart, because it finds a row by matching its name
-                // on screen.
+                // A name that already belongs to a row opens that row: two rows with one name are two
+                // rows he cannot tell apart in his own list, which is the only place the name is read.
                 // The list this page already loaded, not a fresh store read: see rowsInHand.
                 val existing = rowsInHand.firstOrNull { RowNames.same(it.name, name) }
                 if (existing != null) {
