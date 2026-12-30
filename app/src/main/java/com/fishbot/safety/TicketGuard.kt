@@ -52,6 +52,13 @@ object TicketGuard {
         if (read.store == TicketRule.Store.NEVER_SEEDED) {
             seed(context)
             read = read(context)
+        } else if (read.store == TicketRule.Store.GONE && !file(context).isFile) {
+            // The seed stored nothing once, and nothing ever seeds again: one bad first run - no space,
+            // an asset that would not read - closed the guard for the life of the install, and the only
+            // way back is marking the ticket button, which no page names. Retried once per process,
+            // beside the first-run seed; a seed that fails again leaves the flag where it was.
+            seed(context)
+            read = read(context)
         }
         val stored = read.paths
         val out = ArrayList<IntArray>(stored.size)
