@@ -95,7 +95,19 @@ object PlayBudget {
      * abortRun leads to stopSelf and then onDestroy, and endMode can run in the same session - and each
      * of those calls this. Without it the same minutes are added two or three times.
      */
-    fun countRun(context: Context, nowMs: Long, awayMs: Long = 0L) {
+    fun countRun(
+        context: Context,
+        nowMs: Long,
+        awayMs: Long = 0L,
+        /**
+         * The account the run was playing for, or empty for the active one.
+         *
+         * The stamp is read at the door that ends the run, and the resolver may have switched the active
+         * account while it played - so the minutes landed on the account that did not play while the
+         * day's marks and the ledger named the one that did.
+         */
+        account: String = ""
+    ) {
         val started = armedAt
         if (started == 0L) return
         armedAt = 0L
@@ -105,7 +117,7 @@ object PlayBudget {
         val played = RunClock.playedMs(nowMs, started, awayMs)
         if (played <= 0L) return
         val nowWall = System.currentTimeMillis()
-        addPlayed(context, nowWall - (nowMs - started), nowWall, played)
+        addPlayed(context, nowWall - (nowMs - started), nowWall, played, account)
     }
 
     /**
@@ -137,11 +149,17 @@ object PlayBudget {
     }
 
     /** Adds a run's played time to the days it actually fell in, for the account that is active now. */
-    private fun addPlayed(context: Context, startedWallMs: Long, endedWallMs: Long, playedMs: Long) {
+    private fun addPlayed(
+        context: Context,
+        startedWallMs: Long,
+        endedWallMs: Long,
+        playedMs: Long,
+        account: String = ""
+    ) {
         if (playedMs <= 0L) return
-        val account = accountId(context)
+        val owner = account.ifBlank { accountId(context) }
         for ((day, ms) in splitPlayed(startedWallMs, endedWallMs, playedMs, ::dayKeyAt)) {
-            addMsFor(context, day, account, ms)
+            addMsFor(context, day, owner, ms)
         }
     }
 

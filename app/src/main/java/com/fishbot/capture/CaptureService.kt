@@ -868,6 +868,14 @@ class CaptureService : Service() {
         RunLedger.end(this, System.currentTimeMillis(), why, AccountStore.activeLabel(this))
     }
 
+    /**
+     * The account this session is playing for, held from its start.
+     *
+     * The day's counters are keyed by account, and the resolver can switch the active one mid-run, so the
+     * doors that close a session must name the account the session began on rather than asking again.
+     */
+    private var runAccountId: String = ""
+
     /** Adds this run's time to today. Safe to call from every door a session can end through. */
     private fun countRunMinutes() {
         // Played time, not wall time: the same subtraction the run's card and both budget checks make.
@@ -877,7 +885,9 @@ class CaptureService : Service() {
         // going away is, and neither is charged to the run.
         val runner = flowRunner ?: modeRunner
         val away = (runner?.awaySoFar() ?: 0L) + (runner?.teachSoFar() ?: 0L)
-        PlayBudget.countRun(this, SystemClock.elapsedRealtime(), away)
+        // The run's own account, kept from the moment the session started: the active one can have been
+        // switched by the resolver while this run played.
+        PlayBudget.countRun(this, SystemClock.elapsedRealtime(), away, runAccountId)
     }
 
     private val stamp = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
@@ -2228,6 +2238,7 @@ class CaptureService : Service() {
                 log("الأوتوبايليت مفعّل بس مفيش خطوات جاهزة في البروفايل")
                 return
             }
+            runAccountId = runAccount
             runner = FlowRunner(
                 context = this,
                 flow = flow,
@@ -2847,6 +2858,7 @@ class CaptureService : Service() {
         // Same as the flow run: a mode run and a farm round both start here, and both read the tree on
         // their first press.
         FishAccessibilityService.instance?.walkTreeNow()
+        runAccountId = runAccount
         return FlowRunner(
             context = this,
             flow = Flow(emptyList()),
