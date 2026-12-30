@@ -200,11 +200,17 @@ object LiveStatus {
         if (recordingSince == 0L) {
             val last = lastRunLine
             if (last.isNotEmpty()) parts.add(last)
+            // Why the last run stopped, on the page. TapGate.close writes the reason and nothing read
+            // it, so a capture could keep running with nothing playing and the reason only in a file.
+            //
+            // It belongs to the last run, which means it belongs here: `recordingSince` is set by a
+            // teach and never by a run, so the old gate printed the previous run's stop reason under a
+            // header saying a teach was recording - two sentences wrong at once - and never printed it
+            // in the idle state it was written for. Nothing clears the reason when a teach starts, so
+            // here it can only be the stop that ended the last session.
+            val why = com.fishbot.safety.TapGate.stopReason
+            if (why.isNotEmpty()) parts.add("وقفت: $why")
         }
-        // Why the last run stopped, on the page. TapGate.close writes the reason and nothing read
-        // it, so a capture could keep running with nothing playing and the reason only in a file.
-        val why = com.fishbot.safety.TapGate.stopReason
-        if (why.isNotEmpty() && recordingSince > 0L) parts.add("وقفت: $why")
         return parts.joinToString("\n")
     }
 }
