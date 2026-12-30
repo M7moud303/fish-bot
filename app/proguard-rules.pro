@@ -40,10 +40,7 @@
 # Kotlin metadata is read by nothing at runtime here, and keeping it costs size for no behaviour.
 -dontwarn kotlin.Metadata
 
-# A class marked @Keep is kept, whoever marks it and whatever it holds. Nothing in the tree uses the annotation
-# today - this is for the next one: R8 strips a class nothing references, and an annotation is exactly the way to
-# say "something outside this code will".
--keep @androidx.annotation.Keep class * { *; }
--keepclasseswithmembers,allowshrinking,allowobfuscation class * {
-    @androidx.annotation.Keep <methods>;
-}
+# No @Keep rules: androidx.annotation is not a dependency of this project and nothing in the tree carries the
+# annotation, so a rule that targets it protects nothing - it only reads as protection. The classes that must
+# survive R8 are named explicitly above, which is the rule this file follows: something names them, not an
+# annotation nothing carries. A class that needs to survive later gets a -keep line with its own name here.
