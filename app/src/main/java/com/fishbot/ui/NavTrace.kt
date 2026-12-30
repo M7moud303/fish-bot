@@ -594,6 +594,23 @@ object NavTrace {
      * name in the Downloads list that opens to nothing, and he goes looking for a log that was never
      * written. A failed copy now removes its own pending row and falls through to the app's own folder.
      */
+    /**
+     * The same report, written where a share sheet can reach it.
+     *
+     * The row that offers it used to print the path it had written, and a path is not a file he can
+     * send: on Android 11+ the fallback folder is app-private, which no file manager on his phone can
+     * open, so the sentence named a door that was not there. The report goes into the app's own folder
+     * and the row shares it, the way «احفظ السجل ملف» already does.
+     */
+    fun exportFile(context: Context): java.io.File {
+        val name = "fishbot-nav-" +
+            SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date()) + ".txt"
+        val dir = java.io.File(context.filesDir, "runledger").apply { mkdirs() }
+        val file = java.io.File(dir, name)
+        file.writeText(report(context))
+        return file
+    }
+
     fun export(context: Context): String {
         val text = report(context)
         val name = "fishbot-nav-" +

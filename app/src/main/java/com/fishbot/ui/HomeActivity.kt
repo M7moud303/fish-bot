@@ -3241,9 +3241,20 @@ class HomeActivity : Activity(), PageHost {
         // and حد الصيد are fishing-only, so their rows are gone from this page. The keys and the
         // capture path that reads them are untouched - only the rows are removed.
 
+        // The file leaves through a sheet, not through a path. This row printed the folder it had
+        // written, and on Android 11+ that fallback folder is one no file manager on his phone can open
+        // - the row below it already carried the sentence saying why that is the one thing not to do.
         card.addView(action( "سجل الحركة", "بتصدّره ملف وتتبعتله") {
-            val where = runCatching { NavTrace.export(this) }.getOrElse { "مقدرتش أكتب الملف" }
-            android.widget.Toast.makeText(this, "السجل اتحفظ في $where", android.widget.Toast.LENGTH_LONG).show()
+            val file = runCatching { NavTrace.exportFile(this) }.getOrNull()
+            if (file == null) {
+                android.widget.Toast.makeText(
+                    this, "مقدرتش أكتب الملف", android.widget.Toast.LENGTH_LONG
+                ).show()
+            } else if (!com.fishbot.record.LedgerShare.shareFile(this, file)) {
+                android.widget.Toast.makeText(
+                    this, "مقدرتش أفتح المشاركة — الملف اتحفظ، جرّب تاني", android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
         })
         card.addView(action( "شارك سجل التشغيل", playedTodayLine() ?: "ملف اليوم: الأحداث والنتايج والانهيارات") {
             // The report reads the whole ledger and two files per row: on this thread that is a
@@ -4450,6 +4461,17 @@ class HomeActivity : Activity(), PageHost {
             isClickable = true
             isFocusable = true
             setOnClickListener {
+                // The same rule the event page's pill follows: adding a tick to a row that cannot play
+                // says why at the press, and taking one off is always allowed. The box used to toggle
+                // whatever the row's state while the pill refused, so one action had two answers.
+                val on = com.fishbot.store.RunPick.isOn(this@HomeActivity, row.id)
+                val refusal = com.fishbot.ui.RunRefusal.of(
+                    row.path.size, row.pathTaught, row.play.size, row.playTaught, row.benched
+                )
+                if (!on && refusal != null) {
+                    Say.refuse(this@HomeActivity, refusal)
+                    return@setOnClickListener
+                }
                 PickBox.toggle(this@HomeActivity, row.id)
                 // The box turns over here, in his own press, and not only in the rebuild behind it: on
                 // the events page this row is a view the page owns, and build() redraws home - so the

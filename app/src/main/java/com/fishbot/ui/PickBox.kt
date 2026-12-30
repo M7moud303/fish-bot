@@ -26,10 +26,11 @@ object PickBox {
     /**
      * Flips the tick and answers what it is now.
      *
-     * Always allowed, on both pages. The list's box and the event page's pill used to differ: the box
-     * toggled whatever the row's state, and the pill refused a benched row or a row with no pictures -
-     * so a tick he could see was a tick he could not clear, and the run counted it while skipping the
-     * row. Whether a row can play is the run's answer to give, not the tick's.
+     * One rule on both pages: adding a tick to a row that cannot play is refused with the reason at the
+     * press, and taking a tick off is always allowed. The two pages used to differ - the pill refused
+     * to add and the list's box did not - so the same press had two answers, and a row that got benched
+     * or lost a picture kept a tick he could not clear where he saw it while the run skipped the row.
+     * Whether a row can play is the run's answer to give; whether the tick can be drawn is this one's.
      */
     fun toggle(context: Context, rowId: String): Boolean {
         com.fishbot.store.RunPick.toggle(context, rowId)
