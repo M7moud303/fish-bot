@@ -2317,7 +2317,7 @@ class FlowRunner(
         }
         if (scan.benched.isNotEmpty()) {
             log(
-                "موقوف لحد ما تعلّمه من جديد: ${scan.benched.joinToString(", ")} — فشل " +
+                "موقوف لحد ما تعتمده: ${scan.benched.joinToString(", ")} — فشل " +
                     "${EventStore.FAILS_TO_BENCH} مرات ورا بعض"
             )
         }

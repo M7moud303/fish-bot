@@ -2341,7 +2341,7 @@ class CaptureService : Service() {
                 BotConfigLoader.setRunEvent(this, "")
                 return
             } else if (pickedRow != null && pickedRow.benched) {
-                log("«${pickedRow.name}» موقوف لحد ما تعلّمه من جديد")
+                log("«${pickedRow.name}» موقوف لحد ما تعتمده")
                 BotConfigLoader.setRunEvent(this, "")
                 return
             }

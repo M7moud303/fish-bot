@@ -148,7 +148,7 @@
     <string name="home_crash_line">قفل آخر مرة: %1$s — دوس عشان تمشي</string>
     <string name="home_row_playing">مسار متعلم (%1$s) • جوه الحدث شغال</string>
     <string name="home_row_learned">مسار متعلم (%1$s)</string>
-    <string name="home_row_benched">موقوف — فشل %1$d مرات ورا بعض، علّمه من جديد</string>
+    <string name="home_row_benched">موقوف — فشل %1$d مرات ورا بعض، اعتمده قبل ما تشغّله</string>
     <string name="home_row_no_path">مفيش مسار لسه</string>
     <string name="home_row_stopped">وقفت عند الخطوة %1$d من %2$d — %3$s</string>
     <string name="home_metrics_events">الأحداث</string>
