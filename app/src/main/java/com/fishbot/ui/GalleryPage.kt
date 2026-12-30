@@ -112,7 +112,8 @@ class GalleryPage(private val host: PageHost) :
     private fun floatingSurface(): android.graphics.drawable.Drawable =
         android.graphics.drawable.GradientDrawable().apply {
             shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-            cornerRadius = 28 * resources.displayMetrics.density
+            // One card radius for the app, read from the rows rather than chosen again here.
+            cornerRadius = com.fishbot.ui.Surface.ROW_RADIUS_DP * resources.displayMetrics.density
             setColor(0xFF141416.toInt())
         }
 

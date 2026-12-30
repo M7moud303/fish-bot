@@ -4251,7 +4251,7 @@ class HomeActivity : Activity(), PageHost {
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(Rows.GAP_DP) }
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         card.addView(TextView(this).apply {
             text = "دي شاشة الخلاص؟"
