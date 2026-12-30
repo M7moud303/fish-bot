@@ -4779,7 +4779,7 @@ class HomeActivity : Activity(), PageHost {
         // steps it has. It is the only fraction this app can draw honestly - the run's own progress
         // is not stored per event, and a bar that looked like one would be a guess.
         val total = row.path.size
-        val taught = if (total > 0) row.path.count { !it.image.isNullOrBlank() } else 0
+        val taught = if (total > 0) row.path.count { com.fishbot.store.EventRow.hasPicture(it) } else 0
         // Only a partly taught row carries a fraction. At 5 of 5 the bar was a full-width white line
         // under the row, which reads as an underline and says nothing - a row that is complete says
         // so by not having a bar at all.

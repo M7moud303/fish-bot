@@ -179,16 +179,34 @@ data class EventRow(
     companion object {
         /** No date is known: a row that never stopped, or one written before the date was kept. */
         const val NOT_KNOWN = -1L
+
+        /**
+         * True when this step carries a picture the bot can open: a name, and a file behind it.
+         *
+         * The cost is one stat per step per call, and pathTaught is read from seven places over a list of ten
+         * to twenty rows. It is a local file on the app's own storage, so it is cheap; if a slow phone shows
+         * it, the count moves into [EventRows.list] as a field read once per row - not before.
+         */
+        fun hasPicture(step: FlowStep): Boolean {
+            val path = step.image
+            if (path.isNullOrBlank()) return false
+            return runCatching { java.io.File(path).isFile }.getOrDefault(false)
+        }
     }
 
     // Taught means a step the bot can actually see: a recovered draft has steps with no pictures,
     // and running one would press nothing while the log called it a success.
-    val pathTaught: Boolean get() = path.any { !it.image.isNullOrBlank() }
-    val playTaught: Boolean get() = play.any { !it.image.isNullOrBlank() }
+    //
+    // «Can see» is the picture being on disk, not only its name being in the record. A step whose file
+    // was deleted - the gallery cleaned, the app's files pruned - kept its path and its name, so this
+    // read as taught, the pill stayed lit and the run stopped at STEP_IMAGE_GONE. The page and the
+    // runner disagreed about «جاهز» and he learned which was right by losing a run.
+    val pathTaught: Boolean get() = path.any { hasPicture(it) }
+    val playTaught: Boolean get() = play.any { hasPicture(it) }
 
     /** True when the only steps this side has are recovered draft steps. */
-    val pathDraftOnly: Boolean get() = path.isNotEmpty() && path.none { !it.image.isNullOrBlank() }
-    val playDraftOnly: Boolean get() = play.isNotEmpty() && play.none { !it.image.isNullOrBlank() }
+    val pathDraftOnly: Boolean get() = path.isNotEmpty() && path.none { hasPicture(it) }
+    val playDraftOnly: Boolean get() = play.isNotEmpty() && play.none { hasPicture(it) }
     /**
      * Steps whose picture is there and unstable - and steps with no picture at all, counted apart.
      *

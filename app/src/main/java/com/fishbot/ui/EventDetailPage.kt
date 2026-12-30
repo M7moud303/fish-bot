@@ -487,7 +487,7 @@ class EventDetailPage(
 
     /** How many of these steps the bot can actually see: the ones that carry a picture. */
     private fun seen(steps: List<com.fishbot.record.FlowStep>): Int =
-        steps.count { !it.image.isNullOrBlank() }
+        steps.count { com.fishbot.store.EventRow.hasPicture(it) }
 
     /** The last run: when, and what it ended with - or the truth that it has not run. */
     private fun lastRunCard(): LinearLayout {
