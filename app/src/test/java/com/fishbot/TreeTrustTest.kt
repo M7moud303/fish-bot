@@ -121,7 +121,14 @@ class TreeTrustTest {
     @Test
     fun aStaleTreeIsNotUsed() {
         val game = AutoRecord.gamePackage(context)
-        TreeSnapshot.seedForTest(if (game.isEmpty()) GAME else game, listOf(closeNode()), at = System.currentTimeMillis() - 5_000)
+        // Both clocks: the age is read off the monotonic one, so a seed that set only the wall clock
+        // was a tree that never aged and this test could not fail.
+        TreeSnapshot.seedForTest(
+            if (game.isEmpty()) GAME else game,
+            listOf(closeNode()),
+            at = System.currentTimeMillis() - 5_000,
+            atUp = android.os.SystemClock.elapsedRealtime() - 5_000
+        )
         val taps = ArrayList<Pair<Float, Float>>()
         val run = runner(taps)
         run.onFrame(screen, android.os.SystemClock.elapsedRealtime() + 60_000L, { x, y -> taps.add(x to y); true }, {})
