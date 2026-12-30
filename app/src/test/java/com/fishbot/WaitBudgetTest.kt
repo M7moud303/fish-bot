@@ -95,4 +95,18 @@ class WaitBudgetTest {
         )
         assertTrue("the slow line tells him what to do", StopWhy.STEP_SLOW.next.contains("وقتها"))
     }
+
+    @Test
+    fun theCeilingShareIsTheSameArithmeticItReplaced() {
+        // Both call sites wrote (taught * 3L) / 2L; they call ceilingOf now. If the two ever disagree the
+        // learned wait changes for every step he has, so it is measured over a range, not asserted in a
+        // comment.
+        for (taught in listOf(1L, 2L, 3L, 7L, 100L, 101L, 999L, 1_000L, 2_500L, 7_777L, 60_000L, 600_001L)) {
+            assertEquals(
+                "taught=$taught",
+                (taught * 3L) / 2L,
+                com.fishbot.learn.WaitBudget.ceilingOf(taught)
+            )
+        }
+    }
 }

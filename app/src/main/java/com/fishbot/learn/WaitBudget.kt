@@ -27,8 +27,19 @@ object WaitBudget {
     /** Below this many hits there is no measurement, only a slow evening. */
     const val MIN_HITS = 5
 
-    /** The ceiling as a share of what he taught: never more than half again. */
+    /**
+     * The ceiling as a share of what he taught: never more than half again.
+     *
+     * The two places that cap a wait wrote the same rule as `(taught * 3L) / 2L`, so the constant and the
+     * arithmetic were two statements of one rule and only one of them could be changed by mistake. They
+     * both call [ceilingOf] now. The arithmetic is identical - taught * 1.5 then truncated is the same
+     * integer as taught * 3 / 2 for every non-negative taught - and WaitBudgetTest proves it over a range
+     * rather than asserting it in a comment.
+     */
     const val CEILING_SHARE = 1.5
+
+    /** The longest wait this step may learn its way to, from what he taught it. */
+    fun ceilingOf(taughtMs: Long): Long = (taughtMs * CEILING_SHARE).toLong()
 
     /** How much of the remaining distance one proposal may close. */
     const val GROWTH_SHARE = 0.2
@@ -46,7 +57,7 @@ object WaitBudget {
         if (health == null || health.hits < MIN_HITS || health.p90Wait <= 0L) return null
         val taught = step.timeoutMs
         if (taught <= 0L) return null
-        val ceiling = (taught * 3L) / 2L
+        val ceiling = ceilingOf(taught)
         val target = health.p90Wait.coerceIn(taught, ceiling)
         // A step with no learned wait runs on what he taught it.
         val current = if (step.waitMs > 0L) step.waitMs.coerceIn(taught, ceiling) else taught
@@ -121,6 +132,6 @@ object WaitBudget {
         // moves the taught number.
         if (overrideMs > 0L) return overrideMs
         if (taughtMs <= 0L) return 0L
-        return if (learnedMs > 0L) learnedMs.coerceIn(taughtMs, (taughtMs * 3L) / 2L) else taughtMs
+        return if (learnedMs > 0L) learnedMs.coerceIn(taughtMs, ceilingOf(taughtMs)) else taughtMs
     }
 }
