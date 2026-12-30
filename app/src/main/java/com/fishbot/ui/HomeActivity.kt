@@ -138,8 +138,6 @@ class HomeActivity : Activity(), PageHost {
 
     /** The bar every page over home wears, so home's own status pass can turn its word over. */
     private var pageBar: PageBar? = null
-    /** The row whose «امسح» has been pressed once and is waiting for the second press. */
-    private var deleteArmedFor: String? = null
     /** The one field behind the page. */
     private var field: AppBackdrop? = null
     private var liveShown = false
@@ -1439,37 +1437,6 @@ class HomeActivity : Activity(), PageHost {
     /** Equal columns, 10dp apart: the spec's gap between the KPI cards, 5dp on each side. */
     private fun weight() = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         .apply { marginStart = dp(5); marginEnd = dp(5) }
-
-    /** One readout of the three at the top: the value, and what it counts. */
-    private fun metric(value: String, caption: String): LinearLayout {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = surface()
-            setPadding(dp(8), dp(14), dp(8), dp(14))
-            minimumHeight = dp(KPI_HEIGHT_DP)
-            com.iosfeel.IosMotion.applyPressEffect(this)
-        }
-        box.addView(
-            TextView(this).apply {
-                text = value
-                setTextColor(getColor(dev.glasskit.R.color.label))
-                IosTypography.apply(this, Style.TITLE)
-                setTypeface(typeface, Typeface.BOLD)
-                gravity = Gravity.CENTER_HORIZONTAL
-            }
-        )
-        box.addView(
-            TextView(this).apply {
-                text = caption
-                setTextColor(getColor(dev.glasskit.R.color.secondary))
-                IosTypography.apply(this, Style.CAPTION)
-                gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(0, dp(2), 0, 0)
-            }
-        )
-        return box
-    }
 
     /** The round icon holder, in the kit's roundest squircle. */
     private fun circle(lit: Boolean): android.graphics.drawable.Drawable = Surface.disc(this, lit)
@@ -3835,128 +3802,6 @@ class HomeActivity : Activity(), PageHost {
     }
 
     /**
-     * What is open under an event row: what the app actually knows about it, and the three things he
-     * can do with it. Nothing invented - no statistics the app does not keep.
-     */
-    private fun eventDetail(row: EventRow): LinearLayout {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = surface()
-            setPadding(dp(16), dp(10), dp(16), dp(14))
-        }
-        box.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(4) }
-
-        // The row above already says the state, so the detail only adds what the row does not
-        // carry: how many steps are stored, and only when the row's own line leaves that out.
-        val facts = when {
-            row.path.isEmpty() -> emptyList()
-            row.benched || !row.pathTaught -> listOf("الخطوات: " + Steps.of(row.path.size))
-            else -> emptyList()
-        }
-        for (fact in facts) {
-            box.addView(
-                TextView(this).apply {
-                    text = fact
-                    setTextColor(getColor(dev.glasskit.R.color.secondary))
-                    IosTypography.apply(this, Style.CAPTION)
-                    setPadding(0, dp(4), 0, 0)
-                }
-            )
-        }
-
-        // The failed step's candidate, when there is one waiting: the picture he taught against
-        // the picture the bot found, and one press to take it. Nothing about the row changes until
-        // he presses, and declining keeps exactly what he taught.
-        candidateCard(row)?.let { box.addView(it) }
-
-        val actions = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        actions.layoutParams = LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = if (facts.isEmpty()) dp(2) else dp(10) }
-
-        fun action(label: String, gold: Boolean, run: () -> Unit) {
-            actions.addView(
-                TextView(this).apply {
-                    text = label
-                    IosTypography.apply(this, Style.BODY)
-                    setTextColor(
-                        getColor(
-                            if (gold) dev.glasskit.R.color.gold_light else dev.glasskit.R.color.label
-                        )
-                    )
-                    gravity = Gravity.CENTER
-                    background = surface()
-                    setPadding(dp(16), dp(10), dp(16), dp(10))
-                    isClickable = true
-                    setOnClickListener { run() }
-                    layoutParams = LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
-                    ).apply { marginEnd = dp(6) }
-                }
-            )
-        }
-        action("شغّل", row.pathTaught && !row.benched) {
-            openEventId = null
-            eventsOpen = false
-            pickRow(row)
-        }
-        if (row.benched) {
-            // A row that failed three times tonight may be fine tomorrow. One press clears the
-            // bench and the failure count behind it and tries the row again, instead of the only
-            // route back being a full re-teach.
-            action("شغّله تاني", true) {
-                EventStore.clearBench(this, row.id)
-                openEventId = null
-                eventsOpen = false
-                refresh()
-                pickRow(row)
-            }
-        }
-        action(if (row.pathTaught) "إعادة تعليم" else "علّم", false) {
-            openEventId = null
-            teachRow(row)
-        }
-        // Two presses, not one: «امسح» used to delete a taught event the first time it was touched,
-        // with no way back. The first press arms it and says so, the second removes it, and any
-        // other press in between disarms it.
-        action(if (deleteArmedFor == row.id) "متأكد؟ امسح" else "امسح", false) {
-            if (deleteArmedFor != row.id) {
-                deleteArmedFor = row.id
-                Say.instruction(this, "دوسة تانية تمسح «${row.name}»")
-                refresh()
-                return@action
-            }
-            deleteArmedFor = null
-            EventRows.remove(this, row.id)
-            openEventId = null
-            refresh()
-        }
-        box.addView(actions)
-        return box
-    }
-
-    /**
-     * The picture the bot found, offered against the one he taught.
-     *
-     * A step whose art changed can only be fixed by teaching the whole event again, unless the
-     * frame it failed on is offered back to him. The runner already keeps that frame and the best
-     * placement it found on it; this is the press that turns it into the step's picture.
-     *
-     * It never changes anything by itself. Declining keeps what he taught and the row keeps failing
-     * the same way, which the card says out loud - "لا" that costs something he did not expect is
-     * worse than no card.
-     *
-     * The two pictures are the point, so they are drawn as large as the row can hold rather than as
-     * thumbnails: a question asked with two pictures too small to judge is a guess wearing a
-     * question's clothes.
-     */
-    /**
      * «زرار ممنوع»: teach the press guard another button it must refuse.
      *
      * The guard held one picture - a crop of the «المرحلة المتقدمة» button shipped with the app - and
@@ -4165,6 +4010,21 @@ class HomeActivity : Activity(), PageHost {
         }
     }
 
+    /**
+     * The picture the bot found, offered against the one he taught.
+     *
+     * A step whose art changed can only be fixed by teaching the whole event again, unless the
+     * frame it failed on is offered back to him. The runner already keeps that frame and the best
+     * placement it found on it; this is the press that turns it into the step's picture.
+     *
+     * It never changes anything by itself. Declining keeps what he taught and the row keeps failing
+     * the same way, which the card says out loud - "لا" that costs something he did not expect is
+     * worse than no card.
+     *
+     * The two pictures are the point, so they are drawn as large as the row can hold rather than as
+     * thumbnails: a question asked with two pictures too small to judge is a guess wearing a
+     * question's clothes.
+     */
     private fun candidateCard(row: EventRow): LinearLayout? {
         val pending = com.fishbot.record.FailedFrame.pending(this, row.id) ?: return null
         val side = if (pending.stepId.startsWith(EventRows.KIND_PLAY)) row.play else row.path
@@ -4471,7 +4331,7 @@ class HomeActivity : Activity(), PageHost {
             setPadding(dp(14), dp(8), dp(14), dp(8))
             isClickable = true
             // Tapping a row opens the event's own page - the one he asked for and did not get:
-            // before this, the press only expanded the row in place and eventDetail() was dead code.
+            // before this, the press only expanded the row in place and the detail it drew was dead code.
             setOnClickListener { openEventDetailPage(row) }
             // The kit's own press: a soft scale down and a spring back, with the kit's haptic.
             com.iosfeel.IosMotion.applyPressEffect(this)
