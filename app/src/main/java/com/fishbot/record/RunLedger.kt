@@ -227,7 +227,19 @@ object RunLedger {
      * it stops is enough to tell those apart: a begin with no end after it is a run that was cut
      * off, and that is what the page can say.
      */
-    data class RunStart(val at: Long, val loop: Int, val event: String)
+    data class RunStart(
+        val at: Long,
+        val loop: Int,
+        val event: String,
+        /**
+         * The account the begin line named, or empty on a line written before the field existed.
+         *
+         * The killed seam and the no-record line are written at the next launch, where the active
+         * account is whatever the resolver picked by then - so the line that says the run was cut landed
+         * in the unnamed block while the begin it closes sat under the account that played.
+         */
+        val acct: String = ""
+    )
 
     /**
      * The first line of a run. The event name is last, because it can hold spaces.
@@ -723,7 +735,10 @@ object RunLedger {
                 val at = field(line, "t")?.toLongOrNull()
                     ?: field(line, "at")?.toLongOrNull() ?: return null
                 val loop = field(line, "loop")?.toIntOrNull() ?: 0
-                return RunStart(at = at, loop = loop, event = field(line, "event").orEmpty())
+                return RunStart(
+                    at = at, loop = loop, event = field(line, "event").orEmpty(),
+                    acct = field(line, "acct").orEmpty()
+                )
             }
         }
         return null

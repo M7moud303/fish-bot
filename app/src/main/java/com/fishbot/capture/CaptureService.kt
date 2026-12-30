@@ -1092,7 +1092,10 @@ class CaptureService : Service() {
             RunLedger.boundary(
                 this, killed.detectedAt, killed.id, RunLedger.BOUNDARY_KILLED,
                 killed.eventName, killed.stepId, killed.where(),
-                began = killed.startedAt, last = killed.endedAt
+                began = killed.startedAt, last = killed.endedAt,
+                // The account the record carried, the same expression markRunEnd uses: a begin, an end
+                // and a killed seam of one run all name one account.
+                acct = if (killed.accountId.isBlank()) "" else AccountStore.label(this, killed.accountId)
             )
             // On the event's own slot, and not as a failure: a run the process did not outlive is not the
             // event failing, and counting it would put a good row under review after three phone calls.
@@ -1111,7 +1114,10 @@ class CaptureService : Service() {
             // No record to reconcile, but the ledger still held a begin: this is the only line that
             // will ever say the run was cut, so it is written here, once.
             cutRun?.let { cut ->
-                RunLedger.killed(this, System.currentTimeMillis(), cut.at, cut.event)
+                // With the account its begin line named: the begin is under that account, and a seam
+                // without one lands in the unnamed block, where the run reads as a begin with nothing
+                // after it.
+                RunLedger.killed(this, System.currentTimeMillis(), cut.at, cut.event, cut.acct)
             }
         }
         if (SafetyGuard.safeMode(this) || abnormal >= 2) {
