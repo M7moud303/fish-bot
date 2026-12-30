@@ -66,15 +66,6 @@ object AccountStore {
         return id(next)
     }
 
-    /** Moves to the next account, wrapping around. */
-    fun next(context: Context): String {
-        val all = (1..count(context)).map { id(it) }
-        val index = all.indexOf(active(context))
-        val target = all[(index + 1) % all.size]
-        setActive(context, target)
-        return target
-    }
-
     fun label(context: Context, id: String): String {
         val custom = prefs(context).getString("name.$id", null)
         if (!custom.isNullOrBlank()) return custom
