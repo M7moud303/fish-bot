@@ -144,7 +144,8 @@ class SoakTest {
         }
         println("SOAK $report")
         failures.forEach { println("SOAK FAIL $it") }
-        File("/tmp/render/soak.txt").apply { parentFile?.mkdirs() }.writeText(report + "\n" + failures.joinToString("\n"))
+        // Through Render, which makes the folder on first use - the same reason as ShotWindowTest's.
+        com.fishbot.render.Render.file("soak.txt").writeText(report + "\n" + failures.joinToString("\n"))
 
         assertTrue("every path must play to its end: $failures", failures.isEmpty())
         assertTrue("the ledger stays readable after the soak", ledger.isFile)

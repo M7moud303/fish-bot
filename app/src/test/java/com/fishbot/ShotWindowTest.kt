@@ -166,7 +166,9 @@ class ShotWindowTest {
         // Real pictures for the step thumbnails: a small bitmap each, written where a taught crop
         // would be. A step row with no picture draws the placeholder, which is not what he is judging.
         fun crop(name: String, tint: Int): String {
-            val f = File("/tmp/render/$name.png")
+            // Through Render, which makes the folder on first use: naming the path directly made this
+            // class pass or fail on whether an earlier class had created it.
+            val f = Render.file("$name.png")
             val b = Bitmap.createBitmap(100, 78, Bitmap.Config.ARGB_8888)
             Canvas(b).drawColor(tint)
             FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -268,7 +270,7 @@ class ShotWindowTest {
         BotConfigLoader.setTheme(app, BotConfig.THEME_NIGHT)
         com.fishbot.ui.GalleryPage.previewFrames = (0 until 9).map { i ->
             com.fishbot.capture.Frame(
-                android.net.Uri.parse("file:///tmp/render/gallery-frame-$i.jpg"),
+                android.net.Uri.fromFile(Render.file("gallery-frame-$i.jpg")),
                 "frame$i",
                 1798286400000L - i * 3_600_000L
             )
@@ -361,7 +363,7 @@ class ShotWindowTest {
         com.fishbot.ui.GalleryPage.clock = { 1798286400000L }
         com.fishbot.ui.GalleryPage.previewFrames = (0 until 9).map { i ->
             com.fishbot.capture.Frame(
-                android.net.Uri.parse("file:///tmp/render/gallery-frame-$i.jpg"),
+                android.net.Uri.fromFile(Render.file("gallery-frame-$i.jpg")),
                 "frame$i",
                 1798286400000L - i * 3_600_000L
             )
