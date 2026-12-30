@@ -5142,7 +5142,8 @@ class HomeActivity : Activity(), PageHost {
                 active = com.fishbot.record.EventRecorder.active,
                 awaitingConsent = AutoRecord.awaitingConsent,
                 serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
-                startRefused = AutoRecord.startRefused
+                startRefused = AutoRecord.startRefused,
+                runLive = AutoRecord.startRefusedLive
             )
             // The same five answers the other two teach presses read, in the same words. This door used
             // to say «افتح الحدث ودوس…» whatever had happened - over a consent dialog nobody had
@@ -5152,6 +5153,8 @@ class HomeActivity : Activity(), PageHost {
                 when (verdict) {
                     com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
                         Say.refuse(this, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+                    com.fishbot.record.TeachStartVerdict.Verdict.RUN_LIVE ->
+                        Say.refuse(this, "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين علّم")
                     com.fishbot.record.TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
                         Say.show(this, "وافق على إذن الالتقاط والتسجيل يبدأ")
                     com.fishbot.record.TeachStartVerdict.Verdict.NO_SERVICE -> {

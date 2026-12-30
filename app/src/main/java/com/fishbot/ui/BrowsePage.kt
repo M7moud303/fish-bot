@@ -524,12 +524,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 active = EventRecorder.active,
                 awaitingConsent = AutoRecord.awaitingConsent,
                 serviceUp = FishAccessibilityService.instance != null,
-                startRefused = AutoRecord.startRefused
+                startRefused = AutoRecord.startRefused,
+                runLive = AutoRecord.startRefusedLive
             )
         ) {
             TeachStartVerdict.Verdict.STARTED -> toast(where)
             TeachStartVerdict.Verdict.RUNNING ->
                 Say.refuse(context, "فيه تعليم شغال بالفعل — $stopPhrase الأول")
+            // A run is live, so this press started nothing and the run it interrupted is the thing to
+            // fix. stopPhrase is the same word the rest of the page uses for where its stop is.
+            TeachStartVerdict.Verdict.RUN_LIVE ->
+                Say.refuse(context, "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين علّم")
             // The bounce already carries the request, and the gate it meets has its own sentence. Opening
             // anything here is what put the settings screen over the consent dialog.
             TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->

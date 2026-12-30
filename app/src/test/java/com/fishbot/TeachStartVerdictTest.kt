@@ -40,6 +40,29 @@ class TeachStartVerdictTest {
     }
 
     @Test
+    fun aLiveRunIsItsOwnAnswerAndNotASuccess() {
+        // A run is playing: the recorder refuses (AutoRecord.startChecked, TapGate.runActive), no other
+        // flag is set, and the service is up - so the five old facts all said nothing happened and the
+        // verdict was STARTED, sending him to the game for a repair that could not start. The remedy is
+        // the run, not the phone.
+        assertEquals(
+            Verdict.RUN_LIVE,
+            TeachStartVerdict.of(
+                wasRunning = false, active = false, awaitingConsent = false,
+                serviceUp = true, runLive = true
+            )
+        )
+        // And it is read before the refusal: a live run is the more specific answer.
+        assertEquals(
+            Verdict.RUN_LIVE,
+            TeachStartVerdict.of(
+                wasRunning = false, active = false, awaitingConsent = false,
+                serviceUp = true, startRefused = true, runLive = true
+            )
+        )
+    }
+
+    @Test
     fun aRefusalWithTheServiceUpIsNotASuccess() {
         // The recorder refused with the service up - on his phone, a frames teach on Android 8-10.
         // The old fall-through answered STARTED here, so the page said it was recording.

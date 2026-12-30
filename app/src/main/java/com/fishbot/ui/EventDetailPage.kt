@@ -309,7 +309,8 @@ class EventDetailPage(
                 active = com.fishbot.record.EventRecorder.active,
                 awaitingConsent = com.fishbot.record.AutoRecord.awaitingConsent,
                 serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
-                startRefused = com.fishbot.record.AutoRecord.startRefused
+                startRefused = com.fishbot.record.AutoRecord.startRefused,
+                runLive = com.fishbot.record.AutoRecord.startRefusedLive
             )
         ) {
             // Said the way the teach is said, and it ignores the app's chatter switch: the press did
@@ -318,6 +319,14 @@ class EventDetailPage(
                 say("روح للعبة ودوس على الزرار مرة واحدة — أول مرة ممكن النظام يسأل عن إذن التصوير")
             com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
                 Say.refuse(activity, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+            // A run is playing: nothing started, and the remedy is the run, not the phone. The press also
+            // costs him that run - a live run pauses when the game leaves the front and stops three
+            // minutes later - so the line says what to stop and where.
+            com.fishbot.record.TeachStartVerdict.Verdict.RUN_LIVE ->
+                Say.refuse(
+                    activity,
+                    "فيه تشغيل شغال دلوقتي — اقفله من الفقاعة الأول وبعدين بدّل الصورة"
+                )
             com.fishbot.record.TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
                 Say.show(activity, "وافق على إذن الالتقاط والتسجيل يبدأ")
             com.fishbot.record.TeachStartVerdict.Verdict.NO_SERVICE -> {
@@ -356,7 +365,8 @@ class EventDetailPage(
                 active = com.fishbot.record.EventRecorder.active,
                 awaitingConsent = com.fishbot.record.AutoRecord.awaitingConsent,
                 serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
-                startRefused = com.fishbot.record.AutoRecord.startRefused
+                startRefused = com.fishbot.record.AutoRecord.startRefused,
+                runLive = com.fishbot.record.AutoRecord.startRefusedLive
             )
         ) {
             com.fishbot.record.TeachStartVerdict.Verdict.STARTED -> {
@@ -367,6 +377,11 @@ class EventDetailPage(
             }
             com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
                 Say.refuse(activity, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+            com.fishbot.record.TeachStartVerdict.Verdict.RUN_LIVE ->
+                Say.refuse(
+                    activity,
+                    "فيه تشغيل شغال دلوقتي — اقفله من الفقاعة الأول وبعدين علّم"
+                )
             // The bounce already carries the consent request, and opening anything here is what put
             // the settings screen over that dialog.
             com.fishbot.record.TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->

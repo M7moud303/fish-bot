@@ -75,6 +75,20 @@ object AutoRecord {
      */
     @Volatile
     var startRefused = false
+
+    /**
+     * The start was refused because a run was live, which is the one refusal with a different remedy.
+     *
+     * A live run is not a phone to fix: the projection is already reading the screen, so the press starts
+     * nothing, and the run pauses when the game leaves the front and stops three minutes later with «اللعبة
+     * مش قدامي» - the repair press costs him the run he walked away from. It had no flag and no verdict, so
+     * the page read the five facts, found them all false with the service up, and said STARTED: «روح للعبة
+     * ودوس» over a session that recorded nothing.
+     *
+     * Cleared with [startRefused] when a start begins, so it cannot outlive the attempt that set it.
+     */
+    @Volatile
+    var startRefusedLive = false
         private set
 
     /** Whether the session running now has pictures. A session started without them says so at its end. */
@@ -577,6 +591,7 @@ object AutoRecord {
         // is a second capture path on the same frames - the same reason the automatic session refuses
         // this, which was refused there and nowhere here.
         if (TapGate.runActive) {
+            startRefusedLive = true
             TeachDiag.report(context, TeachDiag.Cause.RUN_LIVE)
             return
         }
@@ -695,6 +710,7 @@ object AutoRecord {
         }
         awaitingChain = false
         startRefused = false
+        startRefusedLive = false
         sessionWithImages = withImages
         val service = FishAccessibilityService.instance
         if (service == null || !service.startTapCapture(requireFrames = withImages)) {

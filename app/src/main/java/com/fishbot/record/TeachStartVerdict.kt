@@ -34,6 +34,15 @@ object TeachStartVerdict {
          */
         REFUSED,
 
+        /**
+         * A run is live, so nothing was started - and the remedy is not on the phone.
+         *
+         * Its own verdict because the other four all send him to fix something, and this one sends him to
+         * stop a run: the projection is already reading the screen, so a teach on top of it starts nothing,
+         * and the run pauses when the game leaves the front and stops three minutes later.
+         */
+        RUN_LIVE,
+
         /** The start took. */
         STARTED
     }
@@ -43,9 +52,15 @@ object TeachStartVerdict {
         active: Boolean,
         awaitingConsent: Boolean,
         serviceUp: Boolean,
-        startRefused: Boolean = false
+        startRefused: Boolean = false,
+        /**
+         * A run was live when the start was asked for. Read before [startRefused]: a live run is the more
+         * specific answer, and its remedy is different - stop the run, not fix the phone.
+         */
+        runLive: Boolean = false
     ): Verdict = when {
         wasRunning -> Verdict.RUNNING
+        runLive -> Verdict.RUN_LIVE
         active -> Verdict.STARTED
         // Checked before the service, because a consent that is on its way looks exactly like a refusal
         // to a reader that only has the two booleans - and the service can be perfectly fine here.
