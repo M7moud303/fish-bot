@@ -3905,9 +3905,11 @@ class HomeActivity : Activity(), PageHost {
             background = surface()
             clipToOutline = true
         }
+        // Header plus the two rows it shows, each with the gap above it: a row's own margin is part of the
+        // space it takes, so counting the gap once left the second row 8dp short and clipToOutline cut it.
         box.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(HEADER_DP + Rows.HEIGHT_DP * 2 + Rows.GAP_DP)
+            dp(HEADER_DP + (Rows.GAP_DP + Rows.HEIGHT_DP) * 2)
         ).apply { topMargin = dp(Rows.GAP_DP) + dp(18) }
 
         val header = FrameLayout(this).apply {
@@ -4002,9 +4004,11 @@ class HomeActivity : Activity(), PageHost {
                     openEventsListPage()
                 }
             }
+            // The card numbers, from the one place that owns them - and the box above counts the same two,
+            // so the box and its rows cannot disagree about how tall a row is.
             card.layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)
-            ).apply { topMargin = dp(8) }
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(Rows.HEIGHT_DP)
+            ).apply { topMargin = dp(Rows.GAP_DP) }
             // The press that picks the row. It went missing when the row was rebuilt as a card that
             // opens the log, and without it a taught event cannot be chosen from home at all - which is
             // what «no play mark for … on home, so nothing to press» was saying.
