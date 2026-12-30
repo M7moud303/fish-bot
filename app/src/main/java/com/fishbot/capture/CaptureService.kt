@@ -1322,6 +1322,9 @@ class CaptureService : Service() {
         if (summary.isNotEmpty()) {
             ModeRun.report(line)
             postStatus()
+            // Same reason as the clean finish: a run he stopped is the other way a selection run
+            // usually ends, and the notification does not outlive the service.
+            sayOverTheGame(line)
         }
         countRunMinutes()
         autopilotEnabled = false
@@ -1330,6 +1333,20 @@ class CaptureService : Service() {
         flowTried = true
         log("abort: $reason")
         stopSelf()
+    }
+
+    /**
+     * One line said over whatever is on the screen, after a run has ended.
+     *
+     * On the main thread, because a Toast from the frame thread is a looper that is not this one, and
+     * the service's handler is already the main one.
+     */
+    private fun sayOverTheGame(line: String) {
+        runCatching {
+            handler?.post {
+                android.widget.Toast.makeText(this, line, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     /** Builds the VirtualDisplay at half the real screen size, or rebuilds it after a rotation. */
@@ -2313,10 +2330,14 @@ class CaptureService : Service() {
             val line = if (summary.isEmpty()) why else why + " · " + summary
             closeRunRecord(line)
             if (summary.isNotEmpty()) {
-                // And out loud, for the moment before the service stops: the notification carries the
-                // status line, and this is the only frame it is ever shown on.
                 ModeRun.report(line)
                 postStatus()
+                // And as a toast, because the notification does not outlive the service: a foreground
+                // notification is removed when the service is destroyed and nothing here calls
+                // stopForeground to keep it, so the line was written and vanished with it - leaving the
+                // card's last-run line as the only copy, which he has to open the app to read. The toast
+                // is the one thing that stands over the game after the run is gone.
+                sayOverTheGame(line)
             }
             stopSelf()
         }, frameAt, sample)
