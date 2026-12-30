@@ -272,7 +272,9 @@ enum class StopWhy(
     // actually do - so that is what the line says.
     SAFETY_CEILING(
         "وصلت سقف الأمان",
-        "شغّله تاني لو عايز أكتر — السقف حد أمان من عندنا، مش حد اللعبة",
+        // Not «شغّله تاني»: the ceiling is the calendar day's (FarmBook.key carries the date), so a second
+        // start today meets the same check and says the same line. Tomorrow it comes back on its own.
+        "السقف بتاع النهارده — بيرجع من الأول بكرة",
         false
     ),
     FARM_BUDGET("وقت اللفة خلص", "شغّل تاني لو لسه فيه محاولات", false),

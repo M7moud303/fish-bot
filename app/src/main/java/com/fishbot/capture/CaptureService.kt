@@ -2748,7 +2748,13 @@ class CaptureService : Service() {
             // RepeatRule's own KDoc says this field must never be. StopWhy made the same correction for
             // «المحاولات خلصت» and it never reached this line. The same words in the log and the report,
             // so the two cannot disagree.
-            val ceilingLine = "خلصت السقف بتاع التطبيق: ${book.runs}/$ceiling لفة — زوّد السقف لو عايز أكمل"
+            // The ceiling is the day's own (FarmBook.key carries the calendar date), so the one thing that
+            // is true after it is reached is that it comes back tomorrow: pressing start again today meets
+            // the same check, and no screen in the app can write a ceiling - EventRows.setRuns has no
+            // caller. The old advice named a control that does not exist, which is the defect StopWhy's
+            // own hint was corrected for.
+            val ceilingLine =
+                "خلصت السقف بتاع التطبيق: ${book.runs}/$ceiling لفة — السقف بتاع النهارده، وبيرجع من الأول بكرة"
             log("farm: $title — $ceilingLine")
             ModeRun.report(ceilingLine)
             // The reason reaches the record through endMode, in the words the in-memory ceiling already
