@@ -136,4 +136,21 @@ class LedgerDayTest {
         assertEquals("", groups[2].first)
         assertEquals(1, groups[2].second.size)
     }
+
+    @Test
+    fun aValueWithASpaceInItIsReadWhole() {
+        // The account's default label is «حساب 1». Splitting the line on spaces read both «حساب 1» and
+        // «حساب 2» as «حساب», put two accounts in one bucket, and the report printed one count for them
+        // while the page he was looking at read the same lines correctly.
+        val one = "t=1 run=begin at=1 id=r1 acct=حساب 1 loop=1 temp=ok event=row-1"
+        val two = "t=2 run=begin at=2 id=r2 acct=حساب 2 loop=1 temp=ok event=row-2"
+        val groups = LedgerShare.groupByAccount(listOf(one, two))
+        assertEquals("two accounts, two buckets", 2, groups.size)
+        assertEquals("حساب 1", groups[0].first)
+        assertEquals("حساب 2", groups[1].first)
+        // A key after the value still reads: the value stops at the next key, not at the end.
+        val line = "t=1 run=end at=1 id=r1 acct=حساب 1 presses=7 event=row-1 step=path-1 note=done"
+        assertEquals(1, LedgerShare.groupByAccount(listOf(line)).size)
+        assertEquals("حساب 1", LedgerShare.groupByAccount(listOf(line))[0].first)
+    }
 }

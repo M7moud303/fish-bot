@@ -597,10 +597,10 @@ object LedgerShare {
 
     /** The line's own build, from the build= field RunLedger.boundaryLine writes, or "" when it has none. */
     private fun buildOf(line: String): String =
-        line.split(' ').firstOrNull { it.startsWith("build=") }?.removePrefix("build=") ?: ""
+        field(line, "build=") ?: ""
 
     private fun accountOf(line: String): String =
-        line.split(' ').firstOrNull { it.startsWith("acct=") }?.removePrefix("acct=") ?: ""
+        field(line, "acct=") ?: ""
 
     /**
      * The day's capture health, from the ledger lines themselves: the spread of the frame rate, the
@@ -917,8 +917,26 @@ object LedgerShare {
     }
 
     /** One field of a line by its key, or null when the line does not carry it. */
-    private fun field(line: String, key: String): String? =
-        line.split(' ').firstOrNull { it.startsWith(key) }?.removePrefix(key)
+    /**
+     * One field's value, read the way [com.fishbot.learn.AttemptHistory] reads a step id.
+     *
+     * Splitting the line on spaces cut every value that holds one. The account's default label is
+     * «حساب 1», so accountOf answered «حساب» for both «حساب 1» and «حساب 2», groupByAccount put two
+     * accounts in one bucket and the header printed one count for them. The review page reads the same
+     * lines correctly through AttemptHistory's own rule, so the page he sees and the report he sends
+     * disagreed about the same day - and the report is what decisions get taken on.
+     *
+     * A value may hold a space; a line's keys may not. Same rule, one place.
+     */
+    private val FIELD = Regex("([a-z]+)=([^=]*?)(?=\\s[a-z]+=|$)")
+
+    private fun field(line: String, key: String): String? {
+        val name = key.removeSuffix("=")
+        for (match in FIELD.findAll(line)) {
+            if (match.groupValues[1] == name) return match.groupValues[2]
+        }
+        return null
+    }
 
     /** Smallest–largest, with whole numbers written whole so «30–60» does not read «30.0–60.0». */
     private fun spread(values: List<Double>): String {
