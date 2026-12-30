@@ -587,7 +587,19 @@ object TemplateMatcher {
         if (expectedScale > 0f) {
             findAtScale(screen, template, threshold, mask, expectedScale, prior, colourMin, anchor)?.let { return it }
         }
-        findAtScale(screen, template, threshold, mask, 1f, prior, colourMin, anchor)?.let { return it }
+        // The taught size again, and only when it is not the look above. The scale the runner passes is the
+        // capture's own width over the width the step was taught on, so on the phone that taught the step it
+        // is exactly 1 - and then the line below asked the same question a second time, on the same grid,
+        // with the same template, the same prior, the same colour floor and the same anchor. It cannot find
+        // what the look above did not: it is the same deterministic walk over the same numbers.
+        //
+        // What that cost: a step that is not on the screen yet is a miss on every frame it waits, and a miss
+        // walks the whole grid twice - the app's own count is 12,632 placements at the taught size, and the
+        // prior look above paid the same doubling for its 664. So the commonest look in a run was paying
+        // double, and half of the search was a repeat of itself.
+        if (expectedScale != 1f) {
+            findAtScale(screen, template, threshold, mask, 1f, prior, colourMin, anchor)?.let { return it }
+        }
         // The guesses for another phone's size are the expensive half of the search, and the two
         // sizes above are the ones that find a working step. Skipping them costs recall, never
         // precision: a scale is another size of the same picture, still under the same threshold and
