@@ -4848,6 +4848,15 @@ class HomeActivity : Activity(), PageHost {
 
     /** Creates the row with the name he chose and takes him straight into teaching it. */
     private fun startRow(name: String) {
+        // The gates first, and before anything is created. The other two teach presses ask them
+        // (BrowsePage.teach, EventDetailPage.startPlayTeach); this door asked none, and it is the one
+        // the events page's «سجّل حدث جديد» comes through - the first teach a new install makes. A
+        // teach that starts with the service off records nothing, and the sentence it leaves behind is
+        // an instruction to press things in a game nothing is watching. Here, and not inside teachRow,
+        // because the row is made first and taught second: a gate that refuses after the creation
+        // leaves him an empty row with the name he typed, which is the shape the running-teach guard
+        // below already exists to prevent.
+        if (!startAllowed()) return
         // A name that already belongs to a row opens that row instead of making a second one. Two
         // rows with one name are two rows the run cannot tell apart, because it finds a row by
         // matching its name on screen.
@@ -4917,7 +4926,35 @@ class HomeActivity : Activity(), PageHost {
         // The teach path is where it threw for him: «بذات عشان تشغل البوت و يتعلم». The record of a
         // failure goes to the app's own file, and the screen gets one plain line, never the exit.
         try {
+            val wasRunning = com.fishbot.record.EventRecorder.active
             AutoRecord.startRowRecord(this, row.id, row.name, EventRows.KIND_PATH)
+            val verdict = com.fishbot.record.TeachStartVerdict.of(
+                wasRunning = wasRunning,
+                active = com.fishbot.record.EventRecorder.active,
+                awaitingConsent = AutoRecord.awaitingConsent,
+                serviceUp = com.fishbot.capture.FishAccessibilityService.instance != null,
+                startRefused = AutoRecord.startRefused
+            )
+            // The same five answers the other two teach presses read, in the same words. This door used
+            // to say «افتح الحدث ودوس…» whatever had happened - over a consent dialog nobody had
+            // answered, over a service that was off, and over a recorder that refused because the phone
+            // cannot take pictures. All three read to him as a teach that started.
+            if (verdict != com.fishbot.record.TeachStartVerdict.Verdict.STARTED) {
+                when (verdict) {
+                    com.fishbot.record.TeachStartVerdict.Verdict.RUNNING ->
+                        Say.refuse(this, "فيه تعليم شغال بالفعل — اقفله من الفقاعة الأول")
+                    com.fishbot.record.TeachStartVerdict.Verdict.WAITING_FOR_CONSENT ->
+                        Say.show(this, "وافق على إذن الالتقاط والتسجيل يبدأ")
+                    com.fishbot.record.TeachStartVerdict.Verdict.NO_SERVICE -> {
+                        Say.refuse(this, "التعليم مبدأش — خدمة Accessibility مقفولة. شغّلها وارجع")
+                        askForAccessibility()
+                    }
+                    com.fishbot.record.TeachStartVerdict.Verdict.REFUSED ->
+                        Say.refuse(this, "مش هيتسجل — الصور محتاجة أندرويد ١١ أو أحدث")
+                    else -> Unit
+                }
+                return
+            }
             // Where he ends the teach depends on whether the bubble can exist at all. The bubble
             // needs the overlay permission and the accessibility service, and overlay is no longer a
             // hard gate: StartGates warns and lets the next press through. So on a fresh install the
