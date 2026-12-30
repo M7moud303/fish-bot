@@ -25,7 +25,9 @@ object Say {
         prefs(context).getBoolean(BubbleService.KEY_SAY_ON, true)
 
     fun set(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(BubbleService.KEY_SAY_ON, on).apply()
+        // commit: a switch he set, and the value it falls back to is ON - a lost write would turn his
+        // silence back into speech.
+        prefs(context).edit().putBoolean(BubbleService.KEY_SAY_ON, on).commit()
     }
 
     fun show(context: Context, text: String) {

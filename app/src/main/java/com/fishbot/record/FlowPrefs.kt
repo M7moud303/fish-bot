@@ -84,19 +84,20 @@ object FlowPrefs {
 
     fun monitorOnly(context: Context): Boolean {
         val p = prefs(context)
-        if (!p.contains(MONITOR_ONLY)) {
-            // Migration, and it is not optional: before this key existed the value was stored per
-            // event profile, and the profile he set is the one he expects after the update. Take it
-            // from there first; only a fresh install with no old value gets the safe default, which
-            // is monitor-only - a bot that watches and does not tap until he says otherwise.
-            val old = key(GameProfiles.current().id, "monitor")
-            val value = if (p.contains(old)) p.getBoolean(old, true) else true
-            p.edit().putBoolean(MONITOR_ONLY, value).apply()
-        }
-        return p.getBoolean(MONITOR_ONLY, true)
+        if (p.contains(MONITOR_ONLY)) return p.getBoolean(MONITOR_ONLY, true)
+        // A read does not write. It used to store the default here, which made the store the record of
+        // a value he never chose: a write lost before it reached the disk, or a restore from a backup
+        // taken before this key existed, came back as monitor-only ON - the bot watching and not
+        // pressing, with nothing on the screen saying why. The migration is still read: before this key
+        // existed the value lived per event profile, and the profile he set is the one he expects after
+        // the update. Only a device with neither gets the safe default, and it gets it without writing.
+        val old = key(GameProfiles.current().id, "monitor")
+        return if (p.contains(old)) p.getBoolean(old, true) else true
     }
 
     fun setMonitorOnly(context: Context, on: Boolean) {
-        prefs(context).edit().putBoolean(MONITOR_ONLY, on).apply()
+        // commit: this is a switch he set, and the value it falls back to is the one that stops the bot
+        // pressing. A write the system can lose is a switch that came back on by itself.
+        prefs(context).edit().putBoolean(MONITOR_ONLY, on).commit()
     }
 }
