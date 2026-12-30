@@ -16,6 +16,12 @@ import org.junit.Test
  * exposes none, so every screen hashed the same and the taught identity crop was consulted once per
  * process instead of once per screen. The fix has to do both halves: a silent screen is named by its
  * picture, and two pictures of the same silent screen are the same screen.
+ *
+ * The quarter tolerance is deliberate and is not to be loosened or tightened to make a fixture pass.
+ * sameScreen has two callers and only one of them decides: FlowRunner writes a log line with it, and
+ * sameAccountScreen decides whether to re-read the account - and the account is only ever resolved when
+ * the identity is unknown, which is a run start, not mid-run. So a loose comparison costs a stale
+ * account read only inside a window where nothing can change the account anyway.
  */
 class ScreenSignatureRuleTest {
 
@@ -47,12 +53,56 @@ class ScreenSignatureRuleTest {
         )
     }
 
+    /** A signature with the first [cells] cells set, so a pair can differ by any amount on purpose. */
+    private fun sigCells(cells: Int): String = sig(*IntArray(cells.coerceIn(0, 1152)) { it })
+
     @Test
     fun aScreenWithNoTextIsItsPicture() {
         val first = accountScreenSignature(emptyList(), sig(1, 2, 3))
         val second = accountScreenSignature(emptyList(), sig(10, 20, 30, 40, 50))
         assertTrue("it is named as a frame, not as text", first!!.startsWith("frame:"))
-        assertFalse("two silent screens are told apart by the picture", sameAccountScreen(first, second))
+        // Two near-empty fixtures are the same screen, and this used to assert the opposite: five bits
+        // of one thousand one hundred and fifty-two is not "another screen", it is the same blank screen
+        // with a few marks. The tolerance is deliberate and stays - see the note on the class.
+        assertTrue(
+            "five cells of a blank screen is the same screen",
+            sameAccountScreen(first, second)
+        )
+    }
+
+    @Test
+    fun aDifferentScreenIsRefusedAndANearlyIdenticalOneIsNot() {
+        // The contract the class is named for, with pairs that actually differ by the amount they claim:
+        // more than the tolerance is another screen, a cell or two is the same one photographed again.
+        val blank = accountScreenSignature(emptyList(), sigCells(0))
+        val far = accountScreenSignature(emptyList(), sigCells(600))
+        assertFalse("six hundred cells apart is another screen", sameAccountScreen(blank, far))
+        val nudged = accountScreenSignature(emptyList(), sigCells(2))
+        assertTrue("two cells apart is the same screen", sameAccountScreen(blank, nudged))
+    }
+
+    @Test
+    fun theToleranceIsPinnedToTheGridItWasChosenOn() {
+        // A later change to the tolerance has to come here and say what it means. On a 24x48 grid the
+        // quarter tolerance is 288 cells of 1152: a pair one cell under it is the same screen, a pair
+        // one cell over it is not.
+        val cells = 24 * 48
+        val allowed = (0.25 * cells).toInt()
+        assertEquals("a quarter of the grid", 288, allowed)
+        assertTrue(
+            "at the line, still the same screen",
+            sameAccountScreen(
+                accountScreenSignature(emptyList(), sigCells(0)),
+                accountScreenSignature(emptyList(), sigCells(allowed))
+            )
+        )
+        assertFalse(
+            "one cell past it, another screen",
+            sameAccountScreen(
+                accountScreenSignature(emptyList(), sigCells(0)),
+                accountScreenSignature(emptyList(), sigCells(allowed + 1))
+            )
+        )
     }
 
     @Test
