@@ -882,6 +882,12 @@ class HomeActivity : Activity(), PageHost {
                 // the one thing on this page he never pressed - and a run that films without pressing
                 // was one mis-tap away either way. Said in the same words the START safety net uses,
                 // so the two branches cannot disagree about what is shut and who opens it.
+                // The switch is on home and the sentence points at it, so home has to be the page he is
+                // looking at. The page bar carries this same gate and stands at the bottom of every page
+                // over home, where there is nothing under it: from the gallery the press named a shut
+                // gate and pointed at a switch that was not on that screen. The other five shut gates
+                // open the screen that fixes them; this one's fix is a page he has to be standing on.
+                closeAnyPageOverHome()
                 Say.refuse(this, "الأوتوبايليت مقفول — شغّله من مفتاحه تحت، وبعدها ابدأ")
                 renderStatus()
             }
