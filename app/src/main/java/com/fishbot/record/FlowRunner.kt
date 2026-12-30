@@ -1202,6 +1202,24 @@ class FlowRunner(
      */
     private var dispatchedAtStart = TapGate.dispatched
 
+    /** True once this run has said what it asked for and what left, so a run cannot say it twice. */
+    private var pressLineSaid = false
+
+    /**
+     * What this run asked the phone for and how much of it left, said once.
+     *
+     * [stopNow] writes it on every stop, and CaptureService's done callback writes it for the other
+     * ending - the run that walked its queue to the end. Both can fire for one run: the done callback
+     * is the runner's own door and a stop does not take it away. So the answer is given once and then
+     * empty, and neither door has to know which of them came first.
+     */
+    fun pressLine(): String {
+        if (pressLineSaid) return ""
+        val line = pressAskedLine(presses, TapGate.dispatched - dispatchedAtStart)
+        if (line.isNotEmpty()) pressLineSaid = true
+        return line
+    }
+
     /**
      * What the app has watched each step do, keyed by step id: the store's own per-step record, so the
      * threshold learns across runs instead of starting from nothing every time.
@@ -1970,7 +1988,7 @@ class FlowRunner(
         // What the run asked the phone to do, and what actually left it, said at the one funnel every
         // stop goes through - which is where the log is read from. Two numbers that were already in
         // memory and nowhere else: the presses the run counted, and the dispatches the gate counted.
-        val asked = pressAskedLine(presses, TapGate.dispatched - dispatchedAtStart)
+        val asked = pressLine()
         if (asked.isNotEmpty()) log(asked)
         // Nothing is being waited for once the run is over.
         stepWait.end()

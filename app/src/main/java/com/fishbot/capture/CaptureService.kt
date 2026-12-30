@@ -2510,6 +2510,10 @@ class CaptureService : Service() {
             // And the pick is cleared here too: a row he picked is one run however that run ended, and the
             // comment above the read promised exactly that. Writing "" twice is writing it once.
             BotConfigLoader.setRunEvent(this, "")
+            // The same line the runner's own stop funnel writes, for the other ending: a run that walked
+            // its queue to the end instead of stopping. The runner answers it once, so a run that stopped
+            // and then reached this door does not say it twice.
+            runner.pressLine().takeIf { it.isNotEmpty() }?.let { log(it) }
             markRunEnd(runner.status.ifBlank { "خلص" })
             // And the record is closed here, with the sentence the runner had in hand. This was the one
             // door that ended a run without closing it: abortRun, endMode and onDestroy all close, and
