@@ -111,6 +111,10 @@ object AnchorReading {
         // re-teaches a step that was fine. Before this the second case could not reach here at all: the
         // recorder answered a hardcoded 0f for it, which reads as «الصورة بتتغير» about a picture nobody
         // measured.
+        share < 0f && unmeasured == StepPicture.OWN_BUBBLE ->
+            "الصورة فيها زرار بتاعنا — اتسجلت من غير صورة. حرّك البالونة بعيد عن الزرار وعلّم الخطوة تاني"
+        share < 0f && unmeasured == StepPicture.OWN_PANEL ->
+            "الصورة فيها اللوحة بتاعتنا — اتسجلت من غير صورة. اقفل اللوحة وعلّم الخطوة تاني"
         share < 0f && unmeasured == NOTHING_OF_HIS ->
             "الجزء الثابت: ماتقاسش — البوت كان مغطي الزرار، شيله من عليه وعلّم تاني"
         share < 0f -> "الجزء الثابت: ماتقاسش — أول ضغطة في التسجيل"

@@ -120,7 +120,12 @@ object EventRecorder {
          * that is when the frame and the window are both in front of him; by stop the bubble may have
          * been dragged somewhere else.
          */
-        val bubble: Rect? = null
+        val bubble: Rect? = null,
+        /**
+         * Why the picture was not kept, when it was not: our own window sat inside the crop.
+         * [StepPicture.OWN_BUBBLE] or [StepPicture.OWN_PANEL], and empty when a picture was kept.
+         */
+        val pictureRefused: String = ""
     )
 
     /**
@@ -541,6 +546,10 @@ object EventRecorder {
         var frameH = 0
         var screen = ""
         var bubble: Rect? = null
+        // Which of our own windows the crop held, when it held one: the picture is refused then, and
+        // the step is kept without it. Named rather than flagged, because the bubble and the panel are
+        // moved out of the way differently and the sentence he reads has to say which one it was.
+        var pictureRefused = ""
         var scale = frameScale
         // Where the press fell inside the crop, in the crop's own pixels. Computed here because this
         // is the only place the two scales are in hand: the crop is the screen divided by them, and
@@ -563,6 +572,39 @@ object EventRecorder {
                         Bitmap.createBitmap(frame.second, box[0], box[1], box[2], box[3])
                     }.getOrNull()
                     if (crop != null) {
+                        // Our own windows, in the crop's own pixels, before the picture is kept. A
+                        // picture holding one of our buttons is a picture the matcher finds our button
+                        // in: the bubble has moved and the panel is shut by the time a run looks, so
+                        // the step could never match while the page called it taught. This is the only
+                        // moment the window and the frame it was drawn into are both in hand.
+                        val ownBubble = AppOverlay.bubble?.let { b ->
+                            CropMap.rectInCrop(
+                                b.left, b.top, b.right, b.bottom, box[0], box[1], frame.third, frameScaleY
+                            )
+                        }
+                        val ownPanel = AppOverlay.panel?.let { p ->
+                            CropMap.rectInCrop(
+                                p.left, p.top, p.right, p.bottom, box[0], box[1], frame.third, frameScaleY
+                            )
+                        }
+                        // A local handle: the field below is set to null in the refusal branch, and a
+                        // smart cast cannot follow a variable a closure can change.
+                        val cut = crop
+                        val own = if (cut == null) null else
+                            StepPicture.ownControlsIn(cut.width, cut.height, ownBubble, ownPanel)
+                        if (cut != null && own != null) {
+                            // The screen's signature is still worth having - it is what a later
+                            // failure compares against, and it does not need the picture - and so are
+                            // the two numbers that say how old the frame was.
+                            frameTs = frame.first
+                            frameW = frame.second.width
+                            frameH = frame.second.height
+                            screen = runCatching { ScreenDiff.signature(frame.second) }.getOrDefault("")
+                            runCatching { cut.recycle() }
+                            crop = null
+                            pictureRefused = own
+                            lastCropFrame = frame
+                        } else {
                         // The bubble's window, in the crop's own pixels. AppOverlay publishes it in
                         // screen pixels, the same space the press arrives in, and the frame is the
                         // screen divided by the capture scale.
@@ -608,6 +650,7 @@ object EventRecorder {
                             }
                             .reversed()
                         lastCropFrame = frame
+                        }
                     }
                 }
             }
@@ -620,7 +663,7 @@ object EventRecorder {
                 Tap(
                     now, x, y, crop, scale, before, frameTs, frameAgeMs = cropAgeMs,
                     frameW = frameW, frameH = frameH, label = label, screen = screen, bubble = bubble,
-                    pressCropX = pressCropX, pressCropY = pressCropY
+                    pressCropX = pressCropX, pressCropY = pressCropY, pictureRefused = pictureRefused
                 )
             )
         }
@@ -715,6 +758,10 @@ object EventRecorder {
             frames.clear()
         }
         val steps = ArrayList<Step>()
+        // Presses that were not kept as steps, one line each. The save that follows writes them to the
+        // log: a teach that comes back one step short has to say which press it dropped and why, or he
+        // looks for a step that was never there.
+        val refused = ArrayList<String>()
         try {
             var lastX = Float.NaN
             var lastY = Float.NaN
@@ -798,6 +845,24 @@ object EventRecorder {
                 } else {
                     0f
                 }
+                // Nothing to learn from is not a step. A press with no picture and no words beside it
+                // has nothing the matcher can look for on a run: it can only fail, and a step that can
+                // only fail is worse than a path one press short, because the row reads as taught and
+                // the run presses nothing where he taught. Refused here, at the one place steps are
+                // made, so the page and the log can both name it.
+                if (anchor == null && tap.label.isBlank()) {
+                    refused.add(
+                        "press " + (index + 1) + " at " + tap.x.toInt() + "," + tap.y.toInt() +
+                            " not kept — " +
+                            (if (tap.pictureRefused.isNotEmpty())
+                                "picture was our own control (" + tap.pictureRefused + ")"
+                            else "no picture") + " and no words to find it by"
+                    )
+                    lastX = tap.x
+                    lastY = tap.y
+                    lastTs = tap.ts
+                    continue
+                }
                 steps.add(
                     Step(
                         id = "step-${index++}",
@@ -834,6 +899,12 @@ object EventRecorder {
                         // that was never in doubt. Unmeasured is said on its own line instead.
                         fragile = anchor == null || AnchorReading.fragile(anchor.stable, STABLE_MIN),
                         anchorNote = when {
+                            // Our own window was in the crop: the picture was refused, and the step
+                            // says which window it was, because the two are moved away differently.
+                            tap.pictureRefused.isNotEmpty() -> AnchorReading.note(
+                                AnchorReading.UNMEASURED, STABLE_MIN, weakProof = false,
+                                presses = tap.presses, unmeasured = tap.pictureRefused
+                            )
                             anchor == null -> "مفيش صورة للخطوة"
                             else -> AnchorReading.note(
                                 anchor.stable, STABLE_MIN, weakProof = weakProof, presses = tap.presses,
@@ -852,9 +923,18 @@ object EventRecorder {
         }
         // The last thing a teach does: a block he played twice in a row is a block he wants
         // repeated, and saying so here is what turns twenty hand-recorded sweeps into one.
+        teachRefusals = refused
         markRepeatedBlock(steps)
         return steps
     }
+
+    /**
+     * Why presses of the last teach were not kept as steps, one line each; empty when every press became
+     * a step. Read by the save that follows, which writes them to the log.
+     */
+    @Volatile
+    var teachRefusals: List<String> = emptyList()
+        private set
 
     /**
      * Turns the block he played twice in a row into one block that repeats.

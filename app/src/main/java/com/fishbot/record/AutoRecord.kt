@@ -1280,6 +1280,10 @@ object AutoRecord {
                 if (saved) "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} saved (${steps.size} steps)"
                 else "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} save failed (${steps.size} steps)"
             )
+            // A press that did not become a step, said out loud at the moment the path is saved: the
+            // path is one press shorter than what he did, and without this line the only place that
+            // shows is a step count he has to remember.
+            for (line in EventRecorder.teachRefusals) SafetyLog.write(context, "teach: $line")
             if (saved) {
                 teachSaves++
                 discardDraft(context)
