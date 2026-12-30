@@ -1284,6 +1284,9 @@ object AutoRecord {
             // path is one press shorter than what he did, and without this line the only place that
             // shows is a step count he has to remember.
             for (line in EventRecorder.teachRefusals) SafetyLog.write(context, "teach: $line")
+            // And one line per step that was kept, so «path saved (2 steps)» can be pointed at: which press,
+            // where, and whether it carried a picture.
+            for (line in EventRecorder.teachStepLines) SafetyLog.write(context, "teach: $line")
             if (saved) {
                 teachSaves++
                 discardDraft(context)

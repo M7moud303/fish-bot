@@ -935,6 +935,11 @@ object EventRecorder {
         // The last thing a teach does: a block he played twice in a row is a block he wants
         // repeated, and saying so here is what turns twenty hand-recorded sweeps into one.
         teachRefusals = refused
+        teachStepLines = steps.mapIndexed { i, step ->
+            "step " + (i + 1) + " at " + step.pressX.toInt() + "," + step.pressY.toInt() +
+                (if (step.crop != null) " with a picture" else " picture-less") +
+                (if (step.label.isNotBlank()) " label=\"" + step.label + "\"" else "")
+        }
         markRepeatedBlock(steps)
         return steps
     }
@@ -945,6 +950,18 @@ object EventRecorder {
      */
     @Volatile
     var teachRefusals: List<String> = emptyList()
+        private set
+
+    /**
+     * One line per step the last teach recorded: when it was taken, which step number, and whether it got a
+     * picture or went in without one.
+     *
+     * He asked «هو أصلاً حفظ خطوتين برا اللعبة كلها» after reading «path saved (2 steps)» and neither of us
+     * could point at the two steps and say which they were: the log named the count and never the steps. This
+     * is the line that answers it without sending a file and waiting.
+     */
+    @Volatile
+    var teachStepLines: List<String> = emptyList()
         private set
 
     /**
