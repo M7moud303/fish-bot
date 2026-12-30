@@ -125,3 +125,8 @@ a fact about the runner and not about the app.
 What it does not cover: the other 201 test files in `app/src/test`, which need Robolectric, a `Context`, a
 `Bitmap`, a `View`, `SystemClock` or a `Uri`; tests that read files relative to the module; Gradle's
 flavours and generated sources. A green run here is a lower bound on the suite, not the suite.
+
+## The pure-test runner can lie two ways (tools/pure-tests.sh)
+
+- A test file whose `@Test` functions sit at the top level compiles to a class with no constructor; the runner reported every method in it as "no instance" instead of running them (3 methods, 5962c326).
+- A relative path to a jar drops off the classpath in the run step, which happens inside `app/`; eight tests then ran against android.jar's `org.json` stub and failed with `Stub!` (5962c326). Every path is made absolute now, and the json jar's sha256 is checked.
