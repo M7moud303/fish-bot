@@ -24,6 +24,18 @@ object SafetyGuard {
     private const val KEY_SAFE_MODE = "safe_mode"
     private const val KEY_SAFE_REASON = "safe_reason"
     private const val KEY_STARTED_AT = "started_at"
+
+    /**
+     * Whether he has set the safe-mode switch by hand, and whether the app has ever armed it alone.
+     *
+     * Safe mode was the one switch in the app that did not stay where he put it: he closed it, two
+     * crashes he never asked for happened, and the start after them turned it back on. His rule for
+     * every switch is that it stays as he left it, so the app now arms it on its own once - the
+     * protection is still there for a phone that has never seen it - and after that his own choice
+     * wins, and the log says it was his.
+     */
+    private const val KEY_SAFE_CHOSEN = "safe_chosen"
+    private const val KEY_SAFE_AUTO = "safe_auto_armed"
     private const val KEY_DEATH = "last_death"
 
     /**
@@ -164,10 +176,37 @@ object SafetyGuard {
     fun exitSafeMode(context: Context) = synchronized(lock) {
         prefs(context).edit()
             .putBoolean(KEY_SAFE_MODE, false)
+            // His hand on the switch, written with it: this is the fact the start after a crash reads.
+            .putBoolean(KEY_SAFE_CHOSEN, true)
             .putString(KEY_SAFE_REASON, "")
             .putInt(KEY_ABNORMAL, 0)
             .putBoolean(KEY_RUNNING, false)
             .commit()
         Unit
+    }
+
+    /**
+     * Whether safe mode is on for this start, arming it only when that is the app's to do.
+     *
+     * Answers true when the switch is already on, and arms it when he has never touched it. Answers
+     * false when he has set it himself, or when the app already armed it once and he closed it after
+     * that - the switch stays where he put it, and the caller says so in the log instead of stopping.
+     */
+    fun armOnItsOwn(context: Context, reason: String): Boolean = synchronized(lock) {
+        val p = prefs(context)
+        when {
+            p.getBoolean(KEY_SAFE_MODE, false) -> true
+            p.getBoolean(KEY_SAFE_CHOSEN, false) -> false
+            p.getBoolean(KEY_SAFE_AUTO, false) -> false
+            else -> {
+                p.edit()
+                    .putBoolean(KEY_SAFE_MODE, true)
+                    .putBoolean(KEY_SAFE_AUTO, true)
+                    .putString(KEY_SAFE_REASON, reason)
+                    .putBoolean(KEY_RUNNING, false)
+                    .commit()
+                true
+            }
+        }
     }
 }

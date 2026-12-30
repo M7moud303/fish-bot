@@ -1180,13 +1180,18 @@ class CaptureService : Service() {
             } else {
                 SafetyGuard.safeReason(this)
             }
-            SafetyGuard.enterSafeMode(this, why)
-            TapGate.close("الوضع الآمن: $why")
-            autopilotEnabled = false
-            runCatching { stopService(Intent(this, BubbleService::class.java)) }
-            log("safe mode: refusing to start ($why)")
-            stopSelf()
-            return START_NOT_STICKY
+            // The switch is his. The app arms it alone once; after that a switch he closed stays
+            // closed, and the start goes on - the alternative was turning the bot off again over
+            // crashes he had already answered by hand, and telling him the reason was the crashes.
+            if (SafetyGuard.armOnItsOwn(this, why)) {
+                TapGate.close("الوضع الآمن: $why")
+                autopilotEnabled = false
+                runCatching { stopService(Intent(this, BubbleService::class.java)) }
+                log("safe mode: refusing to start ($why)")
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            log("safe mode: هو اللي قافلها بإيده — مش هقفلها عنه ($why)")
         }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         // The channel is created before the gate is asked, because the gate has two questions and the
