@@ -73,4 +73,19 @@ class AnchorReadingTest {
             AnchorReading.note(AnchorReading.UNMEASURED, 0.45f, weakProof = false, presses = 1)
         )
     }
+
+    @Test
+    fun theGapIsTheSpanOfThePairTheMaskWasCutFrom() {
+        // The nearest frame is 400ms old and the second is 2400ms old: the stillness reading used 400,
+        // the mask used both. The step must carry 2400, or both of the page's bars read a mask cut across
+        // two and a half seconds as a near pair.
+        assertEquals(2400, AnchorReading.maskGapMs(cropTs = 10_000L, oldestAt = 7_600L, nearestGapMs = 400))
+        // No second frame: the nearest gap stands.
+        assertEquals(400, AnchorReading.maskGapMs(cropTs = 10_000L, oldestAt = 9_600L, nearestGapMs = 400))
+        // No mask at all: the nearest gap stands.
+        assertEquals(400, AnchorReading.maskGapMs(cropTs = 10_000L, oldestAt = 0L, nearestGapMs = 400))
+        // A stamp from after the crop cannot describe a pair, and never lowers the reading.
+        assertEquals(400, AnchorReading.maskGapMs(cropTs = 10_000L, oldestAt = 11_000L, nearestGapMs = 400))
+        assertEquals(900, AnchorReading.maskGapMs(cropTs = 10_000L, oldestAt = 9_100L, nearestGapMs = 900))
+    }
 }

@@ -1032,9 +1032,11 @@ object EventRecorder {
             // bubble - the reading is "not measured", and 0f said "measured, and it all moves", which
             // made the step fragile and counted it as a step with no picture. A crop that was measured
             // and genuinely moved still answers 0f here, because that is what fraction is.
+            val masked = maskFor(crop, before, null, bubble)
             return Anchor(
-                crop, fraction, maskFor(crop, before, null, bubble),
-                inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs,
+                crop, fraction, masked.bitmap,
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height),
+                gapMs = AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs),
                 unmeasured = if (fraction < 0f) AnchorReading.NOTHING_OF_HIS else ""
             )
         }
@@ -1046,20 +1048,28 @@ object EventRecorder {
         val boxH = boxBottom - boxTop
         // A box too small to recognise is worse than the whole crop, so it is not used.
         if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) {
+            val masked = maskFor(crop, before, null, bubble)
             return Anchor(
-                crop, fraction, maskFor(crop, before, null, bubble),
-                inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
+                crop, fraction, masked.bitmap,
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height),
+                gapMs = AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs)
             )
         }
         val box = intArrayOf(boxLeft, boxTop, boxW, boxH)
         val picture = runCatching { Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH) }
-            .getOrNull() ?: return Anchor(
-            crop, fraction, maskFor(crop, before, null, bubble),
-            inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
-        )
+            .getOrNull() ?: run {
+            val masked = maskFor(crop, before, null, bubble)
+            return Anchor(
+                crop, fraction, masked.bitmap,
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height),
+                gapMs = AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs)
+            )
+        }
+        val masked = maskFor(crop, before, box, bubble)
         return Anchor(
-            picture, fraction, maskFor(crop, before, box, bubble),
-            inKept(pressX, boxLeft, boxW), inKept(pressY, boxTop, boxH), gapMs = gapMs
+            picture, fraction, masked.bitmap,
+            inKept(pressX, boxLeft, boxW), inKept(pressY, boxTop, boxH),
+            gapMs = AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs)
         )
     }
 
@@ -1086,15 +1096,28 @@ object EventRecorder {
      * gap ([stableGapMs]) and its page says when the mask was cut across one
      * ([AnchorReading.MASK_WIDE_GAP_MS]).
      */
-    private fun maskFor(crop: Bitmap, before: List<Earlier>, box: IntArray?, bubble: Rect? = null): Bitmap? {
+    /**
+     * The mask, and the stamp of the oldest frame it was cut from.
+     *
+     * Two frames can be behind a press, and the two things cut from them use different ones: the
+     * stillness reading uses the nearest earlier frame, while the mask uses up to two and [TeachMask.keep]
+     * blacks a pixel that changed in *any* of them - so the oldest frame decides the mask, and it can be a
+     * ring slot and a second or two further back than the nearest one. Without its stamp the step carried
+     * only the nearest gap, so a press whose nearest frame was 400ms old and whose second was 2400ms old
+     * wrote 400, stayed under both of the page's bars, and said nothing about a mask cut across 2.4s.
+     */
+    private class Masked(val bitmap: Bitmap?, val oldestAt: Long)
+
+    private fun maskFor(crop: Bitmap, before: List<Earlier>, box: IntArray?, bubble: Rect? = null): Masked {
         val left = box?.get(0) ?: 0
         val top = box?.get(1) ?: 0
         val w = box?.get(2) ?: crop.width
         val h = box?.get(3) ?: crop.height
-        if (w < 8 || h < 8) return null
-        if (left + w > crop.width || top + h > crop.height) return null
-        val earlier = before.map { it.bitmap }.filter { it.width >= left + w && it.height >= top + h }.take(2)
-        if (earlier.isEmpty()) return null
+        if (w < 8 || h < 8) return Masked(null, 0L)
+        if (left + w > crop.width || top + h > crop.height) return Masked(null, 0L)
+        val used = before.filter { it.bitmap.width >= left + w && it.bitmap.height >= top + h }.take(2)
+        if (used.isEmpty()) return Masked(null, 0L)
+        val earlier = used.map { it.bitmap }
         val frames = ArrayList<IntArray>(earlier.size + 1)
         for (f in listOf(crop) + earlier) {
             val px = IntArray(w * h)
@@ -1110,8 +1133,11 @@ object EventRecorder {
                 bubble.right - left, bubble.bottom - top
             )
         }
-        if (TeachMask.keptShare(keep) < TeachMask.MIN_KEPT) return null
-        return TeachMask.bitmap(keep, w, h)
+        // The oldest frame that went into the mask: the one whose `at` the step has to carry, because
+        // it is the one the mask's "still" is measured against.
+        val oldestAt = used.maxOfOrNull { it.at } ?: 0L
+        if (TeachMask.keptShare(keep) < TeachMask.MIN_KEPT) return Masked(null, oldestAt)
+        return Masked(TeachMask.bitmap(keep, w, h), oldestAt)
     }
 
     private fun cropAround(frame: Bitmap, cx: Float, cy: Float, scale: Float, scaleY: Float = scale): Bitmap? {

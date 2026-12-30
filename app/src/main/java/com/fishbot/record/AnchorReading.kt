@@ -60,6 +60,23 @@ object AnchorReading {
     /** What a press's still area is: the measured share, or [UNMEASURED]. */
     fun stable(measured: Float?): Float = measured ?: UNMEASURED
 
+    /**
+     * The gap the step carries: the span of the pair the mask was cut from, not the nearest pair.
+     *
+     * Two frames can be behind a press and the two things cut from them use different ones - the stillness
+     * reading the nearest, the mask up to two, with the oldest deciding it - so the nearest gap can sit
+     * comfortably under both of this app's bars while the mask was cut across two and a half seconds. The
+     * number now answers about the wider of the two cuts. It can only go up: when the mask used no frame
+     * further back than the nearest one, or no mask was built, the nearest gap stands.
+     *
+     * Pure, so the arithmetic that decides which pair the page's two bars are read against is checked
+     * without a phone - the pictures behind it are not.
+     */
+    fun maskGapMs(cropTs: Long, oldestAt: Long, nearestGapMs: Int): Int {
+        if (cropTs <= 0L || oldestAt <= 0L || cropTs < oldestAt) return nearestGapMs
+        return (cropTs - oldestAt).toInt().coerceAtLeast(nearestGapMs)
+    }
+
     /** Whether the step is fragile: only a measured share under the bar makes it so. */
     fun fragile(share: Float, min: Float): Boolean = share >= 0f && share < min
 
