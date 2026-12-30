@@ -392,8 +392,15 @@ class CaptureService : Service() {
         val isPaused: Boolean get() = paused
 
         /** Last failure of the recording path, so the app can show it instead of dying silently. */
+        /**
+         * The last fault of this session, as the page shows it.
+         *
+         * It used to be written and never read: three exits in the start chain wrote a sentence here
+         * and stopped, and the screen said nothing at all - the silence he reads as «الزرار مش
+         * بتشتغل». Every write now goes through [noteError], which puts the same sentence on the page
+         * through LiveStatus, and a save that works takes it back.
+         */
         @Volatile var lastError: String = ""
-        @Volatile var lastErrorAt: Long = 0L
 
         /** Newest saved frame, so the app can confirm that saving actually works. */
         @Volatile var lastFrameName: String = ""
@@ -3139,8 +3146,8 @@ class CaptureService : Service() {
         log(detail)
         if (!frameWrites.noteFailure()) return
         lastError = FRAME_SPACE_LINE
-        lastErrorAt = System.currentTimeMillis()
         log(FRAME_SPACE_LINE)
+        LiveStatus.onRefusal(FRAME_SPACE_LINE)
         // The same failure means two different things to the two things he can be doing. A teach is its pictures:
         // they are the entire product of it, so a teach that cannot save them is worthless and it stops rather than
         // pretending to record. An autopilot run keeps its taps - those are what he asked for and they still work -
@@ -3153,15 +3160,20 @@ class CaptureService : Service() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    /** Records a save failure so the app can show it instead of looking dead. */
+    /** Records a fault so the app can show it instead of looking dead - in the log and on the page. */
     private fun noteError(msg: String) {
         lastError = msg
-        lastErrorAt = System.currentTimeMillis()
         log(msg)
+        // The page, not only the file. The start chain's exits wrote their sentence to a field with no
+        // reader and stopped, so a press that started nothing looked like a press that did nothing.
+        LiveStatus.onRefusal(msg)
     }
 
     private fun noteSaved(name: String) {
         lastFrameName = name
+        // A save that worked takes the last fault back off the page - and only if it is still the one
+        // showing, so a different sentence that arrived in between stays.
+        LiveStatus.clearRefusal(lastError)
         lastError = ""
     }
 
