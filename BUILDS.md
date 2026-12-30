@@ -94,19 +94,38 @@ files, all passed as environment variables:
     ANDROID_JAR=/path/android-all.jar JSON_JAR=/path/json.jar \
     R_FILES="/path/R_fishbot.kt /path/R_glasskit.kt" tools/pure-tests.sh
 
-**Snapshot, not the tree's state.** The last full run was on `aa0544ba`, 30 Dec 2026: 135 classes, 672
-methods, 655 pass, 17 fail. Five commits after it changed test expectations (3105d428, fed462cf,
-e66d0161) and the reader/copy fixes, so **the current top is unmeasured** - nobody has run the script
-on it. Read the numbers below as what that sha produced, never as what the tree does now.
+**Snapshot, not the tree's state.** The last full run was on `cb51373d`, 30 Dec 2026, from the module
+directory: 140 classes, 689 methods, 687 pass, 2 fail. Of 341 test files, 140 are pure; the other 201
+need Robolectric or an Android class.
 
-Of those 17: three were one `@Test` function declared outside its class (Kotlin compiles it into a
-`<File>Kt` class with no constructor, and JUnit never runs it either), two needed `SystemClock`
-(fed462cf gave the latch a clock seam), three needed the working directory at `app/` because they read
-`src/main/res/...` (e66d0161 runs the JVM there), and nine were real assertions (3105d428 moved the
-three that had been overtaken by the app's own words). What the top measures after those commits is
-unknown until someone runs the script on it. The script prints the failures; the report that came with
-the run names them.
+The six classes written on the night of 29-30 Dec, run on that sha:
 
-What it does not cover: the other 200 test files in `app/src/test`, which need Robolectric, a `Context`, a
+| class | methods | result |
+| --- | --- | --- |
+| `StepKeySetsTest` | 3 | 3 pass |
+| `BackupManifestTest` | 4 | 4 pass |
+| `LedgerRunsTest` | 3 | 2 pass, 1 fail |
+| `StepNumbersTest` | 4 | 4 pass |
+| `BuildSeamTest` | 2 | 2 pass |
+| `DispatchNotTakenTest` | - | not run: Robolectric, `ApplicationProvider`, `ShadowAccessibilityService` |
+
+The two failures, as the run printed them:
+
+- `LedgerRunsTest.oneRunWithTwoSeamsAndNoPassReadsAsOneRun` - "the marker lines must not disagree with
+  the seams: [runs begun 1 · ended 1 · cut off 0, begin markers 0 · seam begins 1, end markers 0 · seam
+  ends 1]". `LedgerShare.runsLines` (LedgerShare.kt:567-568) prints that line whenever the legacy
+  `run=begin`/`run=end` marker count differs from the seam count, and the app writes only seams now, so
+  it prints on every day with a run.
+- `SuiteHygieneTest.onlyRenderNamesTheRenderFolder` - "A test that names /tmp/render works only if
+  something else created the folder first, so the suite's result depends on which class runs first:
+  [ShotWindowTest.kt, SoakTest.kt]". Both name the folder directly (ShotWindowTest.kt:169,271,364;
+  SoakTest.kt:147) instead of going through `Render`.
+
+Two classes only pass from the module directory, because they read files by a path relative to it:
+`NavDirectionTest` (`src/main/res/anim/*.xml`) and `StepKeySetsTest` (`src/test/java`, and its own
+`src/test/vacuous-baseline.txt`). Run from the repo root they fail with `FileNotFoundException`, which is
+a fact about the runner and not about the app.
+
+What it does not cover: the other 201 test files in `app/src/test`, which need Robolectric, a `Context`, a
 `Bitmap`, a `View`, `SystemClock` or a `Uri`; tests that read files relative to the module; Gradle's
 flavours and generated sources. A green run here is a lower bound on the suite, not the suite.
