@@ -1070,12 +1070,16 @@ class FishAccessibilityService : AccessibilityService() {
         // nowhere else, because a tap is the only gesture the guard clears.
         var press = tapPress(x, y, TapGate.overlayRefusal(x, y))
         var verdict = TapRule.judge(press)
+        // Whether this press is the one that made the bubble move. Held out here because the press
+        // that leaves below has to be told about it: a screen the app itself just moved is not the
+        // screen this press is read against.
+        var moved = false
         if (verdict == TapRule.Verdict.BUBBLE) {
             // A press inside the bubble never reaches the game - Android gives the touch to whichever
             // touchable window is on top, and the bubble is his stop button - so the bubble gets out of
             // the way of its own press and the press is judged again where it now is. This is the only
             // refusal with a side effect, which is why it is the last one judged.
-            val moved = BubbleService.instance?.moveOffPress(x, y) == true
+            moved = BubbleService.instance?.moveOffPress(x, y) == true
             if (moved) {
                 SafetyLog.write(this, "tap: the bubble was moved off the press at ($x,$y)")
                 press = tapPress(x, y, null)
@@ -1085,6 +1089,21 @@ class FishAccessibilityService : AccessibilityService() {
         if (!verdict.allowed) return refuse(verdict, press)
         TapGate.lastTapRefusal = ""
         val duration = durationMs ?: BotConfigLoader.load(this).tapDurationMs
+        if (moved) {
+            // The bubble's window lands on the next traversal, so the press waits for it instead of
+            // leaving at a box the bubble may still be sitting in - a touch there is his stop button,
+            // and the run ends on the bot's own press. The press also says the screen under it moved,
+            // so the effect reading does not take the app's own move for something the press changed
+            // in the game.
+            //
+            // This is the path the runner's presses take: the guard's verdict is asked here first, so
+            // the bubble has already moved by the time swipe() reads it - swipe's own clearOfGesture
+            // answers "already clear", skips its settle, and never learns that this press moved
+            // anything. That is why the wait and the word belong here and not only there.
+            TapGate.notePressMovedOurWindow()
+            main.postDelayed({ swipe(x, y, x, y, duration, callback) }, MOVE_SETTLE_MS)
+            return true
+        }
         return swipe(x, y, x, y, duration, callback)
     }
 
