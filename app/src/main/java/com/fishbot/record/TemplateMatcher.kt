@@ -1635,7 +1635,11 @@ object TemplateMatcher {
         val xs = IntArray(dw + 1) { i -> (i.toLong() * w / dw).toInt() }
         val ys = IntArray(dh + 1) { j -> (j.toLong() * h / dh).toInt() }
         val sum = LongArray(dw * dh)
-        val count = LongArray(dw * dh)
+        // The count per cell is (how many source columns it spans) x (how many rows), and both come from xs and
+        // ys alone: it was accumulated into a third LongArray on every grid build - 575 KB per frame - to hold
+        // a product of two numbers the loop already had. The division below is the same division.
+        val spanX = IntArray(dw) { i -> maxOf(xs[i + 1], xs[i] + 1).coerceAtMost(w) - xs[i] }
+        val spanY = IntArray(dh) { j -> maxOf(ys[j + 1], ys[j] + 1).coerceAtMost(h) - ys[j] }
         for (j in 0 until dh) {
             val y0 = ys[j]
             val y1 = maxOf(ys[j + 1], y0 + 1).coerceAtMost(h)
@@ -1648,11 +1652,15 @@ object TemplateMatcher {
                     for (x in x0 until x1) add += map(pixels[row + x])
                     val k = j * dw + i
                     sum[k] += add.toLong()
-                    count[k] += (x1 - x0).toLong()
                 }
             }
         }
-        for (k in out.indices) out[k] = (sum[k] / maxOf(count[k], 1L)).toInt()
+        for (j in 0 until dh) {
+            for (i in 0 until dw) {
+                val k = j * dw + i
+                out[k] = (sum[k] / maxOf(spanX[i].toLong() * spanY[j].toLong(), 1L)).toInt()
+            }
+        }
         return out
     }
 }
