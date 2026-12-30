@@ -58,9 +58,13 @@ object HubSweepStore {
                 val list = JSONArray()
                 var shown = 0
                 for (read in result.reads) {
-                    val verdict = when (read.verdict) {
+                    val verdict = when (val v = read.verdict) {
                         is HubSweep.Verdict.Recognised -> "recognised"
-                        is HubSweep.Verdict.Unrecognised -> "unrecognised"
+                        // A near row - above CENSUS, below STEP, so one of his pictures answered
+                        // without winning - is the row the page means by «مش واضح». Written as
+                        // «unrecognised» it was counted in that line and then drawn like any row
+                        // nothing answered to, because BrowsePage looks for this one word.
+                        is HubSweep.Verdict.Unrecognised -> if (v.near) "unclear" else "unrecognised"
                         is HubSweep.Verdict.Refused -> "unclear"
                         // The row he had open: counted, never cut, never attached to anything.
                         HubSweep.Verdict.Selected -> "selected"
