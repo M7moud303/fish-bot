@@ -33,8 +33,10 @@ class RunLineTest {
     fun aRunFromAnEarlierDayCarriesItsDate() {
         val now = at(2026, 12, 28, 22, 30)
         val ran = at(2026, 12, 27, 23, 5)
+        // «مش مقيس» is for a run that scored nothing at all. This one recorded a step and none of them
+        // first time, which is a measured zero - 6672febe made the count say the difference.
         assertEquals(
-            "last 23:05 27/12 · 1/4 · 0:09 · مش مقيس",
+            "last 23:05 27/12 · 1/4 · 0:09 · 0 من أول مرة",
             RunLine.of(at = ran, now = now, done = 1, of = 4, ms = 9_000L, first = 0)
         )
     }

@@ -41,9 +41,11 @@ class RowReviewTest {
         assertEquals(1, review.lines.size)
         val line = review.lines[0]
         assertEquals(RowReview.Kind.RAISE, line.kind)
+        // The last clause - «مفيش زرار بيرفعه دلوقتي، والتعليم من جديد بيرجّعه زي ما هو» - was true until
+        // cb97cd25 gave the proposal a writer and a button, and that commit took it out because it had
+        // stopped being true. The numbers and the proposal are unchanged.
         assertEquals(
-            "الحد محتاج يرفع من 82% لـ86% — أعلى miss 83%، أقل hit 92%. " +
-                "مفيش زرار بيرفعه دلوقتي، والتعليم من جديد بيرجّعه زي ما هو.",
+            "الحد محتاج يرفع من 82% لـ86% — أعلى miss 83%، أقل hit 92%.",
             line.sentence
         )
         assertNotNull(line.proposal)

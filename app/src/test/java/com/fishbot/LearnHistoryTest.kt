@@ -184,7 +184,9 @@ class LearnHistoryTest {
         val verdict = ThresholdPolicy.judge(health, 0.86)
         assertTrue(verdict.needsRecut)
         assertEquals(ThresholdPolicy.Reason.NEVER_FOUND, verdict.reason)
-        assertTrue(verdict.because!!.contains("2 محاولة"))
+        // The count is said in Arabic words now (053b3ffe, Counts.attempts): two attempts read
+        // «محاولتين», not «2 محاولة». The evidence behind the sentence is unchanged.
+        assertTrue(verdict.because!!.contains("محاولتين"))
     }
 
     @Test
