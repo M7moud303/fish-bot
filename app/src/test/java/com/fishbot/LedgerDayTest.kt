@@ -222,4 +222,32 @@ class LedgerDayTest {
         assertEquals("حساب 1", LedgerShare.field(spaced, "acct="))
         assertEquals("row-1", LedgerShare.field(spaced, "event="))
     }
+
+    @Test
+    fun aRowThatSteppedOverStepsSaysSoOnItsOwnLine() {
+        // The header counts skipped and no-press and unconfirmed; without these the line under it read 5/7
+        // as though it finished, and 7/7 as though a run with no press was fine.
+        assertEquals(
+            " · عدّى 2 خطوة",
+            LedgerShare.runMarks(done = 7, of = 7, skipped = 2, tries = 5, unconfirmed = false, statusUnconfirmed = false)
+        )
+        assertEquals(
+            " · من غير دوس",
+            LedgerShare.runMarks(done = 7, of = 7, skipped = 0, tries = 0, unconfirmed = false, statusUnconfirmed = false)
+        )
+        // Said once, not twice: the line already carries محل نظر through its status.
+        assertEquals(
+            "",
+            LedgerShare.runMarks(done = 7, of = 7, skipped = 0, tries = 3, unconfirmed = true, statusUnconfirmed = true)
+        )
+        assertEquals(
+            " · النهاية مش متأكدة",
+            LedgerShare.runMarks(done = 7, of = 7, skipped = 0, tries = 3, unconfirmed = true, statusUnconfirmed = false)
+        )
+        // A run that did not reach the end is not marked as skipped or pressless: it did not get there.
+        assertEquals(
+            "",
+            LedgerShare.runMarks(done = 3, of = 7, skipped = 0, tries = 4, unconfirmed = false, statusUnconfirmed = false)
+        )
+    }
 }

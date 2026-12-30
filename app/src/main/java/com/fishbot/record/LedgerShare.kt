@@ -181,13 +181,23 @@ object LedgerShare {
             // The bench state beside the streak, so a benched row and a row with a streak cannot be
             // read as the same thing: the reason a row is out is the count against the rule, and
             // reviewReason below is a different state - محل نظر - that a benched row may not have.
+            // The marks the header counts, on the line that owns them. Only for a run that is today's,
+            // which is the set the header counts - otherwise the line would mark a run the header never
+            // counted, and the two would disagree in the other direction.
+            val runMarks = if (row.lastRunAt > 0L && sameDay(row.lastRunAt, now)) {
+                runMarks(
+                    done = row.lastRunDone, of = of, skipped = row.lastRunSkipped,
+                    tries = row.lastRunTries, unconfirmed = unconfirmedRow,
+                    statusUnconfirmed = status == FlowState.UNCONFIRMED
+                )
+            } else ""
             val benchState = if (benchedRow) {
                 " · محبوس " + streak + "/" + com.fishbot.store.EventStore.FAILS_TO_BENCH
             } else ""
             events.appendLine(
                 "row " + row.name + " · path " + row.path.size + " · play " + row.play.size +
                     " · today " + status + " · streak " + streak + benchState + interrupted +
-                    " · " + lastRun + whyLine +
+                    " · " + lastRun + runMarks + whyLine +
                     (if (reason.isNotBlank()) " · محل نظر: " + reason else "")
             )
         }
@@ -487,6 +497,33 @@ object LedgerShare {
             bucket.add(line)
         }
         return order.map { it to (byAccount[it] ?: emptyList()) }
+    }
+
+    /**
+     * The words the card already uses for a run that did not finish cleanly, on the row's own line.
+     *
+     * The header counts four states - finished, no press, skipped, unconfirmed - and the lines under it
+     * carried none of them, so a row that stepped over steps printed 5/7 as though it finished, a row that
+     * ran without a single press printed 7/7 as though all was well, and a row that ran unconfirmed carried
+     * no word at all. A count with no line under it reads as a statistic with no owner.
+     *
+     * [statusUnconfirmed] is the day's own state: the mark is suppressed when the line already says
+     * «محل نظر» through that state, so it is not said twice.
+     */
+    internal fun runMarks(
+        done: Int,
+        of: Int,
+        skipped: Int,
+        tries: Int,
+        unconfirmed: Boolean,
+        statusUnconfirmed: Boolean
+    ): String {
+        if (of <= 0 || done < of) return if (unconfirmed && !statusUnconfirmed) " · النهاية مش متأكدة" else ""
+        val marks = StringBuilder()
+        if (skipped > 0) marks.append(" · عدّى ").append(skipped).append(" خطوة")
+        else if (tries == 0) marks.append(" · من غير دوس")
+        if (unconfirmed && !statusUnconfirmed) marks.append(" · النهاية مش متأكدة")
+        return marks.toString()
     }
 
     /** The line's own account, from the acct= field RunLedger.line writes, or "" when it has none. */
