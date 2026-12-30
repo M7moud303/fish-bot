@@ -37,12 +37,13 @@ object RunLine {
         ms: Long,
         first: Int,
         /**
-         * The parts of [ms] the phone was away or teaching, when the row knows them.
+         * The parts of the run the phone was away or teaching, said beside the time rather than inside it.
          *
-         * [ms] is the whole span, and the header's played-today subtracts both - so a twenty-minute run with ten
-         * minutes away read «20:00» on the row and «10» in the header, and the line he sends lost the difference
-         * between «the bot was slow» and «the phone was away» that the card and both budgets already make. The
-         * played part is printed and the rest is said beside it, not dropped.
+         * [ms] is already the played time: the one writer (FlowRunner:1968) stores
+         * RunClock.playedMs(lastNow, started, away + teach), which subtracts both and clamps at zero. So this
+         * function must not subtract them again - doing that printed «7:00 (بعيد 3:00)» for a run that stored
+         * 10:00, and put back the unmeasured zero the card had removed. The brackets exist because the row is the
+         * one line he sends, and «the bot was slow» and «the phone was away» are different answers.
          */
         awayMs: Long = 0L,
         teachMs: Long = 0L
@@ -60,7 +61,9 @@ object RunLine {
             if (away == 0L && teach == 0L) {
                 " · " + mmss(ms)
             } else {
-                val played = (ms - away - teach).coerceAtLeast(0L)
+                // Already played: see the KDoc. Clamped only so a row written by an older build - whose ms was
+                // the whole span - still cannot print a negative.
+                val played = ms.coerceAtLeast(0L)
                 val rest = buildList {
                     if (away > 0L) add("بعيد " + mmss(away))
                     if (teach > 0L) add("تعليم " + mmss(teach))
