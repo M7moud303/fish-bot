@@ -460,6 +460,24 @@ class FlowRunner(
     private val sweepPlaces = HashMap<String, Match>()
 
     /**
+     * The size each event's entry picture was last found at, for as long as the sweep in hand.
+     *
+     * A look is the picture's own size and then six guessed ones ([TemplateMatcher.TEMPLATE_SCALES]), and
+     * the guesses exist for one case: a picture taught on another phone's capture. The sweep paid for all
+     * seven on every member of every rescan - two members a frame, so fourteen full walks of the frame a
+     * frame - against a case that is not the normal one, on the phone that taught the pictures.
+     *
+     * An event that has never been found has no entry here, so its first scan is the whole ladder: nothing
+     * is skipped before the app knows where the picture sits. Once a look finds it, the size it found at is
+     * remembered and the next looks ask at that size alone - one walk instead of seven.
+     *
+     * A miss drops the entry rather than keeping it: the very next scan of that member runs the ladder
+     * again, because a game can change a row's size between screens and a sweep that stayed blind for
+     * three rounds would cost him an event he can see.
+     */
+    private val entryScales = HashMap<String, Float>()
+
+    /**
      * The discovery pass, once per run: what is on the hub that the app has never played.
      *
      * It is not a run and it plays nothing. It starts on the one frame where the queue is empty and the screen is
@@ -2515,7 +2533,14 @@ class FlowRunner(
             }
             return
         }
-        log("لاقيت ${scan.queue.size} حدث: ${scan.queue.joinToString(", ") { it.name }}")
+        // The size goes on the line: «×2.00» is a picture found on a guess for another phone's capture, and
+        // no marker is a picture found at its own size. Without it a log from his phone cannot answer whether
+        // the sweep found the row or the ladder did.
+        log(
+            "لاقيت ${scan.queue.size} حدث: " + ScanLine.of(
+                scan.queue.map { member -> member.name to (sweepPlaces[member.id]?.templateScale ?: 1f) }
+            )
+        )
         // The queue only offers events whose entry picture is on this frame, which means the game is at the
         // hub and none of them has started. A pointer left over from an interrupted run names a step of a
         // stage that is not on this screen: resuming there looks for that step on the hub, spends the whole
@@ -2622,7 +2647,30 @@ class FlowRunner(
         // Asked at the census floor, not at the step line: a picture that scores between the two is a control
         // drawn differently, and that is the difference between "the list changed" and "the event is not here".
         // The caller decides presence by the score, so the answer to "is it there" is the same as before.
-        return find(screen, reference, null, MatchThreshold.CENSUS)
+        //
+        // At the size this picture was last found at, when there is one, and at that size only. No entry
+        // means it has never been found here, and then the whole ladder runs - the first scan pays for it,
+        // and every scan after it that keeps finding the picture does not.
+        val savedScale = entryScales[member.id] ?: 0f
+        expectedScaleForLook = savedScale
+        fullSearchForLook = savedScale <= 0f
+        val found = try {
+            find(screen, reference, null, MatchThreshold.CENSUS)
+        } finally {
+            // Both go back before the answer is read, and they go back even when the look throws: these two
+            // fields are read by every look that follows, including the step path, so an event's size left
+            // here would be the size the next step is searched at.
+            expectedScaleForLook = 0f
+            fullSearchForLook = true
+        }
+        if (found != null) {
+            entryScales[member.id] = found.templateScale
+        } else if (savedScale > 0f && !RunnerSearch.refusedAsAmbiguous()) {
+            // A miss at the remembered size is not evidence that the picture is gone - it is evidence that
+            // the size is wrong. Dropped here, so the next scan of this member runs the ladder again.
+            entryScales.remove(member.id)
+        }
+        return found
     }
 
     /**
