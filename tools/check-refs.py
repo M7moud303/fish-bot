@@ -75,3 +75,23 @@ for p,s in src.items():
 for p,pkg,u,pk in problems:
     print("UNRESOLVED",p.replace(root+"/app/src/",""),"|",u,"declared in",pk,"| file package",pkg)
 print("problems:",len(problems))
+
+# ---------------------------------------------------------------- the builds index, checked the same way
+# builds/README.md is the documented way to get an APK, and it opened with a line promising «every APK this
+# project has produced» over two rows whose files were never committed - the two newest, and the two a
+# rollback would want. A row naming a file is a claim that the file is there, so the claim is checked. A row
+# marked «مش في المستودع» is a build that was delivered to the phone and deliberately not committed: the row
+# is history, and the marker is what says so.
+index=root+"/builds/README.md"
+missing=[]
+if glob.glob(index):
+    text=io.open(index,encoding="utf-8").read()
+    for line in text.splitlines():
+        if "مش في المستودع" in line: continue
+        for name in re.findall(r"\|\s*([\w.\-]+\.apk)\s*\|", line):
+            if not glob.glob(root+"/builds/"+name): missing.append(name)
+for name in missing:
+    print("MISSING BUILD builds/README.md |",name,"| named in the index, not in builds/")
+print("missing builds:",len(missing))
+if problems or missing:
+    sys.exit(1)
