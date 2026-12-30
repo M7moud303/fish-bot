@@ -511,9 +511,19 @@ class CaptureService : Service() {
             // that said «0 صور» beside «838 لقطة». What is asked is whether the app is processing what
             // it asked itself for: under two thirds of it is behind.
             //
-            // [processedFps] is what the app processed, not what it saved - the save path is what this
-            // gate turns off, so measuring it here would keep the gate shut forever once it closed.
-            val falling = askedFps > 0.0 && processedFps < askedFps / BEHIND_RATIO
+            // Neither a rate is the question, in the end. A rate says how many frames arrived, not
+            // whether the app could afford the one it took: a still screen - a dialog, a loading screen,
+            // a result - holds one frame and reads 1.0 a second, so comparing it with the budget latched
+            // «behind» on a phone that was fine and stopped saving for five seconds. The frame's own cost
+            // is what is measured around the whole body (FrameMeter.noteCost) and it does not depend on
+            // how many frames came: a frame that costs more than one and a half of the budget is a frame
+            // this phone cannot keep up with.
+            //
+            // [processedFps] stays in the signature for the page and for the next reader who wants the
+            // rate; nothing here decides on it.
+            val askedMs = if (askedFps > 0.0) 1000.0 / askedFps else 0.0
+            val cost = FrameMeter.lastCostMs
+            val falling = askedMs > 0.0 && cost > 0L && cost > askedMs * BEHIND_RATIO
             if (falling == behind) return
             behind = falling
             onBehind(falling)
