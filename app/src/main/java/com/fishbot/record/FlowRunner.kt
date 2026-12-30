@@ -2618,7 +2618,10 @@ class FlowRunner(
             // number claims. It is the app's own record of what it did - not the game's counter, which
             // renews and gives more than one - and the day it lands in is the day of the run, because
             // PlayBudget keys it by day.
-            PlayBudget.addEvent(context)
+            // Under the account this run is playing for, not the active one: the resolver can switch
+            // the active account mid-run, and the count landed on the account that did not play while
+            // the ledger lines and the day's marks named the one that did.
+            PlayBudget.addEventFor(context, state.today(), state.accountId)
             // The run is written to the row, and only the run: counts = false leaves every stat, the
             // streak and the review state alone, because a run that walked past steps is neither a
             // success nor a failure. Without it the card printed the run before this one, so a run that
@@ -2645,7 +2648,10 @@ class FlowRunner(
             // the event actually got through, and not on the frames that keep a run going: a farm
             // that repeats the same event five times played five, and a monitor run that touched
             // nothing played none.
-            PlayBudget.addEvent(context)
+            // Under the account this run is playing for, not the active one: the resolver can switch
+            // the active account mid-run, and the count landed on the account that did not play while
+            // the ledger lines and the day's marks named the one that did.
+            PlayBudget.addEventFor(context, state.today(), state.accountId)
             log("خلص ${event.name} ✅")
         }
         // The rehearsal was this event's alone: the next event decides for itself.

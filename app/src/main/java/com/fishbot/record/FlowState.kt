@@ -27,7 +27,12 @@ class FlowState(
      * landed on the account that did not play, and the one that did was offered the same events again.
      * The run's own account is what the caller already holds for its rows and its covers; this takes it.
      */
-    accountId: String = AccountStore.active(context)
+    /**
+     * The run's own account, readable: the day's other counters are keyed by account too, and the
+     * runner is the only thing that knows which account it is playing for after the resolver has
+     * switched the active one.
+     */
+    val accountId: String = AccountStore.active(context)
 ) {
 
     private val app = context.applicationContext
