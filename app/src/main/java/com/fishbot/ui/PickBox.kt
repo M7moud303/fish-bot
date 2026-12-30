@@ -34,7 +34,13 @@ object PickBox {
      */
     fun toggle(context: Context, rowId: String): Boolean {
         com.fishbot.store.RunPick.toggle(context, rowId)
-        return com.fishbot.store.RunPick.isOn(context, rowId)
+        val on = com.fishbot.store.RunPick.isOn(context, rowId)
+        // One selection at a time, kept here because here is where both doors meet. The run reads a
+        // picked row before the ticks, so a tick made beside a pick is drawn and ignored - the list's
+        // box cleared the pick after the toggle and the row page's pill did not, so a tick made on the
+        // row's own page did nothing until the next start, after the pick had cleared itself.
+        if (on) com.fishbot.store.BotConfigLoader.setRunEvent(context, "")
+        return on
     }
 
     /** What the event page's pill says the press will do. */
