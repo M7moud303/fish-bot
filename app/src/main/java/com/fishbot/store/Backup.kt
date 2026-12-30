@@ -44,6 +44,9 @@ object Backup {
     /** Bumped only when an older build could not read a newer file. A restore refuses what it cannot read. */
     const val FORMAT = 1
 
+    /** What the manifest says wrote it. Read on restore since the check was added; written since the first. */
+    const val APP = "com.fishbot"
+
     const val PREFIX = "fishbot-backup-"
     const val BEFORE_IMPORT_PREFIX = "fishbot-before-import-"
 
@@ -200,19 +203,7 @@ object Backup {
         if (summary.bytes > MAX_BYTES) {
             throw IllegalStateException("النسخة أكبر من الحد — مش هتترجع، فمش هحفظها")
         }
-        val manifest = JSONObject().apply {
-            put("format", summary.format)
-            put("app", "com.fishbot")
-            put("versionCode", summary.versionCode)
-            put("versionName", summary.versionName)
-            put("created", summary.created)
-            put("rows", summary.rows)
-            put("images", summary.images)
-            put("files", summary.files)
-            put("bytes", summary.bytes)
-            // Said out loud in the file, so a restore never has to guess why the gallery is not in it.
-            put("leftOut", "frames/, logs, runledger/")
-        }
+        val manifest = manifestOf(summary)
         ZipOutputStream(out.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(MANIFEST))
             zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
@@ -342,11 +333,38 @@ object Backup {
         return buffer.toString("UTF-8")
     }
 
-    /** The manifest text as a summary, or null when a field it needs is missing or a version we cannot read. */
+    /**
+     * The manifest a backup carries, from its summary. Pure, so the write/read pair can be checked by hand.
+     */
+    fun manifestOf(summary: Summary): JSONObject = JSONObject().apply {
+        put("format", summary.format)
+        put("app", APP)
+        put("versionCode", summary.versionCode)
+        put("versionName", summary.versionName)
+        put("created", summary.created)
+        put("rows", summary.rows)
+        put("images", summary.images)
+        put("files", summary.files)
+        put("bytes", summary.bytes)
+        // Said out loud in the file, so a restore never has to guess why the gallery is not in it.
+        put("leftOut", "frames/, logs, runledger/")
+    }
+
+    /**
+     * The manifest text as a summary, or null when a field it needs is missing, a version we cannot read,
+     * or a manifest that names another app.
+     *
+     * `app` was written into every manifest and read by nothing: a restore accepted any zip whose
+     * manifest.json carried a format between 1 and [FORMAT], which is a number any file can claim. The key
+     * exists to say what wrote the file, so it is now checked - and only when it is present, because a
+     * backup written before the key existed is still one of ours and must still restore.
+     */
     fun parseManifest(text: String): Summary? = try {
         val o = JSONObject(text)
         val format = o.optInt("format", 0)
+        val app = o.optString("app", "")
         if (format <= 0 || format > FORMAT) null
+        else if (app.isNotEmpty() && app != APP) null
         else Summary(
             format = format,
             rows = o.optInt("rows", 0),
