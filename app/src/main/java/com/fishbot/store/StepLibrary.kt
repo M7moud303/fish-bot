@@ -47,6 +47,8 @@ data class LibraryStep(
     val fallback: String,
     val threshold: Double,
     val stable: Double,
+    /** The near pair's share, which fragile and the press are judged on; 0 when it was never kept. */
+    val stableNear: Double = 0.0,
     val fragile: Boolean,
     val anchor: String,
     val hash: Long,
@@ -129,7 +131,8 @@ data class LibraryStep(
         // arrived through the shared library read as "nothing measured" - and a step taught on a
         // moving control protects only the row that taught it. Same silence as the row reader's, in
         // the second of the four doors.
-        stable = stable.toFloat()
+        stable = stable.toFloat(),
+        stableNear = stableNear.toFloat()
     )
 }
 
@@ -271,6 +274,7 @@ object StepLibrary {
                     fallback = o.optString("fallback", "retry"),
                     threshold = MatchThreshold.taught(o.optDouble("threshold", MatchThreshold.STEP)),
                     stable = o.optDouble("stable", 0.0),
+                    stableNear = o.optDouble("stableNear", 0.0),
                     fragile = o.optBoolean("fragile", false),
                     anchor = o.optString("anchor", ""),
                     hash = o.optString("hash", "").toLongOrNull(16) ?: 0L,
@@ -488,6 +492,8 @@ object StepLibrary {
         fallback: String = "retry",
         threshold: Double = MatchThreshold.STEP,
         stable: Double = 0.0,
+        /** The near pair's share; 0.0 keeps whatever the entry already holds, the same rule as the choice. */
+        stableNear: Double = 0.0,
         fragile: Boolean = false,
         anchor: String = "",
         waitedMs: Int = 0
@@ -535,6 +541,9 @@ object StepLibrary {
                 fallback = fallback,
                 threshold = threshold,
                 stable = stable,
+                // A put that is told nothing keeps what the entry already holds, like the choice above: 0.0
+                // means "not measured here", and it must not erase a number another teach measured.
+                stableNear = if (stableNear > 0.0) stableNear else (existing?.stableNear ?: 0.0),
                 fragile = fragile || (existing?.fragile ?: false),
                 anchor = anchor.ifBlank { existing?.anchor ?: "" },
                 hash = hash,
