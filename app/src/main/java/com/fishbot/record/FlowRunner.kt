@@ -536,6 +536,23 @@ class FlowRunner(
      */
     private var lastCensusHits = 0
     private var lastTapAt = 0L
+
+    /**
+     * Where the last press moved the run to, so a cancellation that arrives after it can be judged
+     * against that press rather than against whatever the run is standing on by then.
+     *
+     * A press advances a non-repeat step immediately, and the phone's answer about the gesture comes
+     * later. When the answer is a cancellation the game never saw the press, but the run has already
+     * moved: it waits for the next step's picture, which is not there, and the timeout is charged to a
+     * row that did nothing wrong. These fields are the press's own account of where it put the run.
+     * -1 means the last press advanced nothing.
+     */
+    private var advancedFrom = -1
+    private var advancedEvent = ""
+    private var advancedAt = 0L
+
+    /** True once the step the run is standing on has matched a picture since that press. */
+    private var matchedSincePress = false
     private var repeatsThisStep = 0
     /**
      * The screen as it was when the last touch left, small, so the next frame can be asked whether
@@ -3672,6 +3689,9 @@ class FlowRunner(
             // gate-delayed repeats in the same set, and the p90 the budget is argued from was worse for it.
             val firstHit = !visitHit
             visitHit = true
+            // The step the run was advanced to has appeared, which is the proof the press that advanced
+            // it landed. From here a cancellation answer for that press is not this run's to undo.
+            matchedSincePress = true
             if (stepFrames <= 1) visitFirstTry = true
             // Once per step, on the frame the visit first found it: this is the "found on the first
             // try" number the row's own record carries, and the reason it is counted here rather than
@@ -3988,6 +4008,48 @@ class FlowRunner(
                             val pending = pendingEffect
                             if (pending != null && pending.at == lastTapAt) pending.cancelled = true
                         }
+                        // And the run's place: a cancelled press the game never saw leaves the run
+                        // standing on a step whose picture is not there, and that step's timeout is
+                        // charged to a row that did nothing wrong. The decision is the pure table in
+                        // PressWalk - back only when the cancel is this press's, this press advanced
+                        // the run, the step it advanced to has not appeared, and no press has happened
+                        // since. Anything else leaves the advance alone.
+                        if (pressWalk(
+                                answered = true,
+                                cancelled = wasCancelled,
+                                advancedByThisPress = advancedFrom >= 0 &&
+                                    advancedEvent == event.id &&
+                                    stepIndex == advancedFrom + 1,
+                                nextStepMatched = matchedSincePress,
+                                anotherPressSince = advancedAt != lastTapAt
+                            ) == PressWalk.STEP_BACK
+                        ) {
+                            val back = advancedFrom
+                            // The step the press was aimed at, with its clock and its ladder starting
+                            // again: nothing happened in the game, so the visit is not evidence about
+                            // anything and the run is where it was before the press. The visit record
+                            // the advance wrote is left where it is - it says what the app saw, and the
+                            // effect it carries is already unchecked for this press.
+                            stepIndex = back
+                            stepStartedAt = 0L
+                            stepFrames = 0
+                            lastSeen = null
+                            marginalLooks = 0
+                            unchangedTaps = 0
+                            pressJudged = false
+                            extendedUntil = 0L
+                            repeatsThisStep = 0
+                            awaitingSelection = event.confirmGoneAfter == stepIndex
+                            selectionArmedAt = 0L
+                            advancedFrom = -1
+                            advancedAt = 0L
+                            matchedSincePress = false
+                            state.markInProgress(event.id, stepIndex)
+                            notePosition()
+                            log(
+                                "الدوسة اتلغت والمسار كان عدّى — رجعت لخطوة ${stepIndex + 1}"
+                            )
+                        }
                         when {
                             outcome == PressOutcome.NOTHING -> {
                                 // A gesture the phone cancelled never happened: his finger during it, the
@@ -4127,7 +4189,17 @@ class FlowRunner(
                         rememberTouch(screen)
                         actionTimes.addLast(nowMs)
                         log("دوس ${step.id} (${match.score.toString().take(4)})")
-                        if (!repeats(step)) advanceStep()
+                        if (!repeats(step)) {
+                            // What this press is about to do to the run's place, kept before it does it:
+                            // the answer about the gesture arrives later, and a cancellation has to be
+                            // judged against the step this press left, not against where the run is by
+                            // then.
+                            advancedFrom = stepIndex
+                            advancedEvent = event.id
+                            advancedAt = nowMs
+                            matchedSincePress = false
+                            advanceStep()
+                        }
                     } else {
                         // A gold-ticket refusal is not this event failing: it stops the run and
                         // says so, and the row is not counted towards being benched.
