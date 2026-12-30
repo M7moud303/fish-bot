@@ -358,7 +358,7 @@ object EventRows {
      * that no longer exists.
      */
     private val CARRIED_KEYS =
-        listOf("fallback", "seen", "record", "timeoutOverrideMs", "cropAgeMs", "stableGapMs")
+        listOf("fallback", "seen", "record", "timeoutOverrideMs")
 
     /**
      * The field that names the control a step presses, beside the id that names its position.
@@ -1440,6 +1440,18 @@ object EventRows {
                 // gets the time it needs, and a step he pressed straight away does not sit for
                 // fifteen seconds when the screen is wrong.
                 .put("waitedMs", step.waitedMs)
+                // The two numbers the step's page prints, written where the event writer (EventRecorder) and
+                // the library writer (StepLibrary) already write them and this one did not: readStep asks for
+                // both and EventDetailPage prints both, so every row step read zero for each and neither
+                // sentence could ever appear on a row he taught. 72744768 fixed the reader half of exactly
+                // this symptom; the writer is the other half.
+                //
+                // And the only way either number reached a row before this was CARRIED_KEYS, which copies
+                // them from the previous step of the same control on a re-teach - the one case the comment
+                // above that list forbids, because the old answer is a claim about a picture that no longer
+                // exists. Both keys are out of that list now.
+                .put("cropAgeMs", step.cropAgeMs)
+                .put("stableGapMs", step.stableGapMs)
                 .put("timeoutMs", timeoutFor(step.waitedMs))
                 // A step that cannot be seen must not stop the run it is part of: the loader already
                 // understands "skip", so that is what an empty step is written as.
