@@ -149,6 +149,32 @@ class EventDetailPage(
         val runRefusal = RunRefusal.of(
             row.path.size, row.pathTaught, row.play.size, row.playTaught, row.benched
         )
+        // The tick's two faces, held out here so a press can turn them over where they are. The page
+        // used to answer a tick by closing and reopening itself (`onChanged`, which exists for a dropped
+        // step), while the list's box answers the same press in place - so one control had two
+        // behaviours, and this one blinked the whole page and lost the scroll he had just made to
+        // reach the pill, on every tick.
+        val tickLabel = TextView(activity).apply {
+            // It says what the press does to the selection, because that is what it does: this event
+            // joins or leaves the set the one run button plays. The old label was «شغل الحدث ده بس»,
+            // which read as a third way to start the bot.
+            text = com.fishbot.ui.PickBox.label(activity, row.id)
+            IosTypography.apply(this, IosTypography.Style.BODY)
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(10), 0, dp(10), 0)
+        }
+        // The mark says what the words say: a tick when this event is in the run's selection, and
+        // nothing when it is not. The stop-in-a-circle belonged to the press that ran this row on its
+        // own, and a stop mark on a tick is the app drawing one thing and saying another.
+        val tickMark = TextView(activity).apply {
+            text = "✓"
+            setTextColor(Color.WHITE)
+            typeface = Typeface.DEFAULT_BOLD
+            textSize = 15f
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(6) }
+        }
         val pill = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = LinearLayout.LAYOUT_DIRECTION_RTL
@@ -168,7 +194,7 @@ class EventDetailPage(
             // second kind of run - the one he read as the same action as «ابدأ» and could not tell
             // apart. A row that cannot run says why instead of ticking, because a tick over an event
             // with nothing to play is a promise the run then skips.
-            setOnClickListener {
+            setOnClickListener { pressed ->
                 // Taking a tick off is always allowed: a row that got benched or lost a picture keeps
                 // the tick it already has, and a tick he can see but cannot clear is worse than none.
                 // Adding one on a row that cannot play says why instead, and the run keeps its own
@@ -177,37 +203,24 @@ class EventDetailPage(
                 if (!on && runRefusal != null) {
                     com.fishbot.ui.Say.refuse(activity, runRefusal)
                 } else {
-                    com.fishbot.ui.PickBox.toggle(activity, row.id)
-                    onChanged()
+                    val nowOn = com.fishbot.ui.PickBox.toggle(activity, row.id)
+                    // In place, the way the list's box answers: the words and the mark, no rebuild.
+                    // Nothing else on this page is built from the tick, so the page itself is unchanged.
+                    val bar = pressed as LinearLayout
+                    tickLabel.text = com.fishbot.ui.PickBox.label(activity, row.id)
+                    if (nowOn) {
+                        if (tickMark.parent == null) bar.addView(tickMark)
+                    } else {
+                        bar.removeView(tickMark)
+                    }
                 }
             }
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(PILL_DP)
             ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         }
-        pill.addView(TextView(activity).apply {
-            // It says what the press does to the selection, because that is what it does: this event
-            // joins or leaves the set the one run button plays. The old label was «شغل الحدث ده بس»,
-            // which read as a third way to start the bot.
-            text = com.fishbot.ui.PickBox.label(activity, row.id)
-            IosTypography.apply(this, IosTypography.Style.BODY)
-            setTextColor(Color.WHITE)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(10), 0, dp(10), 0)
-        })
-        // The mark says what the words say: a tick when this event is in the run's selection, and
-        // nothing when it is not. The stop-in-a-circle belonged to the press that ran this row on its
-        // own, and a stop mark on a tick is the app drawing one thing and saying another.
-        if (com.fishbot.store.RunPick.isOn(activity, row.id)) {
-            pill.addView(TextView(activity).apply {
-                text = "✓"
-                setTextColor(Color.WHITE)
-                typeface = Typeface.DEFAULT_BOLD
-                textSize = 15f
-                layoutParams = LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(6) }
-            })
-        }
+        pill.addView(tickLabel)
+        if (com.fishbot.store.RunPick.isOn(activity, row.id)) pill.addView(tickMark)
         wrap.addView(pill)
         // The fog the control stands in, the page's own: the door's band is off this page (foot =
         // false), because a band on the door draws over the page subtree and would cover the pill
