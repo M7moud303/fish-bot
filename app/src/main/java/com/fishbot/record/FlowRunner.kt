@@ -2475,7 +2475,7 @@ class FlowRunner(
     private val gesture = GestureOutcome()
 
     /** Called by the tap's own callback. */
-    fun onGestureOutcome(ok: Boolean) = gesture.onOutcome(ok)
+    fun onGestureOutcome(ok: Boolean) = gesture.onOutcome(ok, android.os.SystemClock.elapsedRealtime())
 
     /**
      * The accessibility service went away mid-run, so nothing this run presses can leave.
@@ -3958,7 +3958,7 @@ class FlowRunner(
                         // counter is the watchdog that stops a path whose presses have stopped
                         // landing, so one stale cancellation swallowed one of its counts and a run
                         // whose taps had all stopped kept walking.
-                        val wasCancelled = gesture.cancelled
+                        val wasCancelled = gesture.cancelledSince(lastTapAt)
                         gesture.clear()
                         // Carried onto the press it belongs to, while it is still that press's own fact:
                         // the effect line settles later, and by then this flag has been cleared. Matched

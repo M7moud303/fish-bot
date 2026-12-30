@@ -21,13 +21,42 @@ class GestureOutcome {
     var cancelled: Boolean = false
         private set
 
-    /** The callback's answer. A completed gesture is the default reading, so it clears rather than sets. */
-    fun onOutcome(ok: Boolean) {
+    /**
+     * When that answer arrived, on the clock the press stamps itself with. 0 when no answer has come.
+     *
+     * A gesture's answer arrives after the gesture, not at the dispatch: Android calls back when the
+     * touch has completed or been cancelled. So the answer for one press can land after the run has
+     * already dispatched the next one - a repeat step presses again 250ms later, and a cancelled tap
+     * answers inside that gap. Read without its time, that answer was the next press's: a press the
+     * phone cancelled marked the press after it as cancelled, which takes a press off the run's count
+     * and tells the dead-tap watchdog nothing happened for a press that did.
+     */
+    @Volatile
+    private var cancelledAt: Long = 0L
+
+    /**
+     * The callback's answer. A completed gesture is the default reading, so it clears rather than sets.
+     *
+     * [at] is the arrival time on the caller's clock - the same one the press stamps itself with. It is
+     * a parameter rather than read here so this class stays testable without Android.
+     */
+    fun onOutcome(ok: Boolean, at: Long) {
         cancelled = !ok
+        cancelledAt = at
     }
+
+    /**
+     * The answer, but only when it belongs to a press dispatched at [dispatchedAt] or later.
+     *
+     * An answer that arrived before this press left is the previous press's answer, and saying so is
+     * the whole point of keeping the time: the alternative is charging one press's cancellation to
+     * another, which is silent in both directions.
+     */
+    fun cancelledSince(dispatchedAt: Long): Boolean = cancelled && cancelledAt >= dispatchedAt
 
     /** After a press has been settled: the next cancellation is a second fact, not this one counted twice. */
     fun clear() {
         cancelled = false
+        cancelledAt = 0L
     }
 }
