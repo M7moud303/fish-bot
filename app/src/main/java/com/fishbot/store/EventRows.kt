@@ -253,7 +253,12 @@ data class EventRow(
      * such a press used to be dropped instead of kept.
      */
     val forcedPathEvent: FlowEvent?
-        get() = path.firstOrNull { !it.image.isNullOrBlank() }?.image?.let { entry ->
+        // The first picture that is on disk, not the first whose name is in the record: this entry becomes
+        // event.entry, the runner loads its start template from it, and a name with no file behind it drops the
+        // whole event from the queue with «صورة الحدث مش موجودة» - after the card said «4 من 5» and the press went
+        // through. The same predicate the other five readers use; a null here is the null the runner already
+        // handles, and pathTaught reads false, so the page refuses in its own words.
+        get() = path.firstOrNull { hasPicture(it) }?.image?.let { entry ->
             FlowEvent(
                 id = "rowpath:$id",
                 name = "المسار إلى $name",
@@ -270,7 +275,7 @@ data class EventRow(
 
     /** The steps inside, whether or not the row is switched on. See [forcedPathEvent] for the entry. */
     val forcedPlayEvent: FlowEvent?
-        get() = play.firstOrNull { !it.image.isNullOrBlank() }?.image?.let { entry ->
+        get() = play.firstOrNull { hasPicture(it) }?.image?.let { entry ->
             FlowEvent(
                 id = "rowplay:$id",
                 name = "جوه $name",
