@@ -1,7 +1,11 @@
 package com.fishbot.ui
 
 /**
- * Why «شغل الحدث» cannot run, said out loud.
+ * Why this event cannot be ticked for a run, said out loud.
+ *
+ * The control it answers for is the selection now: the row page's pill and the list's box. «شغل الحدث»
+ * has not existed since the pill became a tick, and a header naming a control the app no longer has is
+ * the same drift as a sentence naming a button that is not on the screen.
  *
  * The pill dims to 45% when the row has no taught step and the press does nothing at all - a control
  * that looks half off and answers nothing is the worst state this page can be in, because he has no

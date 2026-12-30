@@ -4456,8 +4456,13 @@ class HomeActivity : Activity(), PageHost {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(0xFF171008.toInt())
-            background = pickBox(picked)
-            layoutParams = LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(10) }
+            // The box is drawn 24dp square and it was the whole target, so a thumb that missed it by
+            // two points landed on the row's own press and opened the event's page instead of ticking
+            // it. The view takes the touch over the row's whole height now, with the box still drawn
+            // at 24dp inside it - same size, same place, and the row's width is untouched, because the
+            // box's column is as wide as it was.
+            background = android.graphics.drawable.InsetDrawable(pickBox(picked), 0, dp(10), 0, dp(10))
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(44)).apply { marginEnd = dp(10) }
             isClickable = true
             isFocusable = true
             setOnClickListener {
@@ -4479,7 +4484,9 @@ class HomeActivity : Activity(), PageHost {
                 // right only the next time he came back. One press, one visible answer.
                 val on = com.fishbot.store.RunPick.isOn(this@HomeActivity, row.id)
                 text = if (on) "✓" else ""
-                background = pickBox(on)
+                background = android.graphics.drawable.InsetDrawable(
+                    pickBox(on), 0, dp(10), 0, dp(10)
+                )
                 // And home's counter behind the page still follows: the button's own line says how many
                 // the run will play, and a box ticked under a button that still says «كل الأحداث» is the
                 // app disagreeing with itself.
