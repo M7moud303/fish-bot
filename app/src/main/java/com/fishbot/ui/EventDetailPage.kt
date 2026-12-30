@@ -39,13 +39,12 @@ import java.util.Locale
 private const val CROP_AGE_SAID_MS = 200
 
 /**
- * A spacing wide enough that a periodic animation can be at the same phase twice, in milliseconds.
+ * The spacing past which a stillness reading means nothing - the same bound the mask uses.
  *
- * A display threshold, not a decision: a coin flip, a shimmer or a ticking counter turns over well inside
- * half a second, so two pictures more than half a second apart can both show it over the button and read
- * as still. The number that would turn that into a rule needs a distribution from his own rows first.
+ * One constant, in [com.fishbot.record.AnchorReading.WIDE_GAP_MS], because both things cut from one pair of
+ * frames have to agree about it: the sentence on this page and the mask the matcher leaves pixels out with.
  */
-private const val STILLNESS_GAP_WIDE_MS = 500
+private val STILLNESS_GAP_WIDE_MS = com.fishbot.record.AnchorReading.WIDE_GAP_MS
 
 class EventDetailPage(
     private val activity: com.fishbot.ui.HomeActivity,

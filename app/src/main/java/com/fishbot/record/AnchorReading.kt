@@ -16,6 +16,19 @@ object AnchorReading {
     /** The share that was never measured. */
     const val UNMEASURED = -1f
 
+    /**
+     * A spacing wide enough that a periodic animation can be at the same phase twice, in milliseconds.
+     *
+     * One constant for the two things cut from one pair of frames - the stillness reading and the mask that
+     * says which pixels of the picture may be ignored. A coin flip, a shimmer or a ticking counter turns
+     * over well inside half a second, so two pictures more than half a second apart can both show it over
+     * the button and read as still; a mask built across that gap believes a "still" it cannot support.
+     *
+     * It is a bound, not a measurement: the distribution that would put it where it belongs is what
+     * stableGapMs is collecting.
+     */
+    const val WIDE_GAP_MS = 500
+
     /** What a press's still area is: the measured share, or [UNMEASURED]. */
     fun stable(measured: Float?): Float = measured ?: UNMEASURED
 
