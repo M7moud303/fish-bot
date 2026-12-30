@@ -3340,6 +3340,17 @@ class FlowRunner(
             // the row, the run stops with WRONG_SELECTION, and that reason blames the event - so three of
             // them bench a row that was never at fault. Same settle, same stamp, as the effect check.
             if (nowMs - selectionArmedAt < MatchThreshold.EFFECT_SETTLE_MS) return
+            // And only a frame close enough to the press to be its answer. The settle asked whether
+            // enough time had passed and never how much: on a phone at one frame a second the first
+            // frame after the settle is a second away, and a list redrawn for anything at all in that
+            // second reads as the row still being there - a stop that blames the event. Past twice the
+            // settle the honest reading is "cannot tell", so the check is dropped and the run goes on.
+            if (nowMs - selectionArmedAt > MatchThreshold.EFFECT_SETTLE_MS * 2) {
+                log("مش هحكم على اختيار الصف — الفريم بعد ${nowMs - selectionArmedAt}ms")
+                awaitingSelection = false
+                selectionArmedAt = 0L
+                return
+            }
             // Read straight after the look that produced it: the matcher's refusal is one fact about
             // the last search, so asking it later would answer about some other look on this frame.
             var refusedToTell = false

@@ -2657,7 +2657,7 @@ class CaptureService : Service() {
         // lower down the screen it was.
         runner.screenScaleY = if (bmp.height > 0) flowScreenHeight.toFloat() / bmp.height else 0f
         runner.captureGapMs = arrivalGapMs
-        runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp), {}, frameAt, sample)
+        runner.onFrame(bmp, SystemClock.elapsedRealtime(), tapFor(runner, bmp, frameAt), {}, frameAt, sample)
         flowStatus = runner.status
         ModeRun.report(runner.status)
     }
@@ -2666,10 +2666,20 @@ class CaptureService : Service() {
     // internal, not private, so a test can drive the guard-to-tap path end to end through the same
     // lambda a runner is built with. This is the one wire in the app where a break means the bot
     // presses nothing while the suite stays green; nothing outside the module gains access.
-    internal fun tapFor(runner: FlowRunner, bmp: Bitmap): (Float, Float) -> Boolean = { x, y ->
+    internal fun tapFor(
+        runner: FlowRunner,
+        bmp: Bitmap,
+        /** When this frame arrived. Zero when the caller does not know, which is "age unknown". */
+        frameAt: Long = 0L
+    ): (Float, Float) -> Boolean = { x, y ->
         val service = FishAccessibilityService.instance
-        // He started this run by hand, and that changes nothing: a ticket is still not spent.
-        val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale, runner.screenScaleY)
+        // He started this run by hand, and that changes nothing: a ticket is still not spent. The
+        // frame's age goes with it: a picture from a second ago is not the screen under his finger.
+        val age = if (frameAt > 0L) SystemClock.elapsedRealtime() - frameAt else 0L
+        val verdict = TicketGuard.check(
+            this, bmp, x, y, runner.screenScale, runner.screenScaleY,
+            frameAgeMs = if (age > 0L) age else 0L
+        )
         if (verdict.refused) {
             log("حماية التذاكر: ${verdict.reason}")
             LiveStatus.onRefusal(verdict.reason)

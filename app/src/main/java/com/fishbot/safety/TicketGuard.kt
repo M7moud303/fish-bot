@@ -37,6 +37,14 @@ object TicketGuard {
 
     private fun key(context: Context): String = context.filesDir.absolutePath
 
+    /**
+     * How old a frame may be at the press and still be judged as the screen under his finger.
+     *
+     * Generous on purpose: this is not a frame-rate test, it is the line past which a picture says
+     * nothing about the moment of the press. A phone that answers in a second is still believed.
+     */
+    const val STALE_FRAME_MS = 1500L
+
     /** How many pictures the guard holds. Zero means it cannot judge anything yet. */
     fun count(context: Context): Int = pictures(context).size
 
@@ -190,7 +198,16 @@ object TicketGuard {
         y: Float,
         scale: Float,
         /** The vertical factor, when the capture did not shrink both axes by the same amount. */
-        scaleY: Float = scale
+        scaleY: Float = scale,
+        /**
+         * How old the frame was when the press arrived, in milliseconds.
+         *
+         * The guard used to judge a picture without asking when it was taken, so a frame from a
+         * second ago read exactly like the frame under his finger: "the button is not there" when
+         * the truth was "the button was not there a second ago". Zero means the caller does not
+         * know, which is the old behaviour and never a refusal of its own.
+         */
+        frameAgeMs: Long = 0L
     ): TicketRule.Verdict {
         // What the guard's own file says, before the screen is looked at at all. It used to be a
         // list: empty meant both "nothing was ever seeded" and "the file will not parse", and empty
@@ -232,7 +249,7 @@ object TicketGuard {
             // could ever do was refuse. The refusal is the policy, and it is written in one place.
             TicketRule.decide(
                 held,
-                look(context, screen, x, y, scale, scaleY),
+                look(context, screen, x, y, scale, scaleY, frameAgeMs = frameAgeMs),
                 store = read.store
             )
         }
@@ -273,7 +290,9 @@ object TicketGuard {
          * A guard that fails closed cannot be tested by a matcher that never fails. This default is
          * the real matcher and every caller gets it; the one test that needs a fault passes its own.
          */
-        match: (Bitmap, Bitmap, Double) -> Match? = { s, p, t -> TemplateMatcher.findTolerant(s, p, t) }
+        match: (Bitmap, Bitmap, Double) -> Match? = { s, p, t -> TemplateMatcher.findTolerant(s, p, t) },
+        /** How old the frame was at the press. See [check]; zero is "not known". */
+        frameAgeMs: Long = 0L
     ): TicketRule.Look {
         // Cleared first: every early return below is a refusal, and a refusal must never be
         // described with the previous press's reason.
@@ -408,6 +427,14 @@ object TicketGuard {
         }
         if (blind) {
             refusal = "the guard could not judge every picture under the press"
+            return TicketRule.Look.NOT_SEEN
+        }
+        // A frame that is older than the press can be read is a guard that cannot see, not a button
+        // that is absent: the picture may have been under his finger and gone from the frame he is
+        // judged on. Refused either way, with the age named, so the log says which of the two it was.
+        if (frameAgeMs > STALE_FRAME_MS) {
+            refusal = "the frame at the press was ${frameAgeMs}ms old, so nothing under it can be " +
+                "read as absent (a frame this old is not evidence either way)"
             return TicketRule.Look.NOT_SEEN
         }
         // Only when nothing else already said why: a picture that matched in another colour sets its own
