@@ -1,6 +1,7 @@
 package com.fishbot
 
 import com.fishbot.record.LedgerShare
+import com.fishbot.record.RunLedger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -183,5 +184,19 @@ class LedgerDayTest {
         val (t2, e2) = LedgerShare.splitLogByDay(junk, "2026-12-30", "12-30")
         assertEquals(1, t2.size)
         assertEquals(1, e2.size)
+    }
+
+    @Test
+    fun aMixedCaseKeyDoesNotSwallowTheOneBeforeIt() {
+        // The real line shape: pressAgeLine writes `frameAge=`, and with a lowercase-only key class the
+        // lookahead took `frame` from it and then needed `=`, found `A`, and answered null for step= on a
+        // line that plainly carries it.
+        val line = RunLedger.pressAgeLine(1000L, "path-1", 240L, acct = "acc1")
+        assertEquals("path-1", LedgerShare.field(line, "step="))
+        assertEquals("240", LedgerShare.field(line, "frameAge="))
+        // And a value with a space is still read whole.
+        val spaced = "t=1 run=begin at=1 id=r1 acct=حساب 1 loop=1 temp=ok event=row-1"
+        assertEquals("حساب 1", LedgerShare.field(spaced, "acct="))
+        assertEquals("row-1", LedgerShare.field(spaced, "event="))
     }
 }

@@ -953,7 +953,11 @@ object LedgerShare {
      *
      * A value may hold a space; a line's keys may not. Same rule, one place.
      */
-    private val FIELD = Regex("([a-z]+)=([^=]*?)(?=\\s[a-z]+=|$)")
+    // The key class is mixed case: pressAgeLine writes `frameAge=`, and with a lowercase-only class
+    // the lookahead took `frame` from it, then needed `=` and found `A`, so the match failed and
+    // step= and frameAge= both read null on a line that plainly carries them. A wider key class can
+    // only turn a non-match into a match, and a value with a space still reads whole.
+    private val FIELD = Regex("([a-zA-Z]+)=([^=]*?)(?=\\s[a-zA-Z]+=|$)")
 
     /** The two shapes the reason logs stamp a line with: log.txt is MM-dd, SafetyLog is yyyy-MM-dd. */
     private val STAMP = Regex("^(\\d{4}-\\d{2}-\\d{2}|\\d{2}-\\d{2})$")
@@ -983,7 +987,8 @@ object LedgerShare {
         return today to earlier
     }
 
-    private fun field(line: String, key: String): String? {
+    /** Internal because it is the one function every count in this file goes through. */
+    internal fun field(line: String, key: String): String? {
         val name = key.removeSuffix("=")
         for (match in FIELD.findAll(line)) {
             if (match.groupValues[1] == name) return match.groupValues[2]
