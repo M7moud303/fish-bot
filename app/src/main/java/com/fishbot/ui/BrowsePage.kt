@@ -1830,6 +1830,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         else if (entry.autoPlay) "شغال — البوت بيلعب جوه الوضع بدالك"
         // Not «المسار بيوصلك وبس»: the switch is off and the inside still plays when he presses شغّل,
         // so the words said the opposite of what happens on every mode he owns.
+        // And the mode that repeats says so. The switch is about the app walking in on its own; the
+        // runs rule is a different fact, and CaptureService enters the farm whenever the mode has one,
+        // without asking autoPlay - so on a dungeon one press plays up to the ceiling on its own, and
+        // nothing else on this page mentioned it.
+        else if (entry.runs != null)
+            "مش هيمشي لوحده — شغّل بيلعب اللي جوّه وبيكرّره لحد ${entry.runs.ceilingUsed()} لفة"
         else "مش هيمشي لوحده — أول ما تدوس شغّل بيلعب اللي جوّه"
         warning.setTextColor(
             context.getColor(
@@ -1851,6 +1857,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 ModeCatalogue.setAutoPlay(context, modeId, wanted, accountId)
                 toast(
                     if (wanted) "التشغيل جوه الوضع اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك"
+                    else if (entry.runs != null)
+                        "التشغيل جوه الوضع اتقفل — مش هيمشي لوحده، وشغّل بيدك بيلعب اللي جوّه " +
+                            "وبيكرّره لحد ${entry.runs.ceilingUsed()} لفة"
                     else "التشغيل جوه الوضع اتقفل — مش هيمشي لوحده، وشغّل بيدك بيلعب اللي جوّه"
                 )
                 render()
