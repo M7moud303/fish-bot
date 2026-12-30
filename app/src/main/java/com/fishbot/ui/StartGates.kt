@@ -183,10 +183,14 @@ internal fun Activity.startGates(onFailed: () -> Unit = {}): Boolean {
         if (!result.passed) {
             // Why safe mode is on, in front of him and not only in the log: a refusal with no reason
             // reads as the app being broken.
+            // The run is refused, not the app: his pages open, the log can be shared, and the sentence names
+            // the check that failed and says what to send. A gate that closed the app on a failure would take
+            // away the one file that says what went wrong.
             Say.refuse(
                 this,
                 SafetyGuard.safeSentence(this) + " · " +
-                    (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى")
+                    (result.failures.firstOrNull() ?: "فحص الأمان مش عدّى") +
+                    " · ابعتلي السجل من «متقدم» ← «شارك سجل التشغيل»"
             )
             onFailed()
             return false

@@ -534,9 +534,10 @@ object RunLedger {
     /**
      * The build this app is, as one token: the version name and the version code, `1.9.20(275)`.
      *
-     * One reader of the name, so a seam in the ledger and the row's last run cannot name different
-     * builds: the name is SafetyCheck's, which the safety gate already stores and compares, and this
-     * adds the version code the ledger needs. It is
+     * One reader of the build, so a seam in the ledger, the row's last run and the safety gate cannot
+     * name different builds: the token is SafetyCheck's own, and it carries the code as well as the name
+     * because a rebuild with the same name and a new code is a different build - which the gate needs
+     * for its stored pass as much as the ledger needs it for a seam. It is
      * filled inside [boundary] and inside [com.fishbot.store.EventStore.noteSuccess] rather than passed
      * in by the runner: both of those already hold the Context, and a caller that has to remember to
      * pass it is a caller that will one day forget. Empty when the package manager will not say, which
@@ -544,25 +545,12 @@ object RunLedger {
      */
     fun buildTag(context: Context): String {
         return try {
-            // The name comes from the one reader that already decides it. The safety gate stores that
-            // name and re-runs its check when the stored string changes, so the ledger must not
-            // invent a second reading of it - and must not move the gate's value by changing its
-            // format either.
-            val name = com.fishbot.safety.SafetyCheck.buildTag(context)
-            if (name == "?") {
-                ""
-            } else {
-                val info = context.packageManager.getPackageInfo(context.packageName, 0)
-                val code = if (android.os.Build.VERSION.SDK_INT >= 28) {
-                    info.longVersionCode
-                } else {
-                    @Suppress("DEPRECATION")
-                    info.versionCode.toLong()
-                }
-                // Two formats on purpose: the gate compares the name alone, the ledger needs the
-                // code too, because a rebuild with the same name and a new code is a different build.
-                "$name($code)"
-            }
+            // One reader, and one format: the safety gate's own token is the name AND the code, because a
+            // rebuild with the same name and a new code is a different build - the gate needs that as much
+            // as the ledger does, and it used to compare the name alone. So this adds nothing and the two
+            // cannot name two different builds.
+            val tag = com.fishbot.safety.SafetyCheck.buildTag(context)
+            if (tag == "?") "" else tag
         } catch (e: Throwable) {
             ""
         }

@@ -77,14 +77,46 @@ object SafetyCheck {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_PASSED, if (passed) buildTag else "")
             .apply()
+        // A failed check names what failed, in the log as well as on the screen: the sentence he sees is one
+        // line, and the file he sends is what names the rest. This build is the first one to run the check in
+        // a long time - the pass was stored per version name, and every APK after the first was told it had
+        // already passed - so a failure here is a real reading and has to be readable afterwards.
+        if (!passed) {
+            for (f in failures) SafetyLog.write(context, "safety check failed: " + f)
+            SafetyLog.write(context, "safety check failed on build " + buildTag + " — " + failures.size + " of them")
+        }
         return Result(passed, failures)
     }
 
     fun passed(context: Context, buildTag: String): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_PASSED, "") == buildTag
 
+    /**
+     * This build, as one token: the version name and the version code, `0.6(1603)`.
+     *
+     * The name alone was not a build. `versionName` is one string for every APK main produces ("0.6"),
+     * and `versionCode` is the thing the build moves (`maxOf(270, GITHUB_RUN_NUMBER)`) - so a pass
+     * stored under the name was stored once for ever: the check ran on the first build he installed,
+     * and every build after it was told it had already passed. That is the opposite of what this file
+     * is for, and it is the one gate a broken overlay cannot walk past.
+     *
+     * The code goes in the same token the ledger writes, so the gate and the ledger name one build -
+     * [com.fishbot.record.RunLedger.buildTag] reads this and adds nothing.
+     */
     fun buildTag(context: Context): String = try {
-        context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        val name = info.versionName ?: "?"
+        if (name == "?") {
+            "?"
+        } else {
+            val code = if (android.os.Build.VERSION.SDK_INT >= 28) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            "$name($code)"
+        }
     } catch (e: Exception) {
         "?"
     }
