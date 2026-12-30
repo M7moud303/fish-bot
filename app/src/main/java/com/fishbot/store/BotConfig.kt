@@ -84,7 +84,18 @@ object BotConfigLoader {
                 if (asset == null) before
                 else ConfigMerge.merge(asset.let(::toMap), before, edited)
             )
+            // The version the file arrived with, read here because this is the one place a config is
+            // brought up to the schema this build writes. It was written in two places and read nowhere,
+            // so nothing could say which schema his phone held or that a merge had moved it - and a
+            // version nobody reads cannot gate a migration and cannot be trusted as one.
+            val hadVersion = current?.optInt("_schemaVersion", 0) ?: 0
             merged["_schemaVersion"] = 2
+            if (hadVersion < 2) {
+                com.fishbot.record.AppLog.write(
+                    context, com.fishbot.record.AppLog.Lens.MECHANISM,
+                    "config: schema $hadVersion → 2 (${merged.size} keys)"
+                )
+            }
             if (current != null && merged == before) return true
             file.writeJsonAtomic(fromMap(merged).toString(2))
             invalidate()
