@@ -15,6 +15,18 @@ object MatchThreshold {
     const val STEP = 0.86
 
     /**
+     * The floor a teach's proof search is measured at, under the step's own bar.
+     *
+     * A proof is the score the step's picture found itself at on the frame it was taught from, and the
+     * note he reads says when that score is weak enough that the picture will not find itself again. A
+     * search made at [STEP] can only ever report scores at or above it, so the weak case was impossible
+     * and both sentences written for it - the note at teach time and the row's «الصورة واخدة N% · ضعيفة»
+     * - could not be reached. Measured under the bar instead, the number is a measurement and the
+     * comparison against [STEP] is a decision.
+     */
+    const val PROOF_FLOOR = 0.45
+
+    /**
      * The number a step may actually run at, given whatever its row holds.
      *
      * Every place that reads a stored threshold used to accept anything in 0.5..0.99, so a row

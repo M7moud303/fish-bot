@@ -696,15 +696,25 @@ object EventRecorder {
                     null
                 }
                 val proofThreshold = MatchThreshold.STEP
-                val proof = if (frame != null && anchor != null) {
+                // Measured at a floor under the step's own bar, so the number behind the note can come
+                // back short. A search made at [proofThreshold] can only report scores at or above it,
+                // which made `weakProof` impossible and the sentence for a picture that cannot find
+                // itself unreachable - the same impossible comparison AccountResolver had.
+                val measured = if (frame != null && anchor != null) {
                     runCatching {
-                        TemplateMatcher.find(frame.second, anchor.picture, proofThreshold, anchor.mask)
+                        TemplateMatcher.find(
+                            frame.second, anchor.picture, MatchThreshold.PROOF_FLOOR, anchor.mask
+                        )
                     }.getOrNull()
                 } else {
                     null
                 }
+                // Only a match at the step's own bar may say where the step found itself: a weaker one
+                // is a placement on the wrong thing, and a run that started its search from there would
+                // look in the wrong place. The score itself is kept either way - that is the measurement.
+                val proof = measured?.takeIf { it.score >= proofThreshold }
                 // Only a proof that ran and came back short is a step that cannot find itself.
-                val weakProof = proof != null && proof.score < proofThreshold
+                val weakProof = measured != null && measured.score < proofThreshold
                 // Where it found itself, as a fraction of the frame, for the search region a run
                 // starts from. No proof, no prior: 0 is the documented "nothing was measured".
                 val frameW = frame?.second?.width ?: 0
@@ -727,7 +737,7 @@ object EventRecorder {
                         pressX = tap.x,
                         pressY = tap.y,
                         label = tap.label,
-                        proofScore = proof?.score ?: -1.0,
+                        proofScore = measured?.score ?: -1.0,
                         proofX = proof?.x ?: -1,
                         proofY = proof?.y ?: -1,
                         proofRunnerUp = proof?.runnerUp ?: -1.0,
