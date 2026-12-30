@@ -21,11 +21,16 @@ import dev.glasskit.GlassSwitch
  */
 object Rows {
 
-    /** The one gap between two cards, on every screen: 12dp, no exceptions. */
-    const val GAP_DP = 12
+    /**
+     * The one gap between two cards, on every screen: 8dp, no exceptions.
+     *
+     * It was 12, and the card it separated was 84dp tall, so a page of five rows was 480dp of card and
+     * 60dp of air before a single word was read - which is what he meant by the cards being too large.
+     */
+    const val GAP_DP = 8
 
     /** One height for every card in the app: rows, the KPI tiles and the events bar. */
-    const val HEIGHT_DP = 84
+    const val HEIGHT_DP = 56
     const val ICON_DP = 26
 
     /** The card every row sits on. */
@@ -37,8 +42,8 @@ object Rows {
         val d = context.resources.displayMetrics.density
         // HEIGHT_DP is the floor, not a fixed box: the row grows with its text, so a second line and
         // a larger system font scale are accommodated instead of being cut off at the bottom.
-        setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
-        // 84dp is the floor for a full-width card, never a cap: a card shorter than the reference
+        setPadding((16 * d).toInt(), (8 * d).toInt(), (16 * d).toInt(), (8 * d).toInt())
+        // 56dp is the floor for a full-width card, never a cap: a card shorter than the reference
         // is raised to it, and a card that needs more room (a longer label, a bigger font scale)
         // grows instead of being clipped or squeezed. Nothing is ever shrunk to fit.
         layoutParams = LinearLayout.LayoutParams(
