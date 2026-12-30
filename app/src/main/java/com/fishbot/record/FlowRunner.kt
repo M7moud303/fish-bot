@@ -2088,7 +2088,7 @@ class FlowRunner(
         return true
     }
 
-    private fun discover(screen: Bitmap, now: Long) {
+    private fun discover(screen: Bitmap, frameScreen: TemplateMatcher.Screen, now: Long) {
         if (!sweeping) {
             // The scan's answer is a pure function of the frame and the taught pictures, so an unchanged
             // screen does not need to be searched again: the frames are compared on the same 24x48 sample the
@@ -2120,10 +2120,13 @@ class FlowRunner(
             sweepNear.clear()
             sweeping = true
         }
-        // One screen object for the whole sweep: every event's entry picture is looked for on the
-        // same frame it was read from, and this is what makes that one read of the frame per event
-        // instead of one per look.
-        val look = TemplateMatcher.Screen(screen)
+        // This frame's own Screen, not a new one. A sweep spans frames by design - up to two looks a
+        // frame - and it used to build a Screen per frame: the frame's brightness array plus the grid
+        // built from it, 2.5MB and two passes over the capture's 633,600 pixels, on every frame of the
+        // one phase that runs for fifteen seconds at a time. The frame is already read through one
+        // Screen by the runner (heldLook, rebound at the top of onFrame), and every event's entry
+        // picture is still looked for on the same frame it was read from.
+        val look = frameScreen
         val beganAt = System.nanoTime()
         var looked = 0
         val scan = eventQueue.scan(
@@ -3206,7 +3209,7 @@ class FlowRunner(
         }
         when (phase) {
             Phase.DISCOVER -> {
-                discover(screen, nowMs)
+                discover(screen, frameScreen, nowMs)
                 return
             }
             Phase.RESCAN -> {
