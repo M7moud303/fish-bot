@@ -1394,12 +1394,14 @@ class HomeActivity : Activity(), PageHost {
         // elevation lifts it off the page so it reads as floating rather than as one more row.
         // The one height that reaches the pixels - today's 112, 128 and 136 were written into the
         // parameter above and thrown away here, which is why the card never changed size on screen.
-        // 90dp is the card's height: a 72dp glass surface inside it (14dp of body above, 4dp
-        // below) and the 70dp numeral centred on that surface. The 112, 128 and 136 that used to
-        // sit in this comment were never drawn - the height below is the one that reaches pixels.
+        // 72dp is the card's height: the numeral, its gradient, the halo and the plate all stay, and
+        // the card loses the 18dp of body it was carrying around them. He asked for the card itself to
+        // be smaller, not for the block to stop being a hero card - «اقصد الكارت نفسه» - so this is a
+        // trim and not a redesign. The 112, 128 and 136 that used to sit in this comment were never
+        // drawn: the height below is the one that reaches pixels.
         badge.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
-            dp(90)
+            dp(72)
         ).apply { gravity = Gravity.CENTER_HORIZONTAL }
         badge.elevation = 9f * resources.displayMetrics.density
         // Glass, not a flat fill: the card shows a real blur of whatever is behind it, with the
