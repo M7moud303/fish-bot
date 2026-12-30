@@ -84,6 +84,11 @@ eval "$(tools/fetch-key.sh)" && gradle assembleDebug   # أو يشغّل أمر 
 | `ui-kit/src/main/java/dev/glasskit/` | مكوّنات مشتركة صغيرة، ومنها مفتاح 303 |
 | `app/src/test/java/com/fishbot/` | اختبارات الوحدة والرسم خارج الجهاز (Robolectric) |
 
+## البناءات
+
+[BUILDS.md](BUILDS.md) فيه كل نسخة اتقطعت من رن أخضر: الـversionCode، الكوميت، والـsha256 —
+عشان النسخة اللي على التليفون تترجع لصاحبها من غير ما نثق في اسم.
+
 ## الاختبارات
 
 `gradle testDebugUnitTest` — تغطي بوابة اللمس وحدودها، المطابقة، المخزن، الكتابة الذرّية، تسجيل
