@@ -14,6 +14,17 @@ package com.fishbot.record
  * The second number is counted at the dispatch site, so the two disagreeing is the one fact that says
  * a press was counted and no gesture reached Android. A negative difference cannot happen; clamped
  * rather than printed, because a counter that moved backwards is not something to show him.
+ *
+ * [cancelled] is the third fact and it is not a difference: a gesture Android took and the phone then
+ * cancelled is on the second side and off the count of presses the run made, so without it the line
+ * could read "asked 9, left 10" on a run where one press was abandoned. Printed only when there is
+ * one, so an ordinary run's line keeps its shape.
  */
-internal fun pressAskedLine(asked: Int, left: Int): String =
-    if (asked <= 0) "" else "طلبت $asked دوسة · طلع منهم ${left.coerceAtLeast(0)}"
+internal fun pressAskedLine(asked: Int, left: Int, cancelled: Int = 0): String = when {
+    asked <= 0 -> ""
+    // The third number only when there is one: a run whose presses all landed reads exactly as it did
+    // before, and a run where the phone abandoned some says so instead of leaving the reader to wonder
+    // why ten went out and nine were counted.
+    cancelled <= 0 -> "طلبت $asked دوسة · طلع منهم ${left.coerceAtLeast(0)}"
+    else -> "طلبت $asked دوسة · طلع منهم ${left.coerceAtLeast(0)} · اتلغت $cancelled"
+}

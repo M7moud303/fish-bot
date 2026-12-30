@@ -1215,6 +1215,18 @@ class FlowRunner(
     private var presses = 0
 
     /**
+     * How many presses this run asked for, cancelled ones included.
+     *
+     * [presses] is the count that decides whether the event reads as played, so a cancelled press comes
+     * off it - the game never saw the gesture. That made it the wrong number for the run's own press
+     * line: the line compares what the run asked for against what Android took, and a gesture Android
+     * took and the phone then cancelled is counted on the second side and was taken off the first, so a
+     * run with cancellations printed «طلبت 9 دوسة · طلع منهم 10» - a line that contradicts itself on
+     * the one question it exists to answer. This one only ever goes up.
+     */
+    private var askedPresses = 0
+
+    /**
      * How many gestures had left the app when this run was built, so the run can say how many of its
      * own did.
      *
@@ -1238,7 +1250,11 @@ class FlowRunner(
      */
     fun pressLine(): String {
         if (pressLineSaid) return ""
-        val line = pressAskedLine(presses, TapGate.dispatched - dispatchedAtStart)
+        // Asked, taken, and the difference between the count that can fall and the one that cannot:
+        // a cancelled press is one Android took and the phone then abandoned, so it shows up in both
+        // totals and in neither of the two numbers that explain them.
+        val cancelled = (askedPresses - presses).coerceAtLeast(0)
+        val line = pressAskedLine(askedPresses, TapGate.dispatched - dispatchedAtStart, cancelled)
         if (line.isNotEmpty()) pressLineSaid = true
         return line
     }
@@ -4186,6 +4202,7 @@ class FlowRunner(
                     }
                     if (tap(x, y)) {
                         presses++
+                        askedPresses++
                         lastTapAt = nowMs
                         deadGapLogged = -1
                         pressJudged = false

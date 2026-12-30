@@ -29,6 +29,25 @@ class PressAskedLineTest {
     }
 
     @Test
+    fun aCancelledPressIsNamedSoTheLineCannotContradictItself() {
+        // Ten asked, ten taken by Android, one of them abandoned by the phone: the count of presses
+        // the run made is nine, and a line built from that count alone read «asked 9, left 10».
+        val line = pressAskedLine(10, 10, cancelled = 1)
+        assertTrue("what it asked for: $line", line.contains("10"))
+        assertTrue("and the one the phone abandoned is said: $line", line.contains("اتلغت 1"))
+    }
+
+    @Test
+    fun anOrdinaryRunKeepsTheLineItHad() {
+        val line = pressAskedLine(12, 11, cancelled = 0)
+        assertEquals(
+            "no third number when there is nothing to explain",
+            "طلبت 12 دوسة · طلع منهم 11",
+            line
+        )
+    }
+
+    @Test
     fun aCounterThatWentBackwardsIsClamped() {
         val line = pressAskedLine(5, -2)
         assertTrue("never a negative count: $line", line.contains("0"))
