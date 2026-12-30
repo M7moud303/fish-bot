@@ -318,12 +318,21 @@ internal fun Activity.openSystemScreen(primary: Intent, said: String): String {
     }
 }
 
-/** Whether the system has been told to leave this app alone in the background. */
+/**
+ * Whether the system has been told to leave this app alone in the background.
+ *
+ * Unknown answers false, which is the cautious side and the honest one: this decides whether the page
+ * says the app's durability is settled, and a read that threw is not evidence that it is. False means
+ * the battery gate offers its one press and the row in متقدم says the guarantee is not there - an
+ * invitation, not an accusation, and it is what the app would say to someone who never set it. It used
+ * to answer true, which turned "could not ask" into "the system has been told", and the one thing the
+ * page exists to warn about was the one thing it then stayed quiet about.
+ */
 internal fun Activity.ignoresBatteryOptimizations(): Boolean = try {
     val pm = getSystemService(android.os.PowerManager::class.java)
     pm == null || pm.isIgnoringBatteryOptimizations(packageName)
 } catch (_: Throwable) {
-    true
+    false
 }
 
 /**
