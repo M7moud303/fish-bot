@@ -45,7 +45,7 @@
 ## البناء
 
 ```bash
-gradle assembleDebug          # بناء للتجربة
+gradle assembleFast           # النسخة اللي تتسلّم: صغيرة وسريعة
 gradle testDebugUnitTest      # الاختبارات
 ```
 
@@ -53,7 +53,7 @@ gradle testDebugUnitTest      # الاختبارات
 
 ```bash
 tools/fetch-key.sh                              # ينزّل المفتاح في ~/.fishbot-keys ويطبع المتغيرات
-eval "$(tools/fetch-key.sh)" && gradle assembleDebug   # أو يشغّل أمر بالمفتاح مضبوط
+eval "$(tools/fetch-key.sh)" && gradle assembleFast   # أو يشغّل أمر بالمفتاح مضبوط
 ```
 
 - **ليه كده**: المفتاح اتكتب في المستودع ده ساعات في 28 ديسمبر 2026، والمستودع كان عام جزء من الوقت ده، فبقى أي حد يقدر يقراه. اتشال من الشجرة واتغيّر في نفس اليوم، لأن مفتاح اتقرأ مرة مش مفتاح. النسخة القديمة عايشة في تاريخ المستودع وخلاص، ومش بتوقّع أي حاجة.

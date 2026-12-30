@@ -15,10 +15,17 @@ Everything needed is in this repository. Nothing depends on the machine it was d
    or in the environment: `export ANDROID_HOME=/path/to/Android/Sdk`
 2. Build:
    ```
-   ./gradlew assembleDebug        # debug APK
+   ./gradlew assembleFast         # the APK to hand over: small, R8 on, not debuggable
    ./gradlew assembleRelease      # release APK
    ```
-3. The APK lands in `app/build/outputs/apk/debug/app-debug.apk` (or `release/`).
+3. The APK lands in `app/build/outputs/apk/fast/app-fast.apk` (or `release/`).
+
+   Two types, two jobs: `fast` is the one to hand over — R8 on, resources shrunk, not
+   debuggable — and `debug` is for development, with R8 off and the debugger attached.
+   Both sign with the key the project ships (`debug.keystore`, via `fixedDebug`) unless
+   a machine key is given, so an APK of either type installs over the last one. A `fast`
+   type signed with a runner's own `~/.android/debug.keystore` would cost an uninstall
+   and every event taught with the previous install.
 
 The Gradle wrapper is committed (`gradlew`, `gradle/wrapper/`), so no Gradle install is needed.
 
@@ -36,13 +43,13 @@ To build with it:
 
 ```
 tools/fetch-key.sh                                # clones the key to ~/.fishbot-keys and prints the exports
-eval "$(tools/fetch-key.sh)" && ./gradlew assembleDebug
+eval "$(tools/fetch-key.sh)" && ./gradlew assembleFast
 ```
 
 or, in one step:
 
 ```
-tools/fetch-key.sh -- ./gradlew assembleDebug
+tools/fetch-key.sh -- ./gradlew assembleFast
 ```
 
 The script needs a token that can read that private repository: `FISHBOT_KEYS_TOKEN`, or the token file

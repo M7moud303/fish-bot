@@ -28,5 +28,5 @@ one profile. It lives in `template/android-app-template.zip` (the whole tree) an
 4. Replace the game profile: `app/src/main/assets/games/<id>/profile.json` (the events the app
    knows: one image per event plus a short ordered step list) and `assets/config.json` (engine
    tuning only).
-5. Build with `./gradlew assembleDebug`. Nothing else needs editing: no account names, ids or
+5. Build with `./gradlew assembleFast`. Nothing else needs editing: no account names, ids or
    tokens exist in the source, and the app learns everything on the phone it runs on.
