@@ -500,6 +500,11 @@ class CaptureService : Service() {
          *
          * Called from the frame path with the clock it already uses. Nothing is saved while this is true - saving is
          * the only work that can be dropped without the bot stopping doing its job - and the run keeps going.
+         *
+         * [now] is a duration against the last check, so it must be the monotonic clock
+         * (SystemClock.elapsedRealtime), never the wall clock: a clock correction made the interval negative or
+         * enormous and froze the answer at whatever it was, which is a phone told it was behind for ten minutes
+         * after it had caught up, or one that never heard it at all.
          */
         @JvmStatic
         fun noteRates(
@@ -1896,7 +1901,11 @@ class CaptureService : Service() {
         // cost that stopped before it said «8 ms» on a phone taking 300. Counted here, because reaching this line
         // means this frame is going to be processed rather than dropped by the gap.
         recordProcessedFrame()
-        val t0 = System.currentTimeMillis()
+        // The monotonic clock, for the reason every gate above uses it: this reading becomes a duration in the
+        // finally, and the wall clock is not a duration. Set forward mid-frame, that frame's cost read as ten
+        // minutes and went into the page and the ledger as the cost of a frame; set back, it read as negative and
+        // the frame looked free. It is the number the «behind» decision is made of.
+        val t0 = SystemClock.elapsedRealtime()
         // Read in the finally: a frame that came through without throwing clears the streak, whichever
         // of the early returns it took.
         var failedThisFrame = false
@@ -1947,7 +1956,14 @@ class CaptureService : Service() {
             // dropping frames says so once, and saving stops while it is behind: the run keeps going instead of
             // stopping with SLOW_DEVICE two minutes in.
             // The rate the app asked for: one frame per gap, whichever gap this session is on.
-            noteRates(now, fps, 1000.0 / gapMs.toDouble(), FrameMeter.recentCosts()) { falling ->
+            //
+            // nowUp, not now: the interval between two checks is a duration, and this call took the wall clock.
+            // Set back ten minutes mid-run, `now - lastBehindCheckAt` was negative and the check returned early
+            // for the next ten minutes - so a run that was already «behind» stayed behind for those ten minutes,
+            // saving nothing, with no sentence on the page saying why and no reading that could lift it. Set
+            // forward, the check ran once and then not again for ten minutes, which is the same latch in the
+            // other direction: a slow phone kept saving.
+            noteRates(nowUp, fps, 1000.0 / gapMs.toDouble(), FrameMeter.recentCosts()) { falling ->
                 if (falling) {
                     log("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
                     LiveStatus.onRefusal("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
@@ -2098,7 +2114,7 @@ class CaptureService : Service() {
             framePhase = ""
             if (!failedThisFrame) frameFailures = 0
             // Everything the frame needed has happened by now, including the search and the press.
-            FrameMeter.noteCost(System.currentTimeMillis() - t0)
+            FrameMeter.noteCost(SystemClock.elapsedRealtime() - t0)
         }
     }
 
