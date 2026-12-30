@@ -2224,6 +2224,11 @@ object EventRows {
         loopEnd = o.optBoolean("loopEnd", false),
         // How long he waited before this press. 0 is a step taught before the rhythm was kept.
         waitedMs = o.optInt("waitedMs", 0).coerceIn(0, 60_000),
+        // The age of the frame this step's picture was cut from. Written since the crop began carrying it,
+        // and this reader - the one his rows go through - built every field by hand and had no line for it,
+        // so the step's page read zero for every step on his phone and the sentence never appeared. Same
+        // omission as pressFx above it, in the same function, for the same reason.
+        cropAgeMs = o.optInt("cropAgeMs", 0).coerceIn(0, 60_000),
         // How still the control was when he taught the step. Every teach writes it; the runner reads
         // it to keep a step taught on a moving control off the one-frame path. Not read here, it was
         // zero on every row step - and zero was the value that made a step fragile, so every row step

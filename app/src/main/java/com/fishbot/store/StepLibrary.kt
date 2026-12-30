@@ -109,6 +109,10 @@ data class LibraryStep(
         // The rhythm is part of the step, not of the row that taught it: without this line the
         // library keeps the wait and every run that plays a shared step presses without it.
         waitedMs = waitedMs,
+        // Carried here for the same reason `stable` had to be: the field is on this class, read from the
+        // JSON and written back, and the function that turns it into the step a run and a page use dropped
+        // it - so a library step always read as taught from a fresh frame.
+        cropAgeMs = cropAgeMs,
         // How still the control was when he taught it. The library has kept it since the beginning
         // (Step.stable, written with every teach) and this function dropped it, so every step that
         // arrived through the shared library read as "nothing measured" - and a step taught on a
