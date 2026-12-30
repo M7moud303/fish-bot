@@ -103,11 +103,18 @@ object FailedFrame {
         if (step.isBlank() || path.isBlank()) return null
         val file = File(path)
         if (!file.isFile || file.length() == 0L) return null
-        return Pending(step, file, entry.optDouble("look", 0.0))
+        return Pending(step, file, entry.optDouble("look", 0.0), entry.optLong("at", 0L))
     }
 
-    /** A candidate waiting for his decision: which step, the picture, and how the old one scored. */
-    data class Pending(val stepId: String, val file: File, val look: Double)
+    /**
+     * A candidate waiting for his decision: which step, the picture, how the old one scored, and when it was
+     * kept.
+     *
+     * The stamp is read back from the entry rather than counted by the reader: more than one row can hold a
+     * card, each card decodes two pictures on the main thread, and «newest only» has to come from the data
+     * and not from the order a loop happens to walk.
+     */
+    data class Pending(val stepId: String, val file: File, val look: Double, val at: Long = 0L)
 
     /** The candidate waiting for this step, or null when there is none. What a card shows. */
     fun take(context: Context, eventId: String, stepId: String): File? {

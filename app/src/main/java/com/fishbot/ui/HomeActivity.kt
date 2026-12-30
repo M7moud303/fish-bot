@@ -3352,12 +3352,21 @@ class HomeActivity : Activity(), PageHost {
                 setPadding(dp(4), dp(8), dp(4), 0)
             })
         }
+        // The one card this list draws, chosen from the data: the newest candidate any row holds. The card
+        // used to be drawn only for the row he had pressed in home's box, and nothing wrote that id from a
+        // failed run - so the two pictures the bot kept were on disk and reachable only by pressing that
+        // same row somewhere he had no reason to press. More than one row can hold one, and each card
+        // decodes two pictures at half the screen width on the main thread, so the limit is the stamp
+        // FailedFrame already writes, not the order of this loop.
+        val newestCard = rows
+            .mapNotNull { r ->
+                com.fishbot.record.FailedFrame.pending(this, r.id)?.let { r.id to it.at }
+            }
+            .maxByOrNull { it.second }
+            ?.first
         for (row in rows) {
             column.addView(eventOption(row))
-            // The row he pressed, and only that one, offers the picture the run kept when its step
-            // failed: the card used to sit on home and the row's tap opened this page instead, which
-            // left the card unreachable and openEventId with no reader at all.
-            if (row.id == openEventId) {
+            if (row.id == newestCard) {
                 candidateCard(row)?.let { column.addView(it) }
                 // «زرار ممنوع» moved into the event's own page: a safety setting is about the event he is
                 // looking at, and it was sitting in the list under the rows like a second list.
