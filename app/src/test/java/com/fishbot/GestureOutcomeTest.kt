@@ -56,4 +56,20 @@ class GestureOutcomeTest {
         )
         assertTrue("while the press it does belong to still reads as cancelled", outcome.cancelled)
     }
+
+    @Test
+    fun `a completion that arrives late does not clear a cancellation it predates`() {
+        val outcome = GestureOutcome()
+        // Press A's cancellation, and then press B's, which is the newer fact.
+        outcome.onOutcome(false, at = 1_300L)
+        // A's completion lands afterwards, carrying its own - older - arrival time.
+        outcome.onOutcome(true, at = 1_300L)
+        assertTrue(
+            "a stale completion cleared a cancellation that arrived with it or later",
+            outcome.cancelledSince(1_250L)
+        )
+        // And a completion that is genuinely newer still clears, which is the behaviour that worked.
+        outcome.onOutcome(true, at = 1_400L)
+        assertFalse(outcome.cancelledSince(1_250L))
+    }
 }

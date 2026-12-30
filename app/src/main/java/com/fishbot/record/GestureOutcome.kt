@@ -41,6 +41,18 @@ class GestureOutcome {
      * a parameter rather than read here so this class stays testable without Android.
      */
     fun onOutcome(ok: Boolean, at: Long) {
+        // A completion that arrived BEFORE the cancellation being held is the older press's answer, and it
+        // does not get to clear a cancellation it predates. Without this, direction 1 was closed and
+        // direction 2 was open: press A cancelled (answer at 1300), press B dispatched and cancelled (its
+        // answer at 1400), then A's completion finally lands with at = 1300 and wrote cancelled = false
+        // over B's - so B settled as a press that left, the run's count went up for a press the phone
+        // cancelled, and unchangedTaps never rose. A run whose presses were all cancelled walked on and
+        // reported the stage as played. It needs the callbacks out of order, which the main thread's
+        // per-frame bitmap work is enough to cause.
+        //
+        // A completion with no cancellation held clears as before, and a cancellation always writes: only
+        // the stale completion is refused.
+        if (ok && cancelled && at < cancelledAt) return
         cancelled = !ok
         cancelledAt = at
     }

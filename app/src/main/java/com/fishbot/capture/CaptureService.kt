@@ -2325,9 +2325,11 @@ class CaptureService : Service() {
             // A picked row is one run however that run ends, and a pick that cannot outlive the session
             // that read it cannot be played by the next one.
             val pickedNow = runCatching { BotConfigLoader.takeRunEvent(this) }.getOrDefault("")
-            // A row wins over a stored mode, so the mode it wins over is not left standing: nothing else
-            // clears it, and the next session would find it and play a mode he picked before the row -
-            // the same double-play aa80f192 removed from the running-session branch, one session later.
+            // A row wins over a stored mode, so the mode it wins over is not left standing, and the next
+            // session would otherwise find it and play a mode he picked before the row - the same
+            // double-play aa80f192 removed from the running-session branch, one session later. The row pick
+            // on the browse page clears it too (HomeActivity.pickRow, 58dc13e3), so this is the net under
+            // the two doors rather than the only place it happens.
             if (pickedNow.isNotBlank()) {
                 runCatching { BotConfigLoader.setRunMode(this, "") }
             }
