@@ -118,10 +118,26 @@ object FrameStore {
     }
 
     /**
-     * The number is wrong now, not in five seconds: called after frames are deleted or dropped.
+     * The number is wrong now, not in five seconds: called after frames he deleted himself.
      */
     fun invalidateCount() {
         cachedCount = -1
+        cachedAtMs = 0L
+    }
+
+    /**
+     * The number is out of date: the app dropped frames of its own, and the badge can be one tick behind.
+     *
+     * Not [invalidateCount]. That one erases the number, and the next caller walks the folder in place to
+     * answer - which is right for a delete he made, where the number he is looking at must change, and wrong
+     * for the app's own housekeeping. The housekeeping runs from every save on a phone that is short of disk
+     * (freeToday and enforceCap are the save path's own calls), and the page asks for this count once a
+     * second on the thread that draws it: erasing it there bought a walk of up to three thousand files a
+     * second, for as long as the disk stayed tight, which is the jank this cache was built to remove. A
+     * number one tick old is a badge. Expiring the stamp is enough - the refresh lands on the worker on the
+     * very next call, and the answer it replaces is a count of files, not a decision.
+     */
+    fun markCountStale() {
         cachedAtMs = 0L
     }
 
@@ -367,9 +383,9 @@ object FrameStore {
             bytes -= dayBytes
             dropped += gone
         }
-        // The number the page shows is wrong the moment a day goes: it is told now rather than
-        // waiting out the cache's five seconds.
-        if (dropped > 0) invalidateCount()
+        // The number the page shows is out of date the moment a day goes: the next tick refreshes it on
+        // the worker rather than walking the folder on the page's own thread.
+        if (dropped > 0) markCountStale()
         return dropped
     }
 
@@ -414,7 +430,9 @@ object FrameStore {
                 left--
             }
         }
-        if (freed > 0L) invalidateCount()
+        // Expired, not erased: this runs from every save while the disk is short, and the page asks for
+        // the count once a second on the thread that draws it.
+        if (freed > 0L) markCountStale()
         return Freed(gone, freed)
     }
 
