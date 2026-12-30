@@ -664,11 +664,14 @@ class HomeActivity : Activity(), PageHost {
                 // which decides whether the next press shows the unlock dialog instead of the page.
                 overlayAsked = overlayWarned(),
                 batteryAsked = batteryAttempted(),
-                // Counted against every row on disk, which is the same set the runner checks a tick
-                // against: a benched row is still a row he ticked and still counted, and a deleted one
-                // is in neither. Two different sets here would let the card promise a number the run
-                // does not act on.
-                selected = com.fishbot.store.RunPick.live(this, rows.map { it.id }).size
+                // Counted over the rows that will actually play, which means the benched ones are out:
+                // the queue drops them before anything else, so a count that included them promised «2»
+                // and played one. The other two exclusions in that loop - a row with no identifying
+                // picture, a row inside its cooldown - are left in on purpose: both change on their own,
+                // and a number that moves while he is reading it is worse than one that is a little high.
+                selected = com.fishbot.store.RunPick.live(
+                    this, rows.filter { !it.benched }.map { it.id }
+                ).size
             )
     )
 
