@@ -722,7 +722,11 @@ object LedgerShare {
         // read it, so the question it exists to answer - a throttled phone or a stuck bot - could not be
         // read at a glance from the report. Integer.MIN_VALUE is what the writer puts for "unknown", so
         // anything absurd is dropped rather than printed as a reading.
-        val temp = ArrayList<Double>()
+        // Two readings now, and they mean different things: the begin seam's, taken before anything was
+        // played, and the end seam's, taken as the run closed. One list printed as a spread read as a
+        // range of one thing when it was the first minute and the last minute of a run.
+        val tempBegin = ArrayList<Double>()
+        val tempEnd = ArrayList<Double>()
         // Every size the day was captured at, with how many lines each, not the first one seen. A
         // rotation mid-day makes two sizes, and naming one of them mixed the numbers from both: a
         // `cost 40-300 ms` range reads as a phone slowing down when the 300 is a frame at the other
@@ -740,7 +744,14 @@ object LedgerShare {
             // still report healthy fps and a low cost - the reason was on every line and nobody summed
             // it. -1 means "nothing was measured", so it is filtered out rather than printed as a zero.
             field(line, "age=")?.toDoubleOrNull()?.let { if (it >= 0.0) age.add(it) }
-            field(line, "temp=")?.toDoubleOrNull()?.let { if (it > -100.0 && it < 150.0) temp.add(it) }
+            field(line, "temp=")?.toDoubleOrNull()?.let { t ->
+                if (t > -100.0 && t < 150.0) {
+                    when (field(line, "run=")) {
+                        "begin" -> tempBegin.add(t)
+                        "end" -> tempEnd.add(t)
+                    }
+                }
+            }
             field(line, "screen=")?.let { size ->
                 if (size.isNotBlank() && size != "-") screens[size] = (screens[size] ?: 0) + 1
             }
@@ -749,7 +760,11 @@ object LedgerShare {
         val spent = if (cost.isEmpty()) "—" else spread(cost)
         val aged = if (age.isEmpty()) "—" else spread(age)
         // No reading at all is a dash, never a zero: a temperature the phone did not report is not 0°.
-        val warmth = if (temp.isEmpty()) "—" else spread(temp) + "°"
+        // And the two readings are named by where they come from, so a cool begin and a hot end read as
+        // what they are instead of as one number that happens to be the lowest of the day.
+        val warmth = if (tempBegin.isEmpty() && tempEnd.isEmpty()) "—" else
+            "begin " + (if (tempBegin.isEmpty()) "—" else spread(tempBegin) + "°") +
+                " → end " + (if (tempEnd.isEmpty()) "—" else spread(tempEnd) + "°")
         // One size is named as it is; two are named with their counts, so the reader can see which
         // numbers belong to which screen instead of subtracting two sizes himself.
         val geometry = if (screens.isEmpty()) "—" else screens.entries.joinToString(" · ") { (size, n) ->

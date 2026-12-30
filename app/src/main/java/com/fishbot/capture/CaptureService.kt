@@ -3324,6 +3324,9 @@ class CaptureService : Service() {
         runMarked = false
         RunLedger.boundary(
             this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason,
+            // The phone's temperature as the run closes, not as it began: the begin seam already carries
+            // one, and a run that heats up twenty minutes in showed only its coolest reading.
+            temp = RunLedger.batteryTemp(this),
             // The account the run played for, the same expression the killed seam uses: the record carries
             // it, and a seam without it puts the end of a run in a different block from its own attempts.
             acct = if (closed.accountId.isBlank()) "" else AccountStore.label(this, closed.accountId),

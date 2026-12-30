@@ -455,8 +455,18 @@ object RunLedger {
          * than a zero it never measured.
          */
         asked: Int? = null,
-        cancelled: Int? = null
+        cancelled: Int? = null,
+        /**
+         * The battery's temperature when this seam was written, or empty when the door has none.
+         *
+         * The begin seam has carried one since it was written, and the end seam did not - so a phone that
+         * heats up twenty minutes into a run showed only its coolest reading, and the one reader who should
+         * have looked at the phone instead of the bot was pointed away from it. Worst on a night with one
+         * long run: one reading for the whole day.
+         */
+        temp: String = ""
     ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
+        (if (temp.isBlank()) "" else " temp=" + clean(temp)) +
         (if (build.isBlank()) "" else " build=${clean(build)}") +
         (if (began <= 0L) "" else " began=$began") +
         (if (last <= 0L) "" else " last=$last") +
@@ -509,13 +519,15 @@ object RunLedger {
          */
         refusals: Int? = null,
         asked: Int? = null,
-        cancelled: Int? = null
+        cancelled: Int? = null,
+        /** The phone's temperature at this seam; empty when the caller has none. */
+        temp: String = ""
     ): Boolean = append(
         context,
         boundaryLine(
             at, runId, kind, event, step, note, acct,
             build ?: buildTag(context),
-            began, last, presses, pass, refusals, asked, cancelled
+            began, last, presses, pass, refusals, asked, cancelled, temp
         )
     )
 
