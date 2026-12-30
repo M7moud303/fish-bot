@@ -26,6 +26,7 @@ class GlassSwitch @JvmOverloads constructor(
     }
     private var builtForH = -1
     private var builtForState = false
+    private var builtForDay = false
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF2FFFFFF.toInt() }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x1A000000 }
     private val thumbEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -43,7 +44,10 @@ class GlassSwitch @JvmOverloads constructor(
 
     var isChecked: Boolean
         get() = checkedState
-        set(value) = applyChecked(value, true)
+        // Not a press: a state written from the service's own reading must not come back through the
+        // listener as if he had flipped it. The touch path calls performClick, which is the one place a
+        // press is reported.
+        set(value) = applyChecked(value, false)
 
     init {
         isClickable = true
@@ -56,6 +60,9 @@ class GlassSwitch @JvmOverloads constructor(
 
     /** Sets the state without notifying, for redrawing from the service's own state. */
     fun setCheckedQuietly(value: Boolean) {
+        // The animator from the last press is still running: left alone it lands on the value it was
+        // heading for and undoes the one just written from the service's reading.
+        animator?.cancel()
         if (checkedState == value) return
         checkedState = value
         travel = if (value) 1f else 0f
@@ -104,6 +111,7 @@ class GlassSwitch @JvmOverloads constructor(
     private fun buildTrackShaders(h: Float) {
         builtForH = height
         builtForState = checkedState
+        builtForDay = dayMode
         // «مفيش لون خالص»: one material everywhere, achromatic, with the 303 card and its mark as
         // the single named exception. A switch is not the mark. The on-state reads by fill and by
         // the knob's position - a solid white track against the off-state's frost - never by hue.
@@ -133,7 +141,9 @@ class GlassSwitch @JvmOverloads constructor(
         val w = width.toFloat()
         val r = h / 2f
         rect.set(0f, 0f, w, h)
-        if (builtForH != height || builtForState != checkedState) {
+        // The day reading belongs in the key: the rim's colours depend on it, so a switch redrawn after
+        // the theme changed kept the shader built for the other one.
+        if (builtForH != height || builtForState != checkedState || builtForDay != dayMode) {
             buildTrackShaders(h)
         }
         canvas.drawRoundRect(rect, r, r, trackPaint)
@@ -156,6 +166,11 @@ class GlassSwitch @JvmOverloads constructor(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // A switch that is not clickable is a drawing of the state, and the cell around it is the control
+        // that carries the press. Swallowing the touch here flipped the drawing and saved nothing - the
+        // press did nothing, and the next rebuild put the switch back where it was. That is one cause for
+        // every switch on the page, not one per switch.
+        if (!isEnabled || !isClickable) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 isPressed = true
@@ -166,7 +181,7 @@ class GlassSwitch @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 isPressed = false
                 invalidate()
-                if (isEnabled) performClick()
+                performClick()
                 return true
             }
 

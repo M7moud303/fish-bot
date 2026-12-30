@@ -893,14 +893,17 @@ class HomeActivity : Activity(), PageHost {
         bar.addView(
             cells(
                 "أوتوبايليت" to (pilot to {
+                    // Read at the press, not from the build: a page built before the value changed wrote
+                    // the value that was already stored, and the press did nothing.
+                    val on = com.fishbot.store.BotConfigLoader.load(this).autopilot
                     if (CaptureService.running) {
-                        com.fishbot.capture.CaptureService.setAutopilot(!pilot)
+                        com.fishbot.capture.CaptureService.setAutopilot(!on)
                     } else if (onBadgeTap()) {
                         pendingAutopilot = true
                     }
                     // The config is the record: the runtime flag dies with the process, so a
                     // switch that only set that came back off on every launch.
-                    com.fishbot.store.BotConfigLoader.setAutopilot(this, !pilot)
+                    com.fishbot.store.BotConfigLoader.setAutopilot(this, !on)
                     build()
                 }),
                 "تسجيل تلقائي" to (auto to {
@@ -912,7 +915,9 @@ class HomeActivity : Activity(), PageHost {
                     build()
                 }),
                 "مراقبة فقط" to (monitor to {
-                    FlowPrefs.setMonitorOnly(this, !monitor)
+                    // Read at the press, like the other cells: the value the page was built with can be
+                    // older than the one stored, and the press then wrote what was already there.
+                    FlowPrefs.setMonitorOnly(this, !FlowPrefs.monitorOnly(this))
                     build()
                 })
             )
@@ -922,7 +927,11 @@ class HomeActivity : Activity(), PageHost {
         bar.addView(
             cells(
                 "الفقاعة العائمة" to (bubble to {
-                    when (val state = com.fishbot.capture.BubbleControl.set(this, !bubble)) {
+                    // Read at the press, and the permission asked for rather than passed over: the cell
+                    // used to send the opposite of a value from build time, so a press on a switch the
+                    // page had drawn before the bubble was turned on asked to turn it on again.
+                    val on = com.fishbot.capture.BubbleControl.isWanted(this)
+                    when (val state = com.fishbot.capture.BubbleControl.set(this, !on)) {
                         com.fishbot.capture.BubbleControl.State.NEEDS_OVERLAY,
                         com.fishbot.capture.BubbleControl.State.NEEDS_ACCESSIBILITY ->
                             com.fishbot.capture.BubbleControl.askFor(this, state)
@@ -964,7 +973,8 @@ class HomeActivity : Activity(), PageHost {
                     // turned the app's own voice off instead - the exact wrong press this branch was added
                     // to remove, still there for the channel. Both faults live on the same system page,
                     // which is where the press goes.
-                    if (notif && !runNotificationOn()) {
+                    val voice = Say.enabled(this)
+                    if (voice && !runNotificationOn()) {
                         Say.show(
                             this,
                             // What actually opened: the app's own page, or the settings list it fell
@@ -981,7 +991,7 @@ class HomeActivity : Activity(), PageHost {
                             }
                         )
                     } else {
-                        Say.set(this, !notif)
+                        Say.set(this, !voice)
                     }
                     build()
                 })
