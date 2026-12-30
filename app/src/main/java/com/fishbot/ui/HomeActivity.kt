@@ -4386,7 +4386,7 @@ class HomeActivity : Activity(), PageHost {
         val shared = !ref.isNullOrBlank() && sharedUses > 1
         if (shared) {
             line(
-                "الخطوة دي مشتركة في $sharedUses صفوف — «حدّثها في كل الصفوف» تصلّحها فيهم كلهم، " +
+                "الخطوة دي مشتركة في ${Counts.rows(sharedUses)} — «حدّثها في كل الصفوف» تصلّحها فيهم كلهم، " +
                     "و«الصف ده بس» ياخد نسخة لوحده."
             )
         } else {

@@ -14,25 +14,20 @@ package com.fishbot.ui
  *  - that a repair from this row does not travel, when the step has a ref at all.
  *
  * Pure and here, so the two rules can be run on their own: the page that draws them needs a Context.
+ * The count is [Counts.rows], the app's one home for how Arabic says a number of rows: this file kept
+ * its own copy of the rule, and the shared-step card on home wrote the number by hand and said «2 صفوف».
  */
 object SharedStepLine {
 
     /** How many rows use the library entry, or null when there is nothing worth saying. */
     fun uses(ref: String?, rows: Int): String? {
         if (ref.isNullOrBlank() || rows <= 1) return null
-        return "خطوة من المكتبة — مستخدمة في " + rows(rows)
+        return "خطوة من المكتبة — مستخدمة في " + Counts.rows(rows)
     }
 
     /** That a repair on this row does not reach the others, or null for a step of its own. */
     fun repair(ref: String?): String? {
         if (ref.isNullOrBlank()) return null
         return "التصليح ده للصف ده بس — الصفوف التانية لسه على الصورة القديمة"
-    }
-
-    /** Two rows and two only take the dual, the way he says it. */
-    private fun rows(n: Int): String = when {
-        n == 2 -> "صفين"
-        n in 3..10 -> "$n صفوف"
-        else -> "$n صف"
     }
 }
