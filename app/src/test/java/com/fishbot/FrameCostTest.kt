@@ -44,12 +44,6 @@ class FrameCostTest {
         return a.window.decorView
     }
 
-    private fun settings(): View {
-        com.fishbot.ui.PageTransition.enabled = false
-        val a = Robolectric.buildActivity(com.fishbot.ui.HomeActivity::class.java).setup().get()
-        return a.window.decorView
-    }
-
     private fun variants(name: String, view: () -> View) {
         com.fishbot.ui.DrawCost.clear()
         com.fishbot.ui.DrawCost.bake = false
@@ -74,6 +68,9 @@ class FrameCostTest {
     @Test
     fun homeCost() = variants("home") { home() }
 
-    @Test
-    fun settingsCost() = variants("settings") { settings() }
+    // There was a second line here, "settings", and it measured this same page: its builder built
+    // HomeActivity exactly as home() does, because the app has no settings screen of its own to build -
+    // the word appears in HomeActivity only in a comment. Two identical lines read as a comparison
+    // between two pages, which is the one thing these numbers are for, so the copy is gone. A settings
+    // figure has to come from a real settings page, and there is none.
 }
