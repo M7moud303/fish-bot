@@ -88,4 +88,18 @@ class AnchorReadingTest {
         assertEquals(400, AnchorReading.maskGapMs(cropTs = 10_000L, oldestAt = 11_000L, nearestGapMs = 400))
         assertEquals(900, AnchorReading.maskGapMs(cropTs = 10_000L, oldestAt = 9_100L, nearestGapMs = 900))
     }
+
+    @Test
+    fun theOldestFrameIsTheSmallestStampNotTheLargest() {
+        // The list arrives newest first, so a max over it is the nearest frame - the bug that made the
+        // whole mask-gap fix a no-op. This is the case the commit described and the number did not do:
+        // nearest 400ms old, second 2400ms old, and the step has to carry 2400.
+        val cropTs = 10_000L
+        val used = listOf(cropTs - 400, cropTs - 2_400)
+        val oldest = AnchorReading.oldestStamp(used)
+        assertEquals(cropTs - 2_400, oldest)
+        assertEquals(2_400, AnchorReading.maskGapMs(cropTs, oldest, nearestGapMs = 400))
+        // One frame only: the nearest gap stands, unchanged.
+        assertEquals(400, AnchorReading.maskGapMs(cropTs, AnchorReading.oldestStamp(listOf(cropTs - 400)), 400))
+    }
 }

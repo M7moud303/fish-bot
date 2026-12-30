@@ -1134,8 +1134,9 @@ object EventRecorder {
             )
         }
         // The oldest frame that went into the mask: the one whose `at` the step has to carry, because
-        // it is the one the mask's "still" is measured against.
-        val oldestAt = used.maxOfOrNull { it.at } ?: 0L
+        // it is the one the mask's "still" is measured against. minOf, not maxOf: `before` is newest
+        // first, so the largest stamp is the nearest frame and the number would never move.
+        val oldestAt = AnchorReading.oldestStamp(used.map { it.at })
         if (TeachMask.keptShare(keep) < TeachMask.MIN_KEPT) return Masked(null, oldestAt)
         return Masked(TeachMask.bitmap(keep, w, h), oldestAt)
     }

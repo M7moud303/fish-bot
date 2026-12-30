@@ -72,6 +72,17 @@ object AnchorReading {
      * Pure, so the arithmetic that decides which pair the page's two bars are read against is checked
      * without a phone - the pictures behind it are not.
      */
+    /**
+     * The stamp of the oldest frame among the ones a mask was cut from.
+     *
+     * Its own function because the list arrives newest first - `before` is built from the ring's tail and
+     * reversed - and taking the largest stamp there returns the *nearest* frame. That is what the first
+     * version of this did: maskGapMs then answered cropTs minus the nearest stamp, which is the near gap
+     * again, so the number could not move and the page kept saying nothing about a mask cut across 2.4s.
+     * A test over maskGapMs alone never saw it, because the line feeding it was the bug.
+     */
+    fun oldestStamp(stamps: List<Long>): Long = stamps.minOrNull() ?: 0L
+
     fun maskGapMs(cropTs: Long, oldestAt: Long, nearestGapMs: Int): Int {
         if (cropTs <= 0L || oldestAt <= 0L || cropTs < oldestAt) return nearestGapMs
         return (cropTs - oldestAt).toInt().coerceAtLeast(nearestGapMs)
