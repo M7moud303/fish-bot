@@ -478,6 +478,7 @@ class HomeActivity : Activity(), PageHost {
             if (loaded != null) {
                 rows = loaded
                 rowsLoaded = true
+                rowsFailed = false   // the read in hand worked; the failure sentence is about a read that did not
                 val at = System.nanoTime()
                 build()
                 PageTrace.lastBuildMs = (System.nanoTime() - at) / 1_000_000L
@@ -508,6 +509,7 @@ class HomeActivity : Activity(), PageHost {
                 if (isFinishing || isDestroyed) return@post
                 rows = loaded
                 rowsLoaded = true
+                rowsFailed = false   // the read in hand worked; the failure sentence is about a read that did not
                 // The build that actually renders his events, timed here because this is where it
                 // runs: the launch measurement timed build() plus a refresh() that only posted the
                 // work, so it recorded an empty page from the first frame and never moved again -
@@ -575,7 +577,7 @@ class HomeActivity : Activity(), PageHost {
         // button is the one that lies.
         if (!rowsLoaded) {
             root.addView(TextView(this).apply {
-                text = if (rowsFailed) "مقدرتش أقرا الأحداث — جرّب تفتح الصفحة تاني" else "بحمّل الأحداث…"
+                text = "بحمّل الأحداث…"
                 setTextColor(getColor(dev.glasskit.R.color.secondary))
                 IosTypography.apply(this, Style.CAPTION)
                 setPadding(dp(4), dp(10), dp(4), dp(2))
@@ -583,6 +585,18 @@ class HomeActivity : Activity(), PageHost {
             renderStatus()
             syncBackCallback()
             return
+        }
+        // A read that threw is said here, on the page, and not only in the loading line: the failure
+        // path marks the rows as loaded so the page stays usable, so a sentence inside that block could
+        // never be drawn. It is drawn beside the button instead, which is what he sees when the events
+        // could not be read at all.
+        if (rowsFailed) {
+            root.addView(TextView(this).apply {
+                text = "مقدرتش أقرا الأحداث — جرّب تفتح الصفحة تاني"
+                setTextColor(getColor(dev.glasskit.R.color.secondary))
+                IosTypography.apply(this, Style.CAPTION)
+                setPadding(dp(4), dp(10), dp(4), dp(2))
+            })
         }
         // Anything missing before the bot can work is said here, on the page where he looks, with
         // the press that fixes it - not in a toast on the path that fails later.

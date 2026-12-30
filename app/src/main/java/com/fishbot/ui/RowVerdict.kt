@@ -60,7 +60,16 @@ object RowVerdict {
          * Not DONE: a clean line here was the card printing the previous run, and the day counted
          * nothing at all. Not STOPPED either - nothing stopped it.
          */
-        RAN_UNCONFIRMED
+        RAN_UNCONFIRMED,
+
+        /**
+         * A run that walked the path and pressed nothing: it finished, and it played nothing.
+         *
+         * Its record has an empty reason, nothing passed over and every step done - the exact shape of
+         * a clean run - so it fell into DONE and the card said «تمام» about the one ending he opens the
+         * event to understand. The runner's own status line for the same run says «خلص من غير أي دوسة».
+         */
+        RAN_NO_PRESS
     }
 
     /**
@@ -195,6 +204,20 @@ object RowVerdict {
                 line = "آخر تشغيل " + stamp(lastRun.at) + " · اتلعب، والمرحلة مش متأكدة إنها قفلت",
                 short = "النهاية مش متأكدة",
                 note = "مش محسوبة نجاح ولا فشل — التطبيق مش عارف المرحلة قفلت ولا لأ",
+                bar = fraction(lastRun.done, lastRun.of),
+                warn = true,
+                history = history
+            )
+        }
+        // A run that walked the path and pressed nothing, said before anything that would call it a
+        // finish: its reason is empty and it reached the end, which is the clean run below. Nothing
+        // was passed over and nothing was played - that is its own ending, not «تمام».
+        if (lastRun.why.isBlank() && lastRun.tries <= 0) {
+            return Verdict(
+                state = State.RAN_NO_PRESS,
+                line = "آخر تشغيل " + stamp(lastRun.at) + " · مشى الحدث من غير أي دوسة — مش محسوب نجاح",
+                short = "من غير دوسة",
+                note = "مفيش خطوة اتطابقت — شوف صور الخطوات",
                 bar = fraction(lastRun.done, lastRun.of),
                 warn = true,
                 history = history
