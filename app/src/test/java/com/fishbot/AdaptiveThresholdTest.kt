@@ -169,7 +169,6 @@ class AdaptiveThresholdTest {
         assertEquals(0.82, done.bestScore, 1e-9)
         assertTrue("and the rate is the number that has to rise", done.firstTryRate in 0.4..0.6)
     }
-}
 
     @Test
     fun aRowIsNotBenchedBeforeItsRecordHasFinishedLearning() {
@@ -218,4 +217,5 @@ class AdaptiveThresholdTest {
         assertFalse(AdaptiveThreshold.clearOfTwin(0.82, 0.82 - MatchThreshold.AMBIGUITY + 0.01))
         assertTrue("no runner-up measured says nothing against it", AdaptiveThreshold.clearOfTwin(0.82, -1.0))
     }
+}
 }
