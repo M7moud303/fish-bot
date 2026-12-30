@@ -1192,6 +1192,17 @@ class FlowRunner(
     private var presses = 0
 
     /**
+     * How many gestures had left the app when this run was built, so the run can say how many of its
+     * own did.
+     *
+     * A runner is built per run, so this is the run's own baseline. The count itself is kept at the one
+     * place a gesture is handed to Android, and nothing in the app read it: a run that asked for presses
+     * and dispatched none - a gesture the system would not take, a service that went away between the
+     * gate and the call - left a log that reads exactly like a run that pressed and changed nothing.
+     */
+    private var dispatchedAtStart = TapGate.dispatched
+
+    /**
      * What the app has watched each step do, keyed by step id: the store's own per-step record, so the
      * threshold learns across runs instead of starting from nothing every time.
      *
@@ -1956,6 +1967,11 @@ class FlowRunner(
         // the stop left no effect line - so the ledger held one fewer watched press than the run made
         // and the three-press sentence counted the wrong three.
         settlePendingEffect()
+        // What the run asked the phone to do, and what actually left it, said at the one funnel every
+        // stop goes through - which is where the log is read from. Two numbers that were already in
+        // memory and nowhere else: the presses the run counted, and the dispatches the gate counted.
+        val asked = pressAskedLine(presses, TapGate.dispatched - dispatchedAtStart)
+        if (asked.isNotEmpty()) log(asked)
         // Nothing is being waited for once the run is over.
         stepWait.end()
         aborted = true
