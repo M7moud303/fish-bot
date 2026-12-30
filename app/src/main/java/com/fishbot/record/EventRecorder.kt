@@ -1036,7 +1036,7 @@ object EventRecorder {
             return Anchor(
                 crop, fraction, masked.bitmap,
                 inWhole(pressX, crop.width), inWhole(pressY, crop.height),
-                gapMs = AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs),
+                gapMs = (if (masked.bitmap == null) gapMs else AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs)),
                 unmeasured = if (fraction < 0f) AnchorReading.NOTHING_OF_HIS else ""
             )
         }
@@ -1052,7 +1052,7 @@ object EventRecorder {
             return Anchor(
                 crop, fraction, masked.bitmap,
                 inWhole(pressX, crop.width), inWhole(pressY, crop.height),
-                gapMs = AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs)
+                gapMs = (if (masked.bitmap == null) gapMs else AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs))
             )
         }
         val box = intArrayOf(boxLeft, boxTop, boxW, boxH)
@@ -1062,14 +1062,14 @@ object EventRecorder {
             return Anchor(
                 crop, fraction, masked.bitmap,
                 inWhole(pressX, crop.width), inWhole(pressY, crop.height),
-                gapMs = AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs)
+                gapMs = (if (masked.bitmap == null) gapMs else AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs))
             )
         }
         val masked = maskFor(crop, before, box, bubble)
         return Anchor(
             picture, fraction, masked.bitmap,
             inKept(pressX, boxLeft, boxW), inKept(pressY, boxTop, boxH),
-            gapMs = AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs)
+            gapMs = (if (masked.bitmap == null) gapMs else AnchorReading.maskGapMs(cropTs, masked.oldestAt, gapMs))
         )
     }
 
