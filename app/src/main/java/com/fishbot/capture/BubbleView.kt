@@ -27,7 +27,6 @@ class BubbleView @JvmOverloads constructor(
 
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG)
     private var edgeShader: RadialGradient? = null
-    private var edgeRadius = 0f
 
     init {
         // The bubble is the same glass as every row in the app: the kit's squircle at its roundest,
@@ -46,8 +45,6 @@ class BubbleView @JvmOverloads constructor(
     private val clip = RectF()
     private val glyphPath = android.graphics.Path()
 
-    private var shaderState = -1
-    private var shaderRadius = 0f
 
     /** Where the specular light sits, 0..1 across the disc; moved by the finger, never per frame. */
     private var lightX = com.fishbot.ui.GlassBody.REST_X
@@ -83,7 +80,6 @@ class BubbleView @JvmOverloads constructor(
         set(value) {
             if (field != value) {
                 field = value
-                shaderState = -1
                 invalidate()
             }
         }

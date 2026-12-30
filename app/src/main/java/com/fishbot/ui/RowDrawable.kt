@@ -142,7 +142,6 @@ class RowDrawable(
     private val glassMatrix = android.graphics.Matrix()
     private var glassShader: android.graphics.BitmapShader? = null
     private var glassShaderFor: Bitmap? = null
-    private var glassResolved = false
     private var glassPage: PageGlass.Glass? = null
 
     /** The card's own thickness: how far the face sits above the piece's bottom edge. */
@@ -395,7 +394,6 @@ class RowDrawable(
         // for good - one row frosted and its neighbour not - so only a real page is kept.
         val page = PageGlass.hostFor(view) ?: return null
         glassPage = page
-        glassResolved = true
         return page
     }
 

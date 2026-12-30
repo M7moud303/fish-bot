@@ -531,7 +531,6 @@ class CaptureService : Service() {
         private var lastBehindCheckAt = 0L
         /** Clear checks in a row since the last one that read behind, capped at [BEHIND_CLEAR_CHECKS]. */
         private var clearChecks = 0
-        @Volatile private var behindSaid = false
 
         /**
          * Compares the two rates, and says so once when the app falls behind.
@@ -612,7 +611,6 @@ class CaptureService : Service() {
         @JvmStatic
         fun resetBehind() {
             behind = false
-            behindSaid = false
             lastBehindCheckAt = 0L
             clearChecks = 0
         }
@@ -870,9 +868,6 @@ class CaptureService : Service() {
      */
     private var farm: Farm? = null
 
-    /** When the caches were last let go for memory, so a second shortage at once is not a loop. */
-    private var lastMemoryReleaseAt = 0L
-
     /**
      * True from the moment the caches are let go until a frame gets through again.
      *
@@ -1095,7 +1090,6 @@ class CaptureService : Service() {
     private fun frameLostToMemory(): Boolean {
         val now = SystemClock.elapsedRealtime()
         val justReleased = nothingLeftToFree(cachesReleased)
-        lastMemoryReleaseAt = now
         if (justReleased) {
             log("الذاكرة لسه ضايقة بعد ما سيبت الكاشات — بوقف")
             return true

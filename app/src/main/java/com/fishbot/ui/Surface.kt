@@ -70,11 +70,6 @@ object Surface {
      * changes.
      */
     // Measured, not guessed: at 0xB81A1A1A and at 0xC2222226 the card regions came out 8 to 11
-    // points darker than the row fill on the same frame, not fuller. Until that is understood the
-    // card body is the row's own fill, and the extra presence comes from the frost, not from a
-    // number I cannot explain.
-    @JvmField
-    var CARD_FILL = ROW_FILL
     @JvmField
     var SECONDARY_FILL = 0x7A1E1E1E.toInt()
     private var PRESSED_FILL = 0xD9272727.toInt()

@@ -1645,15 +1645,6 @@ class HomeActivity : Activity(), PageHost {
     // forward, and on a tap it lands on the frame that has to move.
     private var preparedTree: android.widget.FrameLayout? = null
     /**
-     * The page a move is already heading to.
-     *
-     * A tap that lands while the deck is still travelling forward finds the deck one step from the
-     * page it asked for, and the old code built a second copy of that page and stacked it. The deck
-     * can only refuse the second move; the second page being built is here, so the refusal has to
-     * be here too. Cleared when the move lands, so the page can be opened again later.
-     */
-    private var movingToPage = -1
-
     /** The page the deck was on before this window was built, restored once settings exists. */
     private var pendingDeckPage: Int = 0
     private val STATE_DECK_PAGE = "deck_page"
@@ -2869,7 +2860,6 @@ class HomeActivity : Activity(), PageHost {
         d.homeAlone()
         d.onProgress = { p -> onDeckProgress(p) }
         d.onClosed = {
-            movingToPage = -1
             syncBackCallback()
             refresh()
             handler.removeCallbacks(ticker)
@@ -2877,7 +2867,6 @@ class HomeActivity : Activity(), PageHost {
         }
         d.onSettled = { page -> onDeckSettled(page) }
         d.onOpened = {
-            movingToPage = -1
             syncBackCallback()
             handler.removeCallbacks(ticker)
         }

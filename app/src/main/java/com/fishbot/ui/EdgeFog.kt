@@ -102,7 +102,6 @@ class EdgeFogView(private val act: Activity, private val topEdge: Boolean) : Vie
 
     private var pending: Runnable? = null
     private val retry = Runnable { refresh(act) }
-    private var pendingCapture = false
     private var lastCaptureAt = 0L
 
     /**

@@ -46,7 +46,6 @@ class AppBackdrop : Drawable() {
     private var extraA: Shader? = null
     private var extraB: Shader? = null
     private var extraC: Shader? = null
-    private var markBaseline = 0f
 
     /**
      * Whether the wordmark is drawn. It is decoration on the field, so a page whose own content
