@@ -427,6 +427,16 @@ object AutoRecord {
 
     /** Records a session that will be saved as one mode's path, or as its steps inside. */
     fun startModeRecord(context: Context, modeId: String, kind: String, page: String? = null) {
+        // The same refusal the row path makes, and before anything is written: the press is refused by the
+        // gate, but a target set here would outlive the refusal - autoStartRefusal reads a target as "his
+        // own decision", and the first time the game came to the front in the same run an automatic teach
+        // started on top of the capture the run was reading. That is a screenshot every 340ms with a
+        // full-resolution copy, which is «الموبايل مش لاحق», and a save against the old target with zero
+        // steps when he leaves the game.
+        if (TapGate.runActive) {
+            TeachDiag.report(context, TeachDiag.Cause.RUN_LIVE)
+            return
+        }
         if (EventRecorder.active) {
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
@@ -563,6 +573,12 @@ object AutoRecord {
         stepId: String,
         page: String? = null
     ) {
+        // Before the target is set, for the reason written on startModeRecord: a refused press must not
+        // leave a target behind, because the target is what lets an automatic session start on a live run.
+        if (TapGate.runActive) {
+            TeachDiag.report(context, TeachDiag.Cause.RUN_LIVE)
+            return
+        }
         if (EventRecorder.active) {
             TeachDiag.report(context, TeachDiag.Cause.ALREADY_RECORDING)
             return
