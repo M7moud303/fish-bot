@@ -3477,8 +3477,12 @@ class FlowRunner(
             if (selectionArmedAt == 0L) selectionArmedAt = nowMs
             // The row cannot be judged before the screen has had time to answer the press. Asked on the
             // very first frame after the tap, a list that takes longer than one frame to redraw still shows
-            // the row, the run stops with WRONG_SELECTION, and that reason blames the event - so three of
-            // them bench a row that was never at fault. Same settle, same stamp, as the effect check.
+            // the row and the run stops with WRONG_SELECTION. Same settle, same stamp, as the effect check.
+            //
+            // What survives here is the wait, not the blame: WRONG_SELECTION no longer charges the row
+            // (StopWhy), because in this case the row was found, its picture matched and the press went
+            // out - what failed was the screen's redraw or the phone's speed, and three of those used to
+            // bench a row that was never at fault.
             if (nowMs - selectionArmedAt < MatchThreshold.EFFECT_SETTLE_MS) return
             // And only a frame close enough to the press to be its answer. The settle asked whether
             // enough time had passed and never how much: on a phone at one frame a second the first

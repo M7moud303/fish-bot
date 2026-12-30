@@ -94,7 +94,17 @@ enum class StopWhy(
         "افتح الحدث وشوف الخطوة دي",
         true
     ),
-    WRONG_SELECTION("الحدث مش اتحدد", "اختار الحدث بإيدك وشغّله", true),
+    /**
+     * The row was found, its picture matched and the press went out - and the row was still on the screen
+     * afterwards. That is not the row's fault: it is a list that took longer to redraw than the check waited,
+     * or a phone too slow to have redrawn at all. It used to charge the row, so the first occurrence put a
+     * healthy row in «محل نظر» and the reason's own next step told him to do the app's job.
+     *
+     * False now. The stop still stops the run - the settle and the SLOW_DEVICE conversion are untouched -
+     * it just no longer benches the row. If a row that never accepts the press then gets retried on every
+     * run, the shape to reach for is OUT_OF_SEASON's: skipped, not charged.
+     */
+    WRONG_SELECTION("الحدث مش اتحدد", "اختار الحدث بإيدك وشغّله", false),
     // The hint names the row and the button by the words they carry on the screen, and it is one page now:
     // the home row is «اللي البوت شايفه على الشاشة», and the identity teach button sits on that page itself
     // (BrowsePage's tree level) - the accounts level it used to name has had no door since c4c0986f. If
