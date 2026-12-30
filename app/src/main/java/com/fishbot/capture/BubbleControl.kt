@@ -97,15 +97,14 @@ object BubbleControl {
         }
         if (!Settings.canDrawOverlays(context)) return false
         prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, true).apply()
-        if (prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, BubbleService.BUBBLE_DEFAULT_ON)) {
+        if (wantedStored(context)) {
             runCatching { context.startService(Intent(context, BubbleService::class.java)) }
         }
         return true
     }
 
     /** The saved choice, and only when the app can actually honour it. */
-    fun isOn(context: Context): Boolean =
-        prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, BubbleService.BUBBLE_DEFAULT_ON) && canRun(context)
+    fun isOn(context: Context): Boolean = wantedStored(context) && canRun(context)
 
     /**
      * Whether the bubble is actually on his screen: the switch is on and nothing is refusing it.
@@ -128,8 +127,24 @@ object BubbleControl {
         isOn(context) && missing(context) == null && BubbleService.instance != null
 
     /** Whether he has the bubble switched on, whatever the gates say about it right now. */
-    fun isWanted(context: Context): Boolean =
-        prefs(context).getBoolean(BubbleService.KEY_BUBBLE_ON, BubbleService.BUBBLE_DEFAULT_ON)
+    fun isWanted(context: Context): Boolean = wantedStored(context)
+
+    /**
+     * The switch as he left it, and only that.
+     *
+     * The fallback is ON, so a value that went missing read as a bubble over his game that nothing
+     * asked for: the service stays alive while the switch is off, and a kill before the background
+     * write lands loses his off. The marker is written beside the value, and a device that has one
+     * without a value reads OFF - the same rule the other three switches follow.
+     */
+    fun wantedStored(context: Context): Boolean {
+        val p = prefs(context)
+        if (p.contains(BubbleService.KEY_BUBBLE_ON)) return p.getBoolean(BubbleService.KEY_BUBBLE_ON, true)
+        return !p.getBoolean(KEY_BUBBLE_CHOSEN, false)
+    }
+
+    /** Written beside the value the first time he touches the switch. See [wantedStored]. */
+    private const val KEY_BUBBLE_CHOSEN = "bubble_on.chosen"
 
     /**
      * Which gate is shut for the bubble, in the words the cell shows, or null when none is.
@@ -204,7 +219,12 @@ object BubbleControl {
             // A refusal describes a bubble that was being started. Off is not that state, and a line
             // left over under a switch that is off names a failure that is no longer happening.
             clearRefusal()
-            prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, false).apply()
+            // commit, and the marker beside it: the fallback is ON, so a lost write is a bubble back
+            // over his game.
+            prefs(context).edit()
+                .putBoolean(BubbleService.KEY_BUBBLE_ON, false)
+                .putBoolean(KEY_BUBBLE_CHOSEN, true)
+                .commit()
             runCatching { context.stopService(Intent(context, BubbleService::class.java)) }
             return State.OFF
         }
@@ -224,7 +244,10 @@ object BubbleControl {
         if (wanted == State.ON_AND_OVERLAY) {
             prefs(context).edit().putBoolean(BubbleService.KEY_OVERLAY_ON, true).apply()
         }
-        prefs(context).edit().putBoolean(BubbleService.KEY_BUBBLE_ON, true).apply()
+        prefs(context).edit()
+            .putBoolean(BubbleService.KEY_BUBBLE_ON, true)
+            .putBoolean(KEY_BUBBLE_CHOSEN, true)
+            .commit()
         runCatching { context.startService(Intent(context, BubbleService::class.java)) }
         return wanted
     }

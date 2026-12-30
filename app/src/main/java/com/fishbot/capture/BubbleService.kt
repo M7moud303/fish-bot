@@ -181,7 +181,8 @@ class BubbleService : Service() {
      */
     private fun applyVisibility() {
         // Off means off: the service stops rather than lingering with nothing to show.
-        if (!prefs().getBoolean(KEY_BUBBLE_ON, BUBBLE_DEFAULT_ON)) {
+        // Through the switch's own reader: the value, and the marker that says he chose it.
+        if (!BubbleControl.wantedStored(this)) {
             removeBubble()
             stopSelf()
             return
@@ -831,8 +832,9 @@ class BubbleService : Service() {
         BubbleControl.clearRefusal()
         prefs().edit()
             .putBoolean(KEY_BUBBLE_ON, false)
+            .putBoolean(KEY_BUBBLE_CHOSEN, true)
             .putBoolean(KEY_EXPANDED, false)
-            .apply()
+            .commit()
         collapsePanel()
         val wm = windowManager
         bubble?.let { view -> runCatching { wm?.removeView(view) } }
@@ -1222,6 +1224,9 @@ class BubbleService : Service() {
     companion object {
         const val PREFS = "fishbot"
         const val KEY_BUBBLE_ON = "bubble_on"
+
+        /** Written beside the value the first time he touches the switch. See BubbleControl.wantedStored. */
+        const val KEY_BUBBLE_CHOSEN = "bubble_on.chosen"
 
         /** «فوق التطبيقات»: the app's own choice, separate from the system permission. */
         const val KEY_OVERLAY_ON = "overlay_on"
