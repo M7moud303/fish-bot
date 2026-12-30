@@ -2513,7 +2513,10 @@ class FlowRunner(
         // case a later reader has to be able to count, and the count is only in this run's memory.
         RunLedger.eventDone(
             context, System.currentTimeMillis(), event.id, presses,
-            done = !monitorOnly && !rehearsal && presses > 0
+            done = !monitorOnly && !rehearsal && presses > 0,
+            // The two dry passes say which they were: both press nothing by construction, and a line
+            // that cannot be told from a real run with no press blames the bot for a dry run.
+            pass = if (monitorOnly) "monitor" else if (rehearsal) "rehearsal" else ""
         )
         // The step that ended the event is the one path that never passes through advanceStep - the
         // FINISHED action, and the last step of a direct run - so without this the final step of every

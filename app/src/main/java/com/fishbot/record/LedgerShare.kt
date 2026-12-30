@@ -537,8 +537,15 @@ object LedgerShare {
     fun eventPresses(lines: List<String>): String {
         val done = lines.filter { field(it, "event=") == "done" }
         if (done.isEmpty()) return "events —"
-        val zero = done.count { field(it, "presses=")?.toIntOrNull() == 0 }
-        return "events " + done.size + " · pressed " + (done.size - zero) + " · zero-press " + zero
+        // A dry pass is not a run. A monitor pass and a rehearsal both walk the row and press nothing by
+        // construction, so counting them here turned a day of him inspecting rows into a day the bot
+        // walked its events and touched nothing. Lines from older builds carry no pass= and are counted
+        // as they were.
+        val passes = done.count { field(it, "pass=") != null }
+        val real = done.filter { field(it, "pass=") == null }
+        val zero = real.count { field(it, "presses=")?.toIntOrNull() == 0 }
+        val head = "events " + real.size + " · pressed " + (real.size - zero) + " · zero-press " + zero
+        return if (passes > 0) head + " · passes " + passes else head
     }
 
     /**

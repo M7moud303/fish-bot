@@ -555,12 +555,27 @@ object RunLedger {
         to: Long = 0L
     ): Boolean = append(context, effectLine(at, event, step, effect, delta, waited, from, to))
 
-    fun eventDoneLine(at: Long, event: String, presses: Int, done: Boolean): String =
-        "t=$at event=done id=${clean(event)} presses=$presses done=$done"
+    /**
+     * [pass] is the kind of dry pass that ended the event - a monitor pass or a rehearsal - or empty for
+     * a real run.
+     *
+     * Without it the two dry passes wrote the same shape as a real run that pressed nothing: presses=0,
+     * done=false. The day's line then counted a day of him inspecting rows as a day the bot walked its
+     * events and touched nothing. Named only when it is one, like the effect line.
+     */
+    fun eventDoneLine(at: Long, event: String, presses: Int, done: Boolean, pass: String = ""): String =
+        "t=$at event=done id=${clean(event)} presses=$presses done=$done" +
+            (if (pass.isBlank()) "" else " pass=" + clean(pass))
 
     /** Queues that line. Same queue and same file as every other. */
-    fun eventDone(context: Context, at: Long, event: String, presses: Int, done: Boolean): Boolean =
-        append(context, eventDoneLine(at, event, presses, done))
+    fun eventDone(
+        context: Context,
+        at: Long,
+        event: String,
+        presses: Int,
+        done: Boolean,
+        pass: String = ""
+    ): Boolean = append(context, eventDoneLine(at, event, presses, done, pass))
 
     fun stageLine(at: Long, event: String, by: String, hints: Int): String =
         "stage=closed at=$at event=${clean(event)} by=${clean(by)} hints=$hints"
