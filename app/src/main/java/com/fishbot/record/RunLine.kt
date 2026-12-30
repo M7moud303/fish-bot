@@ -29,11 +29,44 @@ object RunLine {
      * @param ms how long it took; zero means it was never measured, and says so rather than 0:00
      * @param first steps that worked first time; zero means nothing was scored
      */
-    fun of(at: Long, now: Long, done: Int, of: Int, ms: Long, first: Int): String {
+    fun of(
+        at: Long,
+        now: Long,
+        done: Int,
+        of: Int,
+        ms: Long,
+        first: Int,
+        /**
+         * The parts of [ms] the phone was away or teaching, when the row knows them.
+         *
+         * [ms] is the whole span, and the header's played-today subtracts both - so a twenty-minute run with ten
+         * minutes away read «20:00» on the row and «10» in the header, and the line he sends lost the difference
+         * between «the bot was slow» and «the phone was away» that the card and both budgets already make. The
+         * played part is printed and the rest is said beside it, not dropped.
+         */
+        awayMs: Long = 0L,
+        teachMs: Long = 0L
+    ): String {
         val head = "last " + clock(at, now) + " · " + done + "/" + of
+        fun mmss(v: Long): String {
+            val seconds = (v / 1000L).coerceAtLeast(0L)
+            return String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60)
+        }
         val took = if (ms > 0L) {
-            val seconds = ms / 1000L
-            " · " + String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60)
+            val away = awayMs.coerceAtLeast(0L)
+            val teach = teachMs.coerceAtLeast(0L)
+            // A run with neither keeps exactly the line it had: that is the falsifier, and it is why this is a
+            // branch rather than an always-on parenthesis.
+            if (away == 0L && teach == 0L) {
+                " · " + mmss(ms)
+            } else {
+                val played = (ms - away - teach).coerceAtLeast(0L)
+                val rest = buildList {
+                    if (away > 0L) add("بعيد " + mmss(away))
+                    if (teach > 0L) add("تعليم " + mmss(teach))
+                }.joinToString(" · ")
+                " · " + mmss(played) + " (" + rest + ")"
+            }
         } else {
             " · —"
         }

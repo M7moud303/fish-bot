@@ -186,7 +186,10 @@ object LedgerShare {
                 }
                 RunLine.of(
                     at = row.lastRunAt, now = now, done = row.lastRunDone, of = of,
-                    ms = row.lastRunMs, first = row.lastRunFirst
+                    ms = row.lastRunMs, first = row.lastRunFirst,
+                    // The parts the row knows, so this number and the header's played-today add up instead of
+                    // one of them counting the time the phone was away.
+                    awayMs = row.lastRunAway, teachMs = row.lastRunTeach
                 )
             } else {
                 "last none"
