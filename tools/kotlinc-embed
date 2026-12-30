@@ -14,6 +14,10 @@ JAVA=${JAVA:-java}
 COMPILER="$KOTLIN_DIST/lib/kotlin-compiler-embeddable-1.9.22.jar"
 STDLIB="$KOTLIN_DIST/lib/kotlin-stdlib-1.9.22.jar"
 REFLECT="$KOTLIN_DIST/lib/kotlin-reflect-1.9.22.jar"
+TROVE=$(ls "$KOTLIN_DIST"/lib/trove4j-*.jar 2>/dev/null | head -1)
+# Codegen resolves org.jetbrains.annotations on its own classpath; without it the JVM backend throws
+# NoClassDefFoundError NotNull halfway through lowering and the compile dies on the last file.
+ANN=$(ls "$KOTLIN_DIST"/lib/annotations-*.jar 2>/dev/null | head -1)
 for jar in "$COMPILER" "$STDLIB" "$REFLECT"; do
   if [ ! -f "$jar" ]; then
     echo "kotlinc-embed: missing $jar — set KOTLIN_DIST to an unpacked Gradle distribution" >&2
@@ -22,4 +26,18 @@ for jar in "$COMPILER" "$STDLIB" "$REFLECT"; do
 done
 # The stdlib goes on the compiler's own classpath; -no-stdlib keeps it from looking for a Kotlin home that
 # this distribution does not have, and the caller passes the stdlib it wants on the target classpath.
-exec "$JAVA" -cp "$COMPILER:$STDLIB:$REFLECT" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "$@"
+# The kotlinc script treats -J<opt> as a flag to the JVM it launches, not as a compiler argument; this wrapper
+# has to do the same or the caller's -J-Xmx reaches K2JVMCompiler as an invalid argument.
+JAVA_OPTS=()
+ARGS=()
+for a in "$@"; do
+  case "$a" in
+    -J*) JAVA_OPTS+=("${a#-J}") ;;
+    *) ARGS+=("$a") ;;
+  esac
+done
+# The embeddable compiler keeps one dependency outside its own jar (trove4j, for the CLI's hash maps), and it
+# looks for a Kotlin home that this distribution does not have - so no stdlib is added here; the caller puts
+# the stdlib it wants on the compile classpath, which is also the one the run will use.
+exec "$JAVA" ${JAVA_OPTS[@]+"${JAVA_OPTS[@]}"} -cp "$COMPILER:$STDLIB:$REFLECT:$TROVE:$ANN" \
+  org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect ${ARGS[@]+"${ARGS[@]}"}

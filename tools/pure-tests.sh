@@ -31,15 +31,47 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 KOTLINC=${KOTLINC:-kotlinc}
+case "$KOTLINC" in /*) ;; *) [ -x "$ROOT/$KOTLINC" ] && KOTLINC="$ROOT/$KOTLINC" ;; esac
 JAVA=${JAVA:-java}
-JAVAC=${JAVAC:-javac}
-ANDROID_JAR=${ANDROID_JAR:?set ANDROID_JAR to android-all.jar}
-JSON_JAR=${JSON_JAR:?set JSON_JAR to json.jar}
-R_FILES=${R_FILES:?set R_FILES to the generated R_fishbot.kt and R_glasskit.kt}
+JAVAC=${JAVAC:-$(command -v javac 2>/dev/null || true)}
+# This box has a JRE on PATH and a JDK somewhere else on disk; without javac the JUnit stub cannot be built,
+# and a run that quietly used no compiler would report zero methods rather than an error.
+if [ -z "$JAVAC" ]; then
+  for c in "${JAVA_HOME:-}/bin/javac" /tmp/jdk*/bin/javac /usr/lib/jvm/*/bin/javac; do
+    [ -x "$c" ] && { JAVAC=$c; break; }
+  done
+fi
+if [ -z "$JAVAC" ]; then echo "no javac found; set JAVAC" >&2; exit 2; fi
+ANDROID_JAR=${ANDROID_JAR:?set ANDROID_JAR to android.jar (the SDK image has android-34/android.jar)}
+# Pinned, with its hash checked below: a jar that is not the one this was written against is a different
+# org.json, and the two tests that build a JSONObject at runtime would be measuring something else.
+JSON_JAR=${JSON_JAR:-$ROOT/tools/lib/json-20240303.jar}
+JSON_SHA=${JSON_SHA:-3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed}
+# STUB IDS: generated from the two res trees by tools/gen-r-stubs.py. They name every resource this project
+# defines, so a name that does not exist still fails to compile - but they carry no value, so a test that
+# depends on what a resource contains cannot be trusted in this mode.
+R_FILES=${R_FILES:-$ROOT/tools/generated-r/R_fishbot.kt $ROOT/tools/generated-r/R_glasskit.kt}
 # The runtime needs the Kotlin stdlib, which kotlinc carries beside itself. The compile does not: the
 # compiler puts it on its own classpath, and a run without it fails on the first enum with
 # NoClassDefFoundError, which reads like a test failure and is not one.
 KOTLIN_LIB=${KOTLIN_LIB:-$(dirname "$(dirname "$(readlink -f "$KOTLINC")")")/lib/kotlin-stdlib.jar}
+# A wrapper around the Gradle distribution's embeddable compiler resolves that path to nothing; the stdlib
+# it needs is the one beside the compiler it runs.
+if [ ! -f "$KOTLIN_LIB" ] && [ -n "${KOTLIN_DIST:-}" ]; then
+  KOTLIN_LIB=$(ls "$KOTLIN_DIST"/lib/kotlin-stdlib-*.jar 2>/dev/null | head -1)
+fi
+# Every path is made absolute here: the run step happens inside app/ (Gradle's working directory for a unit
+# test), and a relative tools/lib/json.jar silently drops off the classpath there - which showed up as
+# org.json.JSONObject.<init> throwing android.jar's "Stub!" in eight tests that had compiled fine.
+case "$JSON_JAR" in /*) ;; *) JSON_JAR="$ROOT/$JSON_JAR" ;; esac
+case "$ANDROID_JAR" in /*) ;; *) ANDROID_JAR="$ROOT/$ANDROID_JAR" ;; esac
+if [ -f "$JSON_JAR" ] && command -v sha256sum >/dev/null; then
+  got=$(sha256sum "$JSON_JAR" | cut -d' ' -f1)
+  if [ "$got" != "$JSON_SHA" ]; then
+    echo "json jar is not the pinned one: $JSON_JAR has $got, expected $JSON_SHA" >&2
+    exit 2
+  fi
+fi
 WORK=${WORK:-$(mktemp -d)}
 echo "work: $WORK"
 
@@ -153,6 +185,10 @@ public class Run {
                 if (ignoredClass || m.isAnnotationPresent(org.junit.Ignore.class)) { skipped++; continue; }
                 Object inst;
                 try { inst = c.getDeclaredConstructor().newInstance(); }
+                // A test file whose @Test functions sit at the top level compiles to a class with no
+                // constructor of its own; its methods are static, so there is nothing to instantiate and
+                // null is the receiver they expect. Without this the whole class reads as "no instance".
+                catch (NoSuchMethodException nsme) { inst = null; }
                 catch (Throwable t) { failed++; clsFail++; System.out.println("FAIL " + name + "." + m.getName() + " - no instance: " + root(t)); continue; }
                 try {
                     for (Method b : befores) { b.setAccessible(true); b.invoke(inst); }
@@ -168,7 +204,7 @@ public class Run {
                         Throwable t = ite.getCause();
                         if (t instanceof org.junit.Assume.Skipped) { skipped++; methods--; }
                         else if (!expectNone && expected.isInstance(t)) passed++;
-                        else { failed++; clsFail++; System.out.println("FAIL " + name + "." + m.getName() + " - " + t.getClass().getSimpleName() + ": " + t.getMessage()); }
+                        else { failed++; clsFail++; System.out.println("FAIL " + name + "." + m.getName() + " - " + t.getClass().getSimpleName() + ": " + t.getMessage() + " @ " + where(t)); }
                     }
                 } finally {
                     for (Method a : afters) { a.setAccessible(true); try { a.invoke(inst); } catch (Throwable ignored) {} }
@@ -187,6 +223,17 @@ public class Run {
     }
 
     static String root(Throwable t) { while (t.getCause() != null) t = t.getCause(); return t.getClass().getSimpleName() + ": " + t.getMessage(); }
+
+    // The message alone says what broke, not where it broke: "Stub!" from android.jar reads the same whether
+    // the test reached android.util.Base64 or android.text.TextUtils, and that difference decides whether the
+    // test can run in this mode at all. Three frames of the root cause is enough to name the class.
+    static String where(Throwable t) {
+        while (t.getCause() != null) t = t.getCause();
+        StackTraceElement[] st = t.getStackTrace();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < st.length && i < 3; i++) { if (i > 0) sb.append(" <- "); sb.append(st[i].getClassName()).append('.').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber()); }
+        return sb.toString();
+    }
 }
 J
 "$JAVAC" -encoding UTF-8 -d "$STUB/out" "$STUB"/org/junit/*.java "$STUB"/org/junit/runner/*.java "$WORK/run/Run.java"
@@ -194,9 +241,21 @@ J
 echo "== 1/3 main sources"
 MAIN="$WORK/main"
 mkdir -p "$MAIN"
-"$KOTLINC" -J-Xmx1500m -nowarn -classpath "$ANDROID_JAR" -d "$MAIN" \
+# The main compile is the slow part of this run, so it is cached on a hash of exactly its inputs. A stamp
+# that does not match recompiles; nothing here can make a stale tree look green.
+STAMP=$({ git -C "$ROOT" rev-parse HEAD 2>/dev/null; cat $R_FILES; find "$ROOT/app/src/main/java" "$ROOT/ui-kit/src/main/java" -name '*.kt' | sort | xargs cat; } | sha256sum | cut -d' ' -f1)
+if [ -f "$MAIN/.stamp" ] && [ "$(cat "$MAIN/.stamp")" = "$STAMP" ]; then
+  echo "cached: $MAIN matches $STAMP"
+  SKIP_MAIN=1
+else
+  SKIP_MAIN=0
+fi
+if [ "$SKIP_MAIN" = 1 ]; then :; else
+"$KOTLINC" -J-Xmx3g -J-XX:TieredStopAtLevel=1 -J-XX:+UseParallelGC -nowarn -classpath "$ANDROID_JAR:$KOTLIN_LIB" -d "$MAIN" \
   $(find "$ROOT/app/src/main/java" "$ROOT/ui-kit/src/main/java" -name '*.kt') $R_FILES > "$WORK/main.log" 2>&1 \
-  || { echo "main sources did not compile:"; grep 'error:' "$WORK/main.log" | head -20; exit 1; }
+  || { echo "main sources did not compile:"; grep 'error:' "$WORK/main.log" | head -20 || tail -20 "$WORK/main.log"; exit 1; }
+  printf '%s' "$STAMP" > "$MAIN/.stamp"
+fi
 
 echo "== 2/3 test sources that mention no Android class"
 PURE="$WORK/pure.txt"
@@ -204,8 +263,8 @@ grep -L 'android\.\|androidx\.\|Robolectric' "$ROOT"/app/src/test/java/com/fishb
 echo "files: $(wc -l < "$PURE")"
 TESTS="$WORK/tests"
 mkdir -p "$TESTS"
-"$KOTLINC" -J-Xmx1500m -nowarn -Xfriend-paths="$MAIN" \
-  -classpath "$ANDROID_JAR:$JSON_JAR:$MAIN:$STUB/out" -d "$TESTS" $(cat "$PURE") > "$WORK/tests.log" 2>&1 \
+"$KOTLINC" -J-Xmx3g -J-XX:TieredStopAtLevel=1 -J-XX:+UseParallelGC -nowarn -Xfriend-paths="$MAIN" \
+  -classpath "$ANDROID_JAR:$JSON_JAR:$MAIN:$STUB/out:$KOTLIN_LIB" -d "$TESTS" $(cat "$PURE") > "$WORK/tests.log" 2>&1 \
   || { echo "pure test sources did not compile:"; grep 'error:' "$WORK/tests.log" | head -20; exit 1; }
 
 echo "== 3/3 running"
