@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# kotlinc, from the Kotlin compiler that ships inside the Gradle distribution.
+#
+# The box this runs on has no kotlinc on PATH and no Android SDK installer, but Gradle 8.7 carries the
+# embeddable compiler and the SDK image carries android-34/android.jar - so the pure-test run can be stood
+# up from what is already on disk instead of downloading a compiler. Same job as a real kotlinc for the
+# script's purposes: it takes the same arguments and puts the same flags on the same classes.
+#
+# KOTLIN_DIST is the unpacked Gradle distribution that carries lib/kotlin-*.jar (default below), and JAVA
+# is the JVM to run it on. tools/pure-tests.sh calls this through KOTLINC=tools/kotlinc-embed.
+set -euo pipefail
+KOTLIN_DIST=${KOTLIN_DIST:-/tmp/render/gradle-8.7}
+JAVA=${JAVA:-java}
+COMPILER="$KOTLIN_DIST/lib/kotlin-compiler-embeddable-1.9.22.jar"
+STDLIB="$KOTLIN_DIST/lib/kotlin-stdlib-1.9.22.jar"
+REFLECT="$KOTLIN_DIST/lib/kotlin-reflect-1.9.22.jar"
+for jar in "$COMPILER" "$STDLIB" "$REFLECT"; do
+  if [ ! -f "$jar" ]; then
+    echo "kotlinc-embed: missing $jar — set KOTLIN_DIST to an unpacked Gradle distribution" >&2
+    exit 2
+  fi
+done
+# The stdlib goes on the compiler's own classpath; -no-stdlib keeps it from looking for a Kotlin home that
+# this distribution does not have, and the caller passes the stdlib it wants on the target classpath.
+exec "$JAVA" -cp "$COMPILER:$STDLIB:$REFLECT" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler "$@"
