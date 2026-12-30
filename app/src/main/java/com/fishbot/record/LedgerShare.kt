@@ -59,6 +59,11 @@ object LedgerShare {
         val logFile = File(context.filesDir, "log.txt")
         val logText = if (logFile.isFile) runCatching { logFile.readText() }.getOrDefault("") else ""
         val safetyText = runCatching { com.fishbot.safety.SafetyLog.read(context) }.getOrDefault("")
+        // The mechanism lens, which until now was the one file he could open but never send: the orphan
+        // picture count - the number that decides whether the cleanup can be switched on at all - is
+        // written there once per sweep, and a number that never leaves the phone cannot decide anything.
+        val appLogFile = File(context.filesDir, "app.log")
+        val appLogText = if (appLogFile.isFile) runCatching { appLogFile.readText() }.getOrDefault("") else ""
         if (ledgerLines.isEmpty() && !File(context.filesDir, "last-crash.txt").isFile) return null
 
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
@@ -70,6 +75,7 @@ object LedgerShare {
         // yesterday's under a heading that said today.
         val logToday = splitLogByDay(logText, todayFull, todayShort)
         val safetyToday = splitLogByDay(safetyText, todayFull, todayShort)
+        val mechanismToday = splitLogByDay(appLogText, todayFull, todayShort)
         val head = StringBuilder()
         head.appendLine("fishbot 303 · " + versionName(context))
         head.appendLine(
@@ -261,7 +267,9 @@ object LedgerShare {
             "log lines " + logToday.first.count { it.isNotBlank() } + " today · " +
                 logToday.second.count { it.isNotBlank() } + " earlier · safety lines " +
                 safetyToday.first.count { it.isNotBlank() } + " today · " +
-                safetyToday.second.count { it.isNotBlank() } + " earlier"
+                safetyToday.second.count { it.isNotBlank() } + " earlier · mechanism lines " +
+                mechanismToday.first.count { it.isNotBlank() } + " today · " +
+                mechanismToday.second.count { it.isNotBlank() } + " earlier"
         )
         // How long the bot played today, and how many events it played. PlayBudget has measured both, per
         // account and per day, since it was written - and nothing read them back, so the number was written
@@ -351,6 +359,15 @@ object LedgerShare {
                 " · " + safetyToday.second.size + " earlier lines) ---"
         )
         tail.appendLine(safetyTail.ifBlank { "none" })
+        // The mechanism lens, capped the same way and on today's lines for the same reason. This is where
+        // «pictures: N unnamed in row-x/path» arrives, which is the count the cleanup switch waits on.
+        val mechanismTail = mechanismToday.first.joinToString("\n").takeLast(REASON_CHARS)
+        tail.appendLine(
+            "--- mechanism (today, last " + mechanismTail.length + " of " +
+                mechanismToday.first.joinToString("\n").length + " · " +
+                mechanismToday.second.size + " earlier lines) ---"
+        )
+        tail.appendLine(mechanismTail.ifBlank { "none" })
         val crash = File(context.filesDir, "last-crash.txt")
         // Its own date beside the heading: a crash from three installs ago pasted under a report about today
         // reads as today's.
