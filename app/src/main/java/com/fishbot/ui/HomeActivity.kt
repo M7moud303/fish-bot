@@ -5018,7 +5018,14 @@ class HomeActivity : Activity(), PageHost {
         // failure goes to the app's own file, and the screen gets one plain line, never the exit.
         try {
             val wasRunning = com.fishbot.record.EventRecorder.active
-            AutoRecord.startRowRecord(this, row.id, row.name, EventRows.KIND_PATH)
+            // The page that started it, so leaving that page can stop it. The tree's four teach presses
+            // pass TREE_TAG and this one passed nothing, so a teach started from the events page was the
+            // one teach no page closing could stop: it went on recording after the page that started it
+            // was gone, while the same teach started from the tree stopped with its page. Null on home,
+            // where no page owns it - which is what AutoRecord.teachPage means.
+            AutoRecord.startRowRecord(
+                this, row.id, row.name, EventRows.KIND_PATH, page = openPageOverHome()
+            )
             val verdict = com.fishbot.record.TeachStartVerdict.of(
                 wasRunning = wasRunning,
                 active = com.fishbot.record.EventRecorder.active,
