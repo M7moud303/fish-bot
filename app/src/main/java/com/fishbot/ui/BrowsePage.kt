@@ -1473,6 +1473,16 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     toast("فيه صف بالاسم ده بالفعل — فتحته بدل ما أعمل واحد جديد")
                     openRow(accountId, existing.id)
                     true
+                } else if (com.fishbot.safety.TapGate.runActive) {
+                    // A run is live: refuse before the row exists. This door wrote the row and opened it
+                    // with no guard at all, while home's own «سجّل حدث جديد» has refused a live run and a
+                    // running teach since it was written - so on the tree page a press during a run left an
+                    // empty row in the store the run is reading, and the name was then taken.
+                    Say.refuse(context, "فيه تشغيل شغال دلوقتي — $stopPhrase الأول وبعدين اعمل الحدث")
+                    false
+                } else if (com.fishbot.record.EventRecorder.active) {
+                    Say.refuse(context, "فيه تعليم شغال دلوقتي — اقفله بـ$stopPhrase الأول، وبعدين اعمل الحدث")
+                    false
                 } else {
                     // Milliseconds, not seconds: two rows made in the same second shared one id.
                     val id = "row-" + System.currentTimeMillis()
