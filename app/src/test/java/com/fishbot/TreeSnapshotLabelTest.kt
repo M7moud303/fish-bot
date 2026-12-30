@@ -45,8 +45,11 @@ class TreeSnapshotLabelTest {
             "game",
             listOf(node("Start", 100, 200, 200, 80)),
             // Relative to now: this test is about a tree being too old to speak for the screen, so
-            // its age is the subject. A pinned instant made it a tree from the future instead.
-            at = System.currentTimeMillis() - 60_000L
+            // its age is the subject. A pinned instant made it a tree from the future instead. Both
+            // clocks are seeded: the age is read off the monotonic one, and a seed that set only the
+            // wall clock was a tree that was always fresh.
+            at = System.currentTimeMillis() - 60_000L,
+            atUp = android.os.SystemClock.elapsedRealtime() - 60_000L
         )
         assertEquals(
             "a tree from before the screen changed must not name a control",

@@ -71,8 +71,15 @@ object TreeSnapshot {
     val clickableCount: Int get() = snap.clickable
 
     /** Publishes one whole tree in one store, so no reader can hold two screens at once. */
-    private fun publish(pkg: String, nodes: List<Node>, visited: Int, clickable: Int, at: Long) {
-        snap = Snap(pkg, nodes, visited, clickable, at, SystemClock.elapsedRealtime())
+    private fun publish(
+        pkg: String,
+        nodes: List<Node>,
+        visited: Int,
+        clickable: Int,
+        at: Long,
+        atUp: Long = SystemClock.elapsedRealtime()
+    ) {
+        snap = Snap(pkg, nodes, visited, clickable, at, atUp)
     }
 
     private const val MAX_NODES = 400
@@ -174,9 +181,20 @@ object TreeSnapshot {
         }
     }
 
-    /** Lets a test stand in for a screen the game would have shown. */
-    internal fun seedForTest(pkg: String, found: List<Node>, at: Long = System.currentTimeMillis()) {
-        publish(pkg, found, found.size, found.count { it.clickable }, at)
+    /**
+     * Lets a test stand in for a screen the game would have shown.
+     *
+     * [atUp] is the same moment on the monotonic clock, and it is a parameter because the age checks read
+     * that one: a seed that set only the wall clock was a tree that was always fresh to [labelAt] and to
+     * [treeUsable], however old the instant it named - so the staleness rule had no test that could fail.
+     */
+    internal fun seedForTest(
+        pkg: String,
+        found: List<Node>,
+        at: Long = System.currentTimeMillis(),
+        atUp: Long = SystemClock.elapsedRealtime()
+    ) {
+        publish(pkg, found, found.size, found.count { it.clickable }, at, atUp)
     }
 
     /**

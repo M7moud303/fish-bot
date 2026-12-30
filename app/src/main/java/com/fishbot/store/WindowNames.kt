@@ -23,7 +23,11 @@ object WindowNames {
     /** The names from the last read screen, newest first in the order they appeared. */
     fun recent(context: android.content.Context): List<String> {
         if (TreeSnapshot.packageName.isEmpty()) return emptyList()
-        if (System.currentTimeMillis() - TreeSnapshot.takenAt > FRESH_MS) return emptyList()
+        // A duration off the monotonic clock, like the tree's own age checks: a clock correction made
+        // `now - takenAt` negative (a tree that never ages) or made every tree stale, and this reader was
+        // left on the wall clock when the other three moved - so the names he is offered while teaching
+        // were the last thing still able to go blank for no reason the screen could explain.
+        if (ageMs() > FRESH_MS) return emptyList()
         val game = AutoRecord.gamePackage(context)
         if (!AutoRecord.isTheGamePackage(context, TreeSnapshot.packageName)) return emptyList()
         val seen = LinkedHashSet<String>()
@@ -38,9 +42,16 @@ object WindowNames {
         return seen.toList()
     }
 
+    /** How old the tree is, as a duration, or a value past any freshness when nothing was ever walked. */
+    private fun ageMs(): Long {
+        val atUp = TreeSnapshot.takenAtUp
+        if (atUp <= 0L) return Long.MAX_VALUE
+        return (android.os.SystemClock.elapsedRealtime() - atUp).coerceAtLeast(0L)
+    }
+
     /** How long ago the screen was read, in words he can act on. */
     fun age(context: android.content.Context): String {
-        val seconds = ((System.currentTimeMillis() - TreeSnapshot.takenAt) / 1000L).coerceAtLeast(0L)
+        val seconds = ageMs() / 1000L
         return when {
             seconds < 60 -> "قبل ثواني"
             seconds < 3600 -> "قبل ${seconds / 60} دقيقة"
