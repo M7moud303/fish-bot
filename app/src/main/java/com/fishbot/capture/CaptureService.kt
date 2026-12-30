@@ -298,12 +298,6 @@ class CaptureService : Service() {
         @JvmStatic
         fun isAutopilotOn(): Boolean = autopilotEnabled
 
-        /**
-         * A session started by a control that means "run this now" - a row's play mark, a mode, the
-         * banner - carries this. The control he pressed is the consent, so the session is armed for
-         * as long as it lasts and his own switch is not touched.
-         */
-        const val EXTRA_ARM_AUTOPILOT = "armAutopilot"
         const val ACTION_STOP = "com.fishbot.STOP"
 
         /** His hand on the screen, or a hardware stop: end the run now and do not resume. */
