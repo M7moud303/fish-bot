@@ -14,10 +14,13 @@ import org.junit.Test
 class PressLadderTest {
 
     @Test
-    fun theRungsAreSevenHundredAndTwoSeconds() {
+    fun theRungsAreSevenHundredAndFourSeconds() {
+        // Four seconds, not two, since 1c3481a2 - "the dead-tap ladder waits four seconds, and its stop
+        // names the wait it made". The test kept the old number and would have gone red on the day the
+        // suite first ran.
         assertEquals(700L, PressLadder.gapMs(0))
-        assertEquals(2_000L, PressLadder.gapMs(1))
-        assertEquals("the top rung is the last one: the ladder is capped", 2_000L, PressLadder.gapMs(2))
+        assertEquals(4_000L, PressLadder.gapMs(1))
+        assertEquals("the top rung is the last one: the ladder is capped", 4_000L, PressLadder.gapMs(2))
     }
 
     @Test
@@ -26,8 +29,8 @@ class PressLadderTest {
         // second touch ever leaves: the screen gets the time, not the press.
         assertEquals(2, PressLadder.DEAD_TAPS_TO_STOP)
         assertEquals(
-            "one extra press and no third: two seconds after the first dead press",
-            2_000L,
+            "one extra press and no third: four seconds after the first dead press (1c3481a2)",
+            4_000L,
             PressLadder.gapMs(1)
         )
     }
@@ -36,7 +39,7 @@ class PressLadderTest {
     fun aNumberPastTheTopOfTheLadderDoesNotCrash() {
         // The rung is read from a counter that the stop keeps below three, but a rung read from a
         // number nobody bounded must answer the slowest wait, not throw inside a frame.
-        assertEquals(2_000L, PressLadder.gapMs(9))
+        assertEquals(4_000L, PressLadder.gapMs(9))
         assertEquals("and a negative one is the floor", 700L, PressLadder.gapMs(-1))
     }
 }

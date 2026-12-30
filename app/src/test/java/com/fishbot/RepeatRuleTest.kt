@@ -110,12 +110,28 @@ class RepeatRuleTest {
     }
 
     @Test
-    fun theBudgetBeatsTheCeiling() {
+    fun theCeilingIsSaidWhenBothCloseOnTheSameRound() {
+        // Both can close on one round, and only one of the two sentences is true of the next press:
+        // «وقت اللفة خلص — شغّل تاني» invites a press that the ceiling then refuses. 292ebb5e asked the
+        // ceiling first for that reason, and this test kept the old order and the old name.
         val next = RepeatRule.next(
             runsDone = 40, rule = rule, stillOffered = true, usedUpSeen = false,
             purchaseSeen = false, elapsedMs = rule.budgetMs, timedOut = false
         )
-        assertEquals("time spent is the reason, not his ceiling", Repeat.Stop(StopWhy.FARM_BUDGET), next)
+        assertEquals(
+            "the ceiling is the fact the next press meets, so it is the one said",
+            Repeat.Stop(StopWhy.SAFETY_CEILING), next
+        )
+    }
+
+    @Test
+    fun theBudgetStopsAFarmThatIsUnderItsCeiling() {
+        // The other half: time alone still stops it, and the line is the budget's.
+        val next = RepeatRule.next(
+            runsDone = 3, rule = rule, stillOffered = true, usedUpSeen = false,
+            purchaseSeen = false, elapsedMs = rule.budgetMs, timedOut = false
+        )
+        assertEquals(Repeat.Stop(StopWhy.FARM_BUDGET), next)
     }
 
     @Test
