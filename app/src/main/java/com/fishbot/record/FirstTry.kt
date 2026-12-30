@@ -13,6 +13,14 @@ package com.fishbot.record
  */
 object FirstTry {
 
-    /** «مش مقيس» for a count nothing scored, the number itself otherwise. */
-    fun of(first: Int): String = if (first <= 0) "مش مقيس" else first.toString()
+    /**
+     * «مش مقيس» for a run that scored nothing at all, the number itself otherwise.
+     *
+     * The question is not whether the count is zero, it is whether the run scored any step: a run that
+     * recorded three steps and none of them first time measured a real zero, and printing «مش مقيس» over
+     * it read as a run that died on its first step. [done] is how many steps the run recorded, and every
+     * caller already holds it.
+     */
+    fun of(first: Int, done: Int): String =
+        if (done <= 0) "مش مقيس" else first.coerceAtLeast(0).toString()
 }

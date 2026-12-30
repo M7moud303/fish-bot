@@ -37,12 +37,13 @@ object RunLine {
         } else {
             " · —"
         }
-        // The word on its own when nothing was scored: «مش مقيس من أول مرة» would be a sentence about a
-        // measurement that does not exist.
-        val firstTry = if (first <= 0) {
-            " · " + FirstTry.of(first)
+        // The word on its own when the run scored nothing: «مش مقيس من أول مرة» would be a sentence
+        // about a measurement that does not exist. A run that recorded steps and none of them first
+        // time measured a real zero, and says «0 من أول مرة».
+        val firstTry = if (done <= 0) {
+            " · " + FirstTry.of(first, done)
         } else {
-            " · " + FirstTry.of(first) + " من أول مرة"
+            " · " + FirstTry.of(first, done) + " من أول مرة"
         }
         return head + took + firstTry
     }

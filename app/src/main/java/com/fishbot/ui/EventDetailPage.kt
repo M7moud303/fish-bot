@@ -228,13 +228,6 @@ class EventDetailPage(
         })
     }
 
-    /**
-     * The bench: why the row is out, and the one press off it.
-     *
-     * The same call the browse tree's «تم — اعتمده» makes: [com.fishbot.store.EventStore.clearBench]
-     * clears the flag, the reason and the streak together, so the row can be tried again without a
-     * re-teach - which is the whole of what accepting a row means, and what the run path reads.
-     */
     /** The press that teaches how this row plays, on the page he already reaches by tapping it. */
     private fun teachPlayBlock(): LinearLayout {
         val box = LinearLayout(activity).apply {
@@ -318,6 +311,13 @@ class EventDetailPage(
         }
     }
 
+    /**
+     * The bench: why the row is out, and the one press off it.
+     *
+     * The same call the browse tree's «تم — اعتمده» makes: [com.fishbot.store.EventStore.clearBench]
+     * clears the flag, the reason and the streak together, so the row can be tried again without a
+     * re-teach - which is the whole of what accepting a row means, and what the run path reads.
+     */
     private fun benchBlock(): LinearLayout {
         val box = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -1307,7 +1307,7 @@ class EventDetailPage(
         } else ""
         // The shared rule, not a copy: a run that never got that far has no first-try count, and a zero
         // printed there would say every step needed a second attempt about a run that attempted one.
-        return "$done/$of خطوة · اتلعب $took$away$taught · ${RowVerdict.firstOf(first)} منهم من أول محاولة"
+        return "$done/$of خطوة · اتلعب $took$away$taught · ${RowVerdict.firstOf(first, done)} منهم من أول محاولة"
     }
 
     private fun stamp(at: Long): String {

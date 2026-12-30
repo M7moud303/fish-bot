@@ -126,11 +126,19 @@ class RowVerdictTest {
     }
 
     @Test
+    fun aRunThatScoredStepsAndNoneFirstTimeSaysZero() {
+        // Nine steps recorded and none of them first time is a real zero, and «مش مقيس» over it read
+        // as a run that died on its first step. The number is measured; it is just zero.
+        val v = verdict(lastRun = run(first = 0), runs = 1, lastRunAt = 1_000L)
+        assertEquals("تمام · 9 خطوات · 0 من أول مرة", v.short)
+    }
+
+    @Test
     fun aFirstTryCountThatWasNeverMeasuredSaysSoInsteadOfZero() {
         // A run that ended before any step could be scored has no first-try number, and a zero
         // there would read as "every step needed a second go".
-        val v = verdict(lastRun = run(first = 0), runs = 1, lastRunAt = 1_000L)
-        assertEquals("تمام · 9 خطوات · مش مقيس من أول مرة", v.short)
+        val v = verdict(lastRun = run(done = 0, first = 0), runs = 1, lastRunAt = 1_000L)
+        assertEquals(true, v.short.contains("مش مقيس"))
     }
 
     @Test

@@ -287,7 +287,7 @@ object RowVerdict {
      * A run that never got that far has none, and a zero there would read as "every step needed a
      * second go" - the same rule as «مش مقيسة» on the fragile count.
      */
-    private fun firstOf(lastRun: EventStore.LastRun): String = firstOf(lastRun.first)
+    private fun firstOf(lastRun: EventStore.LastRun): String = firstOf(lastRun.first, lastRun.done)
 
     /**
      * The same rule for a bare count, so the two cards that show it cannot drift.
@@ -296,7 +296,7 @@ object RowVerdict {
      * while this card printed «مش مقيس» for the same field on the same screen: a zero there reads as
      * "every step needed a second go", which is a claim about steps the run never attempted.
      */
-    fun firstOf(first: Int): String = com.fishbot.record.FirstTry.of(first)
+    fun firstOf(first: Int, done: Int): String = com.fishbot.record.FirstTry.of(first, done)
 
     /** How far the run got, or null when there is no total to divide by. */
     private fun fraction(done: Int, of: Int): Float? {
