@@ -50,7 +50,21 @@ object FarmBook {
      * so this was never a calendar day: it rolled over every 24 hours of uptime, shifted by the
      * timezone, and a reboot sent it backwards to a key that could already hold the day's ceiling.
      */
-    internal fun key(modeId: String, now: Long): String {
+    internal fun key(modeId: String, account: String, now: Long): String {
+        val day = try {
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
+        } catch (e: Throwable) {
+            ""
+        }
+        // The account, because the ceiling is one account's day and the mode id is shared by all of them:
+        // the mode content is loaded per account and the ceiling was not, so a farm on account 2 was
+        // refused with «خلصت السقف» after account 1 had spent it - and the only advice on that line raised
+        // the ceiling for both. Same shape as PlayBudget's day key, which carries the account.
+        return "$modeId|$account|$day"
+    }
+
+    /** The key before the account was part of it: written by whichever account was active, and unusable. */
+    private fun legacyKey(modeId: String, now: Long): String {
         val day = try {
             SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(now))
         } catch (e: Throwable) {
@@ -60,10 +74,10 @@ object FarmBook {
     }
 
     /** What this mode has already done today. Zero runs and no start when it has done nothing. */
-    fun read(context: Context, modeId: String, now: Long): Stored {
+    fun read(context: Context, modeId: String, account: String, now: Long): Stored {
         if (modeId.isBlank()) return Stored(0, 0L)
         val raw = try {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(modeId, now), null)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key(modeId, account, now), null)
         } catch (e: Throwable) {
             null
         } ?: return Stored(0, 0L)
@@ -76,11 +90,15 @@ object FarmBook {
     }
 
     /** Writes the loop's own count back, so the next start of this mode inherits it. */
-    fun write(context: Context, modeId: String, stored: Stored, now: Long) {
+    fun write(context: Context, modeId: String, account: String, stored: Stored, now: Long) {
         if (modeId.isBlank()) return
         try {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putString(key(modeId, now), "${stored.runs}|${stored.startedAt}")
+                .putString(key(modeId, account, now), "${stored.runs}|${stored.startedAt}")
+                // The key from before the account was part of it goes: it was written by whichever
+                // account was active, nothing in it says which, and leaving it would let a later read
+                // pick up a ceiling that belongs to no one.
+                .remove(legacyKey(modeId, now))
                 .commit()
         } catch (e: Throwable) {
             // A store that cannot be written is the old behaviour, not a reason to stop the loop.

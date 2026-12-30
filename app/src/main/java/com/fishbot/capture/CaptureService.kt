@@ -2690,7 +2690,10 @@ class CaptureService : Service() {
         // 0 refused with «0/0» because 0 >= 0, and a stored 5000 never refused while the loop stopped at
         // 100 and every line printed /5000.
         val ceiling = rule.ceilingUsed()
-        val book = FarmBook.resume(FarmBook.read(this, play.id, now), now, ceiling, rule.budgetMs)
+        // The run's own account, the same one countRunMinutes holds: the ceiling is one account's day.
+        val book = FarmBook.resume(
+            FarmBook.read(this, play.id, runAccountId, now), now, ceiling, rule.budgetMs
+        )
         if (book.runs >= ceiling) {
             // The app's own ceiling and its own count, and nothing about the game's day. «لفة النهارده
             // خلصت» claimed the game had nothing left today, which the app never read, and the number
@@ -2738,7 +2741,7 @@ class CaptureService : Service() {
         loop.runsDone++
         // Written before the settle, so a kill during the settle cannot reopen the ceiling.
         FarmBook.write(
-            this, loop.play.id,
+            this, loop.play.id, runAccountId,
             FarmBook.Stored(loop.runsDone, loop.startedAt),
             System.currentTimeMillis()
         )

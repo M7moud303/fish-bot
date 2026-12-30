@@ -1,5 +1,6 @@
 package com.fishbot
 
+import androidx.test.core.app.ApplicationProvider
 import com.fishbot.record.FarmBook
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -56,13 +57,13 @@ class FarmBookTest {
         val hour = 60 * minute
         assertEquals(
             "two moments on the same calendar day are the same day",
-            FarmBook.key("mode-1", noon),
-            FarmBook.key("mode-1", noon + 11 * hour)
+            FarmBook.key("mode-1", "acc1", noon),
+            FarmBook.key("mode-1", "acc1", noon + 11 * hour)
         )
         assertNotEquals(
             "a day later is another day",
-            FarmBook.key("mode-1", noon),
-            FarmBook.key("mode-1", noon + 24 * hour)
+            FarmBook.key("mode-1", "acc1", noon),
+            FarmBook.key("mode-1", "acc1", noon + 24 * hour)
         )
     }
 
@@ -71,6 +72,18 @@ class FarmBookTest {
      * is the wall clock that says so. With elapsedRealtime the fresh boot's small number was compared
      * against a pre-reboot start and the hour read as finished, so the mode never ran again.
      */
+    @Test
+    fun theCeilingIsOneAccountsDayAndNotTheApps() {
+        // The mode id is shared by every account and the ceiling was keyed by mode and day alone, so a
+        // farm on account 2 was refused with «خلصت السقف» after account 1 had spent it - and the advice
+        // on that line raised the ceiling for both.
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val now = System.currentTimeMillis()
+        FarmBook.write(ctx, "play-raid", "acc1", FarmBook.Stored(30, now), now)
+        assertEquals(30, FarmBook.read(ctx, "play-raid", "acc1", now).runs)
+        assertEquals(0, FarmBook.read(ctx, "play-raid", "acc2", now).runs)
+    }
+
     @Test
     fun anHourStoredBeforeARebootIsSpentNotRestarted() {
         val start = 1_767_225_600_000L
