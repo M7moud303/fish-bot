@@ -555,7 +555,11 @@ object LedgerShare {
         // read at a glance from the report. Integer.MIN_VALUE is what the writer puts for "unknown", so
         // anything absurd is dropped rather than printed as a reading.
         val temp = ArrayList<Double>()
-        var screen = ""
+        // Every size the day was captured at, with how many lines each, not the first one seen. A
+        // rotation mid-day makes two sizes, and naming one of them mixed the numbers from both: a
+        // `cost 40-300 ms` range reads as a phone slowing down when the 300 is a frame at the other
+        // size, about double the pixels - which is the question this line exists to answer.
+        val screens = LinkedHashMap<String, Int>()
         for (line in lines) {
             // A missing reading and a reading of zero are different facts, and the ledger writes
             // both: "-" or -1 for "nothing was measured", a real 0.0 for a capture that was stopped.
@@ -569,8 +573,8 @@ object LedgerShare {
             // it. -1 means "nothing was measured", so it is filtered out rather than printed as a zero.
             field(line, "age=")?.toDoubleOrNull()?.let { if (it >= 0.0) age.add(it) }
             field(line, "temp=")?.toDoubleOrNull()?.let { if (it > -100.0 && it < 150.0) temp.add(it) }
-            if (screen.isBlank()) {
-                field(line, "screen=")?.let { if (it.isNotBlank() && it != "-") screen = it }
+            field(line, "screen=")?.let { size ->
+                if (size.isNotBlank() && size != "-") screens[size] = (screens[size] ?: 0) + 1
             }
         }
         if (fps.isEmpty()) return "capture —"
@@ -578,7 +582,12 @@ object LedgerShare {
         val aged = if (age.isEmpty()) "—" else spread(age)
         // No reading at all is a dash, never a zero: a temperature the phone did not report is not 0°.
         val warmth = if (temp.isEmpty()) "—" else spread(temp) + "°"
-        return "capture " + spread(fps) + " fps · " + screen.ifBlank { "—" } + " · cost " + spent +
+        // One size is named as it is; two are named with their counts, so the reader can see which
+        // numbers belong to which screen instead of subtracting two sizes himself.
+        val geometry = if (screens.isEmpty()) "—" else screens.entries.joinToString(" · ") { (size, n) ->
+            if (screens.size == 1) size else size + " " + n
+        }
+        return "capture " + spread(fps) + " fps · " + geometry + " · cost " + spent +
             " ms · age " + aged + " ms · temp " + warmth
     }
 
