@@ -346,6 +346,10 @@ class HomeActivity : Activity(), PageHost {
         // A step he replaced while the game was in front lands here, not in a callback: the record
         // ends itself on the first landed press, so the page that armed it only learns on resume.
         consumeStepRepair()
+        // And a page that stayed open through a teach redraws when he comes back to it, which is the only
+        // thing that tells him the path was saved: the row read «مفيش مسار لسه» and the button still said
+        // «علّم», so he taught the same path twice.
+        browsePageOnDoor()?.refreshOnReturn()
         handler.post(ticker)
         UiFrames.attach()
     }

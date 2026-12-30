@@ -445,6 +445,18 @@ object AutoRecord {
         private set
 
     /**
+     * How many teaches have saved since the app started.
+     *
+     * The page behind the game never redraws on its own: the tree stays open through a teach, so he comes
+     * back to a row that still says «مفيش مسار لسه» and a button that still says «علّم» - and presses it
+     * again, teaching over what he just did. A counter is the one fact a page can compare across a return
+     * without asking the store, and it covers the modes pages as well as the tree.
+     */
+    @Volatile
+    var teachSaves: Int = 0
+        private set
+
+    /**
      * Hands the page the result of the repair it asked for, once, and forgets it.
      *
      * Null when the last repair was for another row or there has not been one, so a page that comes
@@ -1113,7 +1125,10 @@ object AutoRecord {
                 // same way a row's is.
                 com.fishbot.record.ModeCatalogue.saveSteps(context, rowId, side, steps)
             }
-            if (saved) discardDraft(context)
+            if (saved) {
+                teachSaves++
+                discardDraft(context)
+            }
             com.fishbot.safety.SafetyLog.write(context, "teach draft recovered: ${steps.size} steps, saved=$saved")
             lastDraftNote = "steps=" + steps.size + " saved=" + saved
             if (saved) steps.size else 0
@@ -1155,7 +1170,10 @@ object AutoRecord {
                 if (saved) "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} saved (${steps.size} steps)"
                 else "${if (target.isRow) "row" else "mode"} ${target.id}: ${target.side} save failed (${steps.size} steps)"
             )
-            if (saved) discardDraft(context)
+            if (saved) {
+                teachSaves++
+                discardDraft(context)
+            }
             if (saved) {
                 TeachDiag.clear()
                 // The last step keeps its real action now, so there is no «stage did not end» state

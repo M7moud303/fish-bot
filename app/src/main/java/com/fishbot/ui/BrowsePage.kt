@@ -117,6 +117,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
     /** The row's own stamp when this page last drew it, so a return can tell a changed row from a still one. */
     private var shownRowStamp = -1L
 
+    /** How many teaches had saved when this page last drew, so a save is what redraws it. */
+    private var shownSaves = AutoRecord.teachSaves
+
     // The deck owns the horizontal gesture on this page: it is one of its slots now, so the drag
     // that brings the page in is the same drag that takes it back out. A detector here would be a
     // second owner of the same finger.
@@ -151,6 +154,14 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      */
     fun refreshOnReturn() {
         if (!::root.isInitialized) return
+        // A save since the last draw redraws this page whatever level it is on. The gate below only ever
+        // covered the row page, and the tree - the page that stays open through a teach - is the one he
+        // comes back to reading «مفيش مسار لسه» with the button still saying «علّم».
+        if (AutoRecord.teachSaves != shownSaves) {
+            shownSaves = AutoRecord.teachSaves
+            render()
+            return
+        }
         if ((args?.getStringExtra(EXTRA_LEVEL) ?: LEVEL_TREE) != LEVEL_ROW) return
         val rowId = args?.getStringExtra(EXTRA_MODE).orEmpty()
         if (rowId.isBlank()) return
