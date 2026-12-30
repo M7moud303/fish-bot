@@ -690,6 +690,10 @@ object LedgerShare {
         // construction, so counting their stops turned a day of him inspecting rows into a day the bot
         // walked its events and broke on them - the same reason the done half excludes them.
         val realFails = fails.filter { field(it, "pass=") == null }
+        // A stop the phone caused is written on the line and counted as stopped, not as failed: it is a
+        // fact of the night, and it is not a row he should go looking for.
+        val blamedFails = realFails.filter { field(it, "blame=") != "no" }
+        val stopped = realFails.size - blamedFails.size
         // A dry pass is not a run. A monitor pass and a rehearsal both walk the row and press nothing by
         // construction, so counting them here turned a day of him inspecting rows into a day the bot
         // walked its events and touched nothing. Lines from older builds carry no pass= and are counted
@@ -697,16 +701,19 @@ object LedgerShare {
         val passes = done.count { field(it, "pass=") != null } +
             fails.count { field(it, "pass=") != null }
         val real = done.filter { field(it, "pass=") == null }
-        // done=true on a real line is "pressed at least once", so this is the count of events that ended
-        // without failing - the same number the line used to print as `pressed`, under the name that says
-        // what it is.
-        val finished = real.count { field(it, "done=") == "true" }
-        val zero = real.count { field(it, "presses=")?.toIntOrNull() == 0 }
-        val pressedFails = realFails.count { (field(it, "presses=")?.toIntOrNull() ?: 0) > 0 }
-        val failed = realFails.size
-        val head = "events " + (real.size + failed) + " · finished " + finished +
+        // Two partitions of the same total, and each has to sum to it or the line reads as a day that
+        // cannot account for its own events: finished + failed + stopped, and pressed + zero-press.
+        // Counting zero-press over the done lines alone left an event that failed before its first press
+        // - the commonest way a row fails - inside `events` and in none of the three buckets.
+        val ended = real + realFails
+        val finished = real.size
+        val failed = blamedFails.size
+        val zero = ended.count { field(it, "presses=")?.toIntOrNull() == 0 }
+        val pressed = ended.count { (field(it, "presses=")?.toIntOrNull() ?: 0) > 0 }
+        val head = "events " + ended.size + " · finished " + finished +
             (if (failed > 0) " · failed " + failed else "") +
-            " · pressed " + (finished + pressedFails) + " · zero-press " + zero
+            (if (stopped > 0) " · stopped " + stopped else "") +
+            " · pressed " + pressed + " · zero-press " + zero
         return if (passes > 0) head + " · passes " + passes else head
     }
 

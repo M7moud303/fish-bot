@@ -45,6 +45,31 @@ class LedgerFailCountTest {
     }
 
     @Test
+    fun theTwoPartitionsEachSumToTheEvents() {
+        // A clean event, a row's own failure, a stop the phone caused, and a failure before the first
+        // press. finished + failed + stopped = 1 + 2 + 1 = 4, and pressed + zero-press = 3 + 1 = 4.
+        val line = LedgerShare.eventPresses(
+            listOf(
+                done("clean", 5),
+                fail("broke", 3, step = 2, of = 5),
+                RunLedger.eventFailLine(1000L, "phone", 2, 3, 5, "الموبايل مش لاقي", blamed = false),
+                fail("never-pressed", 0, step = 1, of = 5)
+            )
+        )
+        assertEquals("events 4 · finished 1 · failed 2 · stopped 1 · pressed 3 · zero-press 1", line)
+    }
+
+    @Test
+    fun aStopThePhoneCausedIsStoppedAndNotFailed() {
+        // «الموبايل مش لاقي» is a line he has actually seen. It must not send him looking for a row that
+        // is fine.
+        val line = LedgerShare.eventPresses(
+            listOf(RunLedger.eventFailLine(1000L, "phone", 2, 3, 5, "SLOW_DEVICE", blamed = false))
+        )
+        assertEquals("events 1 · finished 0 · stopped 1 · pressed 1 · zero-press 0", line)
+    }
+
+    @Test
     fun aDayOfFailuresIsNotADayOfNothing() {
         val line = LedgerShare.eventPresses(listOf(fail("a", 4), fail("b", 7), fail("c", 2)))
         assertEquals("events 3 · finished 0 · failed 3 · pressed 3 · zero-press 0", line)
@@ -53,7 +78,9 @@ class LedgerFailCountTest {
     @Test
     fun aFailedEventThatPressedNothingDoesNotCountAsPressed() {
         val line = LedgerShare.eventPresses(listOf(fail("a", 0), done("b", 5)))
-        assertEquals("events 2 · finished 1 · failed 1 · pressed 1 · zero-press 0", line)
+        // An event that failed before its first press is in `events` and in zero-press: the two
+        // partitions have to account for every event, or the line contradicts its own total.
+        assertEquals("events 2 · finished 1 · failed 1 · pressed 1 · zero-press 1", line)
     }
 
     @Test
@@ -61,7 +88,7 @@ class LedgerFailCountTest {
         // Nothing on these lines says whether an event failed - a build that wrote no fail line cannot
         // answer, and a «failed 0» here would be a measurement that was never taken.
         val line = LedgerShare.eventPresses(listOf(done("a", 3), done("b", 0, done = false)))
-        assertEquals("events 2 · finished 1 · pressed 1 · zero-press 1", line)
+        assertEquals("events 2 · finished 2 · pressed 1 · zero-press 1", line)
         assertFalse("a zero here would be an answer the ledger never measured", line.contains("failed"))
     }
 

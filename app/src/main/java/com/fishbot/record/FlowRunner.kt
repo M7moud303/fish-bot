@@ -1995,7 +1995,10 @@ class FlowRunner(
             // the one write for them and there is no line written twice for one failure.
             RunLedger.eventFailed(
                 context, nowMsForLedger(), event.id, presses, stepIndex + 1, event.steps.size, reason,
-                pass = if (monitorOnly) "monitor" else if (rehearsal) "rehearsal" else ""
+                pass = if (monitorOnly) "monitor" else if (rehearsal) "rehearsal" else "",
+                // The same verdict the note above carries: a stop the phone caused is not a row that
+                // broke, and the day's line must not charge it to one.
+                blamed = blamesTheEvent
             )
             // A rehearsal that stops is information, not silence. The flag stays set - a verdict that was never
             // reached is not a verdict - but the row now says which of the two it is: waiting to be rehearsed, or
@@ -2076,7 +2079,8 @@ class FlowRunner(
         // so a day of twelve events where eight failed read as a day of four.
         RunLedger.eventFailed(
             context, nowMsForLedger(), event.id, presses, stepIndex + 1, event.steps.size, why.line(),
-            pass = if (monitorOnly) "monitor" else if (rehearsal) "rehearsal" else ""
+            pass = if (monitorOnly) "monitor" else if (rehearsal) "rehearsal" else "",
+            blamed = why.blamesTheEvent
         )
         noteEventPlayed("فشل")
         log("فشل ${event.name}: ${why.line()} — بكمل على غيره")

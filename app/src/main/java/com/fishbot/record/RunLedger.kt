@@ -664,6 +664,11 @@ object RunLedger {
      * [pass] is the kind of dry pass that stopped - a monitor pass or a rehearsal - or empty for a real
      * run, the same field the done line carries. Both press nothing by construction, so a day of him
      * inspecting rows would otherwise gain «failed» lines for rows that were never being played.
+     *
+     * [blamed] is whether the stop counts against the row, the same flag the note on the event already
+     * carries: a phone that could not keep up, a service that went away and an app that broke are stops
+     * that are not the row's fault, and the day must not send him looking for a broken row that is fine.
+     * Written only when it is not: « blame=no».
      */
     fun eventFailLine(
         at: Long,
@@ -672,9 +677,11 @@ object RunLedger {
         step: Int,
         of: Int,
         why: String,
-        pass: String = ""
+        pass: String = "",
+        blamed: Boolean = true
     ): String = "t=$at event=fail id=${clean(event)} presses=$presses step=$step of=$of why=${clean(why)}" +
-        (if (pass.isBlank()) "" else " pass=" + clean(pass))
+        (if (pass.isBlank()) "" else " pass=" + clean(pass)) +
+        (if (blamed) "" else " blame=no")
 
     /** Queues the fail line. Same queue and same file as every other. */
     fun eventFailed(
@@ -685,8 +692,9 @@ object RunLedger {
         step: Int,
         of: Int,
         why: String,
-        pass: String = ""
-    ): Boolean = append(context, eventFailLine(at, event, presses, step, of, why, pass))
+        pass: String = "",
+        blamed: Boolean = true
+    ): Boolean = append(context, eventFailLine(at, event, presses, step, of, why, pass, blamed))
 
     /** Queues that line. Same queue and same file as every other. */
     fun eventDone(
