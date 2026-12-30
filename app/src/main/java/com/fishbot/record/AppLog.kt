@@ -140,6 +140,25 @@ object AppLog {
         }
     }
 
+    /**
+     * The one line a rotation writes into the file it just started.
+     *
+     * rotate() deletes the older file and renames the current one, and nothing said so: the file he sends
+     * held only the lines written since the cut, and its header counted those as the day's. The mechanism
+     * lens is where it goes, because that is the section the day split reads and the one whose orphan count
+     * a rotation silently throws away.
+     */
+    const val ROLLOVER = "log rolled over"
+
+    /**
+     * How many rotations the lines in hand still show. A day with none reads as it always did.
+     *
+     * Matched with the lens in front of it, the way every line is written: a line that merely mentions the
+     * words is not a rotation the app performed, and counting it would put a cut in a header that had none.
+     */
+    fun rolloverCount(lines: List<String>): Int =
+        lines.count { it.contains(" " + Lens.MECHANISM.word + " " + ROLLOVER) }
+
     private fun rotate(context: Context, file: File) {
         val previous = File(context.filesDir, PREVIOUS)
         // Counted before the delete, from the file that is about to go: the lines in it that he never
@@ -174,6 +193,10 @@ object AppLog {
             .putInt(KEY_BASE, rotated)
             .putInt(KEY_LOST, lostLines(context) + dropped)
             .apply()
+        // The cut, written into the new file through the same append path as every other line: the file
+        // he sends then says where it starts instead of reading as a whole day that simply begins here.
+        // Same lock, same format, and the mechanism lens, which is the section the day split reads.
+        write(context, Lens.MECHANISM, ROLLOVER + " — the lines before this one are in the previous file")
     }
 
     /**

@@ -282,7 +282,12 @@ object LedgerShare {
                 safetyToday.first.count { it.isNotBlank() } + " today · " +
                 safetyToday.second.count { it.isNotBlank() } + " earlier · mechanism lines " +
                 mechanismToday.first.count { it.isNotBlank() } + " today · " +
-                mechanismToday.second.count { it.isNotBlank() } + " earlier"
+                mechanismToday.second.count { it.isNotBlank() } + " earlier" +
+                // The cut, said the way the ledger says its own: a rotation deletes the older file, so a
+                // day whose mechanism section starts at a rollover marker is a window and not the day.
+                (com.fishbot.record.AppLog.rolloverCount(
+                    mechanismToday.first + mechanismToday.second
+                ).let { if (it > 0) " · rolled over " + it + "×" else "" })
         )
         // How long the bot played today, and how many events it played. PlayBudget has measured both, per
         // account and per day, since it was written - and nothing read them back, so the number was written
