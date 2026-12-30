@@ -301,9 +301,9 @@ object RunLedger {
         "t=$at run=day at=$at acct=${clean(acct)} why=${clean(why)}"
 
     /** The last line of a run: which run ended, when, and why. */
-    fun endLine(at: Long, why: String, acct: String = "", presses: Int = 0): String =
+    fun endLine(at: Long, why: String, acct: String = "", presses: Int? = null): String =
         "t=$at run=end at=$at acct=${clean(acct)} why=${clean(why)}" +
-            (if (presses <= 0) "" else " presses=$presses")
+            (if (presses == null) "" else " presses=$presses")
 
     /**
      * The game left the front and the run is waiting, not failing.
@@ -413,14 +413,17 @@ object RunLedger {
          * The presses are counted as they leave and nothing wrote the number anywhere that outlives the
          * process, so "what did the run cost him" was answered only by minutes and attempts - and a step
          * that presses three times a second costs three times as much as one that presses once, on the
-         * same clock. Written only when the caller has it, so a line keeps its shape otherwise.
+         * same clock. Null is "this door has no count" - a run the phone killed writes its seam at the
+         * next launch, with nothing in memory left to count. Zero is a measurement: a run that walked the
+         * row and pressed nothing, which this ledger already has a word for. Written only when the caller
+         * has it, so a line keeps its shape otherwise.
          */
-        presses: Int = 0
+        presses: Int? = null
     ): String = "t=$at run=$kind at=$at id=${clean(runId)} acct=${clean(acct)}" +
         (if (build.isBlank()) "" else " build=${clean(build)}") +
         (if (began <= 0L) "" else " began=$began") +
         (if (last <= 0L) "" else " last=$last") +
-        (if (presses <= 0) "" else " presses=$presses") +
+        (if (presses == null) "" else " presses=$presses") +
         " event=${clean(event)} step=${clean(step)} note=${clean(note)}"
 
     /** Queues a seam. Same queue and same file as every other line. */
@@ -435,7 +438,7 @@ object RunLedger {
         acct: String = "",
         began: Long = 0L,
         last: Long = 0L,
-        presses: Int = 0
+        presses: Int? = null
     ): Boolean = append(
         context,
         boundaryLine(at, runId, kind, event, step, note, acct, buildTag(context), began, last, presses)
@@ -687,7 +690,7 @@ object RunLedger {
         at: Long,
         why: String,
         acct: String = "",
-        presses: Int = TapGate.dispatched
+        presses: Int? = TapGate.dispatched
     ): Boolean = append(context, endLine(at, why, acct, presses))
 
     /**

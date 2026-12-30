@@ -57,6 +57,10 @@ class LedgerDayTest {
         val killed = lines + "t=${dayStart + 4} run=end at=${dayStart + 4} id=run-2 acct=a event=row-2 step=path-1 note=killed"
         assertEquals("run presses 7 · runs counted 1 · 1 with no count", LedgerShare.runPresses(killed))
         assertEquals("run presses —", LedgerShare.runPresses(emptyList()))
+        // Zero is a measurement, not a missing one: a run that walked the row and pressed nothing has a
+        // count, and reading it as "no count" says the app never measured it.
+        val zero = lines + "t=${dayStart + 5} run=end at=${dayStart + 5} id=run-3 acct=a presses=0 event=row-3 step=path-1 note=done"
+        assertEquals("run presses 7 · runs counted 2 · 1 with no count", LedgerShare.runPresses(zero))
     }
 
     @Test
