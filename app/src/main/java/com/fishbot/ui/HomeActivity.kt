@@ -351,6 +351,12 @@ class HomeActivity : Activity(), PageHost {
         // thing that tells him the path was saved: the row read «مفيش مسار لسه» and the button still said
         // «علّم», so he taught the same path twice.
         browsePageOnDoor()?.refreshOnReturn()
+        // And the events list, which has no door of its own to ask: rebuilt only when what it was built
+        // from has changed, so a plain return keeps his place in the list.
+        if (openPageOverHome() == EVENTS_LIST_TAG && eventsListStamp != rowsStamp()) {
+            closeOverHome(EVENTS_LIST_TAG)
+            openEventsListPage()
+        }
         handler.post(ticker)
         UiFrames.attach()
     }
@@ -3243,7 +3249,22 @@ class HomeActivity : Activity(), PageHost {
      * «اللي البوت شايفه» stands on home rather than replacing it: the page is added over the home
      * content, and its glass blurs that content instead of sitting on black.
      */
+    /**
+     * What the events list was built from, so a return can tell whether it is still true.
+     *
+     * The page is built once and nothing rebuilt it: a row created from its own «سجّل حدث جديد» pill, or one
+     * taught while the page stood behind the game, left it showing the list from before - the new row was
+     * not in it and the row just taught still said «مفيش مسار لسه». The tree page already redraws on return
+     * (browsePageOnDoor()?.refreshOnReturn()); this is the same rule for the page that is not a BrowsePage,
+     * with a stamp so a return with nothing changed keeps the scroll where it was.
+     */
+    private var eventsListStamp: Long = 0L
+
+    private fun rowsStamp(): Long =
+        rows.size.toLong() * 1_000_003L + (rows.maxOfOrNull { it.updatedAt } ?: 0L)
+
     private fun buildEventsListPage(): android.widget.FrameLayout {
+        eventsListStamp = rowsStamp()
         val holder = android.widget.FrameLayout(this)
         holder.setBackgroundColor(0x00000000)
         // The same page as «اللي البوت شايفه»: a glass surface standing on home under everything,
