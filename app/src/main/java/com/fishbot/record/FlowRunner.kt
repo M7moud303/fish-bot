@@ -2674,12 +2674,17 @@ class FlowRunner(
             noteEventPlayed("تمام")
             // Played, and counted as one: the event got through the run, which is the only thing this
             // number claims. It is the app's own record of what it did - not the game's counter, which
-            // renews and gives more than one - and the day it lands in is the day of the run, because
-            // PlayBudget keys it by day.
+            // renews and gives more than one - and the day it lands in is the day it finished.
+            //
+            // Not `state.today()`: that one is pinned to the day the run began, so a run that crossed
+            // midnight kept its events on the old day while its minutes were cut across both days by
+            // PlayBudget.splitPlayed - and the page, which reads both for today, said «N دقيقة · 0 حدث»
+            // about a run that had plainly played two. An event counts on the day it finished, because
+            // an event is only a success when it finishes and the number on the page is finished events.
             // Under the account this run is playing for, not the active one: the resolver can switch
             // the active account mid-run, and the count landed on the account that did not play while
             // the ledger lines and the day's marks named the one that did.
-            PlayBudget.addEventFor(context, state.today(), state.accountId)
+            PlayBudget.addFinishedEvent(context, state.accountId)
             // The run is written to the row, and only the run: counts = false leaves every stat, the
             // streak and the review state alone, because a run that walked past steps is neither a
             // success nor a failure. Without it the card printed the run before this one, so a run that
@@ -2709,7 +2714,7 @@ class FlowRunner(
             // Under the account this run is playing for, not the active one: the resolver can switch
             // the active account mid-run, and the count landed on the account that did not play while
             // the ledger lines and the day's marks named the one that did.
-            PlayBudget.addEventFor(context, state.today(), state.accountId)
+            PlayBudget.addFinishedEvent(context, state.accountId)
             log("خلص ${event.name} ✅")
         }
         // The rehearsal was this event's alone: the next event decides for itself.

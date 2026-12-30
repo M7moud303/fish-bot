@@ -268,6 +268,28 @@ object PlayBudget {
         prune(context, p)
     }
 
+    /**
+     * Counts one finished event on [dayKey], for [account].
+     *
+     * The day is the one the event finished on - the caller reads it from the clock, not from the run's
+     * pinned day - so an event that started at 23:58 and finished at 00:02 counts on the new day. That is
+     * the same rule the minutes follow: [splitPlayed] cuts a run's played time at midnight into the days it
+     * fell in, and the page reads both numbers for the clock's today, so the two of them add up about the
+     * same night.
+     */
+    /**
+     * Counts one event that has just finished, on the day it finished, for [account].
+     *
+     * One name for the rule, because it is the rule and not an expression: the day is the clock's, never
+     * the run's pinned one - an event that started at 23:58 and finished at 00:02 counts on the new day,
+     * the same way [splitPlayed] cuts the run's minutes into the days they fell in. The page reads both
+     * numbers for the clock's today, so a night that crossed midnight adds up instead of reading «N دقيقة
+     * · 0 حدث» about a run that played two.
+     */
+    fun addFinishedEvent(context: Context, account: String) {
+        addEventFor(context, todayKey(context), account)
+    }
+
     internal fun addEventFor(context: Context, dayKey: String, account: String) {
         val p = prefs(context)
         val key = keyOf(dayKey, account, UNIT_EVENTS)
