@@ -20,9 +20,11 @@
 #   - anything Gradle's configuration adds: flavours, generated sources, the real R class. The R
 #     files passed in R_FILES stand in for that.
 #   - a class whose @Test methods are declared at file level (outside any class): Kotlin compiles them
-#     into a `<File>Kt` class with no constructor, and JUnit never runs them either. This script
-#     prints them as "no instance" rather than pretending they passed - see the report for the one
-#     file that has this today.
+#     into a `<File>Kt` class with no constructor, and Gradle's JUnit never runs them. This script does
+#     run them (it passes null as the receiver), which is why its number is not evidence that Gradle
+#     runs them: the file-level @Test is a live defect in the test source, not a note about this
+#     runner. AdaptiveThresholdTest.kt had three of them until f4beb7af's follow-up moved them inside
+#     the class.
 #
 # Usage:
 #   KOTLINC=/path/to/kotlinc ANDROID_JAR=/path/android-all.jar JSON_JAR=/path/json.jar \
@@ -262,6 +264,10 @@ PURE="$WORK/pure.txt"
 grep -L 'android\.\|androidx\.\|Robolectric' "$ROOT"/app/src/test/java/com/fishbot/*.kt > "$PURE"
 echo "files: $(wc -l < "$PURE")"
 TESTS="$WORK/tests"
+# Emptied, not reused: a class file left from an earlier compile is a test that no longer exists in the
+# source, and it would be run and counted (AdaptiveThresholdTestKt survived one round after its three
+# methods moved into the class, and the run said 697 instead of 694).
+rm -rf "$TESTS"
 mkdir -p "$TESTS"
 "$KOTLINC" -J-Xmx3g -J-XX:TieredStopAtLevel=1 -J-XX:+UseParallelGC -nowarn -Xfriend-paths="$MAIN" \
   -classpath "$ANDROID_JAR:$JSON_JAR:$MAIN:$STUB/out:$KOTLIN_LIB" -d "$TESTS" $(cat "$PURE") > "$WORK/tests.log" 2>&1 \
