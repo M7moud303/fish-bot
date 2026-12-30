@@ -83,7 +83,10 @@ object TapGate {
             // Arming a run clears the dispatch stamp. The 700ms floor is between two presses of the
             // same run, not between the last press of the run before and the first of this one - and
             // it was a static that no fixture reset, so a suite could pass or fail on test order.
-            if (value && !field) lastDispatchAt = 0L
+            if (value && !field) {
+                lastDispatchAt = 0L
+                lastClearedAt = 0L
+            }
             field = value
         }
 
@@ -110,6 +113,18 @@ object TapGate {
     /** Last time a gesture was actually dispatched; also how a real finger is told apart. */
     @Volatile
     var lastDispatchAt: Long = 0L
+
+    /**
+     * When the gate last let a press through, for the 700ms floor.
+     *
+     * Its own stamp, and not [lastDispatchAt]. The floor has to be read before the press leaves - that is
+     * what a floor is - while "a gesture actually went out" can only be known after Android answers. Written
+     * as one field, the floor's own bookkeeping claimed a press had gone out for a gesture the system then
+     * refused: the next press was held back for a press the game never saw, and the idle check read the
+     * silence after a refusal as "we pressed a moment ago" instead of as an idle screen.
+     */
+    @Volatile
+    var lastClearedAt: Long = 0L
 
     /**
      * When the ticket guard last cleared a press, and where it was.
@@ -355,20 +370,23 @@ object TapGate {
         // value, and both callers act on it. A count is only worth keeping beside a reader that
         // writes a line with a Context in hand, and that reader belongs at a stop path, not here.
         if (monitorOnly) return Refusal.MONITOR_ONLY
-        if (now < lastDispatchAt) {
+        if (now < lastClearedAt) {
             // A stamp newer than this press's own clock is not a press 700ms ago: it is another clock,
             // or the run before this one. Cleared rather than trusted.
-            lastDispatchAt = 0L
+            lastClearedAt = 0L
         }
         val gap = if (repeatStep) REPEAT_GAP_MS else MIN_GAP_MS
-        if (now - lastDispatchAt < gap) return Refusal.RATE_LIMIT
-        lastDispatchAt = now
+        if (now - lastClearedAt < gap) return Refusal.RATE_LIMIT
+        // The floor's own bookkeeping, not the dispatch stamp: nothing has left the app yet, and the
+        // gesture may still be refused. See [lastClearedAt].
+        lastClearedAt = now
         return Refusal.NONE
     }
 
     /** Everything the gate remembers about the run that just ended. */
     fun reset() {
         lastDispatchAt = 0L
+        lastClearedAt = 0L
         lastTapRefusal = ""
     }
 

@@ -94,6 +94,19 @@ class DispatchNotTakenTest {
     }
 
     @Test
+    fun aPressThatNeverLeftDoesNotStampOne() {
+        refuseEveryGesture()
+        TapGate.guardCleared(100f, 200f)
+        TapGate.lastDispatchAt = 0L
+
+        service.tap(100f, 200f)
+
+        // The stamp is the app's own claim that a press went out: the rate limit reads it to hold the
+        // next press back, and the idle check reads it to tell the app's press from a quiet screen.
+        assertEquals("a gesture Android refused must not claim a press went out", 0L, TapGate.lastDispatchAt)
+    }
+
+    @Test
     fun theRefusalIsWrittenDown() {
         refuseEveryGesture()
         TapGate.guardCleared(100f, 200f)

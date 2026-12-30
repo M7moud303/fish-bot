@@ -1064,7 +1064,6 @@ class FishAccessibilityService : AccessibilityService() {
                     "(${x1.toInt()},${y1.toInt()})->(${x2.toInt()},${y2.toInt()}) " +
                     "${duration}ms account=${AccountStore.activeLabel(this)}"
             )
-            TapGate.lastDispatchAt = SystemClock.elapsedRealtime()
             val taken = dispatchGesture(gesture, object : GestureResultCallback() {
                 override fun onCompleted(gestureDescription: GestureDescription?) {
                     callback?.invoke(true)
@@ -1074,11 +1073,17 @@ class FishAccessibilityService : AccessibilityService() {
                     callback?.invoke(false)
                 }
             }, null)
-            // The count that means a gesture actually left, and the only place that can answer it:
-            // this is the line the wire test asks about. Counted after Android takes it - a gesture it
-            // refused never touched the game, costs him nothing, and has its own line below, so
-            // counting it would make the run's number an upper bound instead of a count.
-            if (taken) TapGate.gestureLeaving()
+            // The two things that mean "a gesture left", written together and only after Android has
+            // answered. The count is what the wire test asks about; the stamp is what the rate limit
+            // and the idle check read, and both used to be written as if the press had gone out before
+            // the call was even made. A gesture Android refuses therefore stamped a press that never
+            // happened: the 700ms floor held the next press back for a press the game never saw, and
+            // the idle check read the silence after it as "we pressed a moment ago" instead of as an
+            // idle screen. A refusal has its own line below; it does not get to claim a press went out.
+            if (taken) {
+                TapGate.lastDispatchAt = SystemClock.elapsedRealtime()
+                TapGate.gestureLeaving()
+            }
             // The one press that left no record of its own. Android answers false when it will not take
             // the gesture - the service is not connected, another gesture is still in flight - and no
             // callback follows, so the press is neither completed nor cancelled: the "gesture:" line
