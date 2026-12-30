@@ -489,13 +489,6 @@ object AccountStore {
     fun hasEvents(context: Context, accountId: String = active(context)): Boolean =
         eventsDir(context, accountId).listFiles()?.any { it.name.endsWith(".json") } == true
 
-    fun clearIdentity(context: Context, accountId: String = active(context)) {
-        identityFile(context, accountId).delete()
-        confirm(context, accountId).let { } // confirmation is re-earned by matching the identity
-        prefs(context).edit().putBoolean("confirmed.$accountId", false).apply()
-        forgetIdentities()
-    }
-
     /** One file per event inside this account: steps, images and stats never mix. */
     fun eventsDir(context: Context, accountId: String = active(context)): File =
         File(dir(context, accountId), "events").apply { mkdirs() }
