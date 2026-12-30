@@ -223,6 +223,13 @@ object LiveStatus {
                 else -> "آخر لمسة: اتشافت ($lastTouchSignal) — لسه مفيش خطوة"
             }
             parts.add(touch)
+            // The other half of the pictures count. A session that processed frames and saved none read as
+            // «838 لقطة» beside «0 صور» with nothing saying why; the saves it dropped because the phone was
+            // behind were counted and never shown. Said beside the count, and only when there is one.
+            val skipped = com.fishbot.capture.CaptureService.skippedSaves
+            if (skipped > 0L) {
+                parts.add("● " + Counts.pictures(skipped.toInt()) + " اتخطّت — الجوال مش لاحق")
+            }
         }
         // The switch is his; the page says which way it is set while a run is live, so a run that saves
         // nothing never reads as one that saved nothing by accident.

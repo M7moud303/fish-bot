@@ -462,9 +462,19 @@ class CaptureService : Service() {
         @Volatile var frameSaveEveryMs: Long = 3000L
             private set
 
-        /** How long the last recording save took, and how many were skipped because it was too slow. */
+        /** How long the last recording save took. */
         @Volatile private var lastSaveCostMs = 0L
-        @Volatile private var skippedSaves = 0L
+
+        /**
+         * Pictures recording dropped because the phone was not keeping up.
+         *
+         * The other half of [savedFrames], and the number that explains the gap he circled: «838 لقطة» beside
+         * «0 صور» is a session that processed frames and saved none, and this says how many it decided not to
+         * save. It was counted at both skip sites and read nowhere, so the page could show what it kept and
+         * never what it dropped. Public because the status line reads it, beside the saved count.
+         */
+        @Volatile var skippedSaves: Long = 0L
+            private set
         @Volatile private var activeService: CaptureService? = null
 
         /** Counts one ImageReader delivery: the mirror is alive. Never the app's frame rate. */
@@ -706,6 +716,7 @@ class CaptureService : Service() {
         @JvmStatic
         fun startRecording(context: Context) {
             savedFrames = 0
+            skippedSaves = 0L
             synchronized(saveTimes) { saveTimes.clear(); savedFps = 0.0 }
             recording = true
             recordingChosenByUser = true
