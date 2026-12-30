@@ -831,6 +831,14 @@ object EventRows {
             o.put("proof", step.proofScore)
             o.put("proofRunnerUp", step.proofRunnerUp)
             o.put("stable", step.stable.toDouble())
+            // And the near share beside it, or a repaired step keeps the number measured on the picture that was
+            // just thrown away - while this function removes fragile, anchor, seen, draft and record under the
+            // comment that its history goes with the picture. The runner takes the fragility verdict from this
+            // one now, so a stale value is the verdict: a step whose old crop was still presses without the
+            // agreeing look on a control that may have moved, and one whose old crop was fragile waits on every
+            // press for a settle it does not need. -1 is what a repair that measured nothing writes, and the
+            // runner reads it as not measured.
+            o.put("stableNear", step.stableNear.toDouble())
             // The key that names the control follows the picture, or a re-teach after this repair
             // would match the step by a picture it no longer shows.
             val control = controlKey(crop)
