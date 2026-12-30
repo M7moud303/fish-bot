@@ -122,6 +122,14 @@ object LedgerShare {
             if (benchedRow) benched++
             val reason = com.fishbot.store.EventStore.reviewReason(context, row.id)
             if (reason.isNotBlank()) review++
+            // Why the last run stopped, in the same words the ledger's `run=end ... why=` carries. The row
+            // line said the row stopped and never said why, so a ceiling that ran out, a screen that
+            // stopped being safe and a row that broke on its fourth step read the same in the file he
+            // sends - and each one wants a different thing from him. The killed marker is not a reason a
+            // person reads, and the line already says «interrupted» for it.
+            val why = row.lastRunWhy.trim()
+            val whyLine =
+                if (why.isEmpty() || why == com.fishbot.store.LastRun.KILLED) "" else " · وقف: " + why
             val of = if (row.lastRunOf > 0) row.lastRunOf else row.path.size + row.play.size
             // The same run the row's card shows, in the shape a person reads: the clock, how far it got,
             // how long it took, and the first-try count through the rule the card uses. The raw fields
@@ -172,7 +180,7 @@ object LedgerShare {
             events.appendLine(
                 "row " + row.name + " · path " + row.path.size + " · play " + row.play.size +
                     " · today " + status + " · streak " + streak + benchState + interrupted +
-                    " · " + lastRun +
+                    " · " + lastRun + whyLine +
                     (if (reason.isNotBlank()) " · محل نظر: " + reason else "")
             )
         }
