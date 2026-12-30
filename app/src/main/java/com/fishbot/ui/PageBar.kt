@@ -150,6 +150,9 @@ class PageBar(
         Gates.Opens.NOTIFICATIONS -> "إشعارات"
         Gates.Opens.BATTERY -> "الطاقة"
         Gates.Opens.SAFETY -> "الأمان"
+        // The autopilot is a switch on this same page, not a system screen: the bar says it is the one
+        // thing standing between him and a run.
+        Gates.Opens.AUTOPILOT -> "الأوتوبايليت"
         Gates.Opens.START -> "شغّل"
     }
 

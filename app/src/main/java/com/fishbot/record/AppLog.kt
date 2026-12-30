@@ -102,13 +102,25 @@ object AppLog {
     }
 
     /** Whether a lens is on. All three on to begin with: this exists to be read, then turned down. */
-    fun enabled(context: Context, lens: Lens): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(lens.word, true)
+    fun enabled(context: Context, lens: Lens): Boolean {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (p.contains(lens.word)) return p.getBoolean(lens.word, true)
+        // Chosen before and the value is gone - a restore from a backup taken before the lens existed,
+        // or a file rewritten by something else: a lens he turned down does not come back and fill the
+        // file he sends. A device that has never stored either keeps the three-on default.
+        return !p.getBoolean(lens.word + CHOSEN, false)
+    }
+
+    /** The suffix a lens writes beside its value the first time he touches it. See [enabled]. */
+    private const val CHOSEN = ".chosen"
 
     fun setEnabled(context: Context, lens: Lens, on: Boolean) {
         // commit: a lens he turned down must stay down across a kill, and the value it falls back to
         // is on - the one that fills the file he sends with lines he asked not to have.
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(lens.word, on).commit()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(lens.word, on)
+            .putBoolean(lens.word + CHOSEN, true)
+            .commit()
     }
 
     /** One line, in the lens it belongs to. A lens that is off writes nothing at all. */
