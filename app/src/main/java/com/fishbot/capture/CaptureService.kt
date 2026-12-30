@@ -1912,6 +1912,9 @@ class CaptureService : Service() {
      * around a press. During a run the app processes one frame per RUN_FRAME_GAP_MS while the mirror
      * delivers thirty to sixty a second, so that number sat at 16-33ms however slowly the app was
      * working - the app could not see itself fall behind, and every stop took the row's name instead.
+     *
+     * This is why the app has never once said «الموبايل مش لاحق» on a phone that is plainly struggling:
+     * the number the sentence is decided from described the mirror, never the work.
      */
     private var processedGapMs = 0L
     private var lastProcessedAt = 0L
