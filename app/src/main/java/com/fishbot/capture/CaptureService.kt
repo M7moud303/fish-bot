@@ -495,10 +495,22 @@ class CaptureService : Service() {
          * the only work that can be dropped without the bot stopping doing its job - and the run keeps going.
          */
         @JvmStatic
-        fun noteRates(now: Long, callbackFps: Double, processedFps: Double, onBehind: (Boolean) -> Unit) {
+        fun noteRates(
+            now: Long,
+            callbackFps: Double,
+            processedFps: Double,
+            askedFps: Double,
+            onBehind: (Boolean) -> Unit
+        ) {
             if (now - lastBehindCheckAt < BEHIND_CHECK_MS) return
             lastBehindCheckAt = now
-            val falling = processedFps > 0.0 && callbackFps > BEHIND_RATIO * processedFps
+            // Measured against the rate the app asked for itself, not the rate it managed. The app
+            // throttles its own work - five frames a second in a run, one idle - so comparing the
+            // mirrors' delivery with that chokes the comparison down: a game delivering thirty frames a
+            // second against a five-a-second budget read as «behind» on every check, for the whole
+            // session, and no picture was saved while the phone was told it could not keep up.
+            val expected = maxOf(processedFps, askedFps)
+            val falling = expected > 0.0 && callbackFps > BEHIND_RATIO * expected
             if (falling == behind) return
             behind = falling
             onBehind(falling)
@@ -1857,7 +1869,8 @@ class CaptureService : Service() {
             // The two rates, compared every five seconds on the clock this frame already carries. A phone that is
             // dropping frames says so once, and saving stops while it is behind: the run keeps going instead of
             // stopping with SLOW_DEVICE two minutes in.
-            noteRates(now, cbFps, fps) { falling ->
+            // The rate the app asked for: one frame per gap, whichever gap this session is on.
+            noteRates(now, cbFps, fps, 1000.0 / gapMs.toDouble()) { falling ->
                 if (falling) {
                     log("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
                     LiveStatus.onRefusal("الموبايل مش لاحق، وقفت حفظ الصور، الجولة شغالة")
