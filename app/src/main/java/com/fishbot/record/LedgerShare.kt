@@ -374,7 +374,10 @@ object LedgerShare {
         tail.appendLine(safetyTail.ifBlank { "none" })
         // The mechanism lens, capped the same way and on today's lines for the same reason. This is where
         // «pictures: N unnamed in row-x/path» arrives, which is the count the cleanup switch waits on.
-        val mechanismTail = mechanismToday.first.joinToString("\n").takeLast(REASON_CHARS)
+        // Capped through tailFromLine like the two above it: this section was added after that fix and
+        // copied the takeLast it replaced, so its first printed line could be the tail of a line - and a
+        // mechanism line whose stamp is gone cannot be dated, which is what the heading promises it is.
+        val mechanismTail = tailFromLine(mechanismToday.first.joinToString("\n"), REASON_CHARS)
         tail.appendLine(
             "--- mechanism (today, last " + mechanismTail.length + " of " +
                 mechanismToday.first.joinToString("\n").length + " · " +
