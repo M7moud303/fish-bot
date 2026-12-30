@@ -2458,7 +2458,15 @@ class CaptureService : Service() {
             val service = FishAccessibilityService.instance
             // The gold-ticket guard sits in front of the touch itself, not in the flow: a run is
             // never the thing that decides whether a ticket may be spent.
-            val verdict = TicketGuard.check(this, bmp, x, y, runner.screenScale, runner.screenScaleY)
+            // With the frame's age, like the mode path: a picture from a second ago is not the screen
+            // under his finger, and judged without it the guard read an old screen as the live one - it
+            // refused a press that was fine when the button had moved, and waved through a purchase
+            // button that was no longer there, which is the one thing it exists to stop.
+            val age = if (frameAt > 0L) SystemClock.elapsedRealtime() - frameAt else 0L
+            val verdict = TicketGuard.check(
+                this, bmp, x, y, runner.screenScale, runner.screenScaleY,
+                frameAgeMs = if (age > 0L) age else 0L
+            )
             if (verdict.refused) {
                 log("حماية التذاكر: ${verdict.reason}")
                 LiveStatus.onRefusal(verdict.reason)
