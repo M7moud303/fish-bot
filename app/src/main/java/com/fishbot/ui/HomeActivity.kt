@@ -5445,6 +5445,20 @@ class HomeActivity : Activity(), PageHost {
             pendingAutopilot = false
             return false
         }
+        // The gates can change the state the verdict was read from, and safe mode is the one gate a
+        // press clears by itself. So the verdict is read again once they have had their say: a phone
+        // in safe mode with nothing taught answered «الوضع الآمن شغال — الدوسة بتعمل فحص الأمان» by
+        // clearing safe mode and starting a capture session with no row to play - the dead session the
+        // rows gate exists to stop, reached by the one press that gate cannot refuse.
+        val afterGates = startVerdict()
+        if (afterGates.opens == Gates.Opens.TEACH) {
+            pendingRow = null
+            pendingBadgeStart = false
+            pendingAutopilot = false
+            renderStatus()
+            startPress(afterGates)
+            return false
+        }
         pendingBadgeStart = true
         // The banner is the run: it starts the session AND arms the autopilot, exactly as the
         // أوتوبايليت cell does. Starting a session with the autopilot off left his most prominent
