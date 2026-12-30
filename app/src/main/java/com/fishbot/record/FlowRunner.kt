@@ -1548,6 +1548,22 @@ class FlowRunner(
             pendingEffect = null
             return
         }
+        // The two pictures this reading compares have to be close enough together to be about the press.
+        // The check only ever asked whether enough time had passed - never how much did - so on a phone
+        // at one frame a second the pair spanned a full second of game: a fish swimming or a list
+        // scrolling was read as the press's effect, and an effect that came and went inside that second
+        // was read as nothing. Three of those accuse the row of a fault it does not have. Past twice the
+        // settle, the honest word is unchecked - counted neither way - and `waited=` on the line says why.
+        if (waited > MatchThreshold.EFFECT_SETTLE_MS * 2) {
+            val (fromPrint, toPrint) = effectPrints(screen)
+            RunLedger.effect(
+                context, nowMsForLedger(), pending.eventId, pending.stepId,
+                StepEffect.NONE_WORD, -1.0, waited, fromPrint, toPrint
+            )
+            log("أثر الدوسة ماتقاسش: ${pending.stepId} — الفريمين بينهم ${waited}ms")
+            pendingEffect = null
+            return
+        }
         val now = effectSampler.of(screen, pending.x, pending.y, pending.width, pending.height)
         if (now == null) {
             val (fromPrint, toPrint) = effectPrints(screen)
