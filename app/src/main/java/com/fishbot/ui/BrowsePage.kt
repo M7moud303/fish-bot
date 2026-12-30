@@ -1662,6 +1662,20 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      * «كل واحد بيشتغل بكيفه». The press selects; the button on home starts and stops.
      */
     private fun runRow(rowId: String) {
+        // A row that cannot run says which, and nothing is picked - asked of the object that owns the rule,
+        // the way home's own row press, home's tick box and the event page's pill all ask it. This door had
+        // no check at all, so the same press that refuses on home with «الحدث موقوف — اعتمده قبل ما تشغّله»
+        // picked a benched row here: the button on home then named it, the run dropped it as benched and
+        // played nothing, and the sentence that belonged at the press arrived as a stop instead. A row with
+        // no pictures went the same way, one step further into the run.
+        EventRows.get(context, rowId)?.let { row ->
+            com.fishbot.ui.RunRefusal.of(
+                row.path.size, row.pathTaught, row.play.size, row.playTaught, row.benched
+            )?.let { refusal ->
+                com.fishbot.ui.Say.refuse(context, refusal)
+                return
+            }
+        }
         if (CaptureService.running) {
             // A running session is redirected, not restarted: a control of the run he started.
             ModeRun.requestRow(rowId)
