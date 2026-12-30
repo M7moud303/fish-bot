@@ -17,6 +17,17 @@ object AnchorReading {
     const val UNMEASURED = -1f
 
     /**
+     * Why a share was never measured, when the recorder knows: the two ask him to do different things.
+     *
+     * [NO_EARLIER_FRAME] is the first press of a session, and the answer is that there is nothing to
+     * compare against - nothing to do. [NOTHING_OF_HIS] is a crop the app's own bubble sat over, and the
+     * answer is to move the bubble off the control and teach again. One sentence for both sent him to
+     * re-teach a step whose picture was fine, or left him with nothing to do about one that was not.
+     */
+    const val NO_EARLIER_FRAME = "first"
+    const val NOTHING_OF_HIS = "bubble"
+
+    /**
      * A spacing wide enough that a periodic animation can be at the same phase twice, in milliseconds.
      *
      * One constant for the two things cut from one pair of frames - the stillness reading and the mask that
@@ -59,7 +70,21 @@ object AnchorReading {
      * anything about the still area, because a picture that is not on this screen has nothing to say about
      * which part of it moves.
      */
-    fun note(share: Float, min: Float, weakProof: Boolean, presses: Int): String = when {
+    fun note(
+        share: Float,
+        min: Float,
+        weakProof: Boolean,
+        presses: Int,
+        unmeasured: String = ""
+    ): String = when {
+        // Two sentences, because they ask him to do two different things. The first press of a session
+        // has nothing to compare against and there is nothing to fix; a crop the app's own bubble sat
+        // over was never looked at, and the step comes back marked fragile with no picture - so he
+        // re-teaches a step that was fine. Before this the second case could not reach here at all: the
+        // recorder answered a hardcoded 0f for it, which reads as «الصورة بتتغير» about a picture nobody
+        // measured.
+        share < 0f && unmeasured == NOTHING_OF_HIS ->
+            "الجزء الثابت: ماتقاسش — البوت كان مغطي الزرار، شيله من عليه وعلّم تاني"
         share < 0f -> "الجزء الثابت: ماتقاسش — أول ضغطة في التسجيل"
         weakProof -> "الصورة دي مش لاقية نفسها على الشاشة اللي اتعلّمت منها — علّم الخطوة تاني"
         share < min -> "الجزء اللي دُس عليه بيتغير — خطوة هشة"

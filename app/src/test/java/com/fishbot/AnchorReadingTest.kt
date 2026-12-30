@@ -2,6 +2,7 @@ package com.fishbot
 
 import com.fishbot.record.AnchorReading
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -43,6 +44,33 @@ class AnchorReadingTest {
         assertEquals(
             "الصورة دي مش لاقية نفسها على الشاشة اللي اتعلّمت منها — علّم الخطوة تاني",
             AnchorReading.note(0.70f, min, weakProof = true, presses = 1)
+        )
+    }
+
+    @Test
+    fun aCropTheBubbleSatOverSaysSoAndIsNotAClaimThatItMoves() {
+        // The two unmeasured cases ask him to do different things: the first press of a session has
+        // nothing to compare against, and a crop the app's own bubble sat over was never looked at.
+        val first = AnchorReading.note(
+            AnchorReading.UNMEASURED, 0.45f, weakProof = false, presses = 1,
+            unmeasured = AnchorReading.NO_EARLIER_FRAME
+        )
+        val bubble = AnchorReading.note(
+            AnchorReading.UNMEASURED, 0.45f, weakProof = false, presses = 1,
+            unmeasured = AnchorReading.NOTHING_OF_HIS
+        )
+        assertNotEquals("one sentence for both sends him to re-teach a fine picture", first, bubble)
+        assertTrue(bubble, bubble.contains("البوت كان مغطي الزرار"))
+        // Neither of them makes the step fragile: fragile is a claim that the control moves.
+        assertFalse(AnchorReading.fragile(AnchorReading.UNMEASURED, 0.45f))
+    }
+
+    @Test
+    fun anUnmeasuredShareWithNoReasonStillSaysTheFirstPress() {
+        // A step taught before the reason was carried: the sentence it always had, not a blank.
+        assertEquals(
+            "الجزء الثابت: ماتقاسش — أول ضغطة في التسجيل",
+            AnchorReading.note(AnchorReading.UNMEASURED, 0.45f, weakProof = false, presses = 1)
         )
     }
 }

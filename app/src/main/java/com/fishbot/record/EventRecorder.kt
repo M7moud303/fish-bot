@@ -149,7 +149,13 @@ object EventRecorder {
          * phase twice reads as still. The number travels with the reading so his own rows can say how
          * often the stillness was judged across a gap where that can happen.
          */
-        val gapMs: Int = 0
+        val gapMs: Int = 0,
+        /**
+         * Why [stable] is [AnchorReading.UNMEASURED], when the recorder knows:
+         * [AnchorReading.NO_EARLIER_FRAME] or [AnchorReading.NOTHING_OF_HIS], or empty when the reading
+         * was taken.
+         */
+        val unmeasured: String = ""
     )
 
     /**
@@ -830,7 +836,8 @@ object EventRecorder {
                         anchorNote = when {
                             anchor == null -> "مفيش صورة للخطوة"
                             else -> AnchorReading.note(
-                                anchor.stable, STABLE_MIN, weakProof = weakProof, presses = tap.presses
+                                anchor.stable, STABLE_MIN, weakProof = weakProof, presses = tap.presses,
+                                unmeasured = anchor.unmeasured
                             )
                         }
                     )
@@ -957,7 +964,8 @@ object EventRecorder {
         if (previous == null) {
             return Anchor(
                 crop, -1f, null,
-                inWhole(pressX, crop.width), inWhole(pressY, crop.height)
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height),
+                unmeasured = AnchorReading.NO_EARLIER_FRAME
             )
         }
         val cells = 6
@@ -1020,9 +1028,14 @@ object EventRecorder {
         // has nothing of his in it to measure.
         val fraction = if (countedCells > 0) stableCells.toFloat() / countedCells else -1f
         if (maxX < minX || maxY < minY) {
+            // fraction, not a hardcoded 0f: with no cell counted at all - a crop entirely under the
+            // bubble - the reading is "not measured", and 0f said "measured, and it all moves", which
+            // made the step fragile and counted it as a step with no picture. A crop that was measured
+            // and genuinely moved still answers 0f here, because that is what fraction is.
             return Anchor(
-                crop, 0f, maskFor(crop, before, null, bubble),
-                inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
+                crop, fraction, maskFor(crop, before, null, bubble),
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs,
+                unmeasured = if (fraction < 0f) AnchorReading.NOTHING_OF_HIS else ""
             )
         }
         val boxLeft = (minX * cellW).coerceIn(0, crop.width - 1)
