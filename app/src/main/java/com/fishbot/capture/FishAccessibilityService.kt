@@ -1001,6 +1001,10 @@ class FishAccessibilityService : AccessibilityService() {
                 // not take: the run would read the previous press's answer as this one's, and a press
                 // that never left would be settled as one that finished.
                 callback?.invoke(false)
+                // The flag this press set when the bubble was moved out of its way goes with it: it is
+                // read by the effect reading of a press that executed, and a press that never left has
+                // no reading to read it - so left standing it would mark the next press unchecked.
+                TapGate.takePressMovedOurWindow()
             }
             taken
         }
@@ -1023,6 +1027,9 @@ class FishAccessibilityService : AccessibilityService() {
                 // caller is told before the refusal returns, or the run settles the press on whatever
                 // the gesture before it answered.
                 callback?.invoke(false)
+                // Same as the dispatch Android refused: this press moved the bubble and never left, so
+                // the flag it set has no reading of its own to consume it.
+                TapGate.takePressMovedOurWindow()
                 refuse(verdictNow, again)
             }
         }, moveSettleMs)
