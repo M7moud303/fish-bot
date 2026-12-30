@@ -710,6 +710,18 @@ class EventDetailPage(
                 setPadding(0, dp(2), 0, 0)
             })
         }
+        // And when the mask on this step was cut across a pair wide enough that its "stayed still" is not
+        // worth much. The mask is still kept - taking it away costs recall on a slow phone, which is the
+        // bot not pressing - so the number is said out loud instead of the decision being taken quietly.
+        if (step.stableGapMs >= com.fishbot.record.AnchorReading.MASK_WIDE_GAP_MS) {
+            body.addView(TextView(activity).apply {
+                text = "الماسك اتحسب على فريمين بينهم " + step.stableGapMs +
+                    " ms — بيتجاهل بكسلات مش مضمونة"
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFFD9A441.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
         if (step.cropAgeMs > CROP_AGE_SAID_MS) {
             body.addView(TextView(activity).apply {
                 text = "الصورة دي اتقطعت من فريم قديم بـ " + step.cropAgeMs +

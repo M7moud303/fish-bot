@@ -1021,7 +1021,7 @@ object EventRecorder {
         val fraction = if (countedCells > 0) stableCells.toFloat() / countedCells else -1f
         if (maxX < minX || maxY < minY) {
             return Anchor(
-                crop, 0f, maskFor(crop, before, null, bubble, gapMs),
+                crop, 0f, maskFor(crop, before, null, bubble),
                 inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
             )
         }
@@ -1034,18 +1034,18 @@ object EventRecorder {
         // A box too small to recognise is worse than the whole crop, so it is not used.
         if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) {
             return Anchor(
-                crop, fraction, maskFor(crop, before, null, bubble, gapMs),
+                crop, fraction, maskFor(crop, before, null, bubble),
                 inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
             )
         }
         val box = intArrayOf(boxLeft, boxTop, boxW, boxH)
         val picture = runCatching { Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH) }
             .getOrNull() ?: return Anchor(
-            crop, fraction, maskFor(crop, before, null, bubble, gapMs),
+            crop, fraction, maskFor(crop, before, null, bubble),
             inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
         )
         return Anchor(
-            picture, fraction, maskFor(crop, before, box, bubble, gapMs),
+            picture, fraction, maskFor(crop, before, box, bubble),
             inKept(pressX, boxLeft, boxW), inKept(pressY, boxTop, boxH), gapMs = gapMs
         )
     }
@@ -1063,25 +1063,17 @@ object EventRecorder {
      * No mask is stored when there is no earlier frame, when the picture is too small to hold one,
      * or when too little of it stayed still for the mask to mean anything.
      */
-    private fun maskFor(
-        crop: Bitmap,
-        before: List<Earlier>,
-        box: IntArray?,
-        bubble: Rect? = null,
-        /**
-         * How far apart the two frames behind the mask were, in milliseconds; 0 when not measured.
-         *
-         * The mask says which pixels of the picture are known to hold still, and the pair it is built from
-         * has the same problem the anchor's stillness reading has: two pictures a second apart can both
-         * show the same phase of an animation moving over the control. A mask that believes a "still" it
-         * cannot support is the worse direction of the two - it makes the app compare less of the picture
-         * than it thinks, so a control that only looks like his matches. Past the bound there is no mask,
-         * which the matcher reads as "ignore nothing": comparing everything is how every step behaved
-         * before masks existed, and it is the safe side.
-         */
-        gapMs: Int = 0
-    ): Bitmap? {
-        if (gapMs >= AnchorReading.WIDE_GAP_MS) return null
+    /**
+     * The pixels of the picture the matcher may ignore, cut from the pair the press was judged on.
+     *
+     * A wide pair does not remove the mask: it makes it a mask the step says it has. The reading beside it
+     * ([AnchorReading.WIDE_GAP_MS]) decides whether the step takes the one-frame path, and there the safe
+     * answer is to distrust a wide pair; here taking the mask away costs recall on a phone that captures
+     * about a frame a second, which is the failure he reports as the bot not pressing. The step carries the
+     * gap ([stableGapMs]) and its page says when the mask was cut across one
+     * ([AnchorReading.MASK_WIDE_GAP_MS]).
+     */
+    private fun maskFor(crop: Bitmap, before: List<Earlier>, box: IntArray?, bubble: Rect? = null): Bitmap? {
         val left = box?.get(0) ?: 0
         val top = box?.get(1) ?: 0
         val w = box?.get(2) ?: crop.width
