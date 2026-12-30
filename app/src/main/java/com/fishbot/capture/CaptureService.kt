@@ -2013,6 +2013,14 @@ class CaptureService : Service() {
             // in flight, and the runner's flat-screen check reads the same reading instead of building a
             // second ten-thousand-int array for the same picture - which it used to do on every frame.
             val sample = runCatching { ScreenDiff.sampleFrame(bmp) }.getOrNull()
+            // Stamped here, before the noise floor reads it: the floor compares the spacing of the frames
+            // this app PROCESSED with the run's gap, and the run's gap is this one. Handing it
+            // arrivalGapMs compared two different kinds of number - arrivals at 16-33ms against a spacing
+            // floored at RUN_FRAME_GAP_MS - so every sample fell outside the window, `recent` stayed
+            // empty and the floor sat on FIXED for ever, which is a floor too low to tell a dead tap from
+            // a moving background.
+            processedGapMs = if (lastProcessedAt == 0L) 0L else nowUp - lastProcessedAt
+            lastProcessedAt = nowUp
             if (!shot && sample != null &&
                 SystemClock.elapsedRealtime() - TapGate.lastDispatchAt > IDLE_GAP_MS
             ) {
@@ -2028,15 +2036,15 @@ class CaptureService : Service() {
                         // The sample's own spacing and the run's, so the floor only learns from pairs
                         // read as far apart as the pair a tap is judged on.
                         val spacing = if (lastIdleFrameAt > 0L) nowUp - lastIdleFrameAt else 0L
-                        NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample), spacing, arrivalGapMs)
+                        // The same kind of number as the spacing: both are gaps between frames the app
+                        // looked at. See where processedGapMs is stamped, above.
+                        NoiseFloor.observe(ScreenDiff.maxCellDiff(before, sample), spacing, processedGapMs)
                     }
                 }
                 lastIdleFrame = sample
                 lastIdleFrameAt = nowUp
             }
             lastSave = nowUp
-            processedGapMs = if (lastProcessedAt == 0L) 0L else nowUp - lastProcessedAt
-            lastProcessedAt = nowUp
 
             // The two rates, compared every five seconds on the clock this frame already carries. A phone that is
             // dropping frames says so once, and saving stops while it is behind: the run keeps going instead of
