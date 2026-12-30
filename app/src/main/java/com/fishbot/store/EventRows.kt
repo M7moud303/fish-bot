@@ -1472,6 +1472,7 @@ object EventRows {
                 // exists. Both keys are out of that list now.
                 .put("cropAgeMs", step.cropAgeMs)
                 .put("stableGapMs", step.stableGapMs)
+                .put("stableNear", step.stableNear.toDouble())
                 .put("timeoutMs", timeoutFor(step.waitedMs))
                 // A step that cannot be seen must not stop the run it is part of: the loader already
                 // understands "skip", so that is what an empty step is written as.
@@ -2277,6 +2278,9 @@ object EventRows {
         // was held for a second look on a screen that gave one frame and had none. A row whose step is
         // borrowed from the shared library got the number from there; a row taught on its own did not.
         stable = o.optDouble("stable", 0.0).toFloat(),
+        // The near pair's share: what fragile and the press are judged on. Absent on a row taught before it
+        // existed, and 0 then - the runner falls back to `stable`, exactly as it did before the split.
+        stableNear = o.optDouble("stableNear", 0.0).toFloat(),
         // The budget this step earned from its own hits, or 0 for the taught one. Written by the
         // recorder and never read back here: the only reader loaded a profile rather than the row, so
         // every row step waited its taught timeout however well it had done.

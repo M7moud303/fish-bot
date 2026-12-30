@@ -992,6 +992,9 @@ object ModeCatalogue {
                     // here - so every mode step read as "nothing measured" and the fragility guard
                     // never saw one. Absent is 0, which is the value that means never measured.
                     stable = o.optDouble("stable", 0.0).toFloat(),
+                    // And the near pair beside it, for the same reason the line above exists: a field with no
+                    // line here reads as zero on every mode step.
+                    stableNear = o.optDouble("stableNear", 0.0).toFloat(),
                     screen = o.optString("screen")
                 )
             )
