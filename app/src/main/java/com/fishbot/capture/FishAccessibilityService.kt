@@ -375,12 +375,13 @@ class FishAccessibilityService : AccessibilityService() {
                         }
                     LiveStatus.onRefusal(RecordDiag.lastRefusal)
                     SafetyLog.write(this, "click refused: not in the game")
-                    // And the press is the one fact that can name the game. A profile that names a build
-                    // he does not have refused every press of every teach this way, while the game sat in
-                    // front of him, and nothing anywhere corrected it. The app he pressed in during a
-                    // teach is the game, so it is learned here too - where the slot is still empty, and
-                    // never in place of a value already learned.
-                    com.fishbot.record.AutoRecord.learnGamePackage(this, event.packageName?.toString())
+                    // And nothing is learned here, which is the whole point of this branch. A press in
+                    // another app during a teach used to be read as the game by this very line, and since
+                    // 62f90b58 a stored launcher no longer blocks the write - so a notification that
+                    // pulled him into another app for one tap made that app the game for good, and every
+                    // press in the real game was refused from then on. The empty family cannot reach this
+                    // branch at all: isTheGame answers true when it cannot tell, so the only press that
+                    // can learn is the one that lands inside the game, below.
                 } else if (!bounds.isEmpty && com.fishbot.safety.TapGate.overlayRefusal(
                         bounds.exactCenterX(), bounds.exactCenterY()
                     ) != null
