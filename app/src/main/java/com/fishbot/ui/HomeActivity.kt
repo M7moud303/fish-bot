@@ -753,9 +753,17 @@ class HomeActivity : Activity(), PageHost {
             // new one: that page carries the two teach buttons, and naming a second row left the
             // first one exactly as empty as it was. The tree page was the wrong door - it has
             // three buttons and none of them teaches a row - so the press opens the row itself.
+            //
+            // Three shapes reach here, and only one of them needs a new name. Since the path became
+            // the half the count reads, a row taught inside the event and never given a way in is
+            // refused by this button too - and the old lookup only knew the empty row, so it fell
+            // through to the dialog and he named a second event while the stuck one sat there. A
+            // row that is taught but benched is the third: its page is the one with «اعتمده» on it.
             Gates.Opens.TEACH -> {
-                val untaught = rows.firstOrNull { !it.pathTaught && !it.playTaught }
-                if (untaught != null) openRowPage(untaught.id) else askRowName()
+                val stuck = rows.firstOrNull { !it.pathTaught && !it.playTaught }
+                    ?: rows.firstOrNull { !it.pathTaught }
+                    ?: rows.firstOrNull { it.benched }
+                if (stuck != null) openRowPage(stuck.id) else askRowName()
             }
             Gates.Opens.START -> {
                 // One button that starts the run means the session AND the autopilot that plays
