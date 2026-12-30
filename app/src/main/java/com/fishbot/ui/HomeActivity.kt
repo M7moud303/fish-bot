@@ -4771,7 +4771,16 @@ class HomeActivity : Activity(), PageHost {
         // asks it for the recording line. At rest the page shows lines(), which carries the last run
         // from LiveStatus.onLastRun set in closeRunRecord - so the fact survives, from one writer
         // instead of two.
-        val shown = if (flow.isNotBlank() && TapGate.runActive) flow else lines
+        // And the switch's own sentence stays visible while a run is live. The slot shows the run's
+        // sentence during a run, and the switch line lives in lines() - which is the at-rest content -
+        // so a mode run with the switch off showed «٠ صور» with the reason hidden for the whole run.
+        // That number is the one he circled: the answer has to be on the screen while he is looking at
+        // it, not after he stops. LiveStatus.runSwitchLine is the one writer of that sentence, asked
+        // here and inside lines().
+        val shown = if (flow.isNotBlank() && TapGate.runActive) {
+            val switchLine = LiveStatus.runSwitchLine()
+            if (switchLine.isEmpty()) flow else flow + "\n" + switchLine
+        } else lines
         setTextIfChanged(statusSub, shown)
         statusSub.visibility = if (shown.isBlank()) android.view.View.GONE else android.view.View.VISIBLE
         // The teach's own last refusal; when there is none, the one thing wrong that no press inside

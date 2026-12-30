@@ -193,6 +193,19 @@ object LiveStatus {
      */
     const val RUN_NO_PICTURES_UNCHOSEN = "● الصور مش بتتسجّل — دوس المفتاح لو عايزها"
 
+    /**
+     * The switch's own sentence while a run is live: empty when it is on, or when nothing is running.
+     *
+     * One writer, because the page shows it in two different slots. [lines] is what the page shows at
+     * rest, but while a run is live the slot under the counts carries the run's own sentence instead -
+     * so a mode run with the switch off showed «٠ صور» with the reason hidden for the whole run, which
+     * is the number he circled. The page now asks this same function and appends it there.
+     */
+    fun runSwitchLine(): String =
+        if (TapGate.runActive && !CaptureService.recording) {
+            if (CaptureService.recordingChosenByUser) RUN_NO_PICTURES else RUN_NO_PICTURES_UNCHOSEN
+        } else ""
+
     /** Two short lines, or empty while nothing has been observed yet. */
     fun lines(): String {
         val parts = ArrayList<String>(4)
@@ -213,11 +226,8 @@ object LiveStatus {
         }
         // The switch is his; the page says which way it is set while a run is live, so a run that saves
         // nothing never reads as one that saved nothing by accident.
-        if (TapGate.runActive && !CaptureService.recording) {
-            parts.add(
-                if (CaptureService.recordingChosenByUser) RUN_NO_PICTURES else RUN_NO_PICTURES_UNCHOSEN
-            )
-        }
+        val switchLine = runSwitchLine()
+        if (switchLine.isNotEmpty()) parts.add(switchLine)
         if (captureLine.isNotEmpty()) parts.add(captureLine)
         if (dayLine.isNotEmpty()) parts.add(dayLine)
         if (accountLine.isNotEmpty()) parts.add(accountLine)
