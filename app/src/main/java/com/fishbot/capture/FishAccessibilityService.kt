@@ -325,7 +325,9 @@ class FishAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_TOUCH_INTERACTION_END -> {
                 if (EventRecorder.active) {
                     RecordDiag.touchEnds++
-                    captureFrame(force = true)
+                    // The one frame allowed to answer the pending pre-touch frame: this request goes out
+                    // after his finger left, so the screen in it is the screen the press produced.
+                    captureFrame(force = true, afterTouch = true)
                 }
             }
         }
@@ -342,7 +344,9 @@ class FishAccessibilityService : AccessibilityService() {
         if (event == null || !EventRecorder.active) return
 
         // Frames come from the service's own screenshot, throttled, so recording no longer needs
-        // the capture service running.
+        // the capture service running. A frame asked for here never answers a touch: the request goes
+        // out on whatever event this is, and on the touch-start event it goes out while his finger is
+        // still down - see captureFrame's afterTouch.
         captureFrame()
 
         // A tap is read from the event, never from the input stream: the clicked node's bounds
@@ -659,7 +663,24 @@ class FishAccessibilityService : AccessibilityService() {
 
     private var lastFrameAt = 0L
 
-    private fun captureFrame(force: Boolean = false, retried: Boolean = false) {
+    private fun captureFrame(
+        force: Boolean = false,
+        retried: Boolean = false,
+        /**
+         * This frame was asked for after the touch ended, so it may answer the pre-touch frame.
+         *
+         * Only the touch-end request sets it. Every other frame - the throttled one every event asks
+         * for, which on the touch-start event goes out at the moment his finger lands - must not: it
+         * is a picture of the screen before the press took effect, and resolving the diff with it lost
+         * the press it was resolving. On a game that draws its own buttons and reports no nodes, the
+         * touch-start event is the only thing asking for frames, so the throttle is free every time and
+         * this is the ordinary case rather than a rare race: a game that shows nothing at touch-down
+         * answered «no change» and the press was refused with a line, and a game that does show it gave
+         * the step a centre read off a half-transitioned screen. The touch-end frame then had no frame
+         * left to resolve, so the press that was actually made was the one that never became a step.
+         */
+        afterTouch: Boolean = false
+    ) {
         if (Build.VERSION.SDK_INT < 30) return
         val now = SystemClock.uptimeMillis()
         // Faster while recording, so a quick tap cannot fall between two frames; slower otherwise.
@@ -715,7 +736,9 @@ class FishAccessibilityService : AccessibilityService() {
                                 if (frame.width > 0) screenW / frame.width else 1f,
                                 if (frame.height > 0) screenH / frame.height else 0f
                             )
-                            resolvePendingDiff(frame)
+                            // The pre-touch frame is answered by the touch-end frame and by nothing else:
+                            // see afterTouch above for what answering it here cost.
+                            if (afterTouch) resolvePendingDiff(frame)
                         } catch (t: Throwable) {
                             // Logcat is the one channel he cannot read on the phone, and a frame
                             // that never arrived is why a recording comes out short: it goes to the
@@ -762,7 +785,9 @@ class FishAccessibilityService : AccessibilityService() {
                         if (errorCode == SCREENSHOT_INTERVAL_TOO_SHORT && force && !retried) {
                             main.postDelayed({
                                 if (pendingDiffFrom != null && EventRecorder.active) {
-                                    captureFrame(force = true, retried = true)
+                                    // The same after-touch request, one floor later: the retry is still the
+                                    // frame that answers the press, so it keeps the right to resolve it.
+                                    captureFrame(force = true, retried = true, afterTouch = true)
                                 }
                             }, FRAME_INTERVAL_RECORDING_MS)
                         }
