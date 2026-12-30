@@ -709,7 +709,14 @@ class HomeActivity : Activity(), PageHost {
                 // and a number that moves while he is reading it is worse than one that is a little high.
                 selected = com.fishbot.store.RunPick.live(
                     this, rows.filter { !it.benched }.map { it.id }
-                ).size
+                ).size,
+                // The row a tap selected, by name. It is read from the config, not from chosenRowId:
+                // that field is memory, so it is gone after the app is closed while the pick is not -
+                // and the button has to name the row the run will actually play.
+                picked = runCatching {
+                    val id = com.fishbot.store.BotConfigLoader.load(this).runEvent
+                    if (id.isBlank()) "" else rows.firstOrNull { it.id == id }?.name.orEmpty()
+                }.getOrDefault("")
             )
     )
 

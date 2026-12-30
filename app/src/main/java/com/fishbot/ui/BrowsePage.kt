@@ -1857,12 +1857,17 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
      */
     private fun runMode(accountId: String, modeId: String) {
         if (CaptureService.running) {
+            // A running session takes it now, and it is stored too: the same pick, said the same way
+            // whether a session is up or not.
+            com.fishbot.store.BotConfigLoader.setRunMode(context, modeId)
             ModeRun.request(modeId)
             toast("رايح ${ModeCatalogue.entry(context, modeId)?.mode?.name ?: ""}")
             host.closePage()
             return
         }
-        ModeRun.request(modeId)
+        // Stored, not armed in memory: an arm nothing consumed outlived the pick and the next session
+        // played the mode he never started.
+        com.fishbot.store.BotConfigLoader.setRunMode(context, modeId)
         toast("«${ModeCatalogue.entry(context, modeId)?.mode?.name ?: ""}» اتحدد — دوس شغّل من الرئيسية")
         host.closePage()
     }

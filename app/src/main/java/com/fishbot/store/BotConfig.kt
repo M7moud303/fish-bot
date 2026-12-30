@@ -23,6 +23,8 @@ data class BotConfig(
     val autopilot: Boolean = false,
     /** Empty runs every event found on the screen; otherwise only this event id. */
     val runEvent: String = "",
+    /** The mode he picked on the modes page, for this account, or empty. */
+    val runMode: String = "",
     /**
      * The cap he may set on a day's play, in minutes. 0 means no cap, and that is the default.
      *
@@ -165,6 +167,7 @@ object BotConfigLoader {
             matchThreshold = o.optDouble("matchThreshold", d.matchThreshold),
             autopilot = o.optBoolean("autopilot", d.autopilot),
             runEvent = runEventOf(context, o),
+            runMode = o.optString(runModeKey(context), ""),
             // Validated on the way in, like every other number here: a hand-edited config cannot
             // produce a cap of eleven hours or a negative one.
             dailyBudgetMinutes = o.optInt("dailyBudgetMinutes", d.dailyBudgetMinutes)
@@ -245,6 +248,25 @@ object BotConfigLoader {
         if (taken.isNotBlank()) writeConfigValue(context, runEventKey(context), "")
         return taken
     }
+
+    /**
+     * The mode he picked on the modes page, per account, read and cleared like the row pick.
+     *
+     * It used to be armed in memory alone ([ModeRun.request]) and started at once, so a mode he picked
+     * and then did not start stayed armed: the next session - from the one button or any other path -
+     * found the request and played the mode instead of what he asked for. Kept where the row pick is
+     * kept, so it survives a restart and cannot outlive the session that read it.
+     */
+    fun setRunMode(context: Context, modeId: String): Boolean =
+        writeConfigValue(context, runModeKey(context), modeId)
+
+    fun takeRunMode(context: Context): String {
+        val taken = load(context).runMode
+        if (taken.isNotBlank()) writeConfigValue(context, runModeKey(context), "")
+        return taken
+    }
+
+    private fun runModeKey(context: Context): String = "run_mode_" + AccountStore.active(context)
 
     /**
      * Autopilot as he left it: on or off, surviving the app being closed.

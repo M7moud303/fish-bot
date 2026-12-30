@@ -151,7 +151,15 @@ object Gates {
          * selection it is about to play - otherwise «ابدأ» is a promise he cannot check before the
          * bot starts pressing.
          */
-        val selected: Int = 0
+        val selected: Int = 0,
+        /**
+         * The one row he picked by tapping it, by name, or empty.
+         *
+         * A tap selects and starts nothing, and the run plays that row alone - so this button, which is
+         * the press that starts it, has to say so. Without it the line said «كل الأحداث» over a run that
+         * played one row, which is the button promising something the run does not do.
+         */
+        val picked: String = ""
     )
 
     /**
@@ -208,6 +216,8 @@ object Gates {
             StartButton("ابدأ", "توفير الطاقة شغال — ممكن يقطع التشغيل في نصه", Opens.START)
         // Nothing ticked plays everything, and the line says so: a run over all of them and a run
         // over two of them are the same press, and the only thing that tells them apart is this line.
+        state.picked.isNotBlank() ->
+            StartButton("ابدأ", "هيشغّل «" + state.picked + "» بس", Opens.START)
         state.selected <= 0 ->
             StartButton("ابدأ", "التشغيل والتسجيل يبدأوا على طول — كل الأحداث", Opens.START)
         else ->

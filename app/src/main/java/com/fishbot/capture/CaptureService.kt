@@ -2104,6 +2104,14 @@ class CaptureService : Service() {
             // A picked row is one run however that run ends, and a pick that cannot outlive the session
             // that read it cannot be played by the next one.
             val pickedNow = runCatching { BotConfigLoader.takeRunEvent(this) }.getOrDefault("")
+            // The mode he picked on the modes page, taken at the same point and cleared the same way. It
+            // used to be armed in memory alone, so a pick he never started stayed armed and the next
+            // session played it instead of what he asked for - and a pick he did start was lost with the
+            // process. A row pick wins when both are set: the row is what the button's line names.
+            if (pickedNow.isBlank() && ModeRun.pending() == null && ModeRun.running == null) {
+                val pickedMode = runCatching { BotConfigLoader.takeRunMode(this) }.getOrDefault("")
+                if (pickedMode.isNotBlank()) ModeRun.request(pickedMode)
+            }
             // Try to settle the account from the screen before anything else. Unsure means stop.
             // This asks whether the account has ever been identified on screen, not whether one
             // exists: removing the manual confirm row must not remove the check that the account
