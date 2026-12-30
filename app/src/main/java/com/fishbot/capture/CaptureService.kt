@@ -2291,6 +2291,10 @@ class CaptureService : Service() {
             // the line already says «وقف — ». Closing twice is safe: LastRun.end answers with the record
             // it already closed when it is no longer open.
             closeRunRecord(runner.status.removePrefix("وقفت: ").ifBlank { "خلص" })
+            // What the run did with every event it touched. A run over a selection plays several, and
+            // the page only ever said the last one's sentence - so two of three could fail and it read
+            // like a clean finish. Empty for a run of one event: its own sentence is already there.
+            runner.sessionSummary().takeIf { it.isNotEmpty() }?.let { ModeRun.report(it) }
             stopSelf()
         }, frameAt, sample)
         flowStatus = runner.status

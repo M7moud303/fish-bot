@@ -1605,6 +1605,38 @@ class FlowRunner(
     private var pickCleared = false
 
     /**
+     * What this run did with each event it touched, in the order it touched them.
+     *
+     * A run over a selection plays several events and each can end differently, and the only thing he
+     * was told at the end was the last one's sentence - so two of three events could fail and the page
+     * would read like a clean finish. Written where each event's outcome is decided, read once when
+     * the run ends.
+     */
+    private val played = LinkedHashMap<String, String>()
+
+    private fun noteEventPlayed(word: String) {
+        current?.let { played[it.name] = word }
+    }
+
+    /**
+     * One line naming what played and what did not, or empty when the run touched one event.
+     *
+     * Empty for one event on purpose: its own sentence is already on the page, and a summary that
+     * repeats it is noise. The reasons stay where they are - the stop's own sentence carries the why,
+     * and this line names which events it was about.
+     */
+    fun sessionSummary(): String {
+        if (played.size <= 1) return ""
+        val groups = linkedMapOf<String, MutableList<String>>()
+        for ((name, word) in played) groups.getOrPut(word) { ArrayList() }.add(name)
+        val order = listOf("تمام", "فشل", "وقف")
+        val parts = order.mapNotNull { word ->
+            groups[word]?.takeIf { it.isNotEmpty() }?.let { word + ": " + it.joinToString("، ") }
+        } + groups.filterKeys { it !in order }.map { (word, names) -> word + ": " + names.joinToString("، ") }
+        return "خلص " + com.fishbot.ui.Counts.events(played.size) + " — " + parts.joinToString(" · ")
+    }
+
+    /**
      * The ticked events this run can play, or null for "everything".
      *
      * The ids are matched against the events this run holds, because the stored set outlives the rows
@@ -1786,6 +1818,7 @@ class FlowRunner(
         aborted = true
         isAborted = true
         TapGate.close(reason)
+        noteEventPlayed("وقف")
         current?.let { event ->
             log("وقف آمن: $reason — ${event.name} اتحول لـ«محل نظر»")
         } ?: log("وقف آمن: $reason")
@@ -1825,6 +1858,7 @@ class FlowRunner(
             lastRun = lastRun(event, why.line()),
             counts = why.blamesTheEvent
         )
+        noteEventPlayed("فشل")
         log("فشل ${event.name}: ${why.line()} — بكمل على غيره")
         if (eventFailures >= MAX_EVENT_FAILURES) {
             stopNow(why.line())
@@ -2478,6 +2512,7 @@ class FlowRunner(
             // touched and no review reason is written.
             state.mark(event.id, FlowState.DONE)
             state.markFinished(event.id)
+            noteEventPlayed("تمام")
             // Played, and counted as one: the event got through the run, which is the only thing this
             // number claims. It is the app's own record of what it did - not the game's counter, which
             // renews and gives more than one - and the day it lands in is the day of the run, because
@@ -2501,6 +2536,7 @@ class FlowRunner(
         } else {
             state.mark(event.id, FlowState.DONE)
             state.markFinished(event.id)
+            noteEventPlayed("تمام")
             // A run that worked is a run too: without this the row keeps the numbers of the last bad
             // evening under a green card, and "how long does this take now" has no answer.
             EventStore.noteSuccess(context, event.id, lastRun(event, "", finished = true))

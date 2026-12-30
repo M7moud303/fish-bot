@@ -115,8 +115,17 @@ object BubbleControl {
      * him to stop the teach from the bubble was then naming a control that was not there, which is the
      * one thing these sentences exist to avoid. One question, asked here, so four call sites cannot
      * answer it four ways.
+     *
+     * The service itself is the last of those gates and the one nothing was asking: the switch, the
+     * permission and the overlay can all be in place while the bubble's own service is gone - the system
+     * reclaims it, and the app writes «bubble: the accessibility service it was added to is gone» into the
+     * log rather than into [lastRefusal], which is what `missing` reads. So the teach's own sentence named
+     * the bubble as where he stops a teach that had no bubble to stop it. Asked here, the answer is no,
+     * and the sentence falls back to the capture notification - which exists for the whole of every
+     * session, bubble or no bubble.
      */
-    fun onScreen(context: Context): Boolean = isOn(context) && missing(context) == null
+    fun onScreen(context: Context): Boolean =
+        isOn(context) && missing(context) == null && BubbleService.instance != null
 
     /** Whether he has the bubble switched on, whatever the gates say about it right now. */
     fun isWanted(context: Context): Boolean =
