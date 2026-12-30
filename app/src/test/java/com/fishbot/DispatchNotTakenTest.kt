@@ -107,6 +107,18 @@ class DispatchNotTakenTest {
     }
 
     @Test
+    fun theRefusalCarriesItsOwnWord() {
+        refuseEveryGesture()
+        TapGate.guardCleared(100f, 200f)
+
+        service.tap(100f, 200f)
+
+        // Without a word of its own this reached the runner as an empty refusal, which is the same
+        // reading as a press nothing refused - and the run stopped with the sentence that blames the app.
+        assertEquals(TapGate.NOT_TAKEN, TapGate.lastTapRefusal)
+    }
+
+    @Test
     fun theRefusalIsWrittenDown() {
         refuseEveryGesture()
         TapGate.guardCleared(100f, 200f)

@@ -1092,6 +1092,9 @@ class FishAccessibilityService : AccessibilityService() {
             // be told from a press that did nothing.
             if (!taken) {
                 SafetyLog.write(this, dispatchRefusedLine(x1.toInt(), y1.toInt()))
+                // And the word the runner reads: the gate cleared this press and the system refused it,
+                // which is a different sentence from "something refused the tap".
+                TapGate.lastTapRefusal = TapGate.NOT_TAKEN
                 // And the caller is told, because no callback will ever come for a gesture Android did
                 // not take: the run would read the previous press's answer as this one's, and a press
                 // that never left would be settled as one that finished.

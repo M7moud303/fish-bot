@@ -210,6 +210,16 @@ object TapGate {
     /** The refusal that is about which app is in front, not about a picture. */
     const val FOREGROUND = "foreground"
 
+    /**
+     * The word the service writes when Android would not take the gesture.
+     *
+     * The gate cleared the press and the gesture was handed over; the system answered no. Without a
+     * word of its own this arrived at the runner as an empty refusal - the same reading as a press
+     * nothing refused - and the run stopped with the generic sentence, which names the app for
+     * something the phone did.
+     */
+    const val NOT_TAKEN = "not-taken"
+
     /** The refusal TapRule writes when the automatic run is switched off. */
     const val AUTOPILOT = "autopilot"
 

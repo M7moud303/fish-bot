@@ -4276,6 +4276,10 @@ class FlowRunner(
                             abort(StopWhy.BUBBLE_OVER)
                         } else if (refusedFor == TapRule.Verdict.PANEL.refusal) {
                             abort(StopWhy.PANEL_OVER)
+                        } else if (refusedFor == TapGate.NOT_TAKEN) {
+                            // The press left the app and Android would not take it. Its own sentence:
+                            // the generic one blames the app for what the phone did.
+                            abort(StopWhy.DISPATCH_REFUSED)
                         } else if (refusedFor.isNotBlank()) {
                             // Every other word - monitor, no run - is not the ticket button either. The
                             // generic refusal tells the truth without naming a cause the app cannot see.

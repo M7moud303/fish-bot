@@ -188,6 +188,16 @@ enum class StopWhy(
      */
     TAP_REFUSED("الدوسة اترفضت", "شغّله تاني، التطبيق هو اللي منعها مش اللعبة", false),
     /**
+     * Android would not take the gesture.
+     *
+     * The gate cleared the press and the service handed it to the system, which answered no - the
+     * service is no longer connected, or another gesture is still in flight. The app knows exactly
+     * which of those it was, and it is neither the event's fault nor his: the generic line («التطبيق
+     * هو اللي منعها») sends him to look at the app while the phone is the one that said no, and the
+     * ticket line would send him to wait for tickets that have nothing to do with it.
+     */
+    DISPATCH_REFUSED("الموبايل ماخدش الدوسة", "استنى لحظة وشغّله تاني", false),
+    /**
      * The bubble was over the point the press was aimed at.
      *
      * Its own reason because the app knows what was in the way, and it is his own control: one drag
