@@ -32,8 +32,11 @@ import org.robolectric.RobolectricTestRunner
  * to leave exactly one.
  *
  * What is not asserted here is the platform's own dispatchGesture call, which is the one line left
- * after the verdict. Robolectric's service is not connected to the accessibility framework, so that
- * call returns false without dispatching - the count above it is the last thing the app decides.
+ * after the verdict - not because Robolectric cannot answer it, but because this class is about the
+ * refusals in front of it. Robolectric's own shadow answers true and records the gesture, and it can
+ * be told to answer false; the press Android refuses is DispatchNotTakenTest, which is the branch that
+ * answer feeds. (This paragraph used to say the call returns false here, which was wrong - a reader
+ * who believed it would have taken the count above for the last word the app has.)
  */
 @RunWith(RobolectricTestRunner::class)
 class TapWiringTest {
@@ -82,9 +85,9 @@ class TapWiringTest {
      *
      * Without this the suite could pass with the tap refusing everything, which is the same silence
      * as dispatching on a refusal and would take the app away from him just as completely. The tap's
-     * own boolean is not asserted: it is the platform call's answer, and a Robolectric service is not
-     * connected to the accessibility framework, so it is false whether the gesture was built or not.
-     * The count is the app's own answer.
+     * own boolean is not asserted here: it is the platform call's answer, and this class is about the
+     * refusals in front of it. Robolectric's shadow answers true and records the gesture, so the count
+     * is still the app's own answer - and the false answer is DispatchNotTakenTest's.
      */
     @Test
     fun aPressNothingObjectsToLeaves() {
