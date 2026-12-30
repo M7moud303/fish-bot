@@ -2750,7 +2750,14 @@ class CaptureService : Service() {
                 // Nothing to close - the restart path, where the run that died was reconciled at start
                 // and no runner has been built yet. The stop is written as its own kind of line rather
                 // than as an end, which would close the previous round's begin.
-                RunLedger.day(this, System.currentTimeMillis(), ceilingWhy, AccountStore.activeLabel(this))
+                // The run's own account, not whichever one is active at the door: the ceiling this line
+                // reports was read with runAccountId, and naming another account here says the ceiling
+                // closed on a run that never reached it.
+                RunLedger.day(
+                    this, System.currentTimeMillis(), ceilingWhy,
+                    if (runAccountId.isBlank()) AccountStore.activeLabel(this)
+                    else AccountStore.label(this, runAccountId)
+                )
             }
             return
         }
@@ -3031,8 +3038,13 @@ class CaptureService : Service() {
             // the minutes are written under - see LastRun.Record.accountId.
             val accountId = runCatching { AccountStore.active(this) }.getOrDefault("")
             LastRun.begin(this, runRecordId, now, account, accountId, eventId, name, steps, stepId)
+            // The account the run is playing for, on the seam as well: the attempts of a run name it and
+            // its two seams did not, so every run was split across two blocks of the same report - its
+            // presses and events under his account, its begin and end under «بدون حساب» - and the run
+            // count could not be divided by account at all.
             RunLedger.boundary(
-                this, now, runRecordId, RunLedger.BOUNDARY_START, name, stepId, ""
+                this, now, runRecordId, RunLedger.BOUNDARY_START, name, stepId, "",
+                acct = if (runAccountId.isBlank()) account else AccountStore.label(this, runAccountId)
             )
             log("سجل التشغيل بدأ: $name خطوة ${index + 1} من $steps")
             return
@@ -3075,6 +3087,9 @@ class CaptureService : Service() {
         runMarked = false
         RunLedger.boundary(
             this, now, closed.id, RunLedger.BOUNDARY_END, closed.eventName, closed.stepId, reason,
+            // The account the run played for, the same expression the killed seam uses: the record carries
+            // it, and a seam without it puts the end of a run in a different block from its own attempts.
+            acct = if (closed.accountId.isBlank()) "" else AccountStore.label(this, closed.accountId),
             // What the run cost him, on the line that closes it: the presses that left the app while it
             // was running, which is the number he asks for and the one nothing wrote down.
             presses = TapGate.dispatched
