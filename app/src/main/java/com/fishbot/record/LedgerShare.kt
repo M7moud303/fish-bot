@@ -63,6 +63,13 @@ object LedgerShare {
 
         val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
             .format(java.util.Date())
+        val todayFull = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val todayShort = java.text.SimpleDateFormat("MM-dd", java.util.Locale.US).format(java.util.Date())
+        // Both reason logs carry a date per line and were read whole: their counts sat beside «ledger lines N
+        // today», so a whole history read as one day, and on a quiet morning the printed tail was all
+        // yesterday's under a heading that said today.
+        val logToday = splitLogByDay(logText, todayFull, todayShort)
+        val safetyToday = splitLogByDay(safetyText, todayFull, todayShort)
         val head = StringBuilder()
         head.appendLine("fishbot 303 · " + versionName(context))
         head.appendLine(
@@ -241,8 +248,10 @@ object LedgerShare {
         // Counted, not just pasted: a reader has to know whether the section below is a day of lines or
         // the last thirty seconds of one.
         head.appendLine(
-            "log lines " + logText.lines().count { it.isNotBlank() } +
-                " · safety lines " + safetyText.lines().count { it.isNotBlank() }
+            "log lines " + logToday.first.count { it.isNotBlank() } + " today · " +
+                logToday.second.count { it.isNotBlank() } + " earlier · safety lines " +
+                safetyToday.first.count { it.isNotBlank() } + " today · " +
+                safetyToday.second.count { it.isNotBlank() } + " earlier"
         )
         // How long the bot played today, and how many events it played. PlayBudget has measured both, per
         // account and per day, since it was written - and nothing read them back, so the number was written
@@ -318,12 +327,28 @@ object LedgerShare {
         tail.appendLine(earlierSummary(earlierLines))
         // The two reason logs, after the ledger and before the crashes: the trim below drops from the
         // front, so the reasons survive it and the oldest attempt lines are what go.
-        tail.appendLine("--- log (last " + logText.takeLast(REASON_CHARS).length + " of " + logText.length + ") ---")
-        tail.appendLine(logText.takeLast(REASON_CHARS).ifBlank { "none" })
-        tail.appendLine("--- safety (last " + safetyText.takeLast(REASON_CHARS).length + " of " + safetyText.length + ") ---")
-        tail.appendLine(safetyText.takeLast(REASON_CHARS).ifBlank { "none" })
+        // The cap is on today's lines, not on the file: what he sends is evidence about the phone now, and
+        // yesterday's tail crowding it out was the same defect as the heading.
+        val logTail = logToday.first.joinToString("\n").takeLast(REASON_CHARS)
+        val safetyTail = safetyToday.first.joinToString("\n").takeLast(REASON_CHARS)
+        tail.appendLine(
+            "--- log (today, last " + logTail.length + " of " + logToday.first.joinToString("\n").length +
+                " · " + logToday.second.size + " earlier lines) ---"
+        )
+        tail.appendLine(logTail.ifBlank { "none" })
+        tail.appendLine(
+            "--- safety (today, last " + safetyTail.length + " of " + safetyToday.first.joinToString("\n").length +
+                " · " + safetyToday.second.size + " earlier lines) ---"
+        )
+        tail.appendLine(safetyTail.ifBlank { "none" })
         val crash = File(context.filesDir, "last-crash.txt")
-        tail.appendLine("--- crashes ---")
+        // Its own date beside the heading: a crash from three installs ago pasted under a report about today
+        // reads as today's.
+        val crashDate = if (crash.isFile) {
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US)
+                .format(java.util.Date(crash.lastModified()))
+        } else ""
+        tail.appendLine(if (crash.isFile) "--- crashes (last-crash.txt, " + crashDate + ") ---" else "--- crashes (none) ---")
         if (crash.isFile) tail.append(crash.readText().take(20000)) else tail.appendLine("none")
 
         var body = head.toString() + events + tail
@@ -929,6 +954,34 @@ object LedgerShare {
      * A value may hold a space; a line's keys may not. Same rule, one place.
      */
     private val FIELD = Regex("([a-z]+)=([^=]*?)(?=\\s[a-z]+=|$)")
+
+    /** The two shapes the reason logs stamp a line with: log.txt is MM-dd, SafetyLog is yyyy-MM-dd. */
+    private val STAMP = Regex("^(\\d{4}-\\d{2}-\\d{2}|\\d{2}-\\d{2})$")
+
+    /**
+     * A reason log's lines, split into today's and everything before it.
+     *
+     * log.txt stamps MM-dd HH:mm:ss and SafetyLog stamps yyyy-MM-dd HH:mm:ss, so both carry a date - and the
+     * report read both files whole and printed the count beside «ledger lines N today», so a reader took a
+     * whole history for one day. The ledger was built the other way round and the reason is in its code: two
+     * halves of one file disagreed about what "today" means. These two never got it.
+     *
+     * A line with no stamp of its own - a stack trace, a continuation - belongs to the day of the line above
+     * it, which is why this walks instead of filtering. Pure, so the split is checked without a phone.
+     */
+    fun splitLogByDay(text: String, todayFull: String, todayShort: String): Pair<List<String>, List<String>> {
+        val today = ArrayList<String>()
+        val earlier = ArrayList<String>()
+        var isToday: Boolean? = null
+        for (line in text.lines()) {
+            if (line.isBlank() && isToday == null) continue
+            val first = line.trimStart().substringBefore(' ')
+            if (STAMP.matches(first)) isToday = first == todayFull || first == todayShort
+            // Before any stamp: not known to be today, so it is not counted as today.
+            if (isToday == true) today.add(line) else earlier.add(line)
+        }
+        return today to earlier
+    }
 
     private fun field(line: String, key: String): String? {
         val name = key.removeSuffix("=")

@@ -153,4 +153,35 @@ class LedgerDayTest {
         assertEquals(1, LedgerShare.groupByAccount(listOf(line)).size)
         assertEquals("حساب 1", LedgerShare.groupByAccount(listOf(line))[0].first)
     }
+
+    @Test
+    fun aLogFileIsSplitByTheDayItsLinesCarry() {
+        // log.txt stamps MM-dd and SafetyLog stamps yyyy-MM-dd; both were read whole and counted beside
+        // «ledger lines N today», so a whole history read as one day.
+        val log = "12-29 23:58:01 start\n12-29 23:59:59 end\n12-30 00:01:02 woke\n12-30 00:02:00 ran"
+        val (today, earlier) = LedgerShare.splitLogByDay(log, "2026-12-30", "12-30")
+        assertEquals(2, today.size)
+        assertEquals(2, earlier.size)
+        assertTrue(today[0], today[0].startsWith("12-30 00:01:02"))
+
+        val safety = "2026-12-29 23:00:00 a\n2026-12-30 08:00:00 b"
+        val (sToday, sEarlier) = LedgerShare.splitLogByDay(safety, "2026-12-30", "12-30")
+        assertEquals(1, sToday.size)
+        assertEquals(1, sEarlier.size)
+    }
+
+    @Test
+    fun aLineWithNoStampBelongsToTheDayAboveIt() {
+        // A stack trace has no date of its own, and cutting it into "earlier" would separate it from the
+        // line that caused it.
+        val log = "12-30 00:01:02 boom\n\tat com.fishbot.Thing.run(Thing.kt:12)"
+        val (today, earlier) = LedgerShare.splitLogByDay(log, "2026-12-30", "12-30")
+        assertEquals(2, today.size)
+        assertEquals(0, earlier.size)
+        // Nothing before the first stamp is not known to be today, so it is not counted as today.
+        val junk = "device boot\n12-30 00:01:02 a"
+        val (t2, e2) = LedgerShare.splitLogByDay(junk, "2026-12-30", "12-30")
+        assertEquals(1, t2.size)
+        assertEquals(1, e2.size)
+    }
 }
