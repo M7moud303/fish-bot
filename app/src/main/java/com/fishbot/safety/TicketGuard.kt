@@ -429,9 +429,11 @@ object TicketGuard {
             refusal = "the guard could not judge every picture under the press"
             return TicketRule.Look.NOT_SEEN
         }
-        // A frame that is older than the press can be read is a guard that cannot see, not a button
-        // that is absent: the picture may have been under his finger and gone from the frame he is
-        // judged on. Refused either way, with the age named, so the log says which of the two it was.
+        // A frame older than this is not evidence either way, and it only decides the one case that
+        // reaches here: the pictures were looked for and none was under the press. A picture that WAS
+        // found returns above, before this line, and refuses on its own reason - so this names the age
+        // on a miss, it does not change the decision, and a stale frame still refuses when the button
+        // is visible and still lets the press through when it is not.
         if (frameAgeMs > STALE_FRAME_MS) {
             refusal = "the frame at the press was ${frameAgeMs}ms old, so nothing under it can be " +
                 "read as absent (a frame this old is not evidence either way)"

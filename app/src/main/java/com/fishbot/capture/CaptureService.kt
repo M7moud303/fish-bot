@@ -1191,7 +1191,7 @@ class CaptureService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            log("safe mode: هو اللي قافلها بإيده — مش هقفلها عنه ($why)")
+            log("safe mode: شغّلت بعد فحص عدّى — مش هقفلها عنه ($why)")
         }
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
         // The channel is created before the gate is asked, because the gate has two questions and the
@@ -2707,7 +2707,8 @@ class CaptureService : Service() {
         val title = row?.name ?: entry?.mode?.title ?: id
         // A mode he starts by hand still has an inside. playEvent answers null when autoPlay is off, and autoPlay is
         // about the app walking in on its own, not about whether the mode has steps - so a hand-started mode used to
-        // walk him to the door and stop there with «المسار بيوصلك وبس».
+        // walk him to the door and stop there. The switch is there now and it is still not the judge here: pressing
+        // شغّل plays what is inside whether it is on or off, and the words on the page and in the toast say that.
         val play = row?.forcedPlayEvent ?: entry?.playEvent
             ?: if (ModeRun.handStarted) entry?.playEventWhenHandStarted else null
         if (play == null) {

@@ -39,7 +39,15 @@ object PickBox {
         // picked row before the ticks, so a tick made beside a pick is drawn and ignored - the list's
         // box cleared the pick after the toggle and the row page's pill did not, so a tick made on the
         // row's own page did nothing until the next start, after the pick had cleared itself.
-        if (on) com.fishbot.store.BotConfigLoader.setRunEvent(context, "")
+        // And the picked mode, which is the third direction of the same rule. The start takes a stored
+        // mode when no row is picked, and a mode run walks the tree and never reads ticks - so a tick
+        // made after he changed his mind about a mode left the mode armed and the ticks gold, and the
+        // start played the mode he picked minutes ago. Unticking clears nothing: taking a tick off is
+        // allowed and changes nothing else.
+        if (on) {
+            com.fishbot.store.BotConfigLoader.setRunEvent(context, "")
+            com.fishbot.store.BotConfigLoader.setRunMode(context, "")
+        }
         return on
     }
 

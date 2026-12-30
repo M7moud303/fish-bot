@@ -26,13 +26,14 @@ object SafetyGuard {
     private const val KEY_STARTED_AT = "started_at"
 
     /**
-     * Whether he has set the safe-mode switch by hand, and whether the app has ever armed it alone.
+     * Whether safe mode has already been left by a safety check that passed, and whether the app has
+     * ever armed it alone.
      *
-     * Safe mode was the one switch in the app that did not stay where he put it: he closed it, two
-     * crashes he never asked for happened, and the start after them turned it back on. His rule for
-     * every switch is that it stays as he left it, so the app now arms it on its own once - the
-     * protection is still there for a phone that has never seen it - and after that his own choice
-     * wins, and the log says it was his.
+     * CHOSEN is not "he pressed something": the only caller of exitSafeMode is the start gate, and it
+     * fires when a safety check passes. It means "this install has been through safe mode and a check
+     * since then said the phone was fine", which is why it is cleared on a clean stop: the override
+     * covers the stint it belongs to, and the next stint arms fresh. Read any wider and safe mode
+     * never arms again for the life of the install.
      */
     private const val KEY_SAFE_CHOSEN = "safe_chosen"
     private const val KEY_SAFE_AUTO = "safe_auto_armed"
@@ -151,7 +152,14 @@ object SafetyGuard {
 
     /** Call from a clean stop: the marker goes away, so the next start is a normal one. */
     fun onCleanStop(context: Context) = synchronized(lock) {
-        prefs(context).edit().putBoolean(KEY_RUNNING, false).putInt(KEY_ABNORMAL, 0).commit()
+        prefs(context).edit()
+            .putBoolean(KEY_RUNNING, false)
+            .putInt(KEY_ABNORMAL, 0)
+            // And the override with it. Left standing, it outlived every stint: one check that passed
+            // once meant safe mode never armed again on that install, and the log went on saying it was
+            // his choice when he had never touched it.
+            .putBoolean(KEY_SAFE_CHOSEN, false)
+            .commit()
         Unit
     }
 
@@ -188,9 +196,10 @@ object SafetyGuard {
     /**
      * Whether safe mode is on for this start, arming it only when that is the app's to do.
      *
-     * Answers true when the switch is already on, and arms it when he has never touched it. Answers
-     * false when he has set it himself, or when the app already armed it once and he closed it after
-     * that - the switch stays where he put it, and the caller says so in the log instead of stopping.
+     * Answers true when the switch is already on, and arms it when this install has neither been
+     * through safe mode nor armed it before. Answers false when a check has since passed (CHOSEN, for
+     * this stint) or when the app already armed it once in it - the caller says which in the log
+     * instead of stopping.
      */
     fun armOnItsOwn(context: Context, reason: String): Boolean = synchronized(lock) {
         val p = prefs(context)

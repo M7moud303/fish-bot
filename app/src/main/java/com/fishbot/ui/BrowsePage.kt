@@ -1828,7 +1828,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         // Said plainly, because this is the part that plays the game for him.
         warning.text = if (!entry.playTaught) "محتاج خطوات متعلمة الأول"
         else if (entry.autoPlay) "شغال — البوت بيلعب جوه الوضع بدالك"
-        else "المسار بيوصلك وبس"
+        // Not «المسار بيوصلك وبس»: the switch is off and the inside still plays when he presses شغّل,
+        // so the words said the opposite of what happens on every mode he owns.
+        else "مش هيمشي لوحده — أول ما تدوس شغّل بيلعب اللي جوّه"
         warning.setTextColor(
             context.getColor(
                 if (entry.autoPlay) dev.glasskit.R.color.orange else dev.glasskit.R.color.secondary
@@ -1849,7 +1851,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 ModeCatalogue.setAutoPlay(context, modeId, wanted, accountId)
                 toast(
                     if (wanted) "التشغيل جوه الوضع اتفعّل — ده الجزء اللي بيلعب اللعبة بدالك"
-                    else "التشغيل جوه الوضع اتقفل — المسار بيوصلك وبس"
+                    else "التشغيل جوه الوضع اتقفل — مش هيمشي لوحده، وشغّل بيدك بيلعب اللي جوّه"
                 )
                 render()
             }

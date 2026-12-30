@@ -1574,8 +1574,12 @@ class FlowRunner(
         }
         val now = effectSampler.of(screen, pending.x, pending.y, pending.width, pending.height)
         if (now == null) {
+            // Blind here too, and this is the common half: the box leaves its place after a press, so the
+            // frame being judged is the one that cannot be read. Written without the word, the reasons did
+            // not sum to `unchecked N` and `· blind` printed 0 on the day the camera was blind - the exact
+            // sentence this section exists to prevent.
             val (fromPrint, toPrint) = effectPrints(screen)
-            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE_WORD, -1.0, waited, fromPrint, toPrint)
+            RunLedger.effect(context, nowMsForLedger(), pending.eventId, pending.stepId, StepEffect.NONE_WORD, -1.0, waited, fromPrint, toPrint, why = "blind")
             pendingEffect = null
             return
         }
