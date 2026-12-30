@@ -1372,8 +1372,13 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val state = TextView(context)
         // The bench first. A benched row is taught and switched on, so it used to read the most confident line on
         // the page - «مسار متعلم (9 خطوات) • جوه الحدث شغال» - about the one row the runner refuses to start.
+        //
+        // The remedy it named was a re-teach, from before the bench had a one-press answer. The press is
+        // «اعتمده», inside the row: the same page's own event view says «موقوف — اعتمده تحت عشان يرجع يشتغل»,
+        // and these are the words RunRefusal gives him when he tries to run or tick the row. One state,
+        // one sentence - the older copy here sent him to teach a row that only needs its streak cleared.
         state.text = when {
-            row.benched -> "موقوف — علّمه من جديد قبل ما تشغّله"
+            row.benched -> "موقوف — اعتمده قبل ما تشغّله"
             !row.pathTaught -> "مفيش مسار لسه"
             row.playTaught && row.autoPlay ->
                 "مسار متعلم (${Steps.of(row.path.size)}) • جوه الحدث شغال"
