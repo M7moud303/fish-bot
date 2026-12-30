@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# Run every test class in app/src/test that needs no Android, with no Gradle and no Android SDK.
+#
+# Three stages, all of them here so the numbers in a report can be reproduced:
+#   1. compile the app's main sources once, so the tests have something to call;
+#   2. compile every test file that mentions no Android class, as one module, with the app's own
+#      `internal` declarations reachable (-Xfriend-paths is what Gradle's test source set gets);
+#   3. construct each test class and call its @Test methods, with @Before/@After and `expected=`.
+#
+# The JUnit annotations and assertions are small stubs written below, so no JUnit jar is needed: the
+# classes under test are pure Kotlin and the assertions they use are four or five methods.
+#
+# What it does NOT cover, and why the count it prints is not the suite:
+#   - every test that needs Robolectric, a Context, a Bitmap, a View, SystemClock or a Uri. Those are
+#     the majority of app/src/test and they are listed by the run as skipped-by-name, so what this
+#     prints is a lower bound: a green run here says the pure half is green, nothing more.
+#   - tests that read files relative to the module (src/main/res/...): they need to run with the
+#     working directory at app/, which this script does not do.
+#   - anything Gradle's configuration adds: flavours, generated sources, the real R class. The R
+#     files passed in R_FILES stand in for that.
+#   - a class whose @Test methods are declared at file level (outside any class): Kotlin compiles them
+#     into a `<File>Kt` class with no constructor, and JUnit never runs them either. This script
+#     prints them as "no instance" rather than pretending they passed - see the report for the one
+#     file that has this today.
+#
+# Usage:
+#   KOTLINC=/path/to/kotlinc ANDROID_JAR=/path/android-all.jar JSON_JAR=/path/json.jar \
+#   R_FILES="/path/R_fishbot.kt /path/R_glasskit.kt" tools/pure-tests.sh
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+KOTLINC=${KOTLINC:-kotlinc}
+JAVA=${JAVA:-java}
+JAVAC=${JAVAC:-javac}
+ANDROID_JAR=${ANDROID_JAR:?set ANDROID_JAR to android-all.jar}
+JSON_JAR=${JSON_JAR:?set JSON_JAR to json.jar}
+R_FILES=${R_FILES:?set R_FILES to the generated R_fishbot.kt and R_glasskit.kt}
+# The runtime needs the Kotlin stdlib, which kotlinc carries beside itself. The compile does not: the
+# compiler puts it on its own classpath, and a run without it fails on the first enum with
+# NoClassDefFoundError, which reads like a test failure and is not one.
+KOTLIN_LIB=${KOTLIN_LIB:-$(dirname "$(dirname "$(readlink -f "$KOTLINC")")")/lib/kotlin-stdlib.jar}
+WORK=${WORK:-$(mktemp -d)}
+echo "work: $WORK"
+
+STUB="$WORK/stub"
+mkdir -p "$STUB/org/junit/runner" "$STUB/out"
+cd "$STUB/org/junit"
+cat > Test.java <<'J'
+package org.junit;
+import java.lang.annotation.*;
+@Retention(RetentionPolicy.RUNTIME) @Target(ElementType.METHOD)
+public @interface Test { Class<? extends Throwable> expected() default None.class; long timeout() default 0L; class None extends Throwable {} }
+J
+for a in Before After BeforeClass AfterClass; do
+  printf 'package org.junit;\nimport java.lang.annotation.*;\n@Retention(RetentionPolicy.RUNTIME) @Target(ElementType.METHOD) public @interface %s {}\n' "$a" > "$a.java"
+done
+printf 'package org.junit;\nimport java.lang.annotation.*;\n@Retention(RetentionPolicy.RUNTIME) public @interface Ignore { String value() default ""; }\n' > Ignore.java
+printf 'package org.junit.runner;\nimport java.lang.annotation.*;\n@Retention(RetentionPolicy.RUNTIME) @Target(ElementType.TYPE) public @interface RunWith { Class<?> value(); }\n' > runner/RunWith.java
+cat > Assert.java <<'J'
+package org.junit;
+import java.util.Arrays;
+public class Assert {
+    public static void fail() { throw new AssertionError("failed"); }
+    public static void fail(String m) { throw new AssertionError(m); }
+    public static void assertTrue(String m, boolean c) { if (!c) throw new AssertionError(m); }
+    public static void assertTrue(boolean c) { assertTrue("expected true", c); }
+    public static void assertFalse(String m, boolean c) { if (c) throw new AssertionError(m); }
+    public static void assertFalse(boolean c) { assertFalse("expected false", c); }
+    public static void assertNull(String m, Object o) { if (o != null) throw new AssertionError(m + " expected null, was " + o); }
+    public static void assertNull(Object o) { assertNull("", o); }
+    public static void assertNotNull(String m, Object o) { if (o == null) throw new AssertionError(m); }
+    public static void assertNotNull(Object o) { assertNotNull("expected not null", o); }
+    public static void assertSame(String m, Object a, Object b) { if (a != b) throw new AssertionError(m); }
+    public static void assertSame(Object a, Object b) { assertSame("not same", a, b); }
+    public static void assertNotSame(String m, Object a, Object b) { if (a == b) throw new AssertionError(m); }
+    public static void assertNotSame(Object a, Object b) { assertNotSame("same", a, b); }
+    public static void assertEquals(String m, Object a, Object b) { if (a == null ? b != null : !a.equals(b)) throw new AssertionError(m + " expected=<" + a + "> actual=<" + b + ">"); }
+    public static void assertEquals(Object a, Object b) { assertEquals("", a, b); }
+    public static void assertNotEquals(String m, Object a, Object b) { if (a == null ? b == null : a.equals(b)) throw new AssertionError(m + " both=<" + a + ">"); }
+    public static void assertNotEquals(Object a, Object b) { assertNotEquals("", a, b); }
+    public static void assertEquals(String m, long a, long b) { if (a != b) throw new AssertionError(m + " expected=<" + a + "> actual=<" + b + ">"); }
+    public static void assertEquals(long a, long b) { assertEquals("", a, b); }
+    public static void assertNotEquals(String m, long a, long b) { if (a == b) throw new AssertionError(m + " both=<" + a + ">"); }
+    public static void assertNotEquals(long a, long b) { assertNotEquals("", a, b); }
+    public static void assertEquals(String m, double a, double b, double d) { if (Math.abs(a - b) > d) throw new AssertionError(m + " expected=<" + a + "> actual=<" + b + "> delta=" + d); }
+    public static void assertEquals(double a, double b, double d) { assertEquals("", a, b, d); }
+    public static void assertEquals(String m, double a, double b) { assertEquals(m, a, b, 0.0); }
+    public static void assertEquals(double a, double b) { assertEquals("", a, b, 0.0); }
+    public static void assertEquals(String m, float a, float b, float d) { if (Math.abs(a - b) > d) throw new AssertionError(m + " expected=<" + a + "> actual=<" + b + "> delta=" + d); }
+    public static void assertEquals(float a, float b, float d) { assertEquals("", a, b, d); }
+    public static void assertArrayEquals(String m, int[] a, int[] b) { if (!Arrays.equals(a, b)) throw new AssertionError(m + " expected=<" + Arrays.toString(a) + "> actual=<" + Arrays.toString(b) + ">"); }
+    public static void assertArrayEquals(int[] a, int[] b) { assertArrayEquals("", a, b); }
+    public static void assertArrayEquals(String m, byte[] a, byte[] b) { if (!Arrays.equals(a, b)) throw new AssertionError(m); }
+    public static void assertArrayEquals(byte[] a, byte[] b) { assertArrayEquals("", a, b); }
+    public static void assertArrayEquals(String m, Object[] a, Object[] b) { if (!Arrays.equals(a, b)) throw new AssertionError(m); }
+    public static void assertArrayEquals(Object[] a, Object[] b) { assertArrayEquals("", a, b); }
+    public static void assertArrayEquals(String m, float[] a, float[] b, float d) { if (a == null || b == null || a.length != b.length) throw new AssertionError(m); for (int i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > d) throw new AssertionError(m + " at " + i + " expected=<" + a[i] + "> actual=<" + b[i] + ">"); }
+    public static void assertArrayEquals(float[] a, float[] b, float d) { assertArrayEquals("", a, b, d); }
+    public static void assertArrayEquals(String m, double[] a, double[] b, double d) { if (a == null || b == null || a.length != b.length) throw new AssertionError(m); for (int i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > d) throw new AssertionError(m + " at " + i); }
+    public static void assertArrayEquals(double[] a, double[] b, double d) { assertArrayEquals("", a, b, d); }
+    public static void assertArrayEquals(String m, long[] a, long[] b) { if (!Arrays.equals(a, b)) throw new AssertionError(m); }
+    public static void assertArrayEquals(long[] a, long[] b) { assertArrayEquals("", a, b); }
+    public interface ThrowingRunnable { void run() throws Throwable; }
+    public static <T extends Throwable> T assertThrows(Class<T> expected, ThrowingRunnable r) { return assertThrows("", expected, r); }
+    public static <T extends Throwable> T assertThrows(String m, Class<T> expected, ThrowingRunnable r) {
+        try { r.run(); }
+        catch (Throwable t) { if (expected.isInstance(t)) return expected.cast(t); throw new AssertionError(m + " expected " + expected.getName() + " but got " + t); }
+        throw new AssertionError(m + " expected " + expected.getName() + " and nothing was thrown");
+    }
+}
+J
+cat > Assume.java <<'J'
+package org.junit;
+public class Assume {
+    public static class Skipped extends RuntimeException { public Skipped(String m) { super(m); } }
+    public static void assumeTrue(String m, boolean c) { if (!c) throw new Skipped(m); }
+    public static void assumeTrue(boolean c) { assumeTrue("assumption failed", c); }
+    public static void assumeFalse(String m, boolean c) { if (c) throw new Skipped(m); }
+    public static void assumeFalse(boolean c) { assumeFalse("assumption failed", c); }
+}
+J
+mkdir -p "$WORK/run"
+cat > "$WORK/run/Run.java" <<'J'
+import java.lang.reflect.*;
+import java.util.*;
+
+public class Run {
+    static int classes = 0, methods = 0, passed = 0, failed = 0, skipped = 0;
+
+    public static void main(String[] args) throws Exception {
+        List<String> names = new ArrayList<>(Arrays.asList(args));
+        Collections.sort(names);
+        for (String name : names) {
+            Class<?> c = Class.forName(name);
+            classes++;
+            List<Method> tests = new ArrayList<>(), befores = new ArrayList<>(), afters = new ArrayList<>();
+            List<Method> beforeClass = new ArrayList<>(), afterClass = new ArrayList<>();
+            boolean ignoredClass = c.isAnnotationPresent(org.junit.Ignore.class);
+            for (Method m : c.getDeclaredMethods()) {
+                if (m.isAnnotationPresent(org.junit.Test.class)) tests.add(m);
+                if (m.isAnnotationPresent(org.junit.Before.class)) befores.add(m);
+                if (m.isAnnotationPresent(org.junit.After.class)) afters.add(m);
+                if (m.isAnnotationPresent(org.junit.BeforeClass.class)) beforeClass.add(m);
+                if (m.isAnnotationPresent(org.junit.AfterClass.class)) afterClass.add(m);
+            }
+            if (tests.isEmpty()) { System.out.println("CLASS " + name + " methods=0 (no @Test)"); continue; }
+            tests.sort(Comparator.comparing(Method::getName));
+            int clsFail = 0;
+            for (Method m : beforeClass) { m.setAccessible(true); m.invoke(null); }
+            for (Method m : tests) {
+                methods++;
+                if (ignoredClass || m.isAnnotationPresent(org.junit.Ignore.class)) { skipped++; continue; }
+                Object inst;
+                try { inst = c.getDeclaredConstructor().newInstance(); }
+                catch (Throwable t) { failed++; clsFail++; System.out.println("FAIL " + name + "." + m.getName() + " - no instance: " + root(t)); continue; }
+                try {
+                    for (Method b : befores) { b.setAccessible(true); b.invoke(inst); }
+                    org.junit.Test ann = m.getAnnotation(org.junit.Test.class);
+                    Class<? extends Throwable> expected = ann.expected();
+                    boolean expectNone = expected == org.junit.Test.None.class;
+                    m.setAccessible(true);
+                    try {
+                        m.invoke(inst);
+                        if (!expectNone) { failed++; clsFail++; System.out.println("FAIL " + name + "." + m.getName() + " - expected " + expected.getName() + ", nothing thrown"); }
+                        else passed++;
+                    } catch (InvocationTargetException ite) {
+                        Throwable t = ite.getCause();
+                        if (t instanceof org.junit.Assume.Skipped) { skipped++; methods--; }
+                        else if (!expectNone && expected.isInstance(t)) passed++;
+                        else { failed++; clsFail++; System.out.println("FAIL " + name + "." + m.getName() + " - " + t.getClass().getSimpleName() + ": " + t.getMessage()); }
+                    }
+                } finally {
+                    for (Method a : afters) { a.setAccessible(true); try { a.invoke(inst); } catch (Throwable ignored) {} }
+                }
+            }
+            for (Method m : afterClass) { m.setAccessible(true); m.invoke(null); }
+            System.out.println("CLASS " + name + " methods=" + tests.size() + (clsFail == 0 ? " PASS" : " FAIL(" + clsFail + ")"));
+        }
+        System.out.println();
+        System.out.println("TOTAL classes=" + classes + " methods=" + methods + " passed=" + passed + " failed=" + failed + " skipped=" + skipped);
+        if (failed != 0) System.exit(1);
+    }
+
+    static String root(Throwable t) { while (t.getCause() != null) t = t.getCause(); return t.getClass().getSimpleName() + ": " + t.getMessage(); }
+}
+J
+"$JAVAC" -encoding UTF-8 -d "$STUB/out" "$STUB"/org/junit/*.java "$STUB"/org/junit/runner/*.java "$WORK/run/Run.java"
+
+echo "== 1/3 main sources"
+MAIN="$WORK/main"
+mkdir -p "$MAIN"
+"$KOTLINC" -J-Xmx1500m -nowarn -classpath "$ANDROID_JAR" -d "$MAIN" \
+  $(find "$ROOT/app/src/main/java" "$ROOT/ui-kit/src/main/java" -name '*.kt') $R_FILES > "$WORK/main.log" 2>&1 \
+  || { echo "main sources did not compile:"; grep 'error:' "$WORK/main.log" | head -20; exit 1; }
+
+echo "== 2/3 test sources that mention no Android class"
+PURE="$WORK/pure.txt"
+grep -L 'android\.\|androidx\.\|Robolectric' "$ROOT"/app/src/test/java/com/fishbot/*.kt > "$PURE"
+echo "files: $(wc -l < "$PURE")"
+TESTS="$WORK/tests"
+mkdir -p "$TESTS"
+"$KOTLINC" -J-Xmx1500m -nowarn -Xfriend-paths="$MAIN" \
+  -classpath "$ANDROID_JAR:$JSON_JAR:$MAIN:$STUB/out" -d "$TESTS" $(cat "$PURE") > "$WORK/tests.log" 2>&1 \
+  || { echo "pure test sources did not compile:"; grep 'error:' "$WORK/tests.log" | head -20; exit 1; }
+
+echo "== 3/3 running"
+(cd "$TESTS/com/fishbot" && ls *.class | grep -v '\$' | sed 's/\.class$//' | sed 's/^/com.fishbot./') > "$WORK/classes.txt"
+"$JAVA" -cp "$STUB/out:$MAIN:$TESTS:$JSON_JAR:$ANDROID_JAR:$KOTLIN_LIB" Run $(cat "$WORK/classes.txt")

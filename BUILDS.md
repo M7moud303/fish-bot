@@ -81,3 +81,25 @@ repository and never will be - see the README.
 | 1592 | `16b4a736` | eb64b7858fdb073a42b40d1d37df463c4c7e7ad177e50dc7ecfacf10c9381c44 | publish the builds and the tracks' patches |
 | 1599 | `05874dc7` | b7f918386fde7215fa0950ae178d23320760f8c71a7f0deb7005c2b9caeda851 | the switch that swallowed the touch, the values the cells read at press, the recording tile, the ceiling line |
 | 1603 | `db34a241` | 105bae584508d6eb51fc2688130175af51f492f7fc79c76dd7662dd9d96a4d02 | the effect reading judges only a pair close enough to be the press's answer, and an unlooked press says why |
+
+## The pure half of the test suite, without Gradle
+
+`tools/pure-tests.sh` runs the tests that need no Android: it compiles the app's main sources, then every
+file in `app/src/test` that mentions no Android class, then constructs each test class and calls its
+`@Test` methods by reflection. The JUnit annotations and assertions are stubs written inside the script,
+so it needs no JUnit jar - only kotlinc, a JDK, `android-all.jar`, `json.jar` and the generated `R_*.kt`
+files, all passed as environment variables:
+
+    KOTLINC=/path/kotlinc JAVA=/path/java JAVAC=/path/javac \
+    ANDROID_JAR=/path/android-all.jar JSON_JAR=/path/json.jar \
+    R_FILES="/path/R_fishbot.kt /path/R_glasskit.kt" tools/pure-tests.sh
+
+Last run on `aa0544ba`: 135 classes, 672 methods, 655 pass, 17 fail. Of the 17, three are one `@Test`
+function declared outside its class (Kotlin compiles it into a `<File>Kt` class with no constructor, and
+JUnit never runs it either), two need `SystemClock`, three need the working directory at `app/` because
+they read `src/main/res/...`, and nine are real assertions. The script prints the failures; the report
+that came with the run names them.
+
+What it does not cover: the other 200 test files in `app/src/test`, which need Robolectric, a `Context`, a
+`Bitmap`, a `View`, `SystemClock` or a `Uri`; tests that read files relative to the module; Gradle's
+flavours and generated sources. A green run here is a lower bound on the suite, not the suite.
