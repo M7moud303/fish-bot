@@ -357,7 +357,8 @@ object EventRows {
      * is measured again from the new picture, and the old answer would be a claim about a picture
      * that no longer exists.
      */
-    private val CARRIED_KEYS = listOf("fallback", "seen", "record", "timeoutOverrideMs", "cropAgeMs")
+    private val CARRIED_KEYS =
+        listOf("fallback", "seen", "record", "timeoutOverrideMs", "cropAgeMs", "stableGapMs")
 
     /**
      * The field that names the control a step presses, beside the id that names its position.
@@ -2234,6 +2235,10 @@ object EventRows {
         // so the step's page read zero for every step on his phone and the sentence never appeared. Same
         // omission as pressFx above it, in the same function, for the same reason.
         cropAgeMs = o.optInt("cropAgeMs", 0).coerceIn(0, 60_000),
+        // Beside it, and for the same reason this reader needed the line above: it builds every field by
+        // hand, and a field with no line here reads as zero for every step on his phone. The stillness's
+        // own spacing is the number that says whether the stillness meant anything.
+        stableGapMs = o.optInt("stableGapMs", 0).coerceIn(0, 60_000),
         // How still the control was when he taught the step. Every teach writes it; the runner reads
         // it to keep a step taught on a moving control off the one-frame path. Not read here, it was
         // zero on every row step - and zero was the value that made a step fragile, so every row step

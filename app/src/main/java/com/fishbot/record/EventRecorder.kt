@@ -48,6 +48,19 @@ object EventRecorder {
      * [scale] travels with the crop because the two capture sources feed the ring at two different
      * scales, and the single global was whichever wrote last.
      */
+    /**
+     * A rectangle cut from an earlier frame, with the stamp of the frame it came from.
+     *
+     * The stamp is the point. The stillness reading compares the crop at the press with one of these and
+     * had no idea how far apart in time the two pictures were: `before` was built from a deque of
+     * (stamp, bitmap, scale) triples and the stamps were thrown away one line before the bitmaps were
+     * kept. On a phone capturing a frame a second, a periodic animation - a coin, a shimmer, a ticking
+     * counter - is at about the same phase a second later, so the pair read as still and the step was
+     * never asked for the second look. The number that says whether the reading means anything is the
+     * spacing, and it was in hand.
+     */
+    data class Earlier(val at: Long, val bitmap: Bitmap)
+
     data class Tap(
         val ts: Long,
         val x: Float,
@@ -55,7 +68,7 @@ object EventRecorder {
         val crop: Bitmap? = null,
         val scale: Float = 1f,
         /** The same rectangle cut from the frames just before the press, newest first. */
-        val before: List<Bitmap> = emptyList(),
+        val before: List<Earlier> = emptyList(),
         /** The stamp of the frame [crop] was cut from, so the proof can find that frame again. */
         val frameTs: Long = 0L,
         /**
@@ -126,7 +139,17 @@ object EventRecorder {
          * are negative, which is what every step taught before this does.
          */
         val pressFx: Float = -1f,
-        val pressFy: Float = -1f
+        val pressFy: Float = -1f,
+        /**
+         * How far apart in time the two pictures behind [stable] were, in milliseconds; 0 when nothing
+         * was measured.
+         *
+         * [stable] is a reading of two pictures, and a reading of two pictures taken a second apart on a
+         * phone that captures a frame a second is a reading that a periodic animation can fool: the same
+         * phase twice reads as still. The number travels with the reading so his own rows can say how
+         * often the stillness was judged across a gap where that can happen.
+         */
+        val gapMs: Int = 0
     )
 
     /**
@@ -388,7 +411,7 @@ object EventRecorder {
     private fun dropTaps() {
         val pending = synchronized(tapsLock) { ArrayList(taps).also { taps.clear() } }
         for (t in pending) {
-            for (b in t.before) runCatching { b.recycle() }
+            for (b in t.before) runCatching { b.bitmap.recycle() }
         }
     }
 
@@ -558,8 +581,11 @@ object EventRecorder {
                             .takeLast(BEFORE)
                             .mapNotNull { earlier ->
                                 runCatching {
-                                    Bitmap.createBitmap(
-                                        earlier.second, box[0], box[1], box[2], box[3]
+                                    Earlier(
+                                        earlier.first,
+                                        Bitmap.createBitmap(
+                                            earlier.second, box[0], box[1], box[2], box[3]
+                                        )
                                     )
                                 }.getOrNull()
                             }
@@ -700,7 +726,10 @@ object EventRecorder {
                 // pressed: they are kept on the press itself (see Tap), because by stop the ring
                 // holds the last second of the teach and nothing older.
                 val anchor = tap.crop?.let { crop ->
-                    anchorFor(crop, tap.before, tap.bubble, tap.pressCropX, tap.pressCropY)
+                    anchorFor(
+                        crop, tap.before, tap.bubble, tap.pressCropX, tap.pressCropY,
+                        cropTs = tap.frameTs
+                    )
                 }
                 // Prove the crop on the frame it was cut from, before it is stored: the matcher that
                 // will look for it on a run is the one that looks for it here, so a step that cannot
@@ -779,6 +808,9 @@ object EventRecorder {
                         pressFy = anchor?.pressFy ?: -1f,
                         screen = tap.screen,
                         stable = AnchorReading.stable(anchor?.stable),
+                        // How far apart the two pictures behind `stable` were: the reading is only worth
+                        // what its spacing allows, and the page says so when the gap is wide.
+                        stableGapMs = anchor?.gapMs ?: 0,
                         mask = anchor?.mask,
                         // Not measured is not fragile: the one press of a session with nothing to compare
                         // against is the normal first step, and calling it fragile would distrust a picture
@@ -798,7 +830,7 @@ object EventRecorder {
             }
         } finally {
             ring.forEach { it.second?.recycle() }
-            for (tap in recorded) for (b in tap.before) runCatching { b.recycle() }
+            for (tap in recorded) for (b in tap.before) runCatching { b.bitmap.recycle() }
         }
         // The last thing a teach does: a block he played twice in a row is a block he wants
         // repeated, and saying so here is what turns twenty hand-recorded sweeps into one.
@@ -884,10 +916,12 @@ object EventRecorder {
      */
     private fun anchorFor(
         crop: Bitmap,
-        before: List<Bitmap>,
+        before: List<Earlier>,
         bubble: Rect? = null,
         pressX: Float = -1f,
-        pressY: Float = -1f
+        pressY: Float = -1f,
+        /** The stamp of the frame [crop] was cut from, so the pair's spacing can be stated. */
+        cropTs: Long = 0L
     ): Anchor {
         // Where the press falls inside the picture this call returns, as fractions of its own width
         // and height. Both are plain arithmetic in their own functions so a test can check the sign
@@ -896,7 +930,14 @@ object EventRecorder {
         // little off without anything failing.
         fun inWhole(axis: Float, size: Int): Float = pressFraction(axis, 0, size)
         fun inKept(axis: Float, origin: Int, size: Int): Float = pressFraction(axis, origin, size)
-        val previous = before.firstOrNull { it.width == crop.width && it.height == crop.height }
+        val previousEarlier =
+            before.firstOrNull { it.bitmap.width == crop.width && it.bitmap.height == crop.height }
+        val previous = previousEarlier?.bitmap
+        // How far apart the two pictures are, which is what decides whether a "still" reading means
+        // anything: a periodic animation sampled a second apart is at the same phase twice.
+        val gapMs = if (previousEarlier != null && cropTs > 0L && previousEarlier.at > 0L &&
+            cropTs >= previousEarlier.at
+        ) (cropTs - previousEarlier.at).toInt() else 0
         // Nothing to compare with: this is the first press of the session, so nothing was measured -
         // and a made-up 1f read on the page as «الصورة كلها تقريبًا», the most confident sentence there
         // is, about a picture nobody looked at twice. -1f is the app's word for "not measured", and the
@@ -970,7 +1011,7 @@ object EventRecorder {
         if (maxX < minX || maxY < minY) {
             return Anchor(
                 crop, 0f, maskFor(crop, before, null, bubble),
-                inWhole(pressX, crop.width), inWhole(pressY, crop.height)
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
             )
         }
         val boxLeft = (minX * cellW).coerceIn(0, crop.width - 1)
@@ -983,18 +1024,18 @@ object EventRecorder {
         if (boxW < MIN_ANCHOR_PX || boxH < MIN_ANCHOR_PX) {
             return Anchor(
                 crop, fraction, maskFor(crop, before, null, bubble),
-                inWhole(pressX, crop.width), inWhole(pressY, crop.height)
+                inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
             )
         }
         val box = intArrayOf(boxLeft, boxTop, boxW, boxH)
         val picture = runCatching { Bitmap.createBitmap(crop, boxLeft, boxTop, boxW, boxH) }
             .getOrNull() ?: return Anchor(
             crop, fraction, maskFor(crop, before, null, bubble),
-            inWhole(pressX, crop.width), inWhole(pressY, crop.height)
+            inWhole(pressX, crop.width), inWhole(pressY, crop.height), gapMs = gapMs
         )
         return Anchor(
             picture, fraction, maskFor(crop, before, box, bubble),
-            inKept(pressX, boxLeft, boxW), inKept(pressY, boxTop, boxH)
+            inKept(pressX, boxLeft, boxW), inKept(pressY, boxTop, boxH), gapMs = gapMs
         )
     }
 
@@ -1011,14 +1052,14 @@ object EventRecorder {
      * No mask is stored when there is no earlier frame, when the picture is too small to hold one,
      * or when too little of it stayed still for the mask to mean anything.
      */
-    private fun maskFor(crop: Bitmap, before: List<Bitmap>, box: IntArray?, bubble: Rect? = null): Bitmap? {
+    private fun maskFor(crop: Bitmap, before: List<Earlier>, box: IntArray?, bubble: Rect? = null): Bitmap? {
         val left = box?.get(0) ?: 0
         val top = box?.get(1) ?: 0
         val w = box?.get(2) ?: crop.width
         val h = box?.get(3) ?: crop.height
         if (w < 8 || h < 8) return null
         if (left + w > crop.width || top + h > crop.height) return null
-        val earlier = before.filter { it.width >= left + w && it.height >= top + h }.take(2)
+        val earlier = before.map { it.bitmap }.filter { it.width >= left + w && it.height >= top + h }.take(2)
         if (earlier.isEmpty()) return null
         val frames = ArrayList<IntArray>(earlier.size + 1)
         for (f in listOf(crop) + earlier) {
@@ -1191,6 +1232,10 @@ object EventRecorder {
                     // matches" when the screen had moved. Written beside the wait because both are the
                     // step's own clock at the moment he pressed.
                     .put("cropAgeMs", step.cropAgeMs)
+                    // Beside it, for the same reason: both are facts about the frame the picture came
+                    // from, and a reader that has one without the other cannot say whether the
+                    // stillness it was judged on means anything.
+                    .put("stableGapMs", step.stableGapMs)
                     // Where inside the stored picture he pressed, as fractions of it. The runner
                     // presses the centre of whatever it matches when these are missing, and the
                     // picture is cut around the press but the anchor keeps a box that can sit

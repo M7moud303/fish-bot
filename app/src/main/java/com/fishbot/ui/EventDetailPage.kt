@@ -38,6 +38,15 @@ import java.util.Locale
 /** One processed frame gap during a run: above this, a crop's frame is older than the screen he pressed. */
 private const val CROP_AGE_SAID_MS = 200
 
+/**
+ * A spacing wide enough that a periodic animation can be at the same phase twice, in milliseconds.
+ *
+ * A display threshold, not a decision: a coin flip, a shimmer or a ticking counter turns over well inside
+ * half a second, so two pictures more than half a second apart can both show it over the button and read
+ * as still. The number that would turn that into a rule needs a distribution from his own rows first.
+ */
+private const val STILLNESS_GAP_WIDE_MS = 500
+
 class EventDetailPage(
     private val activity: com.fishbot.ui.HomeActivity,
     private val row: EventRow,
@@ -688,6 +697,20 @@ class EventDetailPage(
         // the cause behind a step that never matches at run time - nothing else on this page can name it.
         // Display only: the crop is kept, because a teach he cannot complete is worse than a picture he
         // can re-take, and the gate waits for the distribution real teaches produce.
+        // The stillness's own spacing. The step's fragile flag comes from a comparison of two pictures, and
+        // two pictures a second apart on a phone capturing a frame a second are the reading a moving button
+        // fools: the same phase twice reads as perfectly still, the step takes the one-frame path, and the
+        // press lands where he never taught. Saying the spacing is what lets him see, from his own rows, how
+        // often that happened - it decides nothing on its own yet.
+        if (step.stableGapMs >= STILLNESS_GAP_WIDE_MS) {
+            body.addView(TextView(activity).apply {
+                text = "الجزء الثابت اتقاس على فريمين بينهم " + step.stableGapMs +
+                    " ms — مش مضمون"
+                IosTypography.apply(this, IosTypography.Style.CAPTION)
+                setTextColor(0xFFD9A441.toInt())
+                setPadding(0, dp(2), 0, 0)
+            })
+        }
         if (step.cropAgeMs > CROP_AGE_SAID_MS) {
             body.addView(TextView(activity).apply {
                 text = "الصورة دي اتقطعت من فريم قديم بـ " + step.cropAgeMs +

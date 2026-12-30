@@ -81,7 +81,15 @@ data class LibraryStep(
      * step's page, which says it when it is worth saying: a picture cut from an old frame is the cause
      * behind a step that never matches, and nothing else on that page can name it.
      */
-    val cropAgeMs: Int = 0
+    val cropAgeMs: Int = 0,
+    /**
+     * How far apart the two frames behind [stable] were, in milliseconds, as the step was taught.
+     *
+     * Zero on every step taught before this was written. Read by the step's page, which says it when the
+     * gap is wide enough that a periodic animation could have been at the same phase twice - the one
+     * thing that makes a "perfectly still" reading wrong on a slow phone.
+     */
+    val stableGapMs: Int = 0
 ) {
     fun toFlowStep(): FlowStep = FlowStep(
         id = id,
@@ -113,6 +121,9 @@ data class LibraryStep(
         // JSON and written back, and the function that turns it into the step a run and a page use dropped
         // it - so a library step always read as taught from a fresh frame.
         cropAgeMs = cropAgeMs,
+        // Same rule as the line above it: a field on this class that this function does not pass is a
+        // field every library step reads as zero.
+        stableGapMs = stableGapMs,
         // How still the control was when he taught it. The library has kept it since the beginning
         // (Step.stable, written with every teach) and this function dropped it, so every step that
         // arrived through the shared library read as "nothing measured" - and a step taught on a
@@ -269,7 +280,8 @@ object StepLibrary {
                     rev = o.optInt("rev", 0),
                     prevImage = o.optString("prevImage", ""),
                     waitedMs = o.optInt("waitedMs", 0),
-                    cropAgeMs = o.optInt("cropAgeMs", 0)
+                    cropAgeMs = o.optInt("cropAgeMs", 0),
+                    stableGapMs = o.optInt("stableGapMs", 0)
                 )
             )
         }
@@ -373,6 +385,7 @@ object StepLibrary {
                     .put("prevImage", step.prevImage)
                     .put("waitedMs", step.waitedMs)
                     .put("cropAgeMs", step.cropAgeMs)
+                    .put("stableGapMs", step.stableGapMs)
             )
         }
         file(context).writeJsonAtomic(JSONObject().put("version", VERSION).put("steps", array).toString(2))

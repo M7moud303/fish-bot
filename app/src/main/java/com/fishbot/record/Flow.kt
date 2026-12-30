@@ -67,6 +67,21 @@ data class FlowStep(
     /** How old the frame was that this step's picture was cut from, in milliseconds; 0 when unknown. */
     val cropAgeMs: Int = 0,
     /**
+     * How far apart in time the two frames behind [stable] were, in milliseconds; 0 when unknown.
+     *
+     * [stable] is the share of the picture that held still between the crop at the press and the same
+     * rectangle cut from a frame just before it, and it decides whether a step takes the one-frame fast
+     * path. Two pictures a second apart on a phone capturing a frame a second can both show the same
+     * phase of an animation moving over the button, and then the step reads as perfectly still. The
+     * spacing is what says whether the reading is worth anything; the page says it when it is wide.
+     *
+     * It decides nothing yet, deliberately: unmeasured already reads as not fragile, which is the fast
+     * path, so writing a wide gap as unmeasured would change nothing today - and the version that would
+     * make a wide gap ask for the agreement look changes the first press of every session. That needs a
+     * distribution from his own rows first.
+     */
+    val stableGapMs: Int = 0,
+    /**
      * The budget this step gets to appear, in milliseconds, or 0 to use [timeoutMs].
      *
      * Every step used to get a flat fifteen seconds, written at teach time and never argued with. That is
@@ -400,6 +415,7 @@ object FlowLoader {
             // afternoon cannot make a step wait a minute before it even starts looking.
             waitedMs = step.optInt("waitedMs", 0).coerceIn(0, 60_000),
             cropAgeMs = step.optInt("cropAgeMs", 0).coerceIn(0, 60_000),
+            stableGapMs = step.optInt("stableGapMs", 0).coerceIn(0, 60_000),
             // Bounded like every other number read from a file: a budget of an hour is a typo, not a
             // decision, and 0 keeps the step on its taught timeout.
             waitMs = step.optLong("waitMs", 0L).coerceIn(0L, 120_000L),
