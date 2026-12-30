@@ -305,7 +305,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         root.addView(grid, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(14) })
+        ).apply { topMargin = dp(Rows.GAP_DP) })
 
         var row: LinearLayout? = null
         for (number in 1..count) {
@@ -329,7 +329,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         add.background = Surface.pill(context)
         add.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
-        ).apply { topMargin = dp(12) }
+        ).apply { topMargin = dp(Rows.GAP_DP) }
         add.setOnClickListener {
             if (AccountStore.count(context) >= 20) {
                 toast("الحد الأقصى 20 حساب — امسح واحد الأول")
@@ -741,7 +741,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             minHeight = 0
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-            ).apply { topMargin = dp(12) }
+            ).apply { topMargin = dp(Rows.GAP_DP) }
             stateListAnimator = null
             setOnClickListener { startIdentityTeach(accountId) }
         }
@@ -796,12 +796,12 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Surface.row(context)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             isClickable = true
         }
         row.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12) }
+        ).apply { topMargin = dp(Rows.GAP_DP) }
         val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         val name = TextView(context)
@@ -843,10 +843,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = Surface.card(context)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+            ).apply { topMargin = dp(Rows.GAP_DP) }
         }
         card.addView(TextView(context).apply {
             text = "آخر شاشة البوت ما عرفهاش"
@@ -896,10 +896,10 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = Surface.card(context)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = dp(10) }
+            ).apply { topMargin = dp(Rows.GAP_DP) }
         }
         card.addView(TextView(context).apply {
             text = "آخر مرة بصيت على الهب"
@@ -996,7 +996,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 background = Surface.row(context)
-                setPadding(dp(14), dp(10), dp(14), dp(10))
+                setPadding(dp(16), dp(8), dp(16), dp(8))
             }
             card.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1254,7 +1254,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             val row = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 background = Surface.row(context)
-                setPadding(dp(12), dp(8), dp(12), dp(8))
+                setPadding(dp(16), dp(8), dp(16), dp(8))
             }
             row.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -1312,7 +1312,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = Surface.row(context)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             isClickable = true
             setOnClickListener {
                 android.app.AlertDialog.Builder(context)
@@ -1374,7 +1374,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             background = Surface.row(context)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             isClickable = true
         }
         card.layoutParams = LinearLayout.LayoutParams(
@@ -1443,7 +1443,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             setTextColor(context.getColor(dev.glasskit.R.color.label))
             setHintTextColor(context.getColor(dev.glasskit.R.color.secondary))
             background = Surface.row(context)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             layoutDirection = android.view.View.LAYOUT_DIRECTION_RTL
         }
         GlassDialog.custom(
@@ -1580,11 +1580,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Surface.row(context)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         switchRow.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12) }
+        ).apply { topMargin = dp(Rows.GAP_DP) }
         val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         val label = TextView(context)
@@ -1684,7 +1684,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Surface.row(context)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             isClickable = true
         }
         row.layoutParams = LinearLayout.LayoutParams(
@@ -1851,11 +1851,11 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Surface.row(context)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
         }
         switchRow.layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(12) }
+        ).apply { topMargin = dp(Rows.GAP_DP) }
         val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         column.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         val label = TextView(context)
@@ -1951,7 +1951,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = Surface.row(context)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(16), dp(8), dp(16), dp(8))
             isClickable = true
         }
         row.layoutParams = LinearLayout.LayoutParams(
@@ -2156,7 +2156,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     background = Surface.row(context)
-                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    setPadding(dp(16), dp(8), dp(16), dp(8))
                 }
                 row.layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
@@ -2195,7 +2195,7 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
             done.background = Surface.pill(context)
             done.layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
-            ).apply { topMargin = dp(12) }
+            ).apply { topMargin = dp(Rows.GAP_DP) }
             done.setOnClickListener {
                 // clearBench, not markOk: markOk cleared the flag and the reason but left the failure
                 // streak, and the streak is what isBenched reads - so the button said «جاهز» and the
