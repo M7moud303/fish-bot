@@ -2252,7 +2252,16 @@ class FlowRunner(
             }
             return false
         }
-        if (!tap(px, py)) return false
+        if (tap(px, py)) {
+            // The popup dismissal is a gesture the app made, so it belongs on both run-level counts - and
+            // on neither of the step's: `presses` is the step press and it is what decides whether the
+            // event played. It goes through the same exit gate as every other gesture, so leaving it off
+            // the asked side made the press line read «طلبت 3 · طلع منهم 4» with no third number, and the
+            // end seam (which writes TapGate.dispatched) agreed with the taken side: the only side out of
+            // step was «طلبت».
+            askedPresses++
+            pressesTotal++
+        } else return false
         rememberTouch(screen)
         PopupGate.landed(nowMs)
         // The step's clock restarts, so the dismissal cannot be read as a step that timed out. With no
