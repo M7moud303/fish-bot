@@ -2652,7 +2652,18 @@ class HomeActivity : Activity(), PageHost {
                 if (summary == null) {
                     pendingBackupUri = null
                     backupConfirm?.visibility = android.view.View.GONE
-                    line.text = "الملف ده مش نسخة من التطبيق"
+                    // Two different files, two different sentences. A backup this build cannot read is
+                    // still his own: it was written by a newer build, and telling him it is not a backup
+                    // of the app sends him to throw away the file he needs. The build that wrote it is on
+                    // the manifest, so the page can say which one to install to restore it.
+                    val header = runCatching { com.fishbot.store.Backup.headerOf(this, uri) }.getOrNull()
+                    line.text = if (header != null && header.format > com.fishbot.store.Backup.FORMAT) {
+                        val build = header.buildText()
+                        "النسخة دي من إصدار أحدث من التطبيق — مش هتترجع هنا" +
+                            (if (build.isBlank()) "" else " (اتعملت من إصدار " + build + ")")
+                    } else {
+                        "الملف ده مش نسخة من التطبيق"
+                    }
                     return@runOnUiThread
                 }
                 pendingBackupUri = uri

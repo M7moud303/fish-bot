@@ -315,8 +315,25 @@ object Backup {
 
     /** The manifest of the backup at [uri], or null when it is not one of ours. */
     fun readManifest(context: Context, uri: Uri): Summary? {
+        val text = manifestText(context, uri) ?: return null
+        return parseManifest(text)
+    }
+
+    /** What a backup's manifest says about itself, before any version gate: null only when it is not ours. */
+    fun headerOf(context: Context, uri: Uri): Header? {
+        val text = manifestText(context, uri) ?: return null
+        return manifestHeader(text)
+    }
+
+    /**
+     * The raw manifest text of the backup at [uri], or null when there is no manifest entry in it.
+     *
+     * One scan, shared by the two readers: the full one and the header one below must read the same first
+     * entry, or a file could be "not ours" to one of them and a newer backup to the other.
+     */
+    fun manifestText(context: Context, uri: Uri): String? {
         val input = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull() ?: return null
-        var found: Summary? = null
+        var found: String? = null
         runCatching {
             input.buffered().use { raw ->
                 val zip = ZipInputStream(raw)
@@ -325,7 +342,7 @@ object Backup {
                     var guard = 0
                     while (entry != null && guard < 400) {
                         if (!entry.isDirectory && entry.name == MANIFEST) {
-                            found = parseManifest(readSmall(zip))
+                            found = readSmall(zip)
                             entry = null
                         } else {
                             guard++
@@ -382,6 +399,47 @@ object Backup {
      * exists to say what wrote the file, so it is now checked - and only when it is present, because a
      * backup written before the key existed is still one of ours and must still restore.
      */
+    /**
+     * A manifest's own header: what wrote it and which format it is, without the version gate.
+     *
+     * A backup written by a newer build is still one of his: parseManifest answers null for it, and the
+     * restore page then said «الملف ده مش نسخة من التطبيق» about a file he made himself an hour earlier -
+     * on the path where he updates, takes a backup, then installs an older build, which is the path the
+     * comment on versionCode in app/build.gradle.kts says happens. This answers null only when the file is
+     * not a backup of this app at all, so the page can tell "not ours" from "ours and newer than I can
+     * read" - two sentences, because they ask him to do two different things.
+     */
+    fun manifestHeader(text: String): Header? = try {
+        val o = JSONObject(text)
+        val format = o.optInt("format", 0)
+        val app = o.optString("app", "")
+        if (format <= 0 || (app.isNotEmpty() && app != APP)) null
+        else Header(
+            format = format,
+            versionCode = o.optLong("versionCode", 0L),
+            versionName = o.optString("versionName", ""),
+            created = o.optString("created", "")
+        )
+    } catch (e: Exception) {
+        null
+    }
+
+    /** What a manifest says about itself. [format] may be higher than this build can read. */
+    data class Header(
+        val format: Int,
+        val versionCode: Long,
+        val versionName: String,
+        val created: String
+    ) {
+        /** The build that wrote the file, as much of it as the manifest carries. */
+        fun buildText(): String = when {
+            versionName.isNotBlank() && versionCode > 0 -> versionName + " (" + versionCode + ")"
+            versionCode > 0 -> versionCode.toString()
+            versionName.isNotBlank() -> versionName
+            else -> ""
+        }
+    }
+
     fun parseManifest(text: String): Summary? = try {
         val o = JSONObject(text)
         val format = o.optInt("format", 0)
@@ -455,7 +513,20 @@ object Backup {
      * Throws with the sentence to show him when it cannot go on. The caller says it.
      */
     fun restore(context: Context, uri: Uri): Restored {
-        val manifest = readManifest(context, uri) ?: throw IllegalStateException("الملف ده مش نسخة من التطبيق")
+        val manifest = readManifest(context, uri) ?: run {
+            // Null means one of two different things, and the two ask him to do different things: a file
+            // that is not a backup of this app, and his own backup written by a newer build - which this
+            // one cannot read and should not pretend is a stranger.
+            val header = headerOf(context, uri)
+            if (header != null && header.format > FORMAT) {
+                val build = header.buildText()
+                throw IllegalStateException(
+                    "النسخة دي من إصدار أحدث من التطبيق — مش هتترجع هنا" +
+                        (if (build.isBlank()) "" else " (اتعملت من إصدار " + build + ")")
+                )
+            }
+            throw IllegalStateException("الملف ده مش نسخة من التطبيق")
+        }
         if (manifest.format > FORMAT) throw IllegalStateException("النسخة دي من إصدار أحدث من التطبيق")
         // Said before the pre-restore copy is made and before a single entry is written: a manifest that
         // already says it is over the limit is refused whole, and the running check below stays as the

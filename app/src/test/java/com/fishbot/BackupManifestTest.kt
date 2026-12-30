@@ -58,4 +58,31 @@ class BackupManifestTest {
         assertNull(Backup.parseManifest(JSONObject().put("format", 0).toString()))
         assertNull(Backup.parseManifest(JSONObject().put("format", Backup.FORMAT + 1).toString()))
     }
+
+    @Test
+    fun aBackupFromANewerBuildIsOursEvenThoughItCannotBeRead() {
+        // The path the versionCode comment in app/build.gradle.kts says happens: update, take a backup,
+        // install an older build. parseManifest answers null for a newer format - and the page then told
+        // him his own file was not one of the app's, so he threw away the backup he needed.
+        val newer = org.json.JSONObject()
+            .put("format", com.fishbot.store.Backup.FORMAT + 1)
+            .put("app", "com.fishbot")
+            .put("versionCode", 1730L)
+            .put("versionName", "0.7")
+            .toString()
+        org.junit.Assert.assertNull("the full reader still refuses what it cannot read", com.fishbot.store.Backup.parseManifest(newer))
+        val header = com.fishbot.store.Backup.manifestHeader(newer)
+        org.junit.Assert.assertNotNull("but it is ours, and the page has to be able to say so", header)
+        org.junit.Assert.assertEquals(com.fishbot.store.Backup.FORMAT + 1, header!!.format)
+        org.junit.Assert.assertTrue(header.buildText(), header.buildText().contains("1730"))
+    }
+
+    @Test
+    fun aFileThatIsNotABackupIsStillRefusedByBothReaders() {
+        val other = org.json.JSONObject().put("format", 1).put("app", "com.other.app").toString()
+        org.junit.Assert.assertNull(com.fishbot.store.Backup.manifestHeader(other))
+        val noFormat = org.json.JSONObject().put("app", "com.fishbot").toString()
+        org.junit.Assert.assertNull(com.fishbot.store.Backup.manifestHeader(noFormat))
+        org.junit.Assert.assertNull(com.fishbot.store.Backup.manifestHeader("not json"))
+    }
 }
