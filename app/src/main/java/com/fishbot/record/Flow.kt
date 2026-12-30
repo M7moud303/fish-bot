@@ -64,6 +64,8 @@ data class FlowStep(
      * own timeout starts counting, and a miss inside the pause is not a miss against the step.
      */
     val waitedMs: Int = 0,
+    /** How old the frame was that this step's picture was cut from, in milliseconds; 0 when unknown. */
+    val cropAgeMs: Int = 0,
     /**
      * The budget this step gets to appear, in milliseconds, or 0 to use [timeoutMs].
      *
@@ -397,6 +399,7 @@ object FlowLoader {
             // How long he waited before this step's press. Bounded so a teach that recorded an idle
             // afternoon cannot make a step wait a minute before it even starts looking.
             waitedMs = step.optInt("waitedMs", 0).coerceIn(0, 60_000),
+            cropAgeMs = step.optInt("cropAgeMs", 0).coerceIn(0, 60_000),
             // Bounded like every other number read from a file: a budget of an hour is a typo, not a
             // decision, and 0 keeps the step on its taught timeout.
             waitMs = step.optLong("waitMs", 0L).coerceIn(0L, 120_000L),

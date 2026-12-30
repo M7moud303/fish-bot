@@ -59,6 +59,14 @@ object EventRecorder {
         /** The stamp of the frame [crop] was cut from, so the proof can find that frame again. */
         val frameTs: Long = 0L,
         /**
+         * How old that frame was when he pressed, in milliseconds.
+         *
+         * Travels on the press for the same reason [frameTs] does: by the time the step is written the
+         * ring has rolled past it. A crop cut from a frame a second old is a picture of a screen that may
+         * no longer exist, which is the cause behind a step that never matches at run time.
+         */
+        val frameAgeMs: Int = 0,
+        /**
          * The size of the frame [crop] was cut from, in its own pixels, or 0 when there was no
          * frame. It travels on the press because by stop the ring has rolled past most of the
          * teach, and the one number a run needs is the width it was taught at: the right scale is
@@ -567,7 +575,7 @@ object EventRecorder {
         synchronized(tapsLock) {
             taps.add(
                 Tap(
-                    now, x, y, crop, scale, before, frameTs,
+                    now, x, y, crop, scale, before, frameTs, frameAgeMs = cropAgeMs,
                     frameW = frameW, frameH = frameH, label = label, screen = screen, bubble = bubble,
                     pressCropX = pressCropX, pressCropY = pressCropY
                 )
@@ -763,7 +771,7 @@ object EventRecorder {
                         frameW = tap.frameW,
                         frameH = tap.frameH,
                         waitedMs = waited,
-                        cropAgeMs = cropAgeMs,
+                        cropAgeMs = tap.frameAgeMs,
                         // Where the press fell inside the picture that was kept. Negative when it was
                         // not measured: no crop, or a press from before this was written - and the
                         // runner then presses the centre, exactly as it did.
