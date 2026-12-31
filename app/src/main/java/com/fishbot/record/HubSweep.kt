@@ -560,11 +560,10 @@ object HubSweep {
                 // problem disappears instead of being encoded in a table. صف keeps the full rule
                 // (Counts.rows) because it genuinely has a dual.
                 if (fresh > 0) parts.add(if (fresh == 1) "واحد جديد" else "$fresh جديد")
-                // The same state the row and the report call «النهاية مش متأكدة» ([Marks.UNCONFIRMED]): the count
-                // takes the possessive form the adjective rule above needs, and the word is the same one.
-                if (unclear > 0) {
-                    parts.add(if (unclear == 1) "واحد نهايته مش متأكدة" else "$unclear نهايتهم مش متأكدة")
-                }
+                // [Marks.UNSURE], not [Marks.UNCONFIRMED]: this count is about which row it is, and nothing was
+                // played here - there is no ending to confirm. The adjective stays singular after a number, the rule
+                // the line above follows.
+                if (unclear > 0) parts.add(if (unclear == 1) "واحد " + Marks.UNSURE else "$unclear " + Marks.UNSURE)
                 return parts.joinToString("، ")
             }
     }

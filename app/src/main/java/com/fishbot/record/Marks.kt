@@ -17,4 +17,14 @@ object Marks {
 
     /** A run that played and could not be confirmed: neither a finish nor a failure. */
     const val UNCONFIRMED = "النهاية مش متأكدة"
+
+    /**
+     * The sweep could not tell which of his rows this is: nothing was played, so there is no ending to confirm.
+     *
+     * A different state from [UNCONFIRMED], and it was wrong to give it that word: the sweep's count answers
+     * whether this row is one of his - two taught pictures answered to it, or one answered weakly - and a page that
+     * said «النهاية مش متأكدة» about it asserted a run and an ending the pass never established, sending him to look
+     * for an unconfirmed run that does not exist. The repair here is to separate the two rows that look alike.
+     */
+    const val UNSURE = "مش واضح"
 }

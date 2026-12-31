@@ -928,8 +928,9 @@ class BrowsePage(private val host: PageHost, private val args: Intent?) :
                 }.getOrNull() ?: continue
                 card.addView(TextView(context).apply {
                     text = "تاب ${entry.optInt("tab", 0)}" +
-                        // The same word the row and the report use: «مش واضح» was a second name for one state.
-                        (if (entry.optString("verdict") == "unclear") " · " + com.fishbot.record.Marks.UNCONFIRMED else "") +
+                        // [Marks.UNSURE]: the sweep could not tell which row this is - not a run that played and
+                        // could not be confirmed, which is the row's own word.
+                        (if (entry.optString("verdict") == "unclear") " · " + com.fishbot.record.Marks.UNSURE else "") +
                         // The dot the hub itself draws on a row nothing here can name, said as what was
                         // seen and not as what it means: «النقطة عليه» is the wording this dot carried.
                         // This line called it «جديد/غير مقروء» - two meanings
