@@ -32,6 +32,26 @@ class WaitBudgetTest {
         )
 
     @Test
+    fun theLearnedWindowCarriesThePause() {
+        // The learned wait is applied from the tap now, so its window is on that base too: the cap still means 1.5 x
+        // the taught number of *search*, and the floor still means the taught number's own search time. Without the
+        // pause in both, the rebase would have been clamped straight back - the number he had before, minus the pause.
+        val taught = 14_000L
+        val pause = 6_000
+        // A learned 21s with a 6s pause is 21 seconds of search, not 15.
+        assertEquals(21_000L, com.fishbot.learn.WaitBudget.effectiveFor(taught, 21_000L, 0L, pause))
+        // The ceiling on the tap base is 1.5 x taught + pause, so 27000 is allowed and 28000 is not.
+        assertEquals(27_000L, com.fishbot.learn.WaitBudget.effectiveFor(taught, 27_000L, 0L, pause))
+        assertEquals(27_000L, com.fishbot.learn.WaitBudget.effectiveFor(taught, 40_000L, 0L, pause))
+        // The floor is the taught number's search time, on the tap base: 8000 taught with a 6s pause floors at 14000,
+        // which is 8 seconds of search - not the 2 it had when the floor ignored the pause.
+        assertEquals(14_000L, com.fishbot.learn.WaitBudget.effectiveFor(8_000L, 1_000L, 0L, pause))
+        // And with no pause recorded the window is exactly the old one.
+        assertEquals(12_000L, com.fishbot.learn.WaitBudget.effectiveFor(8_000L, 40_000L, 0L, 0))
+        assertEquals(8_000L, com.fishbot.learn.WaitBudget.effectiveFor(8_000L, 1_000L, 0L, 0))
+    }
+
+    @Test
     fun aNumberOutsideTheStoresWindowIsNotTheWait() {
         // The deadline is built from this, so a row carrying 90000 - a hand edit, an older build, a restored backup -
         // was given a minute and a half to appear on every visit, out of the play cap, on a number the app's own

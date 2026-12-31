@@ -400,6 +400,9 @@ object EventRows {
         // The steps every row shares are learned from what he already taught, on a worker: this is
         // file and picture work and it must never be in the way of a draw or of a run.
         runCatching { StepLibrary.ensureMigrated(context) }
+        // And the waits learned on the old ledger base, moved onto the one the run measures on now. Once, behind its
+        // own flag, and on the same worker: it rewrites numbers on his phone, so it never runs in the way of a draw.
+        runCatching { WaitRebase.ensureRebased(context) }
         val dir = dir(context, accountId)
         // A missing account folder is not an empty list. Rows land in the shared folder now, and
         // returning here meant that on a device where the account's own window folder does not

@@ -879,7 +879,7 @@ class EventDetailPage(
         // again and pausing for the right number of seconds. The line is the same sentence the dialog
         // uses, so the row and the dialog cannot say different things.
         body.addView(TextView(activity).apply {
-            text = StepTime.line(step.timeoutOverrideMs, step.timeoutMs, step.waitMs)
+            text = StepTime.line(step.timeoutOverrideMs, step.timeoutMs, step.waitMs, step.waitedMs)
             IosTypography.apply(this, IosTypography.Style.CAPTION)
             setTextColor(0xFF9AA0A6.toInt())
             setPadding(0, dp(4), 0, 0)
@@ -1087,7 +1087,7 @@ class EventDetailPage(
             setSelection(text.length)
         }
         val builder = android.app.AlertDialog.Builder(activity)
-            .setTitle(StepTime.line(step.timeoutOverrideMs, step.timeoutMs, step.waitMs))
+            .setTitle(StepTime.line(step.timeoutOverrideMs, step.timeoutMs, step.waitMs, step.waitedMs))
             .setMessage(
                 "الوقت اللي البوت بيستنى بيه الخطوة دي تظهر، " + StepTime.boundsWords() + ".\n" +
                     // The same question the title asks: a stored number outside the window is not in force, so the

@@ -40,7 +40,19 @@ object WaitBudget {
     const val CEILING_SHARE = 1.5
 
     /** The longest wait this step may learn its way to, from what he taught it. */
-    fun ceilingOf(taughtMs: Long): Long = (taughtMs * CEILING_SHARE).toLong()
+    /**
+     * The most a learned wait may be, on the base the run measures on.
+     *
+     * The pause is added because the learned wait is applied from the tap now: a cap of 1.5 x the taught number on a
+     * tap-based number would mean less search than the same rule meant before, by exactly the pause. Read the other
+     * way round, the cap still says 1.5 x the taught number of *search*, which is what it always said.
+     */
+    fun ceilingOf(taughtMs: Long, waitedMs: Int = 0): Long =
+        (taughtMs * CEILING_SHARE).toLong() + waitedMs.coerceAtLeast(0).toLong()
+
+    /** The least a learned wait may be, on the same base: the taught number's own search time. */
+    fun floorOf(taughtMs: Long, waitedMs: Int = 0): Long =
+        taughtMs + waitedMs.coerceAtLeast(0).toLong()
 
     /** How much of the remaining distance one proposal may close. */
     const val GROWTH_SHARE = 0.2
@@ -58,10 +70,14 @@ object WaitBudget {
         if (health == null || health.hits < MIN_HITS || health.p90Wait <= 0L) return null
         val taught = step.timeoutMs
         if (taught <= 0L) return null
-        val ceiling = ceilingOf(taught)
+        val ceiling = ceilingOf(taught, step.waitedMs)
         val target = health.p90Wait.coerceIn(taught, ceiling)
         // A step with no learned wait runs on what he taught it.
-        val current = if (step.waitMs > 0L) step.waitMs.coerceIn(taught, ceiling) else taught
+        val current = if (step.waitMs > 0L) {
+            step.waitMs.coerceIn(floorOf(taught, step.waitedMs), ceiling)
+        } else {
+            taught
+        }
         if (target <= current + MIN_CHANGE_MS) return null
         val grow = ((target - current) * GROWTH_SHARE).toLong()
         val next = (current + grow.coerceAtLeast(MIN_CHANGE_MS / 2L)).coerceAtMost(ceiling)
@@ -123,7 +139,7 @@ object WaitBudget {
         if (step.timeoutOverrideMs in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS) {
             return step.timeoutOverrideMs
         }
-        return effectiveFor(step.timeoutMs, step.waitMs, 0L)
+        return effectiveFor(step.timeoutMs, step.waitMs, 0L, step.waitedMs)
     }
 
     /**
@@ -152,13 +168,20 @@ object WaitBudget {
      * learner's own rule instead of a second copy of it. A learned wait sits above the timeout by design
      * and wins whenever it is larger, so a lower number he sets would change nothing at all.
      */
-    fun effectiveFor(taughtMs: Long, learnedMs: Long, overrideMs: Long): Long {
+    fun effectiveFor(taughtMs: Long, learnedMs: Long, overrideMs: Long, waitedMs: Int = 0): Long {
         // The same precedence as [effective]: a number he set is the answer, and the learner only ever
         // moves the taught number.
         // The same window [effective] uses: both callers hand this the raw number from a row, and a row's number can
         // sit outside what the store would keep.
         if (overrideMs in EventRows.MIN_TIMEOUT_MS..EventRows.MAX_TIMEOUT_MS) return overrideMs
         if (taughtMs <= 0L) return 0L
-        return if (learnedMs > 0L) learnedMs.coerceIn(taughtMs, ceilingOf(taughtMs)) else taughtMs
+        // The window is on the base the run measures on, so it carries the pause: a learned wait is applied from the
+        // tap, and clamping it into the taught number's own window would have cut exactly the pause out of the search
+        // time it was learned to need - and would have floored a paused step at 2 seconds of search.
+        return if (learnedMs > 0L) {
+            learnedMs.coerceIn(floorOf(taughtMs, waitedMs), ceilingOf(taughtMs, waitedMs))
+        } else {
+            taughtMs
+        }
     }
 }
