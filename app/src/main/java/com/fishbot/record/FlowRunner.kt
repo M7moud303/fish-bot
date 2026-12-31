@@ -38,6 +38,23 @@ import java.util.ArrayDeque
  * sweep running out, and a one-shot step that pressed and waited its whole rung on a screen that never answered
  * is a screen that never answered.
  */
+/**
+ * How long the row-selection check may wait before it gives up on judging at all.
+ *
+ * The wait is [TimeoutBlame.MIN_LOOKS] frames, so the ceiling has to allow one more gap than that: arming happens at
+ * an arbitrary point in the frame cycle rather than on a frame boundary, so the third frame lands on average half a
+ * gap past the arming, and a ceiling equal to the wait fired first most of the time - the check was dropped in
+ * silence and «الحدث مش اتحدد» stayed unreachable. A phone that really stopped producing frames misses by seconds,
+ * not by one gap, so the extra gap does not hide the honest "cannot tell" case.
+ *
+ * Twice the settle is the floor, for a phone whose gaps are short enough that three of them are no time at all.
+ * Pure, so the arithmetic can be asserted without a run.
+ */
+internal fun selectionCeiling(medianGapMs: Long): Long = maxOf(
+    MatchThreshold.EFFECT_SETTLE_MS * 2,
+    (TimeoutBlame.MIN_LOOKS + 1).toLong() * medianGapMs.coerceAtLeast(0L)
+)
+
 internal fun deadTapStop(repeatStep: Boolean, slowPhone: Boolean): StopWhy = when {
     slowPhone -> StopWhy.SLOW_DEVICE
     repeatStep -> StopWhy.SCREEN_STILL
@@ -3579,13 +3596,10 @@ class FlowRunner(
             // The ceiling is in time and the phone's answer is in frames, so it cannot be a fixed number: 600ms
             // fired before his phone's first frame arrived at all - a second after the press - and the check was
             // dropped in silence every time, so the run walked on to the next step's picture on a screen that never
-            // changed and charged that step for what happened before it. Twice the settle, or three of this phone's
-            // own frame gaps, whichever is later - three, because the wait below asks for three looks and a ceiling
-            // of two frames would cut the check off one frame before it could ever judge.
-            val judgeCeiling = maxOf(
-                MatchThreshold.EFFECT_SETTLE_MS * 2,
-                TimeoutBlame.MIN_LOOKS.toLong() * medianGapMs().coerceAtLeast(0L)
-            )
+            // changed and charged that step for what happened before it. [selectionCeiling] holds the arithmetic:
+            // the wait below asks for MIN_LOOKS looks, and the ceiling allows one more gap than that, because
+            // arming is not on a frame boundary.
+            val judgeCeiling = selectionCeiling(medianGapMs())
             if (nowMs - selectionArmedAt > judgeCeiling) {
                 log("مش هحكم على اختيار الصف — الفريم بعد ${nowMs - selectionArmedAt}ms (السقف $judgeCeiling)")
                 // The ceiling fires when the frames came slower than the median believed, so walking on to the

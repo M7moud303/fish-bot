@@ -1,6 +1,7 @@
 package com.fishbot
 
 import com.fishbot.record.TimeoutBlame
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +54,26 @@ class TimeoutBlameTest {
         assertTrue(TimeoutBlame.phoneAtFault(1, 1_000L))
         // And no frames at all is not the phone either - zero is not a measurement.
         assertFalse(TimeoutBlame.phoneAtFault(0, 0L))
+    }
+
+    @Test
+    fun theSelectionCeilingLeavesRoomForTheLookItWaitsOn() {
+        // Three looks at a second need three seconds; arming is not on a frame boundary, so the third look lands on
+        // average half a gap later. A ceiling equal to the wait fired first and dropped the check in silence, which
+        // is how «الحدث مش اتحدد» stayed unreachable.
+        val ceiling = com.fishbot.record.selectionCeiling(1_000L)
+        assertTrue("the ceiling must be past the look it waits for", ceiling > 3L * 1_000L)
+        assertEquals(4_000L, ceiling)
+        // And it is never below twice the settle, for a phone whose gaps are short enough that three of them are no
+        // time at all.
+        assertEquals(
+            com.fishbot.record.MatchThreshold.EFFECT_SETTLE_MS * 2,
+            com.fishbot.record.selectionCeiling(0L)
+        )
+        assertEquals(
+            com.fishbot.record.MatchThreshold.EFFECT_SETTLE_MS * 2,
+            com.fishbot.record.selectionCeiling(16L)
+        )
     }
 
     @Test
